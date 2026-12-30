@@ -41,6 +41,20 @@ enum ToneMeasurement {
         return 2 * hypot(real, imaginary) / Double(samples.count)
     }
 
+    /// Where the middle of the sound lies in `samples` within `reach` seconds
+    /// of `time`, in seconds, weighed by its energy, and that energy, the sum
+    /// of the squared samples: 0 where nothing sounds.
+    static func middle(of samples: [Float], near time: Double, within reach: Double, sampleRate: Double) -> (middle: Double, energy: Double) {
+        let window = Int((time - reach) * sampleRate)..<Int((time + reach) * sampleRate)
+        var energy = 0.0, moment = 0.0
+        for index in window.clamped(to: samples.indices) {
+            let square = Double(samples[index] * samples[index])
+            energy += square
+            moment += square * Double(index)
+        }
+        return (energy > 0 ? moment / energy / sampleRate : time, energy)
+    }
+
     /// The largest magnitude among `samples`.
     static func peak<Samples: Collection>(_ samples: Samples) -> Float where Samples.Element == Float {
         samples.reduce(0) { max($0, abs($1)) }

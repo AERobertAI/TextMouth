@@ -1073,6 +1073,21 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         return host
     }
 
+    /// The book's language reaches a document that names none, as it does
+    /// TextMouth's own page.
+    func testADocumentWithNoLanguageIsShownInTheBooks() async throws {
+        let text = "Die Fähre legte mittags ab. Am Kai sah niemand auf."
+        let host = try makeFolderBook(
+            content: "<html><body><p>\(text)</p></body></html>", chapters: [Chapter(title: "Fähre", text: text)]
+        )
+        host.coordinator.reader?.language = "de"
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        XCTAssertEqual(host.coordinator.ownPage?.path, "content.html")
+        let language = await answer(host, "return document.body.lang")
+        XCTAssertEqual(language, "de")
+    }
+
     /// A document that asks to go elsewhere by itself, with a refresh to
     /// its own file under another address, stays where it is: only the
     /// coordinator's own load of a page is allowed. (Let through, the

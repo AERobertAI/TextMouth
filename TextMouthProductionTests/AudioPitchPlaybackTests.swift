@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -60,9 +61,63 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertNil(item.audioMix)
     }
 
+    /// A file started at pitch 1 still rolls on by itself. A speed key
+    /// and a pause neither seek nor report a new place between ticks,
+    /// and an ordinary clip still uses its observer to stop.
+    func testTheNormalPitchKeepsThePlayersClockAndAutomaticAdvance() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        let url = try silentFile(named: "plain.wav", lasting: 6)
+        XCTAssertTrue(playback.load(url: url))
+        playback.setFileAfterCurrent(try silentFile(named: "following.wav", lasting: 2))
+        let player = try XCTUnwrap(playback._playerForTesting)
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { playback.currentTime > 0.3 })
+        XCTAssertEqual(player.actionAtItemEnd, .advance)
+        let targets = seekTargets(of: playback) {
+            playback.setSpeed(2)
+            XCTAssertEqual(player.rate, 2)
+            playback.pause()
+        }
+        XCTAssertEqual(targets, [])
+        playback.setFileAfterCurrent(nil)
+        XCTAssertEqual(player.actionAtItemEnd, .pause)
+
+        let chain = try XCTUnwrap(AudioClipChain(clips: [.init(url: url, start: 1, end: 4)]))
+        XCTAssertTrue(playback.loadClip(0, of: chain))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        XCTAssertFalse(item.forwardPlaybackEndTime.isNumeric)
+        playback.setPitch(1.5)
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 4, accuracy: 0.001)
+        playback.setPitch(1)
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 4, accuracy: 0.001)
+    }
+
+    /// The guard against a second end during manual advance must not
+    /// swallow the ordinary stale-notice report at pitch 1. Post and
+    /// replace the item before the main queue can act on its notice.
+    func testReplacingAnUntappedItemStillReportsItsEarlierEnd() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        let old = try silentFile(named: "old.wav", lasting: 2)
+        let next = try silentFile(named: "new.wav", lasting: 2)
+        XCTAssertTrue(playback.load(url: old))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        var outcomes: [AudioEndNoticeOutcome] = []
+        playback._reportHandledForTesting = {
+            if case .endOfFile(let outcome) = $0 { outcomes.append(outcome) }
+        }
+        NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: item)
+        XCTAssertTrue(playback.load(url: next))
+        XCTAssertTrue(eventually { !outcomes.isEmpty })
+        XCTAssertEqual(outcomes, [.postedDuringEarlierPlay])
+        XCTAssertEqual(playback.loadedURL, next.standardizedFileURL)
+    }
+
     /// The file queued behind the loaded one has a tap of its own, and once
     /// the player rolls on into it, that tap renders it; the first file's tap
-    /// rendered it to its end.
+    /// rendered it to its end, and on until the last of it had come out of
+    /// the unit (FU47).
     func testTheFollowingFileRendersThroughItsOwnTapOnceTheQueueMovesOn() throws {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
@@ -85,7 +140,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
 
         let first = finishedCounts(of: firstTap, stopping: playback)
         let following = finishedCounts(of: followingTap, stopping: playback)
-        XCTAssertGreaterThan(first.furthestTime, 0.9, "the first file's tap rendered it to its end: \(first)")
+        XCTAssertGreaterThan(first.furthestTime, 1 + firstTap.delay, "the first file's tap rendered it to its end: \(first)")
         XCTAssertGreaterThan(following.renderedFrames, 0, "\(following)")
         XCTAssertGreaterThan(following.furthestTime, 0.5, "\(following)")
         assertNothingFailed(first)
@@ -221,7 +276,12 @@ final class AudioPitchPlaybackTests: XCTestCase {
             // replacement player, which would not have this one's mute.
             if playback._playerForTesting === player, player.isMuted, player.volume == 0,
                playback._playerItemForTesting === following {
+                if lateMix {
+                    XCTAssertNil(following.audioMix, "\(label) the second mix was already ready")
+                    XCTAssertEqual(player.rate, 0, "\(label) the second file ran before its mix")
+                }
                 continued = playback.play(fromTime: 0)
+                if lateMix { XCTAssertEqual(player.rate, 0, "\(label) Play overrode the hold") }
             }
         }
         var joined: Double?
@@ -276,9 +336,49 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertNotNil(nextCounts.outputTones?.longestAtDoubleSpeed, "\(label) no tone at double speed")
     }
 
-    /// Milliseconds in the test log, preserving the sign of overlaps.
-    private func milliseconds(_ seconds: Double) -> String {
-        String(format: "%.2f", seconds * 1_000)
+    /// The last tone of a file or a clip comes out of its tap whole, though
+    /// the player comes to the end before it does, and the loud tone right
+    /// behind a clip's end never reaches the tap (FU47): for a file alone, for
+    /// one that another follows, and for a clip with a later one of its file
+    /// after it.
+    func testTheLastToneComesOutWholeAndNothingFromBeyondAClip() throws {
+        try TestMachine.skipUnlessGitHubRunner("Measuring the muted player needs the runner's audio clock")
+        let tone = ToneWriting.Tone(seconds: 0.5, frequency: 440, amplitude: 0.4)
+        let loud = ToneWriting.Tone(seconds: 0.5, frequency: 440, amplitude: 0.9)
+        let whole = try temporaryFile(named: "29.wav"), clipped = try temporaryFile(named: "30.wav")
+        try ToneWriting.writeWAVE([.silence(0.5), tone], to: whole, sampleRate: 44_100)
+        try ToneWriting.writeWAVE([.silence(0.5), tone, loud, .silence(1)], to: clipped, sampleRate: 44_100)
+        let clips = [AudioClipChain.Clip(url: clipped, start: 0, end: 1), AudioClipChain.Clip(url: clipped, start: 1.8, end: 2.2)]
+        let chain = try XCTUnwrap(AudioClipChain(clips: clips))
+        try AudioPitchTap.$measureTonesForTesting.withValue(true) {
+            for label in ["alone", "followed", "clips"] {
+                let playback = AudioPlaybackService()
+                defer { playback.stop() }
+                let events = PlaybackEvents(observing: playback)
+                playback.setVolume(0)
+                playback.setPitch(1.5)
+                if label == "clips" {
+                    XCTAssertTrue(playback.playClips(chain, fromChapterTime: 0), label)
+                } else {
+                    XCTAssertTrue(playback.load(url: whole), label)
+                    if label == "followed" { playback.setFileAfterCurrent(try silentFile(named: "31.wav", lasting: 1)) }
+                    XCTAssertTrue(playback.play(), label)
+                }
+                // Nothing has run yet: the play waits for the tap to join.
+                playback._playerForTesting?.isMuted = true
+                let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)), label)
+                XCTAssertTrue(eventually { events.finishedCount == 1 }, "\(label): the play never finished")
+
+                let counts = finishedCounts(of: tap, stopping: playback)
+                print("FU47 \(label) fed=\(String(describing: counts.inputTones)) given=\(String(describing: counts.outputTones)) \(counts)")
+                assertNothingFailed(counts)
+                let fedFirst = try XCTUnwrap(counts.inputTones?.first, label)
+                let fedLast = try XCTUnwrap(counts.inputTones?.last, label)
+                let givenLast = try XCTUnwrap(counts.outputTones?.last, label)
+                XCTAssertEqual(Double(fedLast - fedFirst) / counts.sampleRate, tone.seconds, accuracy: 0.01, label)
+                XCTAssertGreaterThan(Double(givenLast - fedLast) / counts.sampleRate, tap.delay - 0.005, "\(label): the last of the tone was cut")
+            }
+        }
     }
 
     /// A delayed mix can miss the start entirely. Give both the first
@@ -303,68 +403,467 @@ final class AudioPitchPlaybackTests: XCTestCase {
 
     // MARK: - Moving and Pausing
 
-    /// A seek empties the tap's unit, counted where it landed, and the tap
-    /// renders on from there.
+    /// A seek empties the tap's unit, and the tap renders on from there, in a
+    /// file at these tests' 8 kHz and in one at a book's rate.
     func testASeekEmptiesTheUnitAndTheTapRendersOnFromThere() throws {
+        for rate in [8_000.0, 44_100] {
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            let tap = try loadQuietTone(named: "05.wav", lasting: 5, sampleRate: rate, at: 1.5, into: playback)
+            XCTAssertTrue(playback.play())
+            spinMainRunLoop(for: 1)
+
+            playback.seek(to: 3)
+            try assertTheRecordingGoesOn(from: 3, through: tap, of: playback)
+        }
+    }
+
+    /// After a pause the tap renders on from the place heard as it was made
+    /// (FU47). A pause cuts off what the unit holds, and a player left where
+    /// it stood would never give that again, so the pause puts it back.
+    func testThePlayAfterAPauseRendersOnThroughTheTap() throws {
+        for rate in [8_000.0, 44_100] {
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            let tap = try loadQuietTone(named: "06.wav", lasting: 5, sampleRate: rate, at: 0.5, into: playback)
+            XCTAssertTrue(playback.play())
+            spinMainRunLoop(for: 1)
+
+            let clock = try playerClock(of: playback)
+            playback.pause()
+            let pausedAt = playback.currentTime
+            XCTAssertEqual(pausedAt, clock - tap.delay, accuracy: 0.02)
+            spinMainRunLoop(for: 0.5)
+            XCTAssertEqual(try playerClock(of: playback), pausedAt, accuracy: 0.002)
+            XCTAssertEqual(playback.currentTime, pausedAt, "the place moved during the pause")
+            // The pause has brought the player there. Another seek would only
+            // add silence (docs/architecture/state/media-playback-audio-pitch.md).
+            let targets = seekTargets(of: playback) { XCTAssertTrue(playback.resume()) }
+            XCTAssertEqual(targets, [])
+            try assertTheRecordingGoesOn(from: pausedAt, through: tap, of: playback)
+        }
+    }
+
+    /// A deliberate move while paused owns the next Play. Neither a
+    /// speed choice made then nor Play can restore the old pause point.
+    func testMovingWhilePausedReplacesTheTapsResumeTarget() throws {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
         playback.setPitch(1.5)
-        XCTAssertTrue(playback.load(url: try silentFile(named: "05.wav", lasting: 5)))
-        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+        XCTAssertTrue(playback.load(url: try silentFile(named: "move.wav", lasting: 6)))
         XCTAssertTrue(playback.play())
-        spinMainRunLoop(for: 1)
-
+        XCTAssertTrue(eventually { playback.currentTime > 0.3 })
+        playback.pause()
         playback.seek(to: 3)
-        spinMainRunLoop(for: 1)
-
-        let counts = finishedCounts(of: tap, stopping: playback)
-        XCTAssertGreaterThanOrEqual(counts.resets, 1, "\(counts)")
-        XCTAssertEqual(try XCTUnwrap(counts.latestJumpTarget, "\(counts)"), 3, accuracy: 0.3, "\(counts)")
-        XCTAssertGreaterThan(counts.furthestTime, 3.5, "\(counts)")
-        assertNothingFailed(counts)
+        playback.setSpeed(1.5)
+        let player = try XCTUnwrap(playback._playerForTesting)
+        XCTAssertTrue(eventually { abs(player.currentTime().seconds - 3) < 0.002 })
+        spinMainRunLoop(for: 0.1)
+        XCTAssertEqual(player.rate, 0)
+        let targets = seekTargets(of: playback) { XCTAssertTrue(playback.resume()) }
+        XCTAssertEqual(targets, [])
+        XCTAssertEqual(player.rate, 1.5)
+        XCTAssertEqual(playback.currentTime, 3, accuracy: 0.001)
+        XCTAssertTrue(eventually { playback.currentTime > 3.2 })
     }
 
-    /// After a pause and a resume the tap renders on past the place paused
-    /// at.
-    func testThePlayAfterAPauseRendersOnThroughTheTap() throws {
-        let playback = AudioPlaybackService()
-        defer { playback.stop() }
-        playback.setPitch(0.5)
-        XCTAssertTrue(playback.load(url: try silentFile(named: "06.wav", lasting: 5)))
-        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
-        XCTAssertTrue(playback.play())
-        spinMainRunLoop(for: 1)
+    /// The system may have stopped the player already when a call comes
+    /// or the headphones go. The reader saves before another tick can
+    /// arrive and a fresh player on a new route starts from that save.
+    func testARoutePauseSavesTheHeardPlaceBeforeAnotherTick() throws {
+        let world = try makeIntegrationWorld("Pitch route pause")
+        let book = try world.makeSilentAudioBook(title: "Ticket Office", trackDurations: [8])
+        let reader = world.openReader(for: book)
+        defer { reader.stop() }
+        reader.soundEffectService = RecordedSoundEffects()
+        waitForReaderToLoad(reader)
+        _ = recordingAnnouncements { reader.setAudioPitch(1.5) }
+        let playback = reader.audioPlaybackService
+        reader.play()
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
 
-        playback.pause()
-        spinMainRunLoop(for: 0.5)
-        let pausedAt = playback.currentTime
-        XCTAssertTrue(playback.resume())
-        spinMainRunLoop(for: 1.2)
+        // Hold ordinary ticks back so the cursor still names an earlier
+        // place, as when the main queue hasn't handled the latest one.
+        let update = try XCTUnwrap(playback.onPositionUpdate)
+        playback.onPositionUpdate = nil
+        XCTAssertTrue(eventually { item.currentTime().seconds > 0.7 })
+        playback._pausePlayerForTesting()
+        let clock = item.currentTime().seconds
+        playback.onPositionUpdate = update
+        reader.pauseForAudioRouteChange(playingPauseSound: false)
 
-        let counts = finishedCounts(of: tap, stopping: playback)
-        XCTAssertGreaterThan(counts.furthestTime, pausedAt + 0.5, "paused at \(pausedAt): \(counts)")
-        assertNothingFailed(counts)
+        let heard = playback.currentTime
+        XCTAssertGreaterThan(tap.delay, 0)
+        XCTAssertEqual(heard, clock - tap.delay, accuracy: 0.01)
+        let saved = try XCTUnwrap(reader.libraryViewModel.bookByID(book.id)?.readingPosition)
+        XCTAssertGreaterThan(saved.characterOffset, 0)
+        let savedTime = AudioBookParser.time(forCharacterOffset: saved.characterOffset)
+        XCTAssertLessThanOrEqual(savedTime, heard)
+        XCTAssertLessThan(heard - savedTime, 1 / AudioBookParser.audioCharsPerSecond)
+        reader.playOrResume()
+        XCTAssertFalse(playback._playerItemForTesting === item)
+        XCTAssertEqual(playback.currentTime, savedTime, accuracy: 0.001)
     }
 
     /// A change of speed with a pitch set leaves the pitch to the tap and the
-    /// speed to the player: the tap renders on, at twice the item's time
-    /// once the speed is doubled, and its unit keeps its pitch.
+    /// speed to the player: the tap renders on, at twice the item's time once
+    /// the speed is doubled, and its unit keeps its pitch. It starts from the
+    /// place heard as the speed changed, as the player would leave out the
+    /// next moment (FU47). The speed it has, set again, moves nothing.
     func testASpeedChangeKeepsTheTapRenderingAtItsPitch() throws {
+        for rate in [8_000.0, 44_100] {
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            let tap = try loadQuietTone(named: "07.wav", lasting: 6, sampleRate: rate, at: 1.5, into: playback)
+            XCTAssertTrue(playback.play())
+            spinMainRunLoop(for: 0.9)
+
+            let reported = playback.currentTime
+            playback.setSpeed(1)
+            XCTAssertEqual(playback.currentTime, reported, "the speed it has moved the place")
+            let clock = try playerClock(of: playback)
+            var reportedAtChange: TimeInterval?
+            playback.onPositionUpdate = { reportedAtChange = $0 }
+            playback.setSpeed(2)
+            let changedAt = playback.currentTime
+            XCTAssertEqual(changedAt, clock - tap.delay, accuracy: 0.02)
+            XCTAssertEqual(reportedAtChange, changedAt, "a pause before the seek lands would save the old tick")
+            try assertTheRecordingGoesOn(from: changedAt, through: tap, of: playback)
+            XCTAssertEqual(tap.pitchInCents, AudioEngineService.pitchCents(for: 1.5), accuracy: 0.01)
+        }
+    }
+
+    /// Repeated keys during the player's start can change its rate without
+    /// asking for the same seek over and over. Hold it still just after
+    /// landing, so the first key cannot hide behind a pending seek.
+    func testFiveSpeedsAtASeekTargetDoNotSeekAgain() throws {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
         playback.setPitch(1.5)
-        XCTAssertTrue(playback.load(url: try silentFile(named: "07.wav", lasting: 6)))
-        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+        XCTAssertTrue(playback.load(url: try silentFile(named: "keys.wav", lasting: 6)))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let player = try XCTUnwrap(playback._playerForTesting)
         XCTAssertTrue(playback.play())
-        spinMainRunLoop(for: 0.8)
+        XCTAssertTrue(eventually { item.currentTime().seconds > 0.3 })
+        playback.seek(to: 2)
+        playback._pausePlayerForTesting()
+        XCTAssertTrue(eventually { abs(item.currentTime().seconds - 2) < 0.001 })
+        spinMainRunLoop(for: 0.1)
 
-        let changedAt = playback.currentTime
+        let targets = seekTargets(of: playback) {
+            for speed in [1.1, 1.2, 1.3, 1.4, 1.5] { playback.setSpeed(speed) }
+        }
+        XCTAssertEqual(targets, [])
+        XCTAssertEqual(player.rate, 1.5)
+        XCTAssertTrue(eventually { playback.currentTime > 2.2 })
+    }
+
+    /// A speed key arriving with the end notice belongs to the next file.
+    /// Restarting the old one cancels that notice and repeats its ending.
+    func testASpeedChangeAtTheEndTakesEffectOnTheQueuedItem() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        let events = PlaybackEvents(observing: playback)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "before.wav", lasting: 1.5)))
+        let next = try silentFile(named: "after.wav", lasting: 6)
+        playback.setFileAfterCurrent(next)
+        let player = try XCTUnwrap(playback._playerForTesting)
+        var notices = 0
+        playback._endNoticeArrivedForTesting = { [weak playback] in
+            notices += 1
+            if notices == 1 { playback?.setSpeed(2) }
+        }
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { events.finishedCount > 0 }, "the speed key cancelled the end")
+        XCTAssertEqual(notices, 1, "the ending played twice")
+        XCTAssertEqual(playback.loadedURL, next.standardizedFileURL)
+        XCTAssertEqual(player.rate, 2)
+        XCTAssertTrue(eventually { playback.currentTime > 0.2 })
+        XCTAssertEqual(events.finishedCount, 1)
+        XCTAssertEqual(events.failures, [])
+    }
+
+    // MARK: - What Is Heard (FU47)
+
+    /// The place reported runs behind the player's clock by what the tap
+    /// holds back, which is where the sound stands. That is time of listening,
+    /// so at speed 2 it is twice as much of the recording.
+    func testThePlaceReportedIsWhereTheSoundStands() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "23.wav", lasting: 8)))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        // How far behind the player's clock each place reported lay.
+        var behind: [TimeInterval] = []
+        playback.onPositionUpdate = { behind.append(item.currentTime().seconds - $0) }
+        XCTAssertTrue(playback.play(fromTime: 1))
+        for speed in [1.0, 2] {
+            playback.setSpeed(speed)
+            // The place stands still while nothing is heard yet.
+            let start = playback.currentTime
+            XCTAssertTrue(eventually { playback.currentTime > start }, "the place never moved at speed \(speed)")
+            behind = []
+            spinMainRunLoop(for: 1)
+            XCTAssertGreaterThan(behind.count, 1, "speed \(speed)")
+            for lag in behind {
+                XCTAssertEqual(lag, tap.delay * speed, accuracy: 0.01, "speed \(speed)")
+            }
+        }
+        // At 8 kHz the unit holds 512 frames back.
+        XCTAssertEqual(tap.delay, 0.064, accuracy: 0.001)
+    }
+
+    /// No place reported after a play or a seek lies before where it began,
+    /// though the clock less what the tap holds back does at first; then the
+    /// place moves on.
+    func testThePlaceNeverFallsBehindWhereAPlayOrASeekBegan() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(0.5)
         playback.setSpeed(2)
-        spinMainRunLoop(for: 1.2)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "24.wav", lasting: 6)))
+        var places: [TimeInterval] = []
+        playback.onPositionUpdate = { places.append($0) }
 
-        XCTAssertEqual(tap.pitchInCents, AudioEngineService.pitchCents(for: 1.5), accuracy: 0.01)
+        XCTAssertTrue(playback.play(fromTime: 3))
+        spinMainRunLoop(for: 0.8)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(places.min()), 3)
+        XCTAssertGreaterThan(try XCTUnwrap(places.last), 3.2)
+
+        places = []
+        playback.seek(to: 1)
+        spinMainRunLoop(for: 0.8)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(places.min()), 1)
+        XCTAssertGreaterThan(try XCTUnwrap(places.last), 1.2)
+    }
+
+    /// In a continuous file the first mark changes the chapter without
+    /// a seek. The next mark calls for a heading pause, so the player
+    /// stops there and the tap gets time to finish. Neither can be early.
+    func testAMarkFollowsTheSoundUntilTheNextMarkNeedsAPause() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        playback.setSpeed(2)
+        let events = PlaybackEvents(observing: playback)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "marks.wav", lasting: 5)))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        playback.setClipEndTime(1)
+        XCTAssertFalse(item.forwardPlaybackEndTime.isNumeric)
+        var marks: [TimeInterval] = []
+        playback.onChapterMark = { [weak playback] in
+            marks.append(item.currentTime().seconds)
+            playback?.setClipEndTime(3, beforePassage: true)
+            return true
+        }
+        var endNotice: TimeInterval?
+        playback._endNoticeArrivedForTesting = { endNotice = ProcessInfo.processInfo.systemUptime }
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { events.finishedCount == 1 })
+        let finished = ProcessInfo.processInfo.systemUptime
+        XCTAssertTrue(playback._playerItemForTesting === item)
+        XCTAssertEqual(marks.count, 1)
+        XCTAssertGreaterThan(tap.delay, 0)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(marks.first), 1 + 2 * tap.delay)
+        XCTAssertEqual(item.currentTime().seconds, 3, accuracy: 0.002)
+        XCTAssertGreaterThanOrEqual(finished - (try XCTUnwrap(endNotice)), tap.delay)
+    }
+
+    /// A pause may come after a mark but before the next periodic tick.
+    /// Put the mark just behind the sound in the same main turn, so the
+    /// test does not race the player. The saved place must name the new
+    /// chapter and the next tick must not cross its mark again.
+    func testAPausePublishesAMarkAlreadyHeardBetweenTicks() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "mark-pause.wav", lasting: 6)))
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { playback.currentTime > 0.5 })
+        var marks = 0, chapterReported: Int?
+        var place: TimeInterval?
+        playback.onChapterMark = { [weak playback] in
+            marks += 1
+            playback?.setClipEndTime(5, beforePassage: true)
+            return true
+        }
+        playback.onPositionUpdate = {
+            chapterReported = marks
+            place = $0
+        }
+        playback.setClipEndTime(0.5)
+        playback.pause()
+        XCTAssertEqual(chapterReported, 1)
+        XCTAssertEqual(place, playback.currentTime)
+        let paused = playback.currentTime
+        XCTAssertTrue(playback.resume())
+        XCTAssertTrue(eventually { playback.currentTime > paused })
+        XCTAssertEqual(marks, 1)
+    }
+
+    /// The second clip starts earlier in the same recording. A tick
+    /// measured as that seek lands must not put the old file time back
+    /// and finish the new clip, or move the chapter time past its start.
+    func testAnEarlierClipInTheSameFileResetsTheHeardPlace() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        let events = PlaybackEvents(observing: playback)
+        let url = try silentFile(named: "reordered.wav", lasting: 5)
+        let clips = [AudioClipChain.Clip(url: url, start: 3, end: 4), AudioClipChain.Clip(url: url, start: 0.25, end: 2.25)]
+        var places: [TimeInterval] = []
+        playback.onPositionUpdate = { places.append($0) }
+        XCTAssertTrue(playback.playClips(try XCTUnwrap(AudioClipChain(clips: clips)), fromChapterTime: 0))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 4, accuracy: 0.001)
+        XCTAssertTrue(eventually { playback.currentTime > 1.1 })
+        XCTAssertEqual(events.finishedCount, 0)
+        XCTAssertTrue(playback._playerItemForTesting === item)
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 2.25, accuracy: 0.001)
+
+        // A heading pause switched off again must leave a tapped clip
+        // bounded, even during the sleep timer's fade.
+        playback.setVolume(0.3)
+        playback.stopsAfterLastClip = { true }
+        playback.refreshClipBoundary()
+        playback.stopsAfterLastClip = { false }
+        playback.refreshClipBoundary()
+        let clock = item.currentTime().seconds
+        playback.pause()
+        XCTAssertEqual(playback.currentTime, 1 + clock - tap.delay - 0.25, accuracy: 0.02)
+        XCTAssertEqual(try XCTUnwrap(playback.timeLeftToPlay), 3 - playback.currentTime, accuracy: 0.001)
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 2.25, accuracy: 0.001)
+        XCTAssertEqual(playback.outputVolume, 0.3, accuracy: 0.001)
+        XCTAssertEqual(places, places.sorted(), "chapter time went back at the change of file time")
+        XCTAssertTrue(playback.resume())
+        XCTAssertTrue(eventually { events.finishedCount == 1 })
+    }
+
+    /// A book opened, played for a moment and closed ten times stands where
+    /// it stood, or later: its place is saved as the reader saves it, in
+    /// tenths of a second.
+    func testABookPlayedForAMomentTenTimesNeverWandersBack() throws {
+        let url = try silentFile(named: "25.wav", lasting: 6)
+        var saved = AudioBookParser.characterOffset(forTime: 2)
+        for _ in 1...10 {
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            playback.setPitch(1.5)
+            playback.setSpeed(3)
+            XCTAssertTrue(playback.load(url: url))
+            let place = AudioBookParser.time(forCharacterOffset: saved)
+            XCTAssertTrue(playback.play(fromTime: place))
+            let item = try XCTUnwrap(playback._playerItemForTesting)
+            XCTAssertTrue(eventually { item.currentTime().seconds > place }, "the player's clock never moved")
+            playback.pause()
+            spinMainRunLoop(for: 0.05)
+            let left = AudioBookParser.characterOffset(forTime: playback.currentTime)
+            XCTAssertGreaterThanOrEqual(left, saved)
+            saved = left
+        }
+        XCTAssertLessThan(AudioBookParser.time(forCharacterOffset: saved), 4)
+    }
+
+    /// The play of a file finishes only once the last of it has been heard,
+    /// as much later than the player's end as the tap holds the sound back,
+    /// and the player moves on into a file that follows no earlier, which
+    /// would cut that last off. A pause made in between puts the player back
+    /// to the place heard, and the play finishes once, after the resume. A
+    /// seek past the end while the file plays finishes the play too.
+    func testAFilesPlayFinishesOnceTheLastOfItIsHeard() throws {
+        for (isFollowed, pauses, seeks) in [
+            (false, false, false), (true, false, false), (false, true, false), (true, true, false), (false, false, true), (true, false, true),
+        ] {
+            let label = "followed: \(isFollowed), paused: \(pauses), sought: \(seeks)"
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            playback.setPitch(1.5)
+            let events = PlaybackEvents(observing: playback)
+            XCTAssertTrue(playback.load(url: try silentFile(named: "26.wav", lasting: 1.5)))
+            let item = try XCTUnwrap(playback._playerItemForTesting)
+            let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+            let player = try XCTUnwrap(playback._playerForTesting)
+            if isFollowed { playback.setFileAfterCurrent(try silentFile(named: "27.wav", lasting: 3)) }
+            var ended: TimeInterval?, pausedAt: TimeInterval?, movedOn: TimeInterval?
+            playback._endNoticeArrivedForTesting = { if ended == nil { ended = ProcessInfo.processInfo.systemUptime } }
+            playback._reportHandledForTesting = { [weak playback] report in
+                guard case .endOfFile = report, let playback, pausedAt == nil else { return }
+                XCTAssertEqual(events.finishedCount, 0, "\(label): the play finished with the last of the file unheard")
+                if pauses { playback.pause() }
+                pausedAt = playback.currentTime
+            }
+            XCTAssertTrue(playback.play())
+            if seeks {
+                XCTAssertTrue(eventually { item.currentTime().seconds > 0.2 }, "\(label): the player's clock never moved")
+                playback.seek(to: 10)
+            }
+            XCTAssertTrue(eventually { pausedAt != nil }, "\(label): the file's end never came")
+
+            if pauses {
+                // The clock of a file that another follows has run on a little.
+                let place = try XCTUnwrap(pausedAt)
+                XCTAssertEqual(place, 1.5 - tap.delay, accuracy: isFollowed ? 0.05 : 0.005, label)
+                XCTAssertLessThanOrEqual(place, 1.5, label)
+                spinMainRunLoop(for: 0.3)
+                XCTAssertEqual(events.finishedCount, 0, "\(label): a paused play finished")
+                XCTAssertEqual(try playerClock(of: playback), place, accuracy: 0.01, label)
+                XCTAssertTrue(playback.resume(), label)
+            }
+            XCTAssertTrue(eventually {
+                if movedOn == nil, player.currentItem !== item { movedOn = ProcessInfo.processInfo.systemUptime }
+                return events.finishedCount == 1
+            }, "\(label): the play never finished")
+            let finished = ProcessInfo.processInfo.systemUptime, notice = try XCTUnwrap(ended)
+            XCTAssertGreaterThanOrEqual(finished - notice, tap.delay, label)
+            if isFollowed {
+                XCTAssertTrue(playback._playerForTesting === player, "\(label): lost the queue during the tail")
+                XCTAssertEqual(playback.loadedURL?.lastPathComponent, "27.wav", label)
+                XCTAssertTrue(eventually { player.currentItem !== item }, "\(label): the queue never moved on")
+                XCTAssertGreaterThanOrEqual((movedOn ?? finished) - notice, tap.delay, label)
+            }
+            spinMainRunLoop(for: 0.3)
+            XCTAssertEqual(events.finishedCount, 1, label)
+            let counts = finishedCounts(of: tap, stopping: playback)
+            if !pauses, !seeks { XCTAssertGreaterThan(counts.furthestTime, 1.5 + tap.delay, "\(label): \(counts)") }
+            assertNothingFailed(counts)
+        }
+    }
+
+    /// Each clip of a chapter ends once the last of it has been heard, and the
+    /// chapter once its last clip has (FU47), here of one file, whose player
+    /// and tap go on from clip to clip: past a clip's end the tap renders
+    /// silence, which brings out what its unit holds.
+    func testEachClipEndsOnceTheLastOfItIsHeard() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        let events = PlaybackEvents(observing: playback)
+        let url = try silentFile(named: "28.wav", lasting: 4)
+        let clips = [AudioClipChain.Clip(url: url, start: 0, end: 0.8), AudioClipChain.Clip(url: url, start: 2, end: 2.9)]
+        XCTAssertTrue(playback.playClips(try XCTUnwrap(AudioClipChain(clips: clips)), fromChapterTime: 0))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        var ends: [TimeInterval] = [], secondBegan: TimeInterval?
+        playback._endNoticeArrivedForTesting = { ends.append(ProcessInfo.processInfo.systemUptime) }
+
+        XCTAssertTrue(eventually {
+            if secondBegan == nil, item.currentTime().seconds >= 2 { secondBegan = ProcessInfo.processInfo.systemUptime }
+            return events.finishedCount > 0
+        }, "the chapter never finished")
+        let finished = ProcessInfo.processInfo.systemUptime
+        XCTAssertEqual(ends.count, 2, "one end for each clip")
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(secondBegan) - XCTUnwrap(ends.first), tap.delay)
+        XCTAssertGreaterThanOrEqual(try finished - XCTUnwrap(ends.last), tap.delay)
+
         let counts = finishedCounts(of: tap, stopping: playback)
-        XCTAssertGreaterThan(counts.furthestTime, changedAt + 1.6, "changed at \(changedAt): \(counts)")
+        XCTAssertEqual(events.finishedCount, 1)
+        XCTAssertGreaterThan(counts.furthestTime, 2.9 + tap.delay, "\(counts)")
         assertNothingFailed(counts)
     }
 
@@ -726,21 +1225,41 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
         playback.setPitch(1.5)
-        XCTAssertTrue(playback.load(url: try silentFile(named: "09.wav", lasting: 2)))
+        XCTAssertTrue(playback.load(url: try silentFile(named: "09.wav", lasting: 6)))
         playback.setFileAfterCurrent(try silentFile(named: "10.wav", lasting: 2))
         // A file named before the first file's length is known waits for it (B67).
         XCTAssertTrue(eventually { playback.duration > 0 }, "The first file's length was never learned")
-        let items = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer).items()
+        let player = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        let items = player.items()
         XCTAssertEqual(items.count, 2)
         let taps = items.compactMap(playback._pitchTapForTesting(of:))
         XCTAssertEqual(taps.count, 2)
 
+        let item = try XCTUnwrap(items.first)
+        let tap = try XCTUnwrap(taps.first)
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { playback.currentTime > 0.3 })
+        let delay = tap.delay
+        XCTAssertGreaterThan(delay, 0)
         playback.setPitch(0.5)
         XCTAssertEqual(taps.map(\.pitchInCents), [-1_200, -1_200])
 
-        playback.setPitch(1)
+        // Ten steps of the slider, without a seek or a replacement mix.
+        for step in 11...20 { playback.setPitch(Double(step) / 20) }
         XCTAssertEqual(taps.map(\.pitchInCents), [0, 0])
-        XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2)
+        for (queued, original) in zip(items, taps) {
+            XCTAssertTrue(playback._pitchTapForTesting(of: queued) === original)
+        }
+        XCTAssertEqual(player.actionAtItemEnd, .none)
+        var lag: TimeInterval?
+        playback.onPositionUpdate = { lag = item.currentTime().seconds - $0 }
+        XCTAssertTrue(eventually { lag != nil })
+        XCTAssertEqual(try XCTUnwrap(lag), delay, accuracy: 0.01)
+        XCTAssertEqual(tap.delay, delay)
+
+        // A fresh file at that pitch has nothing to drain.
+        XCTAssertTrue(playback.load(url: try silentFile(named: "fresh.wav", lasting: 2)))
+        XCTAssertNil(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
     }
 
     /// A file named to follow, taken off the queue before its tap has joined
@@ -940,16 +1459,101 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2, file: file, line: line)
     }
 
+    /// Loads a tone lasting `seconds` into `playback` at `pitch`, and returns
+    /// its tap. It tells the recording from the silence a player adds (FU47),
+    /// and may be played on any Mac, as nobody can hear it: its peak is
+    /// 16-bit audio's smallest step, in a muted player at volume 0.
+    private func loadQuietTone(
+        named name: String,
+        lasting seconds: TimeInterval,
+        sampleRate: Double = 8_000,
+        at pitch: Double,
+        into playback: AudioPlaybackService
+    ) throws -> AudioPitchTap {
+        let url = try temporaryFile(named: name)
+        let tone = ToneWriting.Tone(seconds: seconds, frequency: 440, amplitude: 1 / 32_768)
+        try ToneWriting.writeWAVE([tone], to: url, sampleRate: sampleRate)
+        playback.setVolume(0)
+        playback.setPitch(pitch)
+        XCTAssertTrue(playback.load(url: url))
+        try XCTUnwrap(playback._playerForTesting).isMuted = true
+        return try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+    }
+
+    /// Waits until `playback` has run on from `place`, where a seek, the play
+    /// after a pause, or a change of speed put it, stops it, and asserts that
+    /// the tap got the recording from there on and nothing before it, so that
+    /// nothing is lost or heard twice (FU47).
+    ///
+    /// The player starts the tap's time before the place, 35 ms at a book's
+    /// rate and up to 0.14 s at 8 kHz, and gives the tap silence until it is
+    /// reached. It tells that time in steps of 12 ms of listening. As it
+    /// starts it may leave out one round of the output device, as much as a
+    /// call of the tap renders: 20 ms of listening on a Mac with a sound
+    /// device, and 86 ms on GitHub's, which has none.
+    private func assertTheRecordingGoesOn(
+        from place: TimeInterval,
+        through tap: AudioPitchTap,
+        of playback: AudioPlaybackService,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let speed = playback.playbackSpeed
+        let item = try XCTUnwrap(playback._playerItemForTesting, file: file, line: line)
+        var clock = place, lowestPlace = place
+        let ranOn = eventually(within: 1.5) {
+            clock = item.currentTime().seconds
+            lowestPlace = min(lowestPlace, playback.currentTime)
+            return clock > place + 0.6 * speed
+        }
+        XCTAssertTrue(ranOn, "the player's clock came from \(place) to \(clock) only", file: file, line: line)
+        XCTAssertEqual(lowestPlace, place, "a place reported lay before the one it went on from", file: file, line: line)
+
+        let counts = finishedCounts(of: tap, stopping: playback)
+        assertNothingFailed(counts, file: file, line: line)
+        XCTAssertGreaterThan(counts.furthestTime, clock, "\(counts)", file: file, line: line)
+        let jump = try XCTUnwrap(counts.latestJumpTarget, "\(counts)", file: file, line: line) - place
+        XCTAssertGreaterThan(jump, -0.3 * speed, "the tap's time went on \(jump) s from \(place)", file: file, line: line)
+        #if DEBUG
+        let sound = try XCTUnwrap(counts.soundAfterJump, "\(counts)", file: file, line: line) - place
+        let round = Double(counts.renderedFrames) / Double(max(counts.renderedCalls, 1)) / counts.sampleRate
+        XCTAssertTrue((-0.02 * speed...(round + 0.03) * speed).contains(sound), "the recording went on \(sound) s from \(place), rounds of \(round) s", file: file, line: line)
+        // Where each began, for the log, as it differs from Mac to Mac.
+        print("FU47 from \(place) at \(counts.sampleRate) Hz, speed \(speed): recordingMs=\(milliseconds(sound)) tapMs=\(milliseconds(jump)) tapAheadOfClockMs=\(milliseconds(counts.furthestTime - clock)) \(counts)")
+        #endif
+    }
+
+    /// A seek writes its place synchronously, even when the target
+    /// hasn't changed. No periodic tick can intervene in this main turn.
+    private func seekTargets(of playback: AudioPlaybackService, during action: () -> Void) -> [TimeInterval] {
+        var targets: [TimeInterval] = []
+        let observer = playback.$currentTime.dropFirst().sink { targets.append($0) }
+        action()
+        observer.cancel()
+        return targets
+    }
+
+    /// Milliseconds in the test log, preserving the sign of overlaps.
+    private func milliseconds(_ seconds: Double) -> String {
+        String(format: "%.2f", seconds * 1_000)
+    }
+
     /// A silent file named `name`, lasting `seconds`, in a folder of the
     /// test's own, removed after the test.
     private func silentFile(named name: String, lasting seconds: TimeInterval) throws -> URL {
+        let url = try temporaryFile(named: name)
+        try AudioTestFixtures.writeSilence(to: url, duration: seconds)
+        return url
+    }
+
+    /// Where a file named `name` may be written: in a folder of the test's
+    /// own, removed after the test.
+    private func temporaryFile(named name: String) throws -> URL {
         let folder = try AudioTestFixtures.makeTemporaryDirectory()
         addTeardownBlock {
             try? FileManager.default.removeItem(at: folder)
         }
-        let url = folder.appendingPathComponent(name)
-        try AudioTestFixtures.writeSilence(to: url, duration: seconds)
-        return url
+        return folder.appendingPathComponent(name)
     }
 
     /// Asserts that the loaded file's item gets an audio mix, a moment after

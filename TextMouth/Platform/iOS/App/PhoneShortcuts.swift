@@ -544,9 +544,9 @@ extension PhoneShortcuts {
         switch action {
         case .speakImportProgress:
             return {
-                let copier = PhoneImportCopier.shared
+                let copier = PhoneImportCopier.shared, progress = library.importProgress
                 if copier.isUnderWay {
-                    PhoneAnnouncer.say(PhoneImportWording.cardSummary(copying: copier.copyStatus, state: library.importProgress.state, at: Date()))
+                    PhoneAnnouncer.say(PhoneImportWording.cardSummary(copying: copier.copyStatus, state: progress.state, at: progress.now()))
                 } else {
                     library.speakImportProgress()
                 }

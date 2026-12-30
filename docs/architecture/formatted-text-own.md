@@ -30,6 +30,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   The script's `prepare` points each picture and style sheet link whose address the archive saved at its number; any other address stays, and the content rules block it.
   An archive whose main page is plain text has no document (`webPageType`): shown as HTML, its paragraphs would run together.
 - A document is served as XHTML when its extension says so, when the book is an EPUB, or when it begins as XML (`contentType(forPath:data:kind:)`), so MathML and self-closing tags read as written.
+  WebKit shows one that is not well formed only up to its first error, below a message of its own, so `prepare` refuses it and TextMouth's own page shows.
 - A page has the letters that are read aloud.
   An HTML book's bytes go through `TextFileDecoder` under the book's own encoding policy, a web archive's page through `WebArchiveReader.text(of:bytes:isHTML:fileName:)`, and both are served as UTF-8.
   Any document that is valid UTF-8 says so in its type (`documentType(of:isXHTML:)`), since WebKit would follow a wrong declaration, or take a page without one for Windows-1252.
@@ -76,6 +77,9 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   On the iPhone, `ignoresViewportScaleLimits` keeps pinch zoom available even for a book with `user-scalable=no`.
 - When the load ends, `prepareOwnPage` calls the script's `prepare`, which answers the document's text and its blocks; the words are lined up off the main actor (see the next section).
   `finishOwnPage` logs `FORMATTED_ALIGNMENT`, and for a good score calls `setupAligned`, which takes the wait style out.
+- A document that names no language gets the book's (`Reader.language`) on its body, so VoiceOver reads it in that language's voice, as it does TextMouth's page; `prepare` also takes an HTML page's `xml:lang`, which WebKit passes over there.
+  The root names none, since its own name, the web area's, is in the interface's language.
+  "Picture" and "Footnote 3", TextMouth's words among the book's, say the interface's language where the page names one.
 - The page then has no HTML of TextMouth's: `chapter` holds only the alignment's blocks, each with its stretch of the reading text, and the speech is followed through them as before.
 - `refuseOwnPage(why:)` logs `FORMATTED_ALIGNMENT: chapter=N generated=WHY`, remembers the chapter's text in `ownRefused`, and loads TextMouth's page of the chapter.
   `WHY` can be `document` (no map, an oversized web archive page, or no address), `load` (file missing, only in the cloud, or over 2 MB), `script` (`prepare` gave no answer), `score` (poor alignment), `setup` (`setupAligned` failed), `page`, or `process`.
@@ -102,13 +106,24 @@ The coordinator checks the page again before passing the words to Export.
 <!-- id: formatted-text-own-alignment; keys: FormattedTextAlignment, chapterFloor, spanFloor, isGood, chapterScore, spanScore, FineWords, PatienceDiff; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedBookSourceTests.swift -->
 
 - `prepare` collects each text node of the body that holds a letter or a digit, outside `script`, `style`, `noscript`, `template`, `title`, `desc`, and MathML's annotations, with its block: the nearest element around it not laid out inline.
+  An element whose tag parts paragraphs in the reading text (`p`, `li`, `h4`) is a block also where the book sets it in a line, as the items of a menu.
+  An element that stands in a line by its name (`span`, `b`, `a`) counts as inline where the book sets it afloat or places it, as a large first letter and a page's number: WebKit calls it a block then, but the reading text runs on through it.
+  An element amid a paragraph's words that stands in no line, as a note that the book hides, is that paragraph's for the same reason.
+  It passes over what the reading text leaves out (`PublicationSemantics.isExcludedFromReadingFlow`): elements with `hidden`, lists of pages, and landmarks.
+- Words right in an element with more than one paragraph get a `span` for each, which is their block; its role, `paragraph`, is what a `p` has ([HTML-AAM](https://www.w3.org/TR/html-aam-1.0/)).
+  Two line breaks part such paragraphs (a blog's post), or a tag that parts them in the reading text (words right in an old page's body, an item with a list inside); a heading, a link and a `pre` are never divided.
+  With the element for a block, each press played from its beginning, and VoiceOver, which doesn't move to an element that holds the one it is on, stayed where it was.
+  Nor could the words of another chapter be hidden there, since only an element can be.
+  VoiceOver has not been measured on such a page.
 - `FormattedTextAlignment.pageText(of:)` joins the nodes with a line feed between nodes of different blocks, which the script counts the same way; a word that a document splits between two elements of one block, as a raised first letter, stays one word.
+  Where a node with no letter or digit (a space, a dash) or a line break stands between two nodes of a block, `prepare` gives the second a space at its start, so the words beside it stay two.
 - The chapter's words and the page's are `FineWords`, lined up by a patience diff (`PatienceDiff.alignment(of:in:)`), as `PlaceRelocator` lines an old text up with a new one.
 - `Result.words` holds each word that lined up as four numbers: its start and length in the reading text, then in the page's text, in UTF-16 units.
   `blocks` and `blockMap` hold each block with such a word and its stretch of the reading text; in the chapter's order a block ends where the next begins, so none overlap.
 - A word that lines up with nothing gets no highlight; the sentence is painted from its first word that lined up to its last.
 - The column names that a reading text says before the cells of its tables (`Chapter.columnNames`, FR25) are not in the document, so they are no words of the chapter here: it scores the same with them as without.
   A block that begins with the word after a name is read from the name on (`FormattedBlock.spokenStart`): pressing it plays from there, and while speech is in the name the block's first sentence is painted, with no word.
+  So is a block whose own first words lined up with nothing, such as a formula's reading or the letter that a picture stands for: from the first of them in its line, unless the page has words of another block before it.
 - `isGood` asks for a word lined up, a chapter score (`alignedWordCount` over `chapterWordCount`) of at least `chapterFloor`, 0.85, and a span score of at least `spanFloor`, 0.5.
   The span score is the words lined up over the page's words from the first that lined up to the last: low when the stretch holds much the reading text does not.
   Both floors are estimates; a reading text adds a picture's description and leaves out what a document hides, so a chapter seldom lines up to its last word.
@@ -123,7 +138,11 @@ The book's style never hides a word that is read aloud.
 - `setupAligned` looks at each element around a text node with a word that lined up, once, from the outermost in, since showing one changes those inside.
 - An element the book's style hides (`display:none`, a `visibility` other than visible, or an opacity of 0) gets `data-tm-shown`, which TextMouth's style sheet, added after the book's, shows: `display:revert`, `visibility:visible`, and `opacity:1`, each important.
 - A book's important rule that is more specific, such as an id's, or one set on the element itself, outranks the attribute's rule; the element then gets the same three in its own style, made important, which no rule of the book's outranks.
+- A closed `details` around such a word is opened, whether or not the word is in its summary.
+  A press on the summary plays from there and closes nothing (`listen`).
 - The changes are made before the page's changes are counted (`state`'s `otherChanges`).
+- `prepare` takes `inert` and `aria-modal` out of the page: a web page saved with a dialog open would keep VoiceOver from the text behind it.
+  It takes out `contenteditable` too, so nobody types into a book's page.
 - Before removing `aria-hidden` from an element around a spoken word, the script passes it to the element's children.
   This exposes every part of the word to VoiceOver while keeping pictures, labels and links in neighboring elements hidden.
 

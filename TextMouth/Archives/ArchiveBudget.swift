@@ -297,6 +297,9 @@ package final class ArchiveBudget {
     package private(set) var holdsAudioOrArchives = false
     /// How many archives have been admitted.
     package private(set) var admittedArchives = 0
+    /// An import that can name omissions and keep the source starts
+    /// this list. All other extractions still require every entry.
+    package var leftOutNames: [String]?
 
     /// A budget holding an import to `limits`: by default the current ones.
     package init(limits: ArchiveLimits = .current) {

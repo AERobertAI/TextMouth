@@ -913,6 +913,43 @@ final class PlaceRelocatorTests: XCTestCase, MillBookReading {
         XCTAssertEqual(outcome.places.position?.anchor?.marksEndOfBook, false)
     }
 
+    /// A running head disappeared earlier on the page. Bookmarks in
+    /// different halves of one word must not collapse onto its first letter.
+    func testTwoMarksKeepTheirLettersWhenAPDFWordMovesAndRejoins() throws {
+        let lead = "After the last delivery, please look in the café’s "
+        let tail = " for the size and the price of the spare part."
+        let before = "Order form\n\n" + lead
+        let page = BookPages(breaks: [PageBreak(label: "1", characterOffset: 0)])
+        for gap in ["- ", "‐ ", "\u{AD} ", " "] {
+            let old = BookWords(texts: [before + "cata" + gap + "logue" + tail])
+            let new = BookWords(texts: [lead + "catalogue" + tail])
+            let move = PlaceRelocator(old: old, new: new, oldHeadings: [], newHeadings: [], pdfPages: (page, page))
+            for letter in [2, 4, 6] {
+                let offset = before.utf16.count + letter + (letter < 4 ? 0 : gap.utf16.count)
+                let mark = TextPlace(chapter: 0, offset: offset)
+                let anchor = try XCTUnwrap(TextAnchor(capturingAt: mark, in: old))
+                let result = move.relocate(anchor, savedAt: mark)
+                XCTAssertEqual(result.place, TextPlace(chapter: 0, offset: lead.utf16.count + letter))
+            }
+        }
+    }
+
+    /// The length alone cannot identify two fragments. Nor can the
+    /// middle of three identical pieces tell which pair was joined.
+    func testAmbiguousOrUnrelatedPDFReplacementsStayAtTheWordStart() throws {
+        let lead = "After the last delivery, please check the "
+        let tail = " before you return the order form."
+        let page = BookPages(breaks: [PageBreak(label: "1", characterOffset: 0)])
+        for (first, rest, whole) in [("cata- ", "logue", "catalytic"), ("ba ", "ba ba", "baba")] {
+            let old = BookWords(texts: [lead + first + rest + tail])
+            let new = BookWords(texts: [lead + whole + tail])
+            let move = PlaceRelocator(old: old, new: new, oldHeadings: [], newHeadings: [], pdfPages: (page, page))
+            let mark = TextPlace(chapter: 0, offset: lead.utf16.count + first.utf16.count + 1)
+            let anchor = try XCTUnwrap(TextAnchor(capturingAt: mark, in: old))
+            XCTAssertEqual(move.relocate(anchor, savedAt: mark).place, TextPlace(chapter: 0, offset: lead.utf16.count))
+        }
+    }
+
     /// A place inside a word keeps how far into the word it was.
     func testAPlaceInsideAWordKeepsItsPlaceInTheWord() throws {
         let saved = try Phrase.place(of: "millstone", inChapter: 2, of: mill)

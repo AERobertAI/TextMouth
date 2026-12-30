@@ -120,8 +120,8 @@ enum MarkdownCacheService {
 
         /// Book Settings must keep both files or refuse the re-read.
         private let requiresJournal: Bool
-        /// A change of a library switch must leave a hand edit in place,
-        /// including one saved during extraction. It never drops a synced edit.
+        /// A change of a library switch or printed PDF must leave a hand
+        /// edit in place, including one saved during extraction or synced.
         fileprivate let leavesEditedText: Bool
         /// Describe Pictures alone can add to a saved edit, after checking
         /// the same bytes it used to identify the surviving references.
@@ -129,15 +129,19 @@ enum MarkdownCacheService {
         /// Whether the book is read again only to say its tables' column names
         /// (FR25), so a text without any to say stays as it is.
         fileprivate let isForColumnNames: Bool
+        /// A print upgrade must keep each marked word or leave the old text alone.
+        fileprivate let checksPDFPlaces: Bool
 
         /// Redo may deliberately replace a dataless cache without downloading it (FR02).
         init(
             access: MaintenanceFileAccess, requiresJournal: Bool = false, leavesEditedText: Bool = false,
-            isForColumnNames: Bool = false, expectedEdit: String? = nil
+            isForColumnNames: Bool = false, expectedEdit: String? = nil, checksPDFPlaces: Bool = false
         ) {
             self.access = access
-            self.requiresJournal = requiresJournal || leavesEditedText || expectedEdit != nil
-            self.leavesEditedText = leavesEditedText || expectedEdit != nil
+            self.checksPDFPlaces = checksPDFPlaces
+            let protect = leavesEditedText || expectedEdit != nil || checksPDFPlaces
+            self.leavesEditedText = protect
+            self.requiresJournal = requiresJournal || protect
             self.expectedEdit = expectedEdit
             self.isForColumnNames = isForColumnNames
         }
@@ -179,7 +183,7 @@ enum MarkdownCacheService {
             baseline = BookTextEditSessions.shared.baseline(of: book.id)
         }
 
-        /// A switch may not leave a place at its old offset in a different
+        /// A verified write may not leave a place at its old offset in a different
         /// text. Finish the move before the write, while we still have both
         /// texts. A missing cache or a failed snapshot waits for a retry.
         fileprivate func movePlaces(
@@ -187,6 +191,9 @@ enum MarkdownCacheService {
         ) throws -> MovedPlaces? {
             guard book.holdsPlacesToMove, previous?.text.keptBytes != bytes else { return nil }
             guard let snapshot else { throw RereadJournal.NotBegun() }
+            if checksPDFPlaces {
+                return try snapshot.movingPrintedPDFPlaces(to: content, isFeedItem: book.isFeedItem)
+            }
             do {
                 return try snapshot.movingPlaces(to: content, episode: book.feedLink)
             } catch {
@@ -206,7 +213,7 @@ enum MarkdownCacheService {
         /// Even a save during the exchange wins. This checks the file
         /// actually displaced against the bytes the journal kept, and
         /// returns the staged file's own stamp for the index and rollback.
-        fileprivate func installPictureText(_ bytes: Data, of book: Book) throws -> FileStamp {
+        fileprivate func installVerifiedText(_ bytes: Data, of book: Book) throws -> FileStamp {
             guard leavesEditedText, let text = previous?.text, text.isKept,
                   let stamp = try TranscriptStore.installText(bytes, replacing: text.keptFile, for: book, at: text.url)
             else { throw EditedTextKept(bookTitle: book.title) }
@@ -635,7 +642,7 @@ enum MarkdownCacheService {
         // never replaced (FR05). Asked only now, after extraction, so a save
         // made while the source was read is not missed.
         let edits = BookTextEditSessions.shared
-        // A switch checks the journal's bytes below instead. Copying an
+        // A verified write checks the journal's bytes below. Copying an
         // edit aside is only for a replacement the listener requested.
         let followsSwitch = batch?.leavesEditedText == true
         let dropsEdit = followsSwitch ? false : try edits.permitTextRebuild(of: book, writing: bytes)
@@ -655,9 +662,9 @@ enum MarkdownCacheService {
                 movedPlaces = try batch.movePlaces(of: book, from: snapshot, to: next, writing: bytes)
             }
             try batch?.checkForLateSave(of: book)
-            if source.isAddingPictures {
+            if source.isAddingPictures || batch?.checksPDFPlaces == true {
                 guard let batch else { throw RereadJournal.NotBegun() }
-                written = try batch.installPictureText(bytes, of: book)
+                written = try batch.installVerifiedText(bytes, of: book)
             } else {
                 try SavedFile.write(bytes, to: cachePath)
                 written = FileStamp(of: cachePath)
@@ -688,7 +695,7 @@ enum MarkdownCacheService {
         )
         content.tableCells = tableCells
         logIncompleteContent(extracted.report, of: book)
-        // A switch already moved these before writing. An ordinary rebuild
+        // A verified write already moved these. An ordinary rebuild
         // can go ahead even if the old text is unavailable.
         if !followsSwitch { movedPlaces = snapshot?.movePlaces(to: content, episode: book.feedLink) }
         // A run for the pages that failed records no pages as read (PG16),
@@ -717,6 +724,9 @@ enum MarkdownCacheService {
     /// (FR25): no table of the book's file declares a header with any. Even
     /// spaces between its cells stay, as in a text from before B26.
     struct NoColumnNames: Error {}
+
+    /// A move cannot vouch for a saved word on its printed page (T10).
+    struct MarkedPDFWordRemoved: Error {}
 
     /// A repeated request must not create a newer edit with unchanged words.
     struct NoPictureChanges: Error {}
@@ -1379,20 +1389,26 @@ enum MarkdownCacheService {
     ///   the whole page.
     /// - Parameter earlierRecognizedText: For a PDF or a book of pictures that
     ///   is read again, the content.md it has (`earlierRecognizedText(of:readFrom:)`).
+    /// - Parameter suppliedText: Already decoded Terminal input. Keep it in
+    ///   memory while applying the file reader's usual text and table rules.
     private static func extractCache(
         from url: URL, format: BookFormat, brailleTable: String?, brailleTableVersion: String?,
         brailleFileCode: String?, encodingPolicy: TextFileDecoder.EncodingPolicy, includesPages: Bool,
         kindleHalf: MOBIBook.HybridChoice? = nil, pictureDescriptions: PictureDescriptionRecord? = nil,
         htmlArticle: HTMLArticleRequest? = nil, earlierRecognizedText: String? = nil,
-        gradedBraille: EBrailleReader.Structure? = nil
+        gradedBraille: EBrailleReader.Structure? = nil, suppliedText: DecodedText? = nil
     ) throws -> ExtractedCache {
+        /// A pipe has a name for the writer, but no file to open.
+        func decodedText() throws -> DecodedText {
+            try suppliedText ?? TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+        }
         let markdown: String
         var guessedEncoding: String?
         switch format {
         case .epub:
             return try extractFromEPUB(url: url, includesPages: includesPages, pictureDescriptions: pictureDescriptions)
         case .html:
-            let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            let decoded = try decodedText()
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = try HTMLToMarkdownConverter.convert(
                 HTMLReaderMode.reading(of: decoded.text, as: htmlArticle), stripDuplicateNavigation: true,
@@ -1406,7 +1422,7 @@ enum MarkdownCacheService {
             // Already Markdown — use the decoded text as-is. Only a marker of
             // ours that it begins with, as a copy of a content.md does, is left
             // out: how the tables are read is the book's to say (B92).
-            var decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            var decoded = try decodedText()
             decoded.text = ContentMarkdown.withoutTableMarker(decoded.text)
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = decoded.text
@@ -1417,7 +1433,7 @@ enum MarkdownCacheService {
             // The same line analysis as the direct parser, written as literal
             // Markdown, so a cached book reads exactly as
             // PlainTextParser.parse(text:) reads it.
-            let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            let decoded = try decodedText()
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = PlainTextParser.markdown(text: decoded.text, includesPages: includesPages)
         case .docx:
@@ -1507,7 +1523,8 @@ enum MarkdownCacheService {
     /// The import's first reading of a standalone file. Start at the file
     /// reader, below the part that consults a package and writes a cache.
     /// Never offer a partial extraction as a successful conversion.
-    static func standaloneText(at url: URL, format: BookFormat) throws -> (markdown: String, names: ImportedFileMetadata) {
+    static func standaloneText(at url: URL, format: BookFormat, suppliedText: DecodedText? = nil) throws
+        -> (markdown: String, names: ImportedFileMetadata) {
         let braille = format == .braille ? FileImportService.brailleReading(ofImported: url) : nil
         var names = try ImportedFileMetadata.readForImport(
             from: url, format: format, fallbackTitle: nil, brailleReading: braille.map { ($0.table, $0.fileCode) }
@@ -1518,7 +1535,8 @@ enum MarkdownCacheService {
         let read = try MarginReading.$current.withValue(margins) {
             try TableExtraction.$current.withValue(tables) {
                 try extractCache(from: url, format: format, brailleTable: braille?.table, brailleTableVersion: nil,
-                                 brailleFileCode: braille?.fileCode, encodingPolicy: .guess, includesPages: true)
+                                 brailleFileCode: braille?.fileCode, encodingPolicy: .guess, includesPages: true,
+                                 suppliedText: suppliedText)
             }
         }
         guard read.report.isComplete else { throw CocoaError(.fileReadCorruptFile) }

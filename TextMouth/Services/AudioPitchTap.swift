@@ -26,15 +26,17 @@ import TextMouthBase
 ///   no Swift object, and no actor (`processPitchTap`).
 ///
 /// The unit holds back 4,096 frames, its latency (93 ms at 44.1 kHz,
-/// measured December 9, 2026), which the tap does not make up: a tap can
-/// fetch no more of its source in one call than the most frames a call asks
-/// for, 4,096 again, and making the latency up would need that many beyond
-/// the call's own. So the shifted audio is heard 93 ms after the player's
-/// clock, starts 93 ms late after a start or a seek, and the last 93 ms of a
-/// file stay in the unit: 93 ms of listening, which at speed 2 is 186 ms of
-/// the recording, as the unit renders the audio at the speed it plays. A
-/// jump in the item's time, a seek or a resume from elsewhere, empties the
-/// unit, so nothing from before the jump is heard after it.
+/// measured December 9, 2026), which the tap can't make up by fetching
+/// ahead: a tap that asked a live player for more frames than the call wanted
+/// got none, and the clock never started (measured December 29, 2026). So all
+/// that is heard comes `delay` after the player's clock, which the service
+/// allows for (`AudioPlaybackService.heardTime(atClock:)`, FU47), and a start
+/// or a seek begins with that much silence. It is time of listening: at speed
+/// 2, 93 ms are 186 ms of the recording, as the unit renders the audio at the
+/// speed it plays. Past the end of a file or a clip the player goes on calling
+/// the tap, with silence, which brings out what the unit holds. A jump in the
+/// item's time, as a seek makes, empties the unit, so nothing from before the
+/// jump is heard after it.
 ///
 /// The tap's report (`report`) counts what its callbacks did, published from
 /// prepare, unprepare, and finalize, the callbacks off the real-time thread.
@@ -111,6 +113,14 @@ final class AudioPitchTap {
         AudioUnitSetParameter(unit, kNewTimePitchParam_Pitch, kAudioUnitScope_Global, 0, cents, 0)
     }
 
+    /// How far what is heard runs behind the player's clock, in seconds of
+    /// listening: what the unit holds back. It is 0 before the first prepare,
+    /// and while the audio passes through unchanged.
+    var delay: TimeInterval {
+        let counts = report.counts
+        return counts.sampleRate > 0 ? Double(counts.latencyFrames) / counts.sampleRate : 0
+    }
+
     /// The pitch the unit shifts by now, in cents: for tests.
     var pitchInCents: Double {
         var cents: AudioUnitParameterValue = 0
@@ -150,7 +160,8 @@ struct AudioPitchTapCounts: Equatable, Sendable {
     var sampleRate = 0.0
     var channelCount = 0
     var maxFrames = 0
-    /// The frames the unit holds back, as it reported them when last prepared.
+    /// The frames the unit holds back, as it reported them when last
+    /// prepared; 0 when it could not be set up.
     var latencyFrames = 0
     /// Process calls the unit rendered, and the frames of the item's audio
     /// they took.
@@ -160,12 +171,16 @@ struct AudioPitchTapCounts: Equatable, Sendable {
     var passedThroughCalls = 0
     /// Jumps in the item's time, each of which emptied the unit.
     var resets = 0
-    /// Where the latest jump landed, in seconds of the item's time.
+    /// Where the item's time went on from at the latest jump, in seconds: a
+    /// little before the jump's target, as the player gives silence first.
     var latestJumpTarget: Double?
     /// The furthest point of the item's time the audio rendered reached, in
     /// seconds.
     var furthestTime = 0.0
     #if DEBUG && os(macOS)
+    /// Where the recording began after the latest jump, in seconds of the
+    /// item's time: the player gives silence before it (FU47).
+    var soundAfterJump: Double?
     /// The first timed fetch and the quiet intervals on either side of
     /// the unit, for FU50. Retain only frame numbers, never the audio.
     var firstFetchTime: Double?
@@ -186,6 +201,18 @@ struct AudioPitchTapCounts: Equatable, Sendable {
         }
         inputTones?.note(input, count: count, doubled: doubled)
         outputTones?.note(output, count: count, doubled: doubled)
+    }
+
+    /// Notes where the recording begins in the `samples` of the call that
+    /// covers `stretch`, unless an earlier call since the jump did: at the
+    /// first louder than half of 16-bit audio's smallest step, so a tone too
+    /// quiet for anybody to hear is told from the player's silence.
+    mutating func noteSound(in samples: UnsafePointer<Float>, count: Int, covering stretch: AudioPitchTapStretch) {
+        guard soundAfterJump == nil, stretch.end > stretch.start else { return }
+        for frame in 0..<count where abs(samples[frame]) > 1 / 65_536 {
+            soundAfterJump = stretch.start + (stretch.end - stretch.start) * Double(frame) / Double(count)
+            return
+        }
     }
 
     /// Counts quiet frames across callback boundaries. A tone crosses
@@ -321,76 +348,48 @@ private struct AudioPitchTapState {
     var pulledFrames = 0
     /// The unit's clock: the frames it has rendered since the prepare.
     var sampleTime: Float64 = 0
-    /// The item's time as the fetches since the prepare follow it, to tell a
-    /// jump from audio that follows on.
-    var timeline = AudioPitchTapTimeline()
+    /// The item's time the last call since the prepare covered.
+    var covered = AudioPitchTapStretch()
 }
 
 // MARK: - Following the Item's Time
 
-/// The item's time as a pitch tap follows it from one process call to the
-/// next, to tell a jump, which empties the unit, from audio that follows on
-/// (FR81). It holds plain values only, since the real-time thread keeps it
-/// in the tap's state.
-struct AudioPitchTapTimeline {
-    /// A gap or overlap in the item's time no larger than this is audio that
-    /// follows on: the times a tap is handed may be rounded to their
-    /// timescale. A seek, or a resume from the place being heard rather than
-    /// the one fetched, moves further.
-    static let jumpTolerance = 0.005
+/// The stretch of the item's time one call of a pitch tap covers, in seconds,
+/// to tell a jump, which empties the unit, from audio that follows on (FR81).
+/// The real-time thread keeps one in the tap's state, so it holds plain
+/// values only. A time that is not a number, as that of a play's first call,
+/// compares as false: neither its call nor the one after it is taken for a
+/// jump (FU51).
+struct AudioPitchTapStretch {
+    var start = Double.nan
+    var end = Double.nan
+    /// The fetched frames' duration after the player's change of speed.
+    var listeningTime = 0.0
 
-    /// What one call told of the item's time.
-    struct Step {
-        /// Where the call's audio starts, in seconds of the item's time, when
-        /// it jumped there from where the audio before it ended; nil when it
-        /// follows on, or when no end before it is known.
-        var jumpTarget: Double?
-        /// The furthest point of the item's time the call is known to reach.
-        var reached: Double
+    /// Whether it covers no time. The player makes such calls as it pauses,
+    /// seeks, or stops; they name a place ahead of the audio and are passed
+    /// over.
+    var isEmpty: Bool { end <= start }
+
+    /// Seconds of recording per second of listening. An untimed fetch
+    /// cannot justify widening the gap, nor can a rate the player lacks.
+    private var speed: Double {
+        guard listeningTime > 0 else { return 1 }
+        return min((end - start) / listeningTime, AudioSpeed.range.upperBound)
     }
 
-    /// Where the audio fetched last ended, in seconds of the item's time; nil
-    /// before the first fetch, and after a call whose end is not known.
-    private(set) var expectedStart: Double?
-
-    /// Notes a call that covers `duration` seconds of the item's time from
-    /// `start`, each nil when the call's time range gave no number for it,
-    /// and returns what the call told, or nil when it told nothing to act on.
-    /// Plain seconds keep its tests, which the iPhone's unit tests may share,
-    /// free of any audio framework (`noteTimeRange` reads them from the
-    /// call's time range).
-    /// - A start that is not a number tells nothing, and the next call is not
-    ///   compared with it.
-    /// - A call that covers none of the item's time is passed over, and the
-    ///   call after it is compared with the one before it. After the player's
-    ///   effects the tap sees the item's time move at the player's rate, so a
-    ///   call made as the player pauses, seeks, or stops covers none of it,
-    ///   and starts a call ahead of the audio. Taken for a jump, it emptied
-    ///   the unit for nothing, and the stop's last call named a jump to where
-    ///   the player stopped (measured December 10, 2026: in a harness run, a
-    ///   seek made three such calls and a stop one).
-    /// - A duration that is not a number gives no end, so the call's start is
-    ///   compared, and the next call is not. The call's frames are no measure
-    ///   of its duration: after the player's effects they are the audio as
-    ///   heard, which covers the item's time at the player's speed (FU51).
-    mutating func note(start: Double?, duration: Double?) -> Step? {
-        guard let start else {
-            expectedStart = nil
-            return nil
-        }
-        if let duration, duration <= 0 {
-            return nil
-        }
-        var jumpTarget: Double?
-        if let expected = expectedStart, abs(start - expected) > Self.jumpTolerance {
-            jumpTarget = start
-        }
-        var end: Double?
-        if let duration {
-            end = start + duration
-        }
-        expectedStart = end
-        return Step(jumpTarget: jumpTarget, reached: end ?? start)
+    /// A pause or speed change can leave 30 ms between calls that follow
+    /// on. Allow 50 ms, scaled up at the faster of the two rates because
+    /// the item's clock covers more recording then. Wall time between
+    /// callbacks says nothing about a jump. An offline read at speed 2
+    /// can overlap the previous stretch, but a step back past its start
+    /// is a jump (measured December 29, 2026).
+    func jumps(to next: AudioPitchTapStretch) -> Bool {
+        guard start.isFinite, end.isFinite, next.start.isFinite, next.end.isFinite else { return false }
+        if next.start < start { return true }
+        let allowance = 0.05
+        guard next.start > end + allowance else { return false }
+        return next.start > end + allowance * max(speed, next.speed)
     }
 }
 
@@ -450,6 +449,7 @@ private func preparePitchTap(
     state.pointee.counts.prepares += 1
     if let problem = startRendering(state, maxFrames: Int(maxFrames), format: format.pointee) {
         state.pointee.counts.bypassedPrepares += 1
+        state.pointee.counts.latencyFrames = 0
         DiagnosticLog.event(.playback, "AUDIO_PITCH_BYPASSED: the audio plays at its own pitch: \(problem)")
     }
     publishCounts(state)
@@ -534,8 +534,25 @@ private func processPitchTap(
     state.pointee.fetchedFrames = frames
     state.pointee.pulledFrames = 0
 
-    // A jump in the item's time: what the unit holds belongs before it.
-    noteTimeRange(timeRange, of: state, unit: unit)
+    let covered = AudioPitchTapStretch(
+        start: timeRange.start.seconds, end: timeRange.end.seconds,
+        listeningTime: Double(fetchedFrames) / state.pointee.counts.sampleRate
+    )
+    if !covered.isEmpty {
+        let jumped = state.pointee.covered.jumps(to: covered)
+        if jumped {
+            // What the unit holds belongs before the jump.
+            AudioUnitReset(unit, kAudioUnitScope_Global, 0)
+            state.pointee.counts.resets += 1
+            state.pointee.counts.latestJumpTarget = covered.start
+        }
+        state.pointee.covered = covered
+        state.pointee.counts.furthestTime = max(state.pointee.counts.furthestTime, covered.end)
+        #if DEBUG && os(macOS)
+        if jumped { state.pointee.counts.soundAfterJump = nil }
+        state.pointee.counts.noteSound(in: input, count: fetchedFrames, covering: covered)
+        #endif
+    }
 
     // The unit renders over the fetched audio, pulling it through
     // `supplyFetchedAudio`, into the tap's output buffers.
@@ -701,7 +718,7 @@ private func startRendering(
     state.pointee.maxFrames = maxFrames
     state.pointee.channelCount = channels
     state.pointee.sampleTime = 0
-    state.pointee.timeline = AudioPitchTapTimeline()
+    state.pointee.covered = AudioPitchTapStretch()
     state.pointee.isPrepared = true
 
     var latency: Float64 = 0
@@ -730,26 +747,6 @@ private func endRendering(_ state: UnsafeMutablePointer<AudioPitchTapState>) {
     // `AudioBufferList.allocate` allocates with malloc, so it is freed with free.
     free(state.pointee.inputList)
     state.pointee.inputList = nil
-}
-
-/// Notes the item's time a fetch's `timeRange` covers
-/// (`AudioPitchTapTimeline.note(start:duration:)`): at a jump from where the
-/// last fetch ended, the unit is emptied, and the jump counted. Called on the
-/// real-time thread, before the unit renders the fetch.
-private func noteTimeRange(
-    _ timeRange: CMTimeRange,
-    of state: UnsafeMutablePointer<AudioPitchTapState>,
-    unit: AudioComponentInstance
-) {
-    let start = timeRange.start.isNumeric ? timeRange.start.seconds : nil
-    let duration = timeRange.duration.isNumeric ? timeRange.duration.seconds : nil
-    guard let step = state.pointee.timeline.note(start: start, duration: duration) else { return }
-    if let target = step.jumpTarget {
-        AudioUnitReset(unit, kAudioUnitScope_Global, 0)
-        state.pointee.counts.resets += 1
-        state.pointee.counts.latestJumpTarget = target
-    }
-    state.pointee.counts.furthestTime = max(state.pointee.counts.furthestTime, step.reached)
 }
 
 /// Publishes the counts to the report. Called off the real-time thread.

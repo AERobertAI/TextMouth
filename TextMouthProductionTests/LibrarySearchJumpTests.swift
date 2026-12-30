@@ -491,6 +491,10 @@ final class LibrarySearchJumpTests: XCTestCase {
         XCTAssertTrue(holds(request(chapter: 0, offset: 5, query: "don't", text: "don\u{2019}t"), curly), "another apostrophe")
         XCTAssertFalse(holds(request(chapter: 0, offset: 4, query: "don't", text: "don\u{2019}t"), curly), "one character back")
 
+        // A search for "window" finds the book's word with a soft hyphen in it, at its place.
+        let divided = ["🙂 A win\u{AD}dow."]
+        XCTAssertTrue(holds(request(chapter: 0, offset: 5, query: "window", text: "win\u{AD}dow"), divided), "a soft hyphen in the word")
+
         // Match Case: "Word" is not "word".
         let matchCase = TextSearchOptions(matchCase: true, isRegularExpression: false)
         XCTAssertFalse(

@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 
@@ -102,5 +103,62 @@ final class TimeLeftEstimateTests: XCTestCase {
         XCTAssertEqual(TimeLeftEstimate.rounded(70 * 60), 75 * 60)
         XCTAssertEqual(TimeLeftEstimate.rounded(.infinity), 0)
         XCTAssertEqual(TimeLeftEstimate.rounded(.nan), 0)
+    }
+
+    // MARK: - An Import That Stood Still
+
+    /// The hours TextMouth stood still, on a sleeping Mac or suspended on the
+    /// iPhone, count neither as time on the book under way nor in the time
+    /// left. The clock is the iPhone's, its heartbeat played by the test.
+    @MainActor
+    func testTheTimeTextMouthStoodStillCountsForNoBook() {
+        let uptime = OSAllocatedUnfairLock<TimeInterval>(initialState: 100)
+        let progress = ImportProgress(clock: RunningClock(uptime: { uptime.withLock { $0 } }, longestStep: 1, tick: nil))
+        /// TextMouth runs for `seconds`, its clock read each second.
+        func run(for seconds: Int) {
+            for _ in 0..<seconds {
+                uptime.withLock { $0 += 1 }
+                _ = progress.now()
+            }
+        }
+        progress.showArchive("Harbor Shelf.zip")
+        progress.receive(.importingBook(number: 1, total: 11, book: "Tide Tables.epub", step: .readingSource))
+        run(for: 40)
+        progress.receive(.importing(done: 1, total: 11, skippedDuplicate: false))
+        XCTAssertEqual(progress.state.details(at: progress.now()), ["About 7 minutes left"])
+
+        progress.receive(.importingBook(number: 2, total: 11, book: "Ferry Notes.epub", step: .readingSource))
+        run(for: 15)
+        uptime.withLock { $0 += 8 * 3_600 }
+        XCTAssertEqual(progress.state.details(at: progress.now()), ["15 seconds on this book", "About 7 minutes left"])
+        run(for: 24)
+        progress.receive(.importing(done: 2, total: 11, skippedDuplicate: false))
+        // 40 seconds a book, 9 books left. The night counted as a second.
+        XCTAssertEqual(progress.state.details(at: progress.now()), ["About 6 minutes left"])
+    }
+
+    /// The clock is held from the first import queued until none is left, so
+    /// a book that reports nothing for a minute still took a minute.
+    @MainActor
+    func testTheClockIsHeldWhileImportsRun() async throws {
+        let readings = OSAllocatedUnfairLock(initialState: 0)
+        let progress = ImportProgress(clock: RunningClock(
+            uptime: { readings.withLock { $0 += 1 }; return ProcessInfo.processInfo.systemUptime }, longestStep: 1, tick: 0.05
+        ))
+        /// Whether something reads the clock while the test only waits.
+        func isRead() async throws -> Bool {
+            let before = readings.withLock { $0 }
+            try await Task.sleep(for: .milliseconds(400))
+            return readings.withLock { $0 } > before + 1
+        }
+        progress.noteImportsQueued(2)
+        progress.noteImportsQueued(1)
+        let whileImporting = try await isRead()
+        XCTAssertTrue(whileImporting, "Nothing read the clock between two reports")
+        progress.noteImportsQueued(0)
+        // The heartbeat ends at its next tick.
+        try await Task.sleep(for: .milliseconds(300))
+        let afterwards = try await isRead()
+        XCTAssertFalse(afterwards, "The clock went on after the last import")
     }
 }

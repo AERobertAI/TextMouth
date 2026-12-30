@@ -394,7 +394,8 @@ extension LibraryViewModel {
                 DispatchQueue.main.sync {
                     let kept = self.endImport(of: [url], wholeIn: imported.holdsAllOfOriginal ? [imported.book.id] : nil)
                     self.completePackageImport(
-                        imported, openAfterImport: opensReader, toFolder: folderPath, request: request, keeping: kept
+                        imported, openAfterImport: opensReader, toFolder: self.folderNow(at: folderPath),
+                        request: request, keeping: kept
                     )
                 }
             } catch {
@@ -530,7 +531,9 @@ extension LibraryViewModel {
         if let listed = bookByID(book.id) {
             return FileImportService.isSameItem(listed.tmbDirectory, book.tmbDirectory)
         }
-        return library.addBook(book)
+        guard library.addBook(book) else { return false }
+        followFolder(of: book)
+        return true
     }
 
     /// Ends the import of a package whose book the library refused, since a
@@ -841,6 +844,7 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            let folderPath = DispatchQueue.main.sync { self.folderNow(at: folderPath) }
             guard self.stillChosen(url, in: sourceFolder, toFolder: folderPath) else { return }
             let request = request.importing(url)
             DispatchQueue.main.async { progress.showArchive(url.lastPathComponent) }
@@ -952,6 +956,7 @@ extension LibraryViewModel {
             guard let self, self.mayStart(url.lastPathComponent) else { return }
             let didAccess = url.startAccessingSecurityScopedResource()
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
+            let folderPath = DispatchQueue.main.sync { self.folderNow(at: folderPath) }
             guard self.stillChosen(url, in: sourceFolder, toFolder: folderPath) else { return }
             // The panel chose a folder. A file that took its name while the
             // import waited was never chosen, even if it looks like a book.
@@ -1164,6 +1169,7 @@ extension LibraryViewModel {
         enqueueImport { [weak self] in
             defer { WebFetcher.discard(download) }
             guard let self, self.mayStart(download.file.lastPathComponent) else { return }
+            let folderPath = DispatchQueue.main.sync { self.folderNow(at: folderPath) }
             do {
                 let observer = progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver)
                 let fetched = download.readingPage(as: reading)
@@ -1408,7 +1414,7 @@ extension LibraryViewModel {
             presentAlert(
                 failureSummary,
                 title: ImportProgressWording.zipAlertTitle(for: result, addedBooks: acceptedBooks.count),
-                keeping: kept
+                keeping: kept, batchSummary: true
             )
         } else if progressResult.foundNoNewBook {
             presentAlert(
@@ -1470,9 +1476,9 @@ extension LibraryViewModel {
         let kept = sources.isEmpty ? [] : endImport(of: sources, wholeIn: nil)
         #if os(iOS)
         // The phone's alert for a failed import is titled as the spec asks.
-        presentAlert(message, title: title ?? ImportProgressWording.nothingImportedTitle, keeping: kept)
+        presentAlert([message], title: title ?? ImportProgressWording.nothingImportedTitle, keeping: kept)
         #else
-        presentAlert(message, title: title, keeping: kept)
+        presentAlert([message], title: title, keeping: kept)
         #endif
         tellEnd(importProgress.endHoldingAnnouncement(.failure))
     }
@@ -1504,6 +1510,7 @@ extension LibraryViewModel {
         let queue = importOperationQueue
         let progress = importProgress
         enqueueSave { [self] in
+            let folderPath = DispatchQueue.main.sync { self.folderNow(at: folderPath) }
             do {
                 // The overlay names the book by the title typed, and the
                 // step it is at, from creating its package on (FR10).

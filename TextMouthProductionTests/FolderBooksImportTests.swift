@@ -117,6 +117,56 @@ final class FolderBooksImportTests: XCTestCase {
         XCTAssertEqual(text.md5Hash, try FileImportService.md5Hash(of: text.bookFileURL))
     }
 
+    /// A book only in the cloud comes here as its checksum is read, and
+    /// iCloud Drive gives it a date in whole seconds then. That was taken for
+    /// a change of the book, so a folder of such books came in only when it
+    /// was imported again. The same change of a file that was here all along
+    /// still stops its import.
+    func testABookThatArrivesFromTheCloudAsItIsReadIsImported() throws {
+        let shelf = try writeFolder(["Berths.txt": "The west berth is free until seven."], named: "In the cloud")
+        let book = shelf.appendingPathComponent("Berths.txt")
+        /// Gives the file the date `seconds` after 1970.
+        func date(_ file: URL, _ seconds: TimeInterval) throws {
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: seconds)], ofItemAtPath: file.path)
+        }
+        /// Imports the book, whose date moves as it is read.
+        func importing(onlyInCloud: Bool) throws -> ZipImportResult {
+            try date(book, 1_750_000_000.25)
+            return FileImportService.importSupportedFiles(
+                [book], toFolder: folderPath, isDataless: { _ in onlyInCloud },
+                checksum: { file in
+                    try date(file, 1_750_000_000)
+                    return try FileImportService.importHash(of: file)
+                }
+            )
+        }
+        let refusal = try XCTUnwrap(importing(onlyInCloud: false).failures.first).message
+        XCTAssertTrue(refusal.hasSuffix(OriginalFileChanged().localizedDescription), refusal)
+
+        let result = try importing(onlyInCloud: true)
+
+        XCTAssertEqual(result.failures, [])
+        XCTAssertEqual(result.books.map(\.format), [.txt])
+    }
+
+    /// A Finder tag, a permission or a sync service's note on a file changes
+    /// no word of the book. Neither does its going away once it is copied,
+    /// and then the copy may be the only one left.
+    func testABookWhoseWordsStayIsImported() throws {
+        let shelf = try writeFolder(["1.txt": "The west berth is free.", "2.txt": "The east berth is let."], named: "Touched")
+        let (tagged, moved) = (shelf.appendingPathComponent("1.txt"), shelf.appendingPathComponent("2.txt"))
+        let result = FileImportService.importSupportedFiles([tagged, moved], toFolder: folderPath, progress: { event in
+            switch event {
+            case .importingBook(_, _, "1.txt", .copying): XCTAssertEqual(chmod(tagged.path, 0o600), 0)
+            case .importingBook(_, _, "2.txt", .publishing):
+                do { try FileManager.default.removeItem(at: moved) } catch { XCTFail(error.localizedDescription) }
+            default: break
+            }
+        })
+        XCTAssertEqual(result.failures, [])
+        XCTAssertEqual(result.books.count, 2)
+    }
+
     /// The first book is safely in the library. The second, now at the
     /// same path in a different folder, was never selected.
     func testImportStopsAtAReplacementFolderBetweenBooks() throws {

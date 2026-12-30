@@ -202,9 +202,22 @@ extension ReaderViewModel {
 
     // MARK: - Skip Sections
 
-    /// Set of heading IDs marked as "skip" for this book
+    /// The cuts in the current text, recomputed only when it or the choices
+    /// change. An unmodified array of choices shares its storage across reads.
+    var skippedSections: SkippedSections {
+        let choices = book.skippedHeadings ?? []
+        if let cached = cachedSkippedSections, cached.choices == choices { return cached.reach }
+        let reach = SkippedSections(choices, in: content?.contentIndex)
+        cachedSkippedSections = (choices, reach)
+        return reach
+    }
+
+    /// What each row says, including lower headings when the list expands.
+    /// Preserve any older ID that doesn't parse as a current heading.
     var skippedHeadingIDs: Set<String> {
-        Set(book.skippedHeadingIDs ?? [])
+        let ids = book.skippedHeadingIDs ?? []
+        let resolved = skippedSections.headingIDs
+        return ids.count == (book.skippedHeadings?.count ?? 0) ? resolved : resolved.union(ids)
     }
 
     /// Check whether a heading is marked as skipped
@@ -234,23 +247,35 @@ extension ReaderViewModel {
             announceToVoiceOver(ProtectionWording.cannotSkipSections)
             return
         }
-        var skipped = book.skippedHeadings ?? []
-        if skipped.contains(where: { $0.id == heading.id }) {
-            skipped.removeAll { $0.id == heading.id }
-            announceToVoiceOver(VoiceAndSpeedWording.sectionIncluded(heading.text))
+        let before = skippedSections
+        let id = heading.id
+        let owner = before.ownerByID[id] ?? id
+        var choices = book.skippedHeadings ?? []
+        var after: SkippedSections
+        if let root = choices.first(where: { $0.id == owner }) {
+            // A reread can have put another choice inside this one. Include
+            // brings the whole section back, whichever row the listener used.
+            choices.removeAll { $0.id == owner || before.ownerByID[$0.id] == owner }
+            after = SkippedSections(choices, in: content?.contentIndex)
+            announceToVoiceOver(VoiceAndSpeedWording.sectionIncluded(root.label))
         } else {
             let start = TextPlace(chapter: heading.chapterIndex, offset: heading.characterOffset)
-            skipped.append(SkippedHeading(heading, anchor: capturedAnchor(at: start)))
+            choices.append(SkippedHeading(heading, anchor: capturedAnchor(at: start), includesSubheadings: true))
+            after = SkippedSections(choices, in: content?.contentIndex)
+            after.dropChoicesCovered(by: id)
             announceToVoiceOver(VoiceAndSpeedWording.sectionSkipped(heading.text))
         }
-        if let index = content?.contentIndex { skipped = SkippedSectionFilter.measured(skipped, in: index) }
-        book.setSkippedHeadings(skipped)
-        libraryViewModel.updateSkippedHeadings(bookID: book.id, headings: skipped)
+        book.setSkippedHeadings(after.measured)
+        cachedSkippedSections = (after.measured, after)
+        libraryViewModel.updateSkippedHeadings(bookID: book.id, headings: after.measured)
         followSkipsAhead()
-        if !isAudioBook, heading.chapterIndex == currentChapterIndex,
-           !heading.startsAtOrBefore(chapterIndex: currentChapterIndex, characterOffset: currentCharacterOffset) {
-            speakChangedChapter()
-        }
+
+        // The choice may be behind the cursor, even in an earlier file.
+        // Compare only what is still to start in the chapter already loaded.
+        guard !isAudioBook, speechService.isActive,
+              before.piecesAhead(of: cursorPlace) != after.piecesAhead(of: cursorPlace) else { return }
+        finishingSkippedPiece = after.section(holding: cursorPlace).map { (cursorChapterPlay, $0) }
+        speakChangedChapter()
     }
 
     /// Has what plays after this chapter follow the skips as they now are: a
@@ -276,82 +301,101 @@ extension ReaderViewModel {
     }
 }
 
-/// Removes excluded heading ranges while preserving the source/filtered offset
-/// relationship required by seeking and playback highlighting. Speech
-/// preparation applies it to each chapter with the chapter's own headings
-/// (`ChapterSpeechInputs.prepare()`).
+/// What a book skips in this edition (FU144). Only the choices are stored.
+/// The reader and the exporter build the same ranges from the ordered index.
+struct SkippedSections: Sendable {
+    /// Includes the lower headings so the two lists and the pause rule agree.
+    private(set) var headingIDs: Set<String>
+    /// A covered row acts on the choice that covered it.
+    private(set) var ownerByID: [String: String] = [:]
+    /// One piece per heading, plus any opening carried from a previous file.
+    /// Adjacent pieces stay separate so the listener can finish the one under way.
+    private(set) var ranges: [Int: [Range<Int>]] = [:]
+    /// The explicit choices with their lengths, in the order they were saved.
+    private(set) var measured: [SkippedHeading]
+
+    /// An older skip ends at any heading or file boundary. A new skip stays
+    /// open until a peer or higher heading. Nothing inside can outlast it,
+    /// so even after an edit puts skips inside one another we need no stack.
+    init(_ skips: [SkippedHeading], in index: BookContentIndex?) {
+        let ids = skips.map(\.id)
+        headingIDs = Set(ids)
+        measured = skips
+        guard !skips.isEmpty, let index else { return }
+
+        var choices: [String: Int] = [:], starts: Set<Int> = []
+        for (i, id) in ids.enumerated() {
+            // The first copy is the one SkippedHeading.inStep keeps on load.
+            if choices[id] == nil { choices[id] = i }
+            starts.insert(skips[i].chapterIndex)
+            measured[i].forgetMeasure()
+        }
+
+        var parent: Int?
+        for (chapter, entry) in index.chapters.enumerated() {
+            guard parent != nil || starts.contains(chapter) else { continue }
+            var owner = parent
+            var start = 0
+            let count = max(0, entry.characterCount)
+            for stored in entry.headings {
+                // Match the row from allHeadings. A persisted ID can be
+                // stale even when the index's words and places are valid.
+                let heading = Heading(level: stored.level, text: stored.text, chapterIndex: chapter,
+                                      characterOffset: stored.characterOffset)
+                let end = min(max(start, heading.characterOffset), count)
+                if let owner { take(start..<end, in: chapter, for: owner) }
+                start = end
+                if let root = parent, heading.level <= skips[root].level { parent = nil }
+                owner = parent ?? choices[heading.id]
+                guard let owner else { continue }
+                if skips[owner].includesSubheadings { parent = owner }
+                headingIDs.insert(heading.id)
+                ownerByID[heading.id] = ids[owner]
+            }
+            if let owner { take(start..<count, in: chapter, for: owner) }
+        }
+    }
+
+    /// Charge this part of the chapter only to its outermost skip.
+    private mutating func take(_ range: Range<Int>, in chapter: Int, for owner: Int) {
+        guard !range.isEmpty else { return }
+        ranges[chapter, default: []].append(range)
+        measured[owner].take(range, in: chapter)
+    }
+
+    /// Only a fresh choice replaces the ones it covers. The pass already
+    /// assigned all their words and rows to that choice.
+    mutating func dropChoicesCovered(by id: String) {
+        let owners = ownerByID
+        measured.removeAll { $0.id != id && owners[$0.id] == id }
+    }
+
+    /// Parts beginning at or before the cursor have already started.
+    func piecesAhead(of place: TextPlace) -> ArraySlice<Range<Int>> {
+        (ranges[place.chapter] ?? []).drop { $0.lowerBound <= place.offset }
+    }
+
+    /// Look up a piece by its end. A page command may ask about thousands
+    /// of successive pages in one chapter before it finds one to read.
+    func section(holding place: TextPlace) -> Range<Int>? {
+        guard let pieces = ranges[place.chapter] else { return nil }
+        var low = 0, high = pieces.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            if pieces[middle].upperBound <= place.offset { low = middle + 1 }
+            else { high = middle }
+        }
+        guard low < pieces.count, pieces[low].contains(place.offset) else { return nil }
+        return pieces[low]
+    }
+}
+
+/// Removes excluded heading ranges while preserving the source/filtered
+/// offset relationship required by seeking and playback highlighting.
 enum SkippedSectionFilter {
-    /// The ranges, in UTF-16 offsets of a chapter's text, that skipped
-    /// headings take out: each skipped heading's section, from the heading to
-    /// the next heading (or the chapter's end). Empty when nothing is skipped.
-    /// `apply` removes them from the speech, and the page commands (PG02) use
-    /// them to pass over a page that begins inside one.
-    static func excludedRanges(
-        textLength: Int,
-        headings: [Heading],
-        skippedIDs: Set<String>
-    ) -> [Range<Int>] {
-        excludedSections(textLength: textLength, headings: headings, skippedIDs: skippedIDs).map(\.range)
-    }
-
-    /// `skips`, each with how much it takes out of the text that `index`
-    /// describes (`SkippedHeading.length`, FU143), and none where it takes
-    /// out nothing.
+    /// Measure the same pieces that speech and navigation pass over.
     static func measured(_ skips: [SkippedHeading], in index: BookContentIndex) -> [SkippedHeading] {
-        let skippedIDs = Set(skips.map(\.id))
-        let headings = index.allHeadings.grouped { $0.chapterIndex }
-        var lengths: [String: Int] = [:]
-        for chapter in Set(skips.map(\.chapterIndex)) where index.chapters.indices.contains(chapter) {
-            let length = index.chapters[chapter].characterCount
-            for section in excludedSections(textLength: length, headings: headings[chapter] ?? [], skippedIDs: skippedIDs) {
-                lengths[section.id] = section.range.count
-            }
-        }
-        return skips.map { skip in
-            var measured = skip
-            measured.length = lengths[skip.id]
-            return measured
-        }
-    }
-
-    /// The ranges `excludedRanges` gives, each with the ID of the skipped
-    /// heading that takes it out.
-    private static func excludedSections(
-        textLength: Int,
-        headings: [Heading],
-        skippedIDs: Set<String>
-    ) -> [(id: String, range: Range<Int>)] {
-        guard !skippedIDs.isEmpty, !headings.isEmpty else { return [] }
-
-        // Build ranges to exclude
-        var excludeRanges: [(id: String, range: Range<Int>)] = []
-        let sortedHeadings = headings.sortedStably { $0.characterOffset < $1.characterOffset }
-        for (i, heading) in sortedHeadings.enumerated() {
-            guard skippedIDs.contains(heading.id) else { continue }
-            let start = min(max(0, heading.characterOffset), textLength)
-            let end: Int
-            if i + 1 < sortedHeadings.count {
-                end = min(max(start, sortedHeadings[i + 1].characterOffset), textLength)
-            } else {
-                end = textLength
-            }
-            if start < end { excludeRanges.append((heading.id, start..<end)) }
-        }
-        return excludeRanges
-    }
-
-    static func apply(
-        text: String,
-        headings: [Heading],
-        skippedIDs: Set<String>
-    ) -> (text: String, offsetMap: OffsetMap) {
-        let excludeRanges = excludedRanges(
-            textLength: text.utf16Length,
-            headings: headings,
-            skippedIDs: skippedIDs
-        )
-
-        return removing(excludeRanges, from: text)
+        SkippedSections(skips, in: index).measured
     }
 
     /// `text` without `ranges`, UTF-16 ranges of it, and the map between
@@ -364,12 +408,13 @@ enum SkippedSectionFilter {
     static func removing(_ ranges: [Range<Int>], from text: String) -> (text: String, offsetMap: OffsetMap) {
         guard !ranges.isEmpty else { return (text, .identity) }
 
-        // Build filtered text and offset map by tracking deletions.
-        // Each excluded range shifts all subsequent target positions by the range's length.
+        // An offset anywhere inside a deletion must lead to the first word
+        // after it. Keeping both edges also lets a long list of subheadings
+        // use the map's binary search when exporting each section.
         var result = ""
         var pos = 0
-        var cumulativeDelta = 0
-        var points: [(targetPos: Int, cumulativeDelta: Int)] = []
+        var map = SpanReplacementMap()
+        map.mapsWholeSpans = true
         let textLength = text.utf16Length
 
         for given in ranges.sortedStably(by: { $0.lowerBound < $1.lowerBound }) {
@@ -384,20 +429,14 @@ enum SkippedSectionFilter {
                 let endIdx = text.index(atUTF16Offset: min(range.lowerBound, text.utf16Length))
                 result += text[startIdx..<endIdx]
             }
-            // Record the deletion: at the current target position, delta increases
-            // by the number of characters removed in this range.
-            let deletedCount = range.upperBound - range.lowerBound
-            cumulativeDelta += deletedCount
-            let targetPos = range.lowerBound - (cumulativeDelta - deletedCount)
-            points.append((targetPos: targetPos, cumulativeDelta: cumulativeDelta))
-
+            map.replace(sourceRange: range, withLength: 0)
             pos = range.upperBound
         }
         if pos < text.utf16Length {
             let startIdx = text.index(atUTF16Offset: pos)
             result += text[startIdx...]
         }
-        return (result, OffsetMap(points: points))
+        return (result, map.points.isEmpty ? .identity : map.offsetMap)
     }
 }
 

@@ -42,6 +42,11 @@ struct BrailleLayoutBlock: Equatable, Sendable {
     /// in the middle of which a print page begins. It is then laid out as
     /// that block's runover lines.
     var isContinuation = false
+    /// Which of the book's stanzas a list item is a line of, if any
+    /// (`BraillePrintBlock.linesApart(in:)`).
+    var stanza: Int?
+    /// Where each equation can run over, in the translated text.
+    var breaks: UEBMathTranslator.Breaks = [:]
 }
 
 // MARK: - Layout
@@ -65,6 +70,7 @@ enum BrailleLayout {
     /// A row of cells while it is built: scalars, joined into a `String` once
     /// the row is final, so that building a book's rows takes linear time.
     private typealias Row = [Unicode.Scalar]
+    private typealias Breaks = UEBMathTranslator.Breaks
 
     /// The margins BANA gives, as the number of blank cells before the text.
     private enum Margin {
@@ -152,7 +158,10 @@ enum BrailleLayout {
 
         /// The block's words, one blank cell between two.
         let cells: Row
+        let breaks: Breaks
         let kind: Kind
+        /// The stanza it is a line of, if any.
+        let stanza: Int?
         /// The blank cells before the block's first line and before each of
         /// its others; 0 for a centered heading.
         let firstIndent: Int
@@ -172,9 +181,9 @@ enum BrailleLayout {
         /// from its margins.
         func lines(width: Int) -> BlockLines {
             guard kind == .centeredHeading else {
-                return .filled(LineFiller(cells: cells, width: width, firstIndent: firstIndent, runIndent: runIndent))
+                return .filled(LineFiller(cells: cells, breaks: breaks, width: width, firstIndent: firstIndent, runIndent: runIndent))
             }
-            return .centered(BrailleLayout.centeredHeadingLines(cells, width: width, side: Margin.centeredSide)[...])
+            return .centered(BrailleLayout.centeredHeadingLines(cells, breaks: breaks, width: width, side: Margin.centeredSide)[...])
         }
 
         /// The block's lines when the first is line 1 of a page that ends in
@@ -189,7 +198,7 @@ enum BrailleLayout {
             let side = width - room
             let longestWord = cells.split(separator: BrailleCells.blank).map(\.count).max() ?? 0
             guard longestWord <= width - 2 * side else { return lines }
-            return .centered(BrailleLayout.centeredHeadingLines(cells, width: width, side: side)[...])
+            return .centered(BrailleLayout.centeredHeadingLines(cells, breaks: breaks, width: width, side: side)[...])
         }
 
         /// The lines at the block's start that go on one page: a list item's
@@ -238,7 +247,8 @@ enum BrailleLayout {
     /// `block` laid out for lines of `width` cells, or nil when its text
     /// holds no word.
     private static func laidOutBlock(_ block: BrailleLayoutBlock, width: Int) -> LaidOutBlock? {
-        let cells = cellsBetweenSingleBlanks(block.block.text)
+        var breaks = block.breaks
+        let cells = cellsBetweenSingleBlanks(block.block.text, breaks: &breaks)
         guard !cells.isEmpty else { return nil }
         let kind: LaidOutBlock.Kind
         let firstIndent: Int
@@ -267,7 +277,7 @@ enum BrailleLayout {
             (kind, firstIndent, runIndent) = (.indentedHeading, indent, indent)
         }
         return LaidOutBlock(
-            cells: cells, kind: kind,
+            cells: cells, breaks: breaks, kind: kind, stanza: block.stanza,
             // Text that goes on after a print page's start goes on as runover lines.
             firstIndent: block.isContinuation ? runIndent : firstIndent, runIndent: runIndent,
             blankBefore: kind == .centeredHeading || kind == .indentedHeading, blankAfter: kind == .centeredHeading
@@ -282,6 +292,9 @@ enum BrailleLayout {
     /// 8.3.2b), and none between its items. A list is a run of list items, of
     /// any depth, with no other block between them.
     ///
+    /// The lines of a stanza are set apart alike: "Leave a blank line before
+    /// and after a poem" (13.3.1a), and "before each stanza" (13.4.1a).
+    ///
     /// The blank lines are also what tell a list from the text around it
     /// when the book is read back (FMT20). An item's first line starts in
     /// cell 1, as a paragraph's runover lines do, so an item right after a
@@ -295,12 +308,17 @@ enum BrailleLayout {
     /// look-ahead, `Paginator.linesNeeded(fromHeadingAt:)`, counts on.
     private static func setListsApart(_ blocks: inout [LaidOutBlock]) {
         for index in blocks.indices where blocks[index].kind == .listItem {
-            let before = index > blocks.startIndex ? blocks[index - 1].kind : nil
-            let after = index < blocks.endIndex - 1 ? blocks[index + 1].kind : nil
-            if before != .listItem && (before != .indentedHeading || blocks[index].pageStart != nil) {
+            let block = blocks[index]
+            let before = index > blocks.startIndex ? blocks[index - 1] : nil
+            let after = index < blocks.endIndex - 1 ? blocks[index + 1] : nil
+            /// Whether `other` is an item of the same list, or a line of the same stanza.
+            func isTogether(with other: LaidOutBlock?) -> Bool {
+                other?.kind == .listItem && other?.stanza == block.stanza
+            }
+            if !isTogether(with: before) && (before?.kind != .indentedHeading || block.pageStart != nil) {
                 blocks[index].blankBefore = true
             }
-            if after != .listItem { blocks[index].blankAfter = true }
+            if !isTogether(with: after) { blocks[index].blankAfter = true }
         }
     }
 
@@ -318,16 +336,16 @@ enum BrailleLayout {
     /// never cut for this), and the line may still have such a margin;
     /// `centered` then moves it a cell when it can, and otherwise the line
     /// is read back as a heading of another level, with its text whole.
-    private static func centeredHeadingLines(_ cells: Row, width: Int, side: Int) -> [Row] {
+    private static func centeredHeadingLines(_ cells: Row, breaks: Breaks, width: Int, side: Int) -> [Row] {
         let widest = width - 2 * side
-        var lines = wrap(cells, width: widest)
+        var lines = wrap(cells, breaks: breaks, width: widest)
         let isAmbiguous = lines.contains {
             Margin.ambiguousForCentered.contains(centeringPadding(of: $0, width: width))
         }
         if isAmbiguous {
             // The longest word is kept whole, as far as the first width allows.
             let longestWord = min(cells.split(separator: BrailleCells.blank).map(\.count).max() ?? 1, widest)
-            lines = wrap(cells, width: min(max(width - 2 * Margin.centeredSideWhenNarrowed, longestWord), widest))
+            lines = wrap(cells, breaks: breaks, width: min(max(width - 2 * Margin.centeredSideWhenNarrowed, longestWord), widest))
         }
         return lines.map { centered($0, width: width) }
     }
@@ -335,24 +353,26 @@ enum BrailleLayout {
     /// The cells of `text` with one blank cell between two words, a word
     /// being a run of cells between blank cells or white space, and none at
     /// either end.
-    private static func cellsBetweenSingleBlanks(_ text: String) -> Row {
+    private static func cellsBetweenSingleBlanks(_ text: String, breaks: inout Breaks) -> Row {
         var cells: Row = []
         var needsBlank = false
-        for scalar in text.unicodeScalars {
+        for (i, scalar) in text.unicodeScalars.enumerated() {
             if scalar == BrailleCells.blank || scalar.properties.isWhitespace {
                 needsBlank = !cells.isEmpty
                 continue
             }
             if needsBlank { cells.append(BrailleCells.blank) }
             needsBlank = false
+            // Translate each cut once, as the spaces before it collapse.
+            if i != cells.count, !breaks.isEmpty, let cut = breaks.removeValue(forKey: i) { breaks[cells.count] = cut }
             cells.append(scalar)
         }
         return cells
     }
 
     /// `cells` filled into lines of at most `width` cells with no margin.
-    private static func wrap(_ cells: Row, width: Int) -> [Row] {
-        var filler = LineFiller(cells: cells, width: width, firstIndent: 0, runIndent: 0)
+    private static func wrap(_ cells: Row, breaks: Breaks, width: Int) -> [Row] {
+        var filler = LineFiller(cells: cells, breaks: breaks, width: width, firstIndent: 0, runIndent: 0)
         var lines: [Row] = []
         while let line = filler.next(within: width) { lines.append(line) }
         return lines
@@ -371,6 +391,7 @@ enum BrailleLayout {
     private struct LineFiller {
         /// The text, one blank cell between two words.
         let cells: Row
+        let breaks: Breaks
         /// The cells of a whole line.
         let width: Int
         /// The blank cells before the next line, and before each after it.
@@ -382,8 +403,9 @@ enum BrailleLayout {
         /// span many pages. Search for its following blank only once.
         private var wordEnd = 0
 
-        init(cells: Row, width: Int, firstIndent: Int, runIndent: Int) {
+        init(cells: Row, breaks: Breaks, width: Int, firstIndent: Int, runIndent: Int) {
             self.cells = cells
+            self.breaks = breaks
             self.width = width
             indent = firstIndent
             self.runIndent = runIndent
@@ -404,6 +426,15 @@ enum BrailleLayout {
             while !isAtEnd {
                 if next >= wordEnd {
                     wordEnd = cells[next...].firstIndex(of: BrailleCells.blank) ?? cells.count
+                    // Keep the comparison with its right operand, even if
+                    // only part of a long sum fits beside it (GTM 1.4.2).
+                    if !breaks.isEmpty, breaks[next] == .comparison, wordEnd + 1 < cells.count, breaks[wordEnd + 1] == .sequence {
+                        let end = cells[(wordEnd + 1)...].firstIndex(of: BrailleCells.blank) ?? cells.count
+                        let full = width - max(indent, runIndent)
+                        if end - next <= full || BrailleLayout.mathCutLength(from: next, room: full, breaks: breaks) != nil {
+                            wordEnd = end
+                        }
+                    }
                 }
                 let word = cells[next..<wordEnd]
                 // The word follows on the line, with a blank cell before it
@@ -419,14 +450,47 @@ enum BrailleLayout {
                 guard room >= width else { return nil }
                 // A word longer than a whole line from its indent: cut it to
                 // fit, and leave the rest to the next line.
-                let cut = BrailleLayout.cutLength(of: word, room: max(room - line.count, 1))
-                line.append(contentsOf: word.prefix(cut))
-                next += cut
+                let space = max(room - line.count, 1)
+                let cut = BrailleLayout.mathCutLength(from: next, room: space, breaks: breaks)
+                let length = cut?.length ?? BrailleLayout.cutLength(of: word, room: space)
+                line.append(contentsOf: word.prefix(length))
+                if cut?.continuation == true { line.append("⠐") }
+                next += length
                 break
             }
             indent = runIndent
             return line
         }
+    }
+
+    /// Among the divisions that fit, prefer the lowest rank, then the
+    /// latest position. Include room for dot 5 when the sequence needs it.
+    private static func mathCutLength(from start: Int, room: Int, breaks: Breaks) -> (length: Int, continuation: Bool)? {
+        guard room > 0, !breaks.isEmpty else { return nil }
+        var best: (length: Int, continuation: Bool)?, rank = Int.max
+        for length in 1...room {
+            guard case let .division(priority, dot) = breaks[start + length],
+                  priority <= rank, !dot || length < room else { continue }
+            best = (length, dot)
+            rank = priority
+        }
+        return best
+    }
+
+    /// If a unit such as a long number cannot fit even on a fresh line,
+    /// let the writer keep the reading before any cells could be cut apart.
+    static func canWrapMath(_ block: BrailleLayoutBlock, width: Int) -> Bool {
+        guard let layout = laidOutBlock(block, width: width) else { return false }
+        let room = width - (layout.kind == .centeredHeading ? 2 * Margin.centeredSide : max(layout.firstIndent, layout.runIndent))
+        for word in layout.cells.split(separator: BrailleCells.blank) where word.count > room {
+            guard word.indices.contains(where: { layout.breaks[$0] != nil }) else { continue }
+            var start = word.startIndex
+            while word.endIndex - start > room {
+                guard let cut = mathCutLength(from: start, room: room, breaks: layout.breaks) else { return false }
+                start += cut.length
+            }
+        }
+        return true
     }
 
     // MARK: Cutting a long word

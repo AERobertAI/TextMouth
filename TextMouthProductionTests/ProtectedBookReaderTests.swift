@@ -76,9 +76,10 @@ final class ProtectedBookReaderTests: XCTestCase {
         try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
     }
 
-    /// A library that holds `book`, with busy marks of its own.
+    /// A library that holds `book`, with busy marks of its own. The launch's work is left out: on a slower Mac it adopts the
+    /// book's package once more while a test changes the password.
     private func makeLibrary() -> LibraryViewModel {
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         library.textRereads = TextRereads()
         return library
@@ -606,7 +607,9 @@ final class ProtectedBookReaderTests: XCTestCase {
     func testARowStopsSayingLockedWhenAnotherDeviceTookThePasswordOff() throws {
         try prepare(hasPackage: true)
         let file = book.bookFileURL
-        let library = makeLibrary()
+        // Without the launch's work, whose own look would find the password in the package before the rows are asked.
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
         let phone = PhoneLibraryFixture.rows(of: library)
         /// Whether the iPhone's row of the book says "Locked".
         func phoneSaysLocked() -> Bool? { phone.row(.book(book.id))?.label.contains(ProtectionWording.lockedState) }
@@ -721,8 +724,10 @@ final class ProtectedBookReaderTests: XCTestCase {
         assertSaid(ProtectionWording.removeFailed)
     }
 
-    /// A write that fails, here into a folder that takes no new file, changes nothing.
+    /// A write that fails, here into a folder that takes no new file, changes nothing. The book's record can't be saved
+    /// there either, which would show in the status that a later test reads.
     func testARemovalThatCannotWriteLeavesTheBookAsItWas() throws {
+        _ = cleanSharedFailureCenter()
         try prepare(hasPackage: true)
         let reader = openWithRememberedPassword()
         let protected = try Data(contentsOf: book.bookFileURL)

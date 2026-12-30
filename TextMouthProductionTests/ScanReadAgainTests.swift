@@ -120,8 +120,8 @@ final class ScanReadAgainTests: ScanReadingTestCase {
     // MARK: Reading Again
 
     /// While the pages are read the package is as it was, a quit has nothing
-    /// to wait for, and the book can be moved in; the new text then takes the
-    /// places as they are by that time.
+    /// to wait for, the device stays awake, and the book can be moved in; the
+    /// new text then takes the places as they are by that time.
     func testReadingAgainKeepsTheTextUntilTheEndAndThePlacesOfThatMoment() async throws {
         let (model, reader, book) = try await openScan()
         _ = await question(of: reader)
@@ -133,12 +133,19 @@ final class ScanReadAgainTests: ScanReadingTestCase {
             _ = goOn.wait(timeout: .now() + 20)
         }
 
+        var holds: [String] = []
+        model.beginHold = { name in
+            holds.append(name)
+            return { holds.removeAll { $0 == name } }
+        }
+
         let reading = reader.readScanAgain()
         await fulfillment(of: [lastPage], timeout: 20)
 
         XCTAssertEqual(try text(of: book), markdown(Self.words))
         XCTAssertFalse(model.textRereads.quitWork().isRunning())
         XCTAssertNil(model.readingAgainRefusal(of: book.id), "the book can be used")
+        XCTAssertEqual(holds, ["Reading a scan again"])
         // The listener has gone on to the third page, and marks a place there.
         let shown = try XCTUnwrap(reader.content)
         reader.navigateTo(chapterIndex: 0, characterOffset: try offset(of: "beside", in: shown))
@@ -146,6 +153,7 @@ final class ScanReadAgainTests: ScanReadingTestCase {
         goOn.signal()
         await reading.value
 
+        XCTAssertEqual(holds, [], "the device was still held")
         XCTAssertEqual(recognizer.requests.map(\.pageNumber), [1, 2, 3, 4])
         XCTAssertEqual(try text(of: book), markdown(Self.improved))
         let content = try XCTUnwrap(reader.content)

@@ -1631,6 +1631,7 @@ targets:
       - TextMouthProductionTests/BrailleEmphasisReadingTests.swift
       - TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift
       - TextMouthProductionTests/BrailleExportSignsTests.swift
+      - TextMouthProductionTests/BrailleExportUEBMathTests.swift
       - TextMouthProductionTests/BrailleExportWriterTests.swift
       - TextMouthProductionTests/BrailleFileCodeRecordTests.swift
       - TextMouthProductionTests/BrailleFileCodeTests.swift
@@ -1706,6 +1707,7 @@ targets:
       - TextMouthProductionTests/EquationPageTests.swift
       - TextMouthProductionTests/EquationSpeechTests.swift
       - TextMouthModuleTests/EquationTests.swift
+      - TextMouthModuleTests/UEBMathTranslatorTests.swift
       - TextMouthProductionTests/ExportContentsListTests.swift
       - TextMouthProductionTests/ExportDeepChapterWalkerTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift
@@ -1760,6 +1762,7 @@ targets:
       - TextMouthProductionTests/ImportDecisionQueueTests.swift
       - TextMouthProductionTests/ImportDecisionTestSupport.swift
       - TextMouthProductionTests/ImportFinishedAfterDuplicateTests.swift
+      - TextMouthProductionTests/ImportFollowsFolderTests.swift
       - TextMouthProductionTests/ImportFuzzMutator.swift
       - TextMouthModuleTests/ImportFuzzMutatorTests.swift
       - TextMouthProductionTests/ImportProgressWordingTests.swift
@@ -1851,6 +1854,8 @@ targets:
       - TextMouthModuleTests/PPTXDeckReaderTests.swift
       - TextMouthModuleTests/PDFExtractionDiagnosticsTests.swift
       - TextMouthProductionTests/PDFExportWriterTests.swift
+      - TextMouthModuleTests/PDFReadingOrderTests.swift
+      - TextMouthProductionTests/PDFTestFixtures.swift
       - TextMouthProductionTests/PDFStructureReader.swift
       - TextMouthProductionTests/PackContainerTests.swift
       - TextMouthProductionTests/PackageImportCancellationTests.swift

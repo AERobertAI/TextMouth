@@ -680,8 +680,8 @@ extension LibraryWindowView {
                     // Ticks in the steps the time on a book moves in,
                     // counted from when the book under way began, so
                     // that time keeps up between the import's reports.
-                    TimelineView(.periodic(from: progress.state.book?.startedAt ?? Date(), by: ImportProgressWording.timeOnBookStep)) { context in
-                        importProgressOverlay(for: libraryViewModel, at: context.date)
+                    TimelineView(.periodic(from: progress.state.book?.startedAt ?? Date(), by: ImportProgressWording.timeOnBookStep)) { _ in
+                        importProgressOverlay(for: libraryViewModel, at: progress.now())
                     }
                 }
             }

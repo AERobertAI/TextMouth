@@ -494,8 +494,8 @@ final class OnDiskContractTests: XCTestCase {
         let skip = try XCTUnwrap(skips.first)
         XCTAssertEqual(
             Set(skip.keys),
-            // FU143: what the skip takes out, for the time remaining.
-            ["level", "label", "chapterIndex", "characterOffset", "anchor", "length"],
+            // FU144 gives the choice its reach. FU143 measures the result.
+            ["level", "label", "chapterIndex", "characterOffset", "anchor", "includesSubheadings", "length"],
             Self.because("a skipped heading's key", Self.keyForces)
         )
         let anchor = try XCTUnwrap(position["anchor"] as? [String: Any])
@@ -891,17 +891,19 @@ final class OnDiskContractTests: XCTestCase {
                     // contracted Hungarian reads "kicsi" as written (B317), and
                     // contracted American and British "vitamin C--that" (B338);
                     // only a book in one of those three tables is read again.
-                    // 1.6.0 also keeps print names on braille pages (FR68).
-                    "braille": "1.6.0",
+                    // 1.6.0 also keeps print names on braille pages (FR68). At 1.6.1 a
+                    // blank row at a page's foot cuts no sentence, and a PEF's page
+                    // numbers are found where its lines end before its page does.
+                    "braille": "1.6.1",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
                     "mobi": "1.1.6", "kfx": "1.0.1",
                     // Pictures of pages and comics are read again once at 1.1.0, for the lines whose
                     // letters touch (B56) and for a comic's words in the story's order (DR14).
                     "picture": "1.1.0", "comic": "1.1.0",
-                    // A scan gains those lines too, but no PDF is read again at launch for it: the
-                    // listener is asked as a scan opens (FU98, `ScanReadAgainTests`).
-                    "pdf": "1.1.0",
+                    // 1.1.0 offers better recognition as a scan opens (FU98).
+                    // 1.1.1 only replaces changed, wholly printed readings (T10).
+                    "pdf": "1.1.1",
                     // A Keynote presentation's headings say their slides' numbers, as a deck's do (FR63).
                     "iworkKeynote": "1.1.1",
                     // Pictures marked as pictures (B258), and numbers with every digit (FU16).
@@ -1027,7 +1029,9 @@ final class OnDiskContractTests: XCTestCase {
     /// A book with every field set, its feed link included.
     private static func bookWithEveryFieldSet() -> Book {
         let anchor = TextAnchor(before: "before", after: "after", fraction: 0.5, measuredIn: "3.0.7/1.0.0")
-        let skipped = SkippedHeading(level: 2, label: "Heading", chapterIndex: 1, characterOffset: 7, anchor: anchor, length: 40)
+        let skipped = SkippedHeading(
+            level: 2, label: "Heading", chapterIndex: 1, characterOffset: 7, anchor: anchor, includesSubheadings: true, length: 40
+        )
         let waiting = SkippedHeading(level: 3, label: "Waiting", chapterIndex: 2, characterOffset: 9, anchor: anchor)
         let fingerprint = FileFingerprint(
             stamp: FileStamp(byteCount: 1_000, modificationTimeNanoseconds: 1_000_000_007),

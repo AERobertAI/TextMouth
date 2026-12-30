@@ -179,6 +179,7 @@ struct SealedBook: Codable {
 
     /// Compare the digest of every source as it enters the stream with its
     /// earlier inventory. SealedFile then reads the entire result back.
+    /// A file saved since then is no damage, which only unlocking finds.
     func seal(_ package: URL, to url: URL, password: Secret) throws -> SealedFile {
         try SealedFile.create(at: url, password: password) { append in
             try appendDirectory(append)
@@ -189,12 +190,12 @@ struct SealedBook: Codable {
                     let bytes = try handle.read(upToCount: SealedFile.chunkSize)
                     if let bytes {
                         remaining -= Int64(bytes.count)
-                        guard remaining >= 0 else { throw UnlockFailure.damaged }
+                        guard remaining >= 0 else { throw ProtectionRemoval.Failure.couldNotWrite }
                         try append(bytes)
                     }
                     return bytes
                 }
-                guard remaining == 0, digest == entry.digest else { throw UnlockFailure.damaged }
+                guard remaining == 0, digest == entry.digest else { throw ProtectionRemoval.Failure.couldNotWrite }
             }
         }
     }

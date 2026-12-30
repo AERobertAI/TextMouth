@@ -263,7 +263,7 @@ final class SealedBookTests: XCTestCase {
         source.lastProblem = "A passage copied from a reply."
         book.webSource = source
         try book.makeBookInfo().save(to: book.tmbDirectory)
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         XCTAssertTrue(book.staysOffSyncBackup)
         library.reloadingWebBooks.insert(book.id)
@@ -1054,9 +1054,11 @@ final class SealedBookTests: XCTestCase {
     func testASaveAtTheExchangeSurvivesEveryPasswordOperation() throws {
         let plain = try makeBook()
         let note = plain.tmbDirectory.appendingPathComponent("note from another window")
-        let arriving = Data("Keep the two longer screws.".utf8)
-        // The write is made on the old side immediately before the swap.
+        var arriving = Data()
+        // The write is made on the old side immediately before the swap, and
+        // is a new one at each attempt, so no attempt finds the book at rest.
         func lateSave(_ stage: URL, _ package: URL) -> Int32? {
+            arriving = Data("Keep the longer screws, \(UUID().uuidString).".utf8)
             do { try SavedFile.write(arriving, to: note) } catch { return EIO }
             return SavedFile.swapItems(stage, package)
         }
@@ -1070,6 +1072,62 @@ final class SealedBookTests: XCTestCase {
             XCTAssertEqual(try Data(contentsOf: note), arriving)
             XCTAssertNoThrow(try held.read(wrapped.book.bookFileURL))
             try FileManager.default.removeItem(at: note)
+        }
+    }
+
+    /// A save during one attempt is taken along by the next: the listener is
+    /// not refused because the launch wrote the book's record meanwhile. A
+    /// save that goes on ends the attempts with the book as it was.
+    func testOneSaveMeanwhileOnlyBeginsTheExchangeAgain() throws {
+        let plain = try makeBook()
+        let note = plain.tmbDirectory.appendingPathComponent("note from another window")
+        let arriving = Data("Keep the two longer screws.".utf8)
+        var swaps = 0
+        func saveOnce(_ stage: URL, _ package: URL) -> Int32? {
+            swaps += 1
+            if swaps == 1 { do { try SavedFile.write(arriving, to: note) } catch { return EIO } }
+            return SavedFile.swapItems(stage, package)
+        }
+        let wrapped = try BookProtection.apply(.protect(password), to: plain, swap: saveOnce)
+        XCTAssertEqual(swaps, 2)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: note.path), "the note went into the protected file")
+        swaps = 0
+        let held = try XCTUnwrap(wrapped.file)
+        let late = Data("And the washers.".utf8)
+        let restored = try BookProtection.apply(.remove(held), to: wrapped.book, swap: { stage, package in
+            swaps += 1
+            if swaps == 1 { do { try SavedFile.write(late, to: note.appendingPathExtension("2")) } catch { return EIO } }
+            return SavedFile.swapItems(stage, package)
+        })
+        XCTAssertEqual(swaps, 2)
+        XCTAssertEqual(try Data(contentsOf: note), arriving)
+        XCTAssertEqual(try Data(contentsOf: note.appendingPathExtension("2")), late)
+        XCTAssertEqual(try Data(contentsOf: restored.book.bookFileURL), words)
+
+        // One attempt alone refuses, in no words about a damaged file.
+        try FileManager.default.removeItem(at: note)
+        swaps = 0
+        XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: restored.book, attempts: 1, swap: saveOnce)) {
+            XCTAssertEqual($0 as? ProtectionRemoval.Failure, .couldNotWrite)
+        }
+        XCTAssertEqual(swaps, 1)
+    }
+
+    /// The record is written while the new file is being made, before any
+    /// swap: that is a save, not a damaged book.
+    func testARecordSavedWhileTheBookIsSealedIsNoDamage() throws {
+        let book = try makeBook()
+        let stale = try SealedBook(book, inventory: SealedBook.inventory(in: book.tmbDirectory))
+        for longer in [true, false] {
+            let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+            let saved = try Data(contentsOf: record)
+            try SavedFile.write(longer ? saved + Data(" ".utf8) : saved.dropLast(), to: record)
+            let target = try makeSandboxDirectory("Sealing").appendingPathComponent("Desk.sealed")
+            XCTAssertThrowsError(try stale.seal(book.tmbDirectory, to: target, password: password)) {
+                XCTAssertEqual($0 as? ProtectionRemoval.Failure, .couldNotWrite)
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+            try SavedFile.write(saved, to: record)
         }
     }
 
@@ -1165,7 +1223,7 @@ final class SealedBookTests: XCTestCase {
     @MainActor
     func testProtectionRefusals() async throws {
         let book = try makeBook()
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         var audio = book
         audio.format = .audio
@@ -1176,7 +1234,8 @@ final class SealedBookTests: XCTestCase {
         let feedReason = await library.protectionRefusal(for: article, changing: false)
         XCTAssertEqual(feedReason, ProtectionWording.feedRefusal)
         XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: article))
-        let cloud = MaintenanceFileAccess(isDataless: { $0 == book.bookFileURL })
+        // By its name: a listing of the package spells the folders before it in its own way.
+        let cloud = MaintenanceFileAccess(isDataless: { $0.lastPathComponent == book.bookFileURL.lastPathComponent })
         let cloudReason = await library.protectionRefusal(for: book, changing: false, access: cloud)
         XCTAssertEqual(cloudReason, ProtectionWording.cloudRefusal)
         let sessions = BookTextEditSessions()
@@ -1203,7 +1262,7 @@ final class SealedBookTests: XCTestCase {
         let restore = CredentialStores.use(InMemoryCredentialStore())
         defer { restore() }
         let book = try makeBook()
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.textRereads = TextRereads()
         library.library = Library(books: [book])
         let gate = WorkGate()
@@ -1243,7 +1302,7 @@ final class SealedBookTests: XCTestCase {
         let restore = CredentialStores.use(store)
         defer { restore() }
         let book = try makeBook()
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.textRereads = TextRereads()
         library.library = Library(books: [book])
         let first = await library.setPassword(of: book.id, changing: false, current: nil, password: password, remember: true)
@@ -1281,7 +1340,7 @@ final class SealedBookTests: XCTestCase {
     func testNotesStaySealedAcrossEditsClosingAndRemoval() throws {
         let original = try makeBook()
         let book = try BookProtection.apply(.protect(password), to: original).book
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         library.textRereads = TextRereads()
         try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: password)
@@ -1444,6 +1503,13 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try refreshed.opened(using: next.readingKey), mark)
         let restored = try BookProtection.apply(.remove(next), to: changed.book).book
         XCTAssertEqual(restored.readerBookmarks.first, mark)
+        // A sealed note cut short opens with no key, and is never shown as it stands.
+        var broken = restored
+        broken.bookmarks[0].label = String(stored.label.dropLast(5))
+        XCTAssertTrue(broken.bookmarks[0].hasSealedWords)
+        let shown = broken.openingBookmarks()
+        XCTAssertTrue(shown.damaged)
+        XCTAssertEqual(shown.marks.first?.label, "")
     }
 
     /// A copy on this device can predate protection, or come from a
@@ -1527,9 +1593,11 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(item.items.first?.files.first?.source, .copy(book.bookFileURL))
         let folder = try makeSandboxDirectory("Export")
         let conversions: Set<BookExportKind> = [.markdown, .plainText, .spokenAudio, .transcript]
+        XCTAssertFalse(BookTextEditSessions.canEditText(of: book, isTranscribed: false))
         ProtectionDetector.forget(book.bookFileURL)
         XCTAssertTrue(BookExportService.plan([oldOffer], kinds: conversions, in: folder).files.isEmpty)
-        XCTAssertFalse(BookTextEditSessions.canEditText(of: book, isTranscribed: false))
+        // A row looks at no file, so before the library's first look it can
+        // still offer the edit, which then asks the file itself.
         ProtectionDetector.forget(book.bookFileURL)
         let editable = await BookTextEditSessions.hasText(book)
         XCTAssertFalse(editable, "An action from a stale row cannot start an edit")
@@ -1547,7 +1615,7 @@ final class SealedBookTests: XCTestCase {
         try FileManager.default.createDirectory(at: pending.deletingLastPathComponent(), withIntermediateDirectories: true)
         try SavedFile.write(words, to: pending)
         defer { try? FileManager.default.removeItem(at: pending) }
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         let refusal = await library.protectionRefusal(for: book, changing: false)
         XCTAssertEqual(refusal, ProtectionWording.pendingScan)

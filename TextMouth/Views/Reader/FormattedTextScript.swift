@@ -180,11 +180,13 @@ enum FormattedTextScript {
     ///   checks every length. It answers `{ok: true, blocks, paints}`, or
     ///   `{ok: false, block, expected, found}` at the first block whose text
     ///   is not as long as the map says, which is a bug of the writer's.
-    /// - `show(s0, s1, w0, w1, scroll, mark)`: paints the sentence `s0..<s1`
-    ///   and the word `w0..<w1` (chapter offsets; an empty range paints
-    ///   nothing), puts `aria-current="location"` on the sentence's block
-    ///   when `mark` is true and on no block when it is false, and, when
-    ///   `scroll` is true, brings the sentence into view if it is not. The
+    /// - `show(s0, s1, w0, w1, scroll, mark, paintsWord)`: paints the
+    ///   sentence `s0..<s1` and, unless `paintsWord` is false, the word
+    ///   `w0..<w1` (chapter offsets; an empty range paints nothing), puts
+    ///   `aria-current="location"` on the sentence's block when `mark` is
+    ///   true and on no block when it is false, and, when `scroll` is true,
+    ///   brings the sentence into view if it is not, or the word of one that
+    ///   is longer than the view. The
     ///   app marks the block only while the book rests (B58), since the
     ///   iPhone's VoiceOver says "Current location" at each change of the
     ///   mark. It answers the number of the block marked, or -1. Setting and
@@ -220,8 +222,10 @@ enum FormattedTextScript {
     ///   their numbers (`options.base` is the address the page was saved
     ///   from).
     ///   It answers `{texts, blocks, links}`: each text node that holds a
-    ///   letter or a digit, the number of the block element holding each,
-    ///   and how many links the page has.
+    ///   letter or a digit, after a space where one without any, or a line
+    ///   break, stands between it and the last in the same block; the number
+    ///   of the block element holding each; and how many links the page has.
+    ///   For an XHTML document that is not well formed it answers null.
     /// - `setupAligned(words, map, length, trims, edges, parts)`: takes the
     ///   alignment (`FormattedTextAlignment.Result`), makes each block of the
     ///   map focusable, shows any element with an aligned word that the
@@ -297,13 +301,18 @@ enum FormattedTextScript {
       // last reported a scroll of the person's.
       let ownScroll = -1000;
       let lastScrollPost = -1000;
+      // The step `reveal` scrolled last, from where and how far, until the
+      // page moves.
+      let lastStep = '';
       // Document changes seen: aria-current's, and all others.
       let currentChanges = 0;
       let otherChanges = 0;
 
       // A book's own document (phase 5). `kept` holds its text nodes with
       // a letter or a digit, `keptBlock` the number of each one's block
-      // element, and `blockElements` those elements by number, as
+      // element, `gaps` a space for each that a space, a mark or a line
+      // break parts from the one before it in its block ('' for the
+      // others), and `blockElements` those elements by number, as
       // `prepare` found them. `aligned` is
       // null until `setupAligned`, and then holds the words that lined up
       // (flat: chapter start, chapter length, page start, page length) and
@@ -312,6 +321,7 @@ enum FormattedTextScript {
       const XHTML = 'http://www.w3.org/1999/xhtml';
       let kept = [];
       let keptBlock = [];
+      let gaps = [];
       let blockElements = [];
       let aligned = null;
       const blockNumber = new Map();
@@ -394,6 +404,9 @@ enum FormattedTextScript {
           // In a book's own document a block may hold another (a list's
           // item its paragraph): only the innermost answers.
           if (aligned && blockOf(event.target) !== index) { return; }
+          // A press on a summary plays from it, and closes nothing: the
+          // words after it are read next.
+          if (event.target.closest('summary')?.parentElement.open) { event.preventDefault(); }
           if (event.detail === 0 || event.detail === 2) {
             post('activate', index);
           } else if (event.detail === 1) {
@@ -474,7 +487,17 @@ enum FormattedTextScript {
         return Math.max(firstWhere(starts.length, i => starts[i] > offset) - 1, 0);
       }
 
+      // The child of `parent` that is `node` or holds it; null when `node`
+      // is null or not inside `parent`.
+      function childHolding(parent, node) {
+        while (node && node.parentNode !== parent) { node = node.parentNode; }
+        return node;
+      }
+
       function prepare(options) {
+        // WebKit shows an XHTML document that is not well formed only up to
+        // its first error, below a message of its own.
+        if (document.querySelector('parsererror')) { return null; }
         const root = document.documentElement;
         const body = document.body || root;
         // With the book's style off, nothing of it stays.
@@ -521,6 +544,19 @@ enum FormattedTextScript {
         style.textContent = options.css;
         (document.head || root).appendChild(style);
         root.setAttribute('aria-label', options.name);
+        // VoiceOver takes its voice from the language a page names. One that
+        // names none is in the book's, and in HTML `xml:lang` alone says
+        // nothing. The root's own name is in the interface's language.
+        if (!root.hasAttribute('lang') && !body.hasAttribute('lang')) {
+          const language = body.getAttribute('xml:lang') || root.getAttribute('xml:lang') || options.language;
+          if (language) { body.setAttribute('lang', language); }
+        }
+        // A web page saved with a dialog open shuts off the text behind it,
+        // or holds VoiceOver in the dialog, which nothing here could close.
+        // One that could be edited would take what is typed for its text.
+        for (const name of ['inert', 'aria-modal', 'contenteditable']) {
+          document.querySelectorAll('[' + name + ']').forEach((element) => element.removeAttribute(name));
+        }
 
         // Every picture has a name: its own description, or "Picture",
         // never its file's name. One the book marks as decoration keeps
@@ -529,18 +565,25 @@ enum FormattedTextScript {
           || /^(presentation|none)$/.test(element.getAttribute('role') || '');
         const nameOf = (element) => (element.getAttribute('aria-label') || '').trim()
           || (element.getAttribute('title') || '').trim();
+        // TextMouth's words among the book's are in the interface's language,
+        // and say so where the page names one, as in TextMouth's own page.
+        const nameInOurWords = (element, attribute, words) => {
+          element.setAttribute(attribute, words);
+          if (element.closest('[lang]')) { element.setAttribute('lang', options.ourLanguage); }
+        };
         document.querySelectorAll('img').forEach((image) => {
           if (isDecoration(image) || (image.getAttribute('alt') || '').trim()) { return; }
-          image.setAttribute('alt', nameOf(image) || options.picture);
+          const name = nameOf(image);
+          if (name) { image.setAttribute('alt', name); } else { nameInOurWords(image, 'alt', options.picture); }
         });
         // A drawing that holds a picture, or no words, is one picture too.
         document.querySelectorAll('svg').forEach((drawing) => {
           if (drawing.parentElement && drawing.parentElement.closest('svg')) { return; }
           if (isDecoration(drawing) || drawing.getAttribute('role') || nameOf(drawing)) { return; }
           if (!drawing.querySelector('image') && /[\p{L}\p{N}]/u.test(drawing.textContent)) { return; }
-          const title = drawing.querySelector('title');
+          const title = drawing.querySelector('title')?.textContent.trim();
           drawing.setAttribute('role', 'img');
-          drawing.setAttribute('aria-label', (title && title.textContent.trim()) || options.picture);
+          if (title) { drawing.setAttribute('aria-label', title); } else { nameInOurWords(drawing, 'aria-label', options.picture); }
         });
 
         // A footnote's link says what it is: "Footnote 3", not "3".
@@ -548,48 +591,135 @@ enum FormattedTextScript {
         links.forEach((link) => {
           const text = link.textContent.trim();
           if (text && !link.getAttribute('aria-label') && isNoteLink(link)) {
-            link.setAttribute('aria-label', options.footnote.replace('%@', () => text));
+            nameInOurWords(link, 'aria-label', options.footnote.replace('%@', () => text));
           }
         });
 
         // The text nodes with a letter or a digit, each with its block:
-        // the nearest element around it that is not set inside a line.
+        // the nearest element around it that is not set inside a line. The
+        // reading text runs on through a large first letter that the book
+        // sets afloat, and a page's number that it places in the margin, so
+        // they are their paragraph's, though WebKit calls them blocks.
         kept = [];
         keptBlock = [];
         blockElements = [];
         aligned = null;
         const displays = new Map();
+        const lineNames = /^(a|abbr|b|big|cite|em|font|i|small|span|strong|sub|sup|u)$/;
+        // The tags that part the reading text's paragraphs. Each is a block
+        // also where the book sets it in a line, as the items of a menu.
+        const parting = 'p,div,section,article,main,aside,header,footer,nav,hgroup,h1,h2,h3,h4,h5,h6,ul,ol,dl,menu,dir,li,dt,dd,'
+          + 'pre,blockquote,hr,address,figure,figcaption,form,fieldset,table,details,center';
         const isInline = (element) => {
           if (element.namespaceURI !== XHTML) { return true; }
           let display = displays.get(element);
           if (display === undefined) {
-            display = getComputedStyle(element).display;
+            const style = getComputedStyle(element);
+            const isTakenOut = style.cssFloat !== 'none' || style.position === 'absolute' || style.position === 'fixed';
+            display = isTakenOut && style.display === 'block' && lineNames.test(element.localName) ? 'inline'
+              : (style.display.startsWith('inline') && element.matches(parting) ? 'block' : style.display);
             displays.set(element, display);
           }
           return display.startsWith('inline') || display === 'contents' || display.startsWith('ruby');
         };
         const numbers = new Map();
+        // The elements that hold more than one paragraph and have words
+        // right in them: two line breaks part those (a blog's post, many a
+        // converted book), or a parting tag does. The body of an old web
+        // page is always one.
+        const shared = new Set([body]);
+        const partAround = (node) => node.parentElement.closest(parting);
+        // The first and the last kept node of each block, and the place in
+        // `kept` where its paragraph of the reading text began.
+        const ends = [];
         const unread = /^(script|style|noscript|template|title|desc|annotation|annotation-xml)$/i;
+        // The reading text leaves out what the book hides, its list of pages
+        // and its landmarks too (`PublicationSemantics`). A title in one of
+        // them would be taken for the title that is read, and shown.
+        const isUnread = (element) => unread.test(element.localName) || element.hasAttribute('hidden')
+          || (/^(nav|section|div|article)$/.test(element.localName)
+            && /(^|\s)(page-list|landmarks|doc-pagelist|doc-landmarks)(\s|$)/.test(typesOf(element)));
         const wordy = /[\p{L}\p{N}]/u;
         const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
-          acceptNode: (node) => node.nodeType === 1 && unread.test(node.localName)
+          acceptNode: (node) => node.nodeType === 1 && isUnread(node)
             ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
         });
+        // Whether a text with no word or a line break came since the last
+        // kept, and how many line breaks; a parting tag counts as two.
+        let isParted = false;
+        let breaks = 0;
+        let paragraph = 0;
+        const parted = [];
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          if (node.nodeType !== 3 || !wordy.test(node.data)) { continue; }
+          if (node.nodeType !== 3 || !wordy.test(node.data)) {
+            if (node.nodeType === 3 || node.localName === 'br') { isParted = true; }
+            if (node.nodeType === 1) { breaks += node.localName === 'br' ? 1 : (node.matches(parting) ? 2 : 0); }
+            continue;
+          }
+          const last = kept.length - 1;
           let element = node.parentElement;
           while (element && element !== body && isInline(element)) { element = element.parentElement; }
           element = element || body;
           let number = numbers.get(element);
-          if (number === undefined) {
+          // Another paragraph than the last text's, unless a heading, a
+          // link or the like holds both.
+          const isNext = last >= 0
+            && (breaks > 1 || (keptBlock[last] !== number && partAround(node) !== partAround(kept[last])))
+            && !node.parentElement.closest('h1,h2,h3,h4,h5,h6,summary,pre,a[href]')?.contains(kept[last]);
+          if (isNext) {
+            paragraph = kept.length;
+            const before = blockElements[keptBlock[last]];
+            if (before.contains(element)) { shared.add(before); } else if (element.contains(before)) { shared.add(element); }
+          }
+          if (number === undefined || ends[number].paragraph !== paragraph) {
+            if (number !== undefined) { shared.add(element); }
             number = blockElements.length;
             numbers.set(element, number);
             blockElements.push(element);
+            ends.push({first: node, paragraph: paragraph});
           }
+          // The paragraph goes on after an element amid its words that
+          // stands in no line (a note that the book hides, a line set by
+          // itself). The reading text runs on through that, so it is the
+          // paragraph's: with a block of its own there, a press on the
+          // words before it played from those after it.
+          for (let index = last; index >= paragraph && keptBlock[index] !== number && ends[number].first !== node; index--) {
+            keptBlock[index] = number;
+          }
+          ends[number].last = node;
+          breaks = 0;
+          parted.push(isParted);
+          isParted = false;
           kept.push(node);
           keptBlock.push(number);
         }
-        return {texts: kept.map((node) => node.data), blocks: keptBlock, links: links.length};
+        // Chinese lines up across one white space, and not across two.
+        gaps = kept.map((node, index) => parted[index] && keptBlock[index - 1] === keptBlock[index]
+          && !/\s$/.test(kept[index - 1].data) && !/^\s/.test(node.data) ? ' ' : '');
+        // Each paragraph right in a shared element gets one of its own, to
+        // be pressed and gone to. With the shared one for them all, a press
+        // on any of them played from the first, and VoiceOver, which doesn't
+        // move to an element that holds the one it is on, stayed where it was.
+        // By its role it is to VoiceOver what a `p` is. Marks right beside
+        // its words in the line, as a full stop after a link, stand in it too.
+        const isMarks = (node) => node && /\S/.test(node.textContent) && !wordy.test(node.textContent)
+          && (node.nodeType === 3 || (node.nodeType === 1 && isInline(node)));
+        blockElements.forEach((element, number) => {
+          if (!shared.has(element)) { return; }
+          const {first, last} = ends[number];
+          let around = first.parentElement;
+          while (!around.contains(last) || around.namespaceURI !== XHTML || around.closest('a[href]')) { around = around.parentElement; }
+          let start = childHolding(around, first);
+          let end = childHolding(around, last);
+          while (isMarks(start.previousSibling)) { start = start.previousSibling; }
+          while (isMarks(end.nextSibling)) { end = end.nextSibling; }
+          const own = document.createElementNS(XHTML, 'span');
+          own.setAttribute('role', 'paragraph');
+          start.before(own);
+          while (own.lastChild !== end) { own.append(own.nextSibling); }
+          blockElements[number] = own;
+        });
+        return {texts: kept.map((node, index) => gaps[index] + node.data), blocks: keptBlock, links: links.length};
       }
 
       function setupAligned(words, map, length, trims, edges, parts) {
@@ -602,6 +732,7 @@ enum FormattedTextScript {
         let at = 0;
         for (let index = 0; index < kept.length; index++) {
           if (index > 0 && keptBlock[index] !== keptBlock[index - 1]) { at += 1; }
+          at += gaps[index].length;
           starts[index] = at;
           at += kept[index].length;
         }
@@ -682,6 +813,13 @@ enum FormattedTextScript {
               for (const child of element.children) { child.setAttribute('aria-hidden', 'true'); }
               element.removeAttribute('aria-hidden');
             }
+            // A closed `details` shows its summary alone, and of those with
+            // one name only one can be open.
+            if (element.localName === 'details' && !element.open) {
+              element.removeAttribute('name');
+              element.open = true;
+              shown += 1;
+            }
             if (!isHidden(element)) { continue; }
             element.setAttribute('data-tm-shown', '');
             shown += 1;
@@ -730,12 +868,6 @@ enum FormattedTextScript {
           const before = lastBefore || (trims && first > 0 ? kept[first - 1] : null);
           const after = cutsEnd ? kept[lastAtOrBefore(starts, edges[1])]
             : (trims && last + 1 < kept.length ? kept[last + 1] : null);
-          // The child of `parent` that is `node` or holds it; null when
-          // `node` is null or not inside `parent`.
-          const childHolding = (parent, node) => {
-            while (node && node.parentNode !== parent) { node = node.parentNode; }
-            return node;
-          };
           // One pass over a parent's children, in order: up to and with the
           // one that holds `before`, and from the one that holds `after` on,
           // they are the other chapters'. (Asking each child where it stands
@@ -873,16 +1005,17 @@ enum FormattedTextScript {
       function goToAnchor(name) {
         if (!aligned || blocks.length === 0) { return {found: false, block: -1}; }
         const target = anchorElement(name);
-        if (name && !target) { return {found: false, block: -1}; }
+        // A link to `#`, or to `#top` where nothing has that name, goes to
+        // the page's beginning (the HTML standard, "scroll to the fragment").
+        if (!target && !/^(top)?$/i.test(name)) { return {found: false, block: -1}; }
         // A place in a part of the document that is not shown is no place of
         // this page's; it is one of another page or another chapter, as is
         // one whose first words are there: a paragraph that began on the
         // page before, or an empty mark where the next chapter begins.
-        if (target) {
-          const next = kept.findIndex((node) => target.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
-          if (isOut(target) || (next >= 0 && isOut(kept[next].parentElement))) {
-            return {found: false, block: -1, at: next < 0 ? aligned.length : aligned.starts[next]};
-          }
+        const next = target
+          ? kept.findIndex((node) => target.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) : -1;
+        if (target && (isOut(target) || (next >= 0 && isOut(kept[next].parentElement)))) {
+          return {found: false, block: -1, at: next < 0 ? aligned.length : aligned.starts[next]};
         }
         let index = 0;
         if (target) {
@@ -948,24 +1081,51 @@ enum FormattedTextScript {
         return range;
       }
 
-      // Scrolls just far enough to bring a range into view, when it is not.
-      function reveal(range) {
-        const box = range.getBoundingClientRect();
-        const height = window.innerHeight;
-        const margin = Math.min(48, height / 4);
-        let by = 0;
-        if (box.top < margin) {
-          by = box.top - margin;
-        } else if (box.bottom > height - margin) {
-          by = Math.min(box.top - margin, box.bottom - height + margin);
-        }
-        if (Math.abs(by) >= 1) {
-          ownScroll = performance.now();
-          window.scrollBy(0, by);
-        }
+      // What `reveal` keeps free, in a view `size` long, beside what it shows.
+      const margin = (size) => Math.min(48, size / 4);
+
+      // How far to scroll a view `size` long to show what stands `near` to
+      // `far` from its first edge, or the beginning of what is longer: just
+      // far enough. In the direction the lines follow each other (`isAlong`)
+      // the margins have to be free; across it, nothing may be cut off.
+      function onward(near, far, size, isAlong) {
+        const edge = isAlong ? margin(size) : 0;
+        if (near >= edge && far <= size - edge) { return 0; }
+        const toStart = near - margin(size);
+        return near < edge ? toStart : Math.min(toStart, far - size + margin(size));
       }
 
-      function show(s0, s1, w0, w1, scroll, mark) {
+      // Scrolls just far enough to bring a sentence into view, when it is
+      // not. One the view has no room for is followed word by word; where
+      // the word has no place in the page, any part of the sentence will
+      // do. Vertical lines, as a Japanese novel's, follow each other
+      // sideways, most of them from the right.
+      function reveal(sentenceRange, wordRange) {
+        const {innerWidth: width, innerHeight: height} = window;
+        const {writingMode, direction} = getComputedStyle(document.body || document.documentElement);
+        const isVertical = writingMode !== 'horizontal-tb';
+        const room = (size, isAlong) => isAlong ? size - 2 * margin(size) : size;
+        let box = sentenceRange.getBoundingClientRect();
+        if (box.width > room(width, isVertical) || box.height > room(height, !isVertical)) {
+          const isPartlyShown = box.bottom > 0 && box.top < height && box.right > 0 && box.left < width;
+          if (!wordRange && isPartlyShown) { return; }
+          box = (wordRange || sentenceRange).getBoundingClientRect();
+        }
+        const down = onward(box.top, box.bottom, height, !isVertical);
+        const isFromRight = isVertical ? writingMode.endsWith('-rl') : direction === 'rtl';
+        const across = isFromRight
+          ? -onward(width - box.right, width - box.left, width, isVertical)
+          : onward(box.left, box.right, width, isVertical);
+        // A step that the page's end stopped is not tried again at every
+        // word: it would pass for a scroll, and hide the person's own.
+        const step = [window.scrollX, window.scrollY, across, down].join();
+        if ((Math.abs(across) < 1 && Math.abs(down) < 1) || step === lastStep) { return; }
+        lastStep = step;
+        ownScroll = performance.now();
+        window.scrollBy(across, down);
+      }
+
+      function show(s0, s1, w0, w1, scroll, mark, paintsWord = true) {
         if (blocks.length === 0) { return -1; }
         const sentenceRange = rangeOf(s0, s1);
         const wordRange = rangeOf(w0, w1);
@@ -973,7 +1133,7 @@ enum FormattedTextScript {
           sentence.clear();
           word.clear();
           if (sentenceRange) { sentence.add(sentenceRange); }
-          if (wordRange) { word.add(wordRange); }
+          if (wordRange && paintsWord) { word.add(wordRange); }
         }
         // The sentence's block is marked only when the app asks (`mark`,
         // while the book rests), and the attribute changes only when the
@@ -987,7 +1147,7 @@ enum FormattedTextScript {
           if (next >= 0) { blocks[next].element.setAttribute('aria-current', 'location'); }
           current = next;
         }
-        if (scroll && sentenceRange) { reveal(sentenceRange); }
+        if (scroll && sentenceRange) { reveal(sentenceRange, wordRange); }
         return current;
       }
 
@@ -1003,15 +1163,20 @@ enum FormattedTextScript {
       // What stays an item, a line, or a voice of its own to VoiceOver.
       const apart = 'a,br,button,input,select,textarea,img,svg,math,audio,video,canvas,object,iframe,details,table,'
         + 'ul,ol,dl,[role],[lang],[tabindex],[aria-label],[aria-labelledby],[aria-hidden]';
-      // The paragraphs this script gave their role.
-      const telling = new Set();
+      // The paragraphs this script gave their role, with the one each had:
+      // `paragraph` where `prepare` made the element, or none.
+      const telling = new Map();
       function tellOfSwipes(tells) {
-        telling.forEach((element) => element.removeAttribute('role'));
+        telling.forEach((role, element) => {
+          if (role) { element.setAttribute('role', role); } else { element.removeAttribute('role'); }
+        });
         telling.clear();
         for (const {element} of tells ? blocks : []) {
-          if (element.localName !== 'p' || element.hasAttribute('role') || element.querySelector(apart)) { continue; }
+          const role = element.getAttribute('role');
+          const isParagraph = role === 'paragraph' || (role === null && element.localName === 'p');
+          if (!isParagraph || element.querySelector(apart)) { continue; }
           element.setAttribute('role', 'text');
-          telling.add(element);
+          telling.set(element, role);
         }
         return telling.size;
       }
@@ -1053,9 +1218,6 @@ enum FormattedTextScript {
       // The number of the block that holds a node of the page, or -1.
       function blockOf(node) {
         if (aligned) {
-          // Previous page and Next page are in no block, even where the
-          // document's body is one.
-          if (node instanceof Element && partIDs.includes(node.id)) { return -1; }
           for (let element = node instanceof Element ? node : null; element; element = element.parentElement) {
             const index = blockNumber.get(element);
             if (index !== undefined) { return index; }
@@ -1244,6 +1406,7 @@ enum FormattedTextScript {
       // the page's clock, which no message's way to the app delays.
       window.addEventListener('focus', () => post('live', Date.now()));
       window.addEventListener('scroll', () => {
+        lastStep = '';
         const now = performance.now();
         // A scroll just after this script's own is its own.
         if (now - ownScroll < 300 || now - lastScrollPost < 1000) { return; }

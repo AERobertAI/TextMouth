@@ -117,7 +117,9 @@ enum TrackPlaces {
                 waiting.append(skip)
             }
         }
-        moved.skippedHeadings = skipped
+        // A group can keep its name and place yet gain or lose tracks.
+        // Give the Library the new length and piece starts with the edit.
+        moved.skippedHeadings = SkippedSectionFilter.measured(skipped, in: new)
         moved.waitingSkippedHeadings = waiting
         return moved
     }

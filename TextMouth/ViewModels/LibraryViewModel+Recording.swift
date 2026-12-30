@@ -46,6 +46,7 @@ extension LibraryViewModel {
         let progress = importProgress
         let book: Book = try await withCheckedThrowingContinuation { continuation in
             enqueueSave { [self] in
+                let folderPath = DispatchQueue.main.sync { self.folderNow(at: folderPath) }
                 do {
                     // The overlay names the recording by its title, and the
                     // step it is at, from creating its package on.

@@ -322,7 +322,7 @@ final class SpeechExportDialogTests: XCTestCase {
             format: .m4b,
             range: .wholeBook,
             voice: SpeechExportVoiceSettings(voiceIdentifier: Self.ordinaryVoice, wordsPerMinute: Self.bookSpeed, pitch: Self.bookPitch),
-            skippedHeadingIDs: [later.id],
+            skippedHeadings: [SkippedHeading(later)],
             preparation: SpeechPreparationSettings.current(substitutions: service, defaults: defaults)
         )
         XCTAssertEqual(model.conversions[.spokenAudio], .speech(expected))

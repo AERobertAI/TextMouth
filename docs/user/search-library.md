@@ -45,7 +45,8 @@ Part of [TextMouth's documentation](../../README.md).
   Either way, a letter with an accent written as one character matches the same letter written as a base letter and a combining mark.
 - The kind of apostrophe, double quotation mark, or space in the words you type doesn't matter, except in a regular expression.
   So "don't" finds the word with a curly apostrophe, and "Mr. Darcy" finds the two words joined by a no-break space.
-- A search matches whole characters: "e" does not find the e inside "é" written as e and a combining mark, and a word with a soft hyphen or a zero-width space inside it is not found by its plain spelling.
+- A search matches whole characters: "e" does not find the e inside "é" written as e and a combining mark, and a word with a zero-width space inside it is not found by its plain spelling.
+- Soft hyphens, the invisible marks some publishers put inside long words to say where a line may break, make no difference, except in a regular expression.
 - Regular Expression, unchecked unless you check it, makes the search text an ICU regular expression, the kind Search in Book takes.
   Matches may cross line ends.
   A pattern that is not valid says so in the status line, as "Invalid regular expression:" and the reason.

@@ -49,181 +49,195 @@ enum BookProtection {
 
     /// The source check runs twice. A failed read, a later edit, an
     /// unavailable volume or a failed swap leaves the original in place.
+    ///
+    /// TextMouth itself can save in the package while the new file is made:
+    /// the launch writes the record and the text of a book it measures. What
+    /// was saved is in the package then, whatever the attempt failed over,
+    /// so the next attempt takes it along.
+    /// - Parameter attempts: How many there are in all.
     static func apply(
-        _ edit: Edit, to book: Book, swap: (URL, URL) -> Int32? = SavedFile.swapItems
+        _ edit: Edit, to book: Book, attempts: Int = 3, swap: (URL, URL) -> Int32? = SavedFile.swapItems
     ) throws -> Replacement {
         try DiagnosticLog.$protectedBookID.withValue(book.id) {
-            try exchange(edit, book: book, swap: swap)
+            // Never ask a cloud provider to supply missing files mid-exchange.
+            try DatalessFiles.withoutDownloading {
+                let package = try checkedPackage(of: book)
+                let before = try SealedBook.inventory(in: package)
+                do {
+                    return try exchange(edit, book: book, in: package, holding: before, swap: swap)
+                } catch {
+                    // A swap that could not be taken back left another record in place: no attempt follows it.
+                    guard attempts > 1, (try? checkedPackage(of: book)) == package,
+                          (try? SealedBook.inventory(in: package)) != before else { throw error }
+                    return try apply(edit, to: book, attempts: attempts - 1, swap: swap)
+                }
+            }
         }
     }
 
-    /// Never ask a cloud provider to supply missing files mid-exchange.
+    /// One attempt, for a `package` that was found to hold `before`.
     private static func exchange(
-        _ edit: Edit, book: Book, swap: (URL, URL) -> Int32?
+        _ edit: Edit, book: Book, in package: URL, holding before: [SealedBook.Entry], swap: (URL, URL) -> Int32?
     ) throws -> Replacement {
-        try DatalessFiles.withoutDownloading {
-            let package = try checkedPackage(of: book)
-            let before = try SealedBook.inventory(in: package)
-            // A checkpoint may have reached the record before the index.
-            // Seal or restore the newest set of places once, here.
-            let record = try StoredBookRecord.read(from: package)
-            var book = book
-            book.takeStandingReadingState(of: record.info)
-            let stage = try ImportStaging.forProtection(of: package, reading: false)
-            defer { stage.discard() }
-            let folder = stage.directory
-            let name = book.bookFileURL.lastPathComponent
-            var destination = folder.appendingPathComponent(name)
-            // A locked import can have an empty index. Its real one is
-            // inside the envelope. Only the encrypted reading is portable.
-            let reserved = [name, TextMouthPaths.bookInfoFileName, TextMouthPaths.contentIndexFileName, StorePointer.fileName]
-            let readings = before.filter { $0.path == SealedText.name || $0.path == SealedText.optOut }
-            let companions = before.filter { !reserved.contains($0.path) && !readings.contains($0) }
-            let file: SealedFile?
-            var next = book
-            // A new wrapper must never inherit private metadata from
-            // the old record. Removal can use the original record again.
-            var prior: StoredBookRecord?
-            var additions: SealedBook.Additions?
-            // The plain record keeps the reading keys for a note that
-            // another device seals before the plain file reaches it.
-            var retired: [Data]?
-            switch edit {
-            case .protect(let password):
-                // A feed's sweep deletes a played item's file, and the
-                // wrapper would go with the edit and the notes' key inside.
-                guard !book.isPasswordProtected, !book.isFeedItem else { throw ProtectionRemoval.Failure.wouldChangeDocument }
-                // A just-saved edit may have reached the package alone.
-                // Its fingerprint then looks exactly like a generated cache.
-                if book.editedText == nil { book.editedText = record.info.state.editedText }
-                var plan = try SealedBook(book, inventory: before)
-                plan.remember(record.info.noteKeys ?? [])
-                // Keep the listener's file name inside. A different path
-                // also lets a peer install a wrapped folder as one file.
-                destination = folder.appendingPathComponent(SealedFile.libraryName(for: book.id, format: book.format))
-                let wrapped = try plan.seal(package, to: destination, password: password)
-                SealedText.seed(from: book, in: folder, key: wrapped.readingKey)
-                file = wrapped
-                next = try book.protectedRow(using: wrapped)
-            case .change(let held, let password):
-                let fresh: SealedFile
-                let today = held.readingKey
-                if companions.isEmpty && !SealedBook.hasAdditions(book, record.info) {
-                    fresh = try SealedBook.changingPassword(of: book.bookFileURL, from: held, to: password, into: destination)
-                } else {
-                    // Only unpack to include a new file or a field that a
-                    // later TextMouth saved in the public record.
-                    let unpacked = try ImportStaging.forProtection(of: package, reading: true)
-                    defer { unpacked.discard() }
-                    var plan = try SealedBook.unpack(held, at: book.bookFileURL, into: unpacked.directory)
-                    plan.takeAdditions(book, record.info)
-                    plan.remember([today.bytes])
-                    try carryCompanions(companions, of: book, to: unpacked.directory)
-                    try plan.includeAdditions(in: unpacked.directory)
-                    fresh = try plan.seal(unpacked.directory, to: destination, password: password)
-                }
-                file = fresh
-                next = book.withoutPrivateDetails()
-                let earlier = SealedBook.keysBefore(held, at: book.bookFileURL)
-                // A note that no key opens stays as it is: the new file names today's key for it too.
-                next.bookmarks = try book.bookmarks.map { mark in
-                    try (try? mark.opened(using: today, or: earlier))?.sealed(using: fresh.readingKey) ?? mark
-                }
-                try carryCompanions(readings.filter { $0.path == SealedText.optOut }, of: book, to: folder)
-                try SealedText.changeKey(of: book, from: held.readingKey, to: fresh.readingKey, in: folder)
-            case .remove(let held):
-                var plan = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
+        // A checkpoint may have reached the record before the index.
+        // Seal or restore the newest set of places once, here.
+        let record = try StoredBookRecord.read(from: package)
+        var book = book
+        book.takeStandingReadingState(of: record.info)
+        let stage = try ImportStaging.forProtection(of: package, reading: false)
+        defer { stage.discard() }
+        let folder = stage.directory
+        let name = book.bookFileURL.lastPathComponent
+        var destination = folder.appendingPathComponent(name)
+        // A locked import can have an empty index. Its real one is
+        // inside the envelope. Only the encrypted reading is portable.
+        let reserved = [name, TextMouthPaths.bookInfoFileName, TextMouthPaths.contentIndexFileName, StorePointer.fileName]
+        let readings = before.filter { $0.path == SealedText.name || $0.path == SealedText.optOut }
+        let companions = before.filter { !reserved.contains($0.path) && !readings.contains($0) }
+        let file: SealedFile?
+        var next = book
+        // A new wrapper must never inherit private metadata from
+        // the old record. Removal can use the original record again.
+        var prior: StoredBookRecord?
+        var additions: SealedBook.Additions?
+        // The plain record keeps the reading keys for a note that
+        // another device seals before the plain file reaches it.
+        var retired: [Data]?
+        switch edit {
+        case .protect(let password):
+            // A feed's sweep deletes a played item's file, and the
+            // wrapper would go with the edit and the notes' key inside.
+            guard !book.isPasswordProtected, !book.isFeedItem else { throw ProtectionRemoval.Failure.wouldChangeDocument }
+            // A just-saved edit may have reached the package alone.
+            // Its fingerprint then looks exactly like a generated cache.
+            if book.editedText == nil { book.editedText = record.info.state.editedText }
+            var plan = try SealedBook(book, inventory: before)
+            plan.remember(record.info.noteKeys ?? [])
+            // Keep the listener's file name inside. A different path
+            // also lets a peer install a wrapped folder as one file.
+            destination = folder.appendingPathComponent(SealedFile.libraryName(for: book.id, format: book.format))
+            let wrapped = try plan.seal(package, to: destination, password: password)
+            SealedText.seed(from: book, in: folder, key: wrapped.readingKey)
+            file = wrapped
+            next = try book.protectedRow(using: wrapped)
+        case .change(let held, let password):
+            let fresh: SealedFile
+            let today = held.readingKey
+            if companions.isEmpty && !SealedBook.hasAdditions(book, record.info) {
+                fresh = try SealedBook.changingPassword(of: book.bookFileURL, from: held, to: password, into: destination)
+            } else {
+                // Only unpack to include a new file or a field that a
+                // later TextMouth saved in the public record.
+                let unpacked = try ImportStaging.forProtection(of: package, reading: true)
+                defer { unpacked.discard() }
+                var plan = try SealedBook.unpack(held, at: book.bookFileURL, into: unpacked.directory)
                 plan.takeAdditions(book, record.info)
-                additions = plan.additions
-                destination = folder.appendingPathComponent(plan.source)
-                try carryCompanions(companions, of: book, to: folder)
-                // A separately imported wrapper has a new identity.
-                // Never reinstate the sender's feed or automatic downloads.
-                let original = try StoredBookRecord.read(from: folder)
-                if original.info.metadata.bookID == book.id { prior = original }
-                file = nil
-                plan.remember([held.readingKey.bytes])
-                retired = plan.earlierKeys
-                next = try book.restoredRow(from: original.info, in: folder, plan: plan)
-                additions?.row.restore(over: &next.unknownKeys)
-            case .removeNative:
-                prior = record
-                // A stop cannot leave a readable PDF or archive with its
-                // bookmark words still requiring the vanished password.
-                if book.bookmarks.contains(where: \.hasSealedWords) {
-                    guard let key = UnlockedSources.readingKey(for: book.bookFileURL) else { throw UnlockFailure.damaged }
-                    next.bookmarks = try book.bookmarks.map { try $0.opened(using: key) }
-                }
-                if let key = UnlockedSources.readingKey(for: book.bookFileURL) {
-                    retired = (record.info.noteKeys ?? []) + [key.bytes]
-                }
-                try ProtectionRemoval.removePassword(fromFileAt: book.bookFileURL, format: book.format, writingTo: destination)
-                try carryCompanions(companions, of: book, to: folder)
-                next.metadataReaderVersion = nil
-                file = nil
+                plan.remember([today.bytes])
+                try carryCompanions(companions, of: book, to: unpacked.directory)
+                try plan.includeAdditions(in: unpacked.directory)
+                fresh = try plan.seal(unpacked.directory, to: destination, password: password)
             }
-            let pointer = StorePointer.fileName
-            if before.contains(where: { $0.path == pointer }) {
-                try FileManager.default.copyItem(at: package.appendingPathComponent(pointer), to: folder.appendingPathComponent(pointer))
+            file = fresh
+            next = book.withoutPrivateDetails()
+            let earlier = SealedBook.keysBefore(held, at: book.bookFileURL)
+            // A note that no key opens stays as it is: the new file names today's key for it too.
+            next.bookmarks = try book.bookmarks.map { mark in
+                try (try? mark.opened(using: today, or: earlier))?.sealed(using: fresh.readingKey) ?? mark
             }
-
-            next.filePath = package.appendingPathComponent(destination.lastPathComponent).path
-            next.md5Hash = try fingerprint(of: destination)
-            var info = next.bookInfo(
-                replacing: prior, contentIndex: nil, revisionFloor: record.info.state.revision ?? 0,
-                takingStandingReadingState: false
-            )
-            // An older content index can predate a hand edit.
-            if case .remove = edit { info.state.editedText = next.editedText }
-            info.noteKeys = retired
-            additions?.record.restore(over: &info.unknownKeys)
-            additions?.metadata.restore(over: &info.metadata.unknownKeys)
-            additions?.state.restore(over: &info.state.unknownKeys)
-            // Rebuilding from a record alone cannot recover the keys
-            // unique to the row. Only the plain replacement carries them.
-            if file == nil, !next.unknownKeys.isEmpty {
-                info.passwordChangeRow = BookInfo.RetainedFields()
-                info.passwordChangeRow?.take(next.unknownKeys)
+            try carryCompanions(readings.filter { $0.path == SealedText.optOut }, of: book, to: folder)
+            try SealedText.changeKey(of: book, from: held.readingKey, to: fresh.readingKey, in: folder)
+        case .remove(let held):
+            var plan = try SealedBook.unpack(held, at: book.bookFileURL, into: folder)
+            plan.takeAdditions(book, record.info)
+            additions = plan.additions
+            destination = folder.appendingPathComponent(plan.source)
+            try carryCompanions(companions, of: book, to: folder)
+            // A separately imported wrapper has a new identity.
+            // Never reinstate the sender's feed or automatic downloads.
+            let original = try StoredBookRecord.read(from: folder)
+            if original.info.metadata.bookID == book.id { prior = original }
+            file = nil
+            plan.remember([held.readingKey.bytes])
+            retired = plan.earlierKeys
+            next = try book.restoredRow(from: original.info, in: folder, plan: plan)
+            additions?.row.restore(over: &next.unknownKeys)
+        case .removeNative:
+            prior = record
+            // A stop cannot leave a readable PDF or archive with its
+            // bookmark words still requiring the vanished password.
+            if book.bookmarks.contains(where: \.hasSealedWords) {
+                guard let key = UnlockedSources.readingKey(for: book.bookFileURL) else { throw UnlockFailure.damaged }
+                next.bookmarks = try book.bookmarks.map { try $0.opened(using: key) }
             }
-            let saved = try info.saveRecord(to: folder)
-            try SavedFile.flushAllToDisk(at: folder)
-            try checkRecord(of: next, in: folder)
-            guard try FileDigest.sha256(of: TextMouthPaths.bookInfoPath(in: folder)) == SHA256.hash(data: saved).lowercaseHex
-            else { throw FileImportError.recordNotReadBack }
-
-            // Do not allow a pending record save between the final check
-            // and the exchange. Never fall back to two renames.
-            guard let prepared = FileIdentity(itemAt: folder) else { throw ProtectionRemoval.Failure.couldNotWrite }
-            let change = try PasswordChangeJournal.begin(from: book, to: next, staging: stage, contents: before)
-            var replaced = false
-            var pending = false
-            LibraryPersistenceService.betweenWrites {
-                guard (try? checkedPackage(of: book)) == package,
-                      (try? SealedBook.inventory(in: package)) == before,
-                      swap(folder, package) == nil else { return }
-                // Another writer can finish even inside the swap. Only
-                // discard what we actually sealed or restored. Keep both
-                // sides for recovery if the disk refuses the return swap.
-                guard (try? SealedBook.inventory(in: folder)) == before,
-                      change.confirm(book.id) else {
-                    if FileIdentity(itemAt: package) != prepared || SavedFile.swapItems(folder, package) != nil {
-                        pending = true
-                        stage.leaveForRecovery()
-                    }
-                    return
-                }
-                replaced = true
+            if let key = UnlockedSources.readingKey(for: book.bookFileURL) {
+                retired = (record.info.noteKeys ?? []) + [key.bytes]
             }
-            guard replaced else {
-                if !pending { PasswordChangeJournal.finish(book.id) }
-                throw ProtectionRemoval.Failure.couldNotWrite
-            }
-            ProtectionDetector.forget(book.bookFileURL)
-            _ = ProtectionDetector.scheme(ofFileAt: next.bookFileURL, format: next.format, afterReplacement: true)
-            if file != nil { discardPlainCopies(of: [book.id], home: book.home) }
-            StoreFetch.noteDeleted(before.compactMap { $0.digest == nil ? nil : $0.path }, in: package)
-            return Replacement(book: next, file: file)
+            try ProtectionRemoval.removePassword(fromFileAt: book.bookFileURL, format: book.format, writingTo: destination)
+            try carryCompanions(companions, of: book, to: folder)
+            next.metadataReaderVersion = nil
+            file = nil
         }
+        let pointer = StorePointer.fileName
+        if before.contains(where: { $0.path == pointer }) {
+            try FileManager.default.copyItem(at: package.appendingPathComponent(pointer), to: folder.appendingPathComponent(pointer))
+        }
+
+        next.filePath = package.appendingPathComponent(destination.lastPathComponent).path
+        next.md5Hash = try fingerprint(of: destination)
+        var info = next.bookInfo(
+            replacing: prior, contentIndex: nil, revisionFloor: record.info.state.revision ?? 0,
+            takingStandingReadingState: false
+        )
+        // An older content index can predate a hand edit.
+        if case .remove = edit { info.state.editedText = next.editedText }
+        info.noteKeys = retired
+        additions?.record.restore(over: &info.unknownKeys)
+        additions?.metadata.restore(over: &info.metadata.unknownKeys)
+        additions?.state.restore(over: &info.state.unknownKeys)
+        // Rebuilding from a record alone cannot recover the keys
+        // unique to the row. Only the plain replacement carries them.
+        if file == nil, !next.unknownKeys.isEmpty {
+            info.passwordChangeRow = BookInfo.RetainedFields()
+            info.passwordChangeRow?.take(next.unknownKeys)
+        }
+        let saved = try info.saveRecord(to: folder)
+        try SavedFile.flushAllToDisk(at: folder)
+        try checkRecord(of: next, in: folder)
+        guard try FileDigest.sha256(of: TextMouthPaths.bookInfoPath(in: folder)) == SHA256.hash(data: saved).lowercaseHex
+        else { throw FileImportError.recordNotReadBack }
+
+        // Do not allow a pending record save between the final check
+        // and the exchange. Never fall back to two renames.
+        guard let prepared = FileIdentity(itemAt: folder) else { throw ProtectionRemoval.Failure.couldNotWrite }
+        let change = try PasswordChangeJournal.begin(from: book, to: next, staging: stage, contents: before)
+        var replaced = false
+        var pending = false
+        LibraryPersistenceService.betweenWrites {
+            guard (try? checkedPackage(of: book)) == package,
+                  (try? SealedBook.inventory(in: package)) == before,
+                  swap(folder, package) == nil else { return }
+            // Another writer can finish even inside the swap. Only
+            // discard what we actually sealed or restored. Keep both
+            // sides for recovery if the disk refuses the return swap.
+            guard (try? SealedBook.inventory(in: folder)) == before,
+                  change.confirm(book.id) else {
+                if FileIdentity(itemAt: package) != prepared || SavedFile.swapItems(folder, package) != nil {
+                    pending = true
+                    stage.leaveForRecovery()
+                }
+                return
+            }
+            replaced = true
+        }
+        guard replaced else {
+            if !pending { PasswordChangeJournal.finish(book.id) }
+            throw ProtectionRemoval.Failure.couldNotWrite
+        }
+        ProtectionDetector.forget(book.bookFileURL)
+        _ = ProtectionDetector.scheme(ofFileAt: next.bookFileURL, format: next.format, afterReplacement: true)
+        if file != nil { discardPlainCopies(of: [book.id], home: book.home) }
+        StoreFetch.noteDeleted(before.compactMap { $0.digest == nil ? nil : $0.path }, in: package)
+        return Replacement(book: next, file: file)
     }
 
     /// Use the library's existing fingerprint for a file or a folder.
@@ -577,8 +591,19 @@ extension Book {
 
 extension Bookmark {
     private static let prefix = "\u{1e}TM1:"  // l10n: no (encrypted bookmark record identifier)
-    /// Only an authenticated note may be shown or replace this value.
-    var hasSealedWords: Bool { label.hasPrefix(Self.prefix) }
+    /// Only an authenticated note may be shown or replace this value. After
+    /// the marker it has the letters of Base64 alone, even one cut short, so
+    /// a listener's sentence that begins with the marker is still a sentence.
+    var hasSealedWords: Bool {
+        guard label.hasPrefix(Self.prefix) else { return false }
+        return label.utf8.dropFirst(Self.prefix.utf8.count).allSatisfy { byte in
+            switch byte {
+            case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
+                 UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "+"), UInt8(ascii: "/"), UInt8(ascii: "="): return true
+            default: return false
+            }
+        }
+    }
 
     /// Only a numbered place with no private fields can travel as it is.
     var needsSealing: Bool {

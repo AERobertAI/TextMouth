@@ -15,6 +15,24 @@ The playback generation.
   The end the service reports moves the reader on from the chapter that played only while that play's generation is still current (endsPlayUnderWay); the end of a play the reader has left, or one reported after the reader closed, is logged as one trace line and ignored.
   Look-ahead renders are kept only within the generation they began in.
 
+## Skipped sections
+<!-- id: reader-skipped-sections; keys: Skip Section, Include Section, DAISY, EPUB, time remaining, FU143, FU144; src: TextMouth/Models/Book.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Models/TrackPlaces.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Services/SpeechExport/SpeechExportText.swift, TextMouthProductionTests/SkippedTimeTests.swift -->
+
+`ReaderViewModel.skippedSections` keeps a `SkippedSections` for the current content and [saved choices](package-records-places-and-files.md#who-owns-the-anchors).
+One pass through the index keeps a skip with `includesSubheadings` open until a heading of the same or a higher level.
+An older skip ends at the next heading or the end of its file.
+Both Headings lists use `headingIDs`, which includes the lower headings a choice covers.
+`ownerByID` gives `toggleHeadingSkip(_:)` the choice to remove and name on Include Section.
+Skipping a parent replaces the choices it covers.
+
+`ranges` holds the UTF-16 pieces in each chapter, one per heading with words, plus any opening still under a heading in an earlier file.
+Speech, page moves, a move back by paragraph and spoken audio export use the same pieces.
+An audiobook's headings stand at the start of each chapter, so a range skips that whole chapter, including a DAISY section (`skipsAudioChapter(_:)`).
+An edit can put one choice inside another.
+`SkippedSectionFilter.measured` counts each piece once, under its outermost choice, when the book opens, its text or tracks change, or a reader takes a sync.
+`Book.skippedLength(from:)` counts the pieces still to start, including one at the cursor.
+The open book keeps their starts for binary search and stores at most one adjustment per choice for the Library.
+
 ## Prepared speech
 <!-- id: prepared-speech; keys: speech cache, chapter speech, render cache, ChapterSpeechInputs, capacity; src: TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouthProductionTests/SpeechPreparationCacheTests.swift -->
 
@@ -22,11 +40,15 @@ Prepared speech: what the reader will say for each chapter.
 
 - Owner: ReaderViewModel.chapterSpeechCache, a ChapterSpeechCache, on the main actor.
   It holds each prepared ChapterSpeech with the ChapterSpeechInputs it was prepared from, for the four chapters prepared last (ChapterSpeechCache.capacity).
-  The inputs are the chapter's text, compared byte for byte, its skipped sections, the pictures whose words are not spoken and those a short sound comes before, the repeated-symbol rule, the punctuation pause level, and the substitution pass.
+  The inputs are the chapter's text, compared byte for byte, its [skipped ranges](#skipped-sections), the pictures whose words are not spoken and those a short sound comes before, the repeated-symbol rule, the punctuation pause level, and the substitution pass.
   Only a chapter with equations adds their marks and the effective voice's language to the key.
   With no voice or an unsupported language, the signs stand as written.
   When the language changes, `prepareCurrentVoice()` restarts speech containing equations at the cursor, waiting for Resume if paused.
-  `toggleHeadingSkip(_:)` does so for a section ahead in the chapter being read (`speakChangedChapter()`), and the look-ahead of an audiobook names no file of a chapter that the listener skips (`skipsAudioChapter(_:)`).
+  `toggleHeadingSkip(_:)` restarts speech only if the pieces still ahead in the playing chapter change, even when the heading chosen lies behind the cursor.
+  `finishingSkippedPiece` lets that play finish the heading or file opening under way.
+  On a jump or Rewind on Resume, `loadedSpeechMatchesSkips(from:)` checks `currentSpeechSkips` from the destination onward before reusing speech.
+  While finishing a skipped piece, automatic rewind goes back at most to its start.
+  An audiobook's look-ahead names no file of a chapter the listener skips.
   The cache also holds the look-ahead's speech, carried until its chapter begins.
 - Who may write it: preparedSpeech(for:), through which the reader asks for a chapter's speech: speech kept for exactly the current inputs is used again, and anything else is prepared and kept, replacing the chapter's older speech.
   ChapterSpeechInputs.prepare() is pure, so the look-ahead prepares a chapter longer than SpeechRenderCoordinator.maximumTextLength off the main actor instead (prepareInBackground), never twice at once, and chooses again once it is ready; speech whose inputs changed meanwhile is not kept.

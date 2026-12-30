@@ -82,7 +82,11 @@ extension LibraryViewModel {
         guard textRereads.scansBeingRead[bookID] == nil, let book = bookByID(bookID) else { return .stopped }
         let stop = ImportCancellation()
         textRereads.scansBeingRead[bookID] = stop
-        defer { textRereads.scansBeingRead[bookID] = nil }
+        let endHold = beginHold("Reading a scan again") // l10n: no (a background task's name, in the system's diagnostics only)
+        defer {
+            textRereads.scansBeingRead[bookID] = nil
+            endHold()
+        }
         let stamp = FileStamp(of: book.bookFileURL)
         let made = await OffMainWork.run(on: .global(qos: .utility)) {
             ImportCancellation.$current.withValue(stop) {

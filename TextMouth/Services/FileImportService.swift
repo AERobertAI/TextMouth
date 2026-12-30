@@ -915,10 +915,11 @@ struct ZipImportResult {
     /// full with nothing to tell and the batch ran to its end.
     var failureSummary: String? {
         var sections: [String] = []
-        /// Adds a section of `entries`, unless there are none: a heading
-        /// that counts them, then one line for each.
+        var batch = ImportProgressWording.BatchNames()
+        /// Count the whole section, naming only the files still due.
         func addSection(of entries: [ZipImportFailure], heading: (_ count: Int) -> String) {
-            if !entries.isEmpty { sections.append(heading(entries.count) + "\n" + Self.lines(entries)) }
+            let shown = batch.take(entries)
+            if !shown.isEmpty { sections.append(heading(entries.count) + "\n" + Self.lines(shown)) }
         }
         addSection(of: failures.filter { !$0.isCompanion }) { count in
             // Translators: ZIP import alert heading; file list follows. %lld: file count.
@@ -950,18 +951,20 @@ struct ZipImportResult {
             // what the books' imports have to tell.
             sentences.append(ImportProgressWording.imported(books.count))
         }
-        var lines = [SentenceWording.joined(sentences)] + ImportedBookNotice.lines(for: notices)
+        var lines = [SentenceWording.joined(sentences)] + ImportedBookNotice.lines(for: batch.take(notices))
         // A skipped companion did not fail to read. Say what was left out and
         // how to get it, once for the whole batch, including unmatched captions.
         // Each folder can hold a cover of one name, which is said once.
         var seen: Set<String> = []
         let names = failures.filter(\.isCompanion).map(\.fileName).filter { seen.insert($0).inserted }
         if !names.isEmpty {
-            lines.append(ArchiveLeftoversWording.notImported(names))
+            let shown = batch.take(names)
+            if !shown.isEmpty { lines.append(ArchiveLeftoversWording.notImported(shown)) }
             if names.contains(where: { TimedTextFormat.cueFileFormat(forExtension: ($0 as NSString).pathExtension) != nil }) {
                 lines.append(TranscriptionWording.howToAttach())
             }
         }
+        lines += batch.remainder
         // The original's notice is a paragraph of its own.
         if isFolder {
             // A folder is never deleted: there is nothing to say of it.
@@ -1546,12 +1549,13 @@ enum FileImportService {
         defer { extraction?.remove() }
         let inner: URL = try ImportRun.perform(importing: source.lastPathComponent, observer: observer) { run in
             try run.begin(.extractingArchive)
-            let archive = try TarArchive(fileAt: source)
+            let archive = try run.reading(source) { try TarArchive(fileAt: source) }
             guard archive.layout == .singleFile, let file = archive.members.first else { throw TarError.damaged(.header) }
             try TextMouthPaths.ensureDirectoryStructure()
             let directory = try ArchiveExtractionDirectory.make()
             extraction = directory
             try ArchiveExtractor.extract(ownArchive: archive, into: directory.archiveDirectory, budget: ArchiveBudget())
+            try run.checkSources()
             return directory.archiveDirectory.appendingPathComponent(file.name)
         }
         return try importFileWithReport(
@@ -1698,10 +1702,12 @@ enum FileImportService {
             try run.begin(.readingSource)
             try checkCaptionSize(at: sourceURL, format: format)
             let package = try daisyPackage(of: sourceURL, format: format)
+            let (hash, sourceStamp) = try OriginalFileStamp.taken(of: sourceURL) {
+                try checksum ?? importHash(of: sourceURL, package: package)
+            }
             // Only a checksum computed here can share the grade walk's
             // check that the source stayed put throughout both reads.
-            let beforeHash = format == .braille && checksum == nil ? FileStamp(of: sourceURL) : nil
-            let hash = try checksum ?? importHash(of: sourceURL, package: package)
+            let beforeHash = format == .braille && checksum == nil ? sourceStamp?.stamp : nil
             // A braille book's table and braille file characters, decided
             // once, here, so the title page below is read with the table the
             // book will be read with, a guessed one included (brfguess).
@@ -1753,6 +1759,9 @@ enum FileImportService {
 
             try run.begin(.copying, in: staging.directory)
             let stagedFile = try stageContent(of: sourceURL, format: format, package: package, in: staging.directory)
+            // Another program can still be writing the file. The copy would
+            // then be cut short, or a later edition than its checksum says.
+            try sourceStamp?.checkUnchanged(at: sourceURL)
             // Only here do the bytes settle the format. If the chosen
             // .azw is KFX, say that its selected page file stayed behind.
             let pageFileNotice = format == .mobi
@@ -2204,10 +2213,9 @@ enum FileImportService {
     /// a DAISY book kept as loose files; otherwise the source file itself,
     /// under the name `stagedFileName(for:)` gives it.
     ///
-    /// A text document that is a symbolic link is copied as what it points
-    /// to, a real file or folder named as the link was: a link copied as a
-    /// link would point out of the package, to a place that may change or
-    /// vanish. An audio file keeps today's handling (team audiofmt owns it).
+    /// A source that is a symbolic link is copied as what it points to, a
+    /// real file or folder named as the link was: a link copied as a link
+    /// would point out of the package, to a place that may change or vanish.
     ///
     /// Nothing copied stays locked or read-only, though the listener's file
     /// may be: a locked copy could be neither changed nor removed (B205), a
@@ -2220,17 +2228,16 @@ enum FileImportService {
     ) throws -> URL {
         guard let package else {
             let stagedFile = directory.appendingPathComponent(stagedFileName(for: source, format: format))
-            let isText = format != .audio
-            try FileManager.default.copyItem(at: isText ? source.resolvingSymlinksInPath() : source, to: stagedFile)
+            try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: stagedFile)
             // An audio file's companion (a WavPack correction file beside
             // it) is staged beside it, for the conversion to find.
-            if !isText, let companion = OwnAudioConverter.companion(of: source) {
+            if let companion = OwnAudioConverter.companion(of: source) {
                 try FileManager.default.copyItem(
                     at: companion, to: stagedFile.deletingPathExtension().appendingPathExtension(companion.pathExtension))
             }
             SavedFile.unlockAll(in: directory)
             // Only now, for nothing can be removed from a locked or read-only folder.
-            if isText { try removeSymbolicLinks(in: stagedFile) }
+            try removeSymbolicLinks(in: stagedFile)
             return stagedFile
         }
         logShortfalls(of: package)
@@ -2429,7 +2436,7 @@ enum FileImportService {
         try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
             let paths = try audioFolderPaths(in: folder)
-            let hash = try folderHash(of: paths, in: folder)
+            let hash = try run.trackHash(of: paths, in: folder)
             let (staging, bookID, dateAdded) = try beginStaging(
                 &run, title: folder.lastPathComponent, author: Book.unknownAuthor, folderPath: folderPath
             )
@@ -2553,7 +2560,7 @@ enum FileImportService {
         try ImportRun.perform(importing: playlist.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
             let folder = playlist.deletingLastPathComponent()
-            let parsed = try M3UPlaylist.read(at: playlist)
+            let parsed = try run.reading(playlist) { try M3UPlaylist.read(at: playlist) }
             guard !parsed.isStreaming else { throw PlaylistImportError.streaming }
             guard !parsed.listsOnlyWebAddresses else { throw PlaylistImportError.onlyWebAddresses }
             let (tracks, skipped) = distinctTracks(of: parsed.resolve(inFolder: folder))
@@ -2563,7 +2570,7 @@ enum FileImportService {
             guard !tracks.isEmpty else { throw PlaylistImportError.noTrack(skipped: skipped) }
 
             let bookTitle = parsed.title ?? playlist.deletingPathExtension().lastPathComponent
-            let hash = try folderHash(of: tracks.map(\.path) + [playlist.lastPathComponent], in: folder)
+            let hash = try run.trackHash(of: tracks.map(\.path) + [playlist.lastPathComponent], in: folder)
             let (staging, bookID, dateAdded) = try beginStaging(
                 &run, title: bookTitle, author: Book.unknownAuthor, folderPath: folderPath
             )
@@ -2796,7 +2803,7 @@ enum FileImportService {
         try run.begin(.savingRecord, in: staging.directory)
         try writeVerifiedRecord(of: book, contentIndex: content.index, into: staging.directory, feedLink: feedLink, replacing: replaced)
 
-        try run.begin(.publishing, in: staging.directory)
+        try beginPublishing(book, from: staging, run: &run)
         try publish(staging)
         // The tracks left out of a book of several (review9 finding 2), then
         // the transcripts not attached, as one message.
@@ -2804,6 +2811,16 @@ enum FileImportService {
             book: book, report: content.report, notice: joinedNotices(run.audioNotice, transcriptNotice), lacksSound: run.lacksSound,
             leftOutCompanion: transcriptNotice != nil
         )
+    }
+
+    /// Begins the last step of `book`'s import, with the directory of its
+    /// library folder in place. An empty folder that was renamed, moved or
+    /// deleted since the import began took its directory along at once. The
+    /// book still goes to the old place, and the library brings it to where
+    /// the folder is by now (`LibraryViewModel.followFolder(of:)`).
+    static func beginPublishing(_ book: Book, from staging: ImportStaging, run: inout ImportRun) throws {
+        try run.begin(.publishing, in: staging.directory)
+        try TextMouthPaths.ensureLibrarySubfolder(book.folderPath)
     }
 
     /// What reading a book's content as the reader will produced: the index
@@ -3153,16 +3170,20 @@ enum FileImportService {
             let directory = try ArchiveExtractionDirectory.make()
             extraction = directory
             let budget = ArchiveBudget()
+            budget.leftOutNames = []
             do {
-                try extract(
-                    directory.archiveDirectory,
-                    budget,
-                    NestedArchiveUnpacking.extractionProgress(of: shown.lastPathComponent, to: progress)
-                )
+                try run.reading(shown) {
+                    try extract(
+                        directory.archiveDirectory,
+                        budget,
+                        NestedArchiveUnpacking.extractionProgress(of: shown.lastPathComponent, to: progress)
+                    )
+                }
+                try run.checkSources()
                 // Every book in the archive, each once, those in the archives
                 // it holds included. They are extracted into another folder,
                 // so the search of the archive never meets them.
-                return .found(try importCandidates(
+                var found = try importCandidates(
                     in: directory.archiveDirectory,
                     unpacking: NestedArchiveUnpacking(
                         directory: directory.nestedDirectory,
@@ -3172,7 +3193,12 @@ enum FileImportService {
                         progress: progress,
                         remembersMembers: web != nil
                     )
-                ), in: directory.archiveDirectory)
+                )
+                // A failure keeps the complete archive, including in the iPhone Inbox.
+                for name in budget.leftOutNames ?? [] {
+                    found.failures.append(ZipImportFailure(fileName: name, message: ArchiveStandInWording.unusableName))
+                }
+                return .found(found, in: directory.archiveDirectory)
             } catch is ImportCancelled {
                 // The reader's choice, not a failure: nothing is logged as one.
                 return .cancelled
@@ -3447,6 +3473,9 @@ enum FileImportService {
     ///     files not yet imported are left alone, the books already imported
     ///     are kept, and the result says after how many of how many files
     ///     the batch stopped (TODO I05).
+    ///   - isDataless: whether a file is only in the cloud, so that reading
+    ///     its checksum brings it here (`OriginalFileStamp.taken`); tests
+    ///     stand in for it.
     ///   - checksum: reads the checksum a file is known by, which the
     ///     duplicate check compares (`importHash(of:)`); tests count its
     ///     reads.
@@ -3466,6 +3495,7 @@ enum FileImportService {
         match: (String) -> LibraryChecksumMatch = { _ in .held },
         progress: ((ZipImportProgress) -> Void)? = nil,
         isCancelled: ImportCancellationCheck = { false },
+        isDataless: (URL) -> Bool = { _ in false },
         checksum: (URL) throws -> String = { try importHash(of: $0) },
         importer: (URL, String, String?, ImportStepObserver?) throws -> ImportedBook = { url, folder, known, observer in
             try importFileWithReport(from: url, checksum: known, toFolder: folder, observer: observer)
@@ -3576,8 +3606,9 @@ enum FileImportService {
                 hash = try? package?.get().md5Hash
             } else {
                 package = nil
-                sourceBeforeHash = OriginalFileStamp(of: fileURL)
-                hash = try? checksum(fileURL)
+                let read = OriginalFileStamp.taken(of: fileURL, isDataless: isDataless) { try? checksum(fileURL) }
+                sourceBeforeHash = read.stamp
+                hash = read.value
             }
             var isKnownChecksum = hash.map { seenHashes.contains($0) } ?? false
             let isListedBook = (try? package?.get().bookID).map { seenBookIDs.contains($0) } ?? false
@@ -3626,9 +3657,7 @@ enum FileImportService {
                     // and hide a later copy of that book as a duplicate.
                     if step == .copying || step == .publishing {
                         guard sourceFolder?.isCurrent != false else { throw OriginalFileChanged() }
-                        if let sourceBeforeHash, OriginalFileStamp(of: fileURL)?.stillHoldsArchive(sourceBeforeHash) != true {
-                            throw OriginalFileChanged()
-                        }
+                        try sourceBeforeHash?.checkUnchanged(at: fileURL)
                     }
                     // Record only this archive's copies, before the directory
                     // is renamed and visible to another program.
@@ -4019,7 +4048,7 @@ enum FileImportService {
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: shown.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            let content = try content()
+            let content = try run.reading(shown, content)
             let hash = content.md5Hash
             let provider = content.provider
             let metadata = try ImportedFileMetadata.readForImport(
@@ -4043,6 +4072,7 @@ enum FileImportService {
             // Cancel pressed while the audio converted stops the import here;
             // one pressed during the naming that follows stops only that.
             try ImportCancellation.throwIfCancelled()
+            try run.checkSources()
             let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
             let manifestURL = audioDirectory.appendingPathComponent(AudioManifest.fileName)
             try encoder.encode(conversion.manifest).write(to: manifestURL)
@@ -4368,9 +4398,9 @@ enum FileImportService {
         // The import's Cancel stops the extraction at its next entry, as it
         // stops a large archive's (`importLargeArchiveTracks`).
         let cancellation = ImportCancellation.current
-        return try importTracks(named: original ?? zipURL, hashing: zipURL, toFolder: folderPath, observer: observer, web: web) { audioDirectory in
+        return try importTracks(named: original ?? zipURL, hashing: zipURL, toFolder: folderPath, observer: observer, web: web) { audioDirectory, budget in
             try ArchiveExtractor.extract(
-                archiveAt: zipURL, into: audioDirectory, budget: ArchiveBudget(),
+                archiveAt: zipURL, into: audioDirectory, budget: budget,
                 isCancelled: { cancellation?.isCancelled ?? false }, progress: extraction)
         }
     }
@@ -4389,9 +4419,9 @@ enum FileImportService {
         isCancelled: @escaping ImportCancellationCheck = { false },
         web: WebImportOrigin? = nil
     ) throws -> ImportedBook {
-        try importTracks(named: source, hashing: source, toFolder: folderPath, observer: observer, web: web) { audioDirectory in
+        try importTracks(named: source, hashing: source, toFolder: folderPath, observer: observer, web: web) { audioDirectory, budget in
             try ArchiveExtractor.extract(
-                ownArchive: archive, into: audioDirectory, budget: ArchiveBudget(), isCancelled: isCancelled, progress: extraction)
+                ownArchive: archive, into: audioDirectory, budget: budget, isCancelled: isCancelled, progress: extraction)
         }
     }
 
@@ -4411,11 +4441,11 @@ enum FileImportService {
         toFolder folderPath: String,
         observer: ImportStepObserver?,
         web: WebImportOrigin?,
-        extract: (_ audioDirectory: URL) throws -> Void
+        extract: (_ audioDirectory: URL, _ budget: ArchiveBudget) throws -> Void
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: shown.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            let hash = try md5Hash(of: hashed)
+            let hash = try run.reading(shown) { try md5Hash(of: hashed) }
             let zipName = ArchiveInspection.baseName(ofArchive: shown)
             let (staging, bookID, dateAdded) = try beginStaging(
                 &run, title: zipName, author: Book.unknownAuthor, folderPath: folderPath
@@ -4424,10 +4454,23 @@ enum FileImportService {
 
             try run.begin(.extractingArchive, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
-            try extract(audioDirectory)
+            let budget = ArchiveBudget()
+            budget.leftOutNames = []
+            try extract(audioDirectory, budget)
             // List the archive before a conversion gives tracks other names
             // or a cue sheet supplies a manifest of our own.
-            return try publishTracks(
+            let files = try FolderContents.allRegularFilePaths(in: audioDirectory)
+            let omitted = budget.leftOutNames ?? []
+            if !omitted.isEmpty {
+                // Keep the old book on Reload. Name the omissions even if no track is left.
+                let notice = SentenceWording.joined([ArchiveStandInWording.unusableName, ArchiveLeftoversWording.notImported(omitted)])
+                guard web?.reloadingArchive != true, files.contains(where: { formatByName(of: $0) == .audio }) else {
+                    throw LibraryEditFailure(message: notice)
+                }
+                run.audioNotice = notice
+                run.lacksSound = omitted.contains { formatByName(of: $0) == .audio }
+            }
+            var imported = try publishTracks(
                 titled: zipName,
                 in: audioDirectory,
                 of: staging,
@@ -4437,10 +4480,15 @@ enum FileImportService {
                 dateAdded: dateAdded,
                 source: shown,
                 pairingIn: audioDirectory,
-                archiveFiles: try FolderContents.allRegularFilePaths(in: audioDirectory),
+                archiveFiles: files,
                 web: web,
                 run: &run
             )
+            if !omitted.isEmpty {
+                imported.tookOnlyPartOfOriginal = true
+                if omitted.contains(where: { formatByName(of: $0) != .audio }) { imported.leftOutCompanion = true }
+            }
+            return imported
         }
     }
 
@@ -4517,6 +4565,7 @@ enum FileImportService {
         web: WebImportOrigin? = nil,
         run: inout ImportRun
     ) throws -> ImportedBook {
+        try run.checkSources()
         let sheets = try arrangeByCueSheets(in: audioDirectory)
         let leftovers = try archiveFiles.map {
             try audioArchiveLeftovers(named: source.lastPathComponent, files: $0, in: audioDirectory)
@@ -5519,13 +5568,18 @@ enum FileImportService {
     /// recorded in `unanswered`, while its folder or the marker is in the
     /// cloud, where another Mac sharing the library may still be asking its
     /// question. `access` is how the repair reaches the packages' files.
+    ///
+    /// `onLeftOut` is called for each book the walk leaves out because its
+    /// package is in the cloud, or its record is there and can't be read, and
+    /// for each folder it can't look into, whose books stay unseen.
     @discardableResult
     static func adoptOrphanedTMBPackages(
         library: inout Library,
         libraryDirectory: URL = TextMouthPaths.libraryDir,
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil,
-        unanswered: UnansweredDuplicates? = nil
+        unanswered: UnansweredDuplicates? = nil,
+        onLeftOut: @escaping () -> Void = {}
     ) -> Int {
         guard canRepair(library, in: libraryDirectory) else { return 0 }
         let fm = FileManager.default
@@ -5562,7 +5616,12 @@ enum FileImportService {
             guard let enumerator = fm.enumerator(
                 at: libraryDir,
                 includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
+                options: [.skipsHiddenFiles],
+                errorHandler: { folder, _ in
+                    // A new library has no folder yet, and leaves out nothing.
+                    if !access.isGone(folder) { onLeftOut() }
+                    return true
+                }
             ) else { return 0 }
 
             while let url = enumerator.nextObject() as? URL {
@@ -5599,6 +5658,9 @@ enum FileImportService {
                 // never chose to keep. The launch's repair sets it aside once
                 // no question waits for it. One in the cloud decides nothing.
                 if passesOverUnansweredDuplicate(at: url, of: missing, access: access, skips: skips, unanswered: unanswered) {
+                    // A package that is itself in the cloud, as Remove
+                    // Download leaves it, can be any book.
+                    if access.isInCloud(url) { onLeftOut() }
                     continue
                 }
 
@@ -5609,8 +5671,15 @@ enum FileImportService {
                     }
                     orphan = found
                 } catch {
-                    // Only a refusal: part of the package is in the cloud.
-                    skips?.record(package: url, of: missing)
+                    onLeftOut()
+                    if DatalessFiles.isDownloadRefusal(error) {
+                        skips?.record(package: url, of: missing)
+                    } else {
+                        DiagnosticLog.event(
+                            .storage,
+                            "ORPHAN_RECORD_UNREADABLE: \(url.lastPathComponent): \(error.localizedDescription)"
+                        )
+                    }
                     continue
                 }
 
@@ -5771,13 +5840,14 @@ enum FileImportService {
 
     /// The book the orphaned package at `url` holds, as its bookInfo.json
     /// describes it and placed in the library folder the package is in, with
-    /// the folder path the record names; nil when it holds none to adopt: its
-    /// record cannot be read, its book was taken out with Remove from Library
-    /// Only, or it has no book file.
+    /// the folder path the record names; nil when it holds none to adopt: it
+    /// has no record, its book was taken out with Remove from Library Only, or
+    /// it has no book file.
     /// - Throws: a download refusal (`DatalessFiles.isDownloadRefusal`) when
     ///   the package, its record, or its removal marker is in the cloud, or
-    ///   its book file can't be looked for without a download (FR02), so
-    ///   nothing is decided about the package.
+    ///   its book file can't be looked for without a download (FR02), and the
+    ///   failure to read a record that is there. Nothing is decided about the
+    ///   package then.
     static func orphanedBook(
         in url: URL,
         libraryDirectory libraryDir: URL,
@@ -5793,10 +5863,10 @@ enum FileImportService {
         let info: BookInfo
         do {
             info = try access.read(record) { try BookInfo.load(from: url) }
-        } catch where DatalessFiles.isDownloadRefusal(error) {
-            throw error
         } catch {
-            return nil
+            // Without a record, as an import cut short leaves it, it is no book.
+            if access.isGone(record) { return nil }
+            throw error
         }
 
         // The user removed this book from the library; it stays out.

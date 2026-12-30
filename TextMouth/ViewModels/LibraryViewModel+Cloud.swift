@@ -1586,6 +1586,7 @@ final class LibraryCloudCommands {
         /// Why the files of `book` stay here, without asking the storage: it
         /// is open in a reader, in use, or kept.
         func refusal(for book: Book) -> BookCloudError? {
+            if PictureDescriptionJobs.shared.isRunning(book.id) { return .describingPictures }
             // The iPhone has no way to close a book that Remove Download isn't
             // asked for, so there it is in use.
             if library.isBookOpenNow(book.id), !closing.contains(book.id) { return library.closesReaders ? .bookInUse : .bookIsOpen }
@@ -1732,6 +1733,7 @@ final class LibraryCloudCommands {
     /// asked about apart, since the iPhone closes it (`finalCheck`).
     private func isHeldByTheLibrary(_ book: Book, in library: LibraryViewModel, listed: Set<UUID>? = nil) -> Bool {
         library.isBookAtWork(book.id)
+            || PictureDescriptionJobs.shared.isRunning(book.id)
             || kept.isKept(book.id)
             || (listed?.contains(book.id) ?? library.library.readingList.contains(book.id))
             || booksDownloading.contains(book.id)

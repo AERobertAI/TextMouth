@@ -756,6 +756,14 @@ final class BookTextEditSessions: Sendable {
             let edit = recordingEdit
                 ? Self.record(ofEditWith: cache.digest, in: current, from: nil, access: access)
                 : Self.recordedEdit(of: current, access: access).flatMap { $0.cacheDigest == cache.digest ? $0 : nil }
+            // A print comparison can take seconds. Do not stamp an editor's
+            // intervening save as our own, or pair old text with a new PDF.
+            // Leave either change for the next launch's ordinary checks.
+            if edit == nil, refusedSource == nil, PageReaderVersions.checksPrintedPDF(current),
+               let recorded = Self.recordedTextCacheFingerprint(of: current, access: access),
+               cache.digest != recorded.cache.digest || source?.digest != recorded.source.digest {
+                return nil
+            }
             return try? LibraryPersistenceService.saveContentAnalysis(
                 for: current,
                 index: index,
@@ -1087,10 +1095,10 @@ final class BookTextEditSessions: Sendable {
         // content.md is stamped before it is read, so a save while it is
         // read differs from this stamp next time.
         guard let cacheStamp = FileStamp(of: cacheURL) else { return (.missing, nil) }
-        // The upgrade for notes can have observed other bytes with this
-        // very stamp. Check them before taking or dismissing that save.
-        let firstNotes = PageReaderVersions.markdownNoteChange(of: book) != nil
-        if !firstNotes, baseline.cache.rulesOutEdit(with: cacheStamp, at: cacheURL) {
+        // The upgrade for notes or printed PDFs can have observed other
+        // bytes with this very stamp. Check them before dismissing a save.
+        let upgrading = PageReaderVersions.markdownNoteChange(of: book) != nil || PageReaderVersions.checksPrintedPDF(book)
+        if !upgrading, baseline.cache.rulesOutEdit(with: cacheStamp, at: cacheURL) {
             return (.unchanged, nil)
         }
         let bytes: Data
@@ -1192,9 +1200,8 @@ final class BookTextEditSessions: Sendable {
                 // The record that content.md holds this edit, so no
                 // automatic re-read replaces it (B12).
                 editedText: record(ofEditWith: digest, in: book, from: traveling, access: access),
-                // The edit already reads with silent marks. Its places
-                // must not move again when the next launch checks notes.
-                pageReaderVersion: firstNotes ? .some(PageReaderVersions.current(for: .markdown)) : nil
+                // The edit has already settled its words and places.
+                pageReaderVersion: upgrading ? .some(PageReaderVersions.current(for: book.format)) : nil
             )
         } catch {
             return refuse(.failed(error.localizedDescription), tag: "TEXT_EDIT_FAILED", error.localizedDescription)

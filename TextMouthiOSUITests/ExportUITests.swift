@@ -233,20 +233,20 @@ final class ExportUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Convert to"].appears(within: Self.patience), "The export sheet is not back")
         // PEF has no line ends or braille file characters. Turning off print
         // pages must leave the braille page numbers on.
-        chooseTextFormat("PEF", in: app)
+        try chooseTextFormat("PEF", in: app)
         XCTAssertTrue(app.buttons["Braille code"].appears(within: Self.patience))
         XCTAssertFalse(app.buttons["Line ends"].exists, "A PEF has line ends")
         XCTAssertFalse(app.buttons["Braille file characters"].exists, "A PEF has braille file characters")
         let printPages = kindSwitch("Print page numbers", in: app)
-        try scrollTo(printPages, in: app)
+        try swipe(to: printPages, towardTheEnd: true, in: app)
         XCTAssertEqual(printPages.value as? String, "1")
         press(switch: printPages, expecting: false, in: app)
         XCTAssertEqual(kindSwitch("Braille page numbers", in: app).value as? String, "1")
 
         // Word has no braille options. Leave HTML selected for the file check.
-        chooseTextFormat("Word (.docx)", in: app)
+        try chooseTextFormat("Word (.docx)", in: app)
         XCTAssertFalse(printPages.exists, "Word still offers print page numbers")
-        chooseTextFormat("HTML", in: app)
+        try chooseTextFormat("HTML", in: app)
 
         app.buttons["Export"].tap()
 
@@ -277,10 +277,10 @@ final class ExportUITests: TextMouthUITestCase {
     }
 
     /// Selects a writer and checks both places that tell VoiceOver what will be exported.
-    private func chooseTextFormat(_ name: String, in app: XCUIApplication) {
+    private func chooseTextFormat(_ name: String, in app: XCUIApplication) throws {
         let row = app.buttons["Convert to"]
         let sheet = app.navigationBars["Convert to"]
-        Self.repeatUntil(onScreen(row), atMost: 12) { app.swipeDown() }
+        try swipe(to: row, towardTheEnd: false, in: app)
         tap(row, until: sheet, in: app, what: "the Convert to row")
         app.buttons[name].tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: Self.patience), "The Convert to sheet stayed open after choosing \(name)")
@@ -346,18 +346,10 @@ final class ExportUITests: TextMouthUITestCase {
     /// Press it and verify both the count VoiceOver reads and the actual two
     /// files. No playback or system folder picker is needed.
     func testTurningOffJoinExportsBothTracksSeparately() throws {
-        let files = FileManager.default
-        let first = URL(fileURLWithPath: try writeSilentWAV(named: "01.wav", seconds: 2))
-        let second = URL(fileURLWithPath: try writeSilentWAV(named: "02.wav", seconds: 3))
-        // The fixture's parent and everything under it are removed at teardown.
-        let parent = first.deletingLastPathComponent()
-        let book = parent.appendingPathComponent(Self.audiobookTitle, isDirectory: true)
-        try files.createDirectory(at: book, withIntermediateDirectories: false)
-        for track in [first, second] {
-            try files.moveItem(at: track, to: book.appendingPathComponent(track.lastPathComponent))
-        }
-        let folder = parent.appendingPathComponent("Converted", isDirectory: true)
-        let app = try openAudioExport(of: book.path, to: folder)
+        let book = try writeBookOfSilentTracks(lasting: [2, 3])
+        // Beside the book, where it's removed with it at teardown.
+        let folder = URL(fileURLWithPath: book).deletingLastPathComponent().appendingPathComponent("Converted", isDirectory: true)
+        let app = try openAudioExport(of: book, to: folder)
         let title = "Export \(Self.audiobookTitle)"
         let row = app.buttons["Convert audio to"]
         let join = "Join the tracks into one file"
@@ -381,7 +373,7 @@ final class ExportUITests: TextMouthUITestCase {
         let done = app.staticTexts["Exported 2 items to Converted."]
         XCTAssertTrue(done.waitForExistence(timeout: Self.patience), app.debugDescription)
         let exported = folder.appendingPathComponent(Self.audiobookTitle)
-        let names = try files.contentsOfDirectory(atPath: exported.path).sorted()
+        let names = try FileManager.default.contentsOfDirectory(atPath: exported.path).sorted()
         XCTAssertEqual(names.count, 2)
         XCTAssertTrue(names.allSatisfy { $0.hasSuffix(".flac") }, "\(names)")
         app.buttons["Close"].tap()
@@ -417,50 +409,30 @@ final class ExportUITests: TextMouthUITestCase {
     private func openTheBrailleChoicesWithTheCodeRowScrolledAway(in app: XCUIApplication) throws {
         turnOn("Text as Markdown", in: app)
         let convert = app.buttons["Convert to"]
-        try scrollTo(convert, in: app)
+        try swipe(to: convert, towardTheEnd: true, in: app)
         tap(convert, until: app.navigationBars["Convert to"], in: app, what: "the Convert to row")
         // The list of formats is longer than the screen at this size, and a row below the screen is made only when the list
         // is scrolled to it, by a finger or by VoiceOver's swipes.
         let braille = app.buttons["BRF"]
-        try scrollTo(braille, in: app)
+        try swipe(to: braille, towardTheEnd: true, in: app)
         braille.tap()
         XCTAssertTrue(app.navigationBars["Convert to"].waitForNonExistence(timeout: Self.patience), "The Convert to sheet stayed open after a choice")
 
-        // Scroll down until the last braille row shows and the first has left the list.
-        let fileCode = app.buttons["Braille file characters"]
+        // The two last braille rows, from the top down. All of a row has to show: a swipe can leave its middle under the
+        // sheet's bar, and a tap there brings the list back to its top.
         let code = app.buttons["Braille code"]
-        Self.repeatUntil(onScreen(fileCode) && !onScreen(code), atMost: 12) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(onScreen(fileCode), "Braille file characters is not on screen:\n\(app.debugDescription)")
-        XCTAssertFalse(onScreen(code), "The Braille code row is still on screen, so the test proves nothing")
-
-        for title in ["Braille file characters", "Line ends"] {
+        for title in ["Line ends", "Braille file characters"] {
             let row = app.buttons[title]
-            if !onScreen(row) { app.swipeUp() }
+            try swipe(to: row, towardTheEnd: true, in: app)
+            XCTAssertFalse(code.exists && code.isHittable, "The Braille code row is on screen beside \(title), so this proves nothing")
             tap(row, until: app.navigationBars[title], in: app, what: "the \(title) row, with the Braille code row scrolled away")
             app.navigationBars[title].buttons["Cancel"].tap()
             XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: Self.patience), "\(title)'s sheet stayed open after Cancel")
         }
 
-        Self.repeatUntil(onScreen(code), atMost: 12) {
-            app.swipeDown()
-        }
+        try swipe(to: code, towardTheEnd: false, in: app)
         tap(code, until: app.navigationBars["Braille code"], in: app, what: "the Braille code row")
         app.navigationBars["Braille code"].buttons["Cancel"].tap()
         XCTAssertTrue(app.navigationBars["Braille code"].waitForNonExistence(timeout: Self.patience), "Braille code's sheet stayed open after Cancel")
-    }
-
-    /// Whether `element` is in the list and can be tapped: a row that has scrolled out of a list is not there at all.
-    private func onScreen(_ element: XCUIElement) -> Bool {
-        element.exists && element.isHittable
-    }
-
-    /// Scrolls the sheet up until `element` is on screen.
-    private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) throws {
-        let found = Self.repeatUntil(onScreen(element), atMost: 12) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(found, "\(element) never came on screen:\n\(app.debugDescription)")
     }
 }

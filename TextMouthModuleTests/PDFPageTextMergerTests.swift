@@ -172,7 +172,7 @@ final class PDFPageTextMergerTests: XCTestCase {
     /// OCR adds nothing the page's Markdown is exactly what it was.
     func testHeadingsKeepTheirLayoutAndNothingAddedChangesNothing() {
         let lines = [
-            PDFTextParser.TextLine(text: "Harbour Notes", isHeading: true, headingLevel: 1, fontSize: 24),
+            PDFTextParser.TextLine(text: "Harbour Notes", headingLevel: 1, fontSize: 24),
             body("Ferries leave on the hour.")
         ]
         let bounds = [rect(y: 740, height: 24), rect(y: 700)]
@@ -190,7 +190,7 @@ final class PDFPageTextMergerTests: XCTestCase {
 
     /// A body-text line in 12-point type.
     private func body(_ text: String) -> PDFTextParser.TextLine {
-        PDFTextParser.TextLine(text: text, isHeading: false, headingLevel: 0, fontSize: 12)
+        PDFTextParser.TextLine(text: text, fontSize: 12)
     }
 
     /// A line's bounds on a letter page, starting at the left margin.

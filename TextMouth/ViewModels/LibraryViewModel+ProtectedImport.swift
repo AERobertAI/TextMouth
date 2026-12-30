@@ -532,13 +532,15 @@ extension LibraryViewModel {
     /// final exchange repeats the ownership and editing checks.
     func protectionRefusal(for book: Book, changing: Bool, access: MaintenanceFileAccess = .live) async -> String? {
         guard home == .shared else { return ProtectionWording.unavailable }
+        let jobs = PictureDescriptionJobs.shared
+        if jobs.isRunning(book.id) { return PictureWording.waitForDescriptions }
         if book.format.isAudio { return ProtectionWording.audioRefusal }
         if book.isFeedItem && !changing { return ProtectionWording.feedRefusal }
         if textEditSessions.isEditing(book.id) { return ProtectionWording.editingRefusal }
         if reloadingWebBooks.contains(book.id) { return WebSourceWording.working }
         if library.booksInPackage(of: book.id).count > 1 { return ProtectionWording.unavailable }
         if let refusal = textEncodingChangeRefusal(of: book) { return refusal }
-        return await OffMainWork.run {
+        let refusal: String? = await OffMainWork.run {
             DatalessFiles.withoutDownloading {
                 if FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id, home: book.home).path) {
                     return ProtectionWording.pendingScan
@@ -553,6 +555,8 @@ extension LibraryViewModel {
                 return nil
             }
         }
+        // The reader can have started a run while we examined the files.
+        return jobs.isRunning(book.id) ? PictureWording.waitForDescriptions : refusal
     }
 
     /// Protect a book or change its password. An open book has

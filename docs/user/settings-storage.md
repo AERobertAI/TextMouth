@@ -197,6 +197,7 @@ When that would replace text you changed with Edit Text, the question says in ho
 TextMouth saves your text under [Kept Copies](kept-copies.md) first.
 What it did stays under its button until the next time, also once Settings has been closed.
 On the iPhone, locking it or switching apps may pause the work until you return, and if TextMouth quits, you run it again; the books already done keep their new text.
+You can move books to other folders and remove books meanwhile.
 On the iPhone, look for “Text extraction progress” near the top of the Library or in Storage settings.
 It tells you how many books are done, including when TextMouth updates books as it opens.
 See [A book's package](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited.

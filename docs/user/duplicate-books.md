@@ -88,7 +88,10 @@ Replace Existing makes the new copy the same book as the existing one, under the
 - It keeps the existing copy's date added, manual order in its folder, last opening and the details you edited by hand in Book Settings.
   Two recordings or two text books also keep the book's own voice, speed, pitch, end-of-book choice and skip units.
   - A book that shows its formatted text [one page at a time](reader-pages.md#one-page-at-a-time-in-formatted-text) goes on doing so, and one from a web address reloads as often as before.
+  - A web page you set to [Article only or Whole page](book-information.md#web-address-and-reading) is read that way again.
   - Everything else is the new copy's: its file and text, and its title and author where you edited neither.
+- It keeps [the descriptions of the book's pictures](describing-pictures.md), the computer's and those you changed, wherever the new file holds the same picture.
+  A new copy that came with descriptions of its own keeps those instead, and a password-protected document can hold none.
 - It keeps the original audio TextMouth kept for the existing copy, though its audio edits are not kept: the files as they were before their import converted them, the audio as it was before its first edit, and a recording's original take.
   - Export copies them out (see [Exporting books](exporting-books.md)).
   - They stay as long as the book: the setting Original audio doesn't delete them.

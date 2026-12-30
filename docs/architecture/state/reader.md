@@ -45,7 +45,8 @@ As SheetOverOneReader views they compare equal while they show the same reader, 
 When playback crosses into another heading, two of the Headings sheet's rows redraw.
 SleepTimerView compares its reader and its auto-close setting.
 HeadingNavigatorView labels its list's scroll area (listLabel(headingCount:)), since a label on the whole sheet renamed its pickers, and its level filter is one segmented picker labelled Show levels (levelFilterLabel, its choices filterChoiceTitle(maximumLevel:)).
-Each heading's row offers Go To and Skip or Include Section as VoiceOver actions and in its context menu alike.
+Each heading's row offers Go To and Skip Section or Include Section as VoiceOver actions and in its context menu alike.
+The Mac and iPhone lists both mark [every heading a skip covers](reader-playback.md#skipped-sections).
 A bookmark's row shows and speaks the day it was added (Bookmark.dateText, the end of its label), and the empty Bookmarks list names the keys in force for adding one (BookmarkPanelView.emptyListHelp(keys:)).
 A book's places are named by times on one clock (P08): ReaderViewModel.placeClock, a PlaceClock built from the content index on each use.
 PlaceClock.recording(of:) is for an audiobook: its recording's own time whatever the speed.
@@ -136,7 +137,7 @@ A book's pages (PG01 to PG04): where each page of the book begins, and the reade
   With the cursor on the page asked for it says ReaderPageWording.jumped(to:occurrence:), the occurrence being which of the pages that carry its label it is, counted from 1 in book order and nil for a label of one page.
   With the cursor elsewhere it says where (ReaderPageWording.cursorPlace, from currentPagePosition) and why when the pages say, read from the pages and the skipped sections themselves and never from the cursor's being elsewhere, which after a jump while the book plays can have another reason.
   DocumentContent.pageHoldsWord(at:outside:) says whether the page holds a word of its own (hasNoWords: a blank page, which begins where the next page does, or a last page that begins after the book's last word, reached at that word).
-  Outside the ranges the skipped sections take out (skippedRanges(inChapter:skipping:), the one place the page commands find them), it also says whether the page holds a word speech reads (isInSkippedSection).
+  With the chapter ranges from [`SkippedSections`](reader-playback.md#skipped-sections) left out, it also says whether the page holds a word speech reads (`isInSkippedSection`).
   A jump while the book plays passes over a page that holds none to the next words speech reads, and a stopped book's cursor stays on it.
   With no reason in the pages, as when a text substitution deletes the page's words, cursorIs says only where the cursor is.
   A page asked for whose label other pages carry is named as which of them it is, so a reason never denies the words of another page of its label.

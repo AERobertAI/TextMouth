@@ -27,7 +27,7 @@ final class TranscriptionServiceTests: XCTestCase {
         let service = TranscriptionService(engine: engine, languagesToTry: { ["en-GB"] })
         let progress = ProgressRecorder()
 
-        let transcript = try await service.transcribe(book, progress: progress.record)
+        let transcript = try await service.transcribe(book, currentBook: { book }, progress: progress.record)
 
         XCTAssertEqual(transcript.files.map(\.path), ["01.wav", "02.wav"])
         XCTAssertEqual(transcript.files.map(\.durationMilliseconds), [3_000, 2_000])
@@ -60,7 +60,7 @@ final class TranscriptionServiceTests: XCTestCase {
         )
         let progress = ProgressRecorder()
 
-        _ = try await service.transcribe(book, progress: progress.record)
+        _ = try await service.transcribe(book, currentBook: { book }, progress: progress.record)
 
         let events = progress.events
         XCTAssertEqual(events.map(\.fileIndex), [0, 0, 0, 1, 1, 2])
@@ -85,7 +85,7 @@ final class TranscriptionServiceTests: XCTestCase {
             languagesToTry: { ["en-US"] }
         )
         let progress = ProgressRecorder()
-        let transcription = Task { try await service.transcribe(book, progress: progress.record) }
+        let transcription = Task { try await service.transcribe(book, currentBook: { book }, progress: progress.record) }
         let started = await waitAsync { progress.events.count > 2 }
         XCTAssertTrue(started, "the transcription never started")
 
@@ -104,6 +104,28 @@ final class TranscriptionServiceTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.transcriptPath(in: book.tmbDirectory).path))
     }
 
+    /// A book that leaves the library while it is transcribed ends the transcription with that reason, not with a track that
+    /// couldn't be read.
+    func testABookRemovedMeanwhileEndsWithThatReason() async throws {
+        let world = try makeIntegrationWorld("Transcription Removed")
+        let book = try world.makeSilentAudioBook(title: "Two Tracks", trackDurations: [3, 2])
+        let engine = ScriptedTranscriptionEngine(sentences: Self.script)
+        let calls = engine.calls
+        let service = TranscriptionService(engine: engine, languagesToTry: { ["en-US"] })
+
+        do {
+            // Gone from the library once the first track is under way.
+            _ = try await service.transcribe(book, currentBook: {
+                await calls.entries.contains("transcribe 01.wav") ? nil : book
+            })
+            XCTFail("the transcription ran to its end")
+        } catch {
+            XCTAssertEqual(error as? TranscriptionError, .bookRemoved)
+        }
+        let made = await calls.entries
+        XCTAssertEqual(made, ["prepare en-US", "transcribe 01.wav"])
+    }
+
     /// One transcription runs at a time: a second, asked for while one
     /// runs, is refused naming the book under way.
     func testOneTranscriptionRunsAtATime() async throws {
@@ -115,12 +137,12 @@ final class TranscriptionServiceTests: XCTestCase {
             languagesToTry: { ["en-US"] }
         )
         let progress = ProgressRecorder()
-        let transcription = Task { try await service.transcribe(first, progress: progress.record) }
+        let transcription = Task { try await service.transcribe(first, currentBook: { first }, progress: progress.record) }
         let started = await waitAsync { progress.events.count > 1 }
         XCTAssertTrue(started, "the first transcription never started")
 
         do {
-            _ = try await service.transcribe(second)
+            _ = try await service.transcribe(second, currentBook: { second })
             XCTFail("a second transcription ran beside the first")
         } catch {
             XCTAssertEqual(error as? TranscriptionError, .busy("First Book"))
@@ -207,7 +229,7 @@ final class TranscriptionServiceTests: XCTestCase {
         let engine = ScriptedTranscriptionEngine(sentences: Self.script, unsupported: ["en-DE", "en-FR"])
         let fallingBack = TranscriptionService(engine: engine, languagesToTry: { ["en-DE", "en-US"] })
 
-        let transcript = try await fallingBack.transcribe(book)
+        let transcript = try await fallingBack.transcribe(book, currentBook: { book })
 
         XCTAssertEqual(transcript.locale, "en-US")
         let calls = await engine.calls.entries
@@ -460,7 +482,7 @@ final class TranscriptionServiceTests: XCTestCase {
         line: UInt = #line
     ) async {
         do {
-            _ = try await service.transcribe(book, language: language)
+            _ = try await service.transcribe(book, language: language, currentBook: { book })
             XCTFail("the transcription ran", file: file, line: line)
         } catch let thrown {
             XCTAssertEqual(thrown as? TranscriptionError, error, file: file, line: line)

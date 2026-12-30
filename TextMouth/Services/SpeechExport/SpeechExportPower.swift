@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 #if os(macOS)
 import IOKit.pwr_mgt
@@ -62,5 +63,89 @@ struct SpeechExportPower: Sendable {
             }
         }
         return try body()
+    }
+
+    /// Holds an assertion named `reason` for work that ends later, and
+    /// returns what lets it go.
+    @MainActor
+    func begin(_ reason: String) -> (@MainActor () -> Void) {
+        let id = hold(reason)
+        return { if let id { release(id) } }
+    }
+}
+
+/// Keeps the device awake while its library does long work the listener asked
+/// for. An import of hundreds of books otherwise stood still from the moment
+/// an idle Mac fell asleep until somebody came back to it, and an iPhone that
+/// locked by itself stopped Describe Pictures and the naming of chapters.
+///
+/// Work TextMouth begins by itself, such as the update of the books' texts
+/// after a new version, still lets the device sleep.
+@MainActor
+final class LibraryWorkPower {
+    /// Begins a hold named for its work, and returns what ends it.
+    typealias Hold = @MainActor (_ name: String) -> (@MainActor () -> Void)
+
+    /// The app's own: a power assertion on the Mac, and on the iPhone a hold
+    /// on the screen's sleep, since iOS stops an app soon after the lock.
+    #if os(macOS)
+    static let shared = LibraryWorkPower(begin: SpeechExportPower.live.begin)
+    #else
+    static let shared = LibraryWorkPower { _ in PhoneScreenSleep.hold() }
+    #endif
+
+    /// Begins what keeps the device awake.
+    private let begin: Hold
+    /// What follows the library's work, from the first `attach(to:)` on.
+    private var subscriptions: Set<AnyCancellable> = []
+
+    /// A keeper that keeps the device awake by `begin`.
+    init(begin: @escaping Hold) {
+        self.begin = begin
+    }
+
+    /// Keeps the device awake for the long work of `library` from now on.
+    /// Each of the Mac's Library windows attaches the app's one library as it
+    /// appears.
+    func attach(
+        to library: LibraryViewModel, pictures: PictureDescriptionJobs = .shared, transcriptions: TranscribedBooks = .shared
+    ) {
+        guard subscriptions.isEmpty else { return }
+        library.beginHold = awake(during: library.beginHold)
+        library.textExtraction.beginHold = awake(during: library.textExtraction.beginHold)
+        library.textRereads.beginHold = awake(during: library.textRereads.beginHold)
+        // An archive's password or a folder's question can wait all night
+        // for its answer, and its import does nothing meanwhile.
+        let importing = library.$isImporting.combineLatest(library.$collectionQuestion) { $0 && $1 == nil }
+        hold("Importing books", while: importing) // l10n: no (in the system's list of assertions only)
+        let moving = library.$dataDirectoryMove.map { $0 != nil }
+        hold("Moving the library", while: moving) // l10n: no (in the system's list of assertions only)
+        let describing = pictures.$cancellable.map { !$0.isEmpty }
+        hold("Describing pictures", while: describing) // l10n: no (in the system's list of assertions only)
+        #if os(macOS)
+        // An iPhone goes on with both behind its lock.
+        let transcribing = transcriptions.$transcribingBookID.map { $0 != nil }
+        hold("Transcribing audio", while: transcribing) // l10n: no (in the system's list of assertions only)
+        hold("Converting audio", while: library.oggConversion.$isAskedUnderWay) // l10n: no (in the system's list of assertions only)
+        #endif
+    }
+
+    /// `hold`, which on the iPhone lets work finish in the background, with
+    /// the device kept awake as well.
+    private func awake(during hold: @escaping Hold) -> Hold {
+        { [begin] name in
+            let ends = [hold(name), begin(name)]
+            return { for end in ends { end() } }
+        }
+    }
+
+    /// Keeps the device awake, for `reason`, whenever `isWorking` says so.
+    private func hold(_ reason: String, while isWorking: some Publisher<Bool, Never>) {
+        var end: (@MainActor () -> Void)?
+        isWorking.removeDuplicates().sink { [begin] works in
+            end?()
+            end = works ? begin(reason) : nil
+        }
+        .store(in: &subscriptions)
     }
 }

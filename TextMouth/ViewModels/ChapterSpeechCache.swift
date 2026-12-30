@@ -25,12 +25,9 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     let equations: [EquationMark]
     /// Nil for a chapter with no equations or a voice with no supported language.
     let language: String?
-    /// The chapter's headings while any of its sections is skipped, and
-    /// otherwise none. Without a skipped section they shape nothing, so a
-    /// section skipped in another chapter leaves these inputs as they were.
-    let headings: [Heading]
-    /// The IDs of the chapter's skipped headings.
-    let skippedHeadingIDs: Set<String>
+    /// What this chapter leaves out, including any opening under a heading
+    /// in an earlier file. Skips elsewhere cannot invalidate this speech.
+    let skippedRanges: [Range<Int>]
     /// The places of the pictures' words that are not spoken, as UTF-16
     /// ranges of the text (`PictureLineFilter.silentRanges`), none while
     /// every description is read.
@@ -47,8 +44,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     let substitutions: SubstitutionPass
 
     /// The inputs of chapter `chapterIndex`, whose text is `text` and whose
-    /// headings are `chapterHeadings`, in a book whose skipped headings are
-    /// `bookSkippedHeadingIDs`. `pictures` are the chapter's pictures, of
+    /// skipped sections cover `skippedRanges`. `pictures` are the chapter's pictures, of
     /// which `pictureReading` says whose words are spoken, and
     /// `notesPictures` whether a short sound comes before them.
     /// Only a chapter with `equations` keeps the supported language of its voice.
@@ -57,8 +53,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         text: String,
         equations: [EquationMark] = [],
         language: String? = nil,
-        chapterHeadings: [Heading],
-        bookSkippedHeadingIDs: Set<String>,
+        skippedRanges: [Range<Int>] = [],
         pictures: [PictureLine] = [],
         pictureReading: PictureReading = .all,
         notesPictures: Bool = false,
@@ -66,13 +61,11 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         punctuationPauseLevel: Double,
         substitutions: SubstitutionPass
     ) {
-        let skipped = bookSkippedHeadingIDs.intersection(chapterHeadings.lazy.map(\.id))
         self.chapterIndex = chapterIndex
         self.text = text
         self.equations = equations
         self.language = equations.isEmpty ? nil : language.flatMap(InterfaceLanguage.carriedLanguage)
-        self.headings = skipped.isEmpty ? [] : chapterHeadings
-        self.skippedHeadingIDs = skipped
+        self.skippedRanges = skippedRanges
         self.silentPictureRanges = PictureLineFilter.silentRanges(of: pictures, under: pictureReading)
         self.notedPicturePlaces = notesPictures ? PictureNoteMark.places(of: pictures, in: text, under: pictureReading) : []
         self.repeatedSymbolRule = repeatedSymbolRule
@@ -143,11 +136,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         // One removal takes out the skipped sections and the pictures'
         // words that are not spoken, so the two never disagree about a
         // picture that stands inside a skipped section.
-        let excluded = SkippedSectionFilter.excludedRanges(
-            textLength: text.utf16Length,
-            headings: headings,
-            skippedIDs: skippedHeadingIDs
-        ) + silentPictureRanges
+        let excluded = skippedRanges + silentPictureRanges
         let (filteredText, filterMap) = SkippedSectionFilter.removing(excluded, from: text)
         let (words, equationMap) = Self.expandingEquations(in: filteredText, marks: equations, language: language, filter: filterMap)
         let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: words)
@@ -156,8 +145,11 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         var stages = [filterMap, symbolMap, pauseMap]
         if equationMap.hasChanges { stages.insert(equationMap, at: 1) }
         let earlierStages = ComposedOffsetMap(stages: stages)
+        // An omitted picture's place maps back to the end of the cut,
+        // while a surviving one maps back to itself. Use the two binary
+        // lookups instead of scanning a comic's pages for every picture.
         let marks = notedPicturePlaces
-            .filter { place in !excluded.contains { $0.contains(place) } }
+            .filter { place in filterMap.toSource(filterMap.toTarget(place)) == place }
             .map { substituted.toModifiedOffset(earlierStages.toModified($0)) }
         let transformation = PictureNoteMark.marking(substituted, at: marks)
         stages += transformation.offsetMap.stages
@@ -176,10 +168,9 @@ struct ChapterSpeechInputs: Equatable, Sendable {
             && lhs.language == rhs.language && lhs.equations == rhs.equations
             && lhs.punctuationPauseLevel == rhs.punctuationPauseLevel
             && lhs.repeatedSymbolRule == rhs.repeatedSymbolRule
-            && lhs.skippedHeadingIDs == rhs.skippedHeadingIDs
+            && lhs.skippedRanges == rhs.skippedRanges
             && lhs.silentPictureRanges == rhs.silentPictureRanges
             && lhs.notedPicturePlaces == rhs.notedPicturePlaces
-            && lhs.headings == rhs.headings
             && lhs.substitutions == rhs.substitutions
             && haveSameBytes(lhs.text, rhs.text)
     }

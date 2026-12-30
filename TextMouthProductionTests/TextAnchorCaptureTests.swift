@@ -61,7 +61,9 @@ final class TextAnchorCaptureTests: XCTestCase {
         reader.toggleHeadingSkip(heading)
 
         let start = TextPlace(chapter: heading.chapterIndex, offset: heading.characterOffset)
-        var expected = SkippedHeading(heading, anchor: content.anchor(at: start, measuredIn: TextAnchor.currentMeasure))
+        var expected = SkippedHeading(
+            heading, anchor: content.anchor(at: start, measuredIn: TextAnchor.currentMeasure), includesSubheadings: true
+        )
         expected.length = content.chapters[heading.chapterIndex].text.utf16Length - heading.characterOffset
         XCTAssertNotNil(expected.anchor)
         XCTAssertEqual(reader.book.skippedHeadings, [expected])

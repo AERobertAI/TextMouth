@@ -622,6 +622,8 @@ extension LibraryViewModel {
                 let record = chosen ?? TextEncodingRecord(identifier: updated.textEncoding, source: .automatic)
                 updated.textEncodingRecord = record
                 decidedEncoding = record
+                // The text holds the page as the row has it read, which Replace Existing may have just set.
+                decidedReading = updated.htmlReading
                 decidedCode = nil
                 decidedTable = nil
             case .brailleFileCode(let code):
@@ -980,7 +982,7 @@ final class TextRereads {
     /// suspend an app that leaves the screen and then end it without a word.
     /// A re-read holds the app from its first book to its last, so leaving
     /// TextMouth mid-read lets the book's text and its record both be
-    /// written. With nothing installed, as on the Mac, it holds nothing.
+    /// written. The device stays awake meanwhile (`LibraryWorkPower`).
     var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
 
     /// What ends the hold of the re-reads under way, or nil when none runs.

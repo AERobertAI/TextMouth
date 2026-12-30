@@ -224,7 +224,7 @@ final class ProtectedImportUITests: TextMouthUITestCase {
         )
         try openBookSettings(in: app)
         let remove = app.buttons["Remove Password…"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { remove.exists && remove.isHittable }
+        try swipe(to: remove, towardTheEnd: true, in: app)
         XCTAssertTrue(remove.isEnabled, "No Remove Password for an open protected book:\n\(app.debugDescription)")
         keepScreenshot(of: app, named: "Book Settings, Remove Password")
         for answer in ["Cancel", "Remove Password"] {

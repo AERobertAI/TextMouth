@@ -117,7 +117,7 @@ final class HeadingPauseTests: XCTestCase {
                                                          defaults: makeSandboxedPreferences("unspoken-titles"))
         settings.headingPause = 1.75
         let sections = try SpeechExportText.sections(
-            of: content, range: .wholeBook, skippedHeadingIDs: [part.id], settings: settings, bookTitle: content.title
+            of: content, range: .wholeBook, skippedHeadings: [SkippedHeading(part)], settings: settings, bookTitle: content.title
         )
         XCTAssertEqual(sections.dropFirst().map(\.title), ["Tickets here", "Refunds"])
         XCTAssertEqual(sections.dropFirst().map(\.pauseBefore), [1.75, 1.75])
@@ -151,7 +151,7 @@ final class HeadingPauseTests: XCTestCase {
         var settings = SpeechPreparationSettings.current(substitutions: rules, defaults: makeSandboxedPreferences("silent-part"))
         settings.headingPause = 1.75
         let sections = try SpeechExportText.sections(
-            of: content, range: .wholeBook, skippedHeadingIDs: [], settings: settings, bookTitle: content.title
+            of: content, range: .wholeBook, skippedHeadings: [], settings: settings, bookTitle: content.title
         )
         XCTAssertEqual(sections.map(\.title), ["Tickets", "Fares"])
         XCTAssertEqual(sections.last?.pauseBefore, 1.75)
@@ -175,7 +175,7 @@ final class HeadingPauseTests: XCTestCase {
         book.localHeadingPause = 0.25
         let local = SpeechPreparationSettings.current(substitutions: rules, defaults: defaults, book: book)
         let sections = try SpeechExportText.sections(
-            of: content, range: .wholeBook, skippedHeadingIDs: [], settings: local, bookTitle: content.title
+            of: content, range: .wholeBook, skippedHeadings: [], settings: local, bookTitle: content.title
         )
         XCTAssertEqual(sections.dropFirst().map(\.pauseBefore), [0.25, 0, 0.25])
         let measure = try SpeechExportText.measure(content, skipping: [], settings: local, bookTitle: content.title)

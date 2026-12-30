@@ -154,6 +154,7 @@ enum ArchiveExtractor {
                 guard let destination = containedDestination(of: member.name, in: directory) else {
                     throw FileImportError.archivePathOutside
                 }
+                guard canPlace(member.name, in: directory, charging: budget) else { report.entryDone(); continue }
                 if member.isDirectory {
                     try createEntryFolder(at: destination)
                 } else {
@@ -162,6 +163,13 @@ enum ArchiveExtractor {
             }
             report.entryDone()
         }
+        try checkLaterVolumes(archive.laterFileStamps)
+    }
+
+    /// Check the other volumes after planning and extraction, except
+    /// placeholders whose stamps can change when downloaded.
+    static func checkLaterVolumes(_ stamps: [URL: OriginalFileStamp]) throws {
+        for (part, stamp) in stamps where !stamp.wasDataless { try stamp.checkUnchanged(at: part) }
     }
 
     /// Writes the RAR member at `index` of `archive` to `destination`, piece
@@ -210,6 +218,22 @@ enum ArchiveExtractor {
 
     // MARK: Entries
 
+    /// Skip names only where reported. A long UTF-8 name can fit on APFS,
+    /// so ask the destination volume without following a link or creating it.
+    private static func canPlace(_ path: String, in directory: URL, charging budget: ArchiveBudget) -> Bool {
+        guard budget.leftOutNames != nil else { return true }
+        var status = stat()
+        for name in (path as NSString).pathComponents {
+            let tooManyBytes = name.utf8.count > FileNameLength.limit.bytes
+                && lstat(directory.appendingPathComponent(name, isDirectory: false).path, &status) != 0 && errno == ENAMETOOLONG
+            if !tooManyBytes, FileNameLength(of: name).units <= FileNameLength.limit.units,
+               name.droppingMarksAFileNameRefuses() == name { continue }
+            budget.leftOutNames?.append((path as NSString).lastPathComponent)
+            return false
+        }
+        return true
+    }
+
     /// The refusal of an archive whose `entry` could not be read for `error`:
     /// it names the entry, since ZIPFoundation's own errors carry no
     /// description a listener could use.
@@ -231,6 +255,7 @@ enum ArchiveExtractor {
         guard let destination = containedDestination(of: entry.path, in: directory) else {
             throw FileImportError.archivePathOutside
         }
+        guard canPlace(entry.path, in: directory, charging: budget) else { return }
         switch entry.type {
         case .directory:
             // Created plainly: an archive's own permissions could make a

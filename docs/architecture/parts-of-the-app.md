@@ -13,7 +13,7 @@ TextMouthApp (Platform/macOS/App/TextMouthApp.swift) declares three kinds of win
   The first opens at launch, and Command-N opens more.
 - Reader windows, one per book, identified by the book's ID (BookReaderWindowView, in the scene whose ID is BookReaderWindowView.windowID).
   A window's book can change in place when listening goes on to the next book, its scene value becoming the next book's ID in the same window (0.2.5, in [Windows](state/windows.md)).
-  Window restoration is off, so none reopen at launch.
+  Window restoration is off (disableWindowRestoration for an ordinary quit, withoutRestoredWindows for a forced end, from macOS 15 on), so none reopen at launch.
 - The Settings window (SettingsView), with one tab for each SettingsTab case, at the fixed SettingsView.windowSize.
   SettingsTabContent matches each tab with its view.
   SettingsTabPage draws every tab but Text and Library in the grouped form style, which scrolls and fills the window's width, keeping checkboxes and bordered fields (SettingsTab.scrollsAsAWhole); the Text tab's rule list and the Library tab's list of views scroll by themselves.
@@ -47,7 +47,7 @@ AppDelegate (Platform/macOS/App/AppDelegate.swift) starts the router before Find
 - it stops a data-directory move that is copying;
 - has the Record window ask about a take it holds (RecordingWindowController.holdQuit) and then each audio editor window about its unsaved edits (AudioEditorWindowController.holdQuit);
 - asks when changes are unsaved (UnsavedChangesTerminationGuard);
-- and then finishes the work a quit must not cut off, the feed downloads keeping their place (three seconds at most, FeedQuitHold), a book's text read again (ten), and a speech export (five), saying what it finishes (QuitFinisher; see [Launch](launch.md)).
+- and then finishes the work a quit must not cut off, the feed downloads keeping their place (three seconds at most, FeedQuitHold), a book's text read again (ten), a speech export (five), and Describe Pictures (ten), saying what it finishes (QuitFinisher; see [Launch](launch.md)).
 
 At quit it cancels a transcription under way, asking nothing, and ends the session lease.
 
@@ -154,6 +154,7 @@ Each change of a book's edit history is made under one lock (AudioEditHistorySto
 The editor window's model runs on the main actor, measuring the edited audio's levels off it, and plays through an AVPlayer.
 On the iPhone, the in-app engines of braille and FFmpeg count their time by RunningClock.app, which counts only the time TextMouth runs (B18).
 It does so because iOS keeps the system's clocks counting while it holds the app suspended (see [Imports: audio only FFmpeg reads](state/imports-audio-ffmpeg.md#the-in-app-run)).
+The import overlay times its books by RunningClock.work, which is that clock on the iPhone and the uptime on the Mac.
 
 ### Swift 6 mode and unchecked declarations
 <!-- id: swift6-mode-unchecked-declarations; keys: Swift 6, strict concurrency, unchecked Sendable, nonisolated(unsafe), isolation checks, source_rules; src: project.yml, Scripts/test/source_rules.py, TextMouth/Services/SpeechService.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/Services/SpeechEngineHardware.swift, TextMouth/Services/SpeechExport/SpeechBufferSynthesizer.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/LibraryPersistenceService.swift -->

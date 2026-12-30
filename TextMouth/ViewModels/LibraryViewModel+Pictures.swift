@@ -45,8 +45,11 @@ final class PictureDescriptionJobs: ObservableObject {
 
     /// Stop offering Cancel as soon as recognition has finished.
     @Published private(set) var cancellable: [UUID: Task<String, Never>] = [:]
+    /// The longest a quit of the Mac app waits for the picture in hand and
+    /// for the save of those before it.
+    static let longestQuitWait: Duration = .seconds(10)
     /// Keep refusing a second run through the save and text rewrite.
-    private var bookIDs: Set<UUID> = []
+    private var runs: [UUID: Task<String, Never>] = [:]
     /// Resume a long book's next batch in this app session. Leave the
     /// on-disk and synced records free of device-specific retry state.
     var nextPicture: [UUID: String] = [:]
@@ -55,16 +58,21 @@ final class PictureDescriptionJobs: ObservableObject {
     private var endHold: (@MainActor () -> Void)?
     private var pendingAnnouncements: [@MainActor () -> Void] = []
 
+    /// The book still needs its files during the save and text rewrite,
+    /// even though there is no longer a picture the reader can cancel.
+    func isRunning(_ bookID: UUID) -> Bool { runs[bookID] != nil }
+
     /// Run the command and propagate cancellation from either its caller
     /// or its menu. Nil means the book could not start a new run.
     func run(_ bookID: UUID, work: @escaping @MainActor () async -> String) async -> String? {
-        guard !inBackground, bookIDs.insert(bookID).inserted else { return nil }
+        guard !inBackground, runs[bookID] == nil else { return nil }
         let task = Task { await work() }
+        runs[bookID] = task
         cancellable[bookID] = task
         defer {
             finishedReading(bookID)
-            bookIDs.remove(bookID)
-            if bookIDs.isEmpty {
+            runs[bookID] = nil
+            if runs.isEmpty {
                 endHold?()
                 endHold = nil
             }
@@ -85,8 +93,24 @@ final class PictureDescriptionJobs: ObservableObject {
     /// if several books are open, one hold covers all of their saves.
     func enteredBackground(beginHold: () -> (@MainActor () -> Void)) {
         inBackground = true
-        if !bookIDs.isEmpty, endHold == nil { endHold = beginHold() }
+        if !runs.isEmpty, endHold == nil { endHold = beginHold() }
         for task in cancellable.values { task.cancel() }
+    }
+
+    /// What a quit of the Mac app waits for (`QuitHold`): each run stops as
+    /// its Cancel stops it, and saves what it described. A quit that ended
+    /// one where it stood lost up to two hours of descriptions.
+    func quitWork(longestWait: Duration = PictureDescriptionJobs.longestQuitWait) -> QuitHold.Work {
+        QuitHold.Work(
+            isRunning: { !self.runs.isEmpty },
+            end: {
+                for task in self.cancellable.values { task.cancel() }
+                for task in self.runs.values { _ = await task.value }
+            },
+            longestWait: longestWait,
+            kind: "picture descriptions",
+            finishing: { PictureWording.savingAtQuit }
+        )
     }
 
     /// A listener returning to the app hears how far the command got.
@@ -199,6 +223,23 @@ extension LibraryViewModel {
             return PictureWording.finished(described: 0, left: 0, unreadable: list.missing)
         }
 
+        // Serialize every save with moves and edits. Ask where the book
+        // is only after any pending move has finished, even mid-run.
+        var saved = PictureDescriptionStore.RunSave()
+        let save: @MainActor @Sendable (PictureDescriptionRecord) async throws -> Void = { record in
+            let previous = saved
+            saved = try await OffMainWork.runThrowing {
+                let boundary = StorageBoundary.shared
+                return try boundary.perform(.textExtraction) { _ in
+                    let placed = DispatchQueue.main.sync { self.atItsPlaceNow(book) }
+                    let current = boundary.rebasedToCurrent(placed ?? book)
+                    guard !current.isPasswordProtected else { throw LibraryEditFailure(message: ProtectionWording.explanation) }
+                    if edit != nil { try Self.checkEditedSource(of: current) }
+                    return try PictureDescriptionStore.writeDescribed(record, since: existing, for: current, after: previous)
+                }
+            }
+        }
+        describer.checkpoint = save
         let outcome: PictureDescriber.Outcome
         let pace = PictureProgressPace()
         do {
@@ -223,21 +264,9 @@ extension LibraryViewModel {
         // the first result, even if some pictures have since gone away.
         let needsText = !(outcome.wasCancelled && outcome.describedCount == 0) && (changed || !record.pictures.isEmpty)
 
-        var saved = (describedCount: 0, keptPrevious: false, total: 0)
         if changed && needsText {
-            // The record is written as storage work, in the package where
-            // the book is now, before the text that is written from it,
-            // and with what came in there while the run went on.
             do {
-                saved = try await OffMainWork.runThrowing {
-                    let boundary = StorageBoundary.shared
-                    return try boundary.perform(.textExtraction) { _ in
-                        let current = boundary.rebasedToCurrent(book)
-                        guard !current.isPasswordProtected else { throw LibraryEditFailure(message: ProtectionWording.explanation) }
-                        if edit != nil { try Self.checkEditedSource(of: current) }
-                        return try PictureDescriptionStore.writeDescribed(record, since: existing, for: current)
-                    }
-                }
+                try await save(record)
             } catch {
                 return PictureWording.failed(error.localizedDescription)
             }
@@ -260,14 +289,15 @@ extension LibraryViewModel {
         // An editor can have opened or saved newer words during recognition.
         // Keep the record and leave those words alone until another request.
         if BookTextEditSessions.shared.isEditing(book.id) { return PictureWording.textEdited }
-        let current = await OffMainWork.run { BookTextEditSessions.recordedEditDigest(of: book, access: .live) }
+        let placed = atItsPlaceNow(book) ?? book
+        let current = await OffMainWork.run { BookTextEditSessions.recordedEditDigest(of: placed, access: .live) }
         guard current == edit else { return PictureWording.failed(PictureWording.tryAgain) }
         let source = edit.map { MarkdownCacheService.TextSource.pictureEdit(digest: $0, references: list.editedReferences) }
 
         // The text is written from the record even when this run described
         // nothing new: an earlier run may have saved its descriptions and
         // been unable to write the text, which then still lacks them.
-        guard await rewritePictureText(of: book, from: source) else { return PictureWording.failed(PictureWording.tryAgain) }
+        guard await rewritePictureText(of: placed, from: source) else { return PictureWording.failed(PictureWording.tryAgain) }
         // A run that ended early says how many pictures it left, or the
         // user would take a long book for described.
         return PictureWording.finished(

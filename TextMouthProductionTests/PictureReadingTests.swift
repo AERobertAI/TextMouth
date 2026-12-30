@@ -30,8 +30,6 @@ final class PictureReadingTests: XCTestCase {
         ChapterSpeechInputs(
             chapterIndex: 0,
             text: chapter.text,
-            chapterHeadings: [],
-            bookSkippedHeadingIDs: [],
             pictures: chapter.pictures,
             pictureReading: reading,
             repeatedSymbolRule: RepeatedSymbolRule(
@@ -162,7 +160,7 @@ final class PictureReadingTests: XCTestCase {
         XCTAssertEqual(settings.pictureReading, .all)
 
         settings.pictureReading = .authorOnly
-        let inputs = settings.inputs(forChapterAt: 0, of: content, headings: [], skippedHeadingIDs: [])
+        let inputs = settings.inputs(forChapterAt: 0, of: content)
 
         XCTAssertEqual(inputs.silentPictureRanges.count, 1)
         XCTAssertFalse(inputs.prepare().text.contains("computer"))

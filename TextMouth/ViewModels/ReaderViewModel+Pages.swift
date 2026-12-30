@@ -133,30 +133,17 @@ extension ReaderViewModel {
 
     // MARK: - Skipped sections
 
-    /// The ranges of chapter `chapterIndex`'s text, in UTF-16 offsets, that
-    /// the sections headed by `skippedIDs` take out, as speech passes over
-    /// them (`SkippedSectionFilter.excludedRanges`): none for a chapter the
-    /// book does not have, and none when it skips nothing.
-    private func skippedRanges(inChapter chapterIndex: Int, skipping skippedIDs: Set<String>) -> [Range<Int>] {
-        guard !skippedIDs.isEmpty, let content, content.chapters.indices.contains(chapterIndex) else { return [] }
-        return SkippedSectionFilter.excludedRanges(
-            textLength: content.chapters[chapterIndex].text.utf16Length,
-            headings: headings.filter { $0.chapterIndex == chapterIndex },
-            skippedIDs: skippedIDs
-        )
-    }
-
-    /// The skipped section that holds `place`, which a move passes over; nil
-    /// for one the cursor is in too, as while it is read on to its end.
+    /// The piece of a skipped section a move passes over. Finish the piece
+    /// under way, up to the next heading of any level or the end of this file.
     func skippedSection(holding place: TextPlace) -> Range<Int>? {
-        let section = skippedRanges(inChapter: place.chapter, skipping: skippedHeadingIDs).first { $0.contains(place.offset) }
+        let section = skippedSections.section(holding: place)
         return place.chapter == currentChapterIndex && section?.contains(currentCharacterOffset) == true ? nil : section
     }
 
     /// Whether the listener skips chapter `chapterIndex` of an audiobook. Its
     /// headings all stand at its start, so a skip takes out all or nothing.
     func skipsAudioChapter(_ chapterIndex: Int) -> Bool {
-        isAudioBook && !skippedRanges(inChapter: chapterIndex, skipping: skippedHeadingIDs).isEmpty
+        isAudioBook && skippedSections.ranges[chapterIndex] != nil
     }
 
     /// Hands `body` a check that says whether a page is passed over: it
@@ -165,22 +152,16 @@ extension ReaderViewModel {
     /// cannot rest (`DocumentContent` moves a page after any other chapter's
     /// last word to the next chapter's first). Landing there, a move forward
     /// by page would stop on the page before and find the same page at every
-    /// press. Each chapter's skipped ranges are worked out at most once per
-    /// move, and not at all when the book skips nothing.
+    /// press. Each page uses the same ranges as speech.
     private func withPassedOverCheck<Result>(
         _ body: (_ isPassedOver: (PageBreak) -> Bool) -> Result
     ) -> Result {
         guard let content else { return body { _ in false } }
-        let skippedIDs = skippedHeadingIDs
-        var rangesByChapter: [Int: [Range<Int>]] = [:]
+        let skipped = skippedSections
         return body { page in
             guard content.chapters.indices.contains(page.chapterIndex) else { return false }
             if page.characterOffset >= content.chapters[page.chapterIndex].text.utf16Length { return true }
-            guard !skippedIDs.isEmpty else { return false }
-            if rangesByChapter[page.chapterIndex] == nil {
-                rangesByChapter[page.chapterIndex] = skippedRanges(inChapter: page.chapterIndex, skipping: skippedIDs)
-            }
-            return rangesByChapter[page.chapterIndex]?.contains { $0.contains(page.characterOffset) } ?? false
+            return skipped.section(holding: TextPlace(chapter: page.chapterIndex, offset: page.characterOffset)) != nil
         }
     }
 
@@ -324,8 +305,8 @@ extension ReaderViewModel {
         if !content.pageHoldsWord(at: index) {
             return ReaderPageWording.hasNoWords(page.label, occurrence: asked, cursor: cursor)
         }
-        let skippedIDs = skippedHeadingIDs
-        if !content.pageHoldsWord(at: index, outside: { skippedRanges(inChapter: $0, skipping: skippedIDs) }) {
+        let skipped = skippedSections
+        if !content.pageHoldsWord(at: index, outside: { skipped.ranges[$0] ?? [] }) {
             return ReaderPageWording.isInSkippedSection(page.label, occurrence: asked, cursor: cursor)
         }
         return ReaderPageWording.cursorIs(cursor)

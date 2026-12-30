@@ -6,6 +6,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
@@ -30,6 +31,258 @@ import XCTest
 /// iPhone does, and the announcements are recorded, never spoken.
 @MainActor
 final class ImportFinishedAfterDuplicateTests: XCTestCase {
+
+    /// A ZIP name can fit in UTF-8 and still run past the disk's limit
+    /// when decomposed. Keep the archive, name each omission even inside
+    /// another archive and retain the order of the readable books.
+    func testLongArchiveNamesLeaveOnlyTheirOwnFilesOut() throws {
+        let bytes = String(repeating: "b", count: 252) + ".txt"
+        let units = String(repeating: "ǖ", count: 84) + ".txt"
+        XCTAssertEqual(FileNameLength(of: units).units, 256)
+        XCTAssertLessThan(units.utf8.count, 255)
+        let inside = try makeTemporaryZip(prefix: "Inner", orderedEntries: [
+            TestZIPEntry(units, Data("omitted".utf8)), TestZIPEntry("Third.txt", Data("third".utf8))
+        ])
+        defer { try? FileManager.default.removeItem(at: inside) }
+        let archive = try makeTemporaryZip(prefix: "Outside", orderedEntries: [
+            TestZIPEntry("Second.txt", Data("second".utf8)), TestZIPEntry(bytes, Data("too long".utf8)),
+            TestZIPEntry("First.txt", Data("first".utf8)), TestZIPEntry("Middle.zip", try Data(contentsOf: inside))
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let before = try Data(contentsOf: archive)
+        let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
+        XCTAssertEqual(result.books.map(\.title), ["First", "Second", "Third"])
+        XCTAssertEqual(result.failures.map(\.fileName), [bytes, units])
+        let report = try XCTUnwrap(result.failureSummary)
+        XCTAssertTrue(report.contains(bytes))
+        XCTAssertTrue(report.contains(units))
+        XCTAssertTrue(result.keepsOriginal)
+        XCTAssertEqual(try Data(contentsOf: archive), before)
+    }
+
+    /// A name already in a book may be longer in UTF-8 than one
+    /// TextMouth would generate. Keep it if the destination accepts it.
+    func testAnArchiveKeepsAnExistingNameThatFitsTheDisk() throws {
+        let name = String(repeating: "一", count: 90) + ".txt"
+        XCTAssertEqual(FileNameLength(of: name).units, 94)
+        XCTAssertEqual(name.utf8.count, 274)
+        let data = Data("A complete book.".utf8)
+        let folder = try makeSandboxDirectory("LongUTF8Name")
+        try data.write(to: folder.appendingPathComponent(name))
+        let archive = try makeTemporaryZip(prefix: "LongUTF8Name", entries: [name: data])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
+        XCTAssertTrue(result.failures.isEmpty)
+        let book = try XCTUnwrap(result.books.first)
+        XCTAssertEqual(book.bookFileURL.lastPathComponent, name)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), data)
+    }
+
+    /// An archive of tracks has a different completion path. Neither
+    /// after-import deletion nor iPhone Inbox cleanup may take its original.
+    func testAnOversizedTrackNameKeepsTheOriginalAndNamesTheLostTrack() throws {
+        let name = String(repeating: "t", count: 252) + ".wav"
+        let track = ToneWriting.wave([.silence(1)], sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "Tracks", entries: ["One.wav": track, name: track])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let imported = try FileImportService.importAudioZipWithReport(from: archive, toFolder: folderPath)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        XCTAssertTrue(imported.notice?.contains(name) == true)
+        XCTAssertEqual(imported.book.format, .audio)
+    }
+
+    /// A reload has no warning to accept. Never replace the complete
+    /// recording with the one track that survived extraction.
+    func testAReloadCannotPublishAnArchiveMissingATrackByName() throws {
+        let name = String(repeating: "a", count: 252) + ".wav"
+        let track = ToneWriting.wave([.silence(1)], sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "ReloadTracks", entries: ["First.wav": track, name: track])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let address = try XCTUnwrap(URL(string: "https://example.org/recording.zip"))
+        let origin = try WebImportOrigin(source: WebSource(address: address)).inArchive(at: [])
+        XCTAssertThrowsError(try FileImportService.reloadArchive(
+            at: archive, web: origin, toFolder: folderPath, observer: nil
+        )) { error in
+            XCTAssertTrue(error.localizedDescription.contains(name), error.localizedDescription)
+        }
+        try assertNoStagedBook(archive.lastPathComponent)
+    }
+
+    /// With no track left there is no book to carry the notice. The
+    /// failure itself must name the entry that couldn't be unpacked.
+    func testAnArchiveWithNoFittingTrackNamesExplainsTheOmission() throws {
+        let name = String(repeating: "b", count: 252) + ".wav"
+        let track = ToneWriting.wave([.silence(1)], sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "OnlyTrack", entries: [name: track])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        XCTAssertThrowsError(try FileImportService.importAudioZipWithReport(from: archive, toFolder: folderPath)) { error in
+            XCTAssertTrue(error.localizedDescription.contains(name), error.localizedDescription)
+        }
+        try assertNoStagedBook(archive.lastPathComponent)
+    }
+
+    /// A writer can replace a perfectly readable file after the import
+    /// computed its checksum. A cut-short book then looks like a duplicate
+    /// of a file it never held. Exercise each route through track staging.
+    func testAChangedTrackListOrArchiveCannotPublishAnOldChecksum() throws {
+        let folder = try makeSandboxDirectory("ChangingTracks")
+        let track = folder.appendingPathComponent("One.wav")
+        let playlist = folder.appendingPathComponent("Talk.m3u")
+        let sheet = folder.appendingPathComponent("Talk.cue")
+        let sound = ToneWriting.wave([.silence(1)], sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "ChangingTracks", entries: ["One.wav": sound])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        try sound.write(to: track)
+        try Data("One.wav\n".utf8).write(to: playlist)
+        try Data("FILE \"One.wav\" WAVE\n TRACK 01 AUDIO\n INDEX 01 00:00:00\n".utf8).write(to: sheet)
+
+        let cases: [(URL, URL, (URL, String, ImportStepObserver?) throws -> ImportedBook)] = [
+            (folder, track, FileImportService.importAudioFolderWithReport),
+            (playlist, track, FileImportService.importPlaylistWithReport),
+            (playlist, playlist, FileImportService.importPlaylistWithReport),
+            (sheet, track, FileImportService.importCueSheetWithReport),
+            (sheet, sheet, FileImportService.importCueSheetWithReport),
+            (archive, archive, FileImportService.importAudioZipWithReport)
+        ]
+        for (source, changing, importBook) in cases {
+            let label = "\(source.lastPathComponent) while \(changing.lastPathComponent) changes"
+            let bytes = try Data(contentsOf: changing)
+            var replaced = false
+            XCTAssertThrowsError(try importBook(source, folderPath, { step, _ in
+                guard step == .copying || step == .extractingArchive else { return }
+                try bytes.write(to: changing, options: .atomic)
+                replaced = true
+            }), label) { error in
+                XCTAssertTrue((error as? ImportFailure)?.underlying is OriginalFileChanged, "\(label) got \(error)")
+            }
+            XCTAssertTrue(replaced, label)
+            XCTAssertEqual(try Data(contentsOf: changing), bytes, label)
+            try assertNoStagedBook(label)
+        }
+    }
+
+    /// Touch the file as extraction begins, keeping even a second read
+    /// valid. Only the stamp reveals the change.
+    private func assertChangeRefused(
+        at archive: URL, importing: (@escaping (ZipImportProgress) -> Void) throws -> ZipImportResult
+    ) throws {
+        let bytes = try Data(contentsOf: archive)
+        var changed = false
+        XCTAssertThrowsError(try importing { progress in
+            guard case .extracting = progress, !changed else { return }
+            do {
+                try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: archive.path)
+                changed = true
+            } catch { XCTFail("Could not update the fixture \(error)") }
+        }) { error in
+            XCTAssertTrue((error as? ImportFailure)?.underlying is OriginalFileChanged, "\(error)")
+        }
+        XCTAssertTrue(changed)
+        XCTAssertEqual(try Data(contentsOf: archive), bytes)
+        try assertNoStagedBook(archive.lastPathComponent)
+    }
+
+    /// A ZIP changed after the directory was read could publish its
+    /// earlier contents as a complete batch. The source must survive.
+    func testAnArchiveChangedDuringExtractionPublishesNoBook() throws {
+        let archive = try makeTemporaryZip(prefix: "ChangingBatch", entries: [
+            "One.txt": Data("one".utf8), "Two.txt": Data("two".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        try assertChangeRefused(at: archive) { progress in
+            try FileImportService.importZip(from: archive, toFolder: folderPath, progress: progress)
+        }
+    }
+
+    /// A large RAR is read straight from its volumes after the question
+    /// about how to import it. Any one of them can still be changing.
+    func testALaterVolumeChangedDuringExtractionPublishesNoBook() throws {
+        let root = try makeSandboxDirectory("ChangingVolume")
+        for part in 1...3 {
+            let name = "multivol.part\(part).rar"
+            try FileManager.default.copyItem(at: RARSamples.url(name), to: root.appendingPathComponent(name))
+        }
+        let first = root.appendingPathComponent("multivol.part1.rar")
+        let second = root.appendingPathComponent("multivol.part2.rar")
+        let archive = try RARArchive(volumes: RARFileVolumes(first: first))
+        XCTAssertNotNil(archive.laterFileStamps[second])
+        try assertChangeRefused(at: second) { progress in
+            try FileImportService.importLargeArchive(archive, from: first, toFolder: folderPath, progress: progress)
+        }
+    }
+
+    /// An archive can wait at a question between its listing and import.
+    /// Even a byte-for-byte replacement is a different original.
+    func testACollectionCannotSwitchFilesAfterPlanning() throws {
+        let archive = try makeTemporaryZip(prefix: "ChangingPlan", entries: ["One.txt": Data("one".utf8)])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let collection = try CollectionArchive(of: archive, questions: nil, isCancelled: { false })
+        defer { collection.remove() }
+        let bytes = try Data(contentsOf: archive)
+        try bytes.write(to: archive, options: .atomic)
+        XCTAssertThrowsError(try FileImportService.importCollection(
+            collection, chosen: archive, toFolder: folderPath, observers: CollectionImportObservers(),
+            existingBooks: { ([], []) }, isCancelled: { false }
+        )) { error in
+            XCTAssertTrue(error is OriginalFileChanged, "\(error)")
+        }
+        try assertNoStagedBook(archive.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: archive), bytes)
+    }
+
+    /// Include hidden staging folders as well as published packages.
+    private func assertNoStagedBook(_ context: String) throws {
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        if FileManager.default.fileExists(atPath: folder.path) {
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [], context)
+        }
+    }
+
+    /// Compare the same thousand files with and without the new checks.
+    /// Excluding the audio reader makes the ten percent allowance stricter.
+    func testCheckingAThousandTracksAddsAtMostATenthToHashAndCopy() throws {
+        try TestMachine.skipUnlessGitHubRunner("Compare two passes over one thousand sandbox tracks")
+        let root = try makeSandboxDirectory("TrackStampCost")
+        let sound = ToneWriting.wave([.silence(0.1)], sampleRate: 8_000)
+        let tracks = (1...1_000).map { number in
+            let name = "\(number).wav"
+            return (path: name, source: root.appendingPathComponent(name, isDirectory: false))
+        }
+        for track in tracks { try sound.write(to: track.source) }
+        let paths = tracks.map(\.path)
+        let expected = try FileImportService.folderHash(of: paths, in: root)
+
+        /// The old and new checksums must be identical. Release each
+        /// sandbox copy before the next measurement.
+        func elapsed(checking: Bool) throws -> TimeInterval {
+            let target = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: target) }
+            var run = ImportRun(fileName: "Tracks", observer: nil)
+            let start = ProcessInfo.processInfo.systemUptime
+            let hash = try checking ? run.trackHash(of: paths, in: root) : FileImportService.folderHash(of: paths, in: root)
+            try FileImportService.copyTracks(tracks, into: target)
+            try run.checkSources()
+            let time = ProcessInfo.processInfo.systemUptime - start
+            XCTAssertEqual(hash, expected)
+            XCTAssertEqual(run.sources.count, checking ? paths.count : 0)
+            return time
+        }
+        // Alternate the two orders. Compare the best of each to reduce
+        // noise from unrelated work on the runner.
+        var before: [TimeInterval] = [], after: [TimeInterval] = []
+        for checkingFirst in [false, true, false, true] {
+            if checkingFirst { after.append(try elapsed(checking: true)) }
+            before.append(try elapsed(checking: false))
+            if !checkingFirst { after.append(try elapsed(checking: true)) }
+        }
+        let sample = "Before \(before), after \(after)"
+        let report = XCTAttachment(string: sample)
+        report.lifetime = .keepAlways
+        add(report)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(after.min()), 1.1 * (try XCTUnwrap(before.min())), sample)
+    }
 
     /// A new import uses an ordinary name in the package and leaves its
     /// source alone. Near misses, including a non-digest, need no rename.
@@ -2104,6 +2357,38 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.isEmpty, "the alert was told again: \(heard.map(\.words))")
     }
 
+    /// Let every failed file queue before any can be heard. The alert
+    /// should stop at the fifth name, with no second alert for the rest.
+    func testFailedImportsWaitingTogetherNameOnlyFiveFiles() throws {
+        let folder = try makeSandboxDirectory("ManyFailedImports")
+        let names = (1...8).map { "Missing \($0).txt" }
+        model.presentAlert("Earlier")
+        model.importFiles(urls: names.map(folder.appendingPathComponent), toFolder: folderPath)
+        waitForQueuedImports(in: self.model)
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        let message = try XCTUnwrap(model.errorMessage)
+        for (index, name) in names.enumerated() {
+            XCTAssertEqual(message.contains(name), index < 5, message)
+        }
+        XCTAssertTrue(message.hasSuffix("\n3 more"), message)
+        model.showError = false
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(heard.isEmpty)
+    }
+
+    /// A download reason can contain a second sentence on another
+    /// line. Count files, and keep every URL behind Try Again.
+    func testOnePickerAlertKeepsEveryRetryEvenWhenItNamesOnlyFive() {
+        let files = (1...8).map { URL(fileURLWithPath: "/Users/reader/Inbox/Book\($0).txt") }
+        let reasons = files.map { $0.lastPathComponent + "\nCould not download." }
+        model.presentAlert(reasons, title: ImportProgressWording.someFilesNotImportedTitle, keeping: files)
+        XCTAssertEqual(model.errorFiles, files)
+        XCTAssertEqual(model.errorMessage, reasons.prefix(5).joined(separator: "\n") + "\n3 more")
+        model.showError = false
+    }
+
     /// XCTest can keep the old model alive. Even its already queued work
     /// must miss the next test's recorder after the teardown action runs.
     func testBriefSheetClosingsEndWithTheirTest() {
@@ -2196,7 +2481,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             (
                 "Books Imported",
                 silence("Reel 2.wma")
-                    + " The same applies to “Reel 3.wma”, “Reel 4.wma”, “Reel 5.wma”, “Reel 6.wma”, “Reel 7.wma”, and 3 more."
+                    + " The same applies to “Reel 3.wma”, “Reel 4.wma”, “Reel 5.wma”, and “Reel 6.wma”.\n4 more"
             ),
             ("Book Imported", "Imported 1 book."),
         ]

@@ -134,6 +134,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A centered line, or a centered run of lines, is a level-1 heading.
 - A line at cell 5 is a level-2 heading, and a line at cell 7 is level 3.
 - Paragraphs and list items are found from their indents (see Lists and divided words, below).
+  A blank line at a page's foot doesn't cut a sentence.
 - Page numbers are left out of the text you hear as the book plays.
   When moving by page you can [hear print numbers instead](settings-braille.md#use-print-page-numbers-in-braille-books).
   A Roman numeral that ends the top line is a page number too, and is left out.
@@ -246,8 +247,8 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A book in contracted (Grade 2) Unified English Braille is read with fixes for the cells that are a letter, a word, or a mark by what stands beside them.
 - A letter after a period, a bracket, or an apostrophe is a letter: "a.m.", "e.g.", "Ph.D.", "word(s)", and "DON'T", where liblouis's table read "a.more.", "e.go.", and "DON'That".
 - A word in brackets is the word: "(it)" and "(his)", where the table read "(x)".
-- Marks inside brackets and quotation marks after a dash are read as marks: "(What a thing!)", where the table read "thingff)".
-- A colon before a slash is a colon: "http://", where the table read "httpcc//".
+- Marks in brackets and, uncontracted too, quotation marks after a dash are marks: "(What a thing!)", not "thingff)".
+- A mark before a slash, bracket or note sign is a mark: "home,*", where the table read "homeea*".
 - "ed" and "for" together inside a word are read as those letters: "Bedford", where the table read a circle, "B○d".
 - Both grades read passages in capitals, raised and lowered numbers and joined letters such as "œ".
   A mark can span two letters, as in "spo͞on" and "Hwǣr".

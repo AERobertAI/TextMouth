@@ -171,6 +171,7 @@ Remove Password leaves them in the plain record (`BookInfo.noteKeys`), where the
    Compare the displaced package with that inventory before discarding it.
    A late change calls for a return swap.
    If that fails, keep both packages for recovery.
+   After any other failure with a changed inventory, `apply` begins again, three attempts in all, since TextMouth's own launch passes and savers write into the package.
 4. Flush confirmation before deleting the displaced package, so an interrupted deletion cannot look like a later edit.
    Write the replacement row to the index before retiring the journal.
    On removal the new plain record keeps any fields known only to the row in `BookInfo.passwordChangeRow`.

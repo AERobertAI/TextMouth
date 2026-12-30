@@ -2,6 +2,15 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
+extension Chapter {
+    /// Exercise the reader's range builder in single-chapter speech tests.
+    func skippedRanges(for skips: [SkippedHeading]) -> [Range<Int>] {
+        guard !skips.isEmpty else { return [] }
+        let index = BookContentIndex.build(fromChapters: [self], format: .txt)
+        return SkippedSections(skips, in: index).ranges[0] ?? []
+    }
+}
+
 @MainActor
 final class LibraryAndSectionPolicyTests: XCTestCase {
     func testEditSelectionToggleAddsID() {
@@ -196,57 +205,56 @@ final class LibraryAndSectionPolicyTests: XCTestCase {
         assertClearSelectionState()
     }
 
+    /// An empty choice leaves every offset in place.
     func testEmptySkipListLeavesTextAndMapUnchanged() {
-        let result = SkippedSectionFilter.apply(text: "Alpha Beta", headings: headings(), skippedIDs: [])
+        let result = filtered("Alpha Beta", headings: headings, skipping: [])
         XCTAssertEqual(result.text, "Alpha Beta")
         XCTAssertEqual(result.offsetMap, .identity)
     }
 
+    /// An ID that names no heading removes nothing.
     func testNoHeadingsLeavesTextAndMapUnchanged() {
-        let result = SkippedSectionFilter.apply(text: "Alpha Beta", headings: [], skippedIDs: ["missing"])
+        let result = filtered("Alpha Beta", headings: [], skipping: ["missing", middle.id])
         XCTAssertEqual(result.text, "Alpha Beta")
         XCTAssertEqual(result.offsetMap, .identity)
     }
 
+    /// Leave both neighbours of the middle section.
     func testSkippingMiddleHeadingRemovesItsRange() {
-        let list = headings()
-        let result = SkippedSectionFilter.apply(text: sampleText, headings: list, skippedIDs: [list[1].id])
+        let result = filtered(sampleText, headings: headings, skipping: [middle.id])
         XCTAssertEqual(result.text, String(repeating: "A", count: 20) + String(repeating: "C", count: 20))
     }
 
+    /// A skip at the start leaves the first word of the next section.
     func testSkippingFirstHeadingRemovesFrontMatter() {
-        let list = headings()
-        let result = SkippedSectionFilter.apply(text: sampleText, headings: list, skippedIDs: [list[0].id])
+        let result = filtered(sampleText, headings: headings, skipping: [first.id])
         XCTAssertFalse(result.text.contains("A"))
         XCTAssertTrue(result.text.hasPrefix("B"))
     }
 
+    /// A skip with no following heading takes the rest of the chapter.
     func testSkippingLastHeadingRemovesBackMatter() {
-        let list = headings()
-        let result = SkippedSectionFilter.apply(text: sampleText, headings: list, skippedIDs: [list[2].id])
+        let result = filtered(sampleText, headings: headings, skipping: [last.id])
         XCTAssertEqual(result.text, String(repeating: "A", count: 20) + String(repeating: "B", count: 20))
     }
 
+    /// Two skips leave the section between them.
     func testSkippingMultipleSectionsRemovesEachRange() {
-        let list = headings()
-        let result = SkippedSectionFilter.apply(
-            text: sampleText,
-            headings: list,
-            skippedIDs: [list[0].id, list[2].id]
-        )
+        let result = filtered(sampleText, headings: headings, skipping: [first.id, last.id])
         XCTAssertEqual(result.text, String(repeating: "B", count: 20))
     }
 
+    /// Seek either way at the seam between the two surviving sections.
     func testSkippedRangeOffsetMapConvertsFilteredOffsetToSource() {
-        let list = headings()
-        let result = SkippedSectionFilter.apply(text: sampleText, headings: list, skippedIDs: [list[1].id])
+        let result = filtered(sampleText, headings: headings, skipping: [middle.id])
         XCTAssertEqual(result.offsetMap.toSource(20), 40)
         XCTAssertEqual(result.offsetMap.toTarget(40), 20)
     }
 
+    /// An offset beyond the end cannot remove any words.
     func testOutOfBoundsHeadingOffsetsAreClampedSafely() {
         let heading = Heading(level: 1, text: "Beyond", characterOffset: 999)
-        let result = SkippedSectionFilter.apply(text: "short", headings: [heading], skippedIDs: [heading.id])
+        let result = filtered("short", headings: [heading], skipping: [heading.id])
         XCTAssertEqual(result.text, "short")
         XCTAssertEqual(result.offsetMap, .identity)
     }
@@ -257,12 +265,16 @@ final class LibraryAndSectionPolicyTests: XCTestCase {
             + String(repeating: "C", count: 20)
     }
 
-    private func headings() -> [Heading] {
-        [
-            Heading(level: 1, text: "A", characterOffset: 0),
-            Heading(level: 1, text: "B", characterOffset: 20),
-            Heading(level: 1, text: "C", characterOffset: 40),
-        ]
+    private let first = Heading(level: 1, text: "A", characterOffset: 0)
+    private let middle = Heading(level: 1, text: "B", characterOffset: 20)
+    private let last = Heading(level: 1, text: "C", characterOffset: 40)
+    private var headings: [Heading] { [first, middle, last] }
+
+    /// Run the reader's filter with the IDs saved by an earlier version.
+    private func filtered(_ text: String, headings: [Heading], skipping ids: [String]) -> (text: String, offsetMap: OffsetMap) {
+        let chapter = Chapter(text: text, headings: headings)
+        let ranges = chapter.skippedRanges(for: ids.compactMap { SkippedHeading(id: $0) })
+        return SkippedSectionFilter.removing(ranges, from: text)
     }
 
     private func assertClearSelectionState(file: StaticString = #filePath, line: UInt = #line) {

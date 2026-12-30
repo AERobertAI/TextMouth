@@ -31,8 +31,15 @@ How books are added is in [Adding books](adding-books.md).
 
 - Once a book of several is done, the overlay gives the time left, as in "About 4 minutes left" or "Less than a minute left".
 - It weighs each book still to come by its size where that tells its time, as an EPUB's, PDF's, Word document's, or text file's does, so a large book still to come counts for more, while an audiobook's file, a DAISY book, or an .rtfd folder counts at the average time such books took.
+- Time the Mac slept, or the iPhone kept TextMouth paused while you were in another app, doesn't count.
 - When more imports wait behind the one shown, the overlay says how many, as in "2 more imports waiting", until Cancel is pressed.
+- You can rename, move or delete the library folder you chose while imports wait: their books go into it at its new place, or into the folder above a deleted one.
 - Once a book has taken 10 seconds, the overlay says for how long, as in "1 minute, 5 seconds on this book", in steps of 5 seconds, so a stuck book shows as a time growing on one step.
+- A Mac you leave alone stays awake until the import is done, and so does one that runs Redo Text Extraction or Describe Pictures, or moves the library to another folder.
+  The display can still turn off, and a MacBook sleeps when you close it: the work then goes on once it wakes.
+  While an import waits for your answer, such as an archive's password, the Mac may sleep.
+- An iPhone keeps its screen on for such work instead, so it doesn't lock by itself.
+  Lock it yourself, or go to another app, and most of the work pauses until you are back.
 
 ### What VoiceOver hears
 <!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift -->
@@ -65,7 +72,7 @@ How books are added is in [Adding books](adding-books.md).
   If leaving TextMouth on the iPhone stopped it, you hear why on your return, once no book plays and nothing records.
 
 ### The Nothing Imported alert
-<!-- id: nothing-imported-alert; keys: Already in Library, No books were found, archive holds, alert title; src: TextMouth/Phone/PhoneImportHolding.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+<!-- id: nothing-imported-alert; keys: Already in Library, No books were found, archive holds, alert title, download; src: TextMouth/Phone/PhoneImportHolding.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - A ZIP import that brings no new book, and in which nothing failed, says what it found in the Library window's alert, titled Nothing Imported, however quickly it ends: "No new books in “Library Export.zip”: all 24 were already in your library."
   ("both" for two, and "its one book" for one).
@@ -93,6 +100,10 @@ How books are added is in [Adding books](adding-books.md).
   Waiting messages with the same title in a row share an alert, one per line.
 - On the iPhone, alerts and import questions take turns and wait for a sheet or editor to close.
   If the file picker fails, Nothing Imported gives the system's reason.
+- On the iPhone, if one of several files can't be read or downloaded, TextMouth goes on to the others.
+  Some Files Not Imported tells you what stayed out, or Nothing Imported if no book could be copied.
+  The alert names up to five files and counts the rest.
+  To try a [playlist or CUE sheet](adding-books.md#choosing-a-playlist-or-cue-sheet-on-the-iphone) again, choose it with all its tracks.
 
 ### A file sent to the iPhone that wasn't imported
 <!-- id: sent-file-not-imported; keys: AirDrop, Files Not Imported, Try Again, Remove, Keep, failed import; src: TextMouth/Phone/PhoneSentFiles.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/App/PhoneRootView.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift -->
@@ -109,6 +120,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   After Remove or Try Again, VoiceOver goes to the next file, or after the last one to the heading Library Maintenance.
   The heading is there only while there are such files.
 - A ZIP archive stays too when a book in it failed or it held no book, and any file whose book came in without its sound, its transcript, or its Kindle page numbers.
+- If one file couldn't be copied, a track shared by two playlists stays on the iPhone so you can try the other list again.
 - Of a [RAR archive in several volumes](reads-text-files.md#rar-archives), all volumes stay when the import fails.
   When it succeeds, the volumes it was read from go, and a file that only looks like one of them stays.
 - A transcript sent with audio that the library already has stays when you choose Cancel in the question about the copy, with the audio, and when Replace Existing keeps the older copy's transcript.
@@ -347,7 +359,7 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 Refusal sentences for XML, markup, files past 64 MB, web archives, SSML, Kindle, KFX, and playlists are in [Import errors by format](import-errors-formats.md).
 
 ## The Book Imported alert
-<!-- id: book-imported-alert; keys: Book Imported, Books Imported, Some Files Not Imported, alert title, left out chapters; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+<!-- id: book-imported-alert; keys: Book Imported, Books Imported, Some Files Not Imported, alert title, left out chapters; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - Book Imported tells you about entries a playlist skipped, sound that could not be decoded, tracks left out, an original that was kept, or what became of an [EPUB's narration](what-textmouth-reads.md#epub-books-with-a-recorded-narration).
   It also says what is missing from the book: chapters, pages, pictures, or its own contents list.
@@ -355,11 +367,9 @@ Refusal sentences for XML, markup, files past 64 MB, web archives, SSML, Kindle,
 - The book is in the library, but it is not opened, so the alert is not left behind a reader window.
 - Books imported together are told of once for each thing, as in "Part of “01.wma” could not be decoded and is kept as silence.
   The same applies to “02.wma” and “03.wma”."
-  Five of the others are named at most, and the rest counted.
+  Each alert names up to five books in all, then counts the others.
   - Of files chosen together, the first that has something to tell is told of at once, and the others in the next alert, Books Imported.
   - A ZIP's alert begins with how many books came in, as in "Imported 12 books."
-  - After ten such lines the alert ends with a count, as in "There are messages about 290 more books.
-    The debug log names them."
 - A ZIP batch's alert that sums up its failed and incomplete books is titled by what the batch did, never "Error", since the books that came in are in the library:
   - "Nothing Imported" when no new book was found, whether files failed or it was cancelled early.
   - "Already in Library" when every new book in it reached the library another way while the ZIP was imported.

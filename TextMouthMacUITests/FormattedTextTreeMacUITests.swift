@@ -56,6 +56,32 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(windowless.isEmpty, "No window for \(windowless.count) of 5 launches:\n\(windowless.joined(separator: "\n"))")
     }
 
+    /// After TextMouth was ended by force, macOS opens its windows again at the next launch, whatever the app asks for at an
+    /// ordinary quit: a reader that had been open for 20 s or longer came back alone, without the Library (B384). After 3 and
+    /// 10 s none did, so the reader stays open for 30 here.
+    func testNoReaderComesBackAfterTextMouthWasEndedByForce() throws {
+        // An ordinary quit first, so that no window of an earlier test is running or remembered.
+        let earlier = try launch()
+        XCTAssertTrue(earlier.windows.firstMatch.waitForExistence(timeout: Self.patience), "No window:\n\(earlier.debugDescription)")
+        earlier.typeKey("q", modifierFlags: .command)
+        XCTAssertTrue(earlier.wait(for: .notRunning, timeout: Self.patience), "TextMouth didn't quit")
+
+        // A book of its own: opened again, another test's would bring up the question about a duplicate.
+        let folder = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent()
+        let read = try launch(opening: folder.appendingPathComponent("format-samples/fb2/harbour-utf8.fb2"))
+        waitForReader(of: "Harbour Notes by A. Sample", in: read)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 30))
+        // XCTest ends the app by force.
+        read.terminate()
+        XCTAssertTrue(read.wait(for: .notRunning, timeout: Self.patience), "TextMouth didn't end")
+
+        let app = try launch()
+        let library = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Library'")).firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: Self.patience), "No Library:\n\(app.debugDescription)")
+        let reader = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Book: '")).firstMatch
+        XCTAssertFalse(reader.waitForExistence(timeout: 3), "The reader came back")
+    }
+
     /// View > Show Text As chooses how the text shows, by the menu's own keys, as a VoiceOver user goes through it, and by the
     /// pointer. Each way chooses Formatted Text from Plain Text. One that fails doesn't stop the other, and its line in the log
     /// says what came of it.
@@ -83,8 +109,8 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     /// the Sleep Timer; its own key then closes it, and none of the others comes up. Until 0.6.20 the second waited, unseen and
     /// unsaid, for the first to be closed. Each press leaves its line in the log.
     func testAnotherPanelsKeyTakesTheFirstPanelsPlace() throws {
-        let title = "The Lighthouse Operator's Handbook"
-        // A book of its own, as above.
+        // A book of its own, as above; a reader's title names the author too.
+        let title = "The Lighthouse Operator's Handbook by Harriet Pemberton"
         let book = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("test_book.docx")
         let app = try launch(opening: book)
         waitForReader(of: title, in: app)
@@ -119,7 +145,7 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(page.waitForNonExistence(timeout: 20), "The page stays after \(way) and Option-Command-R:\n\(app.debugDescription)")
     }
 
-    /// Waits until the reader of the book called `title` shows.
+    /// Waits until the reader whose window is called "Book: " and `title` shows.
     private func waitForReader(of title: String, in app: XCUIApplication) {
         XCTAssertTrue(app.windows["Book: \(title)"].waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
     }
@@ -130,16 +156,15 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         app.typeKey("r", modifierFlags: [.option, .command])
     }
 
-    /// Launches the app the script names by opening `file`, tracing its debug log, without what was open last time.
+    /// Launches the app the script names, by opening `file` if there is one, tracing its debug log.
     /// Skips unless the script's variables are set.
-    private func launch(opening file: URL) throws -> XCUIApplication {
+    private func launch(opening file: URL? = nil) throws -> XCUIApplication {
         let environment = ProcessInfo.processInfo.environment
         try XCTSkipUnless(environment[Self.allowedVariable] == "1", "Only runner_mac_ui.py runs this, on a GitHub runner.")
         let path = try XCTUnwrap(environment[Self.appVariable], "The script names the app in \(Self.appVariable)")
         let app = XCUIApplication(url: URL(fileURLWithPath: path))
         app.launchEnvironment = ["TEXTMOUTH_TRACE_LOG": "1"]
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
-        app.open(file)
+        if let file { app.open(file) } else { app.launch() }
         return app
     }
 }

@@ -176,6 +176,21 @@ final class TextAnchorRecordTests: XCTestCase {
         XCTAssertEqual(SkippedHeading(id: heading.id), SkippedHeading(heading))
     }
 
+    /// An older book with just IDs still skips the opening when the
+    /// label starts with a mark that joins the ID's last separator.
+    func testLegacySkipKeepsALeadingMarkAndStopsAtTheNextHeading() {
+        for label in ["\u{301}Fares", "\u{200D}Names", "\u{FE0F}Notes-2"] {
+            let first = Heading(level: 1, text: label)
+            let child = Heading(level: 2, text: "Page", characterOffset: 4)
+            let chapter = Chapter(text: "ABC\nPage", headings: [first, child])
+            let index = BookContentIndex.build(fromChapters: [chapter], format: .txt)
+            var book = anchoredBook()
+            book.skippedHeadingIDs = [first.id]
+            XCTAssertEqual(book.skippedHeadings, [SkippedHeading(first)])
+            XCTAssertEqual(SkippedSections(book.skippedHeadings ?? [], in: index).ranges, [0: [0..<4]])
+        }
+    }
+
     /// A book's skipped headings stay in step with its heading IDs, which
     /// an older build's row names alone: a change to the IDs keeps each
     /// skipped heading still named (with its anchor), reads each new one

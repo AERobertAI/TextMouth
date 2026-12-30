@@ -66,6 +66,8 @@ package struct OriginalFileStamp: Codable, Equatable, Sendable {
     /// A write can restore the modification time. Keep the status-change
     /// time for the current import only, out of saved conversion journals.
     private var statusChange: Int64?
+    /// Only meaningful at the first read. Never persist a device's download state.
+    package internal(set) var wasDataless = false
     private enum CodingKeys: String, CodingKey { case identity, stamp }
 
     /// A saved stamp still compares equal to the one it was made from.
@@ -77,11 +79,29 @@ package struct OriginalFileStamp: Codable, Equatable, Sendable {
     package init?(of url: URL) {
         guard let status = FileIdentity.status(of: url), status.st_mode & S_IFMT == S_IFREG else { return nil }
         identity = FileIdentity(status)
+        wasDataless = DatalessFiles.isDataless(status)
         statusChange = FileStamp.nanoseconds(since1970: status.st_ctimespec)
         stamp = FileStamp(
             byteCount: Int64(status.st_size),
             modificationTimeNanoseconds: FileStamp.nanoseconds(since1970: status.st_mtimespec)
         )
+    }
+
+    /// What `read` read from the file at `url`, with the file's stamp from
+    /// before that, to tell later whether it changed.
+    ///
+    /// The first read of a file only in the cloud brings it here. It then
+    /// has another date, and perhaps another size, than it reported before,
+    /// so such a file is measured after `read`.
+    /// The same stat follows links and checks download state. Tests can
+    /// also mark a local file as a placeholder with `isDataless`.
+    package static func taken<Value>(
+        of url: URL, isDataless: (URL) -> Bool = { _ in false }, reading read: () throws -> Value
+    ) rethrows -> (value: Value, stamp: OriginalFileStamp?) {
+        let file = OriginalFileStamp(of: url)
+        let before = file?.wasDataless == true || isDataless(url) ? nil : file
+        let value = try read()
+        return (value, before ?? OriginalFileStamp(of: url))
     }
 
     /// The same file, allowing the usual rounding of its modification

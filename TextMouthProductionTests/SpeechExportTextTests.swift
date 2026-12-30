@@ -31,13 +31,13 @@ final class SpeechExportTextTests: XCTestCase {
         try withReader(skipping: ["Ice Days"], substitutions: [rule], pauseLevel: 2) { reader, book, defaults in
             let content = try XCTUnwrap(reader.content)
             let settings = SpeechPreparationSettings.current(substitutions: reader.substitutionService, defaults: defaults)
-            let skipped = Set(book.skippedHeadingIDs ?? [])
+            let skipped = book.skippedHeadings ?? []
             XCTAssertEqual(skipped.count, 1, "The ledger skips one heading.")
 
             let sections = try SpeechExportText.allSections(
                 of: content,
                 range: .wholeBook,
-                skippedHeadingIDs: skipped,
+                skippedHeadings: skipped,
                 settings: settings,
                 bookTitle: Self.bookTitle
             )
@@ -46,8 +46,7 @@ final class SpeechExportTextTests: XCTestCase {
                 let inputs = settings.inputs(
                     forChapterAt: chapterIndex,
                     of: content,
-                    headings: content.allHeadings,
-                    skippedHeadingIDs: skipped
+                    skippedRanges: SkippedSections(skipped, in: content.contentIndex).ranges[chapterIndex] ?? []
                 )
                 XCTAssertEqual(inputs, reader.speechInputs(forChapterAt: chapterIndex), "Chapter \(chapterIndex)")
                 let spoken = try XCTUnwrap(reader.preparedSpeech(forChapterAt: chapterIndex)?.text)
@@ -79,13 +78,13 @@ final class SpeechExportTextTests: XCTestCase {
         let sections = try SpeechExportText.allSections(
             of: content,
             range: .wholeBook,
-            skippedHeadingIDs: [],
+            skippedHeadings: [],
             settings: settings,
             bookTitle: Self.bookTitle
         )
 
         for chapterIndex in content.chapters.indices {
-            let inputs = settings.inputs(forChapterAt: chapterIndex, of: content, headings: content.allHeadings, skippedHeadingIDs: [])
+            let inputs = settings.inputs(forChapterAt: chapterIndex, of: content)
             let spoken = inputs.prepare().text
             XCTAssertTrue(spoken.hasPrefix("Entry: "), "Chapter \(chapterIndex)")
             XCTAssertEqual(Self.text(ofChapter: chapterIndex, in: sections), spoken, "Chapter \(chapterIndex)")
@@ -104,7 +103,7 @@ final class SpeechExportTextTests: XCTestCase {
         let book = Self.content([Chapter(text: "One"), Chapter(text: "Two"), Chapter(text: "Three")])
         var visits = 0
         XCTAssertThrowsError(try SpeechExportText.sections(
-            of: book, range: .wholeBook, skippedHeadingIDs: [], settings: Self.asWritten, bookTitle: Self.bookTitle,
+            of: book, range: .wholeBook, skippedHeadings: [], settings: Self.asWritten, bookTitle: Self.bookTitle,
             checkCancelled: {
                 visits += 1
                 if visits == 2 { throw CancellationError() }
@@ -117,7 +116,7 @@ final class SpeechExportTextTests: XCTestCase {
     /// opening and subheadings when chosen and excluding skipped text.
     func testTheRangeEstimateCountsExactlyTheSpokenSections() throws {
         let content = Self.ledger
-        let skipped = try headingID("Hinges", in: content)
+        let skipped = try XCTUnwrap(SkippedHeading(id: headingID("Hinges", in: content)))
         let measure = try SpeechExportText.measure(content, skipping: [skipped], settings: Self.asWritten, bookTitle: Self.bookTitle)
         for choice in try [
             SpeechExportRange.wholeBook, range(through: "Locks", in: content),
@@ -244,6 +243,32 @@ final class SpeechExportTextTests: XCTestCase {
         XCTAssertEqual(tolls.texts, ["Tolls and\nFines\n\nCoal paid by the ton, timber by the length.\n\n* * * * * * *\n\n"])
         let repairs = try XCTUnwrap(spoken.first { $0.title == "Repairs" })
         XCTAssertEqual(repairs.texts.first, "Repairs\n\nMasons relaid the towpath by the cafe\u{301} for twelve pounds.")
+    }
+
+    /// The export and its estimate both pass the unheaded file, the next
+    /// file's opening and the lower heading before the next peer (FU144).
+    func testASkipReachesAcrossFilesInTheExportAndItsEstimate() throws {
+        let content = Self.content([
+            Self.chapter(lead: "Preface.", sections: [(1, "Survey", "At the first lock.")]),
+            Chapter(title: "", text: "More measurements."),
+            Self.chapter(lead: "Continued.", sections: [
+                (3, "Depth", "Three feet."),
+                (1, "Repairs", "Fit hinges."),
+            ]),
+        ])
+        let survey = try XCTUnwrap(content.allHeadings.first)
+        let skipped = [SkippedHeading(survey, includesSubheadings: true)]
+        let spoken = try SpeechExportText.sections(
+            of: content, range: .wholeBook, skippedHeadings: skipped, settings: Self.asWritten, bookTitle: Self.bookTitle
+        )
+        XCTAssertEqual(spoken.flatMap(\.texts), ["Preface.\n\n", "Repairs\n\nFit hinges."])
+        let estimate = try SpeechExportText.measure(
+            content, skipping: skipped, settings: Self.asWritten, bookTitle: Self.bookTitle
+        )
+        XCTAssertEqual(estimate.skippedHeadingIDs, Set(content.allHeadings.prefix(2).map(\.id)))
+        let count = try XCTUnwrap(estimate.count(0..<content.allHeadings.count, includingOpening: true))
+        XCTAssertEqual(count.chapters, 2)
+        XCTAssertEqual(count.words, 4)
     }
 
     /// A range naming a heading the book lacks throws, whichever end names
@@ -459,13 +484,13 @@ final class SpeechExportTextTests: XCTestCase {
         bookTitle: String? = nil,
         spokenOnly: Bool = false
     ) throws -> [SpeechExportSection] {
-        let skippedIDs = Set(content.allHeadings.filter { skipped.contains($0.text) }.map(\.id))
+        let choices = content.allHeadings.filter { skipped.contains($0.text) }.map { SkippedHeading($0) }
         let title = bookTitle ?? Self.bookTitle
         if spokenOnly {
             return try SpeechExportText.sections(
                 of: content,
                 range: range,
-                skippedHeadingIDs: skippedIDs,
+                skippedHeadings: choices,
                 settings: Self.asWritten,
                 bookTitle: title
             )
@@ -473,7 +498,7 @@ final class SpeechExportTextTests: XCTestCase {
         return try SpeechExportText.allSections(
             of: content,
             range: range,
-            skippedHeadingIDs: skippedIDs,
+            skippedHeadings: choices,
             settings: Self.asWritten,
             bookTitle: title
         )

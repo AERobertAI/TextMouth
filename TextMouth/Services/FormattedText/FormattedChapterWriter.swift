@@ -30,7 +30,9 @@ struct FormattedBlock: Equatable, Sendable {
     var range: Range<Int>
     /// Where speech begins to read it: at its text's start, or before it at
     /// the name of a cell's column (FR25), which the page has over the column
-    /// and not in the cell, since VoiceOver says a table's headers itself.
+    /// and not in the cell, since VoiceOver says a table's headers itself. In
+    /// a book's own page also at first words that it shows in another way, as
+    /// a formula or a picture (`FormattedTextAlignment`).
     var spokenStart: Int
 
     /// A block of `kind` whose text stands at `range`, read from `spokenStart`

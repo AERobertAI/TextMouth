@@ -32,6 +32,8 @@ struct PictureDescriber: Sendable {
     var captionTimeLimit: Duration = .seconds(30)
     /// Where to continue a long book after a batch or an interruption.
     var resumeAt: String?
+    /// Save completed descriptions between pictures, leaving the reader's text alone.
+    var checkpoint: (@MainActor @Sendable (PictureDescriptionRecord) async throws -> Void)?
 
     /// The most pictures one run describes: a book with more is described
     /// in several runs, each of which the user asks for, so no run goes on
@@ -154,6 +156,7 @@ struct PictureDescriber: Sendable {
         var unread = 0
         var firstUnread: String?
         var stops = TextRecognitionStops()
+        var lastSave = now(), savedCount = 0
         for place in batch {
             guard !Task.isCancelled, !stops.isSettled else { break }
             progress(reached, batch.count)
@@ -188,6 +191,14 @@ struct PictureDescriber: Sendable {
                 unread += 1
             }
             reached += 1
+            // A cancellation, a recognition stop and the last picture
+            // all go through the command's final save instead.
+            if let checkpoint, described > savedCount, reached < batch.count,
+               !Task.isCancelled, !stops.isSettled, now().timeIntervalSince(lastSave) >= 180 {
+                try await checkpoint(record)
+                savedCount = described
+                lastSave = now()
+            }
         }
         return Outcome(
             record: record, describedCount: described, unreadableCount: unreadable,
@@ -434,6 +445,19 @@ extension PictureDescriptionRecord {
 }
 
 extension PictureDescriptionStore {
+    /// Totals for one run. Only its first successful write may replace
+    /// the previous copy, even if a later picture is the first upgrade.
+    struct RunSave: Sendable {
+        var describedCount = 0
+        var keptPrevious = false
+        var total = 0
+        /// Nil until a write, then whether a record was there to keep.
+        fileprivate var copied: Bool?
+        /// This run's words at its last save, before merging other devices'
+        /// changes. Only descriptions made since then are new next time.
+        fileprivate var checkpoint: PictureDescriptionRecord?
+    }
+
     /// Writes `record`, which a run of Describe Pictures made from
     /// `existing`, into the package of `book`, with what came in there while
     /// the run went on (`PictureDescriptionRecord.takingChanges(in:since:)`),
@@ -447,7 +471,7 @@ extension PictureDescriptionStore {
     /// the sync's (`StoreFetch.install`).
     /// - Parameter swap: Exchanges two files. A test has a file come in
     ///   just before.
-    /// - Returns: How many new descriptions the save installed, whether
+    /// - Returns: How many new descriptions the run installed, whether
     ///   it kept any they replaced and how many are now in the record.
     /// - Throws: `LibraryEditFailure` where the descriptions there can't be
     ///   read now, or a later TextMouth wrote them, since those are never
@@ -456,8 +480,9 @@ extension PictureDescriptionStore {
     @discardableResult
     static func writeDescribed(
         _ record: PictureDescriptionRecord, since existing: PictureDescriptionRecord?, for book: Book,
+        after previous: RunSave = RunSave(),
         swap: (URL, URL) -> Int32? = SavedFile.swapItems
-    ) throws -> (describedCount: Int, keptPrevious: Bool, total: Int) {
+    ) throws -> RunSave {
         let package = book.tmbDirectory, url = TextMouthPaths.pictureDescriptionsPath(in: package)
         // Another file came in each time round, which can't go on for ever.
         for _ in 1...5 {
@@ -474,12 +499,14 @@ extension PictureDescriptionStore {
                 case .missing, .inCloud, .unusable: break
                 }
             }
-            let merged = record.takingChanges(in: current ?? PictureDescriptionRecord(), since: existing)
+            let merged = record.takingChanges(in: current ?? PictureDescriptionRecord(), since: previous.checkpoint ?? existing)
             // If an edit or a caption arrived for every picture we
             // worked on, a redundant exchange would replace the only
             // previous copy with a duplicate of the current file.
-            let total = merged.record.pictures.count
-            if merged.record.pictures == current?.pictures { return (0, false, total) }
+            var saved = previous
+            saved.checkpoint = record
+            saved.total = merged.record.pictures.count
+            if merged.record.pictures == current?.pictures { return saved }
             // Two valid records can together exceed the reader's limit.
             // Leave both the record and its previous copy usable.
             guard merged.record.validationFailure() == nil else { throw CocoaError(.fileWriteUnknown) }
@@ -487,21 +514,24 @@ extension PictureDescriptionStore {
             // holding a record must still name both before we touch either copy.
             guard !MaintenanceFileAccess.hasItem(at: TextMouthPaths.bookInfoPath(in: package))
                     || book.ownStoredRecord()?.metadata.md5Hash == book.md5Hash else { break }
-            let keptCopy: Bool
+            let first = previous.copied == nil
             if earlier != nil, !SavedFile.canSwapItems(at: url) {
-                keptCopy = try writeReportingCopy(merged.record, into: package, keepingPrevious: true).keptPrevious
+                let write = try writeReportingCopy(merged.record, into: package, keepingPrevious: first)
+                if first { saved.copied = write.keptPrevious }
             } else {
                 // Keep the previous copy intact if the findings cannot
                 // be encoded, just as writeReportingCopy does.
                 let bytes = try encoded(merged.record)
-                if let earlier {
+                if first, let earlier {
                     try SavedFile.write(earlier.bytes, to: TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package))
                 }
                 // A free name takes the file only if it is still free.
                 guard try TranscriptStore.installText(bytes, replacing: earlier, for: book, at: url, swap: swap) != nil else { continue }
-                keptCopy = earlier != nil
+                if first { saved.copied = earlier != nil }
             }
-            return (merged.describedCount, merged.replacedEarlierDescription && keptCopy, total)
+            saved.describedCount += merged.describedCount
+            if merged.replacedEarlierDescription, saved.copied == true { saved.keptPrevious = true }
+            return saved
         }
         throw LibraryEditFailure(message: PictureWording.tryAgain)
     }

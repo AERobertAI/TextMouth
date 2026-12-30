@@ -841,6 +841,34 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(again, "Ready")
     }
 
+    /// Quitting the Mac app used to end a run where it stood, and lost all
+    /// it had described. The quit now stops it as Cancel does, and waits for
+    /// its save.
+    @MainActor
+    func testAQuitStopsTheRunAndWaitsForItsSave() async {
+        let jobs = PictureDescriptionJobs(), quit = jobs.quitWork()
+        var steps: [String] = []
+        XCTAssertFalse(quit.isRunning(), "nothing is described, so nothing holds the quit")
+        let run = Task {
+            await jobs.run(UUID()) {
+                // The picture in hand, which only a cancel cuts short.
+                try? await Task.sleep(for: .seconds(5))
+                steps.append(Task.isCancelled ? "Stopped" : "Described to the end")
+                await Task.yield()
+                steps.append("Saved")
+                return "Saved"
+            }
+        }
+        let began = await eventually { quit.isRunning() }
+
+        XCTAssertTrue(began)
+        await quit.end()
+        XCTAssertEqual(steps, ["Stopped", "Saved"])
+        let result = await run.value
+        XCTAssertEqual(result, "Saved")
+        XCTAssertFalse(quit.isRunning())
+    }
+
     /// A simulated phone leaves the screen during a picture. The save
     /// has a hold, and the listener hears its outcome once on return.
     @MainActor
@@ -1166,6 +1194,37 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(PictureDescriptionStore.read(from: package).record?.pictures, [edit, added])
     }
 
+    /// A checkpoint superseded by a synced edit writes nothing. The
+    /// first real change must still back up that edit, just once.
+    func testOnlyTheFirstCheckpointThatWritesKeepsThePriorRecord() throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let package = book.tmbDirectory
+        let backup = TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package)
+        let first = PictureFixtures.machine("a1", "A chart.")
+        var edit = first
+        edit.source = .edited
+        edit.mark = ""
+        edit.text = "Bus fares by district."
+        let synced = try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [edit]), into: package)
+        var record = PictureDescriptionRecord(pictures: [first])
+        let unchanged = try PictureDescriptionStore.writeDescribed(record, since: nil, for: book)
+        XCTAssertEqual(unchanged.describedCount, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
+
+        let second = PictureFixtures.machine("b2", "A list of routes.")
+        record.pictures.append(second)
+        let changed = try PictureDescriptionStore.writeDescribed(record, since: nil, for: book, after: unchanged)
+        XCTAssertEqual(changed.describedCount, 1)
+        XCTAssertEqual(try Data(contentsOf: backup), synced)
+
+        let third = PictureFixtures.machine("c3", "A timetable.")
+        record.pictures.append(third)
+        let final = try PictureDescriptionStore.writeDescribed(record, since: nil, for: book, after: changed)
+        XCTAssertEqual(final.describedCount, 2)
+        XCTAssertEqual(try Data(contentsOf: backup), synced)
+        XCTAssertEqual(PictureDescriptionStore.read(from: package).record?.pictures, [edit, second, third])
+    }
+
     // MARK: - Edits
 
     /// A description changed in Edit Text becomes the user's own in the
@@ -1296,6 +1355,28 @@ final class PictureDescriberTests: XCTestCase {
         let initial = PictureDescriptionRecord(pictures: [edited])
         let incoming = PictureDescriptionRecord(pictures: [caption])
         XCTAssertEqual(initial.takingChanges(in: incoming, since: initial).record, initial)
+    }
+
+    /// Once a checkpoint installs a machine description, a later save
+    /// must treat it as an existing one. Replaying that first change would
+    /// replace a newer arrival and report three results for two pictures.
+    func testASyncBetweenCheckpointsDoesNotInstallTheFirstPictureTwice() throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let first = PictureFixtures.machine("a1", "A chart.")
+        let newer = PictureFixtures.machine("a1", "A chart of wages by year.")
+        let second = PictureFixtures.machine("b2", "A table.")
+        let partial = PictureDescriptionRecord(pictures: [first])
+        let checkpoint = try PictureDescriptionStore.writeDescribed(partial, since: nil, for: book)
+        XCTAssertEqual(checkpoint.describedCount, 1)
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [newer]), into: book.tmbDirectory)
+        let final = try PictureDescriptionStore.writeDescribed(
+            PictureDescriptionRecord(pictures: [first, second]), since: nil, for: book, after: checkpoint
+        )
+        XCTAssertEqual(final.describedCount, 2)
+        XCTAssertFalse(final.keptPrevious)
+        XCTAssertEqual(PictureDescriptionStore.read(from: book.tmbDirectory).record?.pictures, [newer, second])
+        let backup = TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: book.tmbDirectory)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
     }
 
     /// Another device's descriptions come by sync while a run goes on, some
@@ -1543,6 +1624,98 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(try cachedMarkdown(of: book), before)
     }
 
+    /// Read the files as a relaunch would find them between pictures.
+    /// The first two take 90 seconds each, the third another three minutes.
+    /// Only the fourth improves an existing description.
+    @MainActor
+    func testLongRunsSaveAlongTheWayButRewriteTextAndKeepEarlierWordsOnlyOnce() async throws {
+        let chart = try DrawnPictures.plainPNG(width: 123, height: 90)
+        let url = try writePictureEPUB(chapters: [
+            """
+            <h1>Figures</h1><p>Output by month.</p>
+            <p><img src="../images/a.png"/></p><p><img src="../images/b.png"/></p>
+            <p><img src="../images/c.png"/></p><p><img src="../images/d.png"/></p>
+            """,
+        ], pictures: [
+            "a.png": try DrawnPictures.plainPNG(width: 120, height: 90),
+            "b.png": try DrawnPictures.plainPNG(width: 121, height: 90),
+            "c.png": try DrawnPictures.plainPNG(width: 122, height: 90),
+            "d.png": chart,
+        ])
+        for improving in [false, true] {
+            var book = try makeBook(holding: url)
+            let package = book.tmbDirectory
+            let file = TextMouthPaths.pictureDescriptionsPath(in: package)
+            let backup = TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package)
+            if improving {
+                let old = PictureDescription(
+                    digest: BookPicture.digest(of: chart), mark: PictureWording.machineMark, text: "A chart.",
+                    tier: .sentence, createdAt: PictureFixtures.date, evidence: PictureFixtures.chart
+                )
+                try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [old]), into: package)
+            }
+            let original = try? Data(contentsOf: file)
+            XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let text = try Data(contentsOf: cache)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: [book])
+            let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+            let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise.")) { image in
+                let completed = image.width - 120
+                let saved = PictureDescriptionStore.read(from: package).record?.pictures ?? []
+                let due = completed >= 2
+                XCTAssertEqual(saved.filter { $0.tier == .caption }.count, due ? completed : 0)
+                XCTAssertEqual(try? Data(contentsOf: backup), due ? original : nil)
+                XCTAssertEqual(try? Data(contentsOf: cache), text)
+            }
+            var describer = PictureFixtures.describer(reader: reader, writer: writer)
+            describer.now = {
+                let count = reader.askedCount
+                return PictureFixtures.date.addingTimeInterval(count > 2 ? 360 : Double(count) * 90)
+            }
+            let report = await library.describePictures(of: book, describer: describer)
+            XCTAssertEqual(report, PictureWording.finished(described: 4, left: 0, keptPrevious: improving))
+            XCTAssertEqual(writer.captionCount, 4)
+            XCTAssertEqual(try? Data(contentsOf: backup), original)
+            XCTAssertEqual(try cachedMarkdown(of: book).components(separatedBy: "The bars rise").count - 1, 4)
+        }
+    }
+
+    /// The password panel asks for a refusal before offering any field.
+    /// Remove Download must give the same advice, even after Cancel
+    /// disappears and the last descriptions are still being saved.
+    @MainActor
+    func testDescribingPicturesRefusesProtectionAndRemovingTheDownloadThroughTheSave() async throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        try book.saveBookInfoThrowing()
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let storage = try BackedUpBooks(self, label: "Picture refusal", packages: [:])
+        let jobs = PictureDescriptionJobs.shared
+        let advice = "Wait for TextMouth to finish describing this book’s pictures, then try again."
+        let result = await jobs.run(book.id) {
+            for saving in [false, true] {
+                if saving { jobs.finishedReading(book.id) }
+                let refusal = await library.protectionRefusal(for: book, changing: false)
+                XCTAssertEqual(refusal, advice)
+                for sync in [true, false] {
+                    storage.states.setSyncIsOn(sync)
+                    storage.states.setLibraryLocation(sync ? .local : .cloud(.iCloudDrive))
+                    storage.states.record(.downloaded, for: book.id)
+                    let removal = await storage.commands.removeDownloads(of: [book], in: library, from: nil)
+                    XCTAssertEqual(removal?.message, advice)
+                    XCTAssertEqual(storage.states.state(of: book.id), .downloaded)
+                }
+            }
+            return "finished"
+        }
+        XCTAssertEqual(result, "finished")
+        let after = await library.protectionRefusal(for: book, changing: false)
+        XCTAssertNil(after)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.bookFileURL.path))
+    }
+
     /// The command needs a package for keeping its descriptions and says
     /// which formats it supports when another format asks.
     func testDescribePicturesNeedsASupportedBookInItsOwnPackage() throws {
@@ -1619,6 +1792,93 @@ final class PictureDescriberTests: XCTestCase {
             XCTAssertEqual(saved.source, edited ? .edited : .machine)
             XCTAssertTrue(saved.text.hasPrefix(edited ? "My chart." : "The bars rise."))
         }
+    }
+
+    /// A book moved to another folder while its pictures are described keeps
+    /// what was written: the descriptions and the text that holds them go
+    /// into its package where it is now, and nothing into the folder it left.
+    /// So do those of a run that ends while the move still waits for other
+    /// work, as for an import.
+    @MainActor
+    func testABookMovedDuringTheRunKeepsItsDescriptions() async throws {
+        for behindOtherWork in [false, true] {
+            try await checkAMoveDuringTheRun(behindOtherWork: behindOtherWork)
+        }
+    }
+
+    /// Moves a book while its one picture is described, and checks where the descriptions went.
+    @MainActor
+    private func checkAMoveDuringTheRun(behindOtherWork: Bool) async throws {
+        let epub = try makeEPUB()
+        var described = try makeBook(holding: epub.url)
+        try described.saveBookInfoThrowing()
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &described))
+        let book = described
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let shelf = "Charts-\(UUID().uuidString)"
+        addTeardownBlock { try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(shelf)) }
+        XCTAssertEqual(library.createFolderReturningOutcome(name: shelf, parentPath: ""), .success(nil))
+        let finish = makeGate()
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise.")) { _ in
+            guard behindOtherWork else {
+                let moved = await library.moveBooksReturningOutcome([book], toFolder: shelf)
+                XCTAssertEqual(moved, .success(nil))
+                return
+            }
+            // Other work outlasts the run, which ends at once now: the move waits for it, and the run's save for the move.
+            await beginMove(of: book, toFolder: shelf, in: library, waitingFor: finish)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { finish.signal() }
+        }
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+
+        let report = await library.describePictures(of: book, describer: describer)
+
+        XCTAssertEqual(report, PictureWording.finished(described: 1, left: 0))
+        let moved = try XCTUnwrap(library.bookByID(book.id))
+        XCTAssertEqual(moved.folderPath, shelf)
+        let saved = PictureDescriptionStore.read(from: moved.tmbDirectory).record
+        XCTAssertTrue(saved?.description(forDigest: BookPicture.digest(of: epub.chart))?.text.hasPrefix("The bars rise.") == true)
+        XCTAssertTrue(try cachedMarkdown(of: moved).contains("The bars rise"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path), "Something was written where the book was")
+    }
+
+    /// Replace Existing keeps the descriptions, the listener's own words among them, and writes the new copy's text with
+    /// them, so a bookmark behind one stays at its words. Undone, it leaves the new copy as its import made it.
+    func testANewCopyTakesOverTheDescriptions() throws {
+        let epub = try makeEPUB()
+        let own = PictureDescription(
+            digest: BookPicture.digest(of: epub.chart), source: .edited, text: "My own words for the chart", createdAt: PictureFixtures.date
+        )
+        let record = PictureDescriptionRecord(pictures: [own])
+        var existing = try makeBook(holding: epub.url)
+        try PictureDescriptionStore.write(record, into: existing.tmbDirectory)
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &existing))
+        let text = try XCTUnwrap(MarkdownCacheService.parseMultiChapterMarkdownRefusing(
+            cachedMarkdown(of: existing), bookTitle: existing.title, bookAuthor: existing.author
+        ).chapters.last).text
+        let end = try XCTUnwrap(text.range(of: "The end of the reach"))
+        existing.bookmarks = [Bookmark(
+            number: 1, chapterIndex: 1, characterOffset: text.distance(from: text.startIndex, to: end.lowerBound),
+            label: "End", dateCreated: PictureFixtures.date
+        )]
+        try existing.saveBookInfoThrowing()
+        var copy = try makeBook(holding: epub.url)
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &copy))
+        try copy.saveBookInfoThrowing()
+        let imported = try cachedMarkdown(of: copy)
+        XCTAssertFalse(imported.contains(own.text))
+
+        let replacement = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+
+        XCTAssertEqual(PictureDescriptionStore.read(from: replacement.book.tmbDirectory).record, record)
+        XCTAssertTrue(try cachedMarkdown(of: replacement.book).contains(own.text), "The new text lacks the listener's words")
+        XCTAssertEqual(replacement.book.bookmarks.map(\.characterOffset), existing.bookmarks.map(\.characterOffset))
+
+        replacement.undo()
+
+        XCTAssertEqual(PictureDescriptionStore.read(from: copy.tmbDirectory), .missing)
+        XCTAssertEqual(try cachedMarkdown(of: copy), imported)
     }
 
     /// Run the command a listener chooses on a book with descriptions

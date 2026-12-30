@@ -149,14 +149,20 @@ final class PagesUpgradeTests: XCTestCase {
     /// A book is outdated when its format has a page reader and the book
     /// recorded none or an older one; never for a format without pages.
     func testABookIsOutdatedOnlyWhenItsFormatHasANewerPageReader() {
-        // A PDF's page reader is 1.1.0, which reads a book of 1.0.0 again only
-        // when its listener says so (FU98).
+        // Only printed text is due at 1.1.1. The 1.0.0 offer stays the
+        // listener's choice (FU98). An exhausted retry stays exhausted.
         let pdf = Book(title: "Outdated", format: .pdf, filePath: "/tmp/outdated.pdf", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(pdf), "no page reader recorded")
-        for (stored, outdated) in [("0.9.0", true), ("1.0.0", false), ("1.1.0", false), ("1.2.0", false), ("", true)] {
+        for (stored, outdated) in [
+            ("0.9.0", true), ("1.0.0", false), ("1.1.0", true), ("1.1.0+failed", false), ("1.1.0+unread-kept", false),
+            ("1.1.0+failed-once", true), ("1.1.0+pages-unread", true), ("1.1.1", false), ("1.2.0", false), ("", true),
+        ] {
             var book = pdf
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\"")
+        }
+        for previous in ["1.1.0+failed-once", "1.1.0+pages-unread"] {
+            XCTAssertEqual(PageReaderVersions.stamp(for: .pdf, pageRunFailed: true, previous: previous), "1.1.1+failed")
         }
         // An EPUB's is 1.0.7. Its text and the source's MathML tell whether
         // versions 1.0.3 to 1.0.6 need a new reading or just the new stamp.
@@ -204,7 +210,7 @@ final class PagesUpgradeTests: XCTestCase {
             ("zh-hk.ctb", false), ("mac:zh_HK.tbl", false), ("zh-tw.ctb", false), ("gez.tbl", false), ("fa-ir-g1.utb", false),
         ] as [(String?, Bool)] {
             for (stamp, isDue) in [
-                ("1.5.1", true), ("1.5.0", true), ("1.5.0+failed", true), ("1.5.0+failed-once", true),
+                ("1.6.0", true), ("1.5.1", true), ("1.5.0", true), ("1.5.0+failed", true), ("1.5.0+failed-once", true),
                 ("1.4.0", true), (nil, true), (current, false),
             ] as [(String?, Bool)] {
                 let book = Book(
@@ -214,15 +220,38 @@ final class PagesUpgradeTests: XCTestCase {
                 let context = "stored \"\(stamp ?? "none")\", in \(table ?? "no table")"
                 XCTAssertEqual(PageReaderVersions.isOutdated(book), isDue, context)
                 XCTAssertEqual(PageReaderVersions.isDueForPages(book), isDue, context)
-                let mayCheck = stamp == "1.5.1" || (stamp == "1.5.0" && !isReadBetter)
+                let mayCheck = stamp == "1.6.0" || stamp == "1.5.1" || (stamp == "1.5.0" && !isReadBetter)
                 let check = PageReaderVersions.changeToldByText(of: book)
                 XCTAssertEqual(check != nil, mayCheck, context)
                 if let check {
                     XCTAssertFalse(check("No pages."), context)
-                    XCTAssertTrue(check("<!-- page: 1 -->\n\nText."), context)
+                    // 1.6.0 kept the print names already.
+                    XCTAssertEqual(check("<!-- page: 1 -->\n\nText."), stamp != "1.6.0", context)
                 }
             }
         }
+    }
+
+    /// Reader 1.6.0 cut a sentence in two at a blank row at a page's foot, read a mark before a note's sign as letters, and a
+    /// quotation mark after a dash as a question mark, which its text shows. A PEF's text doesn't show whether a number in it was
+    /// a page's, and eBraille's paragraphs come from its HTML.
+    func testBrailleFromReader160ShowsWhatItMisread() throws {
+        /// Whether a book in `file` that holds `text` is read again.
+        func isReadAgain(_ text: String, in file: String = "Novel.brf") throws -> Bool {
+            let book = Book(title: "Novel", format: .braille, filePath: "/Users/reader/\(file)", md5Hash: "m", pageReaderVersion: "1.6.0")
+            return try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))(text)
+        }
+        let cut = "They rowed past the\n\n<!-- page: 2 -->\n\nmill before noon."
+        let whole = "They rowed past the mill.\n\n<!-- page: 2 -->\n\nIt was\n<!-- page: 3 -->\nnoon."
+        XCTAssertTrue(try isReadAgain(cut))
+        XCTAssertFalse(try isReadAgain(whole))
+        XCTAssertTrue(try isReadAgain(whole, in: "Novel.pef"))
+        XCTAssertFalse(try isReadAgain(cut, in: "Novel.ebrl"))
+        for misread in [#"He rowed homeea\*"#, #"It passedbb\[8\]"#, "Lydiaea(note)", "(oz)dis²", "doicc10", "He said—?But I am\""] {
+            XCTAssertTrue(try isReadAgain(misread), misread)
+            XCTAssertTrue(try isReadAgain(misread, in: "Novel.ebrl"), misread)
+        }
+        XCTAssertFalse(try isReadAgain(#"He rowed home,\* past the tea house--what?--and the cliff."#))
     }
 
     /// A stamp's failure note is read with its version (PG16): a first
@@ -532,6 +561,522 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(MissingBookFiles.pageNote(for: row), .pagesNeedRedo)
         XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [])
         assertPlaces(of: row, areAt: Self.pdfPlaces, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
+    /// The saved text of a 1.1.0 PDF. On page one a line break divided
+    /// "catalogue". The second page is either printed or read by the script.
+    private func catalogue(in world: IntegrationWorld, scannedPage: Bool = false) throws -> BookBeforePages {
+        let second = "The order form lists every item in stock."
+        let url = try PDFFixtures.makePDF(for: self, pages: 2, named: "Orders.pdf") { context, index in
+            if index == 1, scannedPage { return }
+            let lines = index == 0 ? [
+                "We publish a cata-", "logue in March.", "Send corrections for the catalogue to our shop."
+            ] : [second]
+            for (row, text) in lines.enumerated() {
+                PDFFixtures.drawText(text, size: 12, at: CGPoint(x: 60, y: 710 - 16 * row), in: context)
+            }
+        }
+        let recognizer = ScriptedTextRecognizer { [second] request in
+            [PDFFixtures.line(second, at: request.region)]
+        }
+        let fixture = try PDFFixtures.withDefaultRecognizer(recognizer) {
+            try makeBookBeforePages(
+                file: url, places: Self.cataloguePlaces, withPages: true,
+                changingText: { $0.replacingOccurrences(of: "We publish a catalogue", with: "We publish a cata- logue") },
+                stamp: "1.1.0", in: world
+            )
+        }
+        XCTAssertEqual(Set(recognizer.requests.map(\.pageNumber)), scannedPage ? [2] : [])
+        return fixture
+    }
+
+    /// Both offsets follow the divided word. One is on the next page.
+    private static let cataloguePlaces = FixturePlaces(position: "Send corrections", bookmark: "every item", skippedHeading: nil)
+
+    /// A changed print reading goes through the ordinary relocation and
+    /// commit. No earlier text was edited, and the next launch is idle.
+    func testPrintedPDFUpgradeMovesBothPlacesToTheirWords() async throws {
+        let world = try makeIntegrationWorld("Printed PDF")
+        let fixture = try catalogue(in: world)
+        guard case .printedPDF(let reading, _) = try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live) else {
+            return XCTFail("no printed reading")
+        }
+        XCTAssertTrue(reading.whole.contains("We publish a catalogue in March."))
+        XCTAssertEqual(reading.pageCount, 2)
+
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), Data(reading.whole.utf8))
+        let content = try MarkdownCacheService.loadFromCache(for: row)
+        XCTAssertEqual(content.pages.breaks.map(\.label), ["1", "2"])
+        XCTAssertNotEqual(row.readingPosition?.characterOffset, fixture.book.readingPosition?.characterOffset)
+        XCTAssertNotEqual(row.bookmarks.first?.characterOffset, fixture.book.bookmarks.first?.characterOffset)
+        assertPlaces(of: row, areAt: Self.cataloguePlaces, in: content)
+        XCTAssertTrue(keptCopies(of: row).isEmpty)
+        XCTAssertTrue(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live).isEmpty)
+    }
+
+    /// A reader open during the check receives the new text and the
+    /// cursor together. Both the cursor and the bookmark follow the join.
+    func testOpenPrintedPDFKeepsItsWordsWhenTheUpdateArrives() async throws {
+        let world = try makeIntegrationWorld("Open printed PDF")
+        let fixture = try catalogue(in: world)
+        let reader = world.openReader(for: fixture.book)
+        await waitForReaderToLoadYielding(reader)
+        await waitForMainQueueTurnAsync()
+        XCTAssertTrue(world.library.openBookIDs.contains(fixture.book.id))
+        let oldOffset = reader.currentCharacterOffset
+        XCTAssertTrue(try XCTUnwrap(reader.content?.chapters.first).text.contains("cata- logue"))
+
+        await runBatch(in: world)
+
+        // The refresh reaches the main queue after the batch reports.
+        let current = PageReaderVersions.current(for: .pdf)
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, reader.book.pageReaderVersion != current || reader.currentCharacterOffset == oldOffset {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let content = try XCTUnwrap(reader.content)
+        XCTAssertEqual(reader.book.pageReaderVersion, current)
+        XCTAssertTrue(try XCTUnwrap(content.chapters.first).text.contains("catalogue in March"))
+        XCTAssertNotEqual(reader.currentCharacterOffset, oldOffset)
+        assertText(
+            in: content, chapter: reader.currentChapterIndex, offset: reader.currentCharacterOffset,
+            begins: Self.cataloguePlaces.position, "cursor", file: #filePath, line: #line
+        )
+        assertPlaces(of: reader.book, areAt: Self.cataloguePlaces, in: content)
+    }
+
+    /// A quit between the text exchange and the record commit leaves
+    /// the old offsets on disk. Recovery must put their text back first.
+    func testStoppedPrintedPDFUpgradeRestoresTheTextUnderItsMarks() throws {
+        let world = try makeIntegrationWorld("Stopped printed PDF")
+        let fixture = try catalogue(in: world)
+        let book = fixture.book
+        guard case .printedPDF(let reading, let report) = try LibraryViewModel.pageUpgradeCheck(of: book, access: .live) else {
+            return XCTFail("no printed reading")
+        }
+        let batch = MarkdownCacheService.BatchWrite(access: .live, checksPDFPlaces: true)
+        defer { batch.finish(book, committed: false) }
+        let generated = try MarkdownCacheService.generateReportedCacheContent(
+            for: book, from: .reading(reading, .whole, report: report), batch: batch
+        )
+        defer { generated?.movedPlaces?.discardSnapshot() }
+        let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        XCTAssertNotNil(generated?.movedPlaces)
+        XCTAssertNotEqual(try Data(contentsOf: cacheURL), fixture.bytes)
+        RereadJournal.forgetJournalsInUse()
+
+        XCTAssertEqual(world.library.settleStoppedRereads(), [.putBack])
+        XCTAssertEqual(try Data(contentsOf: cacheURL), fixture.bytes)
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(record.state.pageReaderVersion, "1.1.0")
+        XCTAssertTrue(Book.isAsStored(record.bookmarks, book.bookmarks))
+        assertPlaces(of: book, areAt: Self.cataloguePlaces, in: try MarkdownCacheService.loadFromCache(for: book))
+    }
+
+    /// The book was queued without a bookmark. While a previous PDF was
+    /// being read the listener marked the second page in the old text.
+    /// Keeping the bookmark's old offset under the new text would lose it.
+    func testPrintedPDFUpgradeWaitsForABookmarkSavedAfterQueuing() async throws {
+        let world = try makeIntegrationWorld("PDF marked during the batch")
+        let fixture = try catalogue(in: world)
+        var queued = fixture.book
+        queued.bookmarks = []
+
+        let update = LibraryViewModel.updateTextCache(
+            of: queued, force: false, reading: .all, access: .live, skips: CloudSkips(.textCacheUpdate),
+            held: BookTally(), unread: BookTally(), isOpenInReader: { _ in false }
+        )
+        XCTAssertNil(update.summary)
+        let book = fixture.book
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(record.state.pageReaderVersion, "1.1.0")
+        XCTAssertTrue(Book.isAsStored(record.bookmarks, book.bookmarks))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), fixture.bytes)
+
+        // A later pass has the bookmark and can move both places together.
+        await runBatch(in: world)
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+        XCTAssertNotEqual(row.bookmarks.first?.characterOffset, book.bookmarks.first?.characterOffset)
+        assertPlaces(of: row, areAt: Self.cataloguePlaces, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
+    /// The Library can hold a measure of a skipped section that the package's record lacks (FU143). The listener changed
+    /// nothing, so it doesn't put the new text off, which would happen again at every launch.
+    func testPrintedPDFUpgradeTakesABookWhoseSkipWasMeasured() async throws {
+        let world = try makeIntegrationWorld("PDF with a measured skip")
+        let url = try PDFFixtures.makePDF(for: self, named: "Orders.pdf") { context, _ in
+            PDFFixtures.drawText("Returns", size: 24, at: CGPoint(x: 60, y: 740), in: context)
+            for (row, text) in ["We publish a cata-", "logue in March.", "Send corrections for the catalogue to our shop."].enumerated() {
+                PDFFixtures.drawText(text, size: 12, at: CGPoint(x: 60, y: 690 - 16 * row), in: context)
+            }
+        }
+        let places = FixturePlaces(position: "Send corrections", bookmark: "our shop", skippedHeading: "Returns")
+        let fixture = try makeBookBeforePages(
+            file: url, places: places, withPages: true,
+            changingText: { $0.replacingOccurrences(of: "We publish a catalogue", with: "We publish a cata- logue") },
+            stamp: "1.1.0", in: world
+        )
+        var measured = fixture.book
+        var skip = try XCTUnwrap(measured.skippedHeadings?.first)
+        skip.length = 7_000
+        measured.setSkippedHeadings([skip])
+        XCTAssertFalse(Book.isAsStored(measured.relocatablePlaces, fixture.book.relocatablePlaces))
+
+        let update = LibraryViewModel.updateTextCache(
+            of: measured, force: false, reading: .all, access: .live, skips: CloudSkips(.textCacheUpdate),
+            held: BookTally(), unread: BookTally(), isOpenInReader: { _ in false }
+        )
+
+        XCTAssertNotNil(update.summary)
+        let record = try BookInfo.load(from: measured.tmbDirectory)
+        XCTAssertEqual(record.state.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+        XCTAssertNotEqual(record.bookmarks.first?.characterOffset, fixture.book.bookmarks.first?.characterOffset)
+        XCTAssertNotEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: measured)), fixture.bytes)
+    }
+
+    /// Within a divided word, keep a position on the second half and a
+    /// bookmark on the last letter of the first half. The same letter
+    /// begins the sentence, too little context for a word diff alone.
+    func testPrintedPDFUpgradeFollowsBothHalvesOfTheOpeningWord() async throws {
+        let world = try makeIntegrationWorld("Printed division")
+        let url = try PDFFixtures.makePDF(for: self, pages: 2, named: "List.pdf") { context, page in
+            let lines = page == 0 ? ["A cata-", "logue in March."] : ["The printed catalogue lists prices."]
+            for (row, text) in lines.enumerated() {
+                PDFFixtures.drawText(text, size: 12, at: CGPoint(x: 60, y: 710 - row * 16), in: context)
+            }
+        }
+        let fixture = try makeBookBeforePages(
+            file: url, places: FixturePlaces(position: "ogue in March", bookmark: "a- logue", skippedHeading: nil),
+            withPages: true, changingText: { $0.replacingOccurrences(of: "A catalogue", with: "A cata- logue") },
+            stamp: "1.1.0", in: world
+        )
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertNotEqual(row.readingPosition?.characterOffset, fixture.book.readingPosition?.characterOffset)
+        let expected = FixturePlaces(position: "ogue in March", bookmark: "alogue in March", skippedHeading: nil)
+        assertPlaces(of: row, areAt: expected, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
+    /// Require both parts of a divided word, or the marked word in
+    /// context. Shared letters alone cannot justify replacing a saved PDF.
+    func testPrintedPDFUpgradeRequiresTheMarkedWordInContext() {
+        /// The bookmark lies between these two quotes.
+        func marked(_ before: String, _ after: String) -> PlaceRelocator.Places {
+            let anchor = TextAnchor(before: before, after: after, fraction: 0.5)
+            return PlaceRelocator.Places(bookmarks: [
+                Bookmark(number: 1, chapterIndex: 0, characterOffset: before.utf16.count, anchor: anchor)
+            ])
+        }
+        /// These pairs all refer to a single printed page.
+        func kept(_ new: PlaceRelocator.Places, from old: PlaceRelocator.Places) -> Bool {
+            let page = BookPages(breaks: [PageBreak(label: "1", characterOffset: 0)])
+            return new.keepsPrintedWords(of: old, from: page, to: page)
+        }
+        let moved = marked("a ", "catalogue in March.")
+        XCTAssertTrue(kept(moved, from: marked("a ", "cata- logue in March.")))
+        XCTAssertTrue(kept(moved, from: marked("a cata- lo", "gue in March.")))
+        XCTAssertTrue(kept(moved, from: marked("a cata‐ ", "logue in March.")))
+        XCTAssertFalse(kept(moved, from: marked("a ", "cata- comb in March.")))
+        XCTAssertFalse(kept(marked("", "Start here."), from: marked("", "Art\n\nStart here.")))
+        // A suffix is not its own word. The final letter of the first
+        // half cannot move to the article at the start of the sentence.
+        let inside = marked("a cat", "a‐ logue in March.")
+        XCTAssertFalse(kept(marked("", "a catalogue in March."), from: inside))
+        XCTAssertTrue(kept(marked("a cat", "alogue in March."), from: inside))
+        XCTAssertFalse(kept(marked("", "Start here."), from: marked("Last ", "art here.")))
+
+        // A word from a running head or a folio may still occur in the
+        // body of the same page. Keep the old reading at those marks.
+        XCTAssertFalse(kept(marked("\n\n", "HTTP provides a uniform interface."),
+                            from: marked("RFC 9110 ", "HTTP Semantics June 2022")))
+        XCTAssertFalse(kept(marked("1 2 3 4 5 ", "6\n\nAdjust page"),
+                            from: marked("1 2 3 4 5 6\n\n", "6\n\nAdjust page")))
+        XCTAssertTrue(kept(marked("Overview\n\n", "HTTP provides a uniform interface."),
+                           from: marked("June 2022 ", "HTTP provides a uniform interface.")))
+        XCTAssertTrue(kept(marked("\n\n", "Preface\n\nRead this first."),
+                           from: marked("\n\n", "Preface Read this first.")))
+        XCTAssertTrue(kept(marked("Page 2\n\n", "Contents\n\nPart one"),
+                           from: marked("\n\n", "Contents\n\nPart two")))
+    }
+
+    /// The former outline put all three headings at the top of the page
+    /// and read their words again below. A place on a heading belongs to
+    /// that same heading, even when its old neighbours have all changed.
+    func testPrintedPDFUpgradeKeepsPlacesInTheOutlineOnTheirTitles() async throws {
+        let world = try makeIntegrationWorld("Printed titles")
+        let titles = ["Orders by mail", "Collecting a parcel", "Returns and refunds"]
+        let paragraphs = [
+            "Allow ten days for delivery.", "Give your order number at the desk.",
+            "Keep the packaging until you have tried the goods."
+        ]
+        let lines = zip(titles, paragraphs).flatMap { [$0, $1] }
+        let outline = PDFFixtures.outline(titles.map { ($0, 0) })
+        let file = try PDFFixtures.makePDF(for: self, named: "Post.pdf", outline: outline) { context, _ in
+            for (row, line) in lines.enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 60, y: 710 - 28 * row), in: context)
+            }
+        }
+        let places = FixturePlaces(position: "parcel", bookmark: "Returns and refunds", skippedHeading: nil)
+        let fixture = try makeBookBeforePages(
+            file: file, places: places, withPages: true,
+            changingText: { _ in
+                let headings = titles.map { "# " + $0 }
+                return (["<!-- page: 1 -->"] + headings + lines).joined(separator: "\n\n")
+            },
+            stamp: "1.1.0", in: world
+        )
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        let content = try MarkdownCacheService.loadFromCache(for: row)
+        XCTAssertEqual(content.allHeadings.map(\.text), titles)
+        XCTAssertNotEqual(row.readingPosition?.characterOffset, fixture.book.readingPosition?.characterOffset)
+        XCTAssertNotEqual(row.bookmarks.first?.characterOffset, fixture.book.bookmarks.first?.characterOffset)
+        assertPlaces(of: row, areAt: places, in: content)
+    }
+
+    /// When a sentence moves ahead of a note and a caption, its last
+    /// words and the caption's own words still need to carry their places.
+    func testPrintedPDFUpgradeFollowsTheEndOfAMovedSentence() async throws {
+        let world = try makeIntegrationWorld("Two columns")
+        let file = try PDFFixtures.twoColumns(for: self, leftTop: 175, withCaption: true)
+        let places = FixturePlaces(position: "Sunday in May", bookmark: "Public meeting rooms", skippedHeading: nil)
+        let fixture = try makeBookBeforePages(
+            file: file, places: places, withPages: true,
+            changingText: { text in
+                // The old reader put the note and diagram between
+                // "will meet" and "on the first Sunday".
+                let date = "on the first Sunday in May."
+                let caption = "Diagram 2. Public meeting rooms."
+                return text.replacingOccurrences(of: "meet " + date, with: "meet")
+                    .replacingOccurrences(of: caption + "\n\n", with: "")
+                    .replacingOccurrences(of: "Enquiries can", with: caption + "\n\n" + date + "\n\nEnquiries can")
+            },
+            stamp: "1.1.0", in: world
+        )
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        let content = try MarkdownCacheService.loadFromCache(for: row)
+        let text = try XCTUnwrap(content.chapters.first?.text)
+        XCTAssertTrue(text.contains("will meet on the first Sunday"))
+        XCTAssertNotEqual(row.bookmarks.first?.characterOffset, fixture.book.bookmarks.first?.characterOffset)
+        assertPlaces(of: row, areAt: places, in: content)
+    }
+
+    /// A listener may have chosen to mark the repeated line itself.
+    /// Keep the old text in that case, even when other lines would improve.
+    func testPrintedPDFUpgradeKeepsABookmarkOnARunningHead() async throws {
+        let world = try makeIntegrationWorld("Marked header")
+        let file = try PDFFixtures.makePDF(for: self, pages: 3, named: "Ledger.pdf") { context, index in
+            PDFFixtures.drawText("Dispatch ledger", size: 9, at: CGPoint(x: 70, y: 765), in: context)
+            PDFFixtures.drawText("Close the door of van \(index + 1).", size: 12, at: CGPoint(x: 70, y: 680), in: context)
+            PDFFixtures.drawText("File the docket.", size: 12, at: CGPoint(x: 70, y: 660), in: context)
+        }
+        let places = FixturePlaces(position: "van 2", bookmark: "ledger", skippedHeading: nil)
+        let fixture = try makeBookBeforePages(
+            file: file, places: places, withPages: true,
+            changingText: { $0.replacingOccurrences(of: "Close the door", with: "Dispatch ledger\n\nClose the door") },
+            stamp: "1.1.0", in: world
+        )
+        guard case .printedPDF(let reading, _) = try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live) else {
+            return XCTFail("no new reading to check")
+        }
+        XCTAssertFalse(reading.whole.contains("Dispatch ledger"))
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+        XCTAssertTrue(Book.isAsStored(row.bookmarks, fixture.book.bookmarks))
+        XCTAssertTrue(Book.isAsStored(row.readingPosition, fixture.book.readingPosition))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+        XCTAssertNil(row.editedText)
+        assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
+    /// A prominent sentence in the old reading was a heading the listener
+    /// skipped. Turning it back into prose would make the section play.
+    func testPrintedPDFUpgradeKeepsASkippedSectionInTheHeadings() async throws {
+        let world = try makeIntegrationWorld("Skipped PDF instruction")
+        let instruction = "Put the receipt in the top drawer."
+        let file = try PDFFixtures.makePDF(for: self, named: "Parcels.pdf") { context, _ in
+            PDFFixtures.drawText("Checking parcels", size: 24, at: CGPoint(x: 68, y: 725), in: context)
+            PDFFixtures.drawText(instruction, size: 18, at: CGPoint(x: 68, y: 674), in: context)
+            for (row, label) in ["Number", "Weight", "Postage"].enumerated() {
+                PDFFixtures.drawText("\(label) appears on the receipt.", size: 12,
+                                     at: CGPoint(x: 68, y: 620 - row * 16), in: context)
+            }
+        }
+        let places = FixturePlaces(position: "Weight", bookmark: "Postage", skippedHeading: instruction)
+        let fixture = try makeBookBeforePages(
+            file: file, places: places, withPages: true,
+            changingText: { $0.replacingOccurrences(of: instruction, with: "## " + instruction) },
+            stamp: "1.1.0", in: world
+        )
+        guard case .printedPDF(let proposed, _) = try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live) else {
+            return XCTFail("The print should be eligible before checking the skip.")
+        }
+        XCTAssertFalse(proposed.whole.contains("## " + instruction))
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+        XCTAssertEqual(row.skippedHeadings, fixture.book.skippedHeadings)
+        XCTAssertNil(row.waitingSkippedHeadings)
+        assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
+    /// The first folio and the first numbered instruction both say "1".
+    /// Following the number onto the next page would mark another line.
+    func testPrintedPDFUpgradeKeepsAMarkedFolioOnItsPage() async throws {
+        try await checkMarkedFolio("1 of 3")
+    }
+
+    /// The third receipt and the final page share a number. The diff
+    /// can only guess which surviving number would carry the bookmark.
+    func testPrintedPDFUpgradeKeepsTheTextWhenTheFolioMoveIsAGuess() async throws {
+        try await checkMarkedFolio("3 of 3")
+    }
+
+    /// A place on the printed number should keep this earlier reading.
+    private func checkMarkedFolio(_ mark: String) async throws {
+        let world = try makeIntegrationWorld("Marked page number")
+        let file = try PDFFixtures.makePDF(for: self, pages: 3, named: "Receipts.pdf") { context, index in
+            let line = index == 0 ? "Before the sale." : "\(index)) Check the till."
+            PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 70, y: 680), in: context)
+            PDFFixtures.drawText("File receipt \(index + 1).", size: 12, at: CGPoint(x: 70, y: 660), in: context)
+            PDFFixtures.drawText("Page \(index + 1) of 3", size: 9, at: CGPoint(x: 270, y: 26), in: context)
+        }
+        let places = FixturePlaces(position: "the sale.", bookmark: mark, skippedHeading: nil)
+        let fixture = try makeBookBeforePages(
+            file: file, places: places, withPages: true,
+            changingText: { text in
+                (1...3).reduce(text) { earlier, page in
+                    let last = "File receipt \(page)."
+                    return earlier.replacingOccurrences(of: last, with: last + "\n\nPage \(page) of 3")
+                }
+            },
+            stamp: "1.1.0", in: world
+        )
+        guard case .printedPDF(let reading, _) = try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live) else {
+            return XCTFail("no new reading to check")
+        }
+        XCTAssertFalse(reading.whole.contains(mark))
+        XCTAssertTrue(reading.whole.contains("1) Check the till."))
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+        XCTAssertTrue(Book.isAsStored(row.bookmarks, fixture.book.bookmarks))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+        assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
+    /// A recognized page rules out a change to a different, printed page.
+    /// Plain text with nothing to repair is also left byte for byte in place.
+    func testPrintedPDFUpgradeLeavesScansAndUnchangedTextInPlace() async throws {
+        let world = try makeIntegrationWorld("PDFs to leave alone")
+        let mixed = try catalogue(in: world, scannedPage: true)
+        let plain = try makeBookBeforePages(
+            sample: "pdf/labelled-pages.pdf", places: Self.pdfPlaces, withPages: true, stamp: "1.1.0", in: world
+        )
+        let fixtures = [(mixed, Self.cataloguePlaces), (plain, Self.pdfPlaces)]
+        world.library.library.books = fixtures.map { $0.0.book }
+        let watch = ScriptedTextRecognizer.findingNothing()
+        let previous = PDFTextParser.defaultRecognizer
+        PDFTextParser.defaultRecognizer = watch
+        defer { PDFTextParser.defaultRecognizer = previous }
+        for (fixture, _) in fixtures {
+            XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live), .writtenWithPages)
+        }
+
+        await runBatch(in: world)
+
+        XCTAssertTrue(watch.requests.isEmpty)
+        for (fixture, places) in fixtures {
+            let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+            let url = MarkdownCacheService.cacheURL(for: row)
+            XCTAssertEqual(try Data(contentsOf: url), fixture.bytes)
+            XCTAssertEqual(FileStamp(of: url), fixture.book.textCacheFingerprint?.cache.stamp)
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+            assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+        }
+    }
+
+    /// The scan was going to keep its text. A save after that decision
+    /// belongs to the editor and must reach the usual edit check.
+    func testPrintedPDFUpgradeLeavesALateSaveForTheEditCheck() async throws {
+        let world = try makeIntegrationWorld("Last-minute PDF edit")
+        let fixture = try catalogue(in: world, scannedPage: true)
+        let book = fixture.book
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), .writtenWithPages)
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let edited = Data(String(decoding: fixture.bytes, as: UTF8.self).replacingOccurrences(of: "March", with: "June").utf8)
+        XCTAssertNotEqual(edited, fixture.bytes)
+        try edited.write(to: url, options: .atomic)
+
+        let summary = LibraryViewModel.settledText(
+            of: book, pageReaderVersion: .some(PageReaderVersions.current(for: .pdf)), access: .live
+        )
+        XCTAssertNil(summary)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.pageReaderVersion, "1.1.0")
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertEqual(try Data(contentsOf: url), edited)
+        try assertRecordedAsEdited(row, holding: edited)
+        assertPlaces(of: row, areAt: Self.cataloguePlaces, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
+    /// The PDF itself may also have changed while its print was checked.
+    /// Recording the new fingerprint here would leave the old text in use.
+    func testPrintedPDFUpgradeDoesNotStampAReplacementSource() throws {
+        let world = try makeIntegrationWorld("Replacement PDF")
+        let fixture = try catalogue(in: world, scannedPage: true)
+        let book = fixture.book
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), .writtenWithPages)
+        let replacement = try PDFFixtures.makePDF(for: self) { context, _ in
+            PDFFixtures.drawText("The form has moved.", size: 12, at: CGPoint(x: 60, y: 710), in: context)
+        }
+        try Data(contentsOf: replacement).write(to: book.bookFileURL, options: .atomic)
+
+        XCTAssertNil(LibraryViewModel.settledText(
+            of: book, pageReaderVersion: .some(PageReaderVersions.current(for: .pdf)), access: .live
+        ))
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(record.state.textCacheFingerprint?.source.digest, book.textCacheFingerprint?.source.digest)
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), .stale)
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), fixture.bytes)
+    }
+
+    /// An edit can keep the file size and date. Once a comparison finds
+    /// different bytes, the edit check must see them too.
+    func testPrintedPDFUpgradeTakesAnEditWithTheSameSizeAndDate() async throws {
+        let world = try makeIntegrationWorld("Edited PDF")
+        let fixture = try catalogue(in: world)
+        let url = MarkdownCacheService.cacheURL(for: fixture.book)
+        let stamp = try XCTUnwrap(fixture.book.textCacheFingerprint?.cache)
+        let edited = Data(String(decoding: fixture.bytes, as: UTF8.self).replacingOccurrences(of: "March", with: "April").utf8)
+        XCTAssertNotEqual(edited, fixture.bytes)
+        try edited.write(to: url, options: .atomic)
+        try setModificationTime(of: url, nanoseconds: stamp.modificationTimeNanoseconds)
+        XCTAssertEqual(stamp.comparison(with: FileStamp(of: url)), .same)
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live), .stale)
+
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(try Data(contentsOf: url), edited)
+        XCTAssertEqual(row.editedText?.cacheDigest, FingerprintHasher.md5.digestOfData(edited))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+        assertPlaces(of: row, areAt: Self.cataloguePlaces, in: try MarkdownCacheService.loadFromCache(for: row))
     }
 
     /// A PDF read before pages is read again with every place exactly where

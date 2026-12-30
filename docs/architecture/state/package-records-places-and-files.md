@@ -12,20 +12,25 @@ It also covers how the places follow their text: at every rebuild of it, every l
 ### Who owns the anchors
 <!-- id: who-owns-anchors; keys: anchor quote, context words, lenient decoding; src: TextMouth/Models/TextAnchor.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift -->
 
-Owner: the library row and the package record.
-ReadingPosition.anchor and Bookmark.anchor are each a TextAnchor (Models/TextAnchor.swift).
-It holds up to quoteLength, 64, UTF-16 units of the chapter's reading text before and after the place, cut on composed-character boundaries, a place inside a composed character counting as at its start.
-It holds the place's share of the book, counted as Book.restsAtEnd counts a place, so an anchor captured at or past the book's total marks its end.
-It holds the text cache's and content index's versions it was measured in (currentMeasure, as "3.0.7/1.0.0"), which nothing decides by, and its format version.
-Book.skippedHeadings, and BookState.skippedHeadings in the record, hold a SkippedHeading for each skipped heading: its level, label, chapter, offset, the anchor at its start, and the length it takes out, measured by a reader (FU143).
-Every field is read leniently, an anchor that can't be read counting as none, and written only when set.
+The library row and package record keep `ReadingPosition.anchor` and `Bookmark.anchor` as a `TextAnchor` each.
+It quotes up to 64 UTF-16 units (`quoteLength`) of the chapter on either side, cutting at composed characters and counting a place inside one at its start.
+It keeps the fraction read, marking the end at or past the total as `Book.restsAtEnd` does.
+It records its format version and, for information, the cache and index versions (`currentMeasure`, as "3.0.7/1.0.0").
+They omit unset fields and treat an unreadable anchor as absent.
+
+`Book.skippedHeadings` and `BookState.skippedHeadings` keep one `SkippedHeading` per choice with level, label, chapter, offset and optional anchor.
+Only a new skip writes `includesSubheadings` as true.
+A missing or unreadable flag keeps the old reach.
+`length` measures the [skipped pieces](reader-playback.md#skipped-sections) in UTF-16 units, tenths of a second for audio.
+Inside a skip, `atSavedPlace` can keep the saved chapter and offset and how much to leave out of that length, including the piece under way.
 
 ### Who may write the anchors
 <!-- id: who-may-write-anchors; keys: anchor capture, bookmark anchor, skip toggle, capture at load; src: TextMouth/Models/TextAnchorCapture.swift, TextMouth/Models/TextAnchor.swift, TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/ViewModels/LibraryViewModel+Bookmarks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
 Who may write it: ReaderViewModel.makeCurrentReadingPosition() gives every position its anchor (anchorToSave(at:)), keeping the opened place's saved anchor (openedPlaceAnchor) until the cursor moves.
-Both bookmark adds pass one to LibraryViewModel.addBookmark and Library.addBookmark; toggleHeadingSkip saves SkippedHeadings with anchors through updateSkippedHeadings(bookID:headings:) and Book.setSkippedHeadings(_:), which writes skippedHeadingIDs from them.
-Book.skippedHeadings is kept in step with skippedHeadingIDs, which older builds read: made from the IDs where a row or record has none, and following every change to them, keeping each still-named heading's anchor (SkippedHeading.inStep(with:keeping:)).
+Both bookmark adds pass one to `LibraryViewModel.addBookmark` and `Library.addBookmark`.
+`toggleHeadingSkip` saves anchored choices through `updateSkippedHeadings(bookID:headings:)` and `Book.setSkippedHeadings(_:)`, which also writes `skippedHeadingIDs` for older builds.
+`SkippedHeading.inStep(with:keeping:)` reads missing choices from the IDs and keeps each matching choice's anchor and reach.
 Places saved before anchors take theirs at load (captureMissingAnchorsAtLoad()) and in the launch pass captureMissingTextAnchors(access:then:), run by updateContentCachesAndStatistics after the metadata refresh and before the cache batch (TEXT_ANCHORS_BACKFILLED).
 Both use CapturedPlaceAnchors.capturing and Book.adoptCapturedAnchors(_:), which gives words only to places still saved where they were read.
 The pass reads each book's content.md off the main thread, writes nothing else, skips books only in the cloud, held by an Edit Text session, or open in a reader (they wait for a later launch), and changes no place's date and no lastOpened.
@@ -93,17 +98,19 @@ It shares BookWords.landing and TextAnchorFinder.settled and onlyBestSpot with t
 ### Moving places when a rebuild writes the text
 <!-- id: moving-places-when-rebuild-writes; keys: place snapshot, snapshot recovery, text cache rebuild, rebuild snapshot; src: TextMouth/Services/PlaceSnapshots.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Models/Book.swift, TextMouth/Models/Book+OwnSettings.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/ViewModels/LibraryViewModel+PlaceSnapshots.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
-Moving them when a rebuild writes the text (T06, branch D): MarkdownCacheService.writeCache(for:) copies the old content.md and the book's places aside before it writes (PlaceSnapshot.keep, in MachineLocalPaths.placeSnapshots).
-After writing it moves the places with PlaceSnapshot.movePlaces(to:), through PlaceRelocator.relocate(_:from:to:), which builds a relocator only when some place does not stand.
-A pass that [follows a switch](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments) moves them before it writes, while both texts are there, and writes nothing when they can't be moved (`BatchWrite.movePlaces`).
-The copy also holds how the old text reads its tables, taken from the package's record and not from the book's row: a re-read has already given the book its new reading by then (B92).
-Nothing is copied for a book with no places, one in an Edit Text session, one whose content.md is only in the cloud, one whose new text is unchanged, or a spreadsheet whose text came from another device and was never read here (`Book.recordsNoReadingHere`, FR58).
-Such a spreadsheet's places are found in their cells when it is opened.
-The moved places travel in GeneratedCache.movedPlaces and BookContentAnalysisService.Result.movedPlaces.
-The batch, Redo Text Extraction, the statistics pass, a re-read in another encoding (readTextAgain, in [Kept texts and re-reads](text-caches-rereads-edits.md)), and the reader commit them with LibraryPersistenceService.saveContentAnalysis(…movedPlaces:).
-Book.takeMovedPlaces(original:moved:) guards them: it compares each place as stored (the record and the row keep dates to the second, so a place saved during the session would otherwise never equal its stored copy and silently not move).
-It guards each place on its own, except the skip lists, which move as one because the relocator merges skips.
-That save deletes the copy.
+Before writing, `MarkdownCacheService.writeCache` keeps the old content.md and places in `MachineLocalPaths.placeSnapshots` through `PlaceSnapshot.keep` (T06).
+Afterwards `PlaceSnapshot.movePlaces` calls `PlaceRelocator.relocate`, which builds a relocator only for a place that no longer stands.
+After [a switch changes](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments), `BatchWrite.movePlaces` must succeed before the write.
+For [printed PDFs](page-markers.md#checking-a-printed-pdf), `PlaceSnapshot.movingPrintedPDFPlaces` also checks both page maps.
+The copy takes the old table reading from the package record because the row already has the new one (B92).
+No copy is needed with no places, an Edit Text session, a cloud-only content.md or identical text.
+A spreadsheet never read here (`Book.recordsNoReadingHere`, FR58) needs none either.
+Its places follow their cells on opening.
+The moves travel in `GeneratedCache.movedPlaces` and `BookContentAnalysisService.Result.movedPlaces`.
+The batch, Redo Text Extraction, statistics, [a change of encoding](text-caches-rereads-edits.md) and the reader commit them through `LibraryPersistenceService.saveContentAnalysis`.
+`Book.takeMovedPlaces` compares each place as stored, with dates to the second so that a place saved this session matches its copy.
+Since skips can merge, `holdsSkips(of:)` checks both lists together, ignoring measurements but keeping the listener's choice of reach.
+The save deletes the copy.
 Library rows take them through ContentAnalysisSummary, which narrows them with MovedPlaces.taken(by:), and the reader in showLoadedContent by takeMovedPlaces(_:), in order with the moves of the next bullet.
 The launch's recovery, finishLeftoverPlaceMoves, runs in updateContentCachesAndStatistics right after settleStoppedRereads, which puts back the book of a re-read a stop left half-way (see [Kept texts and re-reads](text-caches-rereads-edits.md)), and commits through saveMovedPlaces.
 PlaceSnapshot lists the copies this run is still using, and the recovery skips them, so it never sweeps or takes one a reader's rebuild is still using (the test seam forgetCopiesInUse() empties the list, as a quit does).

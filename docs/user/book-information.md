@@ -104,7 +104,7 @@ One with nothing to do is dimmed.
   A chapter whose place for its name isn't known is heard at its start.
   - While it works the button reads Cancel, and the sheet stays open.
     Cancel keeps every name as it was.
-    On the iPhone, leaving TextMouth cancels too.
+    On the iPhone, leaving TextMouth cancels too, but the iPhone doesn't lock by itself meanwhile.
   - It hears the book's language; for a book added before TextMouth kept that, the languages Transcribe Audio… would use.
     Without the speech model it says to download it with [Transcribe Audio…](transcribing.md).
 - Use the Book's Own Chapter Names puts back the names the book gave.

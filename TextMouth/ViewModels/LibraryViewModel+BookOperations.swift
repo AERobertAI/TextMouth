@@ -521,12 +521,15 @@ extension LibraryViewModel {
     /// readers of the books inside first, so that no reader waits on other
     /// storage work to read its book (TODO P10). Should it throw, nothing
     /// moves, and the error is thrown.
+    ///
+    /// With `announcesWait` false, as for a move nobody asked for, VoiceOver doesn't hear what it waits for.
     func performLibraryTransition(
         _ proposedLibrary: Library,
         affectedBookIDs: Set<UUID>,
         equivalence: FolderPathEquivalence = .library,
         disk: LibraryTransitionDisk = .system,
         sortPaths: FolderSortPaths? = nil,
+        announcesWait: Bool = true,
         announceCompletion: Bool = true,
         beforeMovingPackages: () throws -> Void = {}
     ) async throws {
@@ -545,7 +548,7 @@ extension LibraryViewModel {
         let hold = try StorageBoundary.shared.holdWork(for: .movingBooksBetweenFolders)
         defer { hold.release() }
         await hold.waitForWorkUnderWay { work in
-            VoiceOverAnnouncer.announce(work.waitingMessage)
+            if announcesWait { VoiceOverAnnouncer.announce(work.waitingMessage) }
         }
         let endHold = beginHold("Moving books between folders") // l10n: no (a background task's name, in the system's diagnostics only)
         defer { endHold() }
@@ -568,6 +571,8 @@ extension LibraryViewModel {
         publish(plan)
         // Not left to the save's half-second wait, and off the main actor.
         await OffMainWork.run { LibraryPersistenceService.flushPendingSave() }
+        // An import it waited for may have added a book to a folder it was about to move. This begins once it has let go.
+        Task { await moveAstrayBooks() }
     }
 
     /// Plans the transition to `proposedLibrary`: checks the paths it
@@ -680,7 +685,10 @@ extension LibraryViewModel {
     /// main actor allows. Then it is the library as it is now, with the
     /// transition's own changes made to it: each moved book's place (its
     /// folder, package, and file paths), and the folders and folder sort
-    /// settings the transition added, changed, or removed. A book removed
+    /// settings the transition added, changed, or removed. A book's file
+    /// keeps the name it has by now, which it can have got from the very
+    /// work the move waited for: a password, a conversion or an edit of its
+    /// audio. The name in the plan is then of a file that is gone. A book removed
     /// meanwhile stays removed, and one added meanwhile stays; so does any
     /// other change, such as a book added to the reading list in another
     /// window or a feed's rows on the feed shelf.
@@ -695,10 +703,13 @@ extension LibraryViewModel {
         guard current != original else { return plan.proposed }
 
         var merged = current
-        let places = plan.moves.dictionaryKeepingFirst { ($0.original.id, $0.updated.fileLocation) }
+        let moves = plan.moves.dictionaryKeepingFirst { ($0.original.id, $0) }
         for index in merged.books.indices {
-            if let place = places[merged.books[index].id] {
-                merged.books[index].fileLocation = place
+            guard let move = moves[merged.books[index].id] else { continue }
+            let path = merged.books[index].filePath
+            merged.books[index].fileLocation = move.updated.fileLocation
+            if path != move.original.filePath {
+                merged.books[index].filePath = move.destination.appendingPathComponent((path as NSString).lastPathComponent).path
             }
         }
         merged.folders = mergedChanges(
@@ -1122,6 +1133,17 @@ extension LibraryViewModel {
     /// books by ID rather than a scan of every book.
     func bookByID(_ id: UUID) -> Book? {
         listCache.book(withID: id, in: library)
+    }
+
+    /// `book`, a copy that long work took of its row, where its package is
+    /// now, since such work leaves time to move the book to another folder;
+    /// nil once it has left the library. All else stays as the work found it,
+    /// so a save still tells whether the book's file was replaced.
+    func atItsPlaceNow(_ book: Book) -> Book? {
+        guard let now = bookByID(book.id) else { return nil }
+        var placed = book
+        (placed.folderPath, placed.filePath, placed.tmbDirectoryName) = (now.folderPath, now.filePath, now.tmbDirectoryName)
+        return placed
     }
 
     // MARK: - Open Book Tracking

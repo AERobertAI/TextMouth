@@ -208309,6 +208309,162 @@
         }
       }
     },
+    "describePictures.savingAtQuit" : {
+      "comment" : "Follows \"TextMouth is finishing up before it quits:\". Lowercase, no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حفظ أوصاف الصور المكتوبة حتى الآن"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ছবির এ পর্যন্ত লেখা বর্ণনাগুলো সংরক্ষণ করা হচ্ছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sichern der bisher geschriebenen Bildbeschreibungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "saving the picture descriptions written so far"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "guardando las descripciones de imágenes escritas hasta ahora"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ذخیره توصیف‌هایی که تاکنون برای تصاویر نوشته شده است"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "enregistrement des descriptions d’images rédigées jusqu’ici"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שמירת תיאורי התמונות שנכתבו עד כה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चित्रों के अब तक लिखे गए वर्णन सहेजना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "menyimpan deskripsi gambar yang sudah ditulis"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "salvataggio delle descrizioni delle immagini scritte finora"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "これまでに作成した画像の説明を保存"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "지금까지 작성한 이미지 설명을 저장하는 중"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "de tot nu toe geschreven beschrijvingen van afbeeldingen bewaren"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "zapisywanie dotychczasowych opisów obrazów"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "salvando as descrições de imagens escritas até agora"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "сохранение уже составленных описаний изображений"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "sparar bildbeskrivningarna som hunnit skrivas"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังบันทึกคำบรรยายรูปภาพที่เขียนไว้แล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "şimdiye kadar yazılan resim betimlemelerini kaydediyor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "збереження вже складених описів зображень"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تصاویر کی اب تک لکھی گئی تفصیلات محفوظ کرنا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "lưu các mô tả hình ảnh đã viết"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "存储目前已写好的图片描述"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "儲存目前已寫好的圖片描述"
+          }
+        }
+      }
+    },
     "describePictures.stopped" : {
       "comment" : "Announced before described/left counts when Describe Pictures is interrupted.",
       "extractionState" : "manual",
@@ -208929,6 +209085,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "TextMouth 無法描述這類書籍中的圖片。"
+          }
+        }
+      }
+    },
+    "describePictures.wait" : {
+      "comment" : "Password or download removal refused during captions.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "انتظر حتى ينتهي TextMouth من وصف صور هذا الكتاب، ثم حاول مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth এই বইয়ের ছবিগুলোর বর্ণনা দেওয়া শেষ করা পর্যন্ত অপেক্ষা করুন, তারপর আবার চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Warte, bis TextMouth die Bilder in diesem Buch beschrieben hat, und versuche es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for TextMouth to finish describing this book’s pictures, then try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Espera a que TextMouth termine de describir las imágenes de este libro y vuelve a intentarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صبر کنید تا TextMouth توصیف تصاویر این کتاب را به پایان برساند، سپس دوباره تلاش کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Attendez que TextMouth ait fini de décrire les images de ce livre, puis réessayez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "המתן עד שיישום TextMouth יסיים לתאר את התמונות בספר הזה ואז נסה שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "जब तक TextMouth इस पुस्तक के चित्रों का वर्णन पूरा नहीं कर लेता, तब तक प्रतीक्षा करें। फिर से प्रयास करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tunggu hingga TextMouth selesai mendeskripsikan gambar dalam buku ini, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Attendi che TextMouth finisca di descrivere le immagini di questo libro, poi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth がこの本の画像の説明を終えてから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 이 책의 이미지 설명을 마칠 때까지 기다린 다음 다시 시도하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wacht tot TextMouth klaar is met het beschrijven van de afbeeldingen in dit boek en probeer het dan opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Poczekaj, aż TextMouth skończy opisywać obrazy w tej książce, a następnie spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aguarde até que o TextMouth termine de descrever as imagens deste livro e tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Дождитесь, пока TextMouth закончит описывать изображения в этой книге, и повторите попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vänta tills TextMouth har beskrivit bilderna i den här boken och försök sedan igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "รอให้ TextMouth บรรยายรูปภาพในหนังสือเล่มนี้เสร็จ แล้วลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu kitaptaki resimleri betimlemeyi bitirene kadar bekleyin, ardından tekrar deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Зачекайте, доки TextMouth завершить опис зображень у цій книзі, і повторіть спробу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کو اس کتاب کی تصاویر بیان کرنے دیں، پھر دوبارہ کوشش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hãy đợi TextMouth mô tả xong các hình ảnh trong sách này rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请等待 TextMouth 描述完这本书中的图片，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請等 TextMouth 描述完這本書中的圖片後再試一次。"
           }
         }
       }
@@ -472137,6 +472449,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "TextMouth 會先儲存舊檔案的副本，如果無法儲存就不會重建。"
+          }
+        }
+      }
+    },
+    "libraryIndexRecovery.rebuild.leftOut" : {
+      "comment" : "Rebuild Library Index description: what is not in it. %lld: count of books and folders.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "كتب ومجلدات تُركت خارج القائمة لأن ملفاتها موجودة في السحابة فقط أو لا يمكن قراءتها: %lld. بعد تنزيل أي كتاب منها، يُضاف في المرة التالية التي يُفتح فيها TextMouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বাদ পড়া বই ও ফোল্ডার, কারণ সেগুলোর ফাইল শুধু ক্লাউডে আছে বা পড়া যাচ্ছে না: %lldটি। কোনো বই ডাউনলোড হলে পরের বার TextMouth খোলার সময় সেটি যোগ হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ausgelassene Bücher und Ordner, deren Dateien nur in der Cloud sind oder nicht gelesen werden können: %lld. Sobald ein Buch heruntergeladen ist, wird es beim nächsten Öffnen von TextMouth hinzugefügt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Books and folders left out, because their files are only in the cloud or can't be read: %lld. Once a book is downloaded, it is added the next time TextMouth opens."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Libros y carpetas omitidos porque sus archivos están solo en la nube o no se pueden leer: %lld. Una vez descargado un libro, se agrega la próxima vez que se abra TextMouth."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب‌ها و پوشه‌هایی که کنار گذاشته شدند، چون فایل‌هایشان فقط در فضای ابری است یا خوانده نمی‌شود: %lld. پس از بارگیری هر کتاب، دفعهٔ بعد که TextMouth باز شود افزوده می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Livres et dossiers écartés, car leurs fichiers sont seulement dans le cloud ou ne peuvent pas être lus : %lld. Une fois téléchargé, un livre est ajouté à la prochaine ouverture de TextMouth."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ספרים ותיקיות שהושמטו, כי הקבצים שלהם נמצאים רק בענן או שלא ניתן לקרוא אותם: %lld. לאחר הורדת ספר, הוא יתווסף בפעם הבאה ש-TextMouth ייפתח."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "छोड़ी गई पुस्तकें और फ़ोल्डर, क्योंकि उनकी फ़ाइलें केवल क्लाउड में हैं या पढ़ी नहीं जा सकतीं: %lld। पुस्तक डाउनलोड हो जाने पर वह अगली बार TextMouth खुलने पर जोड़ी जाती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku dan folder yang dilewatkan karena filenya hanya ada di cloud atau tidak dapat dibaca: %lld. Setelah diunduh, buku ditambahkan saat TextMouth dibuka lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Libri e cartelle esclusi perché i loro file sono solo nel cloud o non possono essere letti: %lld. Una volta scaricato, un libro viene aggiunto alla prossima apertura di TextMouth."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ファイルがクラウドにしかないか、読み取れないために除外されたブックとフォルダ: %lld件。ダウンロードしたブックは、次に TextMouth を開いたときに追加されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일이 클라우드에만 있거나 읽을 수 없어 제외된 책과 폴더: %lld개. 책을 다운로드하면 다음에 TextMouth를 열 때 추가됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Weggelaten boeken en mappen, omdat hun bestanden alleen in de cloud staan of niet kunnen worden gelezen: %lld. Zodra een boek is gedownload, wordt het bij de volgende start van TextMouth toegevoegd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Książki i foldery pominięte, bo ich pliki są tylko w chmurze lub nie można ich odczytać: %lld. Pobrana książka zostanie dodana przy następnym otwarciu TextMouth."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Livros e pastas deixados de fora porque seus arquivos estão só na nuvem ou não podem ser lidos: %lld. Depois de baixado, um livro é adicionado na próxima vez que o TextMouth abrir."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пропущено книг и папок, потому что их файлы есть только в облаке или не читаются: %lld. Загруженная книга добавится при следующем открытии TextMouth."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Böcker och mappar som utelämnats eftersom deras filer bara finns i molnet eller inte kan läsas: %lld. När en bok har hämtats läggs den till nästa gång TextMouth öppnas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสือและโฟลเดอร์ที่ถูกข้ามเพราะไฟล์อยู่ในคลาวด์เท่านั้นหรืออ่านไม่ได้: %lld รายการ เมื่อดาวน์โหลดหนังสือแล้ว หนังสือจะถูกเพิ่มเมื่อเปิด TextMouth ครั้งถัดไป"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dosyaları yalnızca bulutta olduğu veya okunamadığı için dışarıda bırakılan kitaplar ve klasörler: %lld. İndirilen bir kitap, TextMouth'un bir sonraki açılışında eklenir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пропущено книг і папок, бо їхні файли є лише в хмарі або їх не вдається прочитати: %lld. Завантажена книга додасться під час наступного відкриття TextMouth."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "چھوڑی گئی کتابیں اور فولڈرز، کیونکہ ان کی فائلیں صرف کلاؤڈ میں ہیں یا پڑھی نہیں جا سکتیں: %lld۔ کتاب ڈاؤن لوڈ ہونے کے بعد، وہ اگلی بار TextMouth کھلنے پر شامل ہو جاتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sách và thư mục bị bỏ qua vì tệp chỉ có trên đám mây hoặc không đọc được: %lld. Sau khi tải về, sách được thêm vào lần mở TextMouth tiếp theo."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "因文件仅在云端或无法读取而略去的图书和文件夹：%lld 个。图书下载后，会在下次打开 TextMouth 时添加。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "因檔案只在雲端或無法讀取而略過的書籍和檔案夾：%lld 個。書籍下載後，會在下次打開 TextMouth 時加入。"
           }
         }
       }
@@ -900313,6 +900781,162 @@
         }
       }
     },
+    "tmouth.noInput" : {
+      "comment" : "Terminal with no pipe or an empty one. Keep tmouth.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تُمرَّر أي بيانات إلى tmouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পাইপ দিয়ে tmouth-এ কিছু পাঠানো হয়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Über die Pipe hat tmouth keine Daten erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Nothing was piped to tmouth."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth no ha recibido datos por la tubería."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هیچ داده‌ای از طریق لوله به tmouth فرستاده نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth n’a reçu aucune donnée sur l’entrée standard."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא הועבר קלט ל־tmouth."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पाइप से tmouth को कुछ नहीं भेजा गया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada masukan yang disalurkan ke tmouth."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth non ha ricevuto dati dalla pipe."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "パイプから tmouth に入力がありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파이프로 tmouth에 전달된 내용이 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth heeft geen invoer via de pipe ontvangen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Do tmouth nie przekazano żadnych danych przez potok."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O tmouth não recebeu dados pelo pipe."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В tmouth не поступило данных по конвейеру."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth fick inga data via röret."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่มีข้อมูลส่งผ่านไปป์ไปยัง tmouth"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth komutuna boru hattından veri gelmedi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "До tmouth не надійшло даних через канал."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پائپ کے ذریعے tmouth کو کچھ نہیں بھیجا گیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "tmouth không nhận được dữ liệu qua đường ống."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "没有通过管道向 tmouth 传入数据。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "沒有透過管線將資料傳給 tmouth。"
+          }
+        }
+      }
+    },
     "tmouth.noLibrary" : {
       "comment" : "Library unavailable. Keep --data-dir.",
       "extractionState" : "manual",
@@ -900465,6 +901089,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請使用 --data-dir 選擇已下載的 TextMouth 資料檔案夾。"
+          }
+        }
+      }
+    },
+    "tmouth.outputFolder" : {
+      "comment" : "Terminal batch conversion error. Keep --out.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لعدة ملفات، حدِّد مجلدًا موجودًا مع --out."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "একাধিক ফাইলের জন্য --out দিয়ে বিদ্যমান একটি ফোল্ডার বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geben Sie bei mehreren Dateien mit --out einen vorhandenen Ordner an."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "For several files, give --out an existing folder."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para varios archivos, indica una carpeta existente con --out."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای چند فایل، با --out پوشه‌ای موجود را مشخص کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour plusieurs fichiers, indiquez un dossier existant avec --out."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לקבצים מרובים, יש לציין תיקייה קיימת עם --out."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "कई फ़ाइलों के लिए --out के साथ कोई मौजूदा फ़ोल्डर दें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk beberapa file, tentukan folder yang sudah ada dengan --out."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per più file, indica una cartella esistente con --out."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "複数のファイルを変換するには、--out で既存のフォルダを指定してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "파일이 여러 개이면 --out으로 기존 폴더를 지정하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geef bij meerdere bestanden met --out een bestaande map op."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dla wielu plików podaj istniejący folder po --out."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para vários arquivos, indique uma pasta existente com --out."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для нескольких файлов укажите существующую папку после --out."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ange en befintlig mapp med --out för flera filer."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หากแปลงหลายไฟล์ ให้ระบุโฟลเดอร์ที่มีอยู่แล้วด้วย --out"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Birden fazla dosya için --out ile mevcut bir klasör belirtin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Для кількох файлів укажіть наявну папку після --out."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ایک سے زیادہ فائلوں کے لیے --out کے ساتھ موجودہ فولڈر بتائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Với nhiều tệp, hãy dùng --out để chỉ định thư mục có sẵn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "转换多个文件时，请用 --out 指定已有的文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "轉換多個檔案時，請用 --out 指定現有的檔案夾。"
           }
         }
       }
@@ -900933,6 +901713,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "搜尋書名、作者和已儲存的朗讀文字。"
+          }
+        }
+      }
+    },
+    "tmouth.unknownOption" : {
+      "comment" : "Terminal syntax error. %@: flag. %@: valid flags.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "الخيار %@ غير معروف. اختر من بين %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ বিকল্পটি অজানা। %@ থেকে বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Unbekannte Option %@. Wählen Sie aus %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unknown option %@. Choose from %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opción desconocida %@. Elige entre %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "گزینهٔ %@ ناشناخته است. از میان %@ انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Option inconnue %@. Choisissez parmi %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "האפשרות %@ אינה מוכרת. אפשר לבחור מבין %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अज्ञात विकल्प %@। %@ में से चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opsi %@ tidak dikenal. Pilih dari %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opzione sconosciuta %@. Scegli tra %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "不明なオプション %@ です。%@ から選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "알 수 없는 옵션 %@입니다. %@ 중에서 선택하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Onbekende optie %@. Kies uit %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nieznana opcja %@. Wybierz spośród %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opção desconhecida %@. Escolha entre %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Неизвестный параметр %@. Выберите один из параметров %@."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Okänd flagga %@. Välj bland %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่รู้จักตัวเลือก %@ โปรดเลือกจาก %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bilinmeyen seçenek %@. Şunlardan birini seçin: %@."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Невідомий параметр %@. Виберіть один із параметрів %@."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نامعلوم آپشن %@۔ %@ میں سے منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tùy chọn %@ không xác định. Hãy chọn trong số %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未知选项 %@。请从 %@ 中选择。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未知的選項 %@。請從 %@ 中選擇。"
           }
         }
       }

@@ -283,7 +283,8 @@ final class DAISYChapterNamingTests: XCTestCase {
 
     /// A book added without names is named from Book Settings, its headings
     /// and record take the names heard, and the book's own names come back.
-    /// Its bookmarks and saved place stay where they were.
+    /// Its bookmarks and saved place stay where they were. The device is held
+    /// while the chapters are heard, since the iPhone's lock would stop it.
     @MainActor
     func testABookInTheLibraryIsNamedAndGivenItsOwnNamesBack() async throws {
         let (library, book) = try await importToLibrary(audio: "a.wav")
@@ -295,9 +296,15 @@ final class DAISYChapterNamingTests: XCTestCase {
         let model = ChapterNamesModel(book: book, library: library, announce: { said.append($0) })
         await model.load()
         XCTAssertEqual(model.offer, ChapterRenaming.Offer(canName: true, canRestore: false))
+        var holds: [String] = []
+        library.beginHold = { name in
+            holds.append(name)
+            return { holds.append("end") }
+        }
 
         await model.name()
 
+        XCTAssertEqual(holds, ["Naming chapters", "end"])
         let named = ["Ferry schedules", "The Winter Fleet", "Salt pans", "Chapter 4"]
         XCTAssertEqual(try sections().map(\.title), named)
         XCTAssertEqual(try sections().map(\.bookTitle), ["Track 01", nil, "Track 03", nil])

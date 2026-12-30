@@ -240,6 +240,15 @@ struct TranscriptionPlan: Equatable, Sendable {
         return paths.map { (path: $0, url: folder.appendingPathComponent($0)) }
     }
 
+    /// `file`, planned while its book was `planned`, as `book` holds it now: a
+    /// book moved to another folder of the library takes its files along.
+    static func file(_ file: File, of planned: Book, movedWith book: Book) -> File {
+        // A book of one file is that file; any other holds its files in a folder.
+        let isTheBook = file.url == planned.bookFileURL
+        let url = isTheBook ? book.bookFileURL : book.bookFileURL.appendingPathComponent(file.path)
+        return File(path: file.path, url: url, duration: file.duration)
+    }
+
     /// How long the audio file at `url` plays, in seconds, as AVFoundation
     /// reads it for the recognizer.
     static func duration(ofAudioFileAt url: URL) throws -> TimeInterval {
@@ -333,31 +342,33 @@ actor TranscriptionService {
     /// language nobody chose, the system's English, gives way to US English
     /// when the recognizer does not support it. `progress` is told where the
     /// transcription is, as it starts each file, as results arrive, and once
-    /// it is done; it is called on no particular thread.
+    /// it is done; it is called on no particular thread. `currentBook` gives
+    /// the book as the library holds it when asked: a long book may be moved
+    /// to another folder meanwhile, and its next file is read there.
     /// - Throws: `TranscriptionError` naming why the book could not be
-    ///   transcribed, `.cancelled` when the task was cancelled, and `.busy`
-    ///   while another book is being transcribed.
+    ///   transcribed, `.cancelled` when the task was cancelled, `.busy` while
+    ///   another book is being transcribed, and `.bookRemoved` when the book
+    ///   left the library meanwhile (`currentBook` gives nil).
     func transcribe(
         _ book: Book,
         language: String? = nil,
+        currentBook: @escaping @Sendable () async -> Book?,
         progress: @escaping @Sendable (TranscriptionProgress) -> Void = { _ in }
     ) async throws -> Transcript {
         try beginTranscribing(book)
         defer { titleUnderWay = nil }
-        return try await transcription(of: book, language: language, progress: progress)
+        return try await transcription(language: language, currentBook: currentBook, progress: progress)
     }
 
     /// Transcribes `book` and saves the transcript as its text: the whole
     /// job the Transcribe Audio command runs (FR05). The transcription is
-    /// `transcribe(_:language:progress:)`'s. Once it is done, `currentBook`
-    /// gives the book as the library holds it then, since the book may have
-    /// moved meanwhile, and the transcript is saved into it off the main
-    /// thread (`TranscriptStore.install`). Both happen while this service
+    /// `transcribe(_:language:currentBook:progress:)`'s. Once it is done, the
+    /// transcript is saved into the book as `currentBook` gives it then, off
+    /// the main thread (`TranscriptStore.install`). Both happen while this service
     /// counts as busy, so no other transcription starts in between; a
     /// cancellation before the transcript is saved leaves the book as it was.
-    /// - Throws: what `transcribe` throws; `.bookRemoved` when the book left
-    ///   the library meanwhile (`currentBook` gives nil); and what saving the
-    ///   transcript throws (`TranscriptStore.install`).
+    /// - Throws: what `transcribe` throws, and what saving the transcript
+    ///   throws (`TranscriptStore.install`).
     func transcribeAndSave(
         _ book: Book,
         language: String? = nil,
@@ -366,7 +377,7 @@ actor TranscriptionService {
     ) async throws -> TranscriptInstallation {
         try beginTranscribing(book)
         defer { titleUnderWay = nil }
-        let transcript = try await transcription(of: book, language: language, progress: progress)
+        let transcript = try await transcription(language: language, currentBook: currentBook, progress: progress)
         guard let current = await currentBook() else { throw TranscriptionError.bookRemoved }
         guard !Task.isCancelled else { throw TranscriptionError.cancelled }
         return try await OffMainWork.runThrowing { try TranscriptStore.install(transcript, for: current) }
@@ -381,11 +392,11 @@ actor TranscriptionService {
         titleUnderWay = book.title
     }
 
-    /// The work of `transcribe(_:language:progress:)`, once the book is
-    /// marked as the one being transcribed.
+    /// The work of `transcribe(_:language:currentBook:progress:)`, once the
+    /// book is marked as the one being transcribed.
     private func transcription(
-        of book: Book,
         language: String?,
+        currentBook: @escaping @Sendable () async -> Book?,
         progress: @escaping @Sendable (TranscriptionProgress) -> Void
     ) async throws -> Transcript {
         do {
@@ -393,8 +404,14 @@ actor TranscriptionService {
             let clock = ContinuousClock()
             let started = clock.now
             let model = try await preparedModel(for: language.map { [$0] } ?? languagesToTry())
+            guard let planned = await currentBook() else { throw TranscriptionError.bookRemoved }
             let planner = self.planner
-            let plan = try await OffMainWork.runThrowing { try planner(book) }
+            let plan = try await OffMainWork.runThrowing { try planner(planned) }
+            // A file of the plan where the book is by now.
+            func located(_ file: TranscriptionPlan.File) async throws -> TranscriptionPlan.File {
+                guard let now = await currentBook() else { throw TranscriptionError.bookRemoved }
+                return TranscriptionPlan.file(file, of: planned, movedWith: now)
+            }
 
             let total = plan.totalDuration
             var files: [TranscriptFile] = []
@@ -415,9 +432,9 @@ actor TranscriptionService {
                 // Stamped and hashed just before it is read: a file that
                 // changes while it is transcribed then differs from its
                 // fingerprint when the transcript is saved.
-                let fingerprint = try await self.fingerprint(of: file)
+                let fingerprint = try await self.fingerprint(of: located(file))
                 let sentences = try await engine.transcribe(
-                    fileAt: file.url,
+                    fileAt: located(file).url,
                     locale: Locale(identifier: model.locale),
                     progress: report
                 )
