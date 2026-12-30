@@ -202,6 +202,7 @@ If any name fits no book or several, the command removes none of the books you n
 
 If TextMouth is closed, the command opens it behind Terminal, says "TextMouth is open now." and leaves it open.
 A book stays while it is open, plays or is being worked on, and so does an episode or article of a feed.
+After Edit Text a book stays until you have quit TextMouth, which can't tell when you are done in your editor.
 The command says why and goes on to the next book.
 If the Trash doesn't take the files, the book stays too.
 
