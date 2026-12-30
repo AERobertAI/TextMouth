@@ -136,7 +136,7 @@ For several files, `info` takes filenames only.
 
 The first conversion puts a text file beside each EPUB.
 The second puts all the text files in the existing folder "Copies".
-If `*.epub` matches just one book, give `-o` the new file's name, as in `-o Copies/Book.txt`.
+An existing folder takes a single book's file the same way, so `*.epub` may match just one.
 For several inputs, always give `-t` a format.
 Even with `-f`, the command protects every input and each file it has already saved.
 It also protects a later book's output if you save it while an earlier book waits for a password.

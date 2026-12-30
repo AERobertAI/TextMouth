@@ -98,7 +98,7 @@ The command keeps one excerpt per matching book and writes no index.
 
 Conversions use the text writers' default options and `ExportDocumentWalker`, or the plain text exporter.
 Only a single input can take the format from the output's extension, and an explicit `--to` wins.
-For several inputs, `--out` must name an existing directory.
+For several inputs, `--out` must name an existing directory, and a single input's file goes into one the same way.
 Before the first book is read, `TMouth.Destination` records each output's parent and the identity or absence of the previous item.
 `TMouth.publish` checks both before writing in the exporter's scratch space and again before delivery.
 New names use `BookExportService.moveExclusively` even with `--force`.
