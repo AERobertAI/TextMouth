@@ -386,9 +386,16 @@ struct PhoneReaderView: View {
 
     /// A menu opened before sync reported a large removal must never
     /// confirm it. Check this again at the press, before running the key's command.
+    /// Controls that another book took meanwhile are none to release.
     private func menuRefusal(_ command: ShortcutAction) -> String? {
-        guard command == .syncNow else { return nil }
-        return PhoneSyncSettingsModel.readerSyncRefusal(SyncCenter.shared.status, recovering: session.library.indexRecovery != nil)
+        switch command {
+        case .syncNow:
+            return PhoneSyncSettingsModel.readerSyncRefusal(SyncCenter.shared.status, recovering: session.library.indexRecovery != nil)
+        case .releaseMediaControls:
+            return session.reader?.canReleaseMediaControls == true ? nil : MediaControlsWording.notHeld
+        default:
+            return nil
+        }
     }
 
     /// Use the key's eligibility when the menu opens and again as it closes.
@@ -554,7 +561,8 @@ struct PhoneReaderView: View {
 
     /// Buttons, menu items and adjustable controls all use the reader's own
     /// feedback. Only an adjustment needs its value spoken explicitly.
-    private func readerHandler(_ command: ShortcutAction) -> PhoneShortcuts.Handler? {
+    /// Not private, for `PhoneMediaCommandsTests`.
+    func readerHandler(_ command: ShortcutAction) -> PhoneShortcuts.Handler? {
         if command == .goToLibrary { return { TextMouthAppDelegate.model.path = PhoneRoute.leavingReader(TextMouthAppDelegate.model.path) } }
         guard let reader = session.reader, !reader.isLoading, !reader.hasClosed, loadFailure == nil else { return nil }
         if let item = PhoneShortcuts.controls[command] {
@@ -600,9 +608,8 @@ struct PhoneReaderView: View {
         case .copyReadingPosition: return { model.copyReadingPosition() }
         case .restartSleepTimer: return { model.restartOrStartLastSleepTimer() }
         case .speakInfo, .speakFullInfo: return { _ = model.speakInfo(command == .speakInfo ? .brief : .full) }
-        case .releaseMediaControls:
-            guard reader.canReleaseMediaControls else { return nil }
-            return { reader.releaseMediaControls() }
+        // Its key answers in a book that holds no controls too, as on the Mac.
+        case .releaseMediaControls: return { reader.releaseMediaControls() }
         case .moveBetweenContentAndControls:
             return { moveBetweenContentAndControls(reader) }
         default:

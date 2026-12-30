@@ -44,4 +44,27 @@ final class PhoneMediaCommandsTests: XCTestCase {
         editorIsOpen = false
         XCTAssertEqual(coordinator.phoneRemoteCommands, unit, "the editor has closed")
     }
+
+    // MARK: - Release Media Controls
+
+    /// A key given to Release Media Controls says so where the book holds none, as the Mac does and the guide tells. The reader's
+    /// screen took the command only while there was something to release, so the press ended in silence.
+    func testTheKeyForReleaseMediaControlsAnswersWhereTheBookHoldsNone() throws {
+        let reader = makeLongBookReader(parts: 1)
+        defer { reader.close() }
+        let preferences = makeSandboxedPreferences("release-media-controls")
+        let session = PhoneSession(
+            library: reader.libraryViewModel, settings: reader.settingsViewModel,
+            soundEffects: SoundEffectService(preferences: preferences, player: SilentSoundEffectPlayer()),
+            notificationCenter: NotificationCenter(), preferences: preferences,
+            config: makeConfigService(fileURL: try makeSandboxDirectory("Release").appendingPathComponent("config.json")),
+            makeReader: { _ in reader }
+        )
+        XCTAssertNotNil(session.open(reader.book))
+        XCTAssertFalse(reader.canReleaseMediaControls, "The book has never played")
+
+        let press = try XCTUnwrap(PhoneReaderView(session: session).readerHandler(.releaseMediaControls), "The key does nothing")
+        let said = VoiceOverAnnouncer.collectingAnnouncements { press() }
+        XCTAssertEqual(said.map(\.message), [MediaControlsWording.notHeld])
+    }
 }
