@@ -264,6 +264,8 @@ With nil (`ReadingFlow.unknownSource`), every attribute of the element is search
 An entry with no match follows its preceding title or starts the page.
 Without an outline, the size and position of the type help identify headings.
 The first page can have a title missing from the outline.
+At equal character counts the larger type size sets the body size.
+The baseline distinguishes small capitals from raised or lowered labels.
 
 The parser checks the positions of lines before moving a note past the continuation of a sentence, pairing labels with values or putting a contents row back together.
 It compares repeated margins across pages and checks divided words against spellings elsewhere in the book.

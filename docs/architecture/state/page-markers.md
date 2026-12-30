@@ -176,6 +176,8 @@ The 1.0.0 reader keeps the [offer to read a scan again](text-caches-rereads-edit
 A blank page, a picture or any doubt about the print leaves the saved reading in place.
 The comparison runs without text recognition.
 Only changed text goes to the writer, which checks both digests again and [moves the saved places](package-records-places-and-files.md#moving-places-when-a-rebuild-writes-the-text) before replacing the file.
+When the batch keeps the old reading, `BookTextEditSessions.settleKeptText` checks the recorded digests before stamping it.
+A save to either file during the comparison leaves the check for a later launch.
 
 ### Markdown's first reader stamp
 <!-- id: markdown-first-reader-stamp; keys: FMT66, markdownNoteChange, readMarkdownNotes, editedText, anchors; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/PlaceSnapshots.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->

@@ -97,8 +97,10 @@ Before writing, `MarkdownCacheService.writeCache` keeps the old content.md and p
 Afterwards `PlaceSnapshot.movePlaces` calls `PlaceRelocator.relocate`, which builds a relocator only for a place that no longer stands.
 After [a switch changes](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments), `BatchWrite.movePlaces` must succeed before the write.
 For [printed PDFs](page-markers.md#checking-a-printed-pdf), `PlaceSnapshot.movingPrintedPDFPlaces` also checks both page maps.
-A guess, a lost word or a move to another page keeps the old text.
+A guess, a lost word, a move to another page or a change of skipped sections keeps the old text.
+An unchanged word needs a neighbour in common unless it stands alone in both readings.
 Either half of a joined word can carry a mark.
+If a place changed while the PDF waited, the save queue refuses the write and the batch restores the old text.
 The copy takes the old table reading from the package record because the row already has the new one (B92).
 No copy is needed with no places, an Edit Text session, a cloud-only content.md or identical text.
 A spreadsheet never read here (`Book.recordsNoReadingHere`, FR58) needs none either.
