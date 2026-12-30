@@ -723,8 +723,10 @@ final class ProtectedBookReaderTests: XCTestCase {
         assertSaid(ProtectionWording.removeFailed)
     }
 
-    /// A write that fails, here into a folder that takes no new file, changes nothing.
+    /// A write that fails, here into a folder that takes no new file, changes nothing. The book's record can't be saved
+    /// there either, which would show in the status that a later test reads.
     func testARemovalThatCannotWriteLeavesTheBookAsItWas() throws {
+        _ = cleanSharedFailureCenter()
         try prepare(hasPackage: true)
         let reader = openWithRememberedPassword()
         let protected = try Data(contentsOf: book.bookFileURL)
