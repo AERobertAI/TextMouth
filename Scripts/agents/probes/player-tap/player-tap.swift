@@ -661,6 +661,8 @@ final class Stage {
     let items: [AVPlayerItem]
     var events = [(host: Double, what: String)]()
     var pauseTrial: PauseTrial?
+    /// The first periodic tick that proves the queue's tail was heard.
+    var heardEndAt: Double?
     private var latestSeek = 0
     private(set) var seeking = false
 
@@ -1058,16 +1060,30 @@ func tryReaderChanges(_ one: URL, _ two: URL, delay: Double) {
     // and the second item should start exactly once.
     play("reader queue, move on by clock alone", [one, two], tap: .reader, speed: 2, from: 2.8, ending: .nothing) { stage in
         let heardEnd = Signal.seconds + 2 * delay
-        guard wait(4, until: { stage.player.currentTime().seconds >= heardEnd }) else {
-            return stage.note("clock stopped before the tail played")
+        // Use the service's quarter-second observer, since the raw
+        // clock can run on without the player delivering another tick.
+        let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
+        let observer = stage.player.addPeriodicTimeObserver(forInterval: interval, queue: .main) { _ in
+            MainActor.assumeIsolated {
+                let clock = stage.player.currentTime().seconds
+                if clock >= heardEnd, stage.heardEndAt == nil { stage.heardEndAt = clock }
+            }
         }
-        stage.note("next by clock at \(s3(stage.player.currentTime().seconds))")
+        defer { stage.player.removeTimeObserver(observer) }
+        wait(4) { stage.heardEndAt != nil }
+        if let proof = stage.heardEndAt {
+            stage.note("next by tick at \(s3(proof))")
+        } else {
+            let clock = stage.player.currentTime().seconds
+            stage.note("no tick after the end, watchdog clock \(s3(clock))")
+            guard clock >= heardEnd else { return }
+        }
         stage.player.advanceToNextItem()
     }
     // A 30 ms mark begins just beyond the heard place. A single seek
     // may lose its start on a device with no run-on. Seeking again as
     // playback starts should recover it at the cost of a longer pause.
-    for speed in [1.0, 2, 3] {
+    for speed in [0.5, 1, 2, 3] {
         for again in [false, true] {
             play("reader pause before 1.25, speed \(speed), seek again \(again)", [one], tap: .reader, speed: Float(speed), from: 0) { stage in
                 stage.waitForClock(1.24 + delay * speed)
