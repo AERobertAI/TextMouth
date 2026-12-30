@@ -8,7 +8,9 @@ import TextMouthParsers
 /// chain, trapping keyboard focus and making escape / Cmd+W unresponsive.
 enum BookmarkPanelMode: Equatable {
     case list
-    case add
+    /// Writing the note of a new bookmark, which goes here: where the book
+    /// was as Add Bookmark was pressed, since it may play on meanwhile.
+    case add(TextPlace)
     case edit(Bookmark)
 }
 
@@ -108,8 +110,8 @@ struct BookmarkPanelView: View {
             switch mode {
             case .list:
                 listContent
-            case .add:
-                addContent
+            case .add(let place):
+                addContent(at: place)
             case .edit(let bookmark):
                 editContent(bookmark)
             }
@@ -138,7 +140,7 @@ struct BookmarkPanelView: View {
 
                 Button {
                     noteText = ""
-                    mode = .add
+                    mode = .add(viewModel.cursorPlace)
                 } label: {
                     Label(Self.addBookmarkTitle, systemImage: "plus")
                 }
@@ -273,7 +275,7 @@ struct BookmarkPanelView: View {
 
     // MARK: - Add Bookmark (Inline)
 
-    private var addContent: some View {
+    private func addContent(at place: TextPlace) -> some View {
         VStack(spacing: 16) {
             Text(Self.addBookmarkTitle).sectionHeading()
 
@@ -290,7 +292,7 @@ struct BookmarkPanelView: View {
                 Spacer()
 
                 Button(Self.addTitle) {
-                    let target = Self.add(note: noteText, to: viewModel)
+                    let target = Self.add(note: noteText, at: place, to: viewModel)
                     noteText = ""
                     mode = .list
                     requestFocus(target)
@@ -462,10 +464,10 @@ extension BookmarkPanelView {
         return focusTarget(after: opening, in: viewModel)
     }
 
-    /// Add a bookmark with `note` at `viewModel`'s reading position, and
+    /// Add a bookmark with `note` at `place` in `viewModel`'s book, and
     /// return where focus goes: to the new bookmark.
-    static func add(note: String, to viewModel: ReaderViewModel) -> BookmarkPanelFocusTarget {
-        let added = viewModel.addBookmarkAtCurrentPosition(label: note)
+    static func add(note: String, at place: TextPlace, to viewModel: ReaderViewModel) -> BookmarkPanelFocusTarget {
+        let added = viewModel.addBookmark(at: place, label: note)
         return focusTarget(after: .add(added?.id), in: viewModel)
     }
 

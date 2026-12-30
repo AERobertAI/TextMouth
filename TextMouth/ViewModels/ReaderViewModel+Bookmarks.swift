@@ -137,7 +137,11 @@ extension ReaderViewModel {
                 threshold: bookmarkProximityThreshold,
                 chapterLength: chapterLength
             )
-            addBookmark(atOffset: adjustedOffset, label: "")
+            addBookmark(
+                at: adjustedOffset == currentCharacterOffset
+                    ? cursorPlace : TextPlace(chapter: currentChapterIndex, offset: adjustedOffset),
+                label: ""
+            )
         }
     }
 
@@ -194,29 +198,30 @@ extension ReaderViewModel {
     ///   so added nothing.
     @discardableResult
     func addBookmarkAtCurrentPosition(label: String = "") -> Bookmark? {
-        addBookmark(atOffset: currentCharacterOffset, label: label)
+        addBookmark(at: cursorPlace, label: label)
     }
 
-    /// Adds a bookmark at `offset` in the current chapter, keeping the words
-    /// around it (T06, `anchorToSave(at:)`), tells VoiceOver which bookmark
-    /// it made or that it made none, and returns it. The toggle and the
-    /// panel's Add share it.
+    /// Adds a bookmark at `place`, keeping the words around it (T06,
+    /// `anchorToSave(at:)`), tells VoiceOver which bookmark it made or that
+    /// it made none, and returns it. The toggle and the panel's Add share it;
+    /// the panel's names the place Add Bookmark was pressed at, which the
+    /// book may have left by the time the note is written.
     ///
     /// - Returns: The bookmark added; nil when the library holds no record
     ///   of this book and so added nothing.
     @discardableResult
-    private func addBookmark(atOffset offset: Int, label: String) -> Bookmark? {
+    func addBookmark(at place: TextPlace, label: String) -> Bookmark? {
         // The bookmarks saved before this one. Whichever bookmark is new
         // afterwards is the one added here, wherever the library placed it.
         let existingIDs = Set(libraryViewModel.bookmarksForBook(book.id).map(\.id))
         libraryViewModel.addBookmark(
             bookID: book.id,
-            chapterIndex: currentChapterIndex,
-            characterOffset: offset,
+            chapterIndex: place.chapter,
+            characterOffset: place.offset,
             label: label,
-            anchor: anchorToSave(at: TextPlace(chapter: currentChapterIndex, offset: offset)),
-            audioPlace: audioEdition?.mark(at: .init(chapter: currentChapterIndex, offset: offset)),
-            passage: offset == currentCharacterOffset ? cursorPlace.passageMark(in: content?.transcript) : nil
+            anchor: anchorToSave(at: TextPlace(chapter: place.chapter, offset: place.offset)),
+            audioPlace: audioEdition?.mark(at: .init(chapter: place.chapter, offset: place.offset)),
+            passage: place.passageMark(in: content?.transcript)
         )
         bookmarks = libraryViewModel.bookmarksForBook(book.id)
         let added = bookmarks.first { !existingIDs.contains($0.id) }
