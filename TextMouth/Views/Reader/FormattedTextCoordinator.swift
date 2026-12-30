@@ -116,10 +116,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// Where in the chapter the paragraph focus was on begins, or the
         /// text shown where it was on none: where focus goes without a link.
         var offset: Int
-        /// The link's number in its page, when the page told it.
+        /// The link's number in its page, when the page told it. The book's
+        /// own document counts all its links, whatever part of it shows, and
+        /// a page TextMouth wrote only those of the text shown.
         var link: Int?
-        /// The text shown as the link was pressed, whose links the number
-        /// counts, and whether that was one page of the book's.
+        /// Whether that page was the book's own document.
+        var isInOwnPage: Bool
+        /// The text shown as the link was pressed, and whether that was one
+        /// page of the book's.
         var window: Range<Int>
         var isOnePage: Bool
     }
@@ -443,7 +447,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         case anchor(String?)
         /// The link Go Back returns to, by its number in the page, or
         /// else the block at the place it was pressed at.
-        case link(Int?, offset: Int)
+        case link(LinkReturn)
+        /// The block at an offset of the chapter.
+        case place(Int)
     }
 
     /// The block the view takes focus on once its page is ready
@@ -840,9 +846,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 return
             }
             block = chapter.blocks.indices.first
-        case .link(let link, let offset):
+        case .place(let offset):
             block = chapter.blockIndex(at: offset)
-            if let link {
+        case .link(let back):
+            block = chapter.blockIndex(at: back.offset)
+            // The number counts here only if this page counts its links as the one that told it did.
+            if let link = back.link, back.isInOwnPage == (ownPage != nil), back.isInOwnPage || back.window == shown?.window {
                 let generation = generation
                 call("return textmouth.focusLink(link)", ["link": link]) { [weak self] result in // l10n: no (script)
                     // A link on the paragraph's other page can't take focus.
@@ -1656,14 +1665,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         setLinkReturn(nil)
         guard let chapter = reader?.chapter(back.chapterIndex) else { return true }
         lastScroll = now()
-        // The very text the link was pressed in: another part of a long
-        // chapter, or another amount chosen since, has other links before it.
+        // The very text the link was pressed in, unless another amount was chosen since.
         let isAsPressed = back.isOnePage == (reader?.pages() != nil) && back.window.upperBound <= chapter.text.utf16Length
         let window = isAsPressed ? back.window : window(of: chapter, index: back.chapterIndex, around: back.offset)
         if shown?.chapterIndex != back.chapterIndex || shown?.window != window {
             load(chapter, index: back.chapterIndex, window: window)
         }
-        focus(.link(isAsPressed ? back.link : nil, offset: back.offset))
+        focus(.link(back))
         return true
     }
 
@@ -1904,7 +1912,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             guard isReady, ownPage == nil, let note = chapter?.notes[block],
                   let origin = takePressedLink(), origin.link != nil else { return }
             lastScroll = now()
-            if turnPage(to: note.offset, in: note.chapter, focusing: .link(nil, offset: note.offset)) {
+            if turnPage(to: note.offset, in: note.chapter, focusing: .place(note.offset)) {
                 setLinkReturn(origin)
             }
         default:
@@ -2000,7 +2008,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         return shown.map {
             LinkReturn(
                 chapterIndex: $0.chapterIndex, offset: focusedBlockRange?.lowerBound ?? $0.window.lowerBound, link: pressed,
-                window: $0.window, isOnePage: shownPages != nil
+                isInOwnPage: ownPage != nil, window: $0.window, isOnePage: shownPages != nil
             )
         }
     }
@@ -2028,7 +2036,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         let asked = askedLink
         endLinkQuestion()
         guard voiceOverRuns(), let asked, asked.link != nil else { return }
-        focus(.link(asked.link, offset: asked.offset))
+        focus(.link(asked))
     }
 
     /// The person answered Open to the question about `link`, which opens
