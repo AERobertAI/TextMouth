@@ -60,6 +60,7 @@ Creation fails if the folder overlaps the data folder, leads elsewhere, allows o
 The source goes in `Book.tmb` inside that folder.
 The book's pictures and audio follow the package.
 Working copies and caches named by book ID go beside it, so even two books with the same ID have separate files.
+So do the notes of work that a stop can interrupt, which only the home's own model settles or clears.
 
 The private model starts no library maintenance or sync, makes no folder, moves no book, forgets no password and keeps no book on all devices.
 Its serial queue saves bookmarks and the reading place in the package record, with no separate index or checkpoint journal.
