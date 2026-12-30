@@ -123,6 +123,24 @@ final class PictureNoteTests: XCTestCase {
         XCTAssertEqual(text.components(separatedBy: Self.mark).count - 1, 1)
     }
 
+    /// A skipped part of a comic can cut several consecutive descriptions.
+    /// Keep a mark at the shared boundary only for a picture that survives.
+    func testOnlyTheFirstPictureAfterAdjacentCutsKeepsItsMark() {
+        let part = Heading(level: 1, text: "One")
+        let page = Heading(level: 3, text: "Two", characterOffset: 4)
+        let peer = Heading(level: 1, text: "End", characterOffset: 8)
+        let headings = [part, page, peer]
+        for endsWithPicture in [false, true] {
+            let pictures = headings.filter { endsWithPicture || $0.id != peer.id }.map {
+                PictureLine(characterOffset: $0.characterOffset, length: 3, source: .author)
+            }
+            let chapter = Chapter(text: "One\nTwo\nEnd", headings: headings, pictures: pictures)
+            let spoken = speech(of: chapter, headings: headings, skipping: [part.id, page.id])
+            XCTAssertEqual(spoken.text, endsWithPicture ? "\(Self.mark)End" : "End")
+            XCTAssertEqual(spoken.offsetMap.toOriginal(0), 8)
+        }
+    }
+
     // MARK: - Places
 
     /// Every place in the book is where it was in the speech, a mark later

@@ -145,8 +145,11 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         var stages = [filterMap, symbolMap, pauseMap]
         if equationMap.hasChanges { stages.insert(equationMap, at: 1) }
         let earlierStages = ComposedOffsetMap(stages: stages)
+        // An omitted picture's place maps back to the end of the cut,
+        // while a surviving one maps back to itself. Use the two binary
+        // lookups instead of scanning a comic's pages for every picture.
         let marks = notedPicturePlaces
-            .filter { place in !excluded.contains { $0.contains(place) } }
+            .filter { place in filterMap.toSource(filterMap.toTarget(place)) == place }
             .map { substituted.toModifiedOffset(earlierStages.toModified($0)) }
         let transformation = PictureNoteMark.marking(substituted, at: marks)
         stages += transformation.offsetMap.stages
