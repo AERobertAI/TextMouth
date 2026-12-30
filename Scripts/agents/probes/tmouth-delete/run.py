@@ -182,8 +182,8 @@ class Probe:
                    answer.status == 1 and "It is open in a reader." in answer.errors and self.stays(crates))
 
         self.end()
-        # The listener works in another app. After the forced end of the one in front none is active, and then macOS
-        # brings whatever opens next to the front.
+        # The listener works in another app, and none may be active after the forced end of the one in front.
+        # TextMouth comes to the front all the same once a book is really removed: B391 looks for the cause.
         subprocess.run(["open", "-a", "Finder"], check=True, timeout=COMMAND_SECONDS)
         time.sleep(3)
         before = self.front()
