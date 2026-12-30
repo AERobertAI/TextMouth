@@ -291,49 +291,75 @@ final class BrailleExportUEBMathTests: XCTestCase {
         }
     }
 
-    /// `BrailleLayout.mathCutLength` obeys ICEB GTM 1.4.2–1.4.3 break hierarchy:
-    /// outer grouping boundary over inner `+`, fraction line `⠨⠌` over numerator
-    /// `+`, operation sign over mid-number, and never splits indicators.
-    func testLongEquationLineDivisionRules() {
-        /// Wraps one unbroken UEB math sequence to `width` using `BrailleLayout.mathCutLength`.
-        func wrap(_ cells: String, width: Int) -> [String] {
-            let scalars = Array(cells.unicodeScalars)
-            var rows: [String] = []
-            var offset = 0
-            while offset < scalars.count {
-                let remaining = scalars[offset...]
-                if remaining.count <= width {
-                    rows.append(String(String.UnicodeScalarView(remaining)))
-                    break
-                }
-                let cut = BrailleLayout.mathCutLength(of: remaining, room: width)
-                XCTAssertTrue((1...width).contains(cut))
-                rows.append(String(String.UnicodeScalarView(remaining.prefix(cut))))
-                offset += cut
+    /// The general-purpose word wrapper must never divide a long numeric
+    /// fraction blindly. The same plain path covers spatial equations.
+    func testNoSafeDivisionAndMatricesKeepTheReading() throws {
+        let expressions = try [
+            equation("<mfrac><mn>123456789</mn><mn>987654321</mn></mfrac>"),
+            equation("<mtable><mtr><mtd><mi>x</mi></mtd></mtr><mtr><mtd><mi>y</mi></mtd></mtr></mtable>"),
+        ]
+        let folder = try makeSandboxDirectory("UEBPlain")
+        for table in ["en-ueb-g1.ctb", "en-ueb-g2.ctb"] {
+            let format = BraillePageFormat(cellsPerLine: 18, numbersPages: false)
+            let options = BrailleExportOptions(page: format, table: table)
+            let paragraphs = expressions.map { eq -> ExportBlock in
+                var run = ExportRun(eq.reading)
+                run.equation = eq
+                return .paragraph([run])
             }
-            return rows
+            let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: paragraphs)
+            let actual = BrailleExportBlocks.printBlocks(of: document)
+            let plain = expressions.map { BraillePrintBlock(.paragraph(text: $0.reading)) }
+            let expected = try BrailleDocumentWriter.pages(of: plain, options: options, workingIn: folder)
+            XCTAssertFalse(expected.isEmpty)
+            XCTAssertEqual(try BrailleDocumentWriter.pages(of: actual, options: options, workingIn: folder), expected)
         }
+    }
 
-        // GTM 1.4.3: (1+2+3+4+5)(6+7+8+9+10) breaks between )( rather than inside parens.
-        let product = "⠐⠣⠼⠁⠐⠖⠼⠃⠐⠖⠼⠉⠐⠖⠼⠙⠐⠖⠼⠑⠐⠜⠐⠣⠼⠋⠐⠖⠼⠛⠐⠖⠼⠓⠐⠖⠼⠊⠐⠖⠼⠁⠚⠐⠜"
-        XCTAssertEqual(wrap(product, width: 35), [
-            "⠐⠣⠼⠁⠐⠖⠼⠃⠐⠖⠼⠉⠐⠖⠼⠙⠐⠖⠼⠑⠐⠜",
+    /// Run real MathML through the same wrapper that a page uses. The
+    /// previous row can lose a cell to a continuation sign (GTM 1.4.3).
+    func testLongEquationLineDivisionRules() throws {
+        /// As a runover paragraph, so the whole line is available.
+        func wrap(_ markup: String, width: Int) throws -> [String] {
+            let math = try XCTUnwrap(UEBMathTranslator.translation(Data("<math>\(markup)</math>".utf8), contracted: true))
+            let block = BrailleLayoutBlock(block: .paragraph(text: math.cells), isContinuation: true, breaks: math.breaks)
+            let format = BraillePageFormat(cellsPerLine: width, numbersPages: false)
+            return BrailleLayout.pages(of: [block], format: format).flatMap { $0 }.filter { !$0.isEmpty }
+        }
+        /// Operands in a sum, inside either a parenthesis or a fraction.
+        func sum(_ values: String, tag: String) -> String {
+            values.map { "<\(tag)>\($0)</\(tag)>" }.joined(separator: "<mo>+</mo>")
+        }
+        let first = "<mo>(</mo>" + sum("12345", tag: "mn") + "<mo>)</mo>"
+        let other = "<mo>(</mo>" + sum("6789", tag: "mn") + "<mo>+</mo><mn>10</mn><mo>)</mo>"
+        // GTM 1.4.3 divides the product between the parentheses.
+        XCTAssertEqual(try wrap(first + other, width: 35), [
+            "⠐⠣⠼⠁⠐⠖⠼⠃⠐⠖⠼⠉⠐⠖⠼⠙⠐⠖⠼⠑⠐⠜⠐",
             "⠐⠣⠼⠋⠐⠖⠼⠛⠐⠖⠼⠓⠐⠖⠼⠊⠐⠖⠼⠁⠚⠐⠜",
         ])
-
-        // Long fraction breaks before general fraction line ⠨⠌ when numerator fits.
-        let frac = "⠰⠰⠷⠁⠐⠖⠃⠐⠖⠉⠐⠖⠙⠐⠖⠑⠨⠌⠋⠐⠖⠛⠐⠖⠓⠐⠖⠊⠐⠖⠚⠾"
-        XCTAssertEqual(wrap(frac, width: 22), [
-            "⠰⠰⠷⠁⠐⠖⠃⠐⠖⠉⠐⠖⠙⠐⠖⠑",
+        // The numerator fits. Prefer the fraction line to any of the plus signs.
+        let top = sum("abcde", tag: "mi"), bottom = sum("fghij", tag: "mi")
+        XCTAssertEqual(try wrap("<mfrac><mrow>\(top)</mrow><mrow>\(bottom)</mrow></mfrac>", width: 22), [
+            "⠰⠰⠷⠁⠐⠖⠃⠐⠖⠉⠐⠖⠙⠐⠖⠑⠐",
             "⠨⠌⠋⠐⠖⠛⠐⠖⠓⠐⠖⠊⠐⠖⠚⠾",
         ])
+        // Folding several blanks must still move the equals sign with its
+        // operand, even though the sign alone would have fit the first line.
+        let relation = try equation("<mn>1234567890</mn><mo>=</mo><mn>12345</mn>")
+        var run = ExportRun(relation.reading)
+        run.equation = relation
+        let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: [.paragraph([ExportRun("a    "), run])])
+        let folder = try makeSandboxDirectory("UEBDivision")
+        let options = BrailleExportOptions(page: BraillePageFormat(cellsPerLine: 18, numbersPages: false), table: "en-ueb-g2.ctb")
+        let blocks = BrailleExportBlocks.printBlocks(of: document)
+        let pages = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: folder)
+        XCTAssertEqual(pages.flatMap { $0 }.filter { !$0.isEmpty }, ["⠀⠀⠁⠀⠼⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚", "⠐⠶⠀⠼⠁⠃⠉⠙⠑"])
 
-        // Never splits inside a number or separates Grade 1 / superscript indicator from its sign.
-        let powers = "⠁⠔⠼⠃⠰⠃⠔⠼⠉⠰⠉⠔⠼⠙⠰⠙⠔⠼⠑⠰⠑⠔⠼⠋"
-        XCTAssertEqual(wrap(powers, width: 10), [
-            "⠁⠔⠼⠃⠰⠃⠔⠼⠉",
-            "⠰⠉⠔⠼⠙⠰⠙⠔⠼⠑",
-            "⠰⠑⠔⠼⠋",
+        // No grade 1, superscript or numeric indicator loses its operand.
+        let powers = zip("abcde", "23456").map { "<msup><mi>\($0)</mi><mn>\($1)</mn></msup>" }.joined()
+        XCTAssertEqual(try wrap(powers, width: 18), [
+            "⠁⠰⠔⠼⠃⠰⠃⠔⠼⠉⠰⠉⠔⠼⠙⠐",
+            "⠰⠙⠔⠼⠑⠰⠑⠔⠼⠋",
         ])
     }
 }

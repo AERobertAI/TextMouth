@@ -42,9 +42,8 @@ struct BrailleLayoutBlock: Equatable, Sendable {
     /// in the middle of which a print page begins. It is then laid out as
     /// that block's runover lines.
     var isContinuation = false
-    /// Scalar ranges in `block.text` that hold UEB math cells, so line wrapping
-    /// divides long equations per ICEB GTM 1.4.2; empty for all other blocks.
-    var mathRanges: [Range<Int>] = []
+    /// Where each equation can run over, in the translated text.
+    var breaks: UEBMathTranslator.Breaks = [:]
 }
 
 // MARK: - Layout
@@ -68,6 +67,7 @@ enum BrailleLayout {
     /// A row of cells while it is built: scalars, joined into a `String` once
     /// the row is final, so that building a book's rows takes linear time.
     private typealias Row = [Unicode.Scalar]
+    private typealias Breaks = UEBMathTranslator.Breaks
 
     /// The margins BANA gives, as the number of blank cells before the text.
     private enum Margin {
@@ -155,8 +155,7 @@ enum BrailleLayout {
 
         /// The block's words, one blank cell between two.
         let cells: Row
-        /// Parallel to `cells` when the block holds UEB math cells; empty otherwise.
-        let mathMask: [Bool]
+        let breaks: Breaks
         let kind: Kind
         /// The blank cells before the block's first line and before each of
         /// its others; 0 for a centered heading.
@@ -177,9 +176,9 @@ enum BrailleLayout {
         /// from its margins.
         func lines(width: Int) -> BlockLines {
             guard kind == .centeredHeading else {
-                return .filled(LineFiller(cells: cells, mathMask: mathMask, width: width, firstIndent: firstIndent, runIndent: runIndent))
+                return .filled(LineFiller(cells: cells, breaks: breaks, width: width, firstIndent: firstIndent, runIndent: runIndent))
             }
-            return .centered(BrailleLayout.centeredHeadingLines(cells, mathMask: mathMask, width: width, side: Margin.centeredSide)[...])
+            return .centered(BrailleLayout.centeredHeadingLines(cells, breaks: breaks, width: width, side: Margin.centeredSide)[...])
         }
 
         /// The block's lines when the first is line 1 of a page that ends in
@@ -194,7 +193,7 @@ enum BrailleLayout {
             let side = width - room
             let longestWord = cells.split(separator: BrailleCells.blank).map(\.count).max() ?? 0
             guard longestWord <= width - 2 * side else { return lines }
-            return .centered(BrailleLayout.centeredHeadingLines(cells, mathMask: mathMask, width: width, side: side)[...])
+            return .centered(BrailleLayout.centeredHeadingLines(cells, breaks: breaks, width: width, side: side)[...])
         }
 
         /// The lines at the block's start that go on one page: a list item's
@@ -243,7 +242,8 @@ enum BrailleLayout {
     /// `block` laid out for lines of `width` cells, or nil when its text
     /// holds no word.
     private static func laidOutBlock(_ block: BrailleLayoutBlock, width: Int) -> LaidOutBlock? {
-        let (cells, mathMask) = cellsBetweenSingleBlanks(block.block.text, mathRanges: block.mathRanges)
+        var breaks = block.breaks
+        let cells = cellsBetweenSingleBlanks(block.block.text, breaks: &breaks)
         guard !cells.isEmpty else { return nil }
         let kind: LaidOutBlock.Kind
         let firstIndent: Int
@@ -272,7 +272,7 @@ enum BrailleLayout {
             (kind, firstIndent, runIndent) = (.indentedHeading, indent, indent)
         }
         return LaidOutBlock(
-            cells: cells, mathMask: mathMask, kind: kind,
+            cells: cells, breaks: breaks, kind: kind,
             // Text that goes on after a print page's start goes on as runover lines.
             firstIndent: block.isContinuation ? runIndent : firstIndent, runIndent: runIndent,
             blankBefore: kind == .centeredHeading || kind == .indentedHeading, blankAfter: kind == .centeredHeading
@@ -323,51 +323,43 @@ enum BrailleLayout {
     /// never cut for this), and the line may still have such a margin;
     /// `centered` then moves it a cell when it can, and otherwise the line
     /// is read back as a heading of another level, with its text whole.
-    private static func centeredHeadingLines(_ cells: Row, mathMask: [Bool], width: Int, side: Int) -> [Row] {
+    private static func centeredHeadingLines(_ cells: Row, breaks: Breaks, width: Int, side: Int) -> [Row] {
         let widest = width - 2 * side
-        var lines = wrap(cells, mathMask: mathMask, width: widest)
+        var lines = wrap(cells, breaks: breaks, width: widest)
         let isAmbiguous = lines.contains {
             Margin.ambiguousForCentered.contains(centeringPadding(of: $0, width: width))
         }
         if isAmbiguous {
             // The longest word is kept whole, as far as the first width allows.
             let longestWord = min(cells.split(separator: BrailleCells.blank).map(\.count).max() ?? 1, widest)
-            lines = wrap(cells, mathMask: mathMask, width: min(max(width - 2 * Margin.centeredSideWhenNarrowed, longestWord), widest))
+            lines = wrap(cells, breaks: breaks, width: min(max(width - 2 * Margin.centeredSideWhenNarrowed, longestWord), widest))
         }
         return lines.map { centered($0, width: width) }
     }
 
     /// The cells of `text` with one blank cell between two words, a word
     /// being a run of cells between blank cells or white space, and none at
-    /// either end. When `mathRanges` is non-empty, also returns a parallel mask
-    /// marking cells inside UEB math equations.
-    private static func cellsBetweenSingleBlanks(_ text: String, mathRanges: [Range<Int>]) -> (Row, [Bool]) {
+    /// either end.
+    private static func cellsBetweenSingleBlanks(_ text: String, breaks: inout Breaks) -> Row {
         var cells: Row = []
-        var mask: [Bool] = []
-        let tracksMath = !mathRanges.isEmpty
         var needsBlank = false
-        var rangeIndex = 0
-        for (index, scalar) in text.unicodeScalars.enumerated() {
-            while rangeIndex < mathRanges.count, index >= mathRanges[rangeIndex].upperBound { rangeIndex += 1 }
-            let inMath = tracksMath && rangeIndex < mathRanges.count && mathRanges[rangeIndex].contains(index)
+        for (i, scalar) in text.unicodeScalars.enumerated() {
             if scalar == BrailleCells.blank || scalar.properties.isWhitespace {
                 needsBlank = !cells.isEmpty
                 continue
             }
-            if needsBlank {
-                cells.append(BrailleCells.blank)
-                if tracksMath { mask.append(inMath) }
-            }
+            if needsBlank { cells.append(BrailleCells.blank) }
             needsBlank = false
+            // Translate each cut once, as the spaces before it collapse.
+            if i != cells.count, !breaks.isEmpty, let cut = breaks.removeValue(forKey: i) { breaks[cells.count] = cut }
             cells.append(scalar)
-            if tracksMath { mask.append(inMath) }
         }
-        return (cells, mask)
+        return cells
     }
 
     /// `cells` filled into lines of at most `width` cells with no margin.
-    private static func wrap(_ cells: Row, mathMask: [Bool], width: Int) -> [Row] {
-        var filler = LineFiller(cells: cells, mathMask: mathMask, width: width, firstIndent: 0, runIndent: 0)
+    private static func wrap(_ cells: Row, breaks: Breaks, width: Int) -> [Row] {
+        var filler = LineFiller(cells: cells, breaks: breaks, width: width, firstIndent: 0, runIndent: 0)
         var lines: [Row] = []
         while let line = filler.next(within: width) { lines.append(line) }
         return lines
@@ -380,14 +372,13 @@ enum BrailleLayout {
     ///
     /// The one exception is a word longer than a whole line from its own
     /// indent: it begins a line (a word that follows others begins a new
-    /// one), is cut where `cutLength(of:room:)` (or `mathCutLength(of:room:)`
-    /// for UEB math) says, and goes on at the next line's indent, as many
-    /// lines as it needs. A word exactly a line long fits whole.
+    /// one), is cut where `cutLength(of:room:)` says, and goes on at the next
+    /// line's indent, as many lines as it needs. A word exactly a line long
+    /// fits whole.
     private struct LineFiller {
         /// The text, one blank cell between two words.
         let cells: Row
-        /// Parallel to `cells` when the block holds UEB math; empty otherwise.
-        let mathMask: [Bool]
+        let breaks: Breaks
         /// The cells of a whole line.
         let width: Int
         /// The blank cells before the next line, and before each after it.
@@ -399,9 +390,9 @@ enum BrailleLayout {
         /// span many pages. Search for its following blank only once.
         private var wordEnd = 0
 
-        init(cells: Row, mathMask: [Bool], width: Int, firstIndent: Int, runIndent: Int) {
+        init(cells: Row, breaks: Breaks, width: Int, firstIndent: Int, runIndent: Int) {
             self.cells = cells
-            self.mathMask = mathMask
+            self.breaks = breaks
             self.width = width
             indent = firstIndent
             self.runIndent = runIndent
@@ -424,13 +415,10 @@ enum BrailleLayout {
                     wordEnd = cells[next...].firstIndex(of: BrailleCells.blank) ?? cells.count
                 }
                 let word = cells[next..<wordEnd]
-                let inMath = !mathMask.isEmpty && mathMask[next]
-                // ICEB GTM 1.4.2: break before a spaced comparison sign rather
-                // than leaving it stranded at the end of a line.
-                if inMath, hasWord, wordEnd + 1 < cells.count, BrailleLayout.isMathComparisonWord(word) {
-                    let afterNext = cells[(wordEnd + 1)...].firstIndex(of: BrailleCells.blank) ?? cells.count
-                    let nextCount = afterNext - (wordEnd + 1)
-                    if line.count + 1 + word.count + 1 + nextCount > room { break }
+                // Move a spaced comparison with its right operand (GTM 1.4.2).
+                if hasWord, !breaks.isEmpty, breaks[next] == .comparison, wordEnd + 1 < cells.count {
+                    let end = cells[(wordEnd + 1)...].firstIndex(of: BrailleCells.blank) ?? cells.count
+                    if line.count + 1 + end - next > room { break }
                 }
                 // The word follows on the line, with a blank cell before it
                 // when the line already has a word.
@@ -445,17 +433,47 @@ enum BrailleLayout {
                 guard room >= width else { return nil }
                 // A word longer than a whole line from its indent: cut it to
                 // fit, and leave the rest to the next line.
-                let available = max(room - line.count, 1)
-                let cut = inMath
-                    ? BrailleLayout.mathCutLength(of: word, room: available)
-                    : BrailleLayout.cutLength(of: word, room: available)
-                line.append(contentsOf: word.prefix(cut))
-                next += cut
+                let space = max(room - line.count, 1)
+                let cut = BrailleLayout.mathCutLength(from: next, room: space, breaks: breaks)
+                let length = cut?.length ?? BrailleLayout.cutLength(of: word, room: space)
+                line.append(contentsOf: word.prefix(length))
+                if cut?.continuation == true { line.append("⠐") }
+                next += length
                 break
             }
             indent = runIndent
             return line
         }
+    }
+
+    /// Among the divisions that fit, prefer the lowest rank, then the
+    /// latest position. Include room for dot 5 when the sequence needs it.
+    private static func mathCutLength(from start: Int, room: Int, breaks: Breaks) -> (length: Int, continuation: Bool)? {
+        guard room > 0, !breaks.isEmpty else { return nil }
+        var best: (length: Int, continuation: Bool)?, rank = Int.max
+        for length in 1...room {
+            guard case let .division(priority, dot) = breaks[start + length],
+                  priority <= rank, !dot || length < room else { continue }
+            best = (length, dot)
+            rank = priority
+        }
+        return best
+    }
+
+    /// If a unit such as a long number cannot fit even on a fresh line,
+    /// let the writer keep the reading before any cells could be cut apart.
+    static func canWrapMath(_ block: BrailleLayoutBlock, width: Int) -> Bool {
+        guard let layout = laidOutBlock(block, width: width) else { return false }
+        let room = width - (layout.kind == .centeredHeading ? 2 * Margin.centeredSide : max(layout.firstIndent, layout.runIndent))
+        for word in layout.cells.split(separator: BrailleCells.blank) where word.count > room {
+            guard word.indices.contains(where: { layout.breaks[$0] != nil }) else { continue }
+            var start = word.startIndex
+            while word.endIndex - start > room {
+                guard let cut = mathCutLength(from: start, room: room, breaks: layout.breaks) else { return false }
+                start += cut.length
+            }
+        }
+        return true
     }
 
     // MARK: Cutting a long word
@@ -514,151 +532,6 @@ enum BrailleLayout {
         while sign >= 0, CutCells.numberCells.contains(head[sign]) { sign -= 1 }
         if sign >= 1, head[sign] == CutCells.numberSign { return sign }
         return end
-    }
-
-    // MARK: Dividing a long UEB math sequence (ICEB GTM 1.4.2)
-
-    /// UEB cell sequences used to divide a long unbroken mathematical
-    /// symbols-sequence per ICEB GTM 1.4.2: never inside a number, never
-    /// between an indicator and its sign, preferring breaks before comparison
-    /// signs, operation signs, fraction lines, and mathematical units at the
-    /// outermost nesting depth.
-    private enum MathCut {
-        /// Comparison signs and arrows, ordered longest-first for prefix match.
-        static let comparisons: [[Unicode.Scalar]] = [
-            "⠳⠈⠗⠪⠻⠳⠠⠗⠕", "⠳⠺⠶⠶⠗⠕", "⠳⠕⠻⠳⠪", "⠳⠶⠶⠕", "⠳⠶⠶⠪", "⠳⠺⠗⠕", "⠳⠳⠗⠕",
-            "⠐⠶⠈⠱", "⠘⠑⠈⠱", "⠸⠈⠣", "⠸⠈⠜", "⠨⠈⠣", "⠨⠈⠜", "⠼⠸⠇", "⠐⠸⠔", "⠨⠐⠶",
-            "⠘⠐⠶", "⠸⠐⠶", "⠈⠘⠑", "⠸⠘⠣", "⠸⠘⠜", "⠨⠘⠣", "⠨⠘⠜", "⠈⠸⠣", "⠈⠸⠜",
-            "⠸⠸⠣", "⠸⠸⠜", "⠈⠸⠒", "⠘⠸⠒", "⠨⠸⠒", "⠘⠸⠶", "⠐⠸⠶", "⠈⠸⠶",
-            "⠐⠶", "⠈⠣", "⠈⠜", "⠸⠿", "⠈⠔", "⠸⠔", "⠘⠔", "⠒⠒", "⠼⠇", "⠼⠤",
-            "⠘⠑", "⠘⠣", "⠘⠜", "⠸⠒", "⠳⠕", "⠳⠪", "⠳⠬", "⠳⠩", "⠳⠎", "⠳⠣", "⠳⠱", "⠳⠜",
-        ].map { Array($0.unicodeScalars) }
-
-        /// Binary operation signs (GTM 3 [2018], 6.3, 10).
-        static let operations: [[Unicode.Scalar]] = [
-            "⠐⠖", "⠐⠤", "⠐⠦", "⠐⠲", "⠐⠌", "⠸⠖", "⠸⠤", "⠐⠴", "⠐⠔", "⠸⠌",
-            "⠨⠖", "⠨⠦", "⠈⠖", "⠈⠦",
-        ].map { Array($0.unicodeScalars) }
-
-        /// Opening fences, general fraction, radical, and braille grouping.
-        static let openers: [[Unicode.Scalar]] = ["⠐⠣", "⠨⠣", "⠸⠣", "⠷", "⠩", "⠣"].map { Array($0.unicodeScalars) }
-        /// Closing fences, general fraction, radical, and braille grouping.
-        static let closers: [[Unicode.Scalar]] = ["⠐⠜", "⠨⠜", "⠸⠜", "⠾", "⠬", "⠜"].map { Array($0.unicodeScalars) }
-        /// Postfix modifiers and terminators that stay attached to the prior item.
-        static let postfixes: [[Unicode.Scalar]] = [
-            "⠨⠸⠱", "⠠⠘⠱", "⠠⠐⠱", "⠠⠸⠱", "⠠⠘⠲", "⠰⠄", "⠠⠄",
-            "⠠⠱", "⠘⠱", "⠐⠱", "⠸⠱", "⠘⠲", "⠘⠚", "⠨⠴", "⠱", "⠶", "⠖", "⠂", "⠆", "⠲",
-        ].map { Array($0.unicodeScalars) }
-        /// Script/level indicators that stay attached to their base and script item.
-        static let scripts: [[Unicode.Scalar]] = ["⠨⠔", "⠨⠢", "⠔", "⠢"].map { Array($0.unicodeScalars) }
-        /// General fraction line (GTM 6.4).
-        static let fractionLine: [Unicode.Scalar] = Array("⠨⠌".unicodeScalars)
-        /// Prefix cells that always bind to the immediately following cell.
-        static let prefixes = Set("⠈⠐⠘⠸⠨".unicodeScalars)
-        /// Cells continuing a number after `⠼` (RUEB 6.1–6.2, 11.3.1).
-        static let numberBody = CutCells.numberCells.union(["\u{280C}"]) // plus ⠌ simple fraction line
-
-        /// Break priority of a token boundary (smaller is preferred).
-        enum Tier: Int { case comparison = 1, fractionLine = 2, operation = 3, unitOpen = 4, atom = 5, avoid = 6 }
-    }
-
-    /// Whether `word` is a standalone UEB comparison sign or arrow (optionally
-    /// preceded by a Grade 1 indicator `⠰` or `⠰⠰`).
-    static func isMathComparisonWord(_ word: ArraySlice<Unicode.Scalar>) -> Bool {
-        var slice = Array(word)
-        while slice.first == "\u{2830}" { slice.removeFirst() } // ⠰
-        return MathCut.comparisons.contains(slice)
-    }
-
-    /// How many cells of a UEB math symbols-sequence `word` (longer than `room`)
-    /// go on a line with `room` cells available, following ICEB GTM 1.4.2.
-    /// Never divides inside a number or between an indicator and its sign.
-    static func mathCutLength(of word: ArraySlice<Unicode.Scalar>, room: Int) -> Int {
-        let cells = Array(word)
-        guard room > 0, cells.count > room else { return min(max(room, 1), cells.count) }
-        /// Returns the matching multi-cell sequence from `list` at `index`, if any.
-        func match(_ list: [[Unicode.Scalar]], at index: Int) -> Int? {
-            for seq in list where index + seq.count <= cells.count && cells[index..<(index + seq.count)].elementsEqual(seq) {
-                return seq.count
-            }
-            return nil
-        }
-
-        // Tokenize forward so every candidate cut `pos` lies strictly outside
-        // numbers and after complete indicator+sign units.
-        var bestStructural: (depth: Int, tier: Int, pos: Int)?
-        var bestAtom = 0
-        var bestAvoid = 0
-        var index = 0
-        var depth = 0
-        while index < cells.count {
-            let start = index
-            // Consume leading Grade 1 (⠰, ⠰⠰, ⠰⠰⠰) or capital (⠠, ⠠⠠, ⠠⠠⠠) prefixes,
-            // stopping before terminators ⠰⠄ or ⠠⠄.
-            while index < cells.count,
-                  (cells[index] == "\u{2830}" || cells[index] == "\u{2820}"),
-                  !(index + 1 < cells.count && cells[index + 1] == "\u{2804}") {
-                index += 1
-            }
-            let tier: MathCut.Tier
-            var nextDepth = depth
-            if index >= cells.count {
-                tier = .avoid
-            } else if let len = match(MathCut.comparisons, at: index) {
-                tier = .comparison; index += len
-            } else if let len = match(MathCut.operations, at: index) {
-                tier = .operation; index += len
-            } else if index + 2 <= cells.count && cells[index..<(index + 2)].elementsEqual(MathCut.fractionLine) {
-                tier = .fractionLine; index += 2
-            } else if let len = match(MathCut.openers, at: index) {
-                tier = .unitOpen; index += len; nextDepth = depth + 1
-            } else if let len = match(MathCut.closers, at: index) {
-                depth = max(depth - 1, 0); nextDepth = depth
-                tier = .avoid; index += len
-            } else if let len = match(MathCut.scripts, at: index) {
-                tier = .avoid; index += len
-                // Keep script indicator attached to its single following item when atomic.
-                if index < cells.count, cells[index] == CutCells.numberSign {
-                    index += 1
-                    while index < cells.count, MathCut.numberBody.contains(cells[index]) { index += 1 }
-                } else if index < cells.count, match(MathCut.openers, at: index) == nil {
-                    while index < cells.count, (cells[index] == "\u{2830}" || cells[index] == "\u{2820}") { index += 1 }
-                    if index < cells.count, MathCut.prefixes.contains(cells[index]), index + 1 < cells.count { index += 2 }
-                    else if index < cells.count { index += 1 }
-                }
-            } else if let len = match(MathCut.postfixes, at: index) {
-                tier = .avoid; index += len
-            } else if cells[index] == CutCells.numberSign {
-                tier = .atom; index += 1
-                while index < cells.count, MathCut.numberBody.contains(cells[index]) { index += 1 }
-            } else if MathCut.prefixes.contains(cells[index]), index + 1 < cells.count {
-                tier = .atom; index += 2
-            } else {
-                tier = .atom; index += 1
-            }
-            if start >= 1, start <= room {
-                switch tier {
-                case .comparison, .fractionLine, .operation, .unitOpen:
-                    let cand = (depth: depth, tier: tier.rawValue, pos: start)
-                    if let cur = bestStructural {
-                        if (cand.depth, cand.tier) < (cur.depth, cur.tier)
-                            || ((cand.depth, cand.tier) == (cur.depth, cur.tier) && cand.pos > cur.pos) {
-                            bestStructural = cand
-                        }
-                    } else {
-                        bestStructural = cand
-                    }
-                case .atom: bestAtom = start
-                case .avoid: bestAvoid = start
-                }
-            }
-            depth = nextDepth
-            if start > room { break }
-        }
-        if let best = bestStructural { return best.pos }
-        if bestAtom > 0 { return bestAtom }
-        if bestAvoid > 0 { return bestAvoid }
-        return room
     }
 
     /// `line` centered in `width` cells: (width - length) / 2 blank cells

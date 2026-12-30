@@ -7,8 +7,21 @@ package struct UEBMathTranslator {
     private typealias Frame = EquationReader.Frame
     private struct Unsupported: Error {}
 
-    /// Keep the ordinary reading if any part cannot be transcribed.
+    /// Scalar positions in the finished cells, before any grade 1 indicators.
+    package enum Break: Equatable, Sendable {
+        case comparison, sequence
+        case division(rank: Int, continuation: Bool)
+    }
+    package typealias Breaks = [Int: Break]
+    package typealias Translation = (cells: String, breaks: Breaks, passage: Bool)
+
+    /// Just the cells, for checking a transcription against a printed example.
     package static func braille(_ mathML: Data, contracted: Bool) -> String? {
+        translation(mathML, contracted: contracted)?.cells
+    }
+
+    /// Keep the ordinary reading if any part cannot be transcribed.
+    package static func translation(_ mathML: Data, contracted: Bool) -> Translation? {
         guard let root = EquationXML.parsed(mathML, forSpeech: true)?.reader.root else { return nil }
         var writer = Self()
         guard (try? writer.emit(root)) != nil else { return nil }
@@ -358,19 +371,31 @@ package struct UEBMathTranslator {
 
     /// GTM 1.7.3. Choose a passage for three or more sequences needing
     /// indicators, a word for two or more signs, otherwise a single symbol.
-    private func render(contracted: Bool) -> String? {
+    private func render(contracted: Bool) -> Translation? {
         let words = parts.split { $0.kind == .blank }
         guard !words.isEmpty else { return nil }
         let marks = words.map { contracted ? needs($0) : [] }
         let passage = marks.filter { !$0.isEmpty }.count >= 3
-        var result = passage ? "⠰⠰⠰" : ""
+        var result = "", breaks: Breaks = [:], depth = 0
         for (word, indices) in zip(words, marks) {
-            if word.startIndex != words.first?.startIndex { result += "⠀" }
+            if !result.isEmpty { result += "⠀" }
+            // Every braille cell, including the blank, takes three UTF-8 bytes.
+            breaks[result.utf8.count / 3] = word.first?.kind == .comparison ? .comparison : .sequence
+            if passage && result.isEmpty { result += "⠰⠰⠰" }
+            let arithmetic = word.allSatisfy { $0.kind == .number || $0.kind == .operation }
             var grade1 = !contracted || passage || indices.count > 1
             if !passage && indices.count > 1 { result += "⠰⠰" }
             var numeric = false, beginning = true
             for i in word.indices {
                 let part = parts[i], value = part.value
+                // GTM 1.4.2–3. Prefer the outside of a group to anything
+                // inside it. Preserve word mode with dot 5 across a division.
+                let kind = part.kind
+                if kind == .end || kind == .close { depth = max(depth - 1, 0) }
+                if i > word.startIndex, let rank = division(at: i, depth: depth) {
+                    breaks[result.utf8.count / 3] = .division(rank: rank, continuation: !arithmetic)
+                }
+                if kind == .group || kind == .open { depth += 1 }
                 // An initial question mark needs the indicator even in
                 // uncontracted text (RUEB 5.11, 7.5). It precedes capitals.
                 if (!grade1 && indices.first == i) || (beginning && value == "⠦") { result += "⠰" }
@@ -387,7 +412,22 @@ package struct UEBMathTranslator {
                 if part.kind != .open { beginning = false }
             }
         }
-        return passage ? result + "⠰⠄" : result
+        return (passage ? result + "⠰⠄" : result, breaks, passage)
+    }
+
+    /// GTM 1.4.2. Start before a relation, operation, or new unit. A
+    /// fraction line belongs to the fraction, outside the numerator.
+    private func division(at i: Int, depth: Int) -> Int? {
+        let previous = parts[i - 1].kind
+        guard ![.script, .group, .open, .operation, .comparison, .line].contains(previous) else { return nil }
+        switch parts[i].kind {
+        case .comparison: return depth * 4
+        case .operation: return depth * 4 + 1
+        case .group, .open, .function: return depth * 4 + 2
+        case .line: return max(depth - 1, 0) * 4 + 3
+        case .latin where parts.indices.contains(i + 1) && parts[i + 1].kind == .script: return depth * 4 + 2
+        default: return nil
+        }
     }
 
     /// GTM 1.6, 9.3 and 16.2. Contract functions only outside grade 1.

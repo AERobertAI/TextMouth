@@ -114,15 +114,16 @@ enum BrailleDocumentWriter {
         guard braille.count == blocks.count else {
             throw BrailleTranslator.Failure.failed
         }
-        var ranges: [Int: [Range<Int>]] = [:]
+        var breaks: [Int: UEBMathTranslator.Breaks] = [:]
         var retry: [Int] = []
         for (i, spans) in equations where !spans.isEmpty {
-            if let restored = restore(braille[i].text, spans: spans, block: blocks[i].block) {
+            if let restored = restore(braille[i].text, spans: spans, block: blocks[i].block, width: options.page.clamped.cellsPerLine) {
                 braille[i] = EmphasizedText(restored.block.text)
-                ranges[i] = restored.mathRanges
+                breaks[i] = restored.breaks
             } else { retry.append(i) }
         }
-        // If a table changed a marker, retry with the original reading.
+        // A table may change a marker, or the page may be too narrow for
+        // a number. Retry those blocks together with their original reading.
         if !retry.isEmpty {
             let plain = retry.map { printForBraille(blocks[$0].print) }
             let rows = try BrailleTranslator.translate(plain, table: options.table, direction: .printToBraille, workingIn: folder)
@@ -151,13 +152,13 @@ enum BrailleDocumentWriter {
             numbers = numbers.dropFirst(pages.count)
             return BrailleLayoutBlock(
                 block: block.block.withText(cells.text), pagesBefore: pages, isContinuation: block.isContinuation,
-                mathRanges: ranges[i] ?? []
+                breaks: breaks[i] ?? [:]
             )
         }
         return BrailleLayout.pages(of: translated, format: options.page)
     }
 
-    private typealias Splice = (math: String, punctuation: Bool)
+    private typealias Splice = (math: UEBMathTranslator.Translation, punctuation: Bool)
 
     /// Protect math from liblouis's second pass. Only our markers have eight
     /// dots after printForBraille. The o's give quotes and ? ordinary word
@@ -168,13 +169,13 @@ enum BrailleDocumentWriter {
         for span in block.equations {
             let range = span.range
             guard range.lowerBound >= start, range.upperBound <= scalars.count, !range.isEmpty,
-                  let math = UEBMathTranslator.braille(Data(span.mathML.utf8), contracted: contracted) else { continue }
+                  let math = UEBMathTranslator.translation(Data(span.mathML.utf8), contracted: contracted) else { continue }
             result.append(printForBraille(source.slice(start..<range.lowerBound, scalars: scalars)))
             result.append(contentsOf: "o⣿o", source.hasEmphasis ? source.emphasis[range.lowerBound] : [])
             start = range.upperBound
             // GTM 1.7.3(b). Any closing punctuation stays inside the
             // passage. Do not extend it into an unspaced following word.
-            let punctuation = math.hasSuffix("⠰⠄") && scalars[start...].prefix {
+            let punctuation = math.passage && scalars[start...].prefix {
                 !$0.properties.isWhitespace
             }.allSatisfy { Character($0).isPunctuation }
             equations.append((math, punctuation))
@@ -186,22 +187,23 @@ enum BrailleDocumentWriter {
 
     /// Require one unchanged marker per expression, in order. Move each
     /// equation's runover positions by the actual number of preceding cells.
-    private static func restore(_ text: String, spans: [Splice], block: BrailleBlock) -> BrailleLayoutBlock? {
+    private static func restore(_ text: String, spans: [Splice], block: BrailleBlock, width: Int) -> BrailleLayoutBlock? {
         let prose = text.components(separatedBy: "⠕⣿⠕")
         guard prose.count == spans.count + 1, var cells = prose.first else { return nil }
-        var ranges: [Range<Int>] = [], offset = cells.unicodeScalars.count
+        var breaks: UEBMathTranslator.Breaks = [:], offset = cells.unicodeScalars.count
         for (span, tail) in zip(spans, prose.dropFirst()) {
-            ranges.append(offset..<(offset + span.math.unicodeScalars.count))
+            for (i, cut) in span.math.breaks { breaks[offset + i] = cut }
             if span.punctuation {
                 let end = tail.firstIndex { $0 == "⠀" || $0.isWhitespace } ?? tail.endIndex
-                cells += span.math.dropLast(2)
+                cells += span.math.cells.dropLast(2)
                 cells += tail[..<end]
                 cells += "⠰⠄"
                 cells += tail[end...]
-            } else { cells += span.math + tail }
-            offset += span.math.unicodeScalars.count + tail.unicodeScalars.count
+            } else { cells += span.math.cells + tail }
+            offset += span.math.cells.unicodeScalars.count + tail.unicodeScalars.count
         }
-        return BrailleLayoutBlock(block: block.withText(cells), mathRanges: ranges)
+        let restored = BrailleLayoutBlock(block: block.withText(cells), breaks: breaks)
+        return BrailleLayout.canWrapMath(restored, width: width) ? restored : nil
     }
 
     /// BANA EBAE II §10a(2) omits type used for a centered heading or
