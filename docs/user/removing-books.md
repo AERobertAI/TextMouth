@@ -6,6 +6,7 @@ Part of [The Library window](library-window.md).
 On the Mac, [Removal Behavior](settings-storage.md#removal-behavior-and-library-statistics) says where the files of a removed book go.
 On the iPhone, a removed book waits in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
 A removal [keeps to what its question said](settings-storage.md#when-something-changes-before-a-removal).
+You can also [remove books in Terminal](terminal.md#removing-books) on the Mac.
 
 ## Deleting a folder
 <!-- id: deleting-folder; keys: Delete Folder, Move Contents Out, Move Everything to Trash, Delete Everything, dimmed sheet; src: TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderDeleteSheet.swift, TextMouth/Models/RemovalWording.swift -->

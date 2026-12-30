@@ -387,7 +387,7 @@ final class EquationSpeechTests: XCTestCase {
             XCTAssertFalse(speech.offsetMap.hasChanges)
         }
         let damaged = [Int.min, 1, 5, Int.max].map { EquationMark(end: $0, payload: fraction.payload) }
-        let (spoken, _) = ChapterSpeechInputs.expandingEquations(in: "📝a/b", marks: damaged, language: "en")
+        let (spoken, _, _) = ChapterSpeechInputs.spokenWords(in: "📝a/b", marks: damaged, language: "en")
         XCTAssertEqual(spoken, "📝 a over b")
     }
 
@@ -400,7 +400,7 @@ final class EquationSpeechTests: XCTestCase {
         XCTAssertNotEqual(saved.reading.utf16.count, edited.utf16.count)
         let text = edited + " " + saved.reading
         let marks = [edited.utf16.count, text.utf16.count].map { EquationMark(end: $0, payload: saved.payload) }
-        let (spoken, map) = ChapterSpeechInputs.expandingEquations(in: text, marks: marks, language: "en")
+        let (spoken, _, map) = ChapterSpeechInputs.spokenWords(in: text, marks: marks, language: "en")
         XCTAssertTrue(spoken.utf8.elementsEqual((edited + " é over x").utf8))
         XCTAssertEqual(map.toTarget(edited.utf16.count), edited.utf16.count)
         XCTAssertEqual(map.toSource(spoken.utf16.count - 1), edited.utf16.count + 1)
@@ -455,6 +455,46 @@ final class EquationSpeechTests: XCTestCase {
         let hidden = Heading(level: 2, text: "Hidden", characterOffset: 3)
         chapter.headings = [hidden]
         XCTAssertEqual(inputs(chapter, skipping: [SkippedHeading(hidden)]).prepare().text, "a/b")
+    }
+
+    /// A cut joins two runs of soft hyphens. Only the second equation
+    /// survives, and the picture sound belongs at the first surviving letter.
+    func testJoiningWordsAcrossACutKeepsThePictureAndEquationInPlace() {
+        let lead = "📘 pre\u{AD}face \u{AD}"
+        let skipped = "O\u{AD}mit a/b "
+        let description = "\u{AD}\u{AD}dia\u{AD}gram\u{AD}"
+        let picture = PictureLine(characterOffset: (lead + skipped).utf16.count, length: description.utf16.count, source: .author)
+        let before = lead + skipped + description + " \u{AD}"
+        let text = before + "a/b\u{AD}.\u{AD} Next"
+        let marks = [picture.characterOffset - 1, before.utf16.count + 3].map { EquationMark(end: $0, payload: fraction.payload) }
+        let speech = ChapterSpeechInputs(
+            chapterIndex: 0, text: text, equations: marks, language: "en",
+            skippedRanges: [lead.utf16.count..<picture.characterOffset], pictures: [picture], notesPictures: true,
+            repeatedSymbolRule: .standard, punctuationPauseLevel: 1, substitutions: .none
+        ).prepare()
+        let note = "📘 preface "
+        let prefix = note + String(PictureNoteMark.character) + "diagram "
+        XCTAssertEqual(speech.text, prefix + "a over b.. Next")
+        let map = speech.offsetMap
+        XCTAssertEqual(map.toModified(lead.utf16.count + 1), note.utf16.count)
+        XCTAssertEqual(map.toModified(picture.characterOffset), note.utf16.count)
+        XCTAssertEqual(map.toOriginal(note.utf16.count + 1), picture.characterOffset + 2)
+        XCTAssertEqual(map.toModified(before.utf16.count + 2), prefix.utf16.count)
+        XCTAssertEqual(map.toOriginal(prefix.utf16.count + 6), before.utf16.count)
+        XCTAssertEqual(map.toOriginal(speech.text.utf16.count - 4), text.utf16.count - 4)
+    }
+
+    /// Explicitly pronounced marks at both edges stay outside the equation.
+    /// Every word in the expanded fraction still belongs to its first sign.
+    func testPronouncedMarksOnEitherSideOfAnEquation() {
+        let rules = TextSubstitutionService(rules: [SubstitutionRule(pattern: "\u{AD}", replacement: "+")])
+        let speech = ChapterSpeechInputs(
+            chapterIndex: 0, text: "\u{AD}a/b\u{AD}", equations: [EquationMark(end: 4, payload: fraction.payload)],
+            language: "en", repeatedSymbolRule: .standard, punctuationPauseLevel: 0, substitutions: rules.substitutionPass
+        ).prepare()
+        XCTAssertEqual(speech.text, "+a over b+")
+        XCTAssertEqual((0...5).map(speech.offsetMap.toModified), [0, 1, 1, 1, 9, 10])
+        XCTAssertEqual((0...10).map(speech.offsetMap.toOriginal), [0, 1, 1, 1, 1, 1, 1, 1, 1, 4, 5])
     }
 
     /// Punctuation inside the generated fraction and outside it gets the
@@ -631,16 +671,23 @@ final class EquationSpeechTests: XCTestCase {
     /// Passages in a narrated book are indexed separately from the recording.
     /// Their marks must survive reopening at either a paragraph or a chapter.
     func testNarratorGapKeepsThePrintedSignsAndTheSpokenEquation() throws {
+        try checkNarratorGap(after: "See")
+        try checkNarratorGap(after: "Se\u{AD}e")
+    }
+
+    /// Opening at the slash must find the fraction's first word with
+    /// either spelling of the preceding word in the printed book.
+    private func checkNarratorGap(after opening: String) throws {
         let html = """
         <p id="first">Recorded.</p>
-        <p>See <span aria-hidden="true">ignore</span>  \(fraction.mathML) here.</p>
+        <p>\(opening) <span aria-hidden="true">ignore</span>  \(fraction.mathML) here.</p>
         <p id="last">Recorded again.</p>
         """
         let document = try EPUBNarratedDocument(html: html, narrated: ["first", "last"])
         let gap = try XCTUnwrap(document.unreadParagraphs.first)
         let text = gap.text.whitespaceCollapsed
-        XCTAssertEqual(text, "See a/b here.")
-        XCTAssertEqual(gap.equations?.first?.end, "See a/b".utf16.count)
+        XCTAssertEqual(text, "\(opening) a/b here.")
+        XCTAssertEqual(gap.equations?.first?.end, "\(opening) a/b".utf16.count)
         let first = TranscriptTextBuilder.ChapterSentence(text: "Recorded.", startMilliseconds: 0, endMilliseconds: 200)
         var second = TranscriptTextBuilder.ChapterSentence(
             text: text, startMilliseconds: 200, endMilliseconds: 200, unrecorded: .text, equations: gap.equations
@@ -657,15 +704,18 @@ final class EquationSpeechTests: XCTestCase {
         let chapter = try XCTUnwrap(written.chapters.first)
         for whole in [false, true] {
             let start = whole ? 0 : entry.characterOffset
+            let printed = entry.characterOffset - start + "\(opening) ".utf16.count
             let speech = NarrationSpeech(
-                text: whole ? chapter.text : text, start: start, offset: entry.characterOffset - start + 5,
+                text: whole ? chapter.text : text, start: start, offset: printed + 1,
                 lastPassage: whole ? nil : entries.indices.last, entries: whole ? entries[...] : entries.suffix(1)
             )
-            let (words, map) = ChapterSpeechInputs.expandingEquations(in: speech.text, marks: speech.equations, language: "fr")
+            let (words, hyphens, equations) = ChapterSpeechInputs.spokenWords(in: speech.text, marks: speech.equations, language: "fr")
+            let map = ComposedOffsetMap(stages: [hyphens, equations])
             XCTAssertTrue(words.hasSuffix("See a sur b here."))
-            let equation = entry.characterOffset - start + 4
-            XCTAssertEqual(map.toTarget(speech.offset), equation)
-            XCTAssertEqual(map.toSource(equation + 4), equation)
+            XCTAssertEqual(hyphens.hasChanges, opening != "See")
+            let equation = entry.characterOffset - start + "See ".utf16.count
+            XCTAssertEqual(map.toModified(speech.offset), equation)
+            XCTAssertEqual(map.toOriginal(equation + 4), printed)
         }
     }
 

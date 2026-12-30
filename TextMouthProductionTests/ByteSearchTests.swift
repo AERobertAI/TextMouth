@@ -60,6 +60,19 @@ final class ByteSearchTests: XCTestCase {
         }
     }
 
+    /// A pair can start at the second "!" in "!![". The two bytes of a
+    /// soft hyphen can also occur apart, each inside a different scalar.
+    func testAdjacentBytesInNativeAndBridgedText() {
+        let pairs: [(UInt8, UInt8)] = [(0xC2, 0xAD), (0x21, 0x5B), (0x0D, 0x0A), (0, 0)]
+        for text in samples + ["!", "!![", "\u{A0}\u{12D}", "\u{AD}a", "a\u{AD}", "🧵\u{AD}\u{301}"] {
+            for (first, second) in pairs {
+                let expected = zip(text.utf8, text.utf8.dropFirst()).contains { $0.0 == first && $0.1 == second }
+                XCTAssertEqual(text.containsUTF8Byte(first, followedBy: second), expected, text.debugDescription)
+                XCTAssertEqual(bridged(text).containsUTF8Byte(first, followedBy: second), expected, text.debugDescription)
+            }
+        }
+    }
+
     /// The same for data, whole, sliced (a slice's indices do not begin at
     /// zero), and empty.
     func testDataIsSearchedAsItsBytesAreWalked() {

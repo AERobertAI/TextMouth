@@ -131,7 +131,9 @@ A `voiceover` part's request names the versions of the app to measure, and they 
 - One test may take 2 minutes in a `mac-tests` part and 5 in an `iphone-tests` part, with all its loops (`TEST_SECONDS`).
   So split a test that measures many rounds into several.
 - What the tests print is in a Mac part's `run.log` and an iPhone part's `ios-ui.log`, which holds the unit tests' lines too; `ios.log` is the build.
-- An interface test's own process on the Mac runs in a sandbox and can't write into a folder of the app under test: print the result, or let the app write it.
+- An interface test's own process on the Mac runs in a sandbox.
+  It can't write into a folder of the app under test, start a program, or read the app's preferences, which come back empty: let the app log what the test wants to know.
+  `run.log` has the app's log only after a failure, so a test that measures ends with one on purpose.
 - A `mac-tests` part with `{"program": "Scripts/agents/probes/app-sizes/run.py"}` (or another probe's `run.py` in a subfolder of `Scripts/agents/probes/`) alone runs `python3 -I -B PROGRAM OUT MINUTES` in that version's root, on a hosted runner only (`runner_program.py`, TL124).
   Its stdout and stderr go to `run.log`, and its last `Checks: N, failed: F` line produces `run-summary.txt` and `summary.md`; missing counts, nonzero status with `failed: 0`, or a timeout ends the process group and fails the part.
   `send`, `add`, and `relist` refuse any path outside `Scripts/agents/probes/`, any `..`, any file other than `run.py` in its own probe folder, a file absent from the part's version, extra keys, or another part kind.
@@ -235,6 +237,8 @@ Without `--do` it says what every Mac takes next, and changes nothing.
 - To prove a fix, give the same test two adjacent parts with different `version` commits, one with the fix and one without it.
   Sending the faulty version separately used to hold the queue for 10 to 40 minutes (TL82).
   Without that version, a test that passes may be one that can't fail.
+- Measure what a cure changes besides, against the version without it.
+  A setting that kept old book windows from coming back made every window forget its size, which its own test didn't look at.
 - Read which test failed in a part that must fail, and why.
   One such part had only run out of its minutes while it compiled, which proves nothing.
 
@@ -276,6 +280,8 @@ At the end it collects once more and keeps `pending.json` for [another send](#co
   Runs that never got a Mac count among the 12: then send what is left as a new list.
 - When GitHub has no Mac free, it cancels the run's jobs after 15 minutes ("The job was not acquired by Runner of type hosted even after multiple attempts").
   Nothing is wrong with the list then, and the sender asks again by itself.
+- A push of main takes all five Macs for its own check.
+  A list sent in the next half hour waits that long for its first one, and jobs of the check can end without any.
 - When no job waits any more, some never got a Mac, and a new run with one Mac fewer than it asks for would finish all that is left 30 minutes sooner, the sender ends the run after the parts at work (TL112).
   It waits while a Mac is between two parts, since that Mac may just be taking the longest one (TL121).
   It logs both times, mails that run nothing more, and doesn't do it again before a part that began later is done; a run whose scripts are older is left alone.

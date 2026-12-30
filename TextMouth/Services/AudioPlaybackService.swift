@@ -615,6 +615,16 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// The rate the tap's buffered sound was played at. The listener can
     /// choose another for the next file while the current one's tail plays.
     private var runningSpeed = AudioSpeed.normal
+    /// When the player was last run at a speed, in system uptime.
+    private var ranAt: TimeInterval = 0
+    /// Whether a speed chosen meanwhile waits to be taken (`takeSpeed()`).
+    private var speedWaits = false
+    /// The shortest time from one run of the player to a change of its speed.
+    /// Five changes 30 ms apart, as a held key makes them, left AVPlayer
+    /// standing in 17 of 28 plays through a pitch tap and in 1 of 40 without
+    /// one, although it said that it was playing, until it was paused and
+    /// played again. 90 ms apart they did so in none of 80 (GitHub's Mac).
+    private static let speedSettles: TimeInterval = 0.1
     /// Why the file most recently loaded could not be played, or stopped
     /// playing. Nil until a failure, and cleared again when a file loads
     /// successfully.
@@ -1603,18 +1613,31 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// `AudioSpeed.normalized(_:)`, so the player always runs at exactly the
     /// speed the reader shows and saves.
     ///
-    /// With a pitch tap a new speed plays on from the place heard at the old
-    /// one (`placeToPlayOnFrom`).
+    /// Of several changes in quick succession the player takes the first at
+    /// once and then only the newest (`takeSpeed()`).
     func setSpeed(_ speed: Double) {
-        let newSpeed = AudioSpeed.normalized(speed)
-        let changed = newSpeed != playbackSpeed
-        let place = placeToPlayOnFrom
-        playbackSpeed = newSpeed
-        guard isPlaying, !isPaused else { return }
-        if let place {
+        playbackSpeed = AudioSpeed.normalized(speed)
+        takeSpeed()
+    }
+
+    /// Runs the playing player at the speed chosen last, once `speedSettles`
+    /// has passed since its last run. With a pitch tap it plays on from the
+    /// place heard at the old speed (`placeToPlayOnFrom`).
+    private func takeSpeed() {
+        guard isPlaying, !isPaused, !speedWaits, playbackSpeed != runningSpeed else { return }
+        let wait = ranAt + Self.speedSettles - Self.uptime()
+        if wait > 0 {
+            speedWaits = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                self?.speedWaits = false
+                self?.takeSpeed()
+            }
+            return
+        }
+        if let place = placeToPlayOnFrom {
             // Once the player has reached a hard stop, changing its
             // rate or seeking would start the same ending all over.
-            guard changed, place.clock < place.end, place.heard < place.end,
+            guard place.clock < place.end, place.heard < place.end,
                   drainingGeneration != playGeneration.current else { return }
             // A burst of keys can outlast the seek but still arrive
             // before the clock starts. Allow for rounding to 1/600 s.
@@ -1761,8 +1784,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             // An explicit advance can bring a running item to this gate.
             if player.rate != 0 { player.pause() }
         } else {
-            runningSpeed = playbackSpeed
-            player.rate = Float(playbackSpeed)
+            // A seek between two quick changes of speed doesn't bring the
+            // second one forward.
+            if !speedWaits || player.rate == 0 { runningSpeed = playbackSpeed }
+            player.rate = Float(runningSpeed)
+            ranAt = Self.uptime()
         }
         return !held
     }

@@ -1,4 +1,4 @@
-"""Tests of runner_program.py, shared-list program checks, and probes/app-sizes/run.py (TL124)."""
+"""Tests of runner_program.py, shared-list program checks, and the probes app-sizes (TL124) and tmouth-delete (FR132)."""
 import contextlib
 import gzip
 import importlib.util
@@ -301,6 +301,31 @@ class ListCheckTests(MacListCase):
             github_run.relist(self.repo, self.results, ["b", self.part(name="bad-r", request={"program": self.program, "full": True})])
         outcome = github_run.relist(self.repo, self.results, ["b", self.part(name="good-r", version=self.with_probe)])
         self.assertEqual([entry["name"] for entry in outcome.plan], ["b", "good-r"])
+
+
+class TerminalDeleteProbeTests(unittest.TestCase):
+    """Scripts/agents/probes/tmouth-delete/run.py removes books and ends TextMouth, so it never begins on anyone's own Mac."""
+
+    def setUp(self):
+        self.probe = load_module("tmouth_delete_probe", ROOT / "Scripts/agents/probes/tmouth-delete/run.py")
+
+    def test_refuses_off_a_runner_and_in_anyone_elses_home(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for environment, home in (({}, "runner"), (RUNNER_ENV, "reader"), ({}, "reader")):
+                err = io.StringIO()
+                with self.subTest(environment=environment, home=home), contextlib.redirect_stderr(err):
+                    status = self.probe.run(folder, 30, environment=environment, home=Path(folder) / home,
+                                            run_command=lambda *a, **k: self.fail("should not run"))
+                self.assertEqual(status, 1)
+                self.assertIn("GitHub", err.getvalue())
+
+    def test_a_build_that_fails_is_one_failed_check(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(out):
+            status = self.probe.run(folder, 30, environment=RUNNER_ENV, home=Path(folder) / "runner",
+                                    run_command=lambda command, **_: subprocess.CompletedProcess(command, 65, stdout="error: no\n"))
+        self.assertEqual((status, runner_program.parse_checks(out.getvalue())), (1, (1, 1)))
+        self.assertIn("error: no", out.getvalue())
 
 
 class AppSizesProbeTests(unittest.TestCase):

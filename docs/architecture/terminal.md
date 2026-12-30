@@ -26,7 +26,7 @@ Help shows a shell command that links the current executable, leaving its execut
 It reads the flag as an ASCII scalar so a combining mark at the start of the value stays with the value.
 It keeps the spelling separate from the value, including after an equals sign.
 Help for one command and the unknown-option error use the same list of flags.
-The general overview keeps its original bytes.
+The general overview keeps its original bytes, with `delete` after them.
 The streams and the password prompt are arguments of `TMouth` so a test can capture the real dispatcher's output in process.
 Plain text fields flatten embedded control characters before reaching the terminal.
 `TMouth.labelled` gives a label and its value the colon of the interface's language.
@@ -116,8 +116,51 @@ An encrypted ZIP needs a temporary plain copy outside the library.
 A local feed uses its parser's size and item limits without a base URL or network client.
 A repaired or partial list would be indistinguishable from a complete response, so the command requires a complete feed or OPML file.
 
+## The channel to the running app
+<!-- id: terminal-channel; keys: FR132, Unix socket, AppRequest, AppAnswer, getpeereid, version, notYet, open and import; src: TextMouth/Platform/macOS/Terminal/AppChannel.swift, TextMouth/Platform/macOS/Terminal/AppRequest.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift -->
+
+Only the app writes its library, so a command that changes it asks the app that runs.
+`AppChannelListener` listens on the Unix socket `Terminal/app` below `MachineLocalPaths.root`, from the first Library window until the app quits.
+The folder is the user's own with mode 0700, and each side asks `getpeereid` for the other's user.
+There is no further protection: a program that runs as the listener can delete the files itself.
+
+A connection carries one `AppRequest` and one `AppAnswer`.
+Each is a frame of four bytes of length and at most 1 MiB of JSON, `{"version": 1, "body": …}`.
+Raise `AppChannel.version` with any change to a request or an answer: each side reads the version first and refuses another one.
+A request is named after what it asks, so that `findBooks` can serve other commands too.
+`AppConnection` gives a frame five seconds, and the listener serves 16 commands at once, so one that hangs holds up nobody.
+The TextMouth that started last takes the socket over.
+None removes the file as it quits, since it may be the next one's.
+If it can't listen, `TERMINAL_CHANNEL` in the debug log says why, and the next Library window tries again.
+
+`AppCaller.ask` opens the app in the background if none runs, and asks again for a minute while there is no answer or `notYet`.
+It sends a removal only once, since a lost answer doesn't tell whether the book has gone.
+An app that has long been open without listening, unless the command opened it, or that answers in another version, is from before an update.
+
+## Removing a book from Terminal
+<!-- id: terminal-delete-code; keys: tmouth delete, RemovalOffer, offerRemoval, removeBook, removalWaits, RemovalMode, takeOutOfLibraryOnly, --yes; src: TextMouth/Platform/macOS/Terminal/TMouthDelete.swift, TextMouth/Platform/macOS/Terminal/LibraryViewModel+AppRequests.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/RemovalWording.swift -->
+
+`TMouth.delete` first asks for all the names, holds what the app found against them, and goes on only if each fits one book.
+For each book the app then makes a `RemovalOffer`: the book, the way its files go, and the app's own question about it.
+The command asks that question and sends the offer back unchanged.
+`LibraryViewModel.answer(_:trash:isWanted:)` makes the offer again from its own row and removes the book only if the two are equal.
+So a book whose title, package or consequences have changed since the question stays.
+Private books are never found, nor removed by their ID, and an ID that two rows have removes neither.
+
+The answer is one uninterrupted step on the main actor.
+It removes with the functions of [the Library's own removal](state/removals.md), but the way comes from the offer and never from the preference.
+What the Library would close, stop or ask about first refuses the removal instead (`removalWaits(for:)`), so a command changes nothing the listener has open.
+A list whose last save failed is saved again before the question, since the old one would bring the book back without its files.
+
+The book keeps its row, with the listener's place, until the disk shows its package gone, and in the Trash if it was to go there.
+Then the list is saved, once for each book, and only then does the app report the removal.
+If that save fails, the answer is `notSaved` and says where the files are, while the Library window offers to save again.
+The app removes nothing for a command that has ended meanwhile.
+
+The question goes to standard error, which keeps it out of the results, and only what is typed after it counts.
+
 ## Checking a build
-<!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments; src: TextMouthProductionTests/TMouthTests.swift, Scripts/l10n/tests/test_pack.py -->
+<!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments; src: TextMouthProductionTests/TMouthTests.swift, TextMouthProductionTests/AppChannelTests.swift, TextMouthProductionTests/AppRequestTests.swift, TextMouthProductionTests/TMouthDeleteTests.swift, Scripts/agents/probes/tmouth-delete/run.py, Scripts/l10n/tests/test_pack.py -->
 
 `TMouthTests` keeps two attachments in the hosted test results.
 `tmouth TestData output` holds the command output for the sample EPUB, its library copy and a local feed.
@@ -128,3 +171,8 @@ Separate tests use a writable copy so a permission failure cannot hide a missing
 Fixed single-input examples check the output bytes, including the JSON keys and final newline.
 A ten-file batch checks the order, names of both failures, eight saved files and final status.
 Another test saves two later outputs during the first password prompt and checks that both survive `--force`.
+
+`AppChannelTests` has both ends of the channel in a temporary folder, `AppRequestTests` the app's answers and removals, and `TMouthDeleteTests` the command as it is typed.
+A folder stands in for the Trash, and no test looks for the app that runs.
+`Scripts/agents/probes/tmouth-delete/run.py`, a [program of a shared list](../developer/testing-github-list.md#time-limits-and-logs-of-a-part), runs the built command and app on GitHub's Macs.
+Only it shows that the command finds or opens the app, once and in the background, and that files reach the real Trash.

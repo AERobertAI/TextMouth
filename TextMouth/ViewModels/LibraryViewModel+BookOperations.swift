@@ -97,6 +97,15 @@ extension LibraryViewModel {
         }
     }
 
+    /// Remove from Library Only, as the library's own commands do it: what
+    /// could not be done is reported through the library's error alert.
+    func removeBooksFromLibraryOnly(_ books: [Book]) {
+        let problems = takeOutOfLibraryOnly(books)
+        if let message = Self.libraryOnlyRemovalProblems(refused: problems.refused, recordsLeft: problems.recordsLeft) {
+            presentAlert(message)
+        }
+    }
+
     /// Remove books from the library index only, keeping each .tmb package
     /// and its content file on disk for a later re-import (TODO S06). Each
     /// package is retired before its row is removed
@@ -104,12 +113,13 @@ extension LibraryViewModel {
     /// keeps orphan adoption from bringing the book back after a restart or
     /// a rebuild, and metadata writes still queued or in flight for it are
     /// dropped. A book whose package cannot be marked stays in the library,
-    /// and a bookInfo.json that cannot be deleted does not undo the removal;
-    /// either problem is reported through the library's error alert.
+    /// and a bookInfo.json that cannot be deleted does not undo the removal.
     ///
     /// A package that another book uses too stays that book's, unmarked and
     /// with its record, as when its files were to go (`removeWithFiles`).
-    func removeBooksFromLibraryOnly(_ books: [Book]) {
+    /// - Returns: Either problem, a line for each book, as
+    ///   `libraryOnlyRemovalProblems(refused:recordsLeft:)` takes them.
+    func takeOutOfLibraryOnly(_ books: [Book]) -> (refused: [String], recordsLeft: [String]) {
         var refused: [String] = []
         var recordsLeft: [String] = []
         var removed = Set<UUID>()
@@ -156,9 +166,7 @@ extension LibraryViewModel {
             removed.insert(book.id)
         }
         if !removed.isEmpty { saveRemoval([], handedOver: !shared.sharedKeys.isEmpty) }
-        if let message = Self.libraryOnlyRemovalProblems(refused: refused, recordsLeft: recordsLeft) {
-            presentAlert(message)
-        }
+        return (refused, recordsLeft)
     }
 
     /// What Remove from Library Only could not do, as the error alert says

@@ -4,12 +4,12 @@
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 
 ## The SwiftUI windows
-<!-- id: swiftui-windows; keys: WindowGroup, openWindow, window ID value, book-reader, multiple Library windows, settings toolbar tabs; src: TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Views/ContentView.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouthProductionTests/SettingsTabFitTests.swift -->
+<!-- id: swiftui-windows; keys: WindowGroup, openWindow, window ID value, book-reader, multiple Library windows, settings toolbar tabs, window size; src: TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Platform/macOS/Views/KeptWindowFrame.swift, TextMouth/Views/ContentView.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouthProductionTests/SettingsTabFitTests.swift -->
 
 One SwiftUI application.
 TextMouthApp (Platform/macOS/App/TextMouthApp.swift) declares three kinds of window:
 
-- Library windows (LibraryWindowView, ContentView, and LibraryView).
+- Library windows (LibraryWindowView, ContentView, and LibraryView, in the scene whose ID is LibraryWindowView.windowID).
   The first opens at launch, and Command-N opens more.
 - Reader windows, one per book, identified by the book's ID (BookReaderWindowView, in the scene whose ID is BookReaderWindowView.windowID).
   A window's book can change in place when listening goes on to the next book, its scene value becoming the next book's ID in the same window (0.2.5, in [Windows](state/windows.md)).
@@ -18,6 +18,9 @@ TextMouthApp (Platform/macOS/App/TextMouthApp.swift) declares three kinds of win
   SettingsTabContent matches each tab with its view.
   SettingsTabPage draws every tab but Text and Library in the grouped form style, which scrolls and fills the window's width, keeping checkboxes and bordered fields (SettingsTab.scrollsAsAWhole); the Text tab's rule list and the Library tab's list of views scroll by themselves.
   SettingsTabFitTests finds every AppKit control of each tab where the window shows it or a scroll view reaches it, and measures each tab's height and width without a window (TODO A10).
+
+Each opens where and as large as it was left (keepsWindowFrame, in KeptWindowFrame.swift), since SwiftUI forgets the frame of windows that don't come back at a launch (B385).
+The app that hosts the tests has a Library scene of another ID, so a test run leaves the size of the listener's own window alone.
 
 ## The AppKit windows
 <!-- id: appkit-windows; keys: NSWindowController, windowShouldClose, close prompt, unsaved take, recording window, audio editor window; src: TextMouth/Platform/macOS/Views/Recording/RecordingWindowController.swift, TextMouth/Views/Recording/RecordingWindowView.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorWindowController.swift, TextMouth/Views/AudioEditor/AudioEditorView.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift -->

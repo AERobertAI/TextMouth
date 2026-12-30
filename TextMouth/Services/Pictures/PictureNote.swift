@@ -45,7 +45,10 @@ enum PictureNoteMark {
                   picture.characterOffset >= 0, picture.range.upperBound <= length else { return false }
             let start = text.index(atUTF16Offset: picture.range.lowerBound)
             let end = text.index(atUTF16Offset: picture.range.upperBound)
-            return text[start..<end].trimmingCharacters(in: .whitespaces) != PictureWording.noDescription
+            // A mark alone would sound before the following paragraph and
+            // make even an empty chapter look speakable.
+            let words = String(text[start..<end]).joiningSoftHyphens.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !words.isEmpty && words != PictureWording.noDescription
                 && !isInsideWord(start, of: text) && !isInsideWord(end, of: text)
         }
         .map(\.characterOffset)
@@ -54,9 +57,10 @@ enum PictureNoteMark {
 
     /// Whether the characters on both sides of `place` belong to one word:
     /// two letters or digits, neither of a script that puts no space between
-    /// words.
+    /// words. Look through discretionary breaks that speech removes.
     private static func isInsideWord(_ place: String.Index, of text: String) -> Bool {
-        guard let before = text[..<place].unicodeScalars.last, let after = text[place...].unicodeScalars.first else { return false }
+        guard let before = text[..<place].unicodeScalars.last(where: { $0 != "\u{AD}" }),
+              let after = text[place...].unicodeScalars.first(where: { $0 != "\u{AD}" }) else { return false }
         return [before, after].allSatisfy { scalar in
             (scalar.properties.isAlphabetic || scalar.properties.numericType != nil) && WordScript.script(ofLetter: scalar) == nil
         }

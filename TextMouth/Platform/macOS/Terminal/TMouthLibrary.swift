@@ -18,19 +18,15 @@ extension TMouth {
         try DatalessFiles.withoutDownloading {
             let shelf = Shelf(root: request.libraryRoot.resolvingSymlinksInPath())
             let books = try shelf.books(in: request.options["--folder"])
-            // A shell's keyboard types a straight apostrophe, and a title has any kind.
-            let typed = (name ?? query).foldingApostrophesAndSpaces()
             if let name {
-                let id = UUID(uuidString: name)
-                let matches = books.filter {
-                    id == nil ? $0.title.foldingApostrophesAndSpaces().localizedCaseInsensitiveCompare(typed) == .orderedSame : $0.id == id
-                }
+                let matches = Self.books(named: name, in: books)
                 guard matches.count == 1, let book = matches.first else { throw Failure(message: TMouthWording.whichBook) }
                 try show(shelf.info(book), json: request.json)
                 return
             }
             // Finish reading before printing, so a damaged file cannot
             // leave a partial list or half a JSON document.
+            let typed = query.foldingApostrophesAndSpaces()
             var rows: [(Book, BookSearchResult?)] = []
             for book in books {
                 let hit = try searching ? shelf.firstMatch(in: book, query: query) : nil
@@ -44,6 +40,21 @@ extension TMouth {
             }
             try list(rows, json: request.json)
         }
+    }
+
+    /// The books of `books` that the listener can mean by `name`.
+    static func books(named name: String, in books: [Book]) -> [Book] {
+        let fits = matcher(for: name)
+        return books.filter { fits($0.title, $0.id) }
+    }
+
+    /// Tells of a book's title and ID whether `name` stands for it: `name`
+    /// is the ID, or else the whole title, in capitals or not. A shell's
+    /// keyboard types a straight apostrophe, and a title has any kind.
+    static func matcher(for name: String) -> (_ title: String, _ id: UUID) -> Bool {
+        if let typed = UUID(uuidString: name) { return { _, id in id == typed } }
+        let typed = name.foldingApostrophesAndSpaces()
+        return { title, _ in title.foldingApostrophesAndSpaces().localizedCaseInsensitiveCompare(typed) == .orderedSame }
     }
 
     /// Put the book and its first matching passage before its reusable ID.
@@ -60,8 +71,7 @@ extension TMouth {
             return
         }
         for (book, hit) in rows {
-            let author = Book.isUnknownAuthor(book.author) ? "" : ", " + book.author
-            try line(Self.field(book.title + author))
+            try line(Self.field(FoundBook(book).titleAndAuthor))
             if let hit { try line("\(hit.chapterIndex + 1). " + Self.field(hit.contextSnippet)) }
             try line(book.id.uuidString)
         }

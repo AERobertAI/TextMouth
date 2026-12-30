@@ -330,7 +330,8 @@ extension ReaderViewModel {
     /// words. In Chinese, Japanese, and Thai, which write no spaces between
     /// words, the dictionaries count them (B164).
     nonisolated static func whereAmIQuote(of sentence: String) -> String? {
-        let line = sentence.whitespaceCollapsed
+        // Count words as the listener hears them, even at the cut.
+        let line = sentence.joiningSoftHyphens.text.whitespaceCollapsed
         guard !line.isEmpty else { return nil }
         var end = line.startIndex
         for _ in 0..<whereAmIQuoteWordLimit where end < line.endIndex {
@@ -489,7 +490,7 @@ extension ReaderViewModel {
 
         // Guarded like the book's own speech: the announcement quotes the
         // book, and the engine reads tag-shaped text as markup.
-        let utterance = AVSpeechUtterance(string: SpeechMarkupGuard.neutralized(text))
+        let utterance = AVSpeechUtterance(string: SpeechMarkupGuard.neutralized(text.joiningSoftHyphens.text))
         utterance.voice = speechService.currentVoice
         utterance.rate = SpeechService.rateForWPM(speechService.wordsPerMinute)
         utterance.prefersAssistiveTechnologySettings = false
@@ -944,6 +945,8 @@ extension ReaderViewModel {
     /// Post `message` from the key (or main) window at `priority`, and
     /// remember it in `lastAnnouncement`.
     private func postAnnouncement(_ message: String, priority: NSAccessibilityPriorityLevel) {
+        // A heading or a quoted sentence still has the book's spelling.
+        let message = message.joiningSoftHyphens.text
         lastAnnouncement = message
         VoiceOverAnnouncer.announce(message, priority: priority)
     }

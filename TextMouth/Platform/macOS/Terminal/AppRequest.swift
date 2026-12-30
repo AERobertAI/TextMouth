@@ -1,0 +1,96 @@
+import Foundation
+
+/// What a command can ask of the TextMouth that runs (FR132). A request is
+/// named after what it asks, not after the command, so that another command
+/// can ask it too. `AppChannel.version` goes up when any of these change.
+enum AppRequest: Codable, Equatable, Sendable {
+    /// The books that each of these names stands for: a title, or an ID.
+    case findBooks([String])
+    /// What the removal of the book in this way would do. It changes nothing.
+    case offerRemoval(of: FoundBook, RemovalMode)
+    /// The removal, which the listener agreed to in exactly these terms.
+    case removeBook(RemovalOffer)
+
+    /// Whether the app does something once it has this. If its answer is
+    /// lost then, nobody knows whether it did.
+    var changesLibrary: Bool {
+        if case .removeBook = self { true } else { false }
+    }
+}
+
+/// What the app answers.
+enum AppAnswer: Codable, Equatable, Sendable {
+    /// For each name asked for, in the same order, every book it fits.
+    case found([[FoundBook]])
+    /// What the removal would do.
+    case offered(RemovalOffer)
+    /// The book is out of the library and the disk agrees: what became of
+    /// its files, and the report in the app's words.
+    case removed(RemovalMode, report: String)
+    /// Nothing was done, and why.
+    case refused(AppRefusal)
+    /// Nothing was done, since the app can't answer yet: ask again.
+    case notYet
+}
+
+/// A book as a command knows it, with all that must still be true of it when
+/// it is removed.
+struct FoundBook: Codable, Equatable, Sendable {
+    let id: UUID
+    let title: String
+    /// Nil where nothing names one.
+    let author: String?
+    /// The folder and the name of its package in the library.
+    let package: String
+
+    /// `book` as the library has it now.
+    init(_ book: Book) {
+        id = book.id
+        title = book.title
+        author = Book.isUnknownAuthor(book.author) ? nil : book.author
+        package = book.folderPath + "/" + book.tmbDirectoryName
+    }
+
+    /// The title and the author on one line, as `tmouth list` prints them.
+    var titleAndAuthor: String {
+        [title, author].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+/// The terms of a removal: the command shows them, and sends them back when
+/// the listener agrees. The app goes ahead only while they are still the
+/// same to the letter, so nothing else than what was shown can be removed.
+struct RemovalOffer: Codable, Equatable, Sendable {
+    let book: FoundBook
+    let way: RemovalMode
+    /// The app's own question about it, with what becomes of the files, here
+    /// and on other devices.
+    let question: String
+}
+
+/// Why the app did nothing, or not all of it.
+struct AppRefusal: Error, Codable, Equatable, Sendable {
+    /// What a script goes by. The names stay as they are.
+    enum Code: String, Codable, Sendable {
+        /// It is open in a reader.
+        case open
+        /// It is being edited, transcribed, exported or otherwise worked on.
+        case busy
+        /// An episode or article, which belongs to its feed.
+        case feedItem = "feed-item"
+        /// It is no longer what the command found.
+        case changed
+        /// The library is away, being moved or repaired, or can't be saved.
+        case unavailable
+        /// The files have gone where they should, but the library's list
+        /// without the book couldn't be saved.
+        case notSaved = "not-saved"
+        /// The files couldn't be moved or deleted, or weren't seen where they
+        /// should be afterwards, and the book is still in the library.
+        case failed
+    }
+
+    let code: Code
+    /// The whole line for the listener, with the title if it is about a book.
+    let words: String
+}

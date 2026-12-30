@@ -27,6 +27,11 @@ enum LibraryWindowWording {
 
 /// Root view for a library window. Each library window has its own navigation state.
 struct LibraryWindowView: View {
+    /// The ID of the Library's window group. Without one, its windows are named after the whole type of their content, which
+    /// changes with nearly every version, and a size saved under that name was lost with it (B385). The app that hosts the
+    /// tests has another, so that it leaves the size of the listener's own Library window alone.
+    nonisolated static let windowID = TextMouthRuntime.current.isHostedTest ? "library-tests" : "library"
+
     @EnvironmentObject var libraryViewModel: LibraryViewModel
     @EnvironmentObject var settingsViewModel: SettingsViewModel
     @EnvironmentObject var libraryWindowRouter: LibraryWindowRouter

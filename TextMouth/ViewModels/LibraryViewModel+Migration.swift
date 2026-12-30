@@ -2648,8 +2648,7 @@ extension LibraryViewModel {
             return .failure(SentenceWording.joined([
                 // Translators: Start of Use This Library relaunch failure. %1$@: library folder. %2$@: system reason sentence.
                 InterfaceText.line("libraryViewModel.openNextTime", "TextMouth will open the library in \(folder.path) the next time it opens, but it couldn't open again by itself: \(error.localizedDescription)"),
-                // Translators: Last sentence of Use This Library relaunch failure.
-                InterfaceText.line("libraryViewModel.quitOpenAgain", "Quit TextMouth and open it again."),
+                LibraryViewModelWording.openAgain,
             ]))
         }
         // The changes a library that isn't available couldn't take are given
