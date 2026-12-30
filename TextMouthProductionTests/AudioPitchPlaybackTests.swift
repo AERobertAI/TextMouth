@@ -582,6 +582,45 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(places.last), 1.2)
     }
 
+    /// The second clip starts earlier in the same recording. A tick
+    /// measured as that seek lands must not put the old file time back
+    /// and finish the new clip, or move the chapter time past its start.
+    func testAnEarlierClipInTheSameFileResetsTheHeardPlace() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        let events = PlaybackEvents(observing: playback)
+        let url = try silentFile(named: "reordered.wav", lasting: 5)
+        let clips = [AudioClipChain.Clip(url: url, start: 3, end: 4), AudioClipChain.Clip(url: url, start: 0.25, end: 2.25)]
+        var places: [TimeInterval] = []
+        playback.onPositionUpdate = { places.append($0) }
+        XCTAssertTrue(playback.playClips(try XCTUnwrap(AudioClipChain(clips: clips)), fromChapterTime: 0))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 4, accuracy: 0.001)
+        XCTAssertTrue(eventually { playback.currentTime > 1.1 })
+        XCTAssertEqual(events.finishedCount, 0)
+        XCTAssertTrue(playback._playerItemForTesting === item)
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 2.25, accuracy: 0.001)
+
+        // A heading pause switched off again must leave a tapped clip
+        // bounded, even during the sleep timer's fade.
+        playback.setVolume(0.3)
+        playback.stopsAfterLastClip = { true }
+        playback.refreshClipBoundary()
+        playback.stopsAfterLastClip = { false }
+        playback.refreshClipBoundary()
+        let clock = item.currentTime().seconds
+        playback.pause()
+        XCTAssertEqual(playback.currentTime, 1 + clock - tap.delay - 0.25, accuracy: 0.02)
+        XCTAssertEqual(try XCTUnwrap(playback.timeLeftToPlay), 3 - playback.currentTime, accuracy: 0.001)
+        XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 2.25, accuracy: 0.001)
+        XCTAssertEqual(playback.outputVolume, 0.3, accuracy: 0.001)
+        XCTAssertEqual(places, places.sorted(), "chapter time went back at the change of file time")
+        XCTAssertTrue(playback.resume())
+        XCTAssertTrue(eventually { events.finishedCount == 1 })
+    }
+
     /// A book opened, played for a moment and closed ten times stands where
     /// it stood, or later: its place is saved as the reader saves it, in
     /// tenths of a second.

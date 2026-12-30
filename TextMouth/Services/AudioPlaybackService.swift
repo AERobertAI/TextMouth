@@ -2276,6 +2276,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// time while a seek to the end landed).
     private func playerClockDidTick() {
         guard let player else { return }
+        // Seek completions run on any queue. If a rewind lands as we
+        // read the old clock, the tap's floor would pin every later
+        // position to that old place. Keep untapped tick handling as is.
+        let seekingWithTap = loadedPitchTap != nil && seekGate.isSeeking
         let clock = CMTimeGetSeconds(player.currentTime())
         // While the player plays another item than the loaded file's, as it
         // does for a moment when it rolls on from one file into the next,
@@ -2288,7 +2292,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             ? .ignore
             : AudioPositionObserverPolicy.action(
                 seconds: seconds,
-                isSeeking: seekGate.isSeeking,
+                isSeeking: seekingWithTap || seekGate.isSeeking,
                 isPlaying: isPlaying && !isPaused,
                 hasFinished: hasFinishedPlay,
                 clipEndTime: clipEndTime
@@ -2692,11 +2696,13 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         guard item === playerItem, let player, let url = loadedURL else { return }
         // Only the newest check runs; scheduling another cancelled this one.
         progressCheck = nil
+        // As in the tick, a seek can land during the clock read.
+        let seekingWithTap = loadedPitchTap != nil && seekGate.isSeeking
         let reachedEndOfFile = Self.isAtEndOfFile(item)
         // With no tick or notice, a tapped file or a cut chain would wait
         // forever at its end or mistake a deliberate stop for a stall.
         // A seek may still move away.
-        if isPlaying, !isPaused, !seekGate.isSeeking, player.currentItem === item,
+        if isPlaying, !isPaused, !seekingWithTap, !seekGate.isSeeking, player.currentItem === item,
            passageEnd != nil || chained?.chain.isCut == true || loadedPitchTap != nil,
            reachedEndOfFile || isAtPassage(item) {
             endOnceHeard()
