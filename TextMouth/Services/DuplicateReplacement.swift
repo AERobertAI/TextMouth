@@ -321,7 +321,8 @@ enum DuplicateReplacement {
     /// inside the package. A file outside its package, which no import
     /// makes, is taken to be at the top of it.
     static func location(of copy: Book, movedTo package: URL, folderPath: String) -> Book.FileLocation {
-        Book.FileLocation(
+        guard copy.home == .shared else { return copy.fileLocation }
+        return Book.FileLocation(
             folderPath: folderPath,
             filePath: movedFile(of: copy, into: package).path,
             tmbDirectoryName: copy.tmbDirectoryName
@@ -1756,7 +1757,7 @@ extension Book {
     func withID(_ id: UUID) -> Book {
         var info = makeBookInfo()
         info.metadata.bookID = id
-        var book = Book(record: info, filePath: filePath, folderPath: folderPath, tmbDirectoryName: tmbDirectoryName)
+        var book = Book(record: info, filePath: filePath, folderPath: folderPath, tmbDirectoryName: tmbDirectoryName, home: home)
         book.fileLocation = fileLocation
         return book
     }

@@ -469,7 +469,7 @@ extension LibraryViewModel {
     func removePassword(of bookID: UUID, then finished: @escaping @MainActor (OperationOutcome) -> Void) {
         // A book without a package, of an old library that could not be
         // moved yet, is read from the listener's own file: never rewritten.
-        guard let book = bookByID(bookID), !book.tmbDirectoryName.isEmpty, library.booksInPackage(of: bookID).count == 1 else {
+        guard home == .shared, let book = bookByID(bookID), !book.tmbDirectoryName.isEmpty, library.booksInPackage(of: bookID).count == 1 else {
             return finished(.failure(ProtectionWording.removeFailed))
         }
         if let refusal = textRewriteRefusal(of: bookID) { return finished(.failure(refusal)) }
@@ -531,6 +531,7 @@ extension LibraryViewModel {
     /// Refuse unavailable books before the password field appears. The
     /// final exchange repeats the ownership and editing checks.
     func protectionRefusal(for book: Book, changing: Bool, access: MaintenanceFileAccess = .live) async -> String? {
+        guard home == .shared else { return ProtectionWording.unavailable }
         if book.format.isAudio { return ProtectionWording.audioRefusal }
         if book.isFeedItem && !changing { return ProtectionWording.feedRefusal }
         if textEditSessions.isEditing(book.id) { return ProtectionWording.editingRefusal }

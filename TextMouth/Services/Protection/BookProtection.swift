@@ -25,7 +25,8 @@ enum BookProtection {
     /// A named package is insufficient. A stale row, a parent link or a
     /// shared package could otherwise change a file outside this book.
     static func checkedPackage(of book: Book) throws -> URL {
-        guard !book.format.isAudio, !BookTextEditSessions.shared.isEditing(book.id),
+        // A password change also needs the listener's index and recovery journal.
+        guard book.home == .shared, !book.format.isAudio, !BookTextEditSessions.shared.isEditing(book.id),
               !FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id, home: book.home).path),
               let package = SealedText.package(of: book),
               !DatalessFiles.isDataless(package), !DatalessFiles.isDataless(book.bookFileURL),
@@ -415,6 +416,7 @@ struct PasswordChangeJournal: Codable {
     /// Recover only the named packages. An unavailable library or package
     /// leaves the journal for the next launch, without forcing a download.
     static func recover(in library: inout Library) {
+        guard library.belongsToSharedLibrary else { return }
         guard let files = try? FileManager.default.contentsOfDirectory(atPath: folder.path), !files.isEmpty else { return }
         var repaired: [UUID] = []
         DatalessFiles.withoutDownloading {
@@ -531,7 +533,7 @@ extension Book {
     /// Original private fields are in the old record. The title, author,
     /// numbers, bookmarks and playback choices may have changed since.
     fileprivate func restoredRow(from info: BookInfo, in folder: URL, plan: SealedBook) throws -> Book {
-        let original = Book(record: info, filePath: filePath, folderPath: folderPath, tmbDirectoryName: tmbDirectoryName)
+        let original = Book(record: info, filePath: filePath, folderPath: folderPath, tmbDirectoryName: tmbDirectoryName, home: home)
         guard original.format == plan.format else { throw UnlockFailure.damaged }
         var row = self
         row.format = plan.format

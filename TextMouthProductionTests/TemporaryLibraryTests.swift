@@ -124,6 +124,31 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
     }
 
+    /// Rebuilding a row from the package and changing its ID both make a new
+    /// Book. Neither step may detach the row from its private writer.
+    func testAnImportedRecordAndANewIDStillOwnTheirHome() throws {
+        let before = try snapshot()
+        let original = try privateBook()
+        try original.saveBookInfoThrowing()
+        let restored = FileImportService.bookFromPackageInfo(
+            try BookInfo.load(from: original.tmbDirectory), packageURL: original.tmbDirectory,
+            folderPath: "", tmbName: original.tmbDirectoryName, home: original.home
+        )
+        let renamed = restored.withID(UUID())
+        XCTAssertNotEqual(renamed.id, original.id)
+        XCTAssertEqual(renamed.home, original.home)
+        XCTAssertEqual(renamed.bookFileURL, original.bookFileURL)
+        XCTAssertEqual(renamed.tmbDirectory, original.tmbDirectory)
+        XCTAssertThrowsError(try BookProtection.checkedPackage(of: renamed))
+        var stripped = Library(books: [renamed])
+        stripped.books.removeAll()
+        XCTAssertFalse(Writer.saveAndWait(stripped))
+        Writer.saveBookInfo(for: renamed)
+        Writer.flushPendingSave()
+        XCTAssertEqual(try BookInfo.load(from: original.tmbDirectory).metadata.bookID, original.id)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
     /// Put sentinels in the ordinary caches. Removing plain copies of the
     /// private book must leave all of them intact despite identical IDs.
     func testCachesAndTheirCleanupBelongToOneHome() throws {
@@ -316,7 +341,7 @@ final class TemporaryLibraryTests: XCTestCase {
             book.home.writes.suspend()
             defer { book.home.writes.resume() }
             var model: LibraryViewModel? = LibraryViewModel(home: book.home)
-            weak var released = model
+            weak let released = model
             model?.library.books.append(book)
             model?.save()
             model?.persistReadingPosition(bookID: book.id, position: ReadingPosition(characterOffset: 15))

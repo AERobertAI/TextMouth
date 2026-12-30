@@ -1359,13 +1359,15 @@ enum FileImportService {
         _ info: BookInfo,
         packageURL: URL,
         folderPath: String,
-        tmbName: String
+        tmbName: String,
+        home: LibraryHome = .shared
     ) -> Book {
         Book(
             record: info,
             filePath: packageURL.appendingPathComponent(info.metadata.originalFileName).path,
             folderPath: folderPath,
-            tmbDirectoryName: tmbName
+            tmbDirectoryName: tmbName,
+            home: home
         ).placedInLibraryFolder()
     }
 

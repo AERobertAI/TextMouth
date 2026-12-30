@@ -2259,7 +2259,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// places and the other records nested in it (the reading position, the
     /// bookmarks, the fingerprints) keep theirs, since they are the same
     /// objects in a row and in a record.
-    init(record: BookInfo, filePath: String, folderPath: String, tmbDirectoryName: String) {
+    init(record: BookInfo, filePath: String, folderPath: String, tmbDirectoryName: String, home: LibraryHome = .shared) {
         let metadata = record.metadata
         let state = record.state
         self.init(
@@ -2321,7 +2321,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             htmlReading: metadata.htmlReading,
             tableReading: metadata.tableReading,
             marginReading: metadata.marginReading,
-            webSource: metadata.webSource
+            webSource: metadata.webSource,
+            home: home
         )
     }
 

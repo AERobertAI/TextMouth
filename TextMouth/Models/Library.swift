@@ -438,7 +438,8 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         unreadableRows: [UnreadableLibraryRow] = [],
         home: LibraryHome = .shared
     ) {
-        self.home = home
+        // A one-row snapshot stays private even if its last row is removed.
+        self.home = home == .shared ? books.first?.home ?? home : home
         self.books = books
         self.folders = folders
         self.folderSortSettings = folderSortSettings
