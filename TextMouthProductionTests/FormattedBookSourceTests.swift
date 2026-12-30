@@ -191,25 +191,34 @@ final class FormattedBookSourceTests: XCTestCase {
         #endif
     }
 
-    /// Serve one book through the app's handler and line up its actual DOM
-    /// with the spoken chapter, on both platforms (FU55).
+    /// Serve one book through the app's handler and ready its page. The
+    /// answer is nil where the script refuses it.
     @MainActor
-    private func load(
-        _ html: String, reading text: String, in page: FormattedTextPage, styled: Bool = true,
-        language: String = "", following: [String] = [], window: Range<Int>? = nil
-    ) async throws {
+    private func prepare(
+        _ html: String, in page: FormattedTextPage, styled: Bool = true, language: String = ""
+    ) async throws -> [String: Any]? {
         let file = try makeSandboxDirectory("OwnHTML").appendingPathComponent("book.html")
         try Data(html.utf8).write(to: file)
         page.handler.files = FormattedBookFiles(source: FormattedBookSource(kind: .htmlFile, fileURL: file), maps: try mapCache())
         page.handler.documentPath = file.lastPathComponent
         page.handler.usesBookStyle = styled
         let url = try XCTUnwrap(FormattedBookSource.url(forPath: file.lastPathComponent))
-        guard await page.load(at: url) else { return XCTFail("The book's page did not load") }
-
-        let prepared = await page.script("return textmouth.prepare(options)", ["options": [
+        let isLoaded = await page.load(at: url)
+        XCTAssertTrue(isLoaded, "The book's page did not load")
+        return await page.script("return textmouth.prepare(options)", ["options": [
             "style": styled, "css": FormattedTextScript.ownStyleSheet(usesBookStyle: styled),
             "name": "Reading", "language": language, "ourLanguage": "en", "picture": "Picture", "footnote": "Note %@"
         ]]) as? [String: Any]
+    }
+
+    /// Ready a book's page and line up its actual DOM with the spoken
+    /// chapter, on both platforms (FU55).
+    @MainActor
+    private func load(
+        _ html: String, reading text: String, in page: FormattedTextPage, styled: Bool = true,
+        language: String = "", following: [String] = [], window: Range<Int>? = nil
+    ) async throws {
+        let prepared = try await prepare(html, in: page, styled: styled, language: language)
         let texts = try XCTUnwrap(prepared?["texts"] as? [String])
         let blocks = try XCTUnwrap(prepared?["blocks"] as? [Int])
         let aligned = FormattedTextAlignment.align(chapter: 0, of: [text] + following, page: .init(texts: texts, blocks: blocks))
@@ -222,6 +231,20 @@ final class FormattedBookSourceTests: XCTestCase {
             "trims": !following.isEmpty, "edges": aligned.edges(of: shown)
         ]) as? [String: Any]
         XCTAssertEqual(result?["ok"] as? Bool, true)
+    }
+
+    /// WebKit shows an XHTML document that is not well formed up to its first error, below "This page contains the following
+    /// errors". With the error near a chapter's end enough words lined up, and VoiceOver met that message at the chapter's start.
+    @MainActor
+    func testADocumentThatIsNotWellFormedIsRefused() async throws {
+        for (ending, isShown) in [("Rowe &amp; Sons", true), ("Rowe & Sons", false)] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            let answer = try await prepare("""
+                <?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><p>One.</p><p>\(ending)</p></body></html>
+                """, in: page)
+            XCTAssertEqual(answer != nil, isShown, ending)
+        }
     }
 
     /// Spoken words under aria-hidden must reach VoiceOver too, even the

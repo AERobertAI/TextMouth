@@ -494,6 +494,9 @@ enum FormattedTextScript {
       }
 
       function prepare(options) {
+        // WebKit shows an XHTML document that is not well formed only up to
+        // its first error, below a message of its own.
+        if (document.querySelector('parsererror')) { return null; }
         const root = document.documentElement;
         const body = document.body || root;
         // With the book's style off, nothing of it stays.

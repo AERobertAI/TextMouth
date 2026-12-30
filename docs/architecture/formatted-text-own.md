@@ -30,6 +30,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   The script's `prepare` points each picture and style sheet link whose address the archive saved at its number; any other address stays, and the content rules block it.
   An archive whose main page is plain text has no document (`webPageType`): shown as HTML, its paragraphs would run together.
 - A document is served as XHTML when its extension says so, when the book is an EPUB, or when it begins as XML (`contentType(forPath:data:kind:)`), so MathML and self-closing tags read as written.
+  WebKit shows one that is not well formed only up to its first error, below a message of its own, so `prepare` refuses it and TextMouth's own page shows.
 - A page has the letters that are read aloud.
   An HTML book's bytes go through `TextFileDecoder` under the book's own encoding policy, a web archive's page through `WebArchiveReader.text(of:bytes:isHTML:fileName:)`, and both are served as UTF-8.
   Any document that is valid UTF-8 says so in its type (`documentType(of:isXHTML:)`), since WebKit would follow a wrong declaration, or take a page without one for Windows-1252.
