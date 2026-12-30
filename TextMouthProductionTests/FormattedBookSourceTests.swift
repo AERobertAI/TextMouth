@@ -260,6 +260,23 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(found, ["The", "The ferry left.", "We [12]rowed home.", "0", "17", "1"])
     }
 
+    /// Words in elements of their own, with no more than a space, a mark or a line break between them, are words by themselves.
+    /// They were joined to one that lined up with nothing, so a book with a span for each word never showed its own pages.
+    @MainActor
+    func testWordsInElementsOfTheirOwnLineUp() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("<html><body><p><span>the</span> <span>tide</span> <i>comes</i>-<b>in</b><br>and goes</p></body></html>",
+                       reading: "the tide comes-in and goes", in: page)
+        let found = await page.script("""
+            return [[0, 3], [4, 8], [9, 14], [15, 17], [18, 21], [22, 26]].map(([start, end]) => {
+              textmouth.show(0, 26, start, end, false, true);
+              return textmouth.state(false).word.join();
+            });
+            """) as? [String]
+        XCTAssertEqual(found, ["the", "tide", "comes", "in", "and", "goes"])
+    }
+
     /// The last word of a shared chapter can end inside an inline element.
     /// Keep its ending and the next picture when trimming both page edges.
     @MainActor

@@ -222,8 +222,9 @@ enum FormattedTextScript {
     ///   their numbers (`options.base` is the address the page was saved
     ///   from).
     ///   It answers `{texts, blocks, links}`: each text node that holds a
-    ///   letter or a digit, the number of the block element holding each,
-    ///   and how many links the page has.
+    ///   letter or a digit, after a space where one without any, or a line
+    ///   break, stands between it and the last in the same block; the number
+    ///   of the block element holding each; and how many links the page has.
     /// - `setupAligned(words, map, length, trims, edges, parts)`: takes the
     ///   alignment (`FormattedTextAlignment.Result`), makes each block of the
     ///   map focusable, shows any element with an aligned word that the
@@ -308,7 +309,9 @@ enum FormattedTextScript {
 
       // A book's own document (phase 5). `kept` holds its text nodes with
       // a letter or a digit, `keptBlock` the number of each one's block
-      // element, and `blockElements` those elements by number, as
+      // element, `gaps` a space for each that a space, a mark or a line
+      // break parts from the one before it in its block ('' for the
+      // others), and `blockElements` those elements by number, as
       // `prepare` found them. `aligned` is
       // null until `setupAligned`, and then holds the words that lined up
       // (flat: chapter start, chapter length, page start, page length) and
@@ -317,6 +320,7 @@ enum FormattedTextScript {
       const XHTML = 'http://www.w3.org/1999/xhtml';
       let kept = [];
       let keptBlock = [];
+      let gaps = [];
       let blockElements = [];
       let aligned = null;
       const blockNumber = new Map();
@@ -564,6 +568,7 @@ enum FormattedTextScript {
         // they are their paragraph's, though WebKit calls them blocks.
         kept = [];
         keptBlock = [];
+        gaps = [];
         blockElements = [];
         aligned = null;
         const displays = new Map();
@@ -586,8 +591,13 @@ enum FormattedTextScript {
           acceptNode: (node) => node.nodeType === 1 && unread.test(node.localName)
             ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
         });
+        // Whether a text with no word or a line break came since the last kept.
+        let isParted = false;
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          if (node.nodeType !== 3 || !wordy.test(node.data)) { continue; }
+          if (node.nodeType !== 3 || !wordy.test(node.data)) {
+            if (node.nodeType === 3 || node.localName === 'br') { isParted = true; }
+            continue;
+          }
           let element = node.parentElement;
           while (element && element !== body && isInline(element)) { element = element.parentElement; }
           element = element || body;
@@ -597,10 +607,15 @@ enum FormattedTextScript {
             numbers.set(element, number);
             blockElements.push(element);
           }
+          // Chinese lines up across one white space, and not across two.
+          const last = kept.length - 1;
+          const needsGap = isParted && keptBlock[last] === number && !/\s$/.test(kept[last].data) && !/^\s/.test(node.data);
+          gaps.push(needsGap ? ' ' : '');
+          isParted = false;
           kept.push(node);
           keptBlock.push(number);
         }
-        return {texts: kept.map((node) => node.data), blocks: keptBlock, links: links.length};
+        return {texts: kept.map((node, index) => gaps[index] + node.data), blocks: keptBlock, links: links.length};
       }
 
       function setupAligned(words, map, length, trims, edges, parts) {
@@ -613,6 +628,7 @@ enum FormattedTextScript {
         let at = 0;
         for (let index = 0; index < kept.length; index++) {
           if (index > 0 && keptBlock[index] !== keptBlock[index - 1]) { at += 1; }
+          at += gaps[index].length;
           starts[index] = at;
           at += kept[index].length;
         }

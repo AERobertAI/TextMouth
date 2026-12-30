@@ -27,7 +27,8 @@ enum FormattedTextAlignment {
     /// number of the block element that holds it (a paragraph, a heading, a
     /// list's item, a table's cell).
     struct Page: Equatable, Sendable {
-        /// Each text node's text.
+        /// Each text node's text, after a space where a space, a mark or a
+        /// line break stands between it and the last one in its block.
         var texts: [String]
         /// Each text node's block, numbered by the script.
         var blocks: [Int]
