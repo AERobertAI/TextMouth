@@ -25,6 +25,48 @@ final class SpeechPreparationCacheTests: XCTestCase {
 
     // MARK: - Kept while the inputs stay the same
 
+    /// Stop saves the letter reported inside a joined word. A new play
+    /// uses the same prepared speech and starts at that letter.
+    func testStopAndResumeInsideADividedWord() throws {
+        let chapter = Chapter(text: "At \u{AD}time\u{AD}\u{AD}table\u{AD} nine.")
+        try withReader(chapters: [chapter]) { reader, _ in
+            let start = try XCTUnwrap(reader.speechStartFromCursor())
+            reader.startSpeaking(start)
+            let report = NSRange(location: "At time".utf16.count, length: 5)
+            reader.speechService.onWordSpoken?(report, "table")
+            let middle = "At \u{AD}time\u{AD}\u{AD}".utf16.count
+            XCTAssertEqual(reader.currentCharacterOffset, middle)
+            XCTAssertEqual(SpeechService.wordStart(around: report.location, in: start.speech.text), "At ".utf16.count)
+            reader.stop()
+            XCTAssertEqual(reader.libraryViewModel.bookByID(reader.book.id)?.readingPosition?.characterOffset, middle)
+            let misses = reader.chapterSpeechCache.misses
+            let resume = try XCTUnwrap(reader.speechStartFromCursor())
+            XCTAssertEqual(reader.chapterSpeechCache.misses, misses)
+            XCTAssertEqual(resume.offset, SpeechService.resumeOffset(
+                reportedWord: report, usingDirectMode: true, directModeBaseOffset: 0, engineOffset: nil
+            ))
+            XCTAssertEqual(reader.playbackStartPlace(of: resume).characterOffset, middle)
+            var spoken: String?
+            reader.speechService._directUtteranceRecorderForTesting = { spoken = $0.speechString }
+            reader.startSpeaking(resume)
+            XCTAssertEqual(spoken, "table nine.")
+            silence(reader)
+        }
+    }
+
+    /// A summary uses a separate synthesizer, and the sentence it quotes
+    /// is shortened before the summary is handed over.
+    func testWhereAmIJoinsTheWordsItQuotes() throws {
+        let text = "The time\u{AD}\u{AD}table\u{AD}."
+        try withReader(chapters: [Chapter(text: text)]) { reader, _ in
+            var spoken: String?
+            reader._whereAmIUtteranceRecorderForTesting = { spoken = $0.speechString }
+            reader.speakWhereAmI(text)
+            XCTAssertEqual(spoken, "The timetable.")
+            XCTAssertEqual(ReaderViewModel.whereAmIQuote(of: text), spoken)
+        }
+    }
+
     /// A chapter asked for again with nothing changed is not prepared again,
     /// and is the same speech.
     func testAChapterIsPreparedOnceWhileItsInputsStayTheSame() throws {

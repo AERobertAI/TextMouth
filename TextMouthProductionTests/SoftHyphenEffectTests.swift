@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 @testable import TextMouthSearch
 
@@ -23,11 +24,11 @@ final class SoftHyphenEffectTests: XCTestCase {
     // MARK: - Speech
 
     /// Prepare exactly the written words, with no rendering or system voice.
-    private func speech(_ text: String, rules: SubstitutionPass = .none) -> ReaderViewModel.ChapterSpeech {
+    private func inputs(_ text: String, rules: SubstitutionPass = .none) -> ChapterSpeechInputs {
         ChapterSpeechInputs(
             chapterIndex: 0, text: text, repeatedSymbolRule: .init(style: .repeatEach, threshold: -1, symbols: ""),
             punctuationPauseLevel: 0, substitutions: rules
-        ).prepare()
+        )
     }
 
     /// Speech sees a whole word even across several cuts. The stored chapter
@@ -35,11 +36,11 @@ final class SoftHyphenEffectTests: XCTestCase {
     func testOnlySoftHyphensAreSilent() {
         let rest = " a-b &shy; &#173; a\u{200B}b\u{2060}c 👩‍🔧 क्‍ष क्‌ष"
         let source = "\u{AD}Buch\u{AD}\u{AD}laden\u{AD}" + rest
-        let spoken = speech(source)
+        let spoken = inputs(source).prepare()
         XCTAssertTrue(spoken.text.utf8.elementsEqual(("Buchladen" + rest).utf8))
         XCTAssertTrue(spoken.inputs.text.utf8.elementsEqual(source.utf8))
         XCTAssertEqual(spoken.offsetMap.stages.count, 4)
-        let plain = speech(String(repeating: "a\u{A0}b\u{12D}", count: 250_000))
+        let plain = inputs(String(repeating: "a\u{A0}b\u{12D}", count: 250_000)).prepare()
         XCTAssertEqual(plain.offsetMap.stages.count, 3)
         XCTAssertFalse(plain.offsetMap.hasChanges)
         XCTAssertTrue(plain.text.utf8.elementsEqual(plain.inputs.text.utf8))
@@ -61,7 +62,7 @@ final class SoftHyphenEffectTests: XCTestCase {
             }
             toBook.append(source.utf16.count)
 
-            let spoken = speech(source)
+            let spoken = inputs(source).prepare()
             let map = spoken.offsetMap
             guard spoken.text.utf8.elementsEqual(plain.utf8),
                   toSpeech.indices.map(map.toModified) == toSpeech,
@@ -103,7 +104,7 @@ final class SoftHyphenEffectTests: XCTestCase {
         let service = TextSubstitutionService(rules: rules)
         let text = "bu\u{AD}tter butterfly read re\u{AD}ad s\u{AD}ow b\u{AD}\u{AD}ow a\u{AD}b end"
         let expected = "spread butterfly read redd stitch bend a+b end"
-        let spoken = speech(text, rules: service.substitutionPass)
+        let spoken = inputs(text, rules: service.substitutionPass).prepare()
         XCTAssertEqual(spoken.text, expected)
         XCTAssertEqual(spoken.offsetMap.toOriginal(expected.utf16.count - 3), text.utf16.count - 3)
         XCTAssertEqual(spoken.offsetMap.toModified(text.utf16.count - 3), expected.utf16.count - 3)
@@ -128,17 +129,20 @@ final class SoftHyphenEffectTests: XCTestCase {
         XCTAssertTrue(spoken.text.hasSuffix("redd read paper"), spoken.text)
         XCTAssertFalse(spoken.text.contains("="))
         XCTAssertEqual(spoken.offsetMap.toOriginal(spoken.text.utf16.count), input.utf16.count)
-        XCTAssertEqual(speech("page", rules: pass).text, "paper")
+        XCTAssertEqual(inputs("page", rules: pass).prepare().text, "paper")
     }
 
     // MARK: - The reader
 
     /// The chapter is supplied in memory. No load of the fixture's nonexistent file can replace it.
     private static let heldLoads = DispatchQueue(label: "SoftHyphenEffectTests.heldLoads", attributes: .initiallyInactive)
+    private let prefix = "Lo\u{AD}ok here. "
+    private let word = "\u{AD}Time\u{AD}\u{AD}table\u{AD}"
+    private var source: String { prefix + word + " due. End." }
 
-    /// A reader shared by both test hosts, with silent speech and no system media controls.
+    /// Both hosts use a stopped reader and supply word reports by hand.
     @MainActor
-    private func makeReader(_ text: String) -> ReaderViewModel {
+    private func makeReader() -> ReaderViewModel {
         let book = PhoneLibraryFixture.book("Time\u{AD}table")
         let settings = SettingsViewModel(initializeServices: false, userDefaults: makeSandboxedPreferences("soft-hyphens"))
         let reader = ReaderViewModel(
@@ -148,32 +152,29 @@ final class SoftHyphenEffectTests: XCTestCase {
             loadQueue: Self.heldLoads
         )
         reader.silenceSpeechForTesting()
-        reader.content = DocumentContent(title: book.title, author: book.author, chapters: [Chapter(text: text)])
+        reader.content = DocumentContent(title: book.title, author: book.author, chapters: [Chapter(text: source)])
         reader.isLoading = false
         return reader
     }
 
-    /// Where Am I, Speak Info and the iPhone's paused moves quote the
-    /// book without going through the chapter's speech preparation.
+    /// Speak Info and the iPhone's paused moves quote the book without
+    /// going through the chapter's speech preparation.
     @MainActor
     func testAnnouncementsJoinTheWordsTheyQuote() {
         let text = "The time\u{AD}\u{AD}table\u{AD}."
         let expected = "The timetable."
-        XCTAssertEqual(ReaderViewModel.whereAmIQuote(of: text), expected)
         XCTAssertEqual(PhoneReaderWording.sentence(in: text + " Later.", from: 0), expected)
         XCTAssertNil(PhoneReaderWording.sentence(in: "\u{AD}", from: 0))
         let capture = AnnouncementCapture()
         defer { capture.stop() }
-        let reader = makeReader(text)
+        let reader = makeReader()
         defer { reader.close() }
-        var spoken: String?
-        reader._whereAmIUtteranceRecorderForTesting = { spoken = $0.speechString }
-        reader.speakWhereAmI(text)
-        XCTAssertEqual(spoken, expected)
         reader.announceToVoiceOver(text)
         XCTAssertEqual(reader.lastAnnouncement, expected)
         XCTAssertEqual(capture.messages.last, expected)
-        XCTAssertTrue(reader.speakInfo(.brief).hasPrefix("Timetable."))
+        let now = Date()
+        let summary = LibraryInfoSpeaker.text(for: reader.infoSubject(.brief, now: now), detail: .brief, now: now)
+        XCTAssertTrue(summary.hasPrefix("Timetable."), summary)
         XCTAssertEqual(reader.book.title, "Time\u{AD}table")
     }
 
@@ -181,13 +182,11 @@ final class SoftHyphenEffectTests: XCTestCase {
     /// all ask for places in the displayed chapter, including its marks.
     @MainActor
     func testReaderMovesAndTheHighlightStayInTheBook() throws {
-        let prefix = "Lo\u{AD}ok here. ", word = "\u{AD}Time\u{AD}\u{AD}table\u{AD}"
-        let source = prefix + word + " due. End."
         let first = prefix.utf16.count, spoken = "Look here. ".utf16.count
         let middle = first + "\u{AD}Time\u{AD}\u{AD}".utf16.count
         let capture = AnnouncementCapture()
         defer { capture.stop() }
-        let reader = makeReader(source)
+        let reader = makeReader()
         defer { reader.close() }
 
         reader.nextSentence()
@@ -195,9 +194,9 @@ final class SoftHyphenEffectTests: XCTestCase {
         let start = try XCTUnwrap(reader.speechStartFromCursor())
         XCTAssertEqual(start.speech.text, "Look here. Timetable due. End.")
         XCTAssertEqual(start.offset, spoken)
-        XCTAssertEqual(reader.playbackStartPlace(of: start).characterOffset, first + 1)
         let map = start.speech.offsetMap
-        let wordPlace = SpeechService.wordStart(around: map.toModified(middle + 2), in: start.speech.text)
+        XCTAssertEqual(map.toOriginal(start.offset), first + 1)
+        let wordPlace = start.speech.text.snappedWordStart(at: map.toModified(middle + 2))
         XCTAssertEqual(wordPlace, spoken)
         let highlight = FormattedTextFollowPolicy.ranges(in: source, at: map.toOriginal(wordPlace), cached: nil)
         XCTAssertEqual(highlight.word, first..<(first + word.utf16.count))
@@ -209,7 +208,7 @@ final class SoftHyphenEffectTests: XCTestCase {
 
         // Listen from Here uses the displayed word's start. Search lands
         // on its first actual letter. Both begin on the same spoken word.
-        let pressed = ReaderViewModel.snappedWordStart(in: source, at: middle + 2)
+        let pressed = source.snappedWordStart(at: middle + 2)
         XCTAssertEqual(pressed, first)
         reader.navigatePreservingReturnPosition(chapterIndex: 0, characterOffset: pressed)
         XCTAssertEqual(reader.speechStartFromCursor()?.offset, spoken)
@@ -228,27 +227,24 @@ final class SoftHyphenEffectTests: XCTestCase {
         XCTAssertEqual(reader.content?.chapters.first?.text, source)
     }
 
-    /// A report for a word fragment uses spoken offsets. Stop saves the
-    /// corresponding letter in the book and Play returns to that fragment.
+    /// The same report a voice would give for a word fragment, supplied
+    /// without starting speech. Save and ask where the next utterance starts.
     @MainActor
-    func testStopAndResumeInsideADividedWord() throws {
-        let reader = makeReader("At \u{AD}time\u{AD}\u{AD}table\u{AD} nine.")
+    func testASavedWordReportReturnsToTheSameFragment() throws {
+        let reader = makeReader()
         defer { reader.close() }
         let start = try XCTUnwrap(reader.speechStartFromCursor())
-        reader.startSpeaking(start)
-        let report = NSRange(location: "At time".utf16.count, length: 5)
+        reader.currentOffsetMap = start.speech.offsetMap
+        let report = NSRange(location: "Look here. Time".utf16.count, length: 5)
         reader.speechService.onWordSpoken?(report, "table")
-        let middle = "At \u{AD}time\u{AD}\u{AD}".utf16.count
+        let middle = (prefix + "\u{AD}Time\u{AD}\u{AD}").utf16.count
         XCTAssertEqual(reader.currentCharacterOffset, middle)
-        reader.stop()
+        reader.savePosition()
         XCTAssertEqual(reader.libraryViewModel.bookByID(reader.book.id)?.readingPosition?.characterOffset, middle)
         let resume = try XCTUnwrap(reader.speechStartFromCursor())
-        XCTAssertEqual(resume.offset, SpeechService.resumeOffset(
-            reportedWord: report, usingDirectMode: true, directModeBaseOffset: 0, engineOffset: nil
-        ))
-        XCTAssertEqual(reader.playbackStartPlace(of: resume).characterOffset, middle)
+        XCTAssertEqual(resume.offset, report.location)
         let chunk = DirectSpeechChunk.starting(at: resume.offset, in: resume.speech.text, maximumLength: 100)
-        XCTAssertEqual(chunk.words(of: resume.speech.text), "table nine.")
+        XCTAssertEqual(chunk.words(of: resume.speech.text), "table due. End.")
     }
 
     /// Both export paths use the playback spelling. Cuts at headings
