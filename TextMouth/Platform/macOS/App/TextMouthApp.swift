@@ -97,6 +97,8 @@ struct TextMouthApp: App {
                     RecordingWindowController.shared.attach(libraryViewModel)
                     // A book removed from this library closes its windows.
                     BookWindows.shared.attach(to: libraryViewModel)
+                    // Commands in Terminal reach this library (FR132).
+                    AppChannelListener.attach(to: libraryViewModel)
                     // An idle Mac stays awake while this library imports.
                     LibraryWorkPower.shared.attach(to: libraryViewModel)
                     // Search Library… searches this library, whichever window

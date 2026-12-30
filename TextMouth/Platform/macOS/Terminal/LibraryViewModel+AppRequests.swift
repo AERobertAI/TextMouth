@@ -1,0 +1,164 @@
+import Foundation
+import os
+import TextMouthBase
+
+/// How the app answers commands in Terminal (FR132). Each answer is one
+/// uninterrupted step on the main actor, so that nothing changes between the
+/// last look at a book and its removal.
+///
+/// A removal goes the way of the library's own, by the same checks and the
+/// same functions. Two things differ. The command says what becomes of the
+/// files, so the preference about the Trash isn't read. And what the app
+/// would close, stop or ask about first keeps the book: a command touches
+/// nothing that the listener has open.
+extension LibraryViewModel {
+    /// Answers `request`.
+    /// - Parameters:
+    ///   - trash: Moves an item to the Trash and says where it is there; a
+    ///     test gives its own.
+    ///   - isWanted: Whether the command still waits for the answer. For one
+    ///     that was stopped, nothing is removed any more.
+    func answer(
+        _ request: AppRequest, trash: (URL) throws -> URL? = LibraryViewModel.putInTrash, isWanted: () -> Bool
+    ) -> AppAnswer {
+        do {
+            if let away = dataDirectoryUnavailability {
+                if away.isGettingFromCloud { return .notYet }
+                throw AppRefusal(code: .unavailable, words: away.explanation)
+            }
+            switch request {
+            case .findBooks(let names):
+                return .found(names.map { TMouth.books(named: $0, in: library.books).map(FoundBook.init) })
+            case .offerRemoval(let book, let way):
+                return .offered(try offerRemoval(of: book, way).offer)
+            case .removeBook(let agreed):
+                let (row, offer) = try offerRemoval(of: agreed.book, agreed.way)
+                guard offer == agreed else { throw Self.changed(agreed.book) }
+                // A list that can't be saved now would bring the book back
+                // later, without its files.
+                guard LibraryPersistenceService.saveAndWait(library) else { throw notSavable }
+                return try isWanted() ? remove(row, agreed.way, trash: trash) : .notYet
+            }
+        } catch {
+            return .refused(error as? AppRefusal ?? AppRefusal(code: .failed, words: error.localizedDescription))
+        }
+    }
+
+    /// Moves the item at `url` to the Trash and returns where it is there.
+    nonisolated static func putInTrash(_ url: URL) throws -> URL? {
+        var place: NSURL?
+        try FileManager.default.trashItem(at: url, resultingItemURL: &place)
+        return place as URL?
+    }
+
+    // MARK: - The Terms
+
+    /// The row of `book`, if it is still the book the command found, and what
+    /// its removal would do, in the words of the app's own question. Throws
+    /// why it can't go.
+    private func offerRemoval(of book: FoundBook, _ way: RemovalMode) throws -> (row: Book, offer: RemovalOffer) {
+        if let reason = StorageBoundary.shared.heldFor {
+            throw AppRefusal(code: .unavailable, words: StorageBusyError(reason: reason).localizedDescription)
+        }
+        guard maySyncNow else { throw notSavable }
+        guard let row = bookByID(book.id), FoundBook(row) == book else { throw Self.changed(book) }
+        if let refusal = refusal(of: row) { throw refusal }
+
+        let sharing = removalSharing([row])
+        let syncIsOn = SyncCenter.shared.maySendRemovals(from: self)
+        let wording = RemovalWording(way, count: 1, title: book.titleAndAuthor)
+        // Files that stay for another book go nowhere, whatever was asked.
+        let effect = sharing.staying.contains(row.id)
+            ? wording.removalSentence
+            : SentenceWording.joined(
+                [wording.confirmationMessage] + RemovalWording.syncSentences(syncIsOn: syncIsOn && sharing.local.isEmpty)
+            )
+        let question = deletionMessage(effect, deleting: [row], sharing: sharing, syncIsOn: syncIsOn)
+        return (row, RemovalOffer(book: book, way: way, question: question))
+    }
+
+    /// Why `row` stays: it belongs to a feed, or something has it open or
+    /// works on it.
+    private func refusal(of row: Book) -> AppRefusal? {
+        let id = row.id
+        if row.isFeedItem {
+            return Self.refusal(.feedItem, row.title, FeedItemPackageError.staysInItsFeed.localizedDescription)
+        }
+        if isBookOpenNow(id) || playingBookID() == id {
+            return Self.refusal(.open, row.title, FeedDownloadInUseError(title: row.title, use: .openInReader).localizedDescription)
+        }
+        if let words = packageRemovalRefusal(row) { return AppRefusal(code: .busy, words: words) }
+        guard !isBookAtWork(id), !isBookBusyForSync(id), !BookManifestEditSessions.shared.isEditing(id),
+              !booksBeingReadAgain.contains(id), !oggConversion.holds(id), unsavedEditsReview([id]) == nil else {
+            return Self.refusal(.busy, row.title, RecentlyDeletedWording.busy)
+        }
+        return nil
+    }
+
+    /// The refusal of any change while the library's list can't be saved.
+    private var notSavable: AppRefusal {
+        AppRefusal(code: .unavailable, words: reasonIndexWasNotSaved)
+    }
+
+    /// A refusal about the book titled `title`.
+    private static func refusal(_ code: AppRefusal.Code, _ title: String, _ reason: String) -> AppRefusal {
+        AppRefusal(code: code, words: SentenceWording.labelled(title, reason))
+    }
+
+    /// The refusal of a book that isn't what the listener was asked about.
+    private static func changed(_ book: FoundBook) -> AppRefusal {
+        refusal(.changed, book.title, RemovalText.libraryChanged)
+    }
+
+    // MARK: - The Removal
+
+    /// Removes `row` in the way the listener agreed to, and says so once the
+    /// library's list is saved without it and its files are where they
+    /// should be.
+    private func remove(_ row: Book, _ asked: RemovalMode, trash: (URL) throws -> URL?) throws -> AppAnswer {
+        // All that Remove would wait for was refused, so this comes back at
+        // once. Should it ever wait for more, the book stays, and a turn
+        // that comes later does nothing.
+        let isReady = OSAllocatedUnfairLock(initialState: false)
+        whenReadyForRemoval(of: [row]) { isReady.withLock { $0 = true } }
+        guard isReady.withLock({ $0 }) else { throw Self.refusal(.busy, row.title, RecentlyDeletedWording.busy) }
+
+        let files = MaintenanceFileAccess.live
+        let package = row.tmbDirectory
+        let hadFiles = !files.isGone(package)
+        let wording = RemovalWording(asked, count: 1, title: row.title)
+        var way = asked
+        var report = wording.completionMessage
+        var placeInTrash: URL?
+        if asked == .keepFiles {
+            let problems = takeOutOfLibraryOnly([row])
+            if let words = problems.refused.first { throw AppRefusal(code: .failed, words: words) }
+            if let left = Self.libraryOnlyRemovalProblems(refused: [], recordsLeft: problems.recordsLeft) {
+                report = SentenceWording.joined([report, left])
+            }
+        } else {
+            var pending: [UUID] = []
+            do {
+                let filesStay = try removeWithFiles(row, shared: RemovalPackages(library), removed: [], pending: &pending) {
+                    // A failure of the Trash is one of the removal: nothing
+                    // is deleted in its place.
+                    try FileImportService.deleteBookPackage($0, movesToTrash: asked == .moveToTrash) { placeInTrash = try trash($0) }
+                }
+                if filesStay { (way, report) = (.keepFiles, wording.completionLeavingFiles) }
+            } catch {
+                throw Self.refusal(.failed, row.title, error.localizedDescription)
+            }
+        }
+        guard LibraryPersistenceService.saveAndWait(library) else {
+            throw Self.refusal(.notSaved, row.title, reasonIndexWasNotSaved)
+        }
+        // A book whose files were missing already has only left the list.
+        guard hadFiles else {
+            return .removed(.keepFiles, report: RemovalMode.removedSentence(RemovalText.quoted(row.title)))
+        }
+        guard files.isGone(package) == (way != .keepFiles), placeInTrash.map({ !files.isGone($0) }) ?? true else {
+            throw Self.refusal(.failed, row.title, TMouthWording.failed)
+        }
+        return .removed(way, report: report)
+    }
+}
