@@ -60,7 +60,7 @@ package struct UEBMathTranslator {
 
     // GTM 11.7. Variant forms share their Greek letter's cell.
     private static let greek = signTable(
-        "α ⠁ β ⠃ γ ⠛ δ ⠙ ε ⠑ ϵ ⠑ ζ ⠵ η ⠱ θ ⠹ ϑ ⠹ ι ⠊ κ ⠅ λ ⠇ μ ⠍ µ ⠍ ν ⠝ ξ ⠭ ο ⠕ π ⠏ ϖ ⠏ ρ ⠗ ϱ ⠗ σ ⠎ ς ⠎ τ ⠞ υ ⠥ φ ⠋ ϕ ⠋ χ ⠯ ψ ⠽ ω ⠺"
+        "α ⠁ β ⠃ γ ⠛ δ ⠙ ε ⠑ ϵ ⠑ ζ ⠵ η ⠱ θ ⠹ ϑ ⠹ ι ⠊ κ ⠅ λ ⠇ μ ⠍ µ ⠍ ν ⠝ ξ ⠭ ο ⠕ π ⠏ ϖ ⠏ ρ ⠗ ϱ ⠗ σ ⠎ ς ⠎ τ ⠞ υ ⠥ φ ⠋ ϕ ⠋ χ ⠯ ψ ⠽ ω ⠺" // l10n: no (Greek braille cells)
     )
 
     /// Signs of operation, unspaced by default (GTM 3 [2018], GTM 6.3, 10, 11).
