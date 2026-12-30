@@ -166,8 +166,14 @@ final class ReaderViewModel: ObservableObject {
         // Derive the published heading list from whatever content the reader
         // holds, so the headings panel and every heading-based location label
         // always count exactly the same headings.
-        didSet { headings = content?.allHeadings ?? [] }
+        didSet {
+            cachedSkippedSections = nil
+            headings = content?.allHeadings ?? []
+        }
     }
+    /// A whole-book pass belongs to one text and list of choices. Speech
+    /// asks for each chapter and the Headings sheet for each update.
+    var cachedSkippedSections: (choices: [SkippedHeading], reach: SkippedSections)?
     @Published var currentChapterIndex = 0 {
         didSet {
             passageCursor = nil

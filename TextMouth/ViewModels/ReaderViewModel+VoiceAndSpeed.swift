@@ -202,9 +202,22 @@ extension ReaderViewModel {
 
     // MARK: - Skip Sections
 
-    /// Set of heading IDs marked as "skip" for this book
+    /// The cuts in the current text, recomputed only when it or the choices
+    /// change. An unmodified array of choices shares its storage across reads.
+    var skippedSections: SkippedSections {
+        let choices = book.skippedHeadings ?? []
+        if let cached = cachedSkippedSections, cached.choices == choices { return cached.reach }
+        let reach = SkippedSections(choices, in: content?.contentIndex)
+        cachedSkippedSections = (choices, reach)
+        return reach
+    }
+
+    /// What each row says, even under a level filter that hides its parent.
+    /// Preserve any older ID that doesn't parse as a current heading.
     var skippedHeadingIDs: Set<String> {
-        Set(book.skippedHeadingIDs ?? [])
+        let ids = book.skippedHeadingIDs ?? []
+        let resolved = skippedSections.headingIDs
+        return ids.count == (book.skippedHeadings?.count ?? 0) ? resolved : resolved.union(ids)
     }
 
     /// Check whether a heading is marked as skipped

@@ -1891,15 +1891,13 @@ extension ReaderViewModel {
     /// Nil when no content is loaded or the index is out of range.
     func speechInputs(forChapterAt chapterIndex: Int) -> ChapterSpeechInputs? {
         guard let content, content.chapters.indices.contains(chapterIndex) else { return nil }
-        // `headings` always equals `content.allHeadings`. Reading it avoids
-        // rebuilding every heading of the book for each chapter.
         return SpeechPreparationSettings(
             repeatedSymbolRule: substitutionService.repeatedSymbolRule,
             punctuationPauseLevel: settingsViewModel.punctuationPauseLevel,
             substitutions: substitutionService.substitutionPass,
             pictureReading: settingsViewModel.pictureReading, pictureNote: soundEffectService?.pictureNote,
             language: content.chapters[chapterIndex].equations.isEmpty ? nil : speechService.currentVoice?.language
-        ).inputs(forChapterAt: chapterIndex, of: content, headings: headings, skippedHeadingIDs: skippedHeadingIDs)
+        ).inputs(forChapterAt: chapterIndex, of: content, skippedRanges: skippedSections.ranges[chapterIndex] ?? [])
     }
 
     /// The speech `inputs` describe: the speech kept for exactly those

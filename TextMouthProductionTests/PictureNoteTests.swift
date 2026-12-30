@@ -45,7 +45,10 @@ final class PictureNoteTests: XCTestCase {
         pauses: Double = 0
     ) -> ReaderViewModel.ChapterSpeech {
         ChapterSpeechInputs(
-            chapterIndex: 0, text: chapter.text, chapterHeadings: headings, bookSkippedHeadingIDs: skipping,
+            chapterIndex: 0, text: chapter.text,
+            skippedRanges: SkippedSectionFilter.excludedRanges(
+                textLength: chapter.text.utf16.count, headings: headings, skippedIDs: skipping
+            ),
             pictures: chapter.pictures, pictureReading: reading, notesPictures: notes,
             repeatedSymbolRule: RepeatedSymbolRule(
                 style: .repeatEach,
@@ -485,12 +488,12 @@ final class PictureNoteTests: XCTestCase {
         let service = TextSubstitutionService(rules: [])
         var settings = SpeechPreparationSettings.current(substitutions: service, defaults: store)
         XCTAssertEqual(settings.pictureNote?.name, "tm-highTone")
-        XCTAssertEqual(settings.inputs(forChapterAt: 0, of: content, headings: [], skippedHeadingIDs: []).notedPicturePlaces.count, 2)
+        XCTAssertEqual(settings.inputs(forChapterAt: 0, of: content).notedPicturePlaces.count, 2)
 
         SoundEffectService.enabledPreference.write(false, to: store)
         settings = SpeechPreparationSettings.current(substitutions: service, defaults: store)
         XCTAssertNil(settings.pictureNote)
-        XCTAssertEqual(settings.inputs(forChapterAt: 0, of: content, headings: [], skippedHeadingIDs: []).notedPicturePlaces, [])
+        XCTAssertEqual(settings.inputs(forChapterAt: 0, of: content).notedPicturePlaces, [])
     }
 }
 

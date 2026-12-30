@@ -348,7 +348,9 @@ final class EquationSpeechTests: XCTestCase {
     ) -> ChapterSpeechInputs {
         ChapterSpeechInputs(
             chapterIndex: 0, text: chapter.text, equations: chapter.equations, language: language,
-            chapterHeadings: chapter.headings, bookSkippedHeadingIDs: skipping, pictures: chapter.pictures,
+            skippedRanges: SkippedSectionFilter.excludedRanges(
+                textLength: chapter.text.utf16.count, headings: chapter.headings, skippedIDs: skipping
+            ), pictures: chapter.pictures,
             pictureReading: pictures, notesPictures: true, repeatedSymbolRule: repeated,
             punctuationPauseLevel: pauses, substitutions: substitutions
         )
@@ -611,7 +613,7 @@ final class EquationSpeechTests: XCTestCase {
         )
         let speech = inputs(chapter, language: "fr-FR").prepare()
         let sections = try SpeechExportText.allSections(
-            of: content, range: .wholeBook, skippedHeadingIDs: [], settings: settings, bookTitle: content.title
+            of: content, range: .wholeBook, skippedHeadings: [], settings: settings, bookTitle: content.title
         )
         XCTAssertEqual(sections.flatMap(\.texts).joined(), speech.text)
         XCTAssertEqual(speech.text, "📝 See a sur b here.")
@@ -678,7 +680,7 @@ final class EquationSpeechTests: XCTestCase {
         func key(_ text: String, _ language: String?) throws -> String {
             let request = SpeechExportRequest(
                 bookID: book, bookTitle: "Ratios", fileTitle: "Ratios", titleTag: "Ratios", format: .m4b, range: .wholeBook,
-                voice: SpeechExportVoiceSettings(voiceIdentifier: "reader", wordsPerMinute: 200, pitch: 1), skippedHeadingIDs: [],
+                voice: SpeechExportVoiceSettings(voiceIdentifier: "reader", wordsPerMinute: 200, pitch: 1), skippedHeadings: [],
                 preparation: SpeechPreparationSettings(
                     repeatedSymbolRule: .standard, punctuationPauseLevel: 0, substitutions: .none, language: language
                 )

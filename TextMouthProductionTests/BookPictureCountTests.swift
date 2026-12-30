@@ -141,7 +141,7 @@ final class BookPictureCountTests: XCTestCase {
             (PictureReading.all, "One.\n\n\(PictureWording.noDescription)\n\nTwo."), (.authorOnly, "One.\n\n\n\nTwo."), (.none, "One.\n\n\n\nTwo."),
         ] {
             let speech = ChapterSpeechInputs(
-                chapterIndex: 0, text: chapter.text, chapterHeadings: [], bookSkippedHeadingIDs: [], pictures: chapter.pictures,
+                chapterIndex: 0, text: chapter.text, pictures: chapter.pictures,
                 pictureReading: reading,
                 repeatedSymbolRule: RepeatedSymbolRule(
                     style: .repeatEach, threshold: SettingsPolicy.repeatedSymbolThreshold.defaultValue,
