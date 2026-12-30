@@ -672,6 +672,34 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(complete.map(\.lastPathComponent), ["Talk.m3u", "Notes.txt", "Other.mp3"])
     }
 
+    /// A scratch tree may hold independent books, even when a complete
+    /// and an incomplete list use the same track. Keep that track once
+    /// for the complete lists and never hand off the orphaned one.
+    func testAFailedTrackLeavesOtherListsInTheirChosenOrder() throws {
+        let folder = try makeSandboxDirectory("PartialPlaylists")
+        let files = ["First.mp3", "Lost.m3u", "Gone.mp3", "Good.cue", "Good.m3u", "Extra.mp3", "Only.mp3"]
+            .map { folder.appendingPathComponent($0) }
+        for url in files {
+            let contents: String
+            switch url.lastPathComponent {
+            case "Gone.mp3": continue
+            case "Lost.m3u": contents = "First.mp3\nOnly.mp3\nGone.mp3"
+            case "Good.cue": contents = "FILE \"First.mp3\" MP3\n TRACK 01 AUDIO\n INDEX 01 00:00:00"
+            case "Good.m3u": contents = "First.mp3"
+            default: contents = url.lastPathComponent
+            }
+            try Data(contents.utf8).write(to: url)
+        }
+        let run = PhoneImportCopyRun(sources: files, temporaryDirectory: folder, availableBytes: { _ in .max })
+        guard case .copied(let books) = waitForOutcome(of: run) else { return XCTFail("Two lists and one track should arrive") }
+        XCTAssertEqual(books.map(\.lastPathComponent), ["Good.cue", "Good.m3u", "Extra.mp3"])
+        XCTAssertEqual(run.copiedSources.map(\.lastPathComponent), ["First.mp3", "Good.cue", "Good.m3u", "Extra.mp3"])
+        XCTAssertEqual(run.leftOut.map(\.source.lastPathComponent), ["Lost.m3u", "Gone.mp3", "Only.mp3"])
+        for (copy, source) in zip(run.copies, run.copiedSources) {
+            XCTAssertEqual(try Data(contentsOf: copy), try Data(contentsOf: source))
+        }
+    }
+
     /// Cancelling between files must not turn previous copies or pending
     /// failures into a partial import. The copier sweeps its own scratch.
     func testCancelAfterOneCopyAndOneFailureHandsNothingToTheLibrary() throws {
@@ -1042,8 +1070,11 @@ extension PhoneImportCopyTests {
             "#EXT-X-VERSION:3\nc.mp3", "a", "b", "c"
         ]
         for (file, content) in zip(files, contents) { try Data(content.utf8).write(to: file) }
-        let copies = try scratchCopies(files, in: sandbox)
-        XCTAssertEqual(copies.map(\.lastPathComponent), ["list.pls", "list.xspf", "live.m3u8", "c.mp3"])
+        // A stream still claims no local track if another selection fails.
+        for chosen in [files, files + [sandbox.appendingPathComponent("missing.mp3")]] {
+            let copies = try scratchCopies(chosen, in: sandbox)
+            XCTAssertEqual(copies.map(\.lastPathComponent), ["list.pls", "list.xspf", "live.m3u8", "c.mp3"])
+        }
     }
 }
 

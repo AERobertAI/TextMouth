@@ -114,13 +114,13 @@ enum PhoneImportCopyPlan {
         }
     }
 
+    /// A copy's destination, shared tree and book whose companions stay together.
+    typealias Place = (folder: URL, root: URL, owner: Int)
+
     /// Mirror only picked lists, audio and their companions below the outermost
     /// picked list's parent. Never build a destination from a playlist entry,
     /// or enumerate the source folder. Nested lists can share one track.
-    /// Keep the common root too, so a failed copy cannot split a book.
-    static func scratchFolders(
-        for items: [PhoneImportCopyItem], owners: [Int], in temporary: URL
-    ) -> [(folder: URL, root: URL)] {
+    static func scratchFolders(for items: [PhoneImportCopyItem], owners: [Int], in temporary: URL) -> [Place] {
         var folders = items.map { _ in scratchFolder(in: temporary, id: UUID()) }
         var groups = folders
         var roots: [[String]: URL] = [:]
@@ -158,7 +158,7 @@ enum PhoneImportCopyPlan {
                 if let destination { folders[index] = destination }
             }
         }
-        return owners.map { (folders[$0], groups[$0]) }
+        return owners.map { (folders[$0], groups[$0], $0) }
     }
 
     /// Find sets among files that are already local, in the Inbox or
@@ -222,6 +222,15 @@ enum PhoneImportCopyPlan {
         return copies.map { moved[$0] ?? $0 }
     }
 
+    /// Use the same tracks for a partial selection and for the final handoff.
+    static func listedFiles(at copy: URL) -> (tracks: [M3UPlaylist.Track], skipped: [M3UPlaylist.Skipped])? {
+        if M3UPlaylist.isPlaylist(copy), let list = try? M3UPlaylist.read(at: copy) {
+            return list.isStreaming ? ([], []) : FileImportService.distinctTracks(of: list.resolve(inFolder: copy.deletingLastPathComponent()))
+        }
+        guard CueSheet.isCueSheet(copy), let sheet = try? CueSheetArrangement.arranging(sheetAt: copy, measure: { _ in [:] }) else { return nil }
+        return (sheet.files, sheet.skipped.flatMap(\.entries))
+    }
+
     /// Once the last download has finished, resolve against the scratch tree
     /// just as the shared importer will. Leave malformed lists to that importer
     /// for its precise error. Only the tracks actually used lose a separate row.
@@ -231,14 +240,8 @@ enum PhoneImportCopyPlan {
         var used = Set<String>()
         for copy in copies {
             if cancellation.isCancelled { return [] }
-            guard !copy.hasDirectoryPath else { continue }
-            if M3UPlaylist.isPlaylist(copy), let list = try? M3UPlaylist.read(at: copy), !list.isStreaming {
-                let resolved = list.resolve(inFolder: copy.deletingLastPathComponent())
-                for track in FileImportService.distinctTracks(of: resolved).tracks { used.insert(key(track.url)) }
-            } else if CueSheet.isCueSheet(copy),
-                      let sheet = try? CueSheetArrangement.arranging(sheetAt: copy, measure: { _ in [:] }) {
-                for track in sheet.files { used.insert(key(track.url)) }
-            }
+            guard !copy.hasDirectoryPath, let list = listedFiles(at: copy) else { continue }
+            for track in list.tracks { used.insert(key(track.url)) }
         }
         // Match before removing tracks, so a listed WavPack track takes
         // its correction too. A lone correction stays for its own refusal.
@@ -460,8 +463,7 @@ struct PhoneImportCopyItem: Equatable, Sendable {
         return PhoneImportCopyItem(source: url, name: name, isFolder: true, files: files, byteCount: bytes, needsDownload: needsDownload)
     }
 
-    /// Even an unreadable choice still has a name and a place among its
-    /// companions. Planning those relationships needs no further disk access.
+    /// Even an unreadable choice still has a name and a place among its companions.
     static func file(at url: URL, size: Int = 0, download: Bool = false) -> Self {
         let real = realURL(of: url)
         return Self(source: url, name: real.lastPathComponent, isFolder: false,
@@ -633,8 +635,8 @@ final class PhoneImportCopyRun {
     private var stallTimer: Timer?
     /// The watch of the item waiting for access.
     private var stallWatch: PhoneImportStallWatch?
-    /// A stall cancels this coordinator alone, leaving the next download free to start.
-    private var stalled = false
+    /// Why the current wait stopped. A stall lasts only until its coordinator answers.
+    private var endingReason: Outcome?
     /// Index by selection, since even identical names or URLs can occur twice.
     private var failures: [Int: Outcome] = [:]
     private var staged: [Int: URL] = [:]
@@ -646,7 +648,7 @@ final class PhoneImportCopyRun {
     /// The items, once planned.
     private var items: [PhoneImportCopyItem] = []
     /// The scratch folder of each item, once planned (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`).
-    private var folders: [(folder: URL, root: URL)] = []
+    private var folders: [PhoneImportCopyPlan.Place] = []
     /// The name each item's copy is given, once planned (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`).
     private var copyNames: [String] = []
     /// The scopes started, to stop at the end.
@@ -740,12 +742,7 @@ final class PhoneImportCopyRun {
     /// under way stops before its next file. Its scratch copies are left for
     /// the sweep. Does nothing once the run has ended.
     func cancel() {
-        guard completion != nil, !cancellation.isCancelled else { return }
-        cancellation.cancel()
-        stopStallWatch()
-        coordinator?.cancel()
-        // A file provider that never lists a folder can't hold up Cancel Import (FU39).
-        if items.isEmpty { finish(.cancelled) }
+        end(early: .cancelled)
     }
 
     // MARK: Steps
@@ -753,29 +750,41 @@ final class PhoneImportCopyRun {
     /// Copy the next readable choice. Skip any run of listing failures
     /// iteratively, even for thousands of missing files.
     private func copyItem(at start: Int) {
-        guard !cancellation.isCancelled else { return finish(.cancelled) }
         var index = start
         while index < items.count, failures[index] != nil { index += 1 }
         guard index == items.count, !failures.isEmpty else { return coordinate(at: index) }
-        // A playlist shares its scratch tree with unrelated audio. Where
-        // its members are known, leave out only the incomplete book.
+        // Resolve each list separately. Independent books can share a scratch tree.
         let items = items, staged = staged, folders = folders, cancellation = cancellation
         workQueue.async {
             var omit = Set<Int>()
-            let groups = items.indices.grouped { folders[$0].root }
-            for group in groups.values where group.contains(where: { staged[$0] == nil }) {
+            for group in items.indices.grouped(by: { folders[$0].root }).values where group.count > 1 && group.contains(where: { staged[$0] == nil }) {
                 if cancellation.isCancelled { break }
-                guard let place = group.first(where: { staged[$0].map(M3UPlaylist.isPlaylist) == true }),
-                      let url = staged[place], let list = try? M3UPlaylist.read(at: url),
-                      group.allSatisfy({ $0 == place || BookFormat.audio.fileExtensions.contains((items[$0].name as NSString).pathExtension.lowercased()) })
-                else { omit.formUnion(group); continue }
-                let resolved = list.resolve(inFolder: url.deletingLastPathComponent())
-                let paths = Set(resolved.tracks.map { $0.url.path })
-                let members = group.filter { staged[$0].map { paths.contains($0.resolvingSymlinksInPath().path) } == true }
-                if resolved.skipped.contains(where: { $0.reason == .missing }) || paths.count != members.count {
-                    omit.insert(place)
-                    omit.formUnion(members)
+                let failed = Set(group.filter { staged[$0] == nil }.map { folders[$0].owner })
+                var held = failed, needed = Set<Int>()
+                let positions = Dictionary(group.compactMap { place in
+                    staged[place].map { ($0.resolvingSymlinksInPath().path, place) }
+                }, uniquingKeysWith: min)
+                for place in group {
+                    if cancellation.isCancelled { break }
+                    guard let file = items[place].files.first?.source, !items[place].isFolder,
+                          M3UPlaylist.isPlaylist(file) || CueSheet.isCueSheet(file) else { continue }
+                    // An unreadable list may claim any unassigned track.
+                    guard let url = staged[place], let list = PhoneImportCopyPlan.listedFiles(at: url) else {
+                        held.formUnion(group)
+                        continue
+                    }
+                    let members = list.tracks.compactMap { positions[$0.url.path] }
+                    if (try? PhoneImportRefusal.requireTracks(list.skipped)) == nil
+                        || members.count != list.tracks.count || !failed.isDisjoint(with: members) {
+                        held.insert(place)
+                        held.formUnion(members)
+                    } else {
+                        needed.insert(place)
+                        needed.formUnion(members)
+                    }
                 }
+                held.subtract(needed)
+                omit.formUnion(group.filter { held.contains(folders[$0].owner) })
             }
             DispatchQueue.main.async { [omit] in self.coordinate(at: items.count, omitting: omit) }
         }
@@ -807,14 +816,14 @@ final class PhoneImportCopyRun {
                     let books = PhoneImportCopyPlan.bookCopies(placed, cancellation: cancellation)
                     DispatchQueue.main.async {
                         self.copies = placed
-                        self.finish(cancellation.isCancelled ? .cancelled : .copied(books))
+                        self.finish(self.endingReason ?? .copied(books))
                     }
                 } catch is ImportCancelled {
-                    DispatchQueue.main.async { self.finish(.cancelled) }
+                    DispatchQueue.main.async { self.finish(self.endingReason ?? .cancelled) }
                 } catch {
                     let copy = error as? ImportFailure
                     let failure = Outcome.failed(name: copy?.fileName ?? "", description: (copy?.underlying ?? error).localizedDescription)
-                    DispatchQueue.main.async { self.finish(cancellation.isCancelled ? .cancelled : failure) }
+                    DispatchQueue.main.async { self.finish(self.endingReason ?? failure) }
                 }
             }
             return
@@ -860,15 +869,15 @@ final class PhoneImportCopyRun {
         case .success(let copy):
             staged[index] = copy
         case .failure(let error):
-            if stalled {
-                failures[index] = .stalled(name: ImportProgressWording.displayName(ofFileNamed: items[index].name))
+            if let endingReason {
+                failures[index] = endingReason
             } else if error is ImportCancelled || Self.isCancellation(error) {
                 return finish(.cancelled)
             } else {
                 failures[index] = .failed(name: items[index].name, description: error.localizedDescription)
             }
         }
-        stalled = false
+        endingReason = nil
         copyItem(at: index + 1)
     }
 
@@ -876,6 +885,17 @@ final class PhoneImportCopyRun {
     private static func isCancellation(_ error: Error) -> Bool {
         let nsError = error as NSError
         return nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError
+    }
+
+    /// Cancel stops the entire copy even if a stall stopped this coordinator first.
+    private func end(early reason: Outcome) {
+        guard completion != nil, !cancellation.isCancelled else { return }
+        endingReason = reason
+        if reason == .cancelled { cancellation.cancel() }
+        stopStallWatch()
+        coordinator?.cancel()
+        // Still planning: a file provider that never lists the chosen folder can't hold up Cancel Import (FU39).
+        if items.isEmpty { finish(reason) }
     }
 
     /// Ends the run with `outcome`, once: the scopes stop on the work queue,
@@ -917,7 +937,7 @@ final class PhoneImportCopyRun {
     private func checkStall(of item: PhoneImportCopyItem) {
         guard let watch = stallWatch else { return }
         guard !watch.isReading else {
-            judgeStall(nil)
+            judgeStall(nil, of: item)
             return
         }
         stallWatch?.isReading = true
@@ -930,14 +950,14 @@ final class PhoneImportCopyRun {
             DispatchQueue.main.async {
                 guard let run, run.stallWatch?.id == id else { return }
                 run.stallWatch?.isReading = false
-                run.judgeStall(marker)
+                run.judgeStall(marker, of: item)
             }
         }
     }
 
-    /// Notes `marker`, if one was read, and skips the item once it has made
+    /// Notes `marker`, if one was read, and skips `item` once it has made
     /// no progress for the stall limit, or tells that the wait goes on.
-    private func judgeStall(_ marker: PhoneImportStallWatch.Marker?) {
+    private func judgeStall(_ marker: PhoneImportStallWatch.Marker?, of item: PhoneImportCopyItem) {
         guard var watch = stallWatch else { return }
         let date = now()
         watch.look(at: date)
@@ -945,9 +965,7 @@ final class PhoneImportCopyRun {
         let reminds = watch.takesReminder(at: date)
         stallWatch = watch
         if watch.hasStalled(at: date) {
-            stalled = true
-            stopStallWatch()
-            coordinator?.cancel()
+            end(early: .stalled(name: ImportProgressWording.displayName(ofFileNamed: item.name)))
         } else if reminds {
             stillDownloading(date.timeIntervalSince(watch.start))
         }
