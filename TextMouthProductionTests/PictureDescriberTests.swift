@@ -1629,6 +1629,40 @@ final class PictureDescriberTests: XCTestCase {
         }
     }
 
+    /// The password panel asks for a refusal before offering any field.
+    /// Remove Download must give the same advice, even after Cancel
+    /// disappears and the last descriptions are still being saved.
+    @MainActor
+    func testDescribingPicturesRefusesProtectionAndRemovingTheDownloadThroughTheSave() async throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        try book.saveBookInfoThrowing()
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let storage = try BackedUpBooks(self, label: "Picture refusal", packages: [:])
+        let jobs = PictureDescriptionJobs.shared
+        let advice = "Wait for TextMouth to finish describing this book’s pictures, then try again."
+        let result = await jobs.run(book.id) {
+            for saving in [false, true] {
+                if saving { jobs.finishedReading(book.id) }
+                let refusal = await library.protectionRefusal(for: book, changing: false)
+                XCTAssertEqual(refusal, advice)
+                for sync in [true, false] {
+                    storage.states.setSyncIsOn(sync)
+                    storage.states.setLibraryLocation(sync ? .local : .cloud(.iCloudDrive))
+                    storage.states.record(.downloaded, for: book.id)
+                    let removal = await storage.commands.removeDownloads(of: [book], in: library, from: nil)
+                    XCTAssertEqual(removal?.message, advice)
+                    XCTAssertEqual(storage.states.state(of: book.id), .downloaded)
+                }
+            }
+            return "finished"
+        }
+        XCTAssertEqual(result, "finished")
+        let after = await library.protectionRefusal(for: book, changing: false)
+        XCTAssertNil(after)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.bookFileURL.path))
+    }
+
     /// The command needs a package for keeping its descriptions and says
     /// which formats it supports when another format asks.
     func testDescribePicturesNeedsASupportedBookInItsOwnPackage() throws {

@@ -388,6 +388,8 @@ enum BookCloudError: Error, Equatable, Sendable {
     /// Remove Download refused: the book is in use, being exported,
     /// transcribed, edited, or played (FR46).
     case bookInUse
+    /// The book's pictures or its new descriptions are still being read.
+    case describingPictures
     /// Remove Download refused in a synced library: the sync folder is not
     /// proven to hold every file of the book, or the files could not be
     /// taken off this device (FR46).
@@ -428,7 +430,7 @@ enum BookCloudError: Error, Equatable, Sendable {
             return "the package is not on this Mac" // l10n: no (debug log text)
         case .keptOnAllDevices:
             return "the book is kept on all devices" // l10n: no (debug log text)
-        case .bookInUse:
+        case .bookInUse, .describingPictures:
             return "the book is in use" // l10n: no (debug log text)
         case .syncRemoval(let refusal):
             return refusal.logReason
@@ -528,6 +530,8 @@ enum BookCloudError: Error, Equatable, Sendable {
             return SentenceWording.joined([SyncWording.removeKeptOnAllDevices, Self.stopKeepingFirst(SyncWording.stopKeepingTitle)])
         case .bookInUse:
             return SyncWording.removeBookInUse
+        case .describingPictures:
+            return PictureWording.waitForDescriptions
         case .syncRemoval(let refusal):
             return SyncWording.removalRefusal(refusal, isPhone: isPhone)
         case .sharedFiles(let title, let reason):

@@ -217,6 +217,12 @@ enum PictureWording {
         InterfaceText.line("describePictures.describing", "Describing pictures…")
     }
 
+    /// Protecting a book and removing its download share this refusal.
+    static var waitForDescriptions: String {
+        // Translators: Password or download removal refused during captions.
+        InterfaceText.line("describePictures.wait", "Wait for TextMouth to finish describing this book’s pictures, then try again.")
+    }
+
     /// Announced from time to time while a long run goes on
     /// (`PictureProgressPace`), so a listener knows it is still at work.
     static func progress(done: Int, total: Int) -> String {

@@ -58,6 +58,10 @@ final class PictureDescriptionJobs: ObservableObject {
     private var endHold: (@MainActor () -> Void)?
     private var pendingAnnouncements: [@MainActor () -> Void] = []
 
+    /// The book still needs its files during the save and text rewrite,
+    /// even though there is no longer a picture the reader can cancel.
+    func isRunning(_ bookID: UUID) -> Bool { runs[bookID] != nil }
+
     /// Run the command and propagate cancellation from either its caller
     /// or its menu. Nil means the book could not start a new run.
     func run(_ bookID: UUID, work: @escaping @MainActor () async -> String) async -> String? {
