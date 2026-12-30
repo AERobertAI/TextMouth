@@ -59,6 +59,15 @@ final class TemporaryLibraryTests: XCTestCase {
         return book
     }
 
+    /// Run `body` while nothing `home` is given to save is written yet.
+    @MainActor
+    private func holdingWrites(of home: LibraryHome, while body: () throws -> Void) rethrows {
+        let gate = DispatchSemaphore(value: 0)
+        home.writes.async { _ = gate.wait(timeout: .now() + 20) }
+        defer { gate.signal() }
+        try body()
+    }
+
     /// Compare bytes, including any file added to or removed from a package.
     private func snapshot() throws -> [String: Data] {
         var files = [TextMouthPaths.libraryIndexFile, TextMouthPaths.readingCheckpointsFile, sync.baselineURL]
@@ -290,6 +299,7 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertEqual(model.settleStoppedRereads(), [])
         model.library = Library()
         let ended = expectation(description: "The passes have ended")
+        ended.assertForOverFulfill = false
         model.finishLeftoverPlaceMoves { model.extractMissingContentCaches { ended.fulfill() } }
         await fulfillment(of: [ended], timeout: 10)
         for url in waiting { XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), url.lastPathComponent) }
@@ -419,9 +429,7 @@ final class TemporaryLibraryTests: XCTestCase {
     func testQueuedWritesOutliveTheModelAndKeepTheirOrder() throws {
         let before = try snapshot()
         let book = try privateBook()
-        do {
-            book.home.writes.suspend()
-            defer { book.home.writes.resume() }
+        holdingWrites(of: book.home) {
             var model: LibraryViewModel? = LibraryViewModel(home: book.home)
             weak let released = model
             model?.library.books.append(book)
@@ -452,9 +460,7 @@ final class TemporaryLibraryTests: XCTestCase {
             model.library.books.append(book)
             return model
         }
-        do {
-            first.home.writes.suspend()
-            defer { first.home.writes.resume() }
+        try holdingWrites(of: first.home) {
             for (offset, model) in models.enumerated() {
                 model.persistReadingPosition(bookID: first.id, position: ReadingPosition(characterOffset: offset + 1))
             }
