@@ -1372,6 +1372,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             "style": ownPage.usesBookStyle, // l10n: no (script)
             "css": FormattedTextScript.ownStyleSheet(usesBookStyle: ownPage.usesBookStyle), // l10n: no (script)
             "name": labels(forChapter: shown.chapterIndex).contentName, // l10n: no (script)
+            "language": reader?.language ?? "", // l10n: no (script)
             "picture": BookContentWording.pictureName, // l10n: no (script)
             // The script puts the link's own text where the mark stands.
             "footnote": BookContentWording.footnoteLink("%@"), // l10n: no (script)

@@ -533,6 +533,13 @@ enum FormattedTextScript {
         style.textContent = options.css;
         (document.head || root).appendChild(style);
         root.setAttribute('aria-label', options.name);
+        // VoiceOver takes its voice from the language a page names. One that
+        // names none is in the book's, and in HTML `xml:lang` alone says
+        // nothing. The root's own name is in the interface's language.
+        if (!root.hasAttribute('lang') && !body.hasAttribute('lang')) {
+          const language = body.getAttribute('xml:lang') || root.getAttribute('xml:lang') || options.language;
+          if (language) { body.setAttribute('lang', language); }
+        }
 
         // Every picture has a name: its own description, or "Picture",
         // never its file's name. One the book marks as decoration keeps

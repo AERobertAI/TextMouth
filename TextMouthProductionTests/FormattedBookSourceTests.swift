@@ -196,7 +196,7 @@ final class FormattedBookSourceTests: XCTestCase {
     @MainActor
     private func load(
         _ html: String, reading text: String, in page: FormattedTextPage, styled: Bool = true,
-        following: [String] = [], window: Range<Int>? = nil
+        language: String = "", following: [String] = [], window: Range<Int>? = nil
     ) async throws {
         let file = try makeSandboxDirectory("OwnHTML").appendingPathComponent("book.html")
         try Data(html.utf8).write(to: file)
@@ -208,7 +208,7 @@ final class FormattedBookSourceTests: XCTestCase {
 
         let prepared = await page.script("return textmouth.prepare(options)", ["options": [
             "style": styled, "css": FormattedTextScript.ownStyleSheet(usesBookStyle: styled),
-            "name": "Reading", "picture": "Picture", "footnote": "Note %@"
+            "name": "Reading", "language": language, "picture": "Picture", "footnote": "Note %@"
         ]]) as? [String: Any]
         let texts = try XCTUnwrap(prepared?["texts"] as? [String])
         let blocks = try XCTUnwrap(prepared?["blocks"] as? [Int])
@@ -275,6 +275,19 @@ final class FormattedBookSourceTests: XCTestCase {
             });
             """) as? [String]
         XCTAssertEqual(found, ["the", "tide", "comes", "in", "and", "goes"])
+    }
+
+    /// A document that names no language is in the book's, so VoiceOver reads it in that language's voice, as it does TextMouth's
+    /// own page. One that names its own keeps it, also by `xml:lang`, which alone says nothing in HTML.
+    @MainActor
+    func testADocumentThatNamesNoLanguageIsInTheBooks() async throws {
+        for (named, expected) in [("", "de"), ("lang=\"fr\"", "fr"), ("xml:lang=\"fr\"", "fr")] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("<html \(named)><body><p>Halt</p></body></html>", reading: "Halt", in: page, language: "de")
+            let language = await page.script("return document.querySelector('p').closest('[lang]')?.lang ?? 'none'") as? String
+            XCTAssertEqual(language, expected, named)
+        }
     }
 
     /// What the reading text leaves out is no copy for its words: a title that the book hides before the one that shows, or an

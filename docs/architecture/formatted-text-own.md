@@ -76,6 +76,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   On the iPhone, `ignoresViewportScaleLimits` keeps pinch zoom available even for a book with `user-scalable=no`.
 - When the load ends, `prepareOwnPage` calls the script's `prepare`, which answers the document's text and its blocks; the words are lined up off the main actor (see the next section).
   `finishOwnPage` logs `FORMATTED_ALIGNMENT`, and for a good score calls `setupAligned`, which takes the wait style out.
+- A document that names no language gets the book's (`Reader.language`) on its body, so VoiceOver reads it in that language's voice, as it does TextMouth's page; `prepare` also takes an HTML page's `xml:lang`, which WebKit passes over there.
+  The root names none, since its own name, the web area's, is in the interface's language.
 - The page then has no HTML of TextMouth's: `chapter` holds only the alignment's blocks, each with its stretch of the reading text, and the speech is followed through them as before.
 - `refuseOwnPage(why:)` logs `FORMATTED_ALIGNMENT: chapter=N generated=WHY`, remembers the chapter's text in `ownRefused`, and loads TextMouth's page of the chapter.
   `WHY` can be `document` (no map, an oversized web archive page, or no address), `load` (file missing, only in the cloud, or over 2 MB), `script` (`prepare` gave no answer), `score` (poor alignment), `setup` (`setupAligned` failed), `page`, or `process`.
