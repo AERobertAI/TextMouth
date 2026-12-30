@@ -784,15 +784,38 @@ final class BookManifestEditTests: XCTestCase {
         // Dated at the move, it once won over later listening on another device (B197).
         XCTAssertEqual(moved.position?.lastUpdated, ReadingPosition.nextDate(after: position.lastUpdated), "It isn't dated just after its listening")
         XCTAssertEqual(moved.skippedHeadings, [
-            SkippedHeading(level: 2, label: "Alpha", chapterIndex: 1, characterOffset: 0),
+            SkippedHeading(level: 2, label: "Alpha", chapterIndex: 1, characterOffset: 0, length: 10),
             SkippedHeading(level: 1, label: "Season One", chapterIndex: 0, characterOffset: 0),
-            SkippedHeading(level: 2, label: "C", chapterIndex: 0, characterOffset: 0)
+            SkippedHeading(level: 2, label: "C", chapterIndex: 0, characterOffset: 0, length: 10)
         ])
         XCTAssertEqual(moved.waitingSkippedHeadings, [])
 
         let withoutGroup = TrackPlaces.moved(places, from: old, to: ungrouped)
         XCTAssertEqual(withoutGroup.skippedHeadings.map(\.label), ["A", "C"])
         XCTAssertEqual(withoutGroup.waitingSkippedHeadings, [SkippedHeading(level: 1, label: "Season One", chapterIndex: 0, characterOffset: 0)])
+    }
+
+    /// The next group can start on another track without moving this
+    /// group's heading. Update the time left even with the reader closed.
+    func testRegroupingTracksMeasuresTheNewExtentOfAnUnmovedSkip() throws {
+        let two = trackIndex([
+            ("a.wav", ["Talks", "A"]), ("b.wav", ["B"]), ("c.wav", ["Questions", "C"])
+        ], groupLevels: true)
+        let one = trackIndex([
+            ("a.wav", ["Talks", "A"]), ("b.wav", ["Questions", "B"]), ("c.wav", ["C"])
+        ], groupLevels: true)
+        let root = try XCTUnwrap(two.allHeadings.first)
+        let skip = SkippedHeading(root, includesSubheadings: true)
+        let places = PlaceRelocator.Places(skippedHeadings: SkippedSectionFilter.measured([skip], in: two))
+        let shorter = TrackPlaces.moved(places, from: two, to: one)
+        let longer = TrackPlaces.moved(shorter, from: one, to: two)
+        for (moved, length) in [(shorter, 10), (longer, 20)] {
+            XCTAssertEqual(moved.skippedHeadings.map(\.id), [root.id])
+            let saved = try XCTUnwrap(moved.skippedHeadings.first)
+            XCTAssertTrue(saved.includesSubheadings)
+            XCTAssertEqual(saved.length, length)
+            XCTAssertEqual(saved.lengthAhead(of: TextPlace(chapter: 1, offset: 0)), length - 10)
+        }
     }
 
     /// An index of a book of tracks, ten characters a chapter: each entry

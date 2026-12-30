@@ -1060,6 +1060,7 @@ extension SyncValueCoding {
                     guard case .object(var skip) = item else { return item }
                     skip["anchor"] = nil
                     skip["length"] = nil
+                    skip["atSavedPlace"] = nil
                     return .object(skip)
                 })
             }

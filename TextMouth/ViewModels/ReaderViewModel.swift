@@ -166,8 +166,18 @@ final class ReaderViewModel: ObservableObject {
         // Derive the published heading list from whatever content the reader
         // holds, so the headings panel and every heading-based location label
         // always count exactly the same headings.
-        didSet { headings = content?.allHeadings ?? [] }
+        didSet {
+            cachedSkippedSections = nil
+            finishingSkippedPiece = nil
+            headings = content?.allHeadings ?? []
+        }
     }
+    /// A whole-book pass belongs to one text and list of choices. Speech
+    /// asks for each chapter and the Headings sheet for each update.
+    var cachedSkippedSections: (choices: [SkippedHeading], reach: SkippedSections)?
+    /// A skip ahead can force a restart during a piece just skipped too.
+    /// Finish only that piece, and only for the play the change interrupted.
+    var finishingSkippedPiece: (play: ChapterPlay, range: Range<Int>)?
     @Published var currentChapterIndex = 0 {
         didSet {
             passageCursor = nil
@@ -510,6 +520,9 @@ final class ReaderViewModel: ObservableObject {
     /// Composed offset map covering the full text pipeline (filter → pause → substitution).
     /// Used to convert between original-text offsets and modified-text offsets for seeking.
     var currentOffsetMap: ComposedOffsetMap?
+    /// The cuts actually in the loaded speech. A choice behind the cursor
+    /// can change without interrupting this play.
+    var currentSpeechSkips: [Range<Int>] = []
     /// A chapter with equations but no supported voice still needs a restart when one arrives.
     var spokenEquations = (present: false, language: String?.none)
 
@@ -2925,6 +2938,7 @@ final class ReaderViewModel: ObservableObject {
         speechService.releaseSpeech()
         currentTransformation = nil
         currentOffsetMap = nil
+        currentSpeechSkips = []
         spokenEquations = (false, nil)
         utteranceRange = nil
         pendingPlaybackUIRefresh = nil

@@ -76,6 +76,8 @@ The GitHub Mac (M1, 3 cores, 7 GB) took:
 
 A part of the kind `speed` measures the Mac it gets.
 One VoiceOver window takes 19 to 31 seconds (49 with an earlier bench).
+On a Mac that has built a near version already, 90 to 100 of the Mac's test classes take 9 to 12 minutes with their build.
+The candidate's Mac part has taken 85 to 171 minutes.
 Lists have run 386 parts in about 175 hours of GitHub's Macs.
 
 ## The request with a list
@@ -208,6 +210,8 @@ Without `--do` it says what every Mac takes next, and changes nothing.
 - Parts that are done or at work stay by themselves, also one that a Mac took a moment ago.
 - A Mac keeps the order it knows, so a part that has to move gets a new name (`NAME-r2`, then `-r3`); the command says which.
 - A plan that would leave a Mac without a part is refused, since that Mac would end for good.
+- One run can take several plans one after another, also while it still waits for its Macs.
+  But it never gets more Macs than it had parts at its start, five at most.
 - New parts are checked as `send` checks them; a part that only gets a new name isn't checked again.
 - After it the sender mails nothing more to that run, and goes on collecting; parts added then wait for the next run.
   The list's folder says so before the letter is pushed, so a sender that is started again agrees, and `status` names what was left out.
@@ -245,6 +249,8 @@ Parts run one after another on a Mac, and before each `make_ready` puts back wha
 - simulators are shut down and erased.
 
 Builds stay, so parts that need the same version compile it once.
+So a Mac can hold several copies of TextMouth, and opening a book as the Finder does starts any one of them.
+A part with `mac_ui_classes` therefore has Launch Services forget the other copies first (`forget_other_copies` in `runner_mac_ui.py`).
 
 A Mac can slow down for good after some hours, and why isn't known yet: in one list three did after more than four, and one hadn't read the names of the test classes after 20 minutes.
 So a fixed piece of work is timed before each part (`slowness`).
@@ -343,6 +349,8 @@ Each with what it costs, and when it can go.
 - **A version's `.github` must equal the one on GitHub's main**, and so must that of an app version that a VoiceOver part measures.
   Only a commit that GitHub's main has, such as a published version, may have an older one.
   For any other, make a scratch commit of that version with main's `.github`, and name that.
+- **A sender knows only the requests of its own checkout.**
+  An older one refuses a new key, such as `program`; send such a part from a newer checkout, in a new list.
 - **A change to the list's own workflow files needs a push of main first** ([the guard](testing-github-safety.md#safety)).
   So whatever can be done in Python is not done in a step.
 - **Nobody can log in to a Mac** by SSH to look at it live.

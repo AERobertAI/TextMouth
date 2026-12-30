@@ -68,6 +68,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 When TextMouth reads aloud or exports spoken audio, an English voice says "a minus three" for `a − 3`.
 TextMouth uses the voice's language and leaves the signs as written if it isn't one of TextMouth's [25 languages](settings.md) or you've edited the equation.
 In Plain Text and in text and braille exports, the equation keeps its signs on one line.
+Only an export in Unified English Braille [has mathematical braille](exporting-braille.md#brf-and-pef) instead.
 
 For example, a half is `1/2`, the square root of x plus one is `√(x + 1)` and the cube root of x is `√[3](x)`.
 The parentheses in `(a + b)/(c + d)` tell you which terms go together.

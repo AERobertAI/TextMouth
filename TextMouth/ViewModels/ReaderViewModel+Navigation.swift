@@ -108,6 +108,15 @@ extension ReaderViewModel {
         speechService.seek(toCharOffset: seekOffset - (utteranceRange?.lowerBound ?? 0))
     }
 
+    /// A jump or an automatic rewind can return to a section skipped or
+    /// included behind us, or one we kept reading to its end. Compare the
+    /// remaining pieces with those used to prepare this chapter.
+    func loadedSpeechMatchesSkips(from offset: Int) -> Bool {
+        let cuts = skippedSections.ranges[currentChapterIndex] ?? []
+        return currentSpeechSkips == cuts ||
+            currentSpeechSkips.drop(while: { $0.upperBound <= offset }) == cuts.drop(while: { $0.upperBound <= offset })
+    }
+
     /// Whether a move to `offset` in chapter `chapterIndex` can seek the
     /// speech already loaded instead of restarting it.
     ///
@@ -125,8 +134,8 @@ extension ReaderViewModel {
     /// speakable remains.
     private func canSeekLoadedSpeech(toChapter chapterIndex: Int, offset: Int, whilePlaying isPlaying: Bool) -> Bool {
         guard speechService.isSpeaking || speechService.isPaused else { return false }
-        return chapterIndex == currentChapterIndex
-            && ((!isPlaying && utteranceRange == nil) || loadedSpeechHasSpeakableText(afterOriginalOffset: offset))
+        guard chapterIndex == currentChapterIndex, loadedSpeechMatchesSkips(from: offset) else { return false }
+        return (!isPlaying && utteranceRange == nil) || loadedSpeechHasSpeakableText(afterOriginalOffset: offset)
     }
 
     /// Skip forward by the configured unit (or shift-unit if shift is held).

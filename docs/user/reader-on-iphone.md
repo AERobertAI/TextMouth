@@ -5,11 +5,14 @@ Part of [TextMouth's documentation](../../README.md).
 The Mac's reader windows are in [Reader windows](reader-windows.md); this page says how the iPhone's reader is laid out and what VoiceOver reads there.
 
 ## What VoiceOver passes, in order
-<!-- id: iphone-reader-order; keys: swipe order, controls, Book Actions, skips hidden, timer under Play; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift -->
+<!-- id: iphone-reader-order; keys: swipe order, controls, Book Actions, skips hidden, timer under Play; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouth/Phone/PhoneHeadingsModel.swift -->
 
-When you open a book, VoiceOver goes to Play once the controls are ready.
-When you open Headings, it goes to the current heading or, if that heading isn't listed, the first one.
-Current Heading, after Back to Book, brings the list and VoiceOver back to it, as Control-C does on a hardware keyboard.
+VoiceOver goes to Play once the book's controls are ready.
+Headings opens on the current heading or, if absent, the first.
+Current Heading, after Back to Book, returns the list and VoiceOver to it, as does Control-C on a keyboard.
+Choose [Skip Section](reader-book-end.md#sections-you-skip) in a row's Actions rotor or context menu.
+VoiceOver says "Skipped" on that heading and each subheading.
+Include Section on any of them restores and names the whole section.
 If you used the Headings button, closing the sheet takes you back to it.
 
 If you start at Back and swipe past the title, VoiceOver passes these, one swipe each:

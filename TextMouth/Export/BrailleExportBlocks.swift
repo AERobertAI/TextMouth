@@ -63,7 +63,9 @@ package enum BrailleExportBlocks {
         }
         maker.append(openingPages, itemDepth: nil)
         if let title = document.titleHeading {
-            maker.append(EmphasizedText(title.plainText)) { .heading(level: 1, $0) }
+            if title.runs.contains(where: { $0.equation != nil }) {
+                maker.append(title.runs.map(\.plainForBraille)) { .heading(level: 1, $0) }
+            } else { maker.append(EmphasizedText(title.plainText)) { .heading(level: 1, $0) } }
         }
         maker.append(document.blocks[openingPages.endIndex...], itemDepth: nil)
         return maker.made
@@ -118,8 +120,10 @@ private struct PrintBlockMaker {
             case let .table(table):
                 // One block for each row, its cells apart by a semicolon.
                 let pages = Dictionary(grouping: table.cellPages, by: \.row)
+                let equations = table.pictureCells.filter { $0.runs.contains { $0.equation != nil } }
+                let byRow = Dictionary(grouping: equations, by: \.row)
                 for (index, row) in table.rows.enumerated() {
-                    append(Self.runs(ofRow: row, pages: pages[index] ?? []), as: textBlock)
+                    append(Self.runs(ofRow: row, pages: pages[index] ?? [], equations: byRow[index] ?? []), as: textBlock)
                 }
             case let .pageBreak(page):
                 if includesPages { waitingPages.append(page.label) }
@@ -157,11 +161,17 @@ private struct PrintBlockMaker {
 
     /// The runs of a table's `row`, its cells apart by a semicolon, with
     /// `pages`, the pages that begin in them.
-    private static func runs(ofRow row: [String], pages: [ExportCellPage]) -> [ExportRun] {
-        guard !pages.isEmpty else { return [ExportRun(row.joined(separator: "; "))] }
+    private static func runs(ofRow row: [String], pages: [ExportCellPage], equations: [ExportPictureCell]) -> [ExportRun] {
+        guard !pages.isEmpty || !equations.isEmpty else { return [ExportRun(row.joined(separator: "; "))] }
+        let byColumn = Dictionary(grouping: equations, by: \.column)
         var runs: [ExportRun] = []
         for (column, cell) in row.enumerated() {
             if column > 0 { runs.append(ExportRun("; ")) }
+            // The walker already trimmed these runs and kept their own page breaks.
+            if let equation = byColumn[column]?.first {
+                runs += equation.runs.map(\.plainForBraille)
+                continue
+            }
             var rest = cell[...]
             var written = 0
             for page in pages.filter({ $0.column == column }).sortedStably(by: { $0.offset < $1.offset }) {
@@ -192,16 +202,19 @@ private struct PrintBlockMaker {
     /// A page that begins inside a word begins after it: content.md has no
     /// hyphen there to divide it with, as print does and Braille Formats
     /// §1.10.1 would follow, and half a word is not read as one.
-    private mutating func append(_ runs: [ExportRun], as block: (EmphasizedText) -> BraillePrintBlock) {
-        guard includesPages, runs.contains(where: { $0.pageBreak != nil }) else {
+    mutating func append(_ runs: [ExportRun], as block: (EmphasizedText) -> BraillePrintBlock) {
+        guard runs.contains(where: { $0.equation != nil || (includesPages && $0.pageBreak != nil) }) else {
             return append(EmphasizedText(runs: runs), as: block)
         }
         var text = EmphasizedText()
+        var spans: [BrailleMathSpan] = []
         var isContinuation = false
         /// Appends the text so far as a block of its own.
         func finish(_ maker: inout PrintBlockMaker, beforePages pages: [String]) {
             maker.append(text, as: block)
             maker.made[maker.made.count - 1].isContinuation = isContinuation
+            maker.made[maker.made.count - 1].equations = spans
+            spans = []
             maker.waitingPages = pages
             isContinuation = true
             text = EmphasizedText()
@@ -210,13 +223,15 @@ private struct PrintBlockMaker {
         var pages: [String] = []
         for run in runs {
             if let page = run.pageBreak {
+                guard includesPages else { continue }
                 // With no word yet, the page begins with the block.
                 if text.isBlank { waitingPages.append(page.label) } else { pages.append(page.label) }
                 continue
             }
             var rest = run.text[...]
             if !pages.isEmpty {
-                let end = text.endsInsideWord(before: rest) ? rest.firstIndex(where: \.isWhitespace) ?? rest.endIndex : rest.startIndex
+                // A page can start before an equation, never in the middle of it.
+                let end = run.equation == nil && text.endsInsideWord(before: rest) ? rest.firstIndex(where: \.isWhitespace) ?? rest.endIndex : rest.startIndex
                 text.append(contentsOf: String(rest[..<end]), run.emphasis)
                 rest = rest[end...]
                 // Still the same word, or nothing but its end: see what follows.
@@ -227,7 +242,11 @@ private struct PrintBlockMaker {
                 finish(&self, beforePages: pages)
                 pages = []
             }
+            let start = text.scalarCount
             text.append(contentsOf: String(rest), run.emphasis)
+            if let equation = run.equation, start < text.scalarCount, rest == equation.reading {
+                spans.append(BrailleMathSpan(range: start..<text.scalarCount, mathML: equation.mathML))
+            }
         }
         finish(&self, beforePages: pages)
     }
@@ -256,6 +275,13 @@ private extension Character {
 }
 
 private extension ExportRun {
+    /// A title or a table cell keeps its equations, with the same plain type as before.
+    var plainForBraille: ExportRun {
+        var run = ExportRun(text.replacingOccurrences(of: "\n", with: " "), pageBreak: pageBreak)
+        run.equation = equation
+        return run
+    }
+
     /// The run's emphasis as braille writes it: emphasis (`*…*`) as italic,
     /// strong (`**…**`) as bold.
     var emphasis: BrailleEmphasis {

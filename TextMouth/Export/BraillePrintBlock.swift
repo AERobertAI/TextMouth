@@ -19,6 +19,8 @@ package struct BraillePrintBlock: Equatable, Sendable {
     /// The emphasis of each Unicode scalar of the block's print, in order;
     /// empty when none has any.
     package private(set) var emphasis: [BrailleEmphasis]
+    /// Complete equation readings, in order. Partial selections stay as print.
+    package var equations: [BrailleMathSpan] = []
     /// The labels of the pages of the book that begin right before the
     /// block's text, in order (PG15): the last is the page the text is on,
     /// and those before it hold no text.
@@ -69,6 +71,11 @@ package struct BraillePrintBlock: Equatable, Sendable {
         var result = self
         result.block = block.withText(prefixed.text)
         result.emphasis = prefixed.emphasis
+        let shift = prefix.unicodeScalars.count
+        for i in equations.indices {
+            let range = equations[i].range
+            result.equations[i].range = (range.lowerBound + shift)..<(range.upperBound + shift)
+        }
         return result
     }
 }
@@ -101,8 +108,9 @@ extension BraillePrintBlock {
             var goesOn = false
             for part in text {
                 pages += part.pagesBefore
-                for (index, words) in part.print.lines.enumerated() {
-                    if index > 0 { goesOn = false }
+                var equations = part.equations[...]
+                for (offset, words) in part.print.lines {
+                    if offset > 0 { goesOn = false }
                     guard !words.isBlank else { continue }
                     var line: BraillePrintBlock
                     if case .listItem(let depth, _) = part.block {
@@ -112,6 +120,14 @@ extension BraillePrintBlock {
                         line = .listItem(depth: 1, words)
                         line.isContinuation = goesOn
                         line.stanza = stanza
+                    }
+                    // The slice starts a new scalar count for emphasis and equations alike.
+                    let end = offset + words.scalarCount
+                    while let span = equations.first, span.range.lowerBound < end {
+                        equations = equations.dropFirst()
+                        guard span.range.lowerBound >= offset, span.range.upperBound <= end else { continue }
+                        let range = (span.range.lowerBound - offset)..<(span.range.upperBound - offset)
+                        line.equations.append(BrailleMathSpan(range: range, mathML: span.mathML))
                     }
                     line.pagesBefore = pages
                     pages = []
@@ -131,9 +147,17 @@ extension BraillePrintBlock {
 }
 
 private extension EmphasizedText {
-    /// The text's lines, as its line feeds part them, each with its emphasis.
-    var lines: [EmphasizedText] {
+    /// The text's lines, as its line feeds part them, each with its scalar offset and emphasis.
+    var lines: [(Int, EmphasizedText)] {
         let scalars = Array(text.unicodeScalars)
-        return scalars.split(separator: "\n", omittingEmptySubsequences: false).map { slice($0.indices, scalars: scalars) }
+        return scalars.split(separator: "\n", omittingEmptySubsequences: false).map {
+            ($0.startIndex, slice($0.indices, scalars: scalars))
+        }
     }
+}
+
+/// Scalar offsets in the same print that the emphasis indexes.
+package struct BrailleMathSpan: Equatable, Sendable {
+    package var range: Range<Int>
+    package let mathML: String
 }

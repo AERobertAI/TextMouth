@@ -470,22 +470,32 @@ final class GoToPageTests: XCTestCase {
             Heading(level: 1, text: "Notes", chapterIndex: 0, characterOffset: 100),
         ]
         try withIsolatedListeningStatistics {
-            let reader = makePagedReader(pages: Self.pagesAroundForty, chapterZeroHeadings: headings)
-            defer { reader.close() }
-            reader.toggleHeadingSkip(try XCTUnwrap(reader.headings.first { $0.text == "Notes" }))
-            reader.currentChapterIndex = 0
-            reader.currentCharacterOffset = 0
-            playSilently(reader)
-            let played = reader.speechService.isSpeaking
+            for legacy in [true, false] {
+                // An old skip ends at the file boundary. A new one covers
+                // the lower heading on page 40 and ends at its peer on 52.
+                let reader = makePagedReader(
+                    pages: Self.pagesAroundForty,
+                    chapterZeroHeadings: headings + (legacy ? [] : [Heading(level: 2, text: "Sources", characterOffset: 150)]),
+                    chapterOneHeadings: legacy ? [] : [Heading(level: 1, text: "Two")]
+                )
+                defer { reader.close() }
+                let notes = try XCTUnwrap(reader.headings.first { $0.text == "Notes" })
+                if legacy { reader.book.skippedHeadingIDs = [notes.id] }
+                else { reader.toggleHeadingSkip(notes) }
+                reader.currentChapterIndex = 0
+                reader.currentCharacterOffset = 0
+                playSilently(reader)
+                let played = reader.speechService.isSpeaking
 
-            XCTAssertNil(reader.goToPage(typed: "40"))
-            let place = pagedPlace(of: reader)
-            let said = reader.lastAnnouncement
-            silence(reader)
+                XCTAssertNil(reader.goToPage(typed: "40"))
+                let place = pagedPlace(of: reader)
+                let said = reader.lastAnnouncement
+                silence(reader)
 
-            XCTAssertTrue(played, "the book never played")
-            XCTAssertEqual(place, "1:0", "speech goes on at the next chapter it reads")
-            XCTAssertEqual(said, "Page 40 is in a skipped section, so the cursor is on page 52.")
+                XCTAssertTrue(played, "the book never played")
+                XCTAssertEqual(place, "1:0", "speech goes on at the next chapter it reads")
+                XCTAssertEqual(said, "Page 40 is in a skipped section, so the cursor is on page 52.")
+            }
         }
     }
 

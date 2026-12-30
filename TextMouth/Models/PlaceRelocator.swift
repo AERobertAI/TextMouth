@@ -1093,6 +1093,14 @@ extension PlaceRelocator {
         /// skip. A later move gives a waiting skip a heading again only where
         /// its heading stands exactly as it was skipped.
         var waitingSkippedHeadings: [SkippedHeading] = []
+
+        /// Even an unmoved heading can gain or lose subheadings. Refresh
+        /// all lengths together before the Library takes the new places.
+        /// Older unmeasured choices can still wait for the first reading.
+        mutating func remeasureSkips(in index: BookContentIndex) {
+            guard skippedHeadings.contains(where: { $0.includesSubheadings || $0.length != nil }) else { return }
+            skippedHeadings = SkippedSectionFilter.measured(skippedHeadings, in: index)
+        }
     }
 
     /// What moving a book's places came to.
@@ -1113,7 +1121,7 @@ extension PlaceRelocator {
         /// was skipped; two skips that now name one heading are one, the
         /// first kept, and a skip that names a heading is kept over one that
         /// waits whose saved ID that heading now has.
-        let places: Places
+        fileprivate(set) var places: Places
         /// How the position was found; nil for a book without one.
         let positionFinding: Finding?
         /// How each bookmark was found, in order.
@@ -1245,6 +1253,14 @@ extension PlaceRelocator {
     /// places by their cells instead (`relocate(_:standing:from:through:...)`,
     /// FR58), and so does any other text that names them, or did (FR25).
     static func relocate(_ places: Places, from old: () throws -> DocumentContent, to new: DocumentContent) rethrows -> Outcome {
+        var result = try movedPlaces(places, from: old, to: new)
+        result.places.remeasureSkips(in: new.contentIndex)
+        return result
+    }
+
+    /// Locate the choices before measuring their combined reach, including
+    /// when every place still stands and the old text need never be read.
+    private static func movedPlaces(_ places: Places, from old: () throws -> DocumentContent, to new: DocumentContent) rethrows -> Outcome {
         let newWords = BookWords(content: new)
         let newHeadings = new.allHeadings
         // Each named skip's heading, as it stands in the new text (nil when
@@ -1486,7 +1502,9 @@ extension PlaceRelocator {
             in: words,
             headings: headings
         )
-        return keepingPlacesNothingFound(in: found, of: places)
+        var result = keepingPlacesNothingFound(in: found, of: places)
+        result.places.remeasureSkips(in: content.contentIndex)
+        return result
     }
 
     /// `outcome` with the reading position and the bookmarks that nothing
@@ -1758,12 +1776,9 @@ extension PlaceRelocator {
     /// the same skip, following its heading, so it keeps the keys of
     /// `skipped` that this TextMouth does not know (V04), as a position and
     /// a bookmark keep theirs when they are moved (`moved(_:to:in:)`), and
-    /// its length, until a reader measures it in the new text.
+    /// its length until the whole list is measured in the new text.
     private static func skip(of heading: Heading, keeping skipped: SkippedHeading, in new: BookWords) -> SkippedHeading {
-        var moved = SkippedHeading(heading, anchor: TextAnchor(capturingAt: start(of: heading), in: new) ?? skipped.anchor)
-        moved.length = skipped.length
-        moved.unknownKeys = skipped.unknownKeys
-        return moved
+        skipped.moved(to: heading, anchor: TextAnchor(capturingAt: start(of: heading), in: new) ?? skipped.anchor)
     }
 }
 

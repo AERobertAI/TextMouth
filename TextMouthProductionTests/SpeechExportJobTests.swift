@@ -999,7 +999,7 @@ final class SpeechExportJobTests: XCTestCase {
             format: format,
             range: range,
             voice: SpeechExportVoiceSettings(voiceIdentifier: voice, wordsPerMinute: wordsPerMinute, pitch: pitch),
-            skippedHeadingIDs: skipped,
+            skippedHeadings: skipped.compactMap { SkippedHeading(id: $0) },
             preparation: preparation
         )
     }
@@ -1015,7 +1015,7 @@ final class SpeechExportJobTests: XCTestCase {
         try SpeechExportText.sections(
             of: content(in: sandbox),
             range: request.range,
-            skippedHeadingIDs: request.skippedHeadingIDs,
+            skippedHeadings: request.skippedHeadings,
             settings: request.preparation,
             bookTitle: request.bookTitle
         )

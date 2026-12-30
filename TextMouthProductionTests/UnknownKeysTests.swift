@@ -586,9 +586,20 @@ final class UnknownKeysTests: XCTestCase {
         bookmarkInRecording.audioPlace = AudioEditPlaces.Mark(file: .init(book: "import"), at: bareBookmark.place)
         bookmarkInRecording.passage = inRecording.passage
         try assertWritesAsPlainStruct(bookmarkInRecording, PlainBookmark.self)
-        try assertWritesAsPlainStruct(try XCTUnwrap(book.skippedHeadings?.first), PlainSkippedHeading.self)
+        // The open reader's list of a skip's pieces is never written (FU144).
+        let pieces: Set<String> = ["parts"]
+        try assertWritesAsPlainStruct(try XCTUnwrap(book.skippedHeadings?.first), PlainSkippedHeading.self, notWritten: pieces)
         try assertWritesAsPlainStruct(
-            SkippedHeading(level: 2, label: "Bare", chapterIndex: 1, characterOffset: 3), PlainSkippedHeading.self
+            SkippedHeading(level: 2, label: "Bare", chapterIndex: 1, characterOffset: 3), PlainSkippedHeading.self, notWritten: pieces
+        )
+        // A skip with its subheadings, saved while the listener is at the second of its two pieces.
+        var reaching = SkippedHeading(level: 1, label: "Part", chapterIndex: 0, characterOffset: 0, includesSubheadings: true)
+        reaching.take(0..<10, in: 0)
+        reaching.take(10..<30, in: 0)
+        let halfway = try Self.encoder.encode(reaching.forStorage(at: TextPlace(chapter: 0, offset: 10)))
+        XCTAssertNotNil(try Self.decoder.decode(PlainSkippedHeading.self, from: halfway).atSavedPlace)
+        try assertWritesAsPlainStruct(
+            try Self.decoder.decode(SkippedHeading.self, from: halfway), PlainSkippedHeading.self, notWritten: pieces
         )
         try assertWritesAsPlainStruct(try XCTUnwrap(book.editedText), PlainEditedText.self)
         try assertWritesAsPlainStruct(EditedText(cacheDigest: "bare", takenAt: Self.date), PlainEditedText.self)
@@ -616,7 +627,8 @@ final class UnknownKeysTests: XCTestCase {
 
     /// Asserts that `value` is written as the bytes the synthesized encoder
     /// of `Plain`, a struct of the same fields, writes for it; that `value`
-    /// reads back from them equal; and that the two have the same fields.
+    /// reads back from them equal; and that the two have the same fields,
+    /// but for those that `notWritten` names, which stay in memory.
     ///
     /// A value of a library's type (`codingKeys` given, its `keySchema`) shows `Mirror` no fields, since the
     /// libraries are built without reflection metadata, so its fields are taken from its coding keys: each
@@ -627,6 +639,7 @@ final class UnknownKeysTests: XCTestCase {
         _ value: Value,
         _ plain: Plain.Type,
         codingKeys: StoredKeySchema? = nil,
+        notWritten: Set<String> = [],
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
@@ -651,7 +664,7 @@ final class UnknownKeysTests: XCTestCase {
             )
         } else {
             XCTAssertEqual(
-                Self.fieldNames(of: value).subtracting(["unknownKeys"]), Self.fieldNames(of: twin),
+                Self.fieldNames(of: value).subtracting(notWritten.union(["unknownKeys"])), Self.fieldNames(of: twin),
                 "\(Value.self) and \(Plain.self) must have the same fields", file: file, line: line
             )
         }
@@ -941,6 +954,7 @@ final class UnknownKeysTests: XCTestCase {
         let new = [MillBook.granary] + MillBook.chapters
         var skip = try SavedPlace.skip(of: try MillBook.heading(ofChapter: 1, in: old), in: old)
         skip.length = 300
+        skip.includesSubheadings = true
         skip.unknownKeys = UnknownKeys(["reason": .string("spoilers")])
 
         let outcome = PlaceRelocator(
@@ -952,6 +966,7 @@ final class UnknownKeysTests: XCTestCase {
         XCTAssertEqual(moved.chapterIndex, 2)
         XCTAssertEqual(moved.label, skip.label)
         XCTAssertEqual(moved.length, skip.length)
+        XCTAssertTrue(moved.includesSubheadings)
         XCTAssertEqual(moved.unknownKeys, skip.unknownKeys)
     }
 
@@ -1476,7 +1491,16 @@ private struct PlainSkippedHeading: Codable {
     var chapterIndex: Int
     var characterOffset: Int
     var anchor: PlainTextAnchor?
+    /// True or not written, so that an older skip's record stays as it was.
+    var includesSubheadings: Bool?
     var length: Int?
+    var atSavedPlace: Part?
+
+    struct Part: Codable {
+        var chapter: Int
+        var offset: Int
+        var before: Int
+    }
 }
 
 private struct PlainEditedText: Codable {

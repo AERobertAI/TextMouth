@@ -111,7 +111,7 @@ Not checked:
 - how much of the recording is left out as a first pitch is set while a file plays, where the player is held and run on.
 
 ### Where playing goes on, and how a file ends
-<!-- id: audio-pitch-goes-on; keys: returnToHeardPlace, runningSpeed, adoptFollowingFile, forwardPlaybackEndTime, settleActionAtFileEnd; issues: FU47; src: TextMouth/Services/AudioPlaybackService.swift -->
+<!-- id: audio-pitch-goes-on; keys: returnToHeardPlace, runningSpeed, adoptFollowingFile, forwardPlaybackEndTime, settleActionAtFileEnd, FU47; src: TextMouth/Services/AudioPlaybackService.swift -->
 
 - A pause and a change of speed cut the sound off, and a player left where it stands goes on 0.2 to 0.3 s of the recording later.
   So both play on from the place heard (`placeToPlayOnFrom`): a pause sets the player back at once, and a change of speed seeks there.
