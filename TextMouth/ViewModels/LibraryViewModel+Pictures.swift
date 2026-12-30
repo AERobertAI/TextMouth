@@ -216,6 +216,7 @@ extension LibraryViewModel {
             return PictureWording.failed(error.localizedDescription)
         }
         jobs.finishedReading(book.id)
+        let placed = atItsPlaceNow(book)
         let unreadable = list.missing + outcome.unreadableCount
         let record = outcome.record
         let changed = outcome.describedCount > 0 || record.pictures != (existing?.pictures ?? [])
@@ -232,7 +233,7 @@ extension LibraryViewModel {
                 saved = try await OffMainWork.runThrowing {
                     let boundary = StorageBoundary.shared
                     return try boundary.perform(.textExtraction) { _ in
-                        let current = boundary.rebasedToCurrent(book)
+                        let current = boundary.rebasedToCurrent(placed)
                         guard !current.isPasswordProtected else { throw LibraryEditFailure(message: ProtectionWording.explanation) }
                         if edit != nil { try Self.checkEditedSource(of: current) }
                         return try PictureDescriptionStore.writeDescribed(record, since: existing, for: current)
@@ -260,20 +261,30 @@ extension LibraryViewModel {
         // An editor can have opened or saved newer words during recognition.
         // Keep the record and leave those words alone until another request.
         if BookTextEditSessions.shared.isEditing(book.id) { return PictureWording.textEdited }
-        let current = await OffMainWork.run { BookTextEditSessions.recordedEditDigest(of: book, access: .live) }
+        let current = await OffMainWork.run { BookTextEditSessions.recordedEditDigest(of: placed, access: .live) }
         guard current == edit else { return PictureWording.failed(PictureWording.tryAgain) }
         let source = edit.map { MarkdownCacheService.TextSource.pictureEdit(digest: $0, references: list.editedReferences) }
 
         // The text is written from the record even when this run described
         // nothing new: an earlier run may have saved its descriptions and
         // been unable to write the text, which then still lacks them.
-        guard await rewritePictureText(of: book, from: source) else { return PictureWording.failed(PictureWording.tryAgain) }
+        guard await rewritePictureText(of: placed, from: source) else { return PictureWording.failed(PictureWording.tryAgain) }
         // A run that ended early says how many pictures it left, or the
         // user would take a long book for described.
         return PictureWording.finished(
             described: saved.describedCount, left: outcome.leftCount, stop: outcome.recognitionStop,
             cancelled: outcome.wasCancelled, keptPrevious: saved.keptPrevious, unreadable: unreadable
         )
+    }
+
+    /// `book` where its package is now, since a long run leaves time to move
+    /// the book to another folder. All else stays as the run found it, so the
+    /// save still tells whether the book's file was replaced.
+    private func atItsPlaceNow(_ book: Book) -> Book {
+        guard let now = bookByID(book.id) else { return book }
+        var placed = book
+        (placed.folderPath, placed.filePath, placed.tmbDirectoryName) = (now.folderPath, now.filePath, now.tmbDirectoryName)
+        return placed
     }
 
     /// The same guarded rewrite before a run on an old text and after a

@@ -1621,6 +1621,38 @@ final class PictureDescriberTests: XCTestCase {
         }
     }
 
+    /// A book moved to another folder while its pictures are described keeps
+    /// what was written: the descriptions and the text that holds them go
+    /// into its package where it is now, and nothing into the folder it left.
+    @MainActor
+    func testABookMovedDuringTheRunKeepsItsDescriptions() async throws {
+        let epub = try makeEPUB()
+        var described = try makeBook(holding: epub.url)
+        try described.saveBookInfoThrowing()
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &described))
+        let book = described
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let shelf = "Charts-\(UUID().uuidString)"
+        addTeardownBlock { try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(shelf)) }
+        XCTAssertEqual(library.createFolderReturningOutcome(name: shelf, parentPath: ""), .success(nil))
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise.")) { _ in
+            let moved = await library.moveBooksReturningOutcome([book], toFolder: shelf)
+            XCTAssertEqual(moved, .success(nil))
+        }
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+
+        let report = await library.describePictures(of: book, describer: describer)
+
+        XCTAssertEqual(report, PictureWording.finished(described: 1, left: 0))
+        let moved = try XCTUnwrap(library.bookByID(book.id))
+        XCTAssertEqual(moved.folderPath, shelf)
+        let saved = PictureDescriptionStore.read(from: moved.tmbDirectory).record
+        XCTAssertTrue(saved?.description(forDigest: BookPicture.digest(of: epub.chart))?.text.hasPrefix("The bars rise.") == true)
+        XCTAssertTrue(try cachedMarkdown(of: moved).contains("The bars rise."))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path), "Something was written where the book was")
+    }
+
     /// Run the command a listener chooses on a book with descriptions
     /// already on disk. Its repeated chart is captioned once, read in
     /// both chapters and announced with the previous copy's location.
