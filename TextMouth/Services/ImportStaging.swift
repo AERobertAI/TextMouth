@@ -112,6 +112,19 @@ final class ImportStaging {
         SavedFile.unlockAll(in: directory)
     }
 
+    /// Copies the plain files of the package at `source` for a private home, and nothing else (FR131): no link, which could
+    /// lead anywhere, and not the sync's pointer, by which the copy would pass for a book that the sync knows. Cancel is
+    /// heard between two files. What is locked or read-only in it is not in the staged package.
+    func copyPlainFiles(of source: URL) throws {
+        for path in try FolderContents.allRegularFilePaths(in: source, keepsHidden: { $0 != StorePointer.fileName }) {
+            try ImportCancellation.throwIfCancelled()
+            let copy = directory.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: copy.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try FileManager.default.copyItem(at: source.appendingPathComponent(path), to: copy)
+        }
+        SavedFile.unlockAll(in: directory)
+    }
+
     /// Creates a staged package with `create`, in the folder
     /// `ImportScratchSpace` stages in, after removing any that interrupted
     /// imports left there. When that is this Mac's folder, the packages an

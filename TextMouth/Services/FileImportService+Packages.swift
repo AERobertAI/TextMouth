@@ -106,8 +106,9 @@ extension FileImportService {
     /// holds the package Remove from Library Only retained for the same book
     /// (`source` itself, or another package retiring the same book ID or
     /// holding the same content), that package is taken back where it is
-    /// (`reinstate`) instead of copied again. Otherwise `source` is imported
-    /// as a staged copy (`importPackageCopy`).
+    /// (`reinstate`) instead of copied again. Otherwise, and always for a
+    /// private home, `source` is imported as a staged copy
+    /// (`importPackageCopy`).
     /// - Parameter observer: told as each step on the package begins.
     /// - Throws: an `ImportFailure` naming the package and the step that
     ///   failed.
@@ -116,7 +117,7 @@ extension FileImportService {
         observer: ImportStepObserver? = nil
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: source.packageURL.lastPathComponent, observer: observer) { run in
-            if let retained = try retainedPackage(matching: source),
+            if ImportRun.home == .shared, let retained = try retainedPackage(matching: source),
                let reinstated = try reinstate(retained, for: source, run: &run) {
                 return reinstated
             }
@@ -134,6 +135,7 @@ extension FileImportService {
     /// The copy keeps its record's reading position, bookmarks, and
     /// settings. A package without a record (a copy taken of a retained
     /// package) is rebuilt from its removal marker (`reconstructedBook`).
+    /// In a private home it becomes a book of its own (`independent(_:of:)`).
     private static func importPackageCopy(
         _ source: TMBImportSource,
         run: inout ImportRun
@@ -146,21 +148,26 @@ extension FileImportService {
             bookID: source.bookID,
             folderPath: ""
         )
-        guard !FileManager.default.fileExists(atPath: destination.path) else {
+        let home = ImportRun.home
+        guard home != .shared || !FileManager.default.fileExists(atPath: destination.path) else {
             throw TMBPackageImportError.destinationExists(destination.lastPathComponent)
         }
 
-        let staging = try ImportStaging.makeEmpty(publishingTo: destination)
+        let staging = try ImportStaging.makeEmpty(publishingTo: destination, in: home)
         defer { staging.discard() }
 
         // A step on the staged package, as every import's copy is, so the
         // import overlay says the package is being copied while it is; it
         // said "checking the package" throughout the copy (REV13).
         try run.begin(.copying, in: staging.directory)
-        try staging.copyContents(of: source.packageURL)
+        if home == .shared {
+            try staging.copyContents(of: source.packageURL)
+        } else {
+            try staging.copyPlainFiles(of: source.packageURL)
+        }
 
         try run.begin(.checkingPackage, in: staging.directory)
-        let staged: Book
+        var staged: Book
         if source.inspection != nil {
             let copied = try inspectTMBPackage(at: staging.directory)
             staged = bookFromPackageInfo(
@@ -168,9 +175,11 @@ extension FileImportService {
                 packageURL: staging.directory,
                 folderPath: "",
                 tmbName: staging.name,
-                home: .shared
+                home: staging.home
             )
         } else {
+            // As the inspection above does, in case a link took a file's place since the package was identified.
+            try checkPackageStructure(at: staging.directory)
             staged = try reconstructedBook(
                 inPackage: staging.directory,
                 marker: try RemovedFromLibraryMarker.read(in: staging.directory),
@@ -186,6 +195,7 @@ extension FileImportService {
         // library would pass it over while the index cannot be read, and the
         // next launch would discard it.
         try DuplicateQuestionMarker.remove(from: staging.directory)
+        if home != .shared { staged = independent(staged, of: source.packageURL) }
         // Publication renames this directory. If the volume cannot give
         // us its identity, err on the side of keeping the copy.
         let identity = FileIdentity(of: staging.directory)
@@ -193,6 +203,17 @@ extension FileImportService {
         imported.packageIdentity = identity
         imported.packageIsOwnCopy = true
         return imported
+    }
+
+    /// `staged`, a private copy of the package `original`, as a book that nothing ties to the one in that package (FR131).
+    /// It gets an ID of its own, since much that this process keeps goes by the ID alone. It comes from no feed and no web
+    /// address, and what it was made from is the package, not a file that the record names.
+    private static func independent(_ staged: Book, of original: URL) -> Book {
+        var book = staged.withID(UUID())
+        book.feedLink = nil
+        book.webSource = nil
+        book.sourceFilePath = original.path
+        return book
     }
 
     // MARK: - Retained Packages
