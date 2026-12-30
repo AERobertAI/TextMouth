@@ -167,8 +167,10 @@ enum DuplicateFinderEngine {
         }
     }
 
+    /// Neither case nor the kind of apostrophe makes a value another: a file's name has the straight one, an EPUB's title
+    /// the curly one.
     private static func normalize(_ value: String) -> String {
-        value.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        value.foldingCaseAndApostrophes().trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The group's heading: what its books share, one value for each
