@@ -21,10 +21,10 @@ extension BookSettingsUITests {
     /// the second field submits the sheet, including a mismatch.
     private func enter(password: String, repeated: String, in app: XCUIApplication) throws {
         let remember = app.switches["Remember this password"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { remember.exists && remember.isHittable }
+        try swipe(to: remember, towardTheEnd: true, in: app)
         press(switch: remember, expecting: false, in: app)
         let first = app.secureTextFields["protect.new"]
-        try swipeThroughTheList(of: app, towardTheEnd: false) { first.exists && first.isHittable }
+        try swipe(to: first, towardTheEnd: false, in: app)
         first.tap()
         try type(password, into: first, named: "new password", in: app)
         let second = app.secureTextFields["protect.repeat"]
@@ -64,15 +64,15 @@ extension BookSettingsUITests {
         try type(password, into: check, named: "current password", in: app)
         XCTAssertEqual((check.value as? String)?.count, password.count)
         let close = app.buttons["protect.cancel"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { close.exists && close.isHittable }
+        try swipe(to: close, towardTheEnd: true, in: app)
         close.tap()
         XCTAssertTrue(check.disappears(within: Self.patience))
         let prompt = app.secureTextFields["Password"]
         tap(row, until: prompt, in: app, what: "the protected book")
         let remember = app.switches["Remember this password"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { remember.exists && remember.isHittable }
+        try swipe(to: remember, towardTheEnd: true, in: app)
         press(switch: remember, expecting: false, in: app)
-        try swipeThroughTheList(of: app, towardTheEnd: false) { prompt.exists && prompt.isHittable }
+        try swipe(to: prompt, towardTheEnd: false, in: app)
         // The refusal must leave the attempt selected. The next keys
         // replace it without tapping the field or deleting any dots.
         try type(wrong + "\n", into: prompt, named: "book password", in: app)
@@ -85,12 +85,12 @@ extension BookSettingsUITests {
 
         try showPasswordSheet(in: app, changing: true)
         let cancel = app.buttons["protect.cancel"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { cancel.exists && cancel.isHittable }
+        try swipe(to: cancel, towardTheEnd: true, in: app)
         cancel.tap()
         XCTAssertTrue(cancel.disappears(within: Self.patience))
         try openBookSettings(in: app)
         let copy = app.switches["Keep an encrypted copy of this book’s text"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { copy.exists && copy.isHittable }
+        try swipe(to: copy, towardTheEnd: true, in: app)
         press(switch: copy, expecting: false, in: app)
         closeSheet(titled: Self.bookSettings, with: "Done", in: app)
     }
@@ -101,7 +101,7 @@ extension BookSettingsUITests {
         let app = try launchIntoTheReader()
         try showPasswordSheet(in: app)
         let show = app.switches["Show password"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { show.exists && show.isHittable }
+        try swipe(to: show, towardTheEnd: true, in: app)
         press(switch: show, expecting: true, in: app)
         for name in ["New password", "Repeat new password"] {
             XCTAssertTrue(app.textFields[name].appears(within: Self.patience))
@@ -111,7 +111,7 @@ extension BookSettingsUITests {
             XCTAssertTrue(app.secureTextFields[name].appears(within: Self.patience))
         }
         let cancel = app.buttons["protect.cancel"]
-        try swipeThroughTheList(of: app, towardTheEnd: true) { cancel.exists && cancel.isHittable }
+        try swipe(to: cancel, towardTheEnd: true, in: app)
         cancel.tap()
         XCTAssertTrue(cancel.disappears(within: Self.patience))
     }
