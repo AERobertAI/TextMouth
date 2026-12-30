@@ -82,6 +82,24 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(text, "Basic Seating Row B left id is required. 1/k log")
     }
 
+    /// Smaller letters can name a mathematical variable above or below
+    /// the line. The same sizes on one baseline spell a single name.
+    func testRaisedAndLoweredNamesStayApartFromVariables() throws {
+        var pdf = RawPDF()
+        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        pdf.addPage(
+            """
+            BT /F 12 Tf 80 710 Td (Use F) Tj /F 9 Tf 3 Ts (ridge) Tj 0 Ts
+            /F 12 Tf ( and S) Tj /F 9 Tf -2 Ts (all) Tj 0 Ts
+            /F 12 Tf ( for J) Tj /F 9 Tf (uly.) Tj ET
+            """,
+            entries: "/Resources << /Font << /F \(font) 0 R >> >>"
+        )
+        let url = try PDFFixtures.write(pdf, for: self)
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text, "Use F ridge and S all for July.")
+    }
+
     /// The two sizes have equal support on a short page. The choice of
     /// body size must not depend on the dictionary's iteration order.
     func testTiedBodySizesDoNotPromoteHalfThePage() {

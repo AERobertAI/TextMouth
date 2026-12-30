@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import PDFKit
 #if os(macOS)
@@ -1118,6 +1119,8 @@ package enum PDFTextParser {
         var emphasis = ""
         var space = false
         var lastFont: PlatformFont?
+        let offset = NSAttributedString.Key(kCTBaselineOffsetAttributeName as String)
+        var lastBaseline: CGFloat = 0
         var previousRunHasSpace = false
 
         /// End the line even when the newline has a run of its own. Outlined
@@ -1142,15 +1145,21 @@ package enum PDFTextParser {
 
         /// Called only for adjacent runs without a printed space. A change
         /// of family or a new capital can mark the start of another label.
-        func continuesWord(_ words: String, font: PlatformFont?, size: CGFloat, hasSpace: Bool) -> Bool {
+        func continuesWord(_ words: String, font: PlatformFont?, size: CGFloat, baseline: CGFloat, hasSpace: Bool) -> Bool {
             guard let previous = line.text.last, previous.isLetter, let first = words.first, first.isLetter,
                   !previous.isLowercase || !first.isUppercase,
                   lastFont?.familyName == font?.familyName else { return false }
             let before = line.text.dropLast().last
             if size == line.fontSize {
-                // A lone letter can be a variable. A hyphen can belong to a word.
-                return !previous.isLowercase || before?.isLetter == true || before == "-"
+                // A logo can stagger its letters, but a whole line's
+                // displacement starts another word. A lone letter can
+                // be a variable. A hyphen can belong to a word.
+                return abs(baseline - lastBaseline) < size * 0.75
+                    && (!previous.isLowercase || before?.isLetter == true || before == "-")
             }
+            // Small capitals share a baseline to within rounding. A
+            // subscript or exponent can also spell a whole word.
+            guard abs(baseline - lastBaseline) < size * 0.05 else { return false }
             if abs(size - line.fontSize) <= 1 {
                 // A formula can be fractionally smaller than prose. Require
                 // a word across two runs that both include spacing.
@@ -1168,6 +1177,7 @@ package enum PDFTextParser {
             let font = attributes[.font] as? PlatformFont
             let size = font?.pointSize ?? body
             let large = detectsHeadings && body > 0 && size > body * 1.15
+            let baseline = (attributes[offset] as? NSNumber)?.doubleValue ?? 0
             // Headings have their own emphasis.
             let traits = font?.fontDescriptor.symbolicTraits
             let bold = !large && traits?.contains(.bold) == true
@@ -1183,8 +1193,9 @@ package enum PDFTextParser {
                 }
                 let hasSpace = part.utf8.contains(UInt8(ascii: " "))
                 let separated = !line.text.isEmpty && (space || part.first?.isWhitespace == true
-                    || !continuesWord(words, font: font, size: size, hasSpace: hasSpace))
+                    || !continuesWord(words, font: font, size: size, baseline: baseline, hasSpace: hasSpace))
                 lastFont = font
+                lastBaseline = baseline
                 previousRunHasSpace = hasSpace
                 if separated || emphasis != mark {
                     line.text += emphasis
