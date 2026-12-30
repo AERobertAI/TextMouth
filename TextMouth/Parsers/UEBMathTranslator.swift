@@ -103,8 +103,21 @@ package struct UEBMathTranslator {
         "cos tan cot sec csc cosec tanh csch log ln lg exp lim limit lm lt max sup det dim mod gcd cis re im pr prob".split(separator: " ").map(String.init) // l10n: no (math function names)
     )
 
-    /// UEB shortforms that collide with standalone variable products (RUEB 5.7.2) and prose groupsigns (RUEB 10).
-    private static let shortforms = Set("ab abv ac acr af afn afw ag agst al alm alr alt alth alw bl brl cd dcl dclg ei fr fst gd grt hm hmf hself imm ll lr mch mst myf nec nei pd percv perh qk rcv rjc sd shd sch td tgr tm tn wd xf yr yrf yrs yrvs".split(separator: " ").map(String.init)) // l10n: no (UEB shortforms)
+    /// RUEB 10.9 and Appendix 1. The 49 all-letter shortforms and the
+    /// listed compounds which also use only letters can collide with a
+    /// product. An internal shortform needs word mode. Three exclude s.
+    private static func products(_ codes: String) -> Set<String> {
+        let terms = codes.split(separator: " ").map(String.init)
+        return Set(terms + terms.filter { !["ab", "alm", "hm"].contains($0) }.map { $0 + "s" })
+    }
+    private static let shortforms = products(
+        "ab abv ac acr af afn afw ag al alm alr alt alw bl brl cd dcl dclg dcv dcvg ei fr gd grt hm hmf imm ll lr myf nec nei pd qk rcv rcvg rjc rjcg sd td tgr tm tn wd xf xs yr yrf yrvs " // l10n: no (UEB shortforms)
+        + "abface abturn acly afbattle afburn afclap afdamp afdeck afgame aflife aflives afntea afpiece afplay afsale aftax aftaxes aftea cda dcld dclr dcvd dcvr gdafn gdie gdun gdy hmbo hmboes immly qkie qky rcvd rcvr rjcd rjcgly rjcr wda" // l10n: no (initial shortforms)
+    )
+    private static let internalShortforms = products(
+        "bloodlr boyfr colorbl defr feelgd gadab galfr girlfr guyfr hatelr illpd knockab ladyfr layab lovelr manfr midafn missd newslr poorlypd prcv prcvg prcvr prepd purbl purblly relr repd runab turnab " // l10n: no (internal shortforms)
+        + "unac unacly unblfold undcl undcld undcv undcvd undcvg undcvr unfr unfrly unnec unpd unqk unrcvd unrepd unrjc unrjcd unrjcg unrjcgly unrjcr unsd walkab wellpd womanfr" // l10n: no (internal shortforms)
+    )
     private static let proseGroupsigns = "ch gh sh th wh ed er ou ow st ar ing en in of the and for with ea bb cc dd ff gg be con dis".split(separator: " ").map(String.init) // l10n: no (UEB groupsigns)
 
     // MARK: Reading the tree
@@ -359,21 +372,34 @@ package struct UEBMathTranslator {
 
     // MARK: Numeric and grade 1 modes
 
-    /// Which signs in one symbols-sequence need grade 1 (RUEB 2.6, 5.7,
-    /// 6.5). After a number the rest of this sequence is already in grade 1.
-    private func needs(_ word: ArraySlice<Part>) -> [Int] {
+    private enum Indicator: Equatable { case symbol(Int), word }
+
+    /// A number sets grade 1 for the rest of the sequence. Before it,
+    /// count signs which could be read as contractions (RUEB 2.6, 5.7, 6.5).
+    private func indicator(_ word: ArraySlice<Part>) -> Indicator? {
         let first = word.firstIndex { $0.kind != .open && $0.kind != .typeform }
         let last = word.lastIndex { $0.kind != .close && $0.kind != .punctuation && $0.value != "⠒" }
-        return word.prefix { $0.kind != .number }.indices.filter { i in
-            let part = parts[i]
-            if part.needsGrade1 { return true }
-            if part.value == "⠒", i > word.startIndex, i + 1 < word.endIndex {
-                return parts[i - 1].kind.letters && parts[i + 1].kind.letters
-            }
-            guard i == first, i == last, part.kind.letters else { return false }
-            let lower = part.value.lowercased()
-            return lower.count == 1 ? !"aio".contains(lower) : Self.shortforms.contains(lower)
+        if let i = first, i == last, parts[i].kind.letters {
+            let letters = parts[i].value, lower = letters.lowercased()
+            if lower.count == 1 { return "aio".contains(lower) ? nil : .symbol(i) }
+            // A capital indicator within a shortform interrupts it.
+            guard letters.dropFirst().allSatisfy(\.isLowercase) || letters.allSatisfy(\.isUppercase) else { return nil }
+            if Self.internalShortforms.contains(lower) || lower.dropFirst().contains("brl") || lower.dropFirst().contains("grt") { return .word }
+            if Self.shortforms.contains(lower) || lower.hasPrefix("brl") || lower.hasPrefix("grt") { return .symbol(i) }
+            if ["bl", "fr", "gd", "lr", "ll", "qk"].contains(lower.prefix(2)),
+               let third = lower.dropFirst(2).first, !"aeiouy".contains(third) { return .symbol(i) }
+            return nil
         }
+        var mark: Indicator?
+        for i in word.prefix(while: { $0.kind != .number }).indices {
+            let ratio = parts[i].value == "⠒" && i > word.startIndex && i + 1 < word.endIndex
+                && parts[i - 1].kind.letters && parts[i + 1].kind.letters
+            if parts[i].needsGrade1 || ratio {
+                if mark != nil { return .word }
+                mark = .symbol(i)
+            }
+        }
+        return mark
     }
 
     /// GTM 1.7.3. Choose a passage for three or more sequences needing
@@ -381,15 +407,15 @@ package struct UEBMathTranslator {
     private func render(contracted: Bool) -> Translation? {
         let words = parts.split { $0.kind == .blank }
         guard !words.isEmpty else { return nil }
-        let marks = words.map { contracted ? needs($0) : [] }
-        let passage = marks.filter { !$0.isEmpty }.count >= 3
+        let marks = words.map { contracted ? indicator($0) : nil }
+        let passage = marks.compactMap { $0 }.count >= 3
         var result: [Word] = [], depth = 0
-        for (word, indices) in zip(words, marks) {
+        for (word, mark) in zip(words, marks) {
             var cells = passage && result.isEmpty ? "⠰⠰⠰" : ""
             var breaks: Breaks = [0: word.first?.kind == .comparison ? .comparison : .sequence]
             let arithmetic = word.allSatisfy { $0.kind == .number || $0.kind == .operation }
-            var grade1 = !contracted || passage || indices.count > 1
-            if !passage && indices.count > 1 { cells += "⠰⠰" }
+            var grade1 = !contracted || passage || mark == .word
+            if !passage && mark == .word { cells += "⠰⠰" }
             var numeric = false, beginning = true
             for i in word.indices {
                 let part = parts[i], value = part.value
@@ -403,7 +429,7 @@ package struct UEBMathTranslator {
                 if kind == .group || kind == .open { depth += 1 }
                 // An initial question mark needs the indicator even in
                 // uncontracted text (RUEB 5.11, 7.5). It precedes capitals.
-                if (!grade1 && indices.first == i) || (beginning && value == "⠦") { cells += "⠰" }
+                if (!grade1 && mark == .symbol(i)) || (beginning && value == "⠦") { cells += "⠰" }
                 if part.kind == .number {
                     cells += "⠼" + value.compactMap { Self.digitCells[$0] }.joined()
                     grade1 = true

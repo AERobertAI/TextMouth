@@ -349,6 +349,21 @@ final class UEBMathTranslatorTests: XCTestCase {
             // Australian UEB Training Manual, lesson 29. Spacing follows print.
             ("<mn>9</mn><mtext> to </mtext><mn>10</mn><mspace/><mi>kg</mi>",
              "⠼⠊⠀⠞⠕⠀⠼⠁⠚⠀⠅⠛", "⠼⠊⠀⠞⠕⠀⠼⠁⠚⠀⠅⠛"),
+            // RUEB 10.9. A product can spell a shortform ("its") or
+            // its plural. The letters mst do not spell the sign for "must".
+            ("<mi>x</mi><mi>s</mi>", "⠭⠎", "⠰⠭⠎"),
+            ("<mi>dcv</mi>", "⠙⠉⠧", "⠰⠙⠉⠧"),
+            ("<mi>dcvg</mi>", "⠙⠉⠧⠛", "⠰⠙⠉⠧⠛"),
+            ("<mi>rcvg</mi>", "⠗⠉⠧⠛", "⠰⠗⠉⠧⠛"),
+            ("<mi>rjcg</mi>", "⠗⠚⠉⠛", "⠰⠗⠚⠉⠛"),
+            ("<mi>mst</mi>", "⠍⠎⠞", "⠍⠎⠞"),
+            ("<mi>yrs</mi>", "⠽⠗⠎", "⠰⠽⠗⠎"),
+            ("<mi>abs</mi>", "⠁⠃⠎", "⠁⠃⠎"),
+            ("<mi>LLC</mi>", "⠠⠠⠇⠇⠉", "⠰⠠⠠⠇⠇⠉"),
+            ("<mi>ozbrl</mi>", "⠕⠵⠃⠗⠇", "⠰⠰⠕⠵⠃⠗⠇"),
+            ("<mi>UNSD</mi>", "⠠⠠⠥⠝⠎⠙", "⠰⠰⠠⠠⠥⠝⠎⠙"),
+            ("<mi>cda</mi>", "⠉⠙⠁", "⠰⠉⠙⠁"),
+            ("<mi>x</mi><mi>S</mi>", "⠭⠠⠎", "⠭⠠⠎"),
             // The lower wordsign for inches cannot touch a full stop (RUEB 10.5).
             ("<mn>12</mn><mspace/><mi>in.</mi>", "⠼⠁⠃⠀⠊⠝⠲", "⠼⠁⠃⠀⠊⠝⠲"),
             ("<mn>12</mn><mspace/><mi>in</mi>", "⠼⠁⠃⠀⠊⠝", "⠼⠁⠃⠀⠔"),
