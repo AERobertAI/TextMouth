@@ -99,6 +99,9 @@ How books are added is in [Adding books](adding-books.md).
   Waiting messages with the same title in a row share an alert, one per line.
 - On the iPhone, alerts and import questions take turns and wait for a sheet or editor to close.
   If the file picker fails, Nothing Imported gives the system's reason.
+- On the iPhone, files you choose together come in together.
+  If one of them can't be read or downloaded from iCloud, none is imported, and Nothing Imported names that one.
+  Choose the others again without it.
 
 ### A file sent to the iPhone that wasn't imported
 <!-- id: sent-file-not-imported; keys: AirDrop, Files Not Imported, Try Again, Remove, Keep, failed import; src: TextMouth/Phone/PhoneSentFiles.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/App/PhoneRootView.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift -->
