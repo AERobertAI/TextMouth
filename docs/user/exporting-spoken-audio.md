@@ -59,6 +59,7 @@ At None, the export keeps its usual half second between chapters.
 If you choose a length, it replaces that half second and comes just once before a group of consecutive headings.
 The estimate includes this silence at every speed.
 Selected text makes one chapter, with no pause added at either end.
+In a selection or a whole book, the voice joins words across [soft hyphens](what-textmouth-reads.md#soft-hyphens), just as in the reader.
 
 - M4B is an audiobook.
   M4A and MP3 play in more apps.

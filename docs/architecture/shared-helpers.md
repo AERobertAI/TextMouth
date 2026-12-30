@@ -64,29 +64,35 @@ The export's Markdown (MarkdownExportWriter) writes without it, and a transcript
 MarkdownEmphasis.markdown(_:styles:literal:) takes the writer for each stretch between delimiters, MarkdownLiteral.escaped unless the caller gives its own.
 
 ## Soft hyphens left out of a book's words
-<!-- id: soft-hyphens-left-out-book; keys: shy entity, line break, braille dots 3-6, speech hyphen, discretionary hyphen; src: TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift -->
+<!-- id: soft-hyphens-left-out-book; keys: shy entity, line break, braille dots 3-6, speech hyphen, discretionary hyphen, B382; src: TextMouth/Parsers/ParserUtilities.swift, TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/Services/TextSubstitutionService.swift, TextMouth/Services/OffsetMap.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift, TextMouthProductionTests/SubstitutionCompositionTests.swift -->
 
-ParserUtilities.removingSoftHyphens(_:) (Parsers/ParserUtilities.swift): the one place a soft hyphen (U+00AD) is left out of a book's words.
-The Kindle readers call it, for a KF8 book's markup and its contents' labels, and for a MOBI 6 book's markup, labels, and plain text (see [Imports: Kindle books](state/imports-kindle.md)).
-The EPUB reader does not call it.
-A publisher puts soft hyphens inside words to say where a line may break.
+A soft hyphen (U+00AD) says where a line may break inside a word.
+The [Kindle readers](state/imports-kindle.md) call `ParserUtilities.removingSoftHyphens(_:)` for KF8 and MOBI 6 markup and contents labels, and MOBI 6 plain text.
+The EPUB reader keeps the marks.
 
-- The spellings it catches, in the text it is given, which is markup that SwiftSoup decodes afterwards:
-  - the character itself, U+00AD;
-  - `&shy;` in lower case, and `&shy` with no semicolon when no ASCII letter or digit follows it, which SwiftSoup decodes too;
-  - `&#173;` and `&#xAD;`, with `x` in either case, with or without the semicolon, and with any number of leading zeros.
-    The number's value is judged, capped while its digits are read, and not its length.
-- The spellings it leaves alone, since the parser keeps them as text: `&SHY;` and `&Shy;` (HTML has no such entity), `&shy1` and `&shyx` (a letter or digit follows), and any other number.
-- A text with no soft hyphen costs one scan and no copy.
-- Measured, a soft hyphen left in a word:
-  - hides the word from Foundation's search and from a regular expression, so `BookTextSearch.Matcher` leaves the marks out of what a literal search looks through and gives each match its place in the text (`SoftHyphenEffectTests`);
-  - became a visible hyphen in braille, dots 3-6, with the rest of the word unchanged where no contraction spans the cut, in UEB grades 1 and 2 (`SoftHyphenEffectTests`); a cut inside a contraction was not measured;
-  - was spoken as the hyphen it is taken for: the speech engine rendered exactly the frames a hyphen-minus gives, 2.2% and 5.8% more than the same words whole, in two sentences with compact Samantha (`Scripts/agents/probes/speech-soft-hyphen-probe.swift`, with its results at the end of the file).
-    Nothing was played.
-- Known gap: `&shy` directly followed by `=`, `-`, `_`, `#`, or `&` is removed by the helper, while SwiftSoup would keep it as text (`a&shy=b` becomes `a=b`).
-  The check found 43 such strings in 60,000 random ones, and no real book writes this.
-- Not decided: the EPUB reader keeps soft hyphens, so speech still takes them for hyphens there.
-  The EPUB samples hold none.
+- Before SwiftSoup decodes the markup, the helper removes U+00AD, lower-case `&shy;` and `&shy` unless an ASCII letter or digit follows the latter.
+- It also removes `&#173;` and `&#xAD;`, with either case of `x`, any leading zeros and an optional semicolon.
+  It caps the value while reading the digits.
+- It leaves `&SHY;`, `&Shy;`, `&shy1`, `&shyx` and other numbers alone.
+  Before `=`, `-`, `_`, `#` or `&` it removes `&shy` where SwiftSoup keeps it (`a&shy=b` becomes `a=b`, 43 cases in 60,000 random strings).
+
+`SoftHyphenEffectTests` records how Foundation misses a divided word.
+`BookTextSearch.Matcher` omits the marks for literal searches and returns the original offsets.
+Regular expressions see the marks.
+In UEB grades 1 and 2 liblouis wrote dots 3-6, leaving the other letters unchanged where no contraction spanned the cut.
+Cuts inside contractions were not measured.
+Compact Samantha rendered exactly as many frames as for a hyphen-minus, 2.2% and 5.8% more than for the two sentences with whole words.
+`Scripts/agents/probes/speech-soft-hyphen-probe.swift` records the results and played nothing.
+
+Both apps leave U+00AD out of speech in every format, even in books already in the library (B382).
+`ChapterSpeechInputs.prepare()` joins words after skips and silent pictures, before equations, repeated symbols, pauses and text rules.
+An unmarked chapter needs one byte scan and no extra copy or map.
+The offset map keeps highlights, jumps, bookmarks and saved places in the book's text.
+Rules see joined words unless the pattern includes a soft hyphen, which still matches that spelling.
+For such a pattern, `OffsetMap.carryDeletions(through:)` carries the marks through earlier edits so a rule can give a mark a pronunciation at its own place.
+`SubstitutionPass` keeps both spellings while marks remain and drops any left after the rules.
+The rule editor tests the same joined words and numbers, while the literal matcher still compares the characters it receives.
+Speech exports, spoken transcripts, announcements and the iPhone's sentence after a paused move also join the words.
 
 ## SentenceMarks
 <!-- id: sentence-marks; keys: end of a sentence, full stop, 。, closing quotation mark, isSentenceTerminal, isClosingMark, endsSentence, B96; src: TextMouth/Base/SentenceMarks.swift, TextMouthModuleTests/SentenceMarkTests.swift -->

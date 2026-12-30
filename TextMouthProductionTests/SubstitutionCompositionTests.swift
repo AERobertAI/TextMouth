@@ -65,7 +65,7 @@ final class SubstitutionCompositionTests: XCTestCase {
     /// and a rule with a letter ignores case after a digit too.
     func testARuleWithoutALetterFindsJustWhatWasTyped() {
         for (typed, other) in [
-            ("6\"", "6\u{201D}"), ("\"6", "\u{201C}6"), ("6'", "6\u{2019}"), ("6...", "6\u{2026}"), ("62", "6\u{B2}"), ("10", "1\u{AD}0")
+            ("6\"", "6\u{201D}"), ("\"6", "\u{201C}6"), ("6'", "6\u{2019}"), ("6...", "6\u{2026}"), ("62", "6\u{B2}"), ("10", "1\u{200B}0")
         ] {
             let rule = SubstitutionRule(pattern: typed, replacement: "*")
             XCTAssertEqual(text("\(typed) or \(other)", under: rule), "* or \(other)", typed)
@@ -75,6 +75,18 @@ final class SubstitutionCompositionTests: XCTestCase {
             XCTAssertEqual(text("\(book) tall", under: height), "5 feet 6 tall", book)
         }
         XCTAssertEqual(text("3D and 3d", under: SubstitutionRule(pattern: "3d", replacement: "solid")), "solid and solid")
+    }
+
+    /// The literal matcher still distinguishes the two spellings. The editor
+    /// tests a rule on the same joined digits that speech hands to it.
+    func testOnlySpeechPreparationJoinsDigitsAcrossASoftHyphen() throws {
+        let service = TextSubstitutionService(rules: [SubstitutionRule(pattern: "10", replacement: "*")])
+        let original = "10 or 1\u{AD}0"
+        let pass = service.substitutionPass
+        var searched = SubstitutionPass.SearchedText(original)
+        let matches = pass.replacements(of: try XCTUnwrap(pass.rules.first), in: &searched)
+        XCTAssertEqual(matches.map(\.range), [NSRange(location: 0, length: 2)])
+        XCTAssertEqual(service.transform(original).modifiedText, "* or *")
     }
 
     /// A rule of several words finds them across each kind of space, and keeps the places after them. So does one marked as a

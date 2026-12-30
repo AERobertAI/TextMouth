@@ -34,9 +34,12 @@ An edit can put one choice inside another.
 The open book keeps their starts for binary search and stores at most one adjustment per choice for the Library.
 
 ## Prepared speech
-<!-- id: prepared-speech; keys: speech cache, chapter speech, render cache, ChapterSpeechInputs, capacity; src: TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouthProductionTests/SpeechPreparationCacheTests.swift -->
+<!-- id: prepared-speech; keys: speech cache, chapter speech, render cache, ChapterSpeechInputs, capacity, soft hyphen; src: TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/Services/OffsetMap.swift, TextMouthProductionTests/SpeechPreparationCacheTests.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift -->
 
-Prepared speech: what the reader will say for each chapter.
+Prepared speech holds what the reader will say for each chapter.
+`ChapterSpeechInputs.prepare()` leaves [soft hyphens](../shared-helpers.md#soft-hyphens-left-out-of-a-books-words) out of the words for playback and export.
+The cache key and saved places still use the book's text.
+The offset map records both ends of each run of marks in UTF-16 units, so a word report after the run points to the letter there.
 
 - Owner: ReaderViewModel.chapterSpeechCache, a ChapterSpeechCache, on the main actor.
   It holds each prepared ChapterSpeech with the ChapterSpeechInputs it was prepared from, for the four chapters prepared last (ChapterSpeechCache.capacity).

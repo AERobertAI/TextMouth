@@ -402,6 +402,7 @@ extension ReaderViewModel {
     /// including when a spoken chapter reached its natural end.
     func releaseNarrationVoice() {
         transcriptPlay = nil
+        isWaitingForNarrationEnd = false
         currentOffsetMap = nil
         spokenEquations = (false, nil)
         // A plain stop keeps rendered audio for a resume. The next play
