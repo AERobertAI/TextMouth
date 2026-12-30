@@ -258,7 +258,12 @@ final class AudioPitchPlaybackTests: XCTestCase {
             // replacement player, which would not have this one's mute.
             if playback._playerForTesting === player, player.isMuted, player.volume == 0,
                playback._playerItemForTesting === following {
+                if lateMix {
+                    XCTAssertNil(following.audioMix, "\(label) the second mix was already ready")
+                    XCTAssertEqual(player.rate, 0, "\(label) the second file ran before its mix")
+                }
                 continued = playback.play(fromTime: 0)
+                if lateMix { XCTAssertEqual(player.rate, 0, "\(label) Play overrode the hold") }
             }
         }
         var joined: Double?

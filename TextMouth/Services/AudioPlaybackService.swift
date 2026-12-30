@@ -1554,7 +1554,12 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
               player.items().contains(where: { $0 === following.item }) else { return false }
         // A player that ran on past its file's end is moved on only now.
         let advancesHere = player.actionAtItemEnd == .none && player.currentItem === playerItem
+        let waitsForMix = advancesHere && pitchTaps.contains { $0.item === following.item && $0.awaitsMix }
         if advancesHere {
+            // With a manual advance we can hold even a late mix (B63).
+            // The old tail is out. Stop before exposing the next file
+            // to a running player and let its mix start it below.
+            if waitsForMix { player.pause() }
             player.advanceToNextItem()
         }
         followingItemStatusObservation?.invalidate()
@@ -1576,7 +1581,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         settleActionAtFileEnd()
         // A speed chosen as the tail played was saved for this file.
         // A resume at the very end also left the old item at rate zero.
-        if advancesHere, player.rate != Float(playbackSpeed) { runAtPlaybackSpeed() }
+        if advancesHere, waitsForMix || player.rate != Float(playbackSpeed) { runAtPlaybackSpeed() }
         // The check that playback advances follows it into the new file.
         scheduleProgressCheck()
         return true
@@ -1769,7 +1774,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             pitchTaps[index].holdsPlayer = true
             held = true
         }
-        if !held {
+        if held {
+            // An explicit advance can bring a running item to this gate.
+            if player.rate != 0 { player.pause() }
+        } else {
             awaitingHeardProgress = onFirstHeardProgress != nil && loadedPitchTap != nil
             runningSpeed = playbackSpeed
             player.rate = Float(playbackSpeed)
