@@ -414,24 +414,21 @@ final class PhoneSyncSettingsTests: XCTestCase {
         // Said at once and here: the announcer's delay would bring the words into the next test's ear.
         let schedule = PhoneAnnouncer.schedule
         PhoneAnnouncer.schedule = { _, work in work() }
+        let heard = AnnouncementCapture()
         defer {
-            KeptBooks.shared.setSyncedBooks(before)
+            heard.stop()
             PhoneAnnouncer.schedule = schedule
+            KeptBooks.shared.setSyncedBooks(before)
         }
         KeptBooks.shared.setSyncedBooks([])
-        let heard = recordingAnnouncements {
-            XCTAssertFalse(PhoneKeepOnAllDevices.isKept(book.id))
-            XCTAssertTrue(PhoneKeepOnAllDevices.set(true, book))
-            XCTAssertTrue(PhoneKeepOnAllDevices.isKept(book.id))
-            XCTAssertFalse(PhoneKeepOnAllDevices.set(true, book), "keeping a kept book changes nothing")
-            XCTAssertTrue(PhoneKeepOnAllDevices.set(false, book))
-            XCTAssertFalse(PhoneKeepOnAllDevices.isKept(book.id))
-            XCTAssertFalse(PhoneKeepOnAllDevices.set(false, book))
-        }
-        XCTAssertEqual(
-            heard.announcements.map(\.message),
-            [SyncWording.announceKeeping(title: "Dune"), SyncWording.announceStoppedKeeping(title: "Dune")]
-        )
+        XCTAssertFalse(PhoneKeepOnAllDevices.isKept(book.id))
+        XCTAssertTrue(PhoneKeepOnAllDevices.set(true, book))
+        XCTAssertTrue(PhoneKeepOnAllDevices.isKept(book.id))
+        XCTAssertFalse(PhoneKeepOnAllDevices.set(true, book), "keeping a kept book changes nothing")
+        XCTAssertTrue(PhoneKeepOnAllDevices.set(false, book))
+        XCTAssertFalse(PhoneKeepOnAllDevices.isKept(book.id))
+        XCTAssertFalse(PhoneKeepOnAllDevices.set(false, book))
+        XCTAssertEqual(heard.messages, [SyncWording.announceKeeping(title: "Dune"), SyncWording.announceStoppedKeeping(title: "Dune")])
     }
 
     /// What is said when keeping ends.
