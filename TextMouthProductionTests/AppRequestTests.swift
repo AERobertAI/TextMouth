@@ -234,6 +234,11 @@ final class AppRequestTests: XCTestCase {
         let open = "Crates: It is open in a reader. Close it, then try again."
         let busy = "Crates: " + RecentlyDeletedWording.busy
         let transcribed = TranscriptionError.busy("Crates").localizedDescription
+        let sessions = BookTextEditSessions()
+        model.textEditSessions = sessions
+        let edit = BookTextEditSessions.Session(
+            baseline: BookTextBaseline(source: nil, cache: TranscriptFixtures.fingerprint()), report: { _, _ in }
+        )
         let uses: [(name: String, code: AppRefusal.Code, words: String, begin: () -> Void, end: () -> Void)] = [
             ("open", .open, open, { self.model.audioEditActivity.setOpenInReader(book.id, true) },
              { self.model.audioEditActivity.setOpenInReader(book.id, false) }),
@@ -242,6 +247,7 @@ final class AppRequestTests: XCTestCase {
              { self.model.audioEditActivity.endUse(of: book.id) }),
             ("unsaved edits", .busy, busy, { self.model.unsavedEditsReview = { _ in { XCTFail("asked in the app"); return true } } },
              { self.model.unsavedEditsReview = { _ in nil } }),
+            ("Edit Text", .busy, busy, { sessions.begin(book.id, edit) }, { sessions.end(book.id) }),
             ("transcription", .busy, transcribed, { TranscribedBooks.shared.setTranscribing(book.id) },
              { TranscribedBooks.shared.setTranscribing(nil) }),
             ("text read again", .busy, TextRereadWork.encoding.refusal(bookTitle: "Crates"),
