@@ -57,15 +57,17 @@ After claiming a waiting autoplay request, the reader prepares the opened chapte
 
 Play starts nothing while the book is loading or while Where Am I? is speaking.
 For a text book, the reader first prepares what it will say, or takes what it prepared before from the same inputs (see [Prepared speech](state/reader-playback.md)).
-ChapterSpeechInputs.prepare() takes these steps in order.
+`ChapterSpeechInputs.prepare()` takes these steps in order.
 
 1. Remove skipped sections and silent picture descriptions.
-2. Replace each intact [equation](state/page-markers.md#the-comment-after-an-equation) with words in the voice's language.
-3. Rewrite runs of a repeated symbol (RepeatedSymbolRule) before the periods and commas of a pause can lengthen a run.
-4. Add punctuation pauses and apply the listener's substitutions.
-5. Mark the places for sounds before picture descriptions.
+2. Join words across [soft hyphens](shared-helpers.md#soft-hyphens-left-out-of-a-books-words).
+3. Replace each intact [equation](state/page-markers.md#the-comment-after-an-equation) with words in the voice's language.
+4. Rewrite runs of a repeated symbol (`RepeatedSymbolRule`) before the periods and commas of a pause can lengthen a run.
+5. Add punctuation pauses and apply the listener's substitutions.
+6. Mark the places for sounds before picture descriptions.
 
-A ComposedOffsetMap keeps track of where every spoken character came from.
+A `ComposedOffsetMap` keeps track of where every spoken character came from.
+Starting on a silent soft hyphen starts at the next surviving character or the end of the chapter.
 A position anywhere inside a rewritten run maps into the words that replaced it, and back.
 If the cursor is inside an equation, Play begins at its first word.
 Every word spoken for it maps back to the start of its printed reading, even after a substitution.
@@ -121,13 +123,17 @@ The service reports the end of each play once, and the reader moves on from the 
 A file that cannot be played stops playback where it was, and the reader shows an alert with Retry.
 
 ### Timed words in place of the recording
-<!-- id: timed-words-in-place-of-recording; keys: FR113, NarrationChoice, usesAudioPlayer, transcriptPlay, narrationSpeech, playbackBackendPaused; src: TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/TranscriptBookInfoModel.swift, TextMouthProductionTests/TranscriptTextTests.swift -->
+<!-- id: timed-words-in-place-of-recording; keys: FR113, NarrationChoice, usesAudioPlayer, transcriptPlay, narrationSpeech, playbackBackendPaused; src: TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/TranscriptBookInfoModel.swift, TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouthProductionTests/TranscriptTextTests.swift -->
 
 A book set to [Text](../user/reads-transcripts-and-feeds.md#narrator-or-text) speaks a chapter's timed words with SpeechService (`narrationSpeech`), and plays the recording of a chapter that has none.
 So an audiobook may be playing from either service:
 - Ask `usesAudioPlayer`, not `isAudioBook`, which service plays, fades, or pauses, and `playbackBackendPaused` whether that one is paused.
   `isAudioBook` still says what the cursor counts, which is always the recording's time.
-- `followNarrationWord(at:)` moves the cursor to the time of the sentence spoken, rounded up into it, so the next Play finds the same words.
+- `ChapterSpeechInputs.spokenWords` joins words across soft hyphens and expands equations as it does for a text book.
+  `followNarrationWord(at:)` maps each spoken offset back to the transcript before adding the passage's start.
+  It moves the cursor to the time of the sentence spoken, rounded up into it, so the next Play finds the same words.
+- If only silent marks remain, `isWaitingForNarrationEnd` keeps the play active until the next turn on the main actor.
+  Pause or Stop cancels the handoff to the recording, and Where Am I? holds it until the announcement ends.
 - `applyNarrationVoiceSettings()` speaks them at the voice's own speed and pitch times the recording's.
 - `stopTranscriptPlay()` ends the play before the voice, so a late end can't turn a page, and `releaseNarrationVoice()` gives the voice back its own speed and pitch.
 - `NarrationChoice` keeps the choice in this device's preferences, by the book's ID, and tells open readers.

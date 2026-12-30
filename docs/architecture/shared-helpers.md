@@ -64,7 +64,7 @@ The export's Markdown (MarkdownExportWriter) writes without it, and a transcript
 MarkdownEmphasis.markdown(_:styles:literal:) takes the writer for each stretch between delimiters, MarkdownLiteral.escaped unless the caller gives its own.
 
 ## Soft hyphens left out of a book's words
-<!-- id: soft-hyphens-left-out-book; keys: shy entity, line break, braille dots 3-6, speech hyphen, discretionary hyphen, B382; src: TextMouth/Parsers/ParserUtilities.swift, TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/Services/TextSubstitutionService.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift -->
+<!-- id: soft-hyphens-left-out-book; keys: shy entity, line break, braille dots 3-6, speech hyphen, discretionary hyphen, B382; src: TextMouth/Parsers/ParserUtilities.swift, TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/Services/TextSubstitutionService.swift, TextMouth/Services/OffsetMap.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift -->
 
 A soft hyphen (U+00AD) says where a line may break inside a word.
 The [Kindle readers](state/imports-kindle.md) call `ParserUtilities.removingSoftHyphens(_:)` for KF8 and MOBI 6 markup and contents labels, and MOBI 6 plain text.
@@ -89,6 +89,8 @@ Both apps leave U+00AD out of speech in every format, even in books already in t
 An unmarked chapter needs one byte scan and no extra copy or map.
 The offset map keeps highlights, jumps, bookmarks and saved places in the book's text.
 Rules see joined words unless the pattern includes a soft hyphen, which still matches that spelling.
+For such a pattern, `OffsetMap.carryDeletions(through:)` carries the marks through earlier edits so a rule can give a mark a pronunciation at its own place.
+`SubstitutionPass` keeps both spellings while marks remain and drops any left after the rules.
 Speech exports, spoken transcripts, announcements and the iPhone's sentence after a paused move also join the words.
 
 ## SentenceMarks
