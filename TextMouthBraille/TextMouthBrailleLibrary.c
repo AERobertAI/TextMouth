@@ -5100,8 +5100,9 @@ ueb_part_end(const widechar *cells, int start, int part, int end, int *hyphen) {
 	return stop;
 }
 
-/* Writes the word `cells[start..end)` of uncontracted UEB as it is, but with a gap after a hyphen or a dash with a quotation
-   mark and a word after it, which begins there (7.6.7): liblouis read "said—“But I" as "said—?But I". */
+/* Writes the word `cells[start..end)` of uncontracted English UEB as it is, but with a gap after a hyphen or a dash with a
+   quotation mark and a word after it, which begins there (7.6.7): liblouis read "said—“But I" as "said—?But I". Other
+   languages with UEB's marks can have a letter in ⠦, or a contraction, as Filipino has in ⠤⠦. */
 static void
 put_uncontracted_ueb_word(const widechar *cells, int start, int end, cell_list *out) {
 	for (int part = start, hyphen; part < end; part = hyphen + 1) {
@@ -5600,10 +5601,12 @@ rewrite_ueb(const char *table, const table_emphasis *emphasis, const widechar *c
 		while (end < bare.count && bare.cells[end] != CELL_BLANK) end++;
 		if (end == i)
 			put_cells(out, bare.cells, i, ++end);
-		else if (!emphasis->contracted || is_ueb_grade_1(bare.cells, i, end))
+		else if (emphasis->contracted && !is_ueb_grade_1(bare.cells, i, end))
+			fix_ueb_word(table, bare.cells, i, end, &open, left[i], out);
+		else if (emphasis->rules == RULES_UEB)
 			put_uncontracted_ueb_word(bare.cells, i, end, out);
 		else
-			fix_ueb_word(table, bare.cells, i, end, &open, left[i], out);
+			put_cells(out, bare.cells, i, end);
 		i = end;
 	}
 	/* The places were those in `bare`. */

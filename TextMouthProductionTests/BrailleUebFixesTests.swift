@@ -199,6 +199,10 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
             ("SAID--\"<8,BUT ,I0\"> THEN", "said--(\"But I\") then"), ("LEFT,-,8,BUT ,I,0 SO", "left—'But I' so"),
             (",WHAT,-8 SHE ASKED4", "What—? she asked."), ("8,WHAT--80", "\"What--?\""), ("WHO8-WHAT", "who?-what"),
         ], "en-ueb-g1.ctb")
+        // Lao and Chinese have a letter in ⠦, and Filipino a contraction in ⠤⠦.
+        for table in ["lo-g1.utb", "zhcn-cbs.ctb", "fil-g2.ctb"] {
+            XCTAssertEqual(try read("A-8B -8A", table), try read("A-8B -8A", table, liblouisAlone: true), table)
+        }
     }
 
     /// A single quotation mark is an apostrophe in print, not a double one. One that
