@@ -21,17 +21,37 @@ Help shows a shell command that links the current executable, leaving its execut
 ## One request
 <!-- id: terminal-request; keys: options, errors, streams, JSON, localization, Strings.pack, iPhone; src: TextMouth/Platform/macOS/Terminal/TMouth.swift, Scripts/l10n/pack.py, project.yml, TextMouthProductionTests/InterfaceTextShippedPackTests.swift -->
 
-`TMouth.Request` separates options from words, then checks the count and allowed options of the chosen command.
+`TMouth.Request` separates options from words and checks the command's allowed options before opening any file.
+`Request.flags(in:)` expands each short group and stops at a flag that takes a value.
+It keeps the spelling separate from the value, including after an equals sign.
+Help for one command and the unknown-option error use the same list of flags.
+The general overview keeps its original bytes.
 The streams and the password prompt are arguments of `TMouth` so a test can capture the real dispatcher's output in process.
 Plain text fields flatten embedded control characters before reaching the terminal.
 `TMouth.labelled` gives a label and its value the colon of the interface's language.
 It leaves out the invisible marks for right-to-left text, one of which would follow an address copied from Terminal.
 A reading retains its line breaks.
-The diagnostic leaves out raw parser errors, paths and arguments, which can include a secret.
+Syntax errors leave out option values and positional arguments, which can include a secret.
+Once a batch is valid, each failure names the file by its last path component.
+`TMouth.each` processes one input at a time and streams the successfully serialized values into one JSON array.
+It leaves a single input's output unchanged and returns 1 after a batch with any failures.
 
 Only the Mac builds the files in `Platform/macOS/Terminal`.
 The string pack builder and verifier take Xcode's platform name, also part of the build stamp.
 They omit the `tmouth.` IDs from device and simulator packs.
+
+## Standard input
+<!-- id: terminal-input; keys: pipe, EOF, OPML, UTF-8, binary, password; src: TextMouth/Platform/macOS/Terminal/TMouth.swift, TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Services/MarkdownCacheService.swift -->
+
+`Request.pipeIndex` identifies the single dash before `--`, leaving later dashes as filenames.
+`TMouth.pipedData` refuses a terminal before reading, follows short reads to EOF and reads at most one byte beyond `DocumentByteLimit.current`.
+For a book, the command rejects binary control bytes and asks `TextFileDecoder` for strict UTF-8.
+`MarkdownCacheService.standaloneText` passes the decoded text into the same extraction as a file, without staging it on disk.
+The synthetic name `stdin` gives the writer a title and a default output name.
+
+For a feed, the stream uses `FeedParser.maximumBytes` or the document limit, whichever is smaller.
+`FeedOPML.completeSubscriptions` checks the root and the smaller OPML limit.
+Only a complete subscription list or a complete feed reaches the output.
 
 ## Files and saved books
 <!-- id: terminal-data; keys: read, info, list, search, bookmarks, data directory, password, staging; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/WorkingFolder.swift, TextMouth/Archives/ArchiveStandIn.swift, TextMouth/Parsers/SealedFile.swift, TextMouth/Services/Protection/SealedBook.swift -->
@@ -63,7 +83,8 @@ Only `info` counts pictures.
 In a Markdown book it counts the image elements, including those without alternative text, and ignores examples in code.
 In converted text the app's own markers tell how many pictures a single note represents.
 
-Search uses `BookSearchEngine` on each book's saved reading text.
+`Library.booksInFolderTree` selects the requested folder and descendants in the saved index before any package is read.
+Search uses `BookSearchEngine` on each selected book's saved reading text and stops when the requested number of books has matched.
 The app's library-wide search can prepare and remove search caches.
 The command keeps one excerpt per matching book and writes no index.
 
@@ -71,10 +92,14 @@ The command keeps one excerpt per matching book and writes no index.
 <!-- id: terminal-writing; keys: convert, extract, overwrite, force, links, OPML, RSS; src: TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Platform/macOS/Terminal/TMouthArchive.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Feeds/FeedOPML.swift -->
 
 Conversions use the text writers' default options and `ExportDocumentWalker`, or the plain text exporter.
+Only a single input can take the format from the output's extension, and an explicit `--to` wins.
+For several inputs, `--out` must name an existing directory.
 `TMouth.publish` records the parent and previous item before conversion reads the book or asks for a password.
 It finishes the file or folder in the exporter's scratch space and checks both identities again before delivery.
 New names use `BookExportService.moveExclusively` even with `--force`.
 Only a replaceable regular file distinct from the input can take the replacement path.
+The check includes every other input's file identity and the open descriptor of redirected input.
+A batch reserves source paths, their contents and each successful output so equal stems cannot replace one another.
 The configured, default and selected library folders and the insides of book packages are excluded.
 
 Archive listing streams the bytes to a counting sink before printing the names.
@@ -93,3 +118,5 @@ A repaired or partial list would be indistinguishable from a complete response, 
 The timing excludes the app's own initialization and the link resolution that only a command performs.
 The read-only test checks every file in a private library copy after all commands run.
 Separate tests use a writable copy so a permission failure cannot hide a missing destination check.
+Fixed single-input examples check the output bytes, including the JSON keys and final newline.
+A ten-file batch checks the order, names of both failures, eight saved files and final status.
