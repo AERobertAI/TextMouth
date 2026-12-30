@@ -177,6 +177,18 @@ final class PhoneShortcutKeysTests: XCTestCase {
 
     // MARK: - Which Key Runs a Command
 
+    /// Sync Now's key answers with sync off, where it can do nothing: its silence would pass for a sync.
+    func testTheKeyForSyncNowSaysThatSyncIsOff() throws {
+        XCTAssertFalse(SyncCenter.shared.status.isOn, "No test syncs the app's own library")
+        let press = try XCTUnwrap(
+            PhoneShortcuts.commonHandler(.syncNow, library: LibraryViewModel(initializeServices: false)), "The key does nothing"
+        )
+        let schedule = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = schedule }
+        XCTAssertEqual(VoiceOverAnnouncer.collectingAnnouncements { press() }.map(\.message), [SyncWording.statusOff])
+    }
+
     /// On every kind of row, each key the row takes is named by the command
     /// it runs there: Book Settings', by Feed Settings on a feed and by Speak Full
     /// Info on a folder. So no name promises what its key does not do.
