@@ -152,7 +152,7 @@ extension LibraryViewModel {
             library.removeBook(id: book.id)
             if isShared { handOverPackage(of: book, packages: shared) }
             // The pending choices live outside the package, which the listener asked to keep.
-            HeldTextReadings.remove(book.id)
+            HeldTextReadings.remove(book.id, home: book.home)
             removed.insert(book.id)
         }
         if !removed.isEmpty { saveRemoval([], handedOver: !shared.sharedKeys.isEmpty) }
@@ -377,8 +377,8 @@ extension LibraryViewModel {
     func removeDeletedBook(_ book: Book) {
         library.removeBook(id: book.id)
         LibraryPersistenceService.forgetDeletedBook(book)
-        ReadingTextCache.shared.remove(bookID: book.id)
-        HeldTextReadings.remove(book.id)
+        book.home.readingTexts().remove(bookID: book.id)
+        HeldTextReadings.remove(book.id, home: book.home)
         forgetPassword(ofFile: book.md5Hash)
     }
 

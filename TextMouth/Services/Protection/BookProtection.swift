@@ -26,7 +26,7 @@ enum BookProtection {
     /// shared package could otherwise change a file outside this book.
     static func checkedPackage(of book: Book) throws -> URL {
         guard !book.format.isAudio, !BookTextEditSessions.shared.isEditing(book.id),
-              !FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id).path),
+              !FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id, home: book.home).path),
               let package = SealedText.package(of: book),
               !DatalessFiles.isDataless(package), !DatalessFiles.isDataless(book.bookFileURL),
               FileManager.default.isWritableFile(atPath: package.path), !SavedFile.isLocked(book.bookFileURL),
@@ -219,7 +219,7 @@ enum BookProtection {
             }
             ProtectionDetector.forget(book.bookFileURL)
             _ = ProtectionDetector.scheme(ofFileAt: next.bookFileURL, format: next.format, afterReplacement: true)
-            if file != nil { discardPlainCopies(of: [book.id]) }
+            if file != nil { discardPlainCopies(of: [book.id], home: book.home) }
             StoreFetch.noteDeleted(before.compactMap { $0.digest == nil ? nil : $0.path }, in: package)
             return Replacement(book: next, file: file)
         }
@@ -270,16 +270,16 @@ enum BookProtection {
     /// Wait out earlier cache writes. Completed place snapshots preserve
     /// old words during a rebuild, which a protected book never resumes.
     /// An active edit or a pending scan keeps protection from starting.
-    static func discardPlainCopies(of ids: Set<UUID>) {
+    static func discardPlainCopies(of ids: Set<UUID>, home: LibraryHome = .shared) {
         guard !ids.isEmpty else { return }
         ReadingTextCache.waitForBackgroundWork()
         for id in ids {
-            ReadingTextCache.shared.remove(bookID: id)
-            LibrarySearchTextStore.shared.remove(bookID: id)
-            FormattedDocumentMapCache.shared.remove(bookID: id)
+            home.readingTexts().remove(bookID: id)
+            if home == .shared { LibrarySearchTextStore.shared.remove(bookID: id) }
+            home.documentMaps().remove(bookID: id)
         }
         for folder in [MachineLocalPaths.placeSnapshots, MachineLocalPaths.editTextSnapshots] {
-            for copy in PlaceSnapshot.leftovers(in: folder) where ids.contains(copy.record.bookID) { copy.discard() }
+            for copy in PlaceSnapshot.leftovers(in: home.localFolder(folder)) where ids.contains(copy.record.bookID) { copy.discard() }
         }
     }
 

@@ -39,8 +39,8 @@ enum AudioEditCaches {
 
     /// A new folder for one editor window's clips, made when its first clip
     /// is kept, and noted as in use until `endClipFolder(_:)`.
-    static func newClipFolder() -> URL {
-        let folder = clipsRoot.appendingPathComponent(UUID().uuidString, isDirectory: true)
+    static func newClipFolder(home: LibraryHome = .shared) -> URL {
+        let folder = home.localFolder(clipsRoot).appendingPathComponent(UUID().uuidString, isDirectory: true)
         clipFoldersInUse.withLock { _ = $0.insert(folder.lastPathComponent) }
         return folder
     }

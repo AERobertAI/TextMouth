@@ -525,7 +525,10 @@ extension LibraryViewModel {
         if !renamed.isEmpty {
             // Noted until only one of each two files is left: TextMouth may end before that (FU107).
             let journal = await OffMainWork.run { [renamed] in
-                AudioConversionJournal.begin(for: bookID, renamed, in: container, sources: stamps)
+                AudioConversionJournal.begin(
+                    for: bookID, renamed, in: container, sources: stamps,
+                    folder: book.home.localFolder(MachineLocalPaths.conversionJournals)
+                )
             }
             committed = isFolder
                 ? await commitConvertedTracks(renamed, of: book, folder: bookURL, unchangedSince: stamps)

@@ -778,7 +778,7 @@ extension LibraryViewModel: SyncLibraryHost {
         if outcome.changedContent, content.format == book.format {
             for row in rowsSharingContent(of: book) where library.books[row].format == book.format {
                 takeUpdate(&library.books[row])
-                ReadingTextCache.shared.remove(bookID: library.books[row].id)
+                library.books[row].home.readingTexts().remove(bookID: library.books[row].id)
             }
         }
         updateBook(id: bookID, takeUpdate)

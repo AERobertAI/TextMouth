@@ -1101,8 +1101,8 @@ extension LibraryViewModel {
         // The new record holds the book's state now: nothing of the old
         // copy's counts as unsaved.
         LibraryPersistenceService.forgetDeletedBook(existing)
-        ReadingTextCache.shared.remove(bookID: existing.id)
-        HeldTextReadings.remove(existing.id)
+        existing.home.readingTexts().remove(bookID: existing.id)
+        HeldTextReadings.remove(existing.id, home: existing.home)
         endEditingSessions(of: existing)
         if book.format.isAudio || existing.format.isAudio {
             TranscribedBooks.shared.record(book.id, isTranscribed: preparation.hasTranscript)

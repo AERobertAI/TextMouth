@@ -200,7 +200,7 @@ extension TranscriptStore {
                 }
                 // A transcription again replaces the text whatever its bytes,
                 // so the reading text kept for the old one goes too.
-                ReadingTextCache.shared.remove(bookID: book.id)
+                book.home.readingTexts().remove(bookID: book.id)
                 var index = audioIndex
                 index.transcript = written.layer
                 let recorded = try saveIndex(book, index)

@@ -210,7 +210,7 @@ extension LibraryViewModel {
                         audioFile: file,
                         globalPolicy: global,
                         metadata: metadata,
-                        scratch: try AudioEditScratch.folder(for: bookID),
+                        scratch: try AudioEditScratch.folder(for: bookID, home: book.home),
                         makeProcessor: makeProcessor,
                         ffmpeg: engine.ffmpeg,
                         mayReplace: { !activity.isOpenInReader(bookID) },
@@ -257,8 +257,8 @@ extension LibraryViewModel {
         let updated = library.books[row]
         save()
         LibraryPersistenceService.saveBookInfo(for: updated, contentIndex: analysis)
-        ReadingTextCache.shared.remove(bookID: bookID)
-        AudioEditScratch.remove(for: bookID)
+        updated.home.readingTexts().remove(bookID: bookID)
+        AudioEditScratch.remove(for: bookID, home: updated.home)
         DiagnosticLog.event(
             .storage,
             "AUDIO_EDITS_SAVED: \(updated.title): \(String(format: "%.3f", saved.render.duration)) seconds"

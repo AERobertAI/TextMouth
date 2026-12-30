@@ -539,7 +539,7 @@ extension LibraryViewModel {
         if let refusal = textEncodingChangeRefusal(of: book) { return refusal }
         return await OffMainWork.run {
             DatalessFiles.withoutDownloading {
-                if FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id).path) {
+                if FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id, home: book.home).path) {
                     return ProtectionWording.pendingScan
                 }
                 if access.fileInCloud(of: book, reading: .all) != nil ||
@@ -668,6 +668,7 @@ extension LibraryViewModel {
     /// model, the iPhone's by `lockedNotesChanged`, row by row.
     /// - Parameter changedBooks: Files sync has replaced, or nil at launch.
     func lookForProtectedBooks(among changedBooks: [Book]? = nil) {
+        guard home == .shared else { return }
         let books = changedBooks ?? library.books
         // What the rows say now, asked before another pass, such as a reader that opens, can look at a file first.
         let shown = books.map(\.isProtectedForDisplay)

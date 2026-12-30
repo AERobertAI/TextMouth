@@ -41,11 +41,21 @@ final class PhoneFileEditorDrafts: Sendable {
     /// sandbox decides it.
     private let folder: @Sendable () -> URL
     /// The one queue every draft is read, written, and removed on.
-    private let queue = DispatchQueue(label: "com.textmouth.phone-file-editor-drafts", qos: .userInitiated) // l10n: no (a queue's name, in the system's diagnostics only)
+    private let queue: DispatchQueue
 
     /// Drafts kept in the folder `folder` gives.
-    init(folder: @escaping @Sendable () -> URL) {
+    init(
+        queue: DispatchQueue = DispatchQueue(label: "com.textmouth.phone-file-editor-drafts", qos: .userInitiated), // l10n: no (a queue's name)
+        folder: @escaping @Sendable () -> URL
+    ) {
+        self.queue = queue
         self.folder = folder
+    }
+
+    /// Reopening an editor waits behind the last draft in this home.
+    func forHome(_ home: LibraryHome) -> PhoneFileEditorDrafts {
+        guard home != .shared else { return self }
+        return PhoneFileEditorDrafts(queue: home.writes) { home.localFolder(MachineLocalPaths.editorDrafts) }
     }
 
     // MARK: Keeping

@@ -1378,13 +1378,13 @@ extension LibraryViewModel {
             var error = error
             if let poorer = error as? MarkdownCacheService.PagesCameBackWithLess {
                 do {
-                    try HeldTextReadings.keep(poorer.reading)
+                    try HeldTextReadings.keep(poorer.reading, home: book.home)
                     return .summaryOnly(nil)
                 } catch let unkept {
                     error = unkept
                 }
             } else if error is HeldTextReading.Outdated {
-                HeldTextReadings.remove(book.id)
+                HeldTextReadings.remove(book.id, home: book.home)
             }
             let failure = RereadFailure(error, reading: book, stampedBefore: stamp, access: access)
             guard failure != .inCloud else {
@@ -1612,7 +1612,7 @@ extension LibraryViewModel {
         }
         saved = true
         // A reading that waited was made beside the text just replaced.
-        HeldTextReadings.remove(book.id)
+        HeldTextReadings.remove(book.id, home: book.home)
         if let replacedTextCopy {
             // The text read over is beside the new one, under this name.
             DiagnosticLog.event(.storage, "PAGES_REPLACED_TEXT: \(book.title); kept as \(replacedTextCopy.lastPathComponent)")

@@ -148,6 +148,7 @@ enum TranscriptTextLoader {
         hasher: FingerprintHasher,
         rebuildReason: inout String
     ) -> Load? {
+        let readingTexts = readingTexts.map(book.home.readingTexts)
         let transcriptURL = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
         let cacheURL = TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory)
         // Both stamped before either is read, so a file that changes while
@@ -442,7 +443,7 @@ enum TranscriptTextLoader {
                 }
                 cacheStamp = written
                 replaced = before
-                ReadingTextCache.shared.remove(bookID: book.id)
+                book.home.readingTexts().remove(bookID: book.id)
             }
             let fingerprint = TextCacheFingerprint(
                 source: source,
@@ -723,7 +724,7 @@ struct TranscriptAudioSecondLook {
     init(for book: Book, audioChecks: URL = MachineLocalPaths.transcriptAudioChecks) {
         let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
         transcriptWritten = FileStamp(of: url)?.modificationTimeNanoseconds
-        memory = audioChecks.appendingPathComponent("\(book.id.uuidString).json", isDirectory: false)
+        memory = book.home.localFolder(audioChecks).appendingPathComponent("\(book.id.uuidString).json", isDirectory: false)
     }
 
     /// Whether the file at `url` is still `file`'s audio.

@@ -162,14 +162,14 @@ extension LibraryViewModel {
                 return LibrarySearchSelection.books(in: self.library, request: request)
             },
             searchableIDs: { [weak self] in
-                Set(self?.library.books.lazy.filter { !$0.tmbDirectoryName.isEmpty }.map(\.id) ?? [])
+                Set(self?.library.books.lazy.filter { $0.home == .shared && !$0.tmbDirectoryName.isEmpty }.map(\.id) ?? [])
             },
             choice: { [weak self] in
                 guard let location = self?.shownLocation else { return nil }
                 return LibrarySearchPlace.shown(at: location) { [] }
             },
             currentBook: { [weak self] id in
-                guard let self, let book = self.bookByID(id), !book.tmbDirectoryName.isEmpty else { return nil }
+                guard let self, let book = self.bookByID(id), book.home == .shared, !book.tmbDirectoryName.isEmpty else { return nil }
                 var current = LibrarySearchBook(book)
                 current.feedTitle = book.feedLink.flatMap { self.feeds.store.record(of: $0.feedID)?.feed.title }
                 return current
@@ -200,8 +200,9 @@ enum LibrarySearchSelection {
     /// its feed is in it or below it, by the library's one rule of what is
     /// in a folder's tree (`Library.isPath(_:inTreeAt:)`).
     static func books(in library: Library, request: LibrarySearchRequest) -> [LibrarySearchBook] {
+        guard library.home == .shared else { return [] }
         let chosen = library.books.filter { book in
-            guard !book.tmbDirectoryName.isEmpty else { return false }
+            guard book.home == .shared, !book.tmbDirectoryName.isEmpty else { return false }
             let feedID = book.feedLink?.feedID
             if book.isFeedItem, !request.includesFeeds { return false }
             switch request.place?.kind {

@@ -58,26 +58,27 @@ struct HeldTextReading: Codable, Equatable, Sendable {
 /// place of the one before it.
 enum HeldTextReadings {
     /// Where the reading of the book `bookID` is kept.
-    static func file(of bookID: UUID) -> URL {
-        MachineLocalPaths.heldTextReadings.appendingPathComponent("\(bookID.uuidString).json", isDirectory: false)
+    static func file(of bookID: UUID, home: LibraryHome = .shared) -> URL {
+        home.localFolder(MachineLocalPaths.heldTextReadings).appendingPathComponent("\(bookID.uuidString).json", isDirectory: false)
     }
 
     /// Keeps `reading` until its book is answered for.
     /// - Throws: why it could not be written, as on a full disk; the book then has nothing to be asked about.
-    static func keep(_ reading: HeldTextReading) throws {
-        try FileManager.default.createDirectory(at: MachineLocalPaths.heldTextReadings, withIntermediateDirectories: true)
-        try SavedFile.write(JSONEncoder().encode(reading), to: file(of: reading.bookID))
+    static func keep(_ reading: HeldTextReading, home: LibraryHome = .shared) throws {
+        let url = file(of: reading.bookID, home: home)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try SavedFile.write(JSONEncoder().encode(reading), to: url)
     }
 
     /// The reading of the book `bookID` that waits; nil without one.
-    static func reading(of bookID: UUID) -> HeldTextReading? {
-        guard let data = try? Data(contentsOf: file(of: bookID)) else { return nil }
+    static func reading(of bookID: UUID, home: LibraryHome = .shared) -> HeldTextReading? {
+        guard let data = try? Data(contentsOf: file(of: bookID, home: home)) else { return nil }
         return try? JSONDecoder().decode(HeldTextReading.self, from: data)
     }
 
     /// Forgets the reading of the book `bookID`, if one waits.
-    static func remove(_ bookID: UUID) {
-        try? FileManager.default.removeItem(at: file(of: bookID))
+    static func remove(_ bookID: UUID, home: LibraryHome = .shared) {
+        try? FileManager.default.removeItem(at: file(of: bookID, home: home))
     }
 
     /// Forgets the readings of books that aren't among `books`, the whole
@@ -106,17 +107,18 @@ enum HeldTextReadings {
     /// What to ask about those of `books` a reading waits for; nil when none
     /// does. A reading with nothing left to choose is removed.
     static func question(about books: [Book], access: MaintenanceFileAccess) -> PoorerPagesQuestion? {
-        let names = names
-        guard !names.isEmpty else { return nil }
+        guard let home = books.first?.home else { return nil }
+        let names = home == .shared ? Self.names : nil
+        guard names?.isEmpty != true else { return nil }
         let asked = books.compactMap { book -> PoorerPagesQuestion.Scan? in
-            let url = file(of: book.id)
-            guard names.contains(url.lastPathComponent), let before = ContentFileIdentity(of: url),
-                  let reading = reading(of: book.id), reading.bookID == book.id else { return nil }
+            let url = file(of: book.id, home: book.home)
+            guard book.home == home, names?.contains(url.lastPathComponent) != false, let before = ContentFileIdentity(of: url),
+                  let reading = reading(of: book.id, home: home), reading.bookID == book.id else { return nil }
             // A redo can replace the file while the question is being made, even with the same page count.
-            let scan = PoorerPagesQuestion.Scan(bookID: book.id, title: book.title, pagesWithLess: reading.pagesWithLess)
+            let scan = PoorerPagesQuestion.Scan(bookID: book.id, title: book.title, pagesWithLess: reading.pagesWithLess, home: home)
             guard scan.identity == before else { return nil }
             guard isStillToChoose(reading, for: book, access: access) else {
-                if scan.stillWaits { remove(book.id) }
+                if scan.stillWaits { remove(book.id, home: home) }
                 return nil
             }
             return scan
@@ -147,18 +149,20 @@ struct PoorerPagesQuestion: Equatable, Sendable {
         let pagesWithLess: Int
         /// The atomic write that supplied this choice, without keeping either text in memory.
         fileprivate let identity: ContentFileIdentity?
+        let home: LibraryHome
 
         /// Capture the file while building the question off the main thread.
-        init(bookID: UUID, title: String, pagesWithLess: Int) {
+        init(bookID: UUID, title: String, pagesWithLess: Int, home: LibraryHome = .shared) {
             self.bookID = bookID
             self.title = title
             self.pagesWithLess = pagesWithLess
-            identity = ContentFileIdentity(of: HeldTextReadings.file(of: bookID))
+            self.home = home
+            identity = ContentFileIdentity(of: HeldTextReadings.file(of: bookID, home: home))
         }
 
         /// Another window may have answered the question or made another reading since.
         var stillWaits: Bool {
-            identity != nil && identity == ContentFileIdentity(of: HeldTextReadings.file(of: bookID))
+            identity != nil && identity == ContentFileIdentity(of: HeldTextReadings.file(of: bookID, home: home))
         }
     }
 

@@ -20,6 +20,26 @@ final class LibraryHome: Sendable, Equatable {
     /// Two private readers never share a writer.
     static func == (lhs: LibraryHome, rhs: LibraryHome) -> Bool { lhs === rhs }
 
+    /// Machine-local caches use book IDs. Give each private reader its own
+    /// folders beside the package, where a shared sweep cannot reach them.
+    func localFolder(_ usual: URL) -> URL {
+        directory?.appendingPathComponent(usual.lastPathComponent, isDirectory: true) ?? usual
+    }
+
+    /// Preserve the reader's size limit and format when moving its chapter cache.
+    func readingTexts(_ cache: ReadingTextCache = .shared) -> ReadingTextCache {
+        guard self != .shared else { return cache }
+        return ReadingTextCache(
+            folder: localFolder(MachineLocalPaths.readingTextCache), producer: cache.producer,
+            minimumContentByteCount: cache.minimumContentByteCount, lifetime: cache.lifetime
+        )
+    }
+
+    /// The reader and picture export use the same chapter map.
+    func documentMaps(_ maps: FormattedDocumentMapCache = .shared) -> FormattedDocumentMapCache {
+        self == .shared ? maps : FormattedDocumentMapCache(folder: localFolder(MachineLocalPaths.formattedDocumentMaps))
+    }
+
     /// In the listener's home keep the existing index and checkpoint schedule.
     /// A private book needs just its record. Queue the value, never its model.
     func save(_ library: Library, updating book: Book? = nil, checkpoint: Bool = false, index: BookContentIndex? = nil) {

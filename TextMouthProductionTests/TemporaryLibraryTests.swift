@@ -124,6 +124,93 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
     }
 
+    /// Put sentinels in the ordinary caches. Removing plain copies of the
+    /// private book must leave all of them intact despite identical IDs.
+    func testCachesAndTheirCleanupBelongToOneHome() throws {
+        let book = try privateBook()
+        let real = try XCTUnwrap(listener.books.first)
+        let home = book.home
+        let directory = try XCTUnwrap(home.directory)
+        let shared = [
+            ReadingTextCache.shared.url(for: real.id), FormattedDocumentMapCache.shared.url(for: real.id),
+            TranscriptAudioSecondLook(for: real).memory, HeldTextReadings.file(of: real.id),
+        ]
+        let local = [
+            home.readingTexts().url(for: book.id), home.documentMaps().url(for: book.id),
+            TranscriptAudioSecondLook(for: book).memory, HeldTextReadings.file(of: book.id, home: home),
+        ]
+        let files = FileManager.default
+        let marker = Data("Listener".utf8)
+        for (usual, own) in zip(shared, local) {
+            XCTAssertTrue(own.path.hasPrefix(directory.path + "/"))
+            XCTAssertNotEqual(own, usual)
+            try files.createDirectory(at: usual.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try marker.write(to: usual, options: .withoutOverwriting)
+            folders.append(usual)
+            try files.createDirectory(at: own.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data("Private".utf8).write(to: own, options: .withoutOverwriting)
+        }
+        let held = HeldTextReading(
+            bookID: book.id, sourceDigest: "one", textDigest: "two", pagesWithLess: 1, pageCount: 2,
+            whole: "All pages", better: "New page"
+        )
+        try HeldTextReadings.keep(held, home: home)
+        XCTAssertEqual(HeldTextReadings.reading(of: book.id, home: home), held)
+        HeldTextReadings.remove(book.id, home: home)
+        BookProtection.discardPlainCopies(of: [book.id], home: home)
+        XCTAssertFalse(files.fileExists(atPath: home.readingTexts().url(for: book.id).path))
+        XCTAssertFalse(files.fileExists(atPath: home.documentMaps().url(for: book.id).path))
+        for file in shared { XCTAssertEqual(try Data(contentsOf: file), marker) }
+        let value = Library(books: [book], home: home)
+        XCTAssertTrue(LibrarySearchSelection.books(in: value, request: .wholeLibrary).isEmpty)
+    }
+
+    /// Follow actual paths returned by the reader, editors and recovery journals.
+    func testWorkingCopiesOldTextPicturesAndAudioUseTheSameHome() throws {
+        let book = try privateBook()
+        let home = book.home
+        let directory = try XCTUnwrap(home.directory)
+        let copy = try XCTUnwrap(ReaderWorkingCopies.shared.makeCopy(of: BookPackage(book), isDataless: { _ in false }).copy)
+        defer { try? copy.remove() }
+        let snapshot = try XCTUnwrap(BookTextEditSessions.keepOldText(Data("Old".utf8), of: book))
+        defer { snapshot.discard() }
+        let journal = try RereadJournal.begin(
+            for: book, text: PackageFileBeforeInstall(MarkdownCacheService.cacheURL(for: book)),
+            index: PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory)), batchDigest: "new"
+        )
+        defer { journal.finish() }
+        let scratch = try AudioEditScratch.folder(for: book.id, home: home)
+        let clip = AudioEditCaches.newClipFolder(home: home)
+        defer { AudioEditCaches.endClipFolder(clip) }
+        let pictures = try XCTUnwrap(BookExportPictureSource(book))
+        let place = AudioBookPlace(book: book)
+        for url in [copy.root, snapshot.folder, journal.folder, scratch, clip, pictures.package, place.package] {
+            XCTAssertTrue(url.path.hasPrefix(directory.path + "/"), url.lastPathComponent)
+        }
+        XCTAssertEqual(place.package, book.tmbDirectory)
+        XCTAssertEqual(pictures.file, book.bookFileURL)
+        AudioEditScratch.remove(for: book.id, home: home)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.path))
+    }
+
+    #if os(iOS)
+    /// The phone's two book editors use the same private queue on reopening.
+    @MainActor
+    func testPhoneDraftsStayWithTheBook() async throws {
+        let book = try privateBook()
+        let folder = try XCTUnwrap(book.home.directory)
+        let drafts = PhoneFileEditorDrafts.shared.forHome(book.home)
+        for kind in [PhoneFileEditorDocument.Kind.bookText(book.id), .manifest(book.id)] {
+            XCTAssertTrue(drafts.textURL(for: kind).path.hasPrefix(folder.path + "/"))
+            drafts.keep("Private", openedDigest: "old", for: kind)
+            let restored = await PhoneFileEditorDrafts.shared.forHome(book.home).draft(for: kind)
+            XCTAssertEqual(restored?.text, "Private")
+            let shared = await PhoneFileEditorDrafts.shared.draft(for: kind)
+            XCTAssertNil(shared)
+        }
+    }
+    #endif
+
     /// A second model gets ordinary reading, editing and close calls, with a
     /// listener's model holding the very same ID throughout.
     @MainActor

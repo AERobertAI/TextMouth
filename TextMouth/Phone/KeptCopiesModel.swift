@@ -213,7 +213,7 @@ final class KeptCopiesModel: ObservableObject {
         guard audio.canBeHeard else { return problem = Words.editsDoNotFit }
         problem = nil
         let player = makePlayer(), makeProcessor = library.audioEditProcessorFactory()
-        let scratch = AudioEditCaches.newClipFolder()
+        let scratch = AudioEditCaches.newClipFolder(home: current.home)
         let reader = readers.playingOwnerID, lease = library.audioEditActivity.lease(book.id)
         let loading = Task {
             try await OffMainWork.runThrowing { try copy.check(in: current.tmbDirectory) }

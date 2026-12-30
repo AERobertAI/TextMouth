@@ -102,7 +102,7 @@ struct RereadJournal: Sendable {
         in folder: URL = MachineLocalPaths.rereadJournals
     ) throws -> RereadJournal {
         let name = "\(book.id.uuidString) \(UUID().uuidString)"
-        let journalFolder = folder.appendingPathComponent(name, isDirectory: true)
+        let journalFolder = book.home.localFolder(folder).appendingPathComponent(name, isDirectory: true)
         let fileManager = FileManager.default
         // In use before its folder exists, so a listing meanwhile leaves the half-made journal alone.
         inUse.withLock { _ = $0.insert(name) }
@@ -267,10 +267,11 @@ struct RereadJournal: Sendable {
             )
             return .left
         }
-        for copy in PlaceSnapshot.leftovers() where copy.record.bookID == record.bookID && copy.record.takenAt >= record.takenAt {
+        let copies = PlaceSnapshot.leftovers(in: book.home.localFolder(MachineLocalPaths.placeSnapshots))
+        for copy in copies where copy.record.bookID == record.bookID && copy.record.takenAt >= record.takenAt {
             copy.discard()
         }
-        ReadingTextCache.shared.remove(bookID: record.bookID)
+        book.home.readingTexts().remove(bookID: record.bookID)
         finish()
         DiagnosticLog.event(
             .storage, "\(Self.logTag): \(book.feedLink?.logTag ?? record.title): a re-read was stopped before its record was written; the text is as it was before it"

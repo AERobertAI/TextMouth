@@ -229,6 +229,7 @@ struct LocalItemStatusProvider: CloudItemStatusProviding {
 /// The files of one book as the cloud services see them: made on the main
 /// actor from a library row, then handed to background work.
 struct BookPackage: Equatable, Sendable {
+    private(set) var home: LibraryHome = .shared
     /// The book's ID.
     let bookID: UUID
     /// The book's .tmb package folder or, for an old book without one, its file.
@@ -247,6 +248,7 @@ struct BookPackage: Equatable, Sendable {
             isPackage: hasPackage,
             isAudio: book.format.isAudio
         )
+        home = book.home
     }
 
     /// A package at `url`: for tests, and for packages the library does not
