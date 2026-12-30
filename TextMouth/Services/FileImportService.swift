@@ -4916,9 +4916,11 @@ enum FileImportService {
         return offered
     }
 
-    /// A repair takes its directory separately. Reject a link into a private home.
+    /// A repair takes its directory separately. Reject a link into a private home. It also goes by the names of packages,
+    /// so unlike a save it takes no library with a private row among its own.
     private static func canRepair(_ library: Library, in directory: URL) -> Bool {
-        library.belongsToSharedLibrary && !DataDirectoryLocation(directory).overlapsTemporaryBooks
+        library.home == .shared && library.books.allSatisfy { $0.belongsToSharedLibrary }
+            && !DataDirectoryLocation(directory).overlapsTemporaryBooks
     }
 
     /// Rebuild the .TextMouth directory structure, keeping books removed with Remove

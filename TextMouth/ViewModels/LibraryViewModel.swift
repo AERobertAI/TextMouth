@@ -152,9 +152,9 @@ final class LibraryViewModel: ObservableObject {
     var library: Library {
         get { libraryValue }
         set {
-            var value = newValue
-            value.keepPrivateHome(home)
-            libraryValue = value
+            // A private library never takes the place of the listener's.
+            guard LibraryHome.acceptsSharedWrite(home != .shared || newValue.home == .shared) else { return }
+            libraryValue = newValue.inHome(home)
         }
     }
     /// Each change, including the initial value, as the reader sees it.

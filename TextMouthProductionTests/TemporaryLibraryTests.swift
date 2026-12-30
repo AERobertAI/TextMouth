@@ -475,8 +475,10 @@ final class TemporaryLibraryTests: XCTestCase {
         let identity = SyncDeviceIdentity(name: "Test", platform: "macos", appVersion: "0.6.21", installID: "private-test")
         let engine = try SyncEngine(local: sync, identity: identity)
         try await engine.record(library: listener)
+        let recorded = try await engine.record(library: mixed)
+        XCTAssertEqual(recorded.recorded + recorded.heldRemovals, 0)
         let before = try snapshot()
-        for value in [Library(home: book.home), model.library, mixed] {
+        for value in [Library(home: book.home), model.library] {
             do {
                 try await engine.record(library: value, readAgain: true)
                 XCTFail("Recorded a private snapshot")
@@ -500,13 +502,15 @@ final class TemporaryLibraryTests: XCTestCase {
     }
 
     /// Exercise the writer directly, without a model to route calls correctly.
-    func testSharedWriterRejectsEmptyPrivateAndMixedSnapshots() throws {
+    func testSharedWriterRejectsEmptyAndPrivateSnapshots() throws {
         let before = try snapshot()
         let book = try privateBook()
         let real = try XCTUnwrap(listener.books.first)
-        var mixed = listener
-        mixed.books.append(book)
-        for value in [Library(home: book.home), Library(books: [book], home: book.home), mixed] {
+        // Private rows alone would empty the index, even in a library that says it is the listener's.
+        var homeless = Library()
+        homeless.books = [book]
+        XCTAssertEqual(homeless.home, .shared)
+        for value in [Library(home: book.home), Library(books: [book], home: book.home), homeless] {
             Writer.save(value)
             Writer.saveReadingCheckpoint(value, of: book.id)
             Writer.saveAllBookInfos(value)
@@ -541,14 +545,86 @@ final class TemporaryLibraryTests: XCTestCase {
         let book = try privateBook()
         var real = try XCTUnwrap(listener.books.first)
         real.title = "A change that must stay in memory"
-        let value = Library(books: [book], home: book.home)
-        LibraryHome.shared.save(listener, updating: book, checkpoint: true)
-        LibraryHome.shared.save(value, updating: real)
-        book.home.save(value, updating: real)
+        book.home.save(Library(books: [book], home: book.home), updating: real)
         XCTAssertThrowsError(try book.home.waitForSaves())
         Writer.flushPendingSave()
         XCTAssertNil(book.storedBookInfo())
         XCTAssertEqual(try snapshot(), before)
+        // The listener's library is saved whatever the book beside it is, and its journal never names that book.
+        listener.folders.append(BookFolder(name: "Added beside a private book"))
+        LibraryHome.shared.save(listener, updating: book, checkpoint: true)
+        _ = Writer.indexNumber(in: TextMouthPaths.root)
+        let journal = (try? Data(contentsOf: TextMouthPaths.readingCheckpointsFile)) ?? Data()
+        XCTAssertNil(journal.range(of: Data(book.id.uuidString.utf8)))
+        XCTAssertEqual(try savedIndex().folders.map(\.name), listener.folders.map(\.name))
+        XCTAssertNil(book.storedBookInfo())
+        XCTAssertEqual(try BookInfo.load(from: real.tmbDirectory).metadata.title, listener.books.first?.title)
+    }
+
+    /// The index as the disk holds it once every save that waits is made.
+    private func savedIndex() throws -> Library {
+        Writer.flushPendingSave()
+        return try Writer.decodeIndex(from: Data(contentsOf: TextMouthPaths.libraryIndexFile))
+    }
+
+    /// A private row among the listener's own is left out of every file and noted in the log. Their own changes are
+    /// saved all the same: they would hear nothing of a refusal. The stray has the ID of their first book.
+    @MainActor
+    func testAStrayPrivateRowNeverHoldsBackTheListenersSaves() throws {
+        var book = try privateBook()
+        book.feedLink = FeedBookLink(feedID: UUID(), itemID: "stray")
+        let real = LibraryViewModel(initializeServices: false)
+        real.library = listener
+        real.library.books.insert(book, at: 0)
+        XCTAssertEqual(real.library.home, .shared)
+        XCTAssertTrue(real.library.feedIndexRows.isEmpty)
+        XCTAssertEqual(Library(books: real.library.books).home, .shared)
+        let other = try XCTUnwrap(listener.books.last), title = "Renamed beside a stray row"
+        let note = "Refused private data in the shared writer at encode", noted = debugLogLines(containing: note).count
+        real.updateBook(id: other.id) { $0.title = title }
+        XCTAssertEqual(try savedIndex().books.map(\.title), listener.books.dropLast().map(\.title) + [title])
+        XCTAssertGreaterThan(debugLogLines(containing: note).count, noted)
+        real.persistReadingPosition(bookID: other.id, position: ReadingPosition(characterOffset: 21))
+        XCTAssertEqual(try savedIndex().books.last?.readingPosition?.characterOffset, 21)
+        XCTAssertEqual(try savedIndex().books.map(\.id), listener.books.map(\.id))
+        let record = try BookInfo.load(from: other.tmbDirectory)
+        XCTAssertEqual(record.metadata.title, title)
+        XCTAssertEqual(record.state.readingPosition?.characterOffset, 21)
+        XCTAssertNil(book.storedBookInfo())
+    }
+
+    /// Nor does a whole private library ever take the place of the listener's.
+    @MainActor
+    func testAPrivateLibraryNeverReplacesTheListeners() throws {
+        let book = try privateBook()
+        let real = LibraryViewModel(initializeServices: false)
+        real.library = listener
+        for value in [Library(books: [book], home: book.home), Library(home: book.home)] {
+            real.library = value
+            XCTAssertEqual(real.library, listener)
+        }
+        real.library.folders.append(BookFolder(name: "Added afterward"))
+        real.save()
+        XCTAssertEqual(try savedIndex().folders.map(\.name), real.library.folders.map(\.name))
+        XCTAssertEqual(try savedIndex().books.map(\.id), listener.books.map(\.id))
+    }
+
+    /// Only preferences changed by hand can put the data directory in the reserved folder. It is still the listener's
+    /// library, whose saves would all be refused unheard, and no private home is made beside it.
+    @MainActor
+    func testADataDirectoryInTheReservedFolderIsStillTheListeners() {
+        /// A row whose file is in `folder` of the reserved one.
+        func row(in folder: String) -> Book {
+            let file = MachineLocalPaths.temporaryBooks.appendingPathComponent("\(folder)/Library/One.tmb/One.txt")
+            return Book(title: "One", format: .txt, filePath: file.path, md5Hash: folder, tmbDirectoryName: "One.tmb")
+        }
+        XCTAssertFalse(row(in: "Chosen").belongsToSharedLibrary)
+        let root = TextMouthPaths.root
+        StorageBoundary.shared.publish(root: MachineLocalPaths.temporaryBooks.appendingPathComponent("Chosen", isDirectory: true))
+        defer { StorageBoundary.shared.publish(root: root) }
+        XCTAssertTrue(row(in: "Chosen").belongsToSharedLibrary)
+        XCTAssertFalse(row(in: "Another").belongsToSharedLibrary)
+        XCTAssertThrowsError(try LibraryHome.temporary())
     }
 
     /// Neither an empty index nor a record keyed by the same ID may steal a save.

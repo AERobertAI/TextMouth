@@ -115,11 +115,15 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         let belongsToSharedLibrary: Bool
 
         /// Check the reserved path only when it changes, outside the writer's
-        /// walk of all the rows at each checkpoint.
+        /// walk of all the rows at each checkpoint. A data directory chosen
+        /// inside the reserved folder is still the listener's: refusing its
+        /// books would lose each save unheard. No private home is made beside
+        /// one (`LibraryHome.temporary(exclude:)`).
         init(_ path: String = "", home: LibraryHome = .shared) {
             self.path = home.sourcePath(path)
             self.home = home
-            belongsToSharedLibrary = home == .shared && !MachineLocalPaths.isTemporarySource(path)
+            belongsToSharedLibrary = home == .shared
+                && (!MachineLocalPaths.isTemporarySource(path) || path.hasPrefix(TextMouthPaths.root.path + "/"))
         }
     }
 

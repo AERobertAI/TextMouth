@@ -353,14 +353,18 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// An empty private model must still be unable to replace the listener's index.
     private(set) var home: LibraryHome = .shared
 
-    /// A row can also arrive on its own, e.g. in a freshly assembled snapshot.
+    /// Whether the shared writer may have this library: not a private one, nor private rows alone, which would empty
+    /// the listener's index. A private row that strayed among the listener's own never holds their save back, which they
+    /// would not hear of. Every writer leaves such a row out (`libraryBooks`, `feedIndexRows`).
     var belongsToSharedLibrary: Bool {
-        home == .shared && books.allSatisfy { $0.belongsToSharedLibrary } && feedShelf.rows.allSatisfy { $0.belongsToSharedLibrary }
+        home == .shared && (books.isEmpty || books.contains { $0.belongsToSharedLibrary })
     }
 
-    /// Preserve the owner when the model replaces its entire value, even on reset.
-    mutating func keepPrivateHome(_ owner: LibraryHome) {
-        if owner != .shared { home = owner }
+    /// This library in the home of the model that takes it, whose reset to an empty one must not leave it.
+    func inHome(_ owner: LibraryHome) -> Library {
+        var library = self
+        library.home = owner
+        return library
     }
 
     /// The rows of the library model's books: every book of the library's
@@ -438,8 +442,8 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         unreadableRows: [UnreadableLibraryRow] = [],
         home: LibraryHome = .shared
     ) {
-        // A one-row snapshot stays private even if its last row is removed.
-        self.home = home == .shared ? books.first?.home ?? home : home
+        // Private rows alone make a private library, which stays one without its last row. A stray one takes nobody along.
+        self.home = home == .shared && books.allSatisfy { $0.home != .shared } ? books.first?.home ?? home : home
         self.books = books
         self.folders = folders
         self.folderSortSettings = folderSortSettings
@@ -558,6 +562,8 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// this way, so none can.
     func encode(to encoder: Encoder) throws {
         guard LibraryHome.acceptsSharedWrite(belongsToSharedLibrary) else { throw CocoaError(.fileWriteNoPermission) }
+        // A private row that strayed here is left out below. The log says that one came.
+        _ = LibraryHome.acceptsSharedWrite(books.allSatisfy { $0.belongsToSharedLibrary })
         // The sections this version does not know first, so one of its own
         // always wins (V04); nothing at all for a library without any.
         try unknownKeys.write(to: encoder)
@@ -644,7 +650,7 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// left out: its rows here stand in for an index this Mac did not read.
     var feedIndexRows: [UUID: [Book]] {
         var rows = Dictionary(uniqueKeysWithValues: feedShelf.indexedFeedIDs.map { ($0, [Book]()) })
-        for book in books + feedShelf.rows {
+        for book in books + feedShelf.rows where book.belongsToSharedLibrary {
             if let feedID = book.feedLink?.feedID {
                 rows[feedID, default: []].append(book)
             }
