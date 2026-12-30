@@ -45,6 +45,8 @@ It names the draft's file by its kind and, for a book's text or manifest, the bo
 <!-- id: user-log-recovery-sync; keys: interrupted move, index rebuild, later version, recording, typed text; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
 
 - PACKAGE_FOLLOWED names the book's folder when TextMouth found it after a move left the library pointing to its old location.
+- ORPHAN_RECORD_UNREADABLE names the package of a book that isn't in the library and can't be added, because its bookInfo.json can't be read, with the reason.
+- ASTRAY_BOOKS_STAY counts imported books that couldn't follow their library folder, which was renamed, moved or deleted meanwhile.
 - FOLDER_NAME_RESTORED names a folder that a stopped rename had left hidden, and that has its name again.
   FOLDER_NAME_NOT_RESTORED names one that stays hidden, with the reason, such as another folder of that name.
 - AUTHORED_PACKAGE_LEFT gives the location and reason when TextMouth couldn't clear the files after a failed save of a recording or a book made from text.
