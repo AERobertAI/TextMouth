@@ -96,6 +96,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing = false
 
         Self.disableWindowRestoration()
+        router.openLibraryWindowIfNoneCame()
 
         // Start hiding/showing context-specific menus based on active window type
         menuVisibilityManager.startObserving()
