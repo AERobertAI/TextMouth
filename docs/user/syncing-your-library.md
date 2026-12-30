@@ -55,7 +55,7 @@ A book's files are on a device only where it is downloaded or kept; every other 
 <!-- id: sync-book-changes-later; keys: changed book, transcript, Edit Text, encoding choice, column names, own copy, Wi-Fi, reload from web; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/BookSharedValues.swift -->
 
 A change to a book you added earlier travels too.
-This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit, Replace Existing, or details you saved into the library's copy of an EPUB file, from the Mac or the iPhone.
+This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit, Replace Existing, or details you saved into the library's copy of an EPUB file.
 Only the files that changed upload, and a device that holds the book takes the new version, with your places moved to the same words.
 It leaves a book alone while it is open in a reader, while you edit its text or audio, and on the iPhone while Edit Manifest is open.
 A change you made with Edit Text travels too: another device takes it, with your places moved to the same words, and keeps a copy of any text you had written there that it replaces.
@@ -63,6 +63,7 @@ A device never replaces text you edited on it without keeping that copy.
 The text each device reads for itself, and its own record, do not travel.
 If you changed the book on two devices before either had the other's change, both end with one version, put together file by file: a file that only one device changed is as that device left it.
 Of a file that both changed, the later version's is used.
+If it belongs to a DAISY audiobook, all tracks and chapter names come from one device, edited sound before new names alone.
 Of the book's own file, its picture descriptions, and its transcript, the one that isn't in use stays as a copy, in Book Settings under [Kept Copies](kept-copies.md).
 Descriptions and a transcript that nobody corrected are not kept: the later ones are simply used.
 VoiceOver says once that the book was changed on two devices at once, and whose file is in use.
