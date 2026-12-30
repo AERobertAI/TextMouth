@@ -1017,6 +1017,7 @@ struct DataDirectoryCopyPlan: Equatable {
     ///   or looked at, such as a folder that is only in the cloud while
     ///   dataless files are left there (`DatalessFiles.withoutDownloading`).
     init(of root: URL, fileManager: FileManager = .default) throws {
+        guard !DataDirectoryLocation(root).overlapsTemporaryBooks else { throw DataDirectoryMigrationError.invalidLibrary }
         items = try Self.items(in: root, at: "", fileManager: fileManager)
     }
 

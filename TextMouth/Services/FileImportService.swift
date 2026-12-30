@@ -3710,8 +3710,7 @@ enum FileImportService {
         try removeItemRespectingTrashSetting(at: tmbDir)
     }
 
-    /// Whether `book`'s row names a package the library manages, by its
-    /// spelling alone, before anything on disk is looked at: a package name
+    /// Whether `book` belongs to the listener's library and has a package name
     /// that is a single path component ending in ".tmb", in a library folder
     /// path without traversal (`BookFolder.isValidLibraryPath(_:)`).
     ///
@@ -3724,7 +3723,7 @@ enum FileImportService {
     /// (FR11, `LibraryViewModel.downloadsToMoveIntoTheirFeeds(records:)`)
     /// both refuse such a row.
     static func namesManagedPackage(_ book: Book) -> Bool {
-        isManagedPackageName(book.tmbDirectoryName) && BookFolder.isValidLibraryPath(book.folderPath)
+        book.belongsToSharedLibrary && isManagedPackageName(book.tmbDirectoryName) && BookFolder.isValidLibraryPath(book.folderPath)
     }
 
     /// Whether `name` names a package as the library manages one, by its
@@ -4868,15 +4867,20 @@ enum FileImportService {
         return offered
     }
 
+    /// A repair takes its directory separately. Reject a link into a private home.
+    private static func canRepair(_ library: Library, in directory: URL) -> Bool {
+        library.belongsToSharedLibrary && !DataDirectoryLocation(directory).overlapsTemporaryBooks
+    }
+
     /// Rebuild the .TextMouth directory structure, keeping books removed with Remove
     /// from Library Only out, migrating any books from old storage, moving misplaced
     /// .tmb packages to their correct folders, and adopting orphans.
     /// Returns what the legacy migration did: a book that could not move keeps
     /// its record and original and is listed with the reason, for the caller
-    /// to show. This throws only when the data directory itself cannot be made.
+    /// to show. The library must be the listener's and its data directory usable.
     @discardableResult
     static func rebuildDirectoryStructure(library: inout Library) throws -> LegacyMigrationReport {
-        guard library.belongsToSharedLibrary else { throw DataDirectoryMigrationError.invalidLibrary }
+        guard canRepair(library, in: TextMouthPaths.libraryDir) else { throw DataDirectoryMigrationError.invalidLibrary }
         try TextMouthPaths.ensureDirectoryStructure()
 
         // Books taken out with Remove from Library Only stay out, as at
@@ -4935,7 +4939,7 @@ enum FileImportService {
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil
     ) -> Int {
-        guard library.belongsToSharedLibrary else { return 0 }
+        guard canRepair(library, in: libraryDirectory) else { return 0 }
         let fm = FileManager.default
         /// Forgets what was made from `book`'s file, so that startup analysis makes it again.
         func forgetDerivedContent(of book: inout Book) {
@@ -5203,7 +5207,7 @@ enum FileImportService {
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil
     ) -> Int {
-        guard library.belongsToSharedLibrary else { return 0 }
+        guard canRepair(library, in: libraryDirectory) else { return 0 }
         let fm = FileManager.default
         var relocated = 0
 
@@ -5414,7 +5418,7 @@ enum FileImportService {
         equivalence: FolderPathEquivalence? = nil,
         removeIfEmpty: (URL) -> Bool = FolderContents.removeIfEmpty
     ) {
-        guard library.belongsToSharedLibrary else { return }
+        guard canRepair(library, in: libraryDirectory) else { return }
         let rule = equivalence ?? .forVolume(containing: libraryDirectory)
         let knownFolderKeys = Set(library.folders.map { rule.comparisonKey(for: $0.fullPath) })
         let resolvedLibrary = libraryDirectory.resolvingSymlinksInPath().path
@@ -5523,7 +5527,7 @@ enum FileImportService {
         skips: CloudSkips? = nil,
         unanswered: UnansweredDuplicates? = nil
     ) -> Int {
-        guard library.belongsToSharedLibrary, !DataDirectoryLocation(libraryDirectory).overlapsTemporaryBooks else { return 0 }
+        guard canRepair(library, in: libraryDirectory) else { return 0 }
         let fm = FileManager.default
         let libraryDir = libraryDirectory
 
@@ -5924,6 +5928,7 @@ enum FileImportService {
     /// listing, and only the folders inside it wait until it is on this Mac.
     private static func folderDirectoryPaths(in libraryDirectory: URL) -> Set<String> {
         DatalessFiles.withoutDownloading {
+            guard !DataDirectoryLocation(libraryDirectory).overlapsTemporaryBooks else { return [] }
             guard let enumerator = FileManager.default.enumerator(atPath: libraryDirectory.path) else {
                 return []
             }

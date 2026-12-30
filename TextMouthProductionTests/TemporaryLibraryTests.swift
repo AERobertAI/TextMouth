@@ -407,6 +407,15 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertFalse(move.succeeded)
         var value = model.library
         XCTAssertThrowsError(try FileImportService.rebuildDirectoryStructure(library: &value))
+        XCTAssertFalse(FileImportService.namesManagedPackage(book))
+        XCTAssertThrowsError(try FileImportService.managedPackageURLForDeletion(book))
+        do {
+            _ = try FileImportService.migrateBookToTMB(book, removingOriginalWith: nil, copyingWith: { _, _ in
+                XCTFail("A private file was offered for migration")
+                throw CocoaError(.fileWriteNoPermission)
+            })
+            XCTFail("Migrated a private book")
+        } catch DataDirectoryMigrationError.invalidLibrary {}
         XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &value), 0)
         XCTAssertEqual(FileImportService.relocateMisplacedTMBPackages(library: &value), 0)
         XCTAssertEqual(value.books, [book])
@@ -417,6 +426,20 @@ final class TemporaryLibraryTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: directory)
         var other = Library()
         XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &other, libraryDirectory: alias), 0)
+        // Give a walk through the link both a package it might move and
+        // an empty folder it might adopt or remove.
+        let spare = directory.appendingPathComponent("Spare", isDirectory: true)
+        try FileManager.default.createDirectory(at: spare, withIntermediateDirectories: false)
+        XCTAssertEqual(FileImportService.adoptLibraryFolders(library: &other, libraryDirectory: alias), 0)
+        FileImportService.removeEmptyLibrarySubdirectories(library: other, libraryDirectory: alias) { _ in
+            XCTFail("Offered a private folder for removal")
+            return false
+        }
+        var twin = try XCTUnwrap(listener.books.first)
+        twin.tmbDirectoryName = book.tmbDirectory.lastPathComponent
+        other.books = [twin]
+        XCTAssertEqual(FileImportService.relocateMisplacedTMBPackages(library: &other, libraryDirectory: alias), 0)
+        XCTAssertThrowsError(try DataDirectoryCopyPlan(of: alias))
         let inside = alias.appendingPathComponent("Empty", isDirectory: true)
         XCTAssertThrowsError(try DataDirectoryMigrator.prepareMigration(from: root, to: inside, library: listener))
         let copy = try DataDirectoryCopyPlan(of: root)
@@ -462,6 +485,10 @@ final class TemporaryLibraryTests: XCTestCase {
         let backup = StoreBackup(folder: folder, storeID: UUID(), staging: sync.stagingFolder)
         XCTAssertThrowsError(try StoreBackup.files(of: book.tmbDirectory))
         XCTAssertThrowsError(try backup.back(up: book.tmbDirectory, bookID: book.id))
+        do {
+            _ = try await backup.sendDamagedFilesAgain(of: book.tmbDirectory, bookID: book.id) { _ in false }
+            XCTFail("Offered a private book for a second upload")
+        } catch let error as CocoaError { XCTAssertEqual(error.code, .fileReadNoPermission) }
         XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: drive.root.path).isEmpty)
         XCTAssertEqual(try snapshot(), before)
     }
