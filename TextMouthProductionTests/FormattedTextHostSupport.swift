@@ -162,6 +162,31 @@ final class FormattedTextHost {
         )
     }
 
+    /// WebKit's names for what the context menu of the page's `place` offers after a right click, or nil when none opens within
+    /// `seconds` (scaled for the machine). The menu opens on screen, so only a test on GitHub's runner asks.
+    func menuCommands(at place: NSPoint, within seconds: TimeInterval) async throws -> [NSUserInterfaceItemIdentifier]? {
+        var names: [NSUserInterfaceItemIdentifier]?
+        let session = ClientMenuSession { menu in names = menu.items.compactMap(\.identifier) }
+        let center = NotificationCenter.default, opens = NSMenu.didBeginTrackingNotification
+        center.addObserver(session, selector: #selector(ClientMenuSession.menuBeganTracking(_:)), name: opens, object: nil)
+        defer {
+            center.removeObserver(session)
+            session.end()
+        }
+        coordinator.webView.rightMouseDown(with: try Self.rightClick(at: place, in: coordinator.webView))
+        _ = await wait(seconds) { session.isDone }
+        return names
+    }
+
+    /// A right click at `place` of `view`.
+    static func rightClick(at place: NSPoint, in view: NSView) throws -> NSEvent {
+        try XCTUnwrap(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: view.convert(place, to: nil), modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: view.window?.windowNumber ?? 0,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1
+        ))
+    }
+
     /// Takes the web view out of its window and closes the window.
     func takeDown() {
         window.contentView = NSView()

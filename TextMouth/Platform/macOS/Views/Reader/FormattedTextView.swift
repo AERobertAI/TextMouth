@@ -109,12 +109,15 @@ final class FormattedTextWebView: WKWebView {
     /// has run out ends only its own.
     private var handovers = 0
 
-    /// WebKit's commands for the context menu that go somewhere, by the names it gives them in every language. The view refuses
-    /// each such navigation (`FormattedTextCoordinator.webView(_:decidePolicyFor:)`), so the commands did nothing (FU145).
+    /// WebKit's commands for the context menu that do nothing here, by the names it gives them in every language (FU145). The
+    /// view goes nowhere (`FormattedTextCoordinator.webView(_:decidePolicyFor:)`). It has no UI delegate, which WebKit asks for
+    /// a new window, nor anyone to say where a download is to be saved, without which WebKit drops it.
     static let refusedCommands: Set<NSUserInterfaceItemIdentifier> = [
         NSUserInterfaceItemIdentifier("WKMenuItemIdentifierReload"),
         NSUserInterfaceItemIdentifier("WKMenuItemIdentifierGoBack"),
         NSUserInterfaceItemIdentifier("WKMenuItemIdentifierGoForward"),
+        NSUserInterfaceItemIdentifier("WKMenuItemIdentifierOpenImageInNewWindow"),
+        NSUserInterfaceItemIdentifier("WKMenuItemIdentifierDownloadImage"),
     ]
 
     override func becomeFirstResponder() -> Bool {

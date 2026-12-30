@@ -500,11 +500,11 @@ final class FormattedTextLinkTests: XCTestCase {
         XCTAssertTrue(FormattedTextScript.styleSheet.contains("a{-webkit-touch-callout:none}"))
     }
 
-    /// The context menu loses WebKit's commands that go somewhere, which the view refuses (FU145), and keeps the rest. A menu
-    /// that had no others is left with nothing to open for.
-    func testTheMenuLosesWhatGoesSomewhere() throws {
+    /// The context menu loses WebKit's commands that do nothing here (FU145), and keeps the rest. A menu that had no others is
+    /// left with nothing to open for.
+    func testTheMenuLosesWhatDoesNothingHere() throws {
         let page = FormattedTextWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
-        let click = try rightClick(at: .zero, in: page)
+        let click = try FormattedTextHost.rightClick(at: .zero, in: page)
         /// What is left of a menu of WebKit's `commands`, a divider where one is empty.
         func left(of commands: [String]) -> NSMenu {
             let menu = NSMenu()
@@ -522,6 +522,7 @@ final class FormattedTextLinkTests: XCTestCase {
         XCTAssertEqual(onAWord.items.map(\.title), ["LookUp", "", "Copy", "SpeechMenu"])
         XCTAssertTrue(onAWord.allowsContextMenuPlugIns)
         XCTAssertEqual(left(of: ["GoBack", "GoForward", "Reload", "Copy"]).items.map(\.title), ["Copy"])
+        XCTAssertEqual(left(of: ["OpenImageInNewWindow", "DownloadImage", "CopyImage"]).items.map(\.title), ["CopyImage"])
         let besideTheWords = left(of: ["GoBack", "", "Reload"])
         XCTAssertEqual(besideTheWords.items, [])
         XCTAssertFalse(besideTheWords.allowsContextMenuPlugIns)
@@ -537,41 +538,17 @@ final class FormattedTextLinkTests: XCTestCase {
         for index in chapters.indices {
             guard await host.load(ReaderSpokenPlace(chapterIndex: index, offset: 0)) else { return }
         }
-        let page = host.coordinator.webView
-        /// WebKit's names for what the menu at `place` offers, or nil when none opens within `seconds`.
-        func offered(at place: NSPoint, within seconds: TimeInterval) async throws -> [NSUserInterfaceItemIdentifier]? {
-            var names: [NSUserInterfaceItemIdentifier]?
-            let session = ClientMenuSession { menu in names = menu.items.compactMap(\.identifier) }
-            let center = NotificationCenter.default, opens = NSMenu.didBeginTrackingNotification
-            center.addObserver(session, selector: #selector(ClientMenuSession.menuBeganTracking(_:)), name: opens, object: nil)
-            defer {
-                center.removeObserver(session)
-                session.end()
-            }
-            page.rightMouseDown(with: try rightClick(at: place, in: page))
-            _ = await host.wait(seconds) { session.isDone }
-            return names
-        }
-
         let word = await host.script("const box = document.getElementById('b0').getBoundingClientRect(); return [box.x, box.y];")
         let corner = try XCTUnwrap(word as? [Double])
         guard corner.count == 2 else { return XCTFail("The paragraph is nowhere") }
-        let onAWord = try await offered(at: NSPoint(x: corner[0] + 12, y: corner[1] + 12), within: 20)
+        let onAWord = try await host.menuCommands(at: NSPoint(x: corner[0] + 12, y: corner[1] + 12), within: 20)
         let names = try XCTUnwrap(onAWord, "No menu opened on a word")
         XCTAssertTrue(names.contains(NSUserInterfaceItemIdentifier("WKMenuItemIdentifierCopy")), "\(names)")
         XCTAssertTrue(FormattedTextWebView.refusedCommands.isDisjoint(with: names), "\(names)")
 
-        let below = try await offered(at: NSPoint(x: page.bounds.midX, y: page.bounds.maxY - 20), within: 3)
+        let page = host.coordinator.webView.bounds
+        let below = try await host.menuCommands(at: NSPoint(x: page.midX, y: page.maxY - 20), within: 3)
         XCTAssertNil(below, "A menu opened below the text")
-    }
-
-    /// A right click at `place` of `view`.
-    private func rightClick(at place: NSPoint, in view: NSView) throws -> NSEvent {
-        try XCTUnwrap(NSEvent.mouseEvent(
-            with: .rightMouseDown, location: view.convert(place, to: nil), modifierFlags: [],
-            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: view.window?.windowNumber ?? 0,
-            context: nil, eventNumber: 0, clickCount: 1, pressure: 1
-        ))
     }
 
     /// Focus on a link, where VoiceOver's cursor puts it, makes Return the
