@@ -2391,10 +2391,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 generation: self.playGeneration.current,
                 playhead: CMTimeGetSeconds(item.currentTime())
             )
-            DispatchQueue.main.async { [weak self] in
-                // An end posted as advanceToNextItem moves the queue
-                // already has the new generation, but names the old item.
-                guard let self, self.playerItem === item else { return }
+            DispatchQueue.main.async { [weak self, weak item] in
+                // Only an end posted during the manual advance can name
+                // the old item with the new generation. Leave ordinary
+                // stale notices to the policy and its existing trace.
+                guard let self, self.playerItem === item || self.playGeneration.current != notice.generation else { return }
                 self.handleEndNotice(notice)
             }
         }

@@ -96,6 +96,27 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertEqual(item.forwardPlaybackEndTime.seconds, 4, accuracy: 0.001)
     }
 
+    /// The guard against a second end during manual advance must not
+    /// swallow the ordinary stale-notice report at pitch 1. Post and
+    /// replace the item before the main queue can act on its notice.
+    func testReplacingAnUntappedItemStillReportsItsEarlierEnd() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        let old = try silentFile(named: "old.wav", lasting: 2)
+        let next = try silentFile(named: "new.wav", lasting: 2)
+        XCTAssertTrue(playback.load(url: old))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        var outcomes: [AudioEndNoticeOutcome] = []
+        playback._reportHandledForTesting = {
+            if case .endOfFile(let outcome) = $0 { outcomes.append(outcome) }
+        }
+        NotificationCenter.default.post(name: .AVPlayerItemDidPlayToEndTime, object: item)
+        XCTAssertTrue(playback.load(url: next))
+        XCTAssertTrue(eventually { !outcomes.isEmpty })
+        XCTAssertEqual(outcomes, [.postedDuringEarlierPlay])
+        XCTAssertEqual(playback.loadedURL, next.standardizedFileURL)
+    }
+
     /// The file queued behind the loaded one has a tap of its own, and once
     /// the player rolls on into it, that tap renders it; the first file's tap
     /// rendered it to its end, and on until the last of it had come out of
