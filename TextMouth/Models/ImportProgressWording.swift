@@ -372,24 +372,21 @@ enum ImportProgressWording {
 
     // MARK: - A Batch That Imported Nothing
 
-    /// One allowance for the whole alert. Keep every file in the result
-    /// and on the retry buttons, even when only its count is heard.
+    /// Limit the whole alert without dropping any file from Try Again.
     struct BatchNames {
-        private var total = 0
+        private var remaining = CountWording.namesGivenAtMost
 
-        /// Take the names still owed from this section, in order.
+        /// A negative balance counts all names left out, across sections.
         mutating func take<Entry>(_ entries: [Entry]) -> [Entry] {
-            let room = max(0, CountWording.namesGivenAtMost - total)
-            total += entries.count
-            return Array(entries.prefix(room))
+            defer { remaining -= entries.count }
+            return Array(entries.prefix(max(0, remaining)))
         }
 
-        /// The final line when there were more files than fit.
+        /// Say the count only once, after all the names.
         var remainder: [String] {
-            let left = total - CountWording.namesGivenAtMost
-            guard left > 0 else { return [] }
+            guard remaining < 0 else { return [] }
             // Translators: Last item of a truncated list of file names, playlist entries, or names. %lld: remaining count.
-            return [InterfaceText.line("common.countMore", "\(number: left) more")]
+            return [InterfaceText.line("common.countMore", "\(number: -remaining) more")]
         }
     }
 

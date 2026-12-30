@@ -2433,7 +2433,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             (
                 "Books Imported",
                 silence("Reel 2.wma")
-                    + " The same applies to “Reel 3.wma”, “Reel 4.wma”, “Reel 5.wma”, “Reel 6.wma”, “Reel 7.wma”, and 3 more."
+                    + " The same applies to “Reel 3.wma”, “Reel 4.wma”, “Reel 5.wma”, and “Reel 6.wma”.\n4 more"
             ),
             ("Book Imported", "Imported 1 book."),
         ]

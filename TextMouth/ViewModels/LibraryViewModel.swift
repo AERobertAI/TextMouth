@@ -895,7 +895,7 @@ final class LibraryViewModel: ObservableObject {
 
     /// A message for the library alert, and the title it goes under.
     private struct WaitingAlert {
-        var message: String
+        let message: String
         let title: String?
         /// A complete archive summary already has its own count.
         var batchSummary = false
@@ -958,17 +958,20 @@ final class LibraryViewModel: ObservableObject {
     /// `files` are those it tells of that another app sent and that stay on
     /// the iPhone, whose alert then offers to try them again (B274).
     func presentAlert(
-        _ message: String, title: String? = nil, keeping files: [URL] = [],
-        batchSummary: Bool = false, shown: AnnouncementResults.Work? = nil
+        _ message: String, title: String? = nil, keeping files: [URL] = [], batchSummary: Bool = false,
+        moreFailures: ArraySlice<String>? = nil, shown: AnnouncementResults.Work? = nil
     ) {
-        queue(WaitingAlert(message: message, title: title, batchSummary: batchSummary, keeping: files, shown: shown))
+        let failedAgain = title == ImportProgressWording.nothingImportedTitle && !files.isEmpty
+            && filesTriedAgain.isSuperset(of: files.map(\.lastPathComponent))
+        let message = failedAgain ? SentenceWording.joined([ImportProgressWording.failedAgain, message]) : message
+        queue(WaitingAlert(message: message, title: title, batchSummary: batchSummary, moreFailures: moreFailures, keeping: files, shown: shown))
     }
 
     /// Keep the reasons separate until we know how many are waiting
     /// together. An error itself may contain several lines.
     func presentAlert(_ failures: [String], title: String?, keeping files: [URL]) {
         guard let first = failures.first else { return }
-        queue(WaitingAlert(message: first, title: title, moreFailures: failures.dropFirst(), keeping: files))
+        presentAlert(first, title: title, keeping: files, moreFailures: failures.dropFirst())
     }
 
     /// Says in the library alert, under "Book Imported", what the import of
@@ -984,12 +987,7 @@ final class LibraryViewModel: ObservableObject {
     }
 
     /// Shows `alert` when its turn comes.
-    private func queue(_ pending: WaitingAlert) {
-        var alert = pending
-        if alert.title == ImportProgressWording.nothingImportedTitle, !alert.keeping.isEmpty,
-           filesTriedAgain.isSuperset(of: alert.keeping.map(\.lastPathComponent)) {
-            alert.message = SentenceWording.joined([ImportProgressWording.failedAgain, alert.message])
-        }
+    private func queue(_ alert: WaitingAlert) {
         waitingAlerts.append(alert)
         // With others ahead of it, the alert they wait for brings it along.
         guard waitingAlerts.count == 1 else { return }
@@ -1129,17 +1127,18 @@ final class LibraryViewModel: ObservableObject {
         // Release the slice's backing storage when the queue drains.
         if waitingAlerts.isEmpty { waitingAlerts = [] }
         let notices = together.compactMap(\.notice)
+        // Count the first book too, before grouping notices with the same wording.
+        var batch = ImportProgressWording.BatchNames()
         let lines: [String]
-        if oldest.moreFailures != nil {
-            var batch = ImportProgressWording.BatchNames()
-            let failures = together.flatMap { [$0.message] + ($0.moreFailures ?? []) }
-            lines = batch.take(failures) + batch.remainder
+        if notices.count > 1 {
+            lines = ImportedBookNotice.lines(for: batch.take(notices))
+        } else if oldest.moreFailures != nil {
+            lines = batch.take(together.flatMap { [$0.message] + ($0.moreFailures ?? []) })
         } else {
-            // One book is told of in its import's own words, without its name.
-            lines = notices.count > 1 ? ImportedBookNotice.lines(for: notices) : together.map(\.message)
+            lines = together.map(\.message)
         }
         errorTitle = notices.count > 1 ? ImportProgressWording.booksImportedTitle : oldest.title
-        errorMessage = lines.joined(separator: "\n")
+        errorMessage = (lines + batch.remainder).joined(separator: "\n")
         errorFiles = together.flatMap(\.keeping)
         alertWindow = windowRouter.libraryWindowInFront
         showError = true
