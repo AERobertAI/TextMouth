@@ -6,6 +6,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ## 0.6.21 (December 30, 2026)
 
+The Mac app takes about 0.5 MB more space, and the iPhone app about 0.3 MB more.
 Update TextMouth on every device together: an earlier version shows a book you protect yourself as locked.
 At its first start TextMouth reads some books again, once: PEF books with pages, braille books whose text shows one of the faults below, and PDFs with printed text.
 A PDF keeps its old text if your place in it, a bookmark or a skipped section would lose its words.
