@@ -4662,11 +4662,19 @@ skip_ueb_number(const widechar *cells, int i, int end) {
 	return i;
 }
 
-/* Whether ⠂ ⠆ ⠒ or ⠖ at `cells[i]` has a slash ⠸⠌ or ⠸⠡ after it, and so is a mark: "ea",
-   "bb", "cc", and "ff" stand between letters alone (10.6.5). "http://" is ⠓⠞⠞⠏⠒⠸⠌⠸⠌. */
+/* Whether ⠂ ⠆ ⠒ or ⠖ at `cells[i]`, or ⠲ after a closing bracket, has a sign after it that no
+   letter begins, and so is a mark: "ea", "bb", "cc", and "ff" stand between letters alone
+   (10.6.5). Such a sign is a slash ⠸⠌ or ⠸⠡, "http://" ⠓⠞⠞⠏⠒⠸⠌⠸⠌, an opening bracket, a
+   number ⠼, or a note's sign, which follows a mark, "home,*" ⠓⠕⠍⠑⠂⠐⠔: an asterisk ⠐⠔, a
+   dagger ⠈⠠⠹ or ⠈⠠⠻ (3.3), "§" ⠘⠎, or "¶" ⠘⠏ (3.20). The word begins at `cells[start]`. */
 static int
-is_mark_before_slash(const widechar *cells, int i, int end) {
-	return i + 2 < end && is_one_of(cells[i], "1236") && cells[i + 1] == CELL_456 && is_one_of(cells[i + 2], "/*");
+is_mark_before_sign(const widechar *cells, int start, int i, int end) {
+	const widechar *next = cells + i + 1;
+	if (!is_one_of(cells[i], "1236") && !(cells[i] == CELL_256 && i > start && cells[i - 1] == CELL_345)) return 0;
+	if (i + 1 < end && next[0] == CELL_3456) return 1;
+	return i + 2 < end && (ueb_bracket_at(cells, i + 1, end, 0) > 0 || (next[0] == CELL_456 && is_one_of(next[1], "/*")) ||
+			(next[0] == CELL_5 && next[1] == CELL_35) || (next[0] == CELL_4 && next[1] == CELL_6) ||
+			(next[0] == CELL_45 && is_one_of(next[1], "sp")));
 }
 
 /* The end of the letters at `cells[i]`, capital signs before them aside; 0 when there are
@@ -4786,7 +4794,7 @@ put_ueb_letters(const char *table, const widechar *cells, int part, int core, in
 	/* The letters before "−", "_", a macron, and a gap stand alone for liblouis: "y−x". */
 	int first_end = ueb_letters_end(cells, core, closing);
 	int is_beside_sign = first_end > 0 && ((first_end + 1 < closing && cells[first_end + 1] == CELL_36) ||
-			is_mark_before_slash(cells, first_end, closing));
+			is_mark_before_sign(cells, core, first_end, closing));
 	int i = is_capitals ? put_capitals_before_apostrophe(table, cells, core, closing, out) : core;
 	const char *word;
 	while (i < closing) {
@@ -4824,7 +4832,10 @@ put_ueb_letters(const char *table, const widechar *cells, int part, int core, in
 			after_mark = after_number = 0;
 			i = stop;
 			continue;
-		} else if (is_mark_before_slash(cells, i, closing)) {
+		} else if (is_mark_before_sign(cells, core, i, closing)) {
+			/* ⠆ after a bracket is "be" (10.5.1). */
+			out->at = i;
+			if (cells[i] == CELL_23 && i > core && cells[i - 1] == CELL_345) put_cell(out, CELL_56);
 			put_cells(out, cells, i, stop);
 			put_gap(out);
 			after_mark = 1;
@@ -5314,7 +5325,10 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 	case CELL_23:
 	case CELL_25:
 	case CELL_235:
-		/* A mark before a note's number, "word,⁵" ⠺⠕⠗⠙⠂⠰⠔⠼⠑, is no "ea", "bb", "cc", or "ff". */
+	case CELL_256:
+		/* A mark before a note's number, "word,⁵" ⠺⠕⠗⠙⠂⠰⠔⠼⠑, is no "ea", "bb", "cc", or "ff", and ⠲
+		   between a closing bracket and such a number is no "dis". */
+		if (cells[i] == CELL_256 && (i == 0 || cells[i - 1] != CELL_345)) return 0;
 		if (modes->grade != GRADE_2 || modes->number || !is_before_note_number(cells, i + 1, n)) return 0;
 		put_cell(bare, CELL_56);
 		put_cell(bare, cells[i]);

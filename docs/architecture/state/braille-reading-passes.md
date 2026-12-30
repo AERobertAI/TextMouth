@@ -69,7 +69,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   `fix_ueb_word` takes a word apart at its hyphens and dashes, beside which a word stands alone, and `fix_ueb_part` writes each part as liblouis reads it right:
   - ⠰ before a letter after a mark, a bracket, or an apostrophe: "e.g.", "word(s)", "DON'T";
   - "was", "his", "were", "enough", and an "ing" with no letter before it, spelled out;
-  - a gap before a bracket or a slash, or after a hyphen: a blank that `drop_gaps` takes out of the print again.
+  - a gap before a bracket or a slash, between a mark and a note's sign or a number (`is_mark_before_sign`, "home,*"), or after a hyphen: a blank that `drop_gaps` takes out of the print again.
   Words in grade 1 stay as they are (`is_ueb_grade_1`), and so does a bracket alone in quotation marks, `type "(" first` (`is_quoted_ueb_bracket`).
   Of three novels' 223,713 words, 142 were wrong before and 60 are, and none that was right is wrong now.
 

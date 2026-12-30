@@ -226,9 +226,10 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
-    /// Reader 1.6.0 cut a sentence in two at a blank row at a page's foot, which its text shows. A PEF's text doesn't show
-    /// whether a number in it was a page's, and eBraille's paragraphs come from its HTML.
-    func testBrailleFromReader160ShowsWhereAPageCutASentence() throws {
+    /// Reader 1.6.0 cut a sentence in two at a blank row at a page's foot, and read a mark before a note's sign as letters,
+    /// which its text shows. A PEF's text doesn't show whether a number in it was a page's, and eBraille's paragraphs come from
+    /// its HTML.
+    func testBrailleFromReader160ShowsWhatItMisread() throws {
         /// Whether a book in `file` that holds `text` is read again.
         func isReadAgain(_ text: String, in file: String = "Novel.brf") throws -> Bool {
             let book = Book(title: "Novel", format: .braille, filePath: "/Users/reader/\(file)", md5Hash: "m", pageReaderVersion: "1.6.0")
@@ -240,6 +241,11 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(try isReadAgain(whole))
         XCTAssertTrue(try isReadAgain(whole, in: "Novel.pef"))
         XCTAssertFalse(try isReadAgain(cut, in: "Novel.ebrl"))
+        for misread in [#"He rowed homeea\*"#, #"It passedbb\[8\]"#, "Lydiaea(note)", "(oz)dis²", "doicc10"] {
+            XCTAssertTrue(try isReadAgain(misread), misread)
+            XCTAssertTrue(try isReadAgain(misread, in: "Novel.ebrl"), misread)
+        }
+        XCTAssertFalse(try isReadAgain(#"He rowed home,\* past the tea house and the cliff."#))
     }
 
     /// A stamp's failure note is read with its version (PG16): a first

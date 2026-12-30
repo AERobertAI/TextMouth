@@ -248,7 +248,7 @@ These are read in a BRF, a PEF, and a BARD book; an eBraille book says itself wh
 - A letter after a period, a bracket, or an apostrophe is a letter: "a.m.", "e.g.", "Ph.D.", "word(s)", and "DON'T", where liblouis's table read "a.more.", "e.go.", and "DON'That".
 - A word in brackets is the word: "(it)" and "(his)", where the table read "(x)".
 - Marks inside brackets and quotation marks after a dash are read as marks: "(What a thing!)", where the table read "thingff)".
-- A colon before a slash is a colon: "http://", where the table read "httpcc//".
+- A mark before a slash, bracket or note sign is a mark: "home,*", where the table read "homeea*".
 - "ed" and "for" together inside a word are read as those letters: "Bedford", where the table read a circle, "B○d".
 - Both grades read passages in capitals, raised and lowered numbers and joined letters such as "œ".
   A mark can span two letters, as in "spo͞on" and "Hwǣr".

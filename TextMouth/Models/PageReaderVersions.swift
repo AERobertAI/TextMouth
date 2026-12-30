@@ -334,7 +334,9 @@ enum PageReaderVersions {
             // no new names (`changeToldByText(of:)`, FR68). At "1.6.1" a
             // blank row at a page's foot doesn't cut a sentence, and a PEF
             // whose lines end before its page does keeps its page numbers
-            // out of the text. A stored text tells the first by itself.
+            // out of the text; in contracted UEB a mark before a note's
+            // sign, a bracket or a number is no letters, "home,*". A stored
+            // text tells the first and the last by itself.
             return "1.6.1"
         case .markdown:
             // The first stamp distinguishes saved places that counted
@@ -695,11 +697,15 @@ enum PageReaderVersions {
         // paragraphs begin. Of any other, 1.5.1 kept no print names.
         if book.format == .braille, previous == "1.5.1" || previous == reader.before {
             let file = book.bookFileURL
-            if BrailleBookReader.isEBrailleSource(file) { return { _ in false } }
-            // Nor does a PEF's text say whether a number in it was a page's.
-            if previous == "1.5.1" || file.pathExtension.lowercased() == "pef" { return { $0.contains(MarkdownPageMarker.prefix) } }
-            // A page that begins a paragraph, after one that stops within a sentence.
-            return { $0.range(of: #"[^\s.!?:"”]\n\n<!-- page: "#, options: .regularExpression) != nil }
+            // A mark read as letters, "homeea*" for "home,*" and "(oz)dis²" for "(oz).²".
+            var sign = #"(?:ea|bb|cc|ff|[)\]}](?:dis|be|con))\\?[\[({*†‡§¶\p{N}]"#
+            if !BrailleBookReader.isEBrailleSource(file) {
+                // Nor does a PEF's text say whether a number in it was a page's. In any other a page
+                // begins a paragraph after one that stops within a sentence.
+                let isAnyPage = previous == "1.5.1" || file.pathExtension.lowercased() == "pef"
+                sign += (isAnyPage ? "|" : #"|[^\s.!?:"”]\n\n"#) + MarkdownPageMarker.prefix
+            }
+            return { [sign] in $0.range(of: sign, options: .regularExpression) != nil }
         }
         guard previous == reader.before else { return nil }
         if book.format == .txt { return PlainTextParser.hasNumberedChapter }

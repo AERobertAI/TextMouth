@@ -66,6 +66,17 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         try assertUnchanged([("A3ORD", "accord"), ("&_/OR", "and/or"), ("O6]_/BID", "offer/bid"), ("A3 _/", "a: /")])
     }
 
+    /// So they are before a note's sign, a bracket, and a number, which no letter begins: "home,*" read "homeea*". After a closing
+    /// bracket ⠲ is no "dis" there, and ⠆ no "be".
+    func testAMarkBeforeANotesSignIsAMark() throws {
+        try assertFixed([
+            ("HOME1\"9", "home,*"), ("8 H\\SE2@,?", "his house;†"), ("P1@,]", "p,‡"), ("SO3^S#E", "so:§5"), ("PASS$2.<#BI.>", "passed;[29]"),
+            ("2HELD6_<#AE_>", "beheld!{15}"), (",LYDIA1\"<NOTE\">", "Lydia,(note)"), ("DOI3#AJ4AJJG", "doi:10.1007"),
+            ("MPH\">4.<#FE.>", "mph).[65]"), ("2L[\">4;9#B", "below).²"), ("\"<SEE 2L[\">2\"9", "(see below);*"),
+        ])
+        try assertUnchanged([("AT #AJ3#CJ-#AB3#CJ4", "at 10:30-12:30."), ("ID1S\"<#H\">", "ideas(8)"), ("TEA.<#H.>", "tea[8]"), ("HOME4\"9", "home.*")])
+    }
+
     /// A letter beside "−" ⠐⠤, "_" ⠨⠤, or a macron ⠈⠤ stands alone for liblouis, as beside
     /// the hyphen that they end with: "y−x" read "you−x", and "cāke" "canāke".
     func testALetterBesideASignIsALetter() throws {
