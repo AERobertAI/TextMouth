@@ -208309,6 +208309,162 @@
         }
       }
     },
+    "describePictures.savingAtQuit" : {
+      "comment" : "Follows \"TextMouth is finishing up before it quits:\". Lowercase, no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حفظ أوصاف الصور المكتوبة حتى الآن"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ছবির এ পর্যন্ত লেখা বর্ণনাগুলো সংরক্ষণ করা হচ্ছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sichern der bisher geschriebenen Bildbeschreibungen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "saving the picture descriptions written so far"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "guardando las descripciones de imágenes escritas hasta ahora"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ذخیره توصیف‌هایی که تاکنون برای تصاویر نوشته شده است"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "enregistrement des descriptions d’images rédigées jusqu’ici"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שמירת תיאורי התמונות שנכתבו עד כה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चित्रों के अब तक लिखे गए वर्णन सहेजना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "menyimpan deskripsi gambar yang sudah ditulis"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "salvataggio delle descrizioni delle immagini scritte finora"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "これまでに作成した画像の説明を保存"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "지금까지 작성한 이미지 설명을 저장하는 중"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "de tot nu toe geschreven beschrijvingen van afbeeldingen bewaren"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "zapisywanie dotychczasowych opisów obrazów"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "salvando as descrições de imagens escritas até agora"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "сохранение уже составленных описаний изображений"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "sparar bildbeskrivningarna som hunnit skrivas"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังบันทึกคำบรรยายรูปภาพที่เขียนไว้แล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "şimdiye kadar yazılan resim betimlemelerini kaydediyor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "збереження вже складених описів зображень"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تصاویر کی اب تک لکھی گئی تفصیلات محفوظ کرنا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "lưu các mô tả hình ảnh đã viết"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "存储目前已写好的图片描述"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "儲存目前已寫好的圖片描述"
+          }
+        }
+      }
+    },
     "describePictures.stopped" : {
       "comment" : "Announced before described/left counts when Describe Pictures is interrupted.",
       "extractionState" : "manual",

@@ -158,7 +158,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The work a quit must not cut off, as the app has it: feed downloads,
     /// then the feed records still being written, which stopping the
     /// downloads can add to, books read again in another encoding, speech
-    /// exports under way, and last what the sync has yet to send (B299).
+    /// exports under way, pictures being described, and last what the sync
+    /// has yet to send (B299).
     /// Tests replace it with work of their own.
     var heldWork: @MainActor () -> [QuitHold.Work] = {
         [
@@ -166,6 +167,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             FeedCenter.shared.store.quitWork(),
             TextRereads.shared.quitWork(),
             SpeechExportsUnderWay.shared.quitWork(),
+            PictureDescriptionJobs.shared.quitWork(),
             SyncCenter.shared.quitWork(),
         ]
     }
@@ -229,8 +231,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///    keeps TextMouth open.
     /// 4. A quit that goes ahead at step 2 while feed downloads wait or run,
     ///    while feed records are still being written, while a book's text is
-    ///    read again in another encoding, or while a speech export is under
-    ///    way, waits for that work (`QuitHold`). A
+    ///    read again in another encoding, while a speech export is under way,
+    ///    or while pictures are described, waits for that work (`QuitHold`). A
     ///    quit the person asks for is cancelled, TextMouth says in a panel
     ///    and through VoiceOver what it is finishing and that it will quit
     ///    afterwards (`QuitFinisher`, `QuitNotice`), and asks to quit again
@@ -245,7 +247,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     ///    and its record both written
     ///    (`TextRereads`, encodingchoice), after ten seconds at most; then
     ///    each speech export stops with its chapters kept
-    ///    (`SpeechExportsUnderWay`); and then TextMouth quits. It is
+    ///    (`SpeechExportsUnderWay`); then Describe Pictures saves what it has
+    ///    described (`PictureDescriptionJobs`); and then TextMouth quits. It is
     ///    cancelled rather than left pending because AppKit quits at once,
     ///    asking nothing, on a second Command-Q or the Dock's Quit while a
     ///    reply is pending. A request that comes while the work is being

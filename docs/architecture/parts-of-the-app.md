@@ -47,7 +47,7 @@ AppDelegate (Platform/macOS/App/AppDelegate.swift) starts the router before Find
 - it stops a data-directory move that is copying;
 - has the Record window ask about a take it holds (RecordingWindowController.holdQuit) and then each audio editor window about its unsaved edits (AudioEditorWindowController.holdQuit);
 - asks when changes are unsaved (UnsavedChangesTerminationGuard);
-- and then finishes the work a quit must not cut off, the feed downloads keeping their place (three seconds at most, FeedQuitHold), a book's text read again (ten), and a speech export (five), saying what it finishes (QuitFinisher; see [Launch](launch.md)).
+- and then finishes the work a quit must not cut off, the feed downloads keeping their place (three seconds at most, FeedQuitHold), a book's text read again (ten), a speech export (five), and Describe Pictures (ten), saying what it finishes (QuitFinisher; see [Launch](launch.md)).
 
 At quit it cancels a transcription under way, asking nothing, and ends the session lease.
 

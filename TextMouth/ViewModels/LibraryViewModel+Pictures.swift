@@ -45,8 +45,11 @@ final class PictureDescriptionJobs: ObservableObject {
 
     /// Stop offering Cancel as soon as recognition has finished.
     @Published private(set) var cancellable: [UUID: Task<String, Never>] = [:]
+    /// The longest a quit of the Mac app waits for the picture in hand and
+    /// for the save of those before it.
+    static let longestQuitWait: Duration = .seconds(10)
     /// Keep refusing a second run through the save and text rewrite.
-    private var bookIDs: Set<UUID> = []
+    private var runs: [UUID: Task<String, Never>] = [:]
     /// Resume a long book's next batch in this app session. Leave the
     /// on-disk and synced records free of device-specific retry state.
     var nextPicture: [UUID: String] = [:]
@@ -58,13 +61,14 @@ final class PictureDescriptionJobs: ObservableObject {
     /// Run the command and propagate cancellation from either its caller
     /// or its menu. Nil means the book could not start a new run.
     func run(_ bookID: UUID, work: @escaping @MainActor () async -> String) async -> String? {
-        guard !inBackground, bookIDs.insert(bookID).inserted else { return nil }
+        guard !inBackground, runs[bookID] == nil else { return nil }
         let task = Task { await work() }
+        runs[bookID] = task
         cancellable[bookID] = task
         defer {
             finishedReading(bookID)
-            bookIDs.remove(bookID)
-            if bookIDs.isEmpty {
+            runs[bookID] = nil
+            if runs.isEmpty {
                 endHold?()
                 endHold = nil
             }
@@ -85,8 +89,24 @@ final class PictureDescriptionJobs: ObservableObject {
     /// if several books are open, one hold covers all of their saves.
     func enteredBackground(beginHold: () -> (@MainActor () -> Void)) {
         inBackground = true
-        if !bookIDs.isEmpty, endHold == nil { endHold = beginHold() }
+        if !runs.isEmpty, endHold == nil { endHold = beginHold() }
         for task in cancellable.values { task.cancel() }
+    }
+
+    /// What a quit of the Mac app waits for (`QuitHold`): each run stops as
+    /// its Cancel stops it, and saves what it described. A quit that ended
+    /// one where it stood lost up to two hours of descriptions.
+    func quitWork(longestWait: Duration = PictureDescriptionJobs.longestQuitWait) -> QuitHold.Work {
+        QuitHold.Work(
+            isRunning: { !self.runs.isEmpty },
+            end: {
+                for task in self.cancellable.values { task.cancel() }
+                for task in self.runs.values { _ = await task.value }
+            },
+            longestWait: longestWait,
+            kind: "picture descriptions",
+            finishing: { PictureWording.savingAtQuit }
+        )
     }
 
     /// A listener returning to the app hears how far the command got.

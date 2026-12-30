@@ -252,6 +252,13 @@ enum PictureWording {
         InterfaceText.line("describePictures.stopped", "Stopped describing pictures.")
     }
 
+    /// What a quit of the Mac app waits for while a book is described
+    /// (`QuitHoldWording`).
+    static var savingAtQuit: String {
+        // Translators: Follows "TextMouth is finishing up before it quits:". Lowercase, no full stop.
+        InterfaceText.line("describePictures.savingAtQuit", "saving the picture descriptions written so far")
+    }
+
     /// Only the file immediately preceding the new one is kept.
     static var previousCopy: String {
         // Translators: Announced after Describe Pictures replaces older generated descriptions.

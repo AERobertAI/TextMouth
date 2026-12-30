@@ -841,6 +841,34 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(again, "Ready")
     }
 
+    /// Quitting the Mac app used to end a run where it stood, and lost all
+    /// it had described. The quit now stops it as Cancel does, and waits for
+    /// its save.
+    @MainActor
+    func testAQuitStopsTheRunAndWaitsForItsSave() async {
+        let jobs = PictureDescriptionJobs(), quit = jobs.quitWork()
+        var steps: [String] = []
+        XCTAssertFalse(quit.isRunning(), "nothing is described, so nothing holds the quit")
+        let run = Task {
+            await jobs.run(UUID()) {
+                // The picture in hand, which only a cancel cuts short.
+                try? await Task.sleep(for: .seconds(5))
+                steps.append(Task.isCancelled ? "Stopped" : "Described to the end")
+                await Task.yield()
+                steps.append("Saved")
+                return "Saved"
+            }
+        }
+        let began = await eventually { quit.isRunning() }
+
+        XCTAssertTrue(began)
+        await quit.end()
+        XCTAssertEqual(steps, ["Stopped", "Saved"])
+        let result = await run.value
+        XCTAssertEqual(result, "Saved")
+        XCTAssertFalse(quit.isRunning())
+    }
+
     /// A simulated phone leaves the screen during a picture. The save
     /// has a hold, and the listener hears its outcome once on return.
     @MainActor

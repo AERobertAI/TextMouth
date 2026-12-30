@@ -6,7 +6,8 @@ import Foundation
 /// written (`FeedStore.quitWork()`), a book's text being read again in
 /// another encoding (`TextRereads`, encodingchoice), a book being spoken
 /// into an audio file, stopped with its chapters kept
-/// (`SpeechExportsUnderWay`, FMT43), and the last changes on their way to the
+/// (`SpeechExportsUnderWay`, FMT43), the descriptions of a book's pictures
+/// (`PictureDescriptionJobs`), and the last changes on their way to the
 /// sync folder (`SyncCenter.quitWork()`, B299).
 ///
 /// There are two ways, by who asks (`AppDelegate.applicationShouldTerminate`):
