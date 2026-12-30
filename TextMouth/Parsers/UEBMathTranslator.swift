@@ -388,7 +388,7 @@ package struct UEBMathTranslator {
             // can leave it intact (RUEB 10.9.3–4).
             let code = letters.allSatisfy(\.isUppercase) ? lower : letters
             let whole = code.dropFirst().allSatisfy(\.isLowercase)
-            let anywhere = ["brl", "Brl", "grt", "Grt"]
+            let anywhere = ["brl", "Brl", "grt", "Grt"] // l10n: no (RUEB 10.9.3 shortforms)
             if whole && Self.internalShortforms.contains(lower) || anywhere.contains(where: code.dropFirst().contains) { return .word }
             if whole && Self.shortforms.contains(lower) || anywhere.contains(where: code.hasPrefix) { return .symbol(i) }
             if code.dropFirst().first?.isLowercase == true, ["bl", "fr", "gd", "lr", "ll", "qk"].contains(lower.prefix(2)),
