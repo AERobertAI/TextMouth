@@ -202,13 +202,16 @@ final class AppChannelTests: XCTestCase {
     // MARK: - The Command's Side
 
     /// With no TextMouth running, the command opens it, once, and asks until
-    /// its library is there. It says after a while that it waits, and at the
-    /// end that TextMouth is open now.
+    /// its library is there, however long its window takes. It says after a
+    /// while that it waits, and at the end that TextMouth is open now.
     func testOpensTextMouthOnceAndWaitsForItsLibrary() throws {
         pace = 0.5
         let command = caller(.none)
         var opened = 0
-        command.openApp = { _ in opened += 1 }
+        command.openApp = { [weak command] _ in
+            opened += 1
+            command?.presence = { .open }
+        }
         var isReading = true
         command.pause = { [self] in
             step()

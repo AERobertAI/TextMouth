@@ -73,7 +73,8 @@ final class AppCaller {
                 case .none where !isOpeningApp:
                     isOpeningApp = true
                     openApp { [failure] error in failure.withLock { $0 = error.localizedDescription } }
-                case .open where clock() - start >= Self.silence:
+                // One that this command opened is no older one, only slow.
+                case .open where !isOpeningApp && clock() - start >= Self.silence:
                     throw TMouth.Failure(message: LibraryViewModelWording.openAgain)
                 default:
                     break

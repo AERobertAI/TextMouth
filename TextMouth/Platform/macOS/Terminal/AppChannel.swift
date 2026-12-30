@@ -249,6 +249,7 @@ final class AppChannelListener {
             guard socket >= 0 else { break }
             guard let caller = try? AppConnection(socket) else { continue }
             guard served < Self.mostAtOnce else {
+                // A new connection has room for this, so nobody is waited for.
                 try? caller.send(AppChannel.encode(AppAnswer.notYet))
                 continue
             }
