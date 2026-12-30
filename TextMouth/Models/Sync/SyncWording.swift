@@ -220,10 +220,11 @@ enum SyncWording {
         InterfaceText.line("sync.status.uploading", "\(number: changes) changes are waiting for iCloud Drive to upload them.")
     }
 
-    /// Another device's changes have not arrived.
+    /// Another device's changes have not arrived. Either app can wait for a Mac, an iPhone or an iPad, so the line names
+    /// none (FU142).
     static var statusNotDownloaded: String {
-        // Translators: Sync status: changes from another device not yet downloaded.
-        InterfaceText.line("sync.status.notDownloaded", "Some changes from iPhone haven't downloaded yet. TextMouth will try again.")
+        // Translators: Sync status, in Settings and said after Sync Now.
+        InterfaceText.line("sync.status.notDownloaded", "Some changes from another device haven't downloaded yet. TextMouth will try again.")
     }
 
     /// A file in the sync folder stayed busy past a coordinated call's limit (`SyncProblem.folderBusy`, B54): said by

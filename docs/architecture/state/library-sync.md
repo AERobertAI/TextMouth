@@ -367,7 +367,7 @@ The newest `seq` a device expects is the highest it lists or its `device.json` s
 A device read for the first time starts at its newest readable snapshot.
 
 Reading is bounded (R2): 30 seconds a file and two minutes a moment (`SyncReadLimits`).
-A device whose newest files hadn't arrived is named in `notArrived`, which says "Some changes from iPhone haven't downloaded yet"; a later TextMouth's file is left alone and said; a read refused at once for want of a network sets `sawOffline`.
+A device whose newest files hadn't arrived is named in `notArrived`, which says "Some changes from another device haven't downloaded yet"; a later TextMouth's file is left alone and said; a read refused at once for want of a network sets `sawOffline`.
 
 ## The save order
 <!-- id: library-sync-save-order; keys: crash, SyncStep, registers before cursors, clock, throughSeq, atomic; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->

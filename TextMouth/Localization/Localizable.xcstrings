@@ -635797,162 +635797,6 @@
         }
       }
     },
-    "phoneSync.status.notDownloaded" : {
-      "comment" : "iPhone Sync status while Mac changes have not downloaded from iCloud Drive.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "لم يتم تنزيل بعض التغييرات من الـ Mac بعد. سيحاول TextMouth مرة أخرى."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac থেকে আসা কিছু পরিবর্তন এখনো ডাউনলোড হয়নি। TextMouth আবার চেষ্টা করবে।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Einige Änderungen vom Mac wurden noch nicht heruntergeladen. TextMouth versucht es erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Some changes from your Mac haven't downloaded yet. TextMouth will try again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Algunos cambios de la Mac aún no se han descargado. TextMouth volverá a intentarlo."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "برخی تغییرها از Mac هنوز بارگیری نشده‌اند. TextMouth دوباره تلاش می‌کند."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Certaines modifications venant du Mac n’ont pas encore été téléchargées. TextMouth va réessayer."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "חלק מהשינויים מה-Mac עדיין לא הורדו. TextMouth ינסה שוב."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac से आए कुछ बदलाव अभी डाउनलोड नहीं हुए हैं। TextMouth फिर से कोशिश करेगा।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Beberapa perubahan dari Mac belum diunduh. TextMouth akan mencoba lagi."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Alcune modifiche provenienti dal Mac non sono ancora state scaricate. TextMouth riproverà."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac からの変更の一部がまだダウンロードされていません。TextMouth がもう一度試します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac에서 온 일부 변경 사항이 아직 다운로드되지 않았습니다. TextMouth가 다시 시도합니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sommige wijzigingen van de Mac zijn nog niet gedownload. TextMouth probeert het opnieuw."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Niektóre zmiany z Maca nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Algumas alterações do Mac ainda não foram baixadas. O TextMouth tentará novamente."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Некоторые изменения с Mac ещё не загружены. TextMouth повторит попытку."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Vissa ändringar från Mac har inte hämtats än. TextMouth försöker igen."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "การเปลี่ยนแปลงบางอย่างจาก Mac ยังดาวน์โหลดไม่เสร็จ TextMouth จะลองอีกครั้ง"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac'ten gelen bazı değişiklikler henüz indirilmedi. TextMouth yeniden deneyecek."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Деякі зміни з Mac ще не завантажено. TextMouth спробує ще раз."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac سے آنے والی کچھ تبدیلیاں ابھی ڈاؤن لوڈ نہیں ہوئیں۔ TextMouth دوبارہ کوشش کرے گا۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Một số thay đổi từ máy Mac chưa được tải về. TextMouth sẽ thử lại."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "来自 Mac 的部分更改尚未下载。TextMouth 会再试一次。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "來自 Mac 的部分更動尚未下載。TextMouth 會再試一次。"
-          }
-        }
-      }
-    },
     "phoneSync.stopButton" : {
       "comment" : "Confirmation button stopping sync on iPhone. Title case.",
       "extractionState" : "manual",
@@ -869114,157 +868958,157 @@
       }
     },
     "sync.status.notDownloaded" : {
-      "comment" : "Sync status: changes from another device not yet downloaded.",
+      "comment" : "Sync status, in Settings and said after Sync Now.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "لم تُنزَّل بعد بعض التغييرات من iPhone. سيحاول TextMouth مرة أخرى."
+            "value" : "لم تُنزَّل بعد بعض التغييرات من جهاز آخر. سيحاول TextMouth مرة أخرى."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone থেকে কিছু পরিবর্তন এখনও ডাউনলোড হয়নি। TextMouth আবার চেষ্টা করবে।"
+            "value" : "অন্য ডিভাইস থেকে কিছু পরিবর্তন এখনও ডাউনলোড হয়নি। TextMouth আবার চেষ্টা করবে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Einige Änderungen vom iPhone sind noch nicht heruntergeladen. TextMouth versucht es erneut."
+            "value" : "Einige Änderungen von einem anderen Gerät sind noch nicht heruntergeladen. TextMouth versucht es erneut."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some changes from iPhone haven't downloaded yet. TextMouth will try again."
+            "value" : "Some changes from another device haven't downloaded yet. TextMouth will try again."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Algunos cambios del iPhone aún no se han descargado. TextMouth lo intentará de nuevo."
+            "value" : "Algunos cambios de otro dispositivo aún no se han descargado. TextMouth lo intentará de nuevo."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "برخی تغییرها از iPhone هنوز بارگیری نشده‌اند. TextMouth دوباره تلاش می‌کند."
+            "value" : "برخی تغییرها از دستگاه دیگری هنوز بارگیری نشده‌اند. TextMouth دوباره تلاش می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Certaines modifications de l’iPhone ne sont pas encore téléchargées. TextMouth réessaiera."
+            "value" : "Certaines modifications d’un autre appareil ne sont pas encore téléchargées. TextMouth réessaiera."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "חלק מהשינויים מה-iPhone עדיין לא הורדו. TextMouth ינסה שוב."
+            "value" : "חלק מהשינויים ממכשיר אחר עדיין לא הורדו. TextMouth ינסה שוב."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone से कुछ बदलाव अभी डाउनलोड नहीं हुए हैं। TextMouth फिर कोशिश करेगा।"
+            "value" : "किसी दूसरे डिवाइस से कुछ बदलाव अभी डाउनलोड नहीं हुए हैं। TextMouth फिर कोशिश करेगा।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Beberapa perubahan dari iPhone belum diunduh. TextMouth akan mencoba lagi."
+            "value" : "Beberapa perubahan dari perangkat lain belum diunduh. TextMouth akan mencoba lagi."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Alcune modifiche da iPhone non sono ancora state scaricate. TextMouth riproverà."
+            "value" : "Alcune modifiche da un altro dispositivo non sono ancora state scaricate. TextMouth riproverà."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone からの変更の一部がまだダウンロードされていません。TextMouth は再試行します。"
+            "value" : "別のデバイスからの変更の一部がまだダウンロードされていません。TextMouth は再試行します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone의 변경 사항 일부를 아직 다운로드하지 못했습니다. TextMouth가 다시 시도합니다."
+            "value" : "다른 기기의 변경 사항 일부를 아직 다운로드하지 못했습니다. TextMouth가 다시 시도합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sommige wijzigingen van de iPhone zijn nog niet gedownload. TextMouth probeert het opnieuw."
+            "value" : "Sommige wijzigingen van een ander apparaat zijn nog niet gedownload. TextMouth probeert het opnieuw."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Niektóre zmiany z iPhone’a nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
+            "value" : "Niektóre zmiany z innego urządzenia nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Algumas alterações do iPhone ainda não foram baixadas. O TextMouth vai tentar de novo."
+            "value" : "Algumas alterações de outro dispositivo ainda não foram baixadas. O TextMouth vai tentar de novo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Некоторые изменения с iPhone ещё не загружены. TextMouth попробует снова."
+            "value" : "Некоторые изменения с другого устройства ещё не загружены. TextMouth попробует снова."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vissa ändringar från iPhone har inte hämtats än. TextMouth försöker igen."
+            "value" : "Vissa ändringar från en annan enhet har inte hämtats än. TextMouth försöker igen."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "การเปลี่ยนแปลงบางส่วนจาก iPhone ยังดาวน์โหลดไม่เสร็จ TextMouth จะลองอีกครั้ง"
+            "value" : "การเปลี่ยนแปลงบางส่วนจากอุปกรณ์เครื่องอื่นยังดาวน์โหลดไม่เสร็จ TextMouth จะลองอีกครั้ง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone'dan gelen bazı değişiklikler henüz indirilmedi. TextMouth yeniden deneyecek."
+            "value" : "Başka bir aygıttan gelen bazı değişiklikler henüz indirilmedi. TextMouth yeniden deneyecek."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Деякі зміни з iPhone ще не завантажено. TextMouth спробує знову."
+            "value" : "Деякі зміни з іншого пристрою ще не завантажено. TextMouth спробує знову."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone سے کچھ تبدیلیاں ابھی ڈاؤن لوڈ نہیں ہوئیں۔ TextMouth دوبارہ کوشش کرے گا۔"
+            "value" : "کسی دوسرے آلے سے کچھ تبدیلیاں ابھی ڈاؤن لوڈ نہیں ہوئیں۔ TextMouth دوبارہ کوشش کرے گا۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Một số thay đổi từ iPhone chưa được tải về. TextMouth sẽ thử lại."
+            "value" : "Một số thay đổi từ thiết bị khác chưa được tải về. TextMouth sẽ thử lại."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "来自 iPhone 的部分更改尚未下载。TextMouth 将重试。"
+            "value" : "来自另一台设备的部分更改尚未下载。TextMouth 将重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "來自 iPhone 的部分更改尚未下載。TextMouth 會再試一次。"
+            "value" : "來自另一部裝置的部分變更尚未下載。TextMouth 會再試一次。"
           }
         }
       }

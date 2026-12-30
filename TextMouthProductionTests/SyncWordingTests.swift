@@ -40,7 +40,7 @@ final class SyncWordingTests: XCTestCase {
         XCTAssertEqual(SyncWording.statusOutOfSpace(changes: 3, books: 138, device: mac), "iCloud Drive is full, so 3 changes and 138 books aren't uploaded. Your library on this Mac is as it was.")
         XCTAssertEqual(SyncWording.statusLaterVersion, "A later TextMouth made this sync folder. Update TextMouth to use it.")
         XCTAssertEqual(SyncWording.statusUploading(changes: 3), "3 changes are waiting for iCloud Drive to upload them.")
-        XCTAssertEqual(SyncWording.statusNotDownloaded, "Some changes from iPhone haven't downloaded yet. TextMouth will try again.")
+        XCTAssertEqual(SyncWording.statusNotDownloaded, "Some changes from another device haven't downloaded yet. TextMouth will try again.")
         XCTAssertEqual(SyncWording.statusUpToDate(at: "9:41 AM"), "Up to date. Last synced at 9:41 AM.")
         XCTAssertEqual(SyncWording.lastHeard(from: "iPhone", at: "9:40 AM"), "Last heard from iPhone at 9:40 AM.")
         XCTAssertEqual(SyncWording.backingUp(done: 612, total: 750), "Backing up books: 612 of 750.")

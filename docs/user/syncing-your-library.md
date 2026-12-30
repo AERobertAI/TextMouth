@@ -187,7 +187,7 @@ The status line says the first of these that is true, in this order:
 8. "3 changes are waiting for iCloud Drive to upload them."
 9. "Files in the sync folder stayed busy too long, so TextMouth stopped waiting for them."
    The system, iCloud Drive, or another app held them; the next sync tries again.
-10. "Some changes from iPhone haven't downloaded yet.
+10. "Some changes from another device haven't downloaded yet.
     TextMouth will try again."
 11. "Up to date.
     Last synced at 9:41 AM."
