@@ -59,13 +59,15 @@ final class SubstitutionCompositionTests: XCTestCase {
         XCTAssertEqual(text("6\" in \u{201C}Room 6\u{201D}", under: inches), "6 inches in \u{201C}Room 6\u{201D}")
     }
 
-    /// A rule of several words finds them across each kind of space, and keeps the places after them.
+    /// A rule of several words finds them across each kind of space, and keeps the places after them. So does one marked as a
+    /// whole word, which only a rule of one word can be (`SubstitutionRule.isWholeWordEffective`).
     func testARuleFindsItsWordsAcrossANoBreakSpace() {
         let text = "St. John, St.\u{A0}John and St.\u{202F}Johns"
-        for typed in ["St. John", "st.\u{A0}john"] {
-            let result = TextSubstitutionService(rules: [SubstitutionRule(pattern: typed, replacement: "Sinjin")]).transform(text)
-            XCTAssertEqual(result.modifiedText, "Sinjin, Sinjin and Sinjins", typed)
-            XCTAssertEqual(result.toOriginalOffset(15), 19, typed)
+        for (typed, wholeWord) in [("St. John", false), ("st.\u{A0}john", false), ("St. John", true), ("st.\u{A0}john", true)] {
+            let rule = SubstitutionRule(pattern: typed, replacement: "Sinjin", wholeWord: wholeWord)
+            let result = TextSubstitutionService(rules: [rule]).transform(text)
+            XCTAssertEqual(result.modifiedText, "Sinjin, Sinjin and Sinjins", "\(typed), whole word: \(wholeWord)")
+            XCTAssertEqual(result.toOriginalOffset(15), 19, "\(typed), whole word: \(wholeWord)")
         }
         let accented = SubstitutionRule(pattern: "caf\u{E9} noir", replacement: "*")
         XCTAssertEqual(TextSubstitutionService(rules: [accented]).transform("cafe\u{301}\u{A0}noir").modifiedText, "*")

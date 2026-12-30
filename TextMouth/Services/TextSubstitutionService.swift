@@ -612,7 +612,8 @@ final class TextSubstitutionService: ObservableObject {
     /// belongs to the preceding letter, and the literal itself can be
     /// punctuation such as "|", where a plain \b would fail. An apostrophe or
     /// a double quotation mark in the word is any of its kinds, as in a rule
-    /// of no whole word.
+    /// of no whole word. No space comes here, of any kind: a rule of several
+    /// words is never a whole-word one (`SubstitutionRule.isWholeWordEffective`).
     private static func wholeWordPattern(_ literal: String) -> String {
         var escaped = NSRegularExpression.escapedPattern(for: literal)
         if literal.hasApostropheOrSpaceInWords {
