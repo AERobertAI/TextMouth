@@ -589,8 +589,19 @@ extension Book {
 
 extension Bookmark {
     private static let prefix = "\u{1e}TM1:"  // l10n: no (encrypted bookmark record identifier)
-    /// Only an authenticated note may be shown or replace this value.
-    var hasSealedWords: Bool { label.hasPrefix(Self.prefix) }
+    /// Only an authenticated note may be shown or replace this value. After
+    /// the marker it has the letters of Base64 alone, even one cut short, so
+    /// a listener's sentence that begins with the marker is still a sentence.
+    var hasSealedWords: Bool {
+        guard label.hasPrefix(Self.prefix) else { return false }
+        return label.utf8.dropFirst(Self.prefix.utf8.count).allSatisfy { byte in
+            switch byte {
+            case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
+                 UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "+"), UInt8(ascii: "/"), UInt8(ascii: "="): return true
+            default: return false
+            }
+        }
+    }
 
     /// Only a numbered place with no private fields can travel as it is.
     var needsSealing: Bool {

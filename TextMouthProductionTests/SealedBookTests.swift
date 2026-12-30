@@ -1502,6 +1502,13 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(try refreshed.opened(using: next.readingKey), mark)
         let restored = try BookProtection.apply(.remove(next), to: changed.book).book
         XCTAssertEqual(restored.readerBookmarks.first, mark)
+        // A sealed note cut short opens with no key, and is never shown as it stands.
+        var broken = restored
+        broken.bookmarks[0].label = String(stored.label.dropLast(5))
+        XCTAssertTrue(broken.bookmarks[0].hasSealedWords)
+        let shown = broken.openingBookmarks()
+        XCTAssertTrue(shown.damaged)
+        XCTAssertEqual(shown.marks.first?.label, "")
     }
 
     /// A copy on this device can predate protection, or come from a
