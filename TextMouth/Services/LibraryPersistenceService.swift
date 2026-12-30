@@ -441,7 +441,6 @@ enum LibraryPersistenceService {
     /// false while index writes are suspended.
     private static func writeIndexNow(_ library: Library) throws -> Bool {
         try saveQueue.sync { () throws -> Bool in
-            guard LibraryHome.acceptsSharedWrite(library.belongsToSharedLibrary) else { return false }
             if let hold = indexWriteHold() {
                 noteSkippedIndexWrite(hold)
                 return false

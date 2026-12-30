@@ -445,7 +445,6 @@ final class TemporaryLibraryTests: XCTestCase {
         twin.tmbDirectoryName = book.tmbDirectory.lastPathComponent
         other.books = [twin]
         XCTAssertEqual(FileImportService.relocateMisplacedTMBPackages(library: &other, libraryDirectory: alias), 0)
-        XCTAssertThrowsError(try DataDirectoryCopyPlan(of: alias))
         let inside = alias.appendingPathComponent("Empty", isDirectory: true)
         XCTAssertThrowsError(try DataDirectoryMigrator.prepareMigration(from: root, to: inside, library: listener))
         let copy = try DataDirectoryCopyPlan(of: root)

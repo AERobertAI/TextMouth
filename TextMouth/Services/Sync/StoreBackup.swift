@@ -351,7 +351,6 @@ struct StoreBackup: Sendable {
     func back(
         up package: URL, bookID: UUID, source: String? = nil, changesKind: Bool = false, budget: Int64 = .max
     ) throws -> StoreBackupResult {
-        guard !DataDirectoryLocation(package).overlapsTemporaryBooks else { throw CocoaError(.fileReadNoPermission) }
         // Every file listed below is copied, or the copy isn't made. What TextMouth deletes from here on, this copy may
         // list all the same, so its pointer has to say so (B38), and only that.
         StoreFetch.forgetUndoneDeletions(in: package)

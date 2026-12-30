@@ -283,7 +283,6 @@ extension FileImportService {
     @discardableResult
     static func migrateLegacyBooks(in library: inout Library) -> LegacyMigrationReport {
         var report = LegacyMigrationReport()
-        guard library.belongsToSharedLibrary else { return report }
         let legacyIndices = library.books.indices.filter { library.books[$0].tmbDirectoryName.isEmpty }
         guard !legacyIndices.isEmpty else { return report }
 
