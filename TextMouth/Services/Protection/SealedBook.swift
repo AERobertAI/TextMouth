@@ -159,10 +159,10 @@ struct SealedBook: Codable {
     /// that imported this format. These readers need file and sibling
     /// URLs. The staging area is private and is discarded on every exit.
     static func read(_ book: Book, from file: SealedFile) throws -> DocumentContent {
-        let stage = try ImportStaging.forProtection(of: book.tmbDirectory, reading: true)
+        let stage = try ImportStaging.forProtection(of: book.tmbDirectory, in: book.home, reading: true)
         defer { stage.discard() }
         let contents = try unpack(file, at: book.bookFileURL, into: stage.directory)
-        var plain = book
+        var plain = book.inHome(stage.home)
         plain.tmbDirectoryName = stage.name
         plain.filePath = stage.directory.appendingPathComponent(contents.source).path
         plain.format = contents.format

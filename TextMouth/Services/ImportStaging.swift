@@ -85,11 +85,12 @@ final class ImportStaging {
         }
     }
 
-    /// Re-reading a sealed book always uses private device storage. A
-    /// replacement must instead sit beside its original for an atomic swap.
-    static func forProtection(of package: URL, reading: Bool) throws -> ImportStaging {
-        let folder = reading ? MachineLocalPaths.importStaging : package.deletingLastPathComponent()
-        return try reserve(publishingTo: package, in: folder) { staged in
+    /// Re-reading a sealed book always uses private device storage, which
+    /// the `home` of a private book is already (FR131). A replacement must
+    /// instead sit beside its original for an atomic swap.
+    static func forProtection(of package: URL, in home: LibraryHome = .shared, reading: Bool) throws -> ImportStaging {
+        let folder = reading && home == .shared ? MachineLocalPaths.importStaging : package.deletingLastPathComponent()
+        return try reserve(publishingTo: package, in: folder, of: home) { staged in
             try FileManager.default.createDirectory(
                 at: staged, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700]
             )

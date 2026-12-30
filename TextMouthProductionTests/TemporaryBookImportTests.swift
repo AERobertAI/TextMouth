@@ -46,6 +46,35 @@ final class TemporaryBookImportTests: TemporaryBookTestCase {
         try assertSamePackage(owner.imported.book, listed.book, source.lastPathComponent)
     }
 
+    /// A file that TextMouth protected opens with its own password. It is unpacked inside the private home whenever its text
+    /// has to be read, and nothing unlocked stays there.
+    func testAFileThatTextMouthProtectedIsReadOnceItIsUnlocked() throws {
+        let password = Secret("nine gates")
+        let listed = try FileImportService.importFile(from: note(), toFolder: shelf)
+        let sealed = try BookProtection.apply(.protect(password), to: listed).book.bookFileURL
+        let source = sources.appendingPathComponent("Harbour Notes.txt.cbz")
+        try FileManager.default.copyItem(at: sealed, to: source)
+        let owner = try TemporaryBook.make(from: source)
+        defer { owner.end() }
+        let book = owner.imported.book, file = book.bookFileURL
+        addTeardownBlock {
+            PasswordChangeJournal.finish(listed.id)
+            for url in [sealed, file] { ProtectionDetector.forget(url) }
+        }
+        XCTAssertTrue(owner.imported.isLocked)
+        XCTAssertThrowsError(try BookContentAnalysisService.load(book: book)) { XCTAssertTrue($0 is BookLockedError, "\($0)") }
+
+        try UnlockedSources.unlock(fileAt: file, format: book.format, password: password)
+        defer { UnlockedSources.release(file) }
+        let locked = traces()
+        for readsAgain in [false, true] {
+            let read = try BookContentAnalysisService.load(book: book, regenerateTextCache: readsAgain).content
+            XCTAssertTrue(read.chapters.contains { $0.text.contains("The second ferry") }, "read again: \(readsAgain)")
+            // The reading that is kept for the next opening is sealed too.
+            XCTAssertEqual(traces().subtracting(locked).filter { !$0.hasSuffix("/\(SealedText.name)") }, [])
+        }
+    }
+
     /// An archive with one book is that book, and so is a folder with one unpacked book in it.
     func testTheOneBookOfAnArchiveOrFolderIsImported() throws {
         let note = try note()

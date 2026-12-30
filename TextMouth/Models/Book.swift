@@ -304,8 +304,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         get { storage.filePath.path }
         set { makeUnique(); storage.filePath = Source(newValue, home: home) }
     }
-    /// This book in `home`, whose package holds its file under the same name. Only an import changes a book's home, as it
-    /// builds and publishes it (`ImportStaging`).
+    /// This book in `home`, whose package holds its file under the same name. A book changes its home only for a staged
+    /// package (`ImportStaging`): as an import builds and publishes it, and while a protected one is read.
     func inHome(_ home: LibraryHome) -> Book {
         guard home != self.home else { return self }
         var book = self
