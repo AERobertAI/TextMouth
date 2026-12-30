@@ -442,6 +442,7 @@ struct LibraryView: View {
             // the recovery sheet closes, with a way back to its options.
             if libraryViewModel.indexRecovery != nil {
                 LibraryIndexRecoveryBanner {
+                    libraryViewModel.recoveryWindow = hostWindow
                     libraryViewModel.showIndexRecoveryOptions = true
                 }
             }
@@ -788,19 +789,6 @@ struct LibraryView: View {
         ))
 
         listWithToolbar
-        // Library index recovery: presented at launch when library.json
-        // cannot be read, and again from the recovery banner.
-        .sheet(isPresented: $libraryViewModel.showIndexRecoveryOptions) {
-            if let recovery = libraryViewModel.indexRecovery {
-                LibraryIndexRecoverySheet(
-                    recovery: recovery,
-                    onTryAgain: { announceRecoveryOutcome(libraryViewModel.retryLibraryIndex()) },
-                    onRebuild: { announceRecoveryOutcome(libraryViewModel.rebuildLibraryIndex()) },
-                    onContinue: { libraryViewModel.showIndexRecoveryOptions = false },
-                    onQuit: { libraryViewModel.quitWithoutWritingLibraryIndex() }
-                )
-            }
-        }
         .sheet(item: $bookSettingsTarget) { book in
             BookSettingsSheet(BookSettingsModel(
                 book: book, library: libraryViewModel, settings: settingsViewModel, info: bookInfo,
@@ -2252,20 +2240,6 @@ struct LibraryView: View {
             return
         }
         announceToVoiceOver(result.placeAnnouncement)
-    }
-
-    /// Announce what a library index recovery action did. When the action
-    /// closed the recovery sheet, wait for VoiceOver to settle on the library
-    /// first, so the change of focus does not cut the announcement off.
-    private func announceRecoveryOutcome(_ outcome: LibraryIndexRecoveryOutcome) {
-        let message = outcome.message
-        guard !libraryViewModel.showIndexRecoveryOptions else {
-            announceToVoiceOver(message)
-            return
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            announceToVoiceOver(message)
-        }
     }
 
     /// Post a high-priority VoiceOver announcement from the library window,

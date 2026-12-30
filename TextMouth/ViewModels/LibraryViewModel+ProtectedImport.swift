@@ -142,12 +142,16 @@ extension LibraryViewModel {
     }
 
     /// Asks about the protected file `urls` is, before it is added.
-    /// - Parameter proceed: Carries on with the import, once the person has
-    ///   answered; never called when they cancel.
+    /// - Parameters:
+    ///   - origin: The Library window it was chosen in, which asks.
+    ///   - proceed: Carries on with the import, once the person has
+    ///     answered; never called when they cancel.
     /// - Returns: Whether a question was asked, so the caller waits for `proceed`.
     @MainActor
-    func askForPasswordsBeforeImporting(_ urls: [URL], proceed: @escaping @MainActor () -> Void) -> Bool {
-        askForPasswords(of: Self.protectedFiles(in: urls), proceed: proceed)
+    func askForPasswordsBeforeImporting(
+        _ urls: [URL], from origin: ImportOrigin? = nil, proceed: @escaping @MainActor () -> Void
+    ) -> Bool {
+        askForPasswords(of: Self.protectedFiles(in: urls), chosenIn: origin, proceed: proceed)
     }
 
     /// Asks about `files`, which the caller found protected: the iPhone has
@@ -158,9 +162,10 @@ extension LibraryViewModel {
     /// question of its own (FR107, Q30).
     func askForPasswords(
         of files: [ImportPasswordRequest.File], moment: ImportPasswordRequest.Moment = .beforeAdding,
-        proceed: @escaping @MainActor () -> Void
+        chosenIn origin: ImportOrigin? = nil, proceed: @escaping @MainActor () -> Void
     ) -> Bool {
         guard !files.isEmpty else { return false }
+        placePasswordSheet(chosenIn: origin)
         let request = ImportPasswordRequest(remaining: files, moment: moment, proceed: proceed)
         waitingProtectedImports.append(request)
         advanceProtectedImports()
@@ -174,6 +179,31 @@ extension LibraryViewModel {
         }
         #endif
         return true
+    }
+
+    /// Names the one Library window whose password sheet asks what is asked
+    /// next (`passwordWindow`): the one the import started in, `origin`, as
+    /// for its other questions, or else the one in front, as for the
+    /// library's alert.
+    ///
+    /// A sheet that is up stays where it is, with what was typed in it. It
+    /// comes along only to a listener who has started another import in
+    /// another window and is still there: they would hear nothing of that
+    /// one until they went back to the sheet. VoiceOver then says again what
+    /// it asks.
+    func placePasswordSheet(chosenIn origin: ImportOrigin?) {
+        let chosen = windowRouter.window(of: origin)
+        guard needsPasswordSheet else {
+            passwordWindow = chosen ?? windowRouter.libraryWindowInFront
+            return
+        }
+        guard let chosen, chosen === windowRouter.libraryWindowInUse, chosen !== passwordWindow else { return }
+        // The question stays the same, so nothing else has the windows look again.
+        objectWillChange.send()
+        passwordWindow = chosen
+        #if os(macOS)
+        tellQuestionOnceLanded()
+        #endif
     }
 
     /// Asks once about every book the imports added locked, when they have
@@ -559,10 +589,11 @@ extension LibraryViewModel {
 
 extension View {
     /// Shows the question about protected books being added, and the
-    /// questions of an archive being imported, as a sheet. On the Mac it
-    /// `waits` while another sheet goes first (`LibraryWindowSheets`).
-    func importPasswordSheet(for libraryViewModel: LibraryViewModel, waits: Bool = false) -> some View {
-        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel, waits: waits))
+    /// questions of an archive being imported, as a sheet. On the Mac one
+    /// Library window shows it (`isHere`), and it `waits` there while another
+    /// sheet goes first (`LibraryWindowSheets`).
+    func importPasswordSheet(for libraryViewModel: LibraryViewModel, isHere: Bool = true, waits: Bool = false) -> some View {
+        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel, isHere: isHere, waits: waits))
     }
 }
 
@@ -574,14 +605,16 @@ extension View {
 /// beside it, it would never show, and the import would wait on it for good.
 private struct ImportPasswordPresenter: ViewModifier {
     @ObservedObject var libraryViewModel: LibraryViewModel
+    /// Whether this window is the one that asks.
+    let isHere: Bool
     /// Whether another sheet of the window goes first.
     let waits: Bool
     /// Whether the sheet is up, which then waits for none.
     @State private var isUp = false
 
-    /// Whether a password question is to be asked now.
+    /// Whether a password question is to be asked here now.
     private var isAsking: Bool {
-        (isUp || !waits) && libraryViewModel.mayPresentImportSheet(.password) && libraryViewModel.needsPasswordSheet
+        isHere && (isUp || !waits) && libraryViewModel.mayPresentImportSheet(.password) && libraryViewModel.needsPasswordSheet
     }
 
     /// Bind both kinds of password question to one presentation.
