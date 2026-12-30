@@ -486,6 +486,13 @@ enum FormattedTextScript {
         return Math.max(firstWhere(starts.length, i => starts[i] > offset) - 1, 0);
       }
 
+      // The child of `parent` that is `node` or holds it; null when `node`
+      // is null or not inside `parent`.
+      function childHolding(parent, node) {
+        while (node && node.parentNode !== parent) { node = node.parentNode; }
+        return node;
+      }
+
       function prepare(options) {
         const root = document.documentElement;
         const body = document.body || root;
@@ -608,6 +615,16 @@ enum FormattedTextScript {
           return display.startsWith('inline') || display === 'contents' || display.startsWith('ruby');
         };
         const numbers = new Map();
+        // The elements that hold more than one paragraph and have words
+        // right in them: two line breaks part those (a blog's post, many a
+        // converted book), or one of the tags that part the reading text's
+        // paragraphs does. The body of an old web page is always one.
+        const shared = new Set([body]);
+        const parting = 'p,div,section,article,main,aside,header,footer,nav,hgroup,h1,h2,h3,h4,h5,h6,ul,ol,dl,menu,dir,li,dt,dd,'
+          + 'pre,blockquote,hr,address,figure,figcaption,form,fieldset,table,details,center';
+        const partAround = (node) => node.parentElement.closest(parting);
+        // The first and the last kept node of each block.
+        const ends = [];
         const unread = /^(script|style|noscript|template|title|desc|annotation|annotation-xml)$/i;
         // The reading text leaves out what the book hides, its list of pages
         // and its landmarks too (`PublicationSemantics`). A title in one of
@@ -620,30 +637,62 @@ enum FormattedTextScript {
           acceptNode: (node) => node.nodeType === 1 && isUnread(node)
             ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
         });
-        // Whether a text with no word or a line break came since the last kept.
+        // Whether a text with no word or a line break came since the last
+        // kept, and how many line breaks; a parting tag counts as two.
         let isParted = false;
+        let breaks = 0;
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
           if (node.nodeType !== 3 || !wordy.test(node.data)) {
             if (node.nodeType === 3 || node.localName === 'br') { isParted = true; }
+            if (node.nodeType === 1) { breaks += node.localName === 'br' ? 1 : (node.matches(parting) ? 2 : 0); }
             continue;
           }
+          const last = kept.length - 1;
           let element = node.parentElement;
           while (element && element !== body && isInline(element)) { element = element.parentElement; }
           element = element || body;
           let number = numbers.get(element);
-          if (number === undefined) {
+          // Another paragraph than the last text's, unless a heading, a
+          // link or the like holds both.
+          const isNext = last >= 0
+            && (breaks > 1 || (keptBlock[last] !== number && partAround(node) !== partAround(kept[last])))
+            && !node.parentElement.closest('h1,h2,h3,h4,h5,h6,summary,pre,a[href]')?.contains(kept[last]);
+          if (isNext) {
+            const before = blockElements[keptBlock[last]];
+            if (before.contains(element)) { shared.add(before); } else if (element.contains(before)) { shared.add(element); }
+          }
+          if (isNext || number === undefined) {
             number = blockElements.length;
             numbers.set(element, number);
             blockElements.push(element);
+            ends.push({first: node});
           }
+          ends[number].last = node;
+          breaks = 0;
           // Chinese lines up across one white space, and not across two.
-          const last = kept.length - 1;
           const needsGap = isParted && keptBlock[last] === number && !/\s$/.test(kept[last].data) && !/^\s/.test(node.data);
           gaps.push(needsGap ? ' ' : '');
           isParted = false;
           kept.push(node);
           keptBlock.push(number);
         }
+        // Each paragraph right in a shared element gets one of its own, to
+        // be pressed and gone to. With the shared one for them all, a press
+        // on any of them played from the first, and VoiceOver, which doesn't
+        // move to an element that holds the one it is on, stayed where it was.
+        // By its role it is to VoiceOver what a `p` is.
+        blockElements.forEach((element, number) => {
+          if (!shared.has(element)) { return; }
+          const {first, last} = ends[number];
+          let around = first.parentElement;
+          while (!around.contains(last) || around.namespaceURI !== XHTML || around.closest('a[href]')) { around = around.parentElement; }
+          const end = childHolding(around, last);
+          const paragraph = document.createElementNS(XHTML, 'span');
+          paragraph.setAttribute('role', 'paragraph');
+          childHolding(around, first).before(paragraph);
+          while (paragraph.lastChild !== end) { paragraph.append(paragraph.nextSibling); }
+          blockElements[number] = paragraph;
+        });
         return {texts: kept.map((node, index) => gaps[index] + node.data), blocks: keptBlock, links: links.length};
       }
 
@@ -793,12 +842,6 @@ enum FormattedTextScript {
           const before = lastBefore || (trims && first > 0 ? kept[first - 1] : null);
           const after = cutsEnd ? kept[lastAtOrBefore(starts, edges[1])]
             : (trims && last + 1 < kept.length ? kept[last + 1] : null);
-          // The child of `parent` that is `node` or holds it; null when
-          // `node` is null or not inside `parent`.
-          const childHolding = (parent, node) => {
-            while (node && node.parentNode !== parent) { node = node.parentNode; }
-            return node;
-          };
           // One pass over a parent's children, in order: up to and with the
           // one that holds `before`, and from the one that holds `after` on,
           // they are the other chapters'. (Asking each child where it stands
@@ -953,10 +996,6 @@ enum FormattedTextScript {
           // The block that holds the place, or the first inside or after it;
           // a picture after them all has the last one beside it.
           index = blockOf(target);
-          // Words right in the page's body make all of it a block, whose
-          // beginning is not the place: that is the block of its first words.
-          const inner = blockNumber.get(blockElements[keptBlock[next]]);
-          if (index >= 0 && inner !== undefined && blocks[index].element.contains(blocks[inner].element)) { index = inner; }
           for (let block = 0; index < 0 && block < blocks.length; block++) {
             const position = target.compareDocumentPosition(blocks[block].element);
             if (position & Node.DOCUMENT_POSITION_FOLLOWING) { index = block; }

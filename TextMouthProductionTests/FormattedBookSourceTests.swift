@@ -363,8 +363,32 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(found, [true, true, true, true])
     }
 
-    /// Words right in the page's body, as old web pages have, make the whole body a block. A link to a place between other
-    /// blocks goes to the one that begins there: it used to go to the body, whose beginning is the page's.
+    /// A post whose paragraphs only line breaks part, an old web page with words right in its body, and an item with a list inside:
+    /// each paragraph of the reading text is a block, so a press plays from it, and a move to it takes VoiceOver there. They had
+    /// one block together, the element around them, whose beginning every press and every move went to.
+    @MainActor
+    func testParagraphsRightInOneElementAreBlocksOfTheirOwn() async throws {
+        let pages = [
+            ("<div>One <i>oar</i>.<br><br><a href='#x'>Two</a> oars.<br>\n<br>Three<br>oars.</div>", ["One oar.", "Two oars.", "Three oars."]),
+            ("One oar.<h2>Two</h2>Three oars.<hr>Four oars.<p>Five.</p>", ["One oar.", "Two", "Three oars.", "Four oars.", "Five."]),
+            ("<ul><li>One<ul><li>Two</li></ul></li></ul><h1>Three<br><br>oars</h1>", ["One", "Two", "Three oars"]),
+        ]
+        for (body, paragraphs) in pages {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("<html><body>\(body)</body></html>", reading: paragraphs.joined(separator: "\n\n"), in: page)
+            let found = await page.script("""
+                return Array.from({length: count}, (_, block) => {
+                  textmouth.focusBlock(block);
+                  return document.activeElement.innerText.replace(/\\s+/g, ' ').trim();
+                });
+                """, ["count": paragraphs.count]) as? [String]
+            XCTAssertEqual(found, paragraphs, body)
+        }
+    }
+
+    /// Old web pages have words right in the body, beside other blocks. A link to a place among them goes to the block that begins
+    /// there: it used to go to the body, whose beginning is the page's.
     @MainActor
     func testALinkGoesToItsPlaceWhereTheBodyHasWordsOfItsOwn() async throws {
         let page = FormattedTextPage(rules: nil)
