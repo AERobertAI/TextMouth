@@ -16,19 +16,19 @@ If the app stops unexpectedly, it brings back changed copies and clears the rest
 Give each temporary book its own one-book `LibraryViewModel` on this device, outside the folder the user can move or share.
 Open a fresh copy even for an exact match, since editing a permanent twin would defeat the choice.
 Use the Mac app as the only writer for Terminal.
-These are my choices for 0.6.21 based on code reading, including both issues’ first decisions at `4608bfd9a4`.
 I count each numbered place below once if I expect an app change there, excluding tests, translations and Terminal from these estimates.
 
-- **Design A** marks a normal library row and changes about 61 of 62 places, roughly 5,300–7,500 Swift lines.
-  The reader stays bound to the same model at 30, but every consumer must distinguish the row and even a checkpoint can leave evidence.
+- **Design A** marks a normal library row and changes about 60 of 62 places, roughly 5,000–7,050 Swift lines.
+  The reader stays bound to the same model at 30.
+  Every consumer must distinguish the row and even a checkpoint can leave evidence.
   Miss 15 and the book syncs, or miss 17 and its removal can travel.
   A crash leaves the row and package for an older app to expose, adopt or sync before cleanup.
-- **Design B** puts a small library beside the normal one in the data folder and changes about 48 places, roughly 4,700–6,700 lines.
+- **Design B** puts a small library beside the normal one in the data folder and changes about 47 places, roughly 4,400–6,250 lines.
   The older app should ignore a sibling folder outside `Library`, but a crash leaves files another Mac can copy or mistake for abandoned work.
   This needs special handling for backup and moves at 16 and 19 and cannot stop an outside provider copying the folder.
   Miss 6 and saving one private row could replace the listener’s entire index.
-- **Design C** puts the small library in local Application Support and changes about 46 places, roughly 4,300–6,050 lines.
-  I would test 1, 2, 4, 5, 7, 8, 12, 15–21, 25 and 26 without changing those paths.
+- **Design C** puts the small library in local Application Support and changes about 45 places, roughly 4,000–5,600 lines.
+  I would test 1, 2, 4, 5, 7, 8, 12, 15–21, 25, 26 and 34 without changing those paths.
   A crash leaves a local session the older app should ignore.
   A missed path override at 3 can still put files in reach of repair, and 6 needs a guard here too.
   I would choose B if every supported data folder guaranteed a private, unshared area outside moves and backups.
@@ -122,9 +122,9 @@ Instructions and estimates are my proposals, and the predictions about older bui
     Keep both private and seal against late writes from `ReaderViewModel.close`.
 33. `LibraryViewModel+Bookmarks.persistBook` saves row and record, `BookSettingsModel` calls `updateBook` and `LibraryViewModel+BookOperations.saveEPUBMetadata` can rewrite a file.
     Persist bookmarks, notes, settings and details only to the copy.
-34. `TextSubstitutionService.saveRules` writes `substitutions.json` and wakes sync, and I found no book scope in `SubstitutionRule`.
-    Add “This Book” rules to `Book` and `BookState` in `BookInfo`, applied after global rules for reading and `SpeechPreparationSettings.current` in `SpeechExportText`.
-    Keep them on Save via `BookSharedValues`, separate from global Settings.
+34. `TextSubstitutionService.saveRules` writes `substitutions.json` and wakes sync.
+    A rule added while a temporary book is open still applies to all books.
+    Adding a rule alone leaves the book unchanged.
 35. `BookTextEditor.edit` remembers one weak library and opens the Markdown file in another app.
     Keep an owner per edit, ask the listener to finish saving there and settle the watched file before close.
     Route `PhoneBookTextEditing.save` and `LibraryViewModel+TextEdits.commitTextEdit` to the same private owner.
@@ -170,7 +170,10 @@ Instructions and estimates are my proposals, and the predictions about older bui
     `PhoneAppModel.path` calls `leaveReader` after navigation, which can leave audio playing.
     Decide before popping or replacing the screen, including a swipe or VoiceOver scrub.
 50. `PhoneSession.closeReader` can shut both `current` and `listening`.
-    Use `closeBook(id:)` for explicit Close and review a hidden reader before eviction, waiting to ask until the listener returns if playback ends in the background.
+    When a book is playing, Back keeps it playing and the Library offers Return to Temporary Book outside the lists.
+    Back closes a paused book and explicit Close always closes the book with `closeBook(id:)`.
+    Review a hidden reader before eviction.
+    If playback ends in the background, wait to ask until the listener returns.
 51. `PhoneSession.rememberForReopening` saves a UUID and `PhoneLifeCycle+Reopening.reopenAtLaunch` expects a listed book.
     Keep recovery and the interrupted-open check separate and flush in `PhoneAppModel` alongside `PhoneLifeCycle+Saving.flushPendingWrites`.
     Locking or switching apps never closes a book.
@@ -184,7 +187,7 @@ Instructions and estimates are my proposals, and the predictions about older bui
 54. `FileImportService+Protected.publishLockedBook` writes a record and an empty chapter index.
     Retain `ReaderViewModel`’s index guard, `ReaderViewModel+SavedPlaces.capturedAnchor`’s exclusion and the limits in `BookTextEditSessions.canEditText` and `LibraryViewModel+Pictures.canDescribePictures`.
     Keep the encrypted file, unlock in memory, avoid saving decrypted text and ask again on recovery.
-    The record can still reveal metadata, bookmark labels, notes and rules.
+    The record can still reveal metadata, bookmark labels and notes.
 55. `ReaderViewModel+Unlock.openWithRememberedPassword` consumes a typed password by hash while `finishUnlock` and `LibraryViewModel+ProtectedImport.rememberImportPassword` can write Keychain.
     `LibraryViewModel+BookOperations.forgetPassword` checks just its model before `CredentialStores.forgetLater` in `CredentialStore`, risking a permanent twin’s password.
     Isolate typed passwords in memory, skip stored candidates and never remember or forget by hash, even in `LibraryViewModel+ProtectedImport.passwordWasRemoved`.
@@ -225,7 +228,8 @@ Instructions and estimates are my proposals, and the predictions about older bui
   Reconstruct one row from the package, use separate writers and tag every snapshot in memory to guard direct and queued writes.
 - Mark the session as importing, then clean once the package verifies.
   Record an edit in progress atomically before writing, mark it changed before acknowledging success and restore the previous state only on a proven rollback.
-  A bookmark, note, rule, edit to text, sound, details or book settings, or a requested replacement of text or descriptions counts, even if later undone.
+  A bookmark, note or edit to text, sound, details or book settings counts, even if later undone.
+  So does asking to replace text or descriptions and accepting the result.
   Reading, jumping, automatic analysis and moving the cursor do not count.
   Count text the listener creates in New from Text as changed from the start and protect unfinished typing and external edits.
 - Before closing, collect edits and apply the setting once to the latest revision, leaving work running on Cancel and draining jobs before Save or Delete.
@@ -267,15 +271,12 @@ A closed-app writer would have to duplicate launch repair, removal receipts and 
 - Adapt `AudioEditHistoryStore.lockPackage`’s nonblocking `flock` to a stable library directory before any app instance starts its model.
   Keep the descriptor through final flush, acquire the new lock before switching roots and serialize requests with app mutations, rechecking generation after waits.
   Refuse command writes during repair, on unverified shared storage or with a competing instance, since an older build or another Mac need not honour the lock.
-- I propose an owner-only Unix domain socket with versioned, bounded requests and replies and mutual checks of system-supplied user and executable identity.
-  A web page has no such channel, but another app can launch the real `tmouth`, so neither a matching user nor `-y` grants authority.
-  Let the listener approve an interactive request in the app, or start an authorized shell or script there, restricted by library, inputs and verbs.
-  Give the launched process a short-lived permission through an inherited descriptor, never through arguments, logs or JSON.
-  Require separate authorization for permanent deletion and fail an unauthorized `-y` without a prompt.
-  Code entrusted with that descriptor shares its authority, and no command protocol protects files from a program already able to rewrite them directly.
+- Put a Unix domain socket in a folder only the listener can open.
+  Check with `getpeereid` that the caller runs as the same user and reject an unknown protocol version.
+  Accept bounded requests from that user, including scripts, without asking in the app.
 - A web page could request a destructive URL and a local sender could forge a distributed notification.
   Apple Events would give an approved sender automation power and still require checking the request.
-  Share app operations with FR128’s proposed App Intents, without exposing deletion through Shortcuts or accepting a file path as proof of permission.
+  Share app operations with FR128’s proposed App Intents and leave deletion out of Shortcuts.
 
 ### Proposed command contract
 
@@ -296,8 +297,10 @@ A closed-app writer would have to duplicate launch repair, removal receipts and 
   Never take a password on the command line.
 - Use `tmouth delete BOOK…` for removal as decided in FR132.
   Ask on the terminal for each title with its ID, action, shared files and sync consequences, defaulting to No and Move to Trash.
-  `-f` (`--force`) deletes permanently, `-k` (`--keep-files`) removes just the listing, and only `-y` (`--yes`) skips questions, so `-fy` deletes permanently without asking.
-  Reject conflicting modes, ambiguous titles (return IDs), repeats, missing permission, feed items and busy or open books, and require a terminal without `-y`.
+  `-f` (`--force`) deletes permanently and `-k` (`--keep-files`) removes just the listing.
+  Only `-y` (`--yes`) skips questions, so `tmouth delete -fy BOOK` deletes permanently without asking.
+  Require a terminal unless given `-y` and return the matching IDs for an ambiguous title.
+  Reject conflicting modes, repeats, feed items and busy or open books.
 - `LibraryViewModel+BookOperations.confirmRemoval` compares Settings and `FileImportService.deleteBookPackage` consults them again.
   Pass `RemovalMode` in `RemovalWording` through checks, operation and reply without changing preferences, refusing changed identity, sharing or sync terms after any wait.
   Reuse `LibraryViewModel+RemovalPreparation.whenReadyForRemoval`, `RecentlyDeletedBooks.removeWithFiles` and `FileImportService.managedPackageURLForDeletion` with explicit Trash or delete, never escalating a Trash failure.
@@ -322,9 +325,9 @@ Accept bounded `-` in `TMouthFeed.feed` with an explicit OPML choice since the f
 
 ## Pieces one agent could take
 
-These are my estimates of changed Swift lines per piece, including 1,650–2,500 separately for Terminal, with prerequisites and proposed tests.
+I estimate 1,450–2,250 Swift lines for Terminal in addition to the work on temporary books.
 Use disposable libraries, injected failures and fake services, with interface tests that open and leave every new question and screen on both targets that offer it.
-Keep temporary entry points private until T1–T12 work on both apps.
+Keep temporary entry points private until T1–T7 and T9–T12 work on both apps.
 
 - T1, 350–500, gives the model a destination and private record, proving a second model, empty save and late checkpoint leave the real index byte-identical.
 - T2, 400–550 after T1, stages files, folders and packages privately and tests cancellation at publication, path escapes and originals with Delete enabled.
@@ -333,18 +336,14 @@ Keep temporary entry points private until T1–T12 work on both apps.
 - T5, 350–500 after T4, adds iPhone closure and recovery, testing Back, a scrub, lock, a second player and termination at every journal state.
 - T6, 450–600 after T2 and T3, publishes Save and tests two volumes, full disk, unplug, duplicate, interrupted copy, adoption by the base build and retry.
 - T7, 300–450 after T4–T6, hands off live readers, testing unchanged place, selection, timer, media keys, bookmarks and one saved row on both platforms.
-- T8, 300–450 independently, adds book rules, testing reading, spoken export, record round trips and sync after Save with global rules unchanged.
 - T9, 400–550 after T3 and T4, binds editors to owners and tests simultaneous edits, a late external save, audio cancellation and recovery of both journals.
 - T10, 350–500 after T2 and T3, confines secrets and caches, testing a protected twin, plain archive scratch, password removal, cleanup failure and logs.
 - T11, 350–500 after T3 and T10, connects long jobs and tests closing during OCR, transcription, descriptions, web reload, conversion and export.
-- T12, 400–500 after T2–T11, connects menus, keys, text, URLs and sharing, testing cancellations, every arrival, VoiceOver speech and unchanged focus.
-- C1, 450–650 independently, pairs the command with the writer, testing two launches, an untrusted sender, revoked permission, timeout and replay.
+- T12, 400–500 after T2–T7 and T9–T11, connects menus, keys, text, URLs and sharing.
+  Test cancellation, each way in, VoiceOver speech and unchanged focus.
+- C1, 250–400 independently, connects the command to the writer over the socket.
+  Test two launches, a different user, an unknown version, timeout and replay.
 - C2, 350–500 after C1, opens and imports, testing collisions, folders, password refusal, partial JSON results, original files and a lost reply.
 - C3, 250–400 after C2 and T12, opens temporary files and pipes, testing all formats, invalid input, both timeouts, size boundaries and ID through Save.
 - C4, 350–550 after C1, deletes by mode, testing opposite Settings, prompts, `-fy`, failed Trash, shared packages, receipt failure and identity changes.
 - C5, 250–400 independently, fills command flag gaps and tests existing output, option endings, limits and translated help.
-
-## One question for the listener
-
-On iPhone, should Back keep a temporary book playing or always close it?
-I recommend keeping playback and offering Return to Temporary Book outside the lists, with Back closing a paused book and an explicit Close always ending it.
