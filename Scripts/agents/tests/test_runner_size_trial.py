@@ -124,8 +124,8 @@ class CommandTests(unittest.TestCase):
         def passed(flags):
             """The value of the setting that carries the flags, or None."""
             return next((word for word in self.command(flags=flags) if word.startswith(trial.FLAGS_SETTING)), None)
-        steps = ("-Xllvm -sil-disable-pass=compute-escape-effects -Xllvm -enable-linkonceodr-outlining "
-                 + trial.size_settings.SIZE_STEPS_OF_MODULE)
+        steps = ("-Xllvm -sil-disable-pass=compute-escape-effects -Xllvm -sil-disable-pass=closure-specialization "
+                 "-Xllvm -enable-linkonceodr-outlining")
         self.assertEqual(passed(()), f"OTHER_SWIFT_FLAGS=$(inherited) {steps}", "every trial keeps what isn't under trial")
         self.assertEqual(passed(("-one", "-two")), f"OTHER_SWIFT_FLAGS=$(inherited) -Xfrontend -one -Xfrontend -two {steps}")
         for flag in (trial.ONE_UNIT, trial.RECORDS, trial.INTERNALIZE):
