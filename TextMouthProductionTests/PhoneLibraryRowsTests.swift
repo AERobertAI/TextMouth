@@ -512,6 +512,23 @@ final class PhoneLibraryRowsTests: XCTestCase {
         }
     }
 
+    /// An iPhone's keyboard adds a space after a word it suggested, and a contracted braille word is finished with one:
+    /// the title that ends with the word is found all the same, and a space alone searches for nothing.
+    func testTheSpacesAroundASearchDoNotCount() {
+        let folder = BookFolder(name: "Dune")
+        let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(
+            books: [PhoneLibraryFixture.book("Children of Dune"), PhoneLibraryFixture.book("Orchard")], folders: [folder]
+        ))
+        rows.search(for: "dune ")
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["Dune", "Children of Dune"])
+        let builds = rows.buildCount
+        rows.search(for: " dune")
+        XCTAssertEqual(rows.buildCount, builds, "the same search builds nothing again")
+
+        rows.search(for: "  ")
+        XCTAssertFalse(rows.isSearching)
+    }
+
     /// A search that matches nothing has its one sentence.
     func testASearchThatFindsNothingSaysSo() {
         let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Orchard")]))

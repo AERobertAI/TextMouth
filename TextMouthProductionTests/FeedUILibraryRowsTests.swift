@@ -352,8 +352,8 @@ final class FeedUILibraryRowsTests: XCTestCase {
         XCTAssertEqual(FeedWording.sectionTitle(all.noun, count: all.entries.count, total: all.total), "Episodes (3)")
         XCTAssertEqual(FeedWording.otherBooksTitle(count: 1), "Books (1)")
 
-        // The search narrows items and books alike, whichever apostrophe is typed.
-        for (search, item) in [("MAP", "ep-3"), ("visitor's", "ep-1")] {
+        // The search narrows items and books alike, whichever apostrophe is typed, and whatever spaces are around it.
+        for (search, item) in [("MAP", "ep-3"), ("visitor's", "ep-1"), ("touch ", "ep-3")] {
             let searched = FeedFolderListing.make(
                 feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [episode, other], search: search, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
             )

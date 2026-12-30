@@ -71,8 +71,9 @@ final class PhoneLibraryRows: ObservableObject {
     @Published private(set) var location: LibraryLocation {
         didSet { if oldValue != location { addressVisit &+= 1 } }
     }
-    /// What the search field holds; empty when not searching. Published, so
-    /// the rows that step aside while searching follow it.
+    /// What the search field holds, without the spaces around it; empty when
+    /// not searching. Published, so the rows that step aside while searching
+    /// follow it.
     @Published private(set) var searchText = ""
 
     /// Nil outside Edit Mode. The checks belong to this screen, never to
@@ -380,6 +381,7 @@ final class PhoneLibraryRows: ObservableObject {
     /// Lists what `text` finds across the whole library, or, when it is
     /// empty, the screen's own list again.
     func search(for text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text != searchText else { return }
         searchText = text
         rebuild()
@@ -684,7 +686,7 @@ final class PhoneLibraryRows: ObservableObject {
     /// as the Mac's search compares them (ignoring case and the kind of
     /// apostrophe).
     private func gatherSearch(into contents: inout Contents) {
-        let query = searchText.foldingCaseAndApostrophes()
+        let query = LibraryViewModel.searchQuery(in: searchText)
         contents.folders = library.library.folders
             .filter { $0.name.foldingCaseAndApostrophes().contains(query) }
             .sortedStably { $0.fullPath.localizedStandardCompare($1.fullPath) == .orderedAscending }

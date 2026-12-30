@@ -1177,7 +1177,7 @@ struct PhoneLibraryView: View {
     private func searched(_ text: String) {
         rows.search(for: text)
         searchCountTask?.cancel()
-        guard !text.isEmpty else {
+        guard rows.isSearching else {
             saidNoMatches = false
             return
         }
