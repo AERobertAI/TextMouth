@@ -346,13 +346,12 @@ Edit Text needs no file: it changes the saved text, and your edit stays when the
 
 Keep on All Devices asks every device that syncs to keep a book's files and to download them when it can.
 While sync is on it replaces Keep on This Mac, in
-- a book's context menu and VoiceOver actions, as Keep on All Devices or Stop Keeping on All Devices, and with several books selected "Keep 3 Books on All Devices";
-- the Library menu, for the books selected;
+- a book's context menu and VoiceOver actions, as Keep or Stop Keeping on All Devices, with several books selected "Keep 3 Books on All Devices";
+- the Library menu, for the books selected, which says "Kept on all devices" or "Not kept on all devices" if nothing changes;
 - Book Settings, where a checkbox says "Kept on all devices", with the hint "Every device that syncs keeps this book's files, and downloads them when it can."
 
 VoiceOver hears "Keeping Moby-Dick on all devices." or "No longer keeping Moby-Dick on all devices."
-A kept book's row says "Kept on this Mac", as any kept book's does.
-The choice syncs, so it holds on the iPhone as well.
+Its row says "Kept on this Mac", as any kept book's does.
 Stopping removes nothing.
 
 The reading list's books are kept as well, on a device that keeps them: the Reading List's checkbox "Keep these books on this Mac" shows while sync is on, and each device chooses for itself.

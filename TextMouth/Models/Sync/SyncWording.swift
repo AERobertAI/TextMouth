@@ -97,6 +97,24 @@ enum SyncWording {
         InterfaceText.line("sync.keptState", "Kept on all devices")
     }
 
+    /// Said when none of the selected books was kept on all devices.
+    static var notKeptState: String {
+        // Translators: Spoken after Stop Keeping on All Devices when no selected book was kept. Opposite of "Kept on all devices".
+        InterfaceText.line("sync.notKeptState", "Not kept on all devices")
+    }
+
+    /// Why Keep on All Devices (`keeping`) or Stop Keeping on All Devices, chosen in the Library menu for the books
+    /// `titles`, changed nothing: none is selected, or each is as asked already. Of books that only the reading list keeps
+    /// it says so and how to let them go, as Stop Keeping on This Mac does.
+    static func keepMenuRefusal(keeping: Bool, selected titles: [String], keptOnlyForReadingList: Int) -> String {
+        guard !titles.isEmpty else { return LibraryCloudWording.noBooksSelected }
+        if keeping { return keptState }
+        guard keptOnlyForReadingList > 0 else { return notKeptState }
+        return LibraryCloudWording.keepMenuRefusal(
+            keeping: false, selected: titles, inCloudLibrary: true, keptOnlyForReadingList: keptOnlyForReadingList
+        )
+    }
+
     /// The hint of the Book Settings checkbox.
     static var keepHint: String {
         // Translators: Hint of Kept on all devices checkbox in Book Settings.

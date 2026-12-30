@@ -1741,7 +1741,7 @@ struct LibraryView: View {
     /// Devices, which `notification` carried, for the books selected here,
     /// when this window takes the command: on the books that command is
     /// offered for (`LibraryCloudCommand.commands`). VoiceOver hears why
-    /// when nothing changes: no book is selected, or each is kept already.
+    /// when nothing changes (`SyncWording.keepMenuRefusal`).
     private func performKeepOnAllDevicesMenuCommand(_ keeping: Bool, _ notification: Notification) {
         guard takesCommand(notification) else { return }
         let kind: LibraryCloudCommand.Kind = keeping ? .keepOnAllDevices : .stopKeepingOnAllDevices
@@ -1754,11 +1754,11 @@ struct LibraryView: View {
         )
         if let command = offered.first(where: { $0.kind == kind }) {
             LibraryCloudCommands.shared.setKeptOnAllDevices(keeping, command.books, from: hostWindow)
-        } else if selectedBooks.isEmpty {
-            VoiceOverAnnouncer.announce(LibraryCloudWording.noBooksSelected, from: hostWindow)
-        } else if keeping {
-            // Every selected book is kept already.
-            VoiceOverAnnouncer.announce(SyncWording.keptState, from: hostWindow)
+        } else {
+            VoiceOverAnnouncer.announce(SyncWording.keepMenuRefusal(
+                keeping: keeping, selected: selectedBooks.map(\.title),
+                keptOnlyForReadingList: selectedBooks.filter { keptBooks.isKeptOnlyForReadingList($0.id) }.count
+            ), from: hostWindow)
         }
     }
 

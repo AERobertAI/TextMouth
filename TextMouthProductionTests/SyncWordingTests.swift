@@ -127,4 +127,25 @@ final class SyncWordingTests: XCTestCase {
         XCTAssertEqual(SyncWording.keepHint, "Every device that syncs keeps this book's files, and downloads them when it can.")
         XCTAssertEqual(SyncWording.announceKeeping(title: "Moby-Dick"), "Keeping Moby-Dick on all devices.")
     }
+
+    /// The Library menu's Keep on All Devices and Stop Keeping on All Devices say why they changed nothing, whatever is
+    /// selected. Stop Keeping was silent when no selected book was kept (FU145).
+    func testKeepOnAllDevicesFromTheMenuSaysWhyItChangedNothing() {
+        /// What the command says for `titles`, of which the reading list alone keeps `forTheList`.
+        func refusal(_ keeping: Bool, _ titles: [String], forTheList: Int = 0) -> String {
+            SyncWording.keepMenuRefusal(keeping: keeping, selected: titles, keptOnlyForReadingList: forTheList)
+        }
+        XCTAssertEqual(refusal(true, []), LibraryCloudWording.noBooksSelected)
+        XCTAssertEqual(refusal(false, []), LibraryCloudWording.noBooksSelected)
+        XCTAssertEqual(refusal(true, ["Emma"]), "Kept on all devices")
+        XCTAssertEqual(refusal(false, ["Emma"]), "Not kept on all devices")
+        XCTAssertEqual(refusal(false, ["Emma", "Dracula"]), "Not kept on all devices")
+        // The reading list's own keep is ended at the list, so the answer says how.
+        for titles in [["Emma"], ["Emma", "Dracula"]] {
+            XCTAssertEqual(
+                refusal(false, titles, forTheList: 1),
+                LibraryCloudWording.keepMenuRefusal(keeping: false, selected: titles, inCloudLibrary: true, keptOnlyForReadingList: 1)
+            )
+        }
+    }
 }
