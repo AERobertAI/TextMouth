@@ -89,6 +89,11 @@ final class LibrarySearchPrefilterTests: XCTestCase {
         let name = try XCTUnwrap(LibrarySearchPrefilter(query: "Mr. Darcy", options: TextSearchOptions()))
         XCTAssertEqual(candidateLines(name, in: spaced), ["Mr. Darcy", "Mr.\u{A0}Darcy", "10\u{202F}000"])
         XCTAssertEqual(candidateLines(window, in: spaced), [])
+
+        // A soft hyphen may stand inside any anchor of more than one character.
+        XCTAssertEqual(candidateLines(window, in: "win\u{AD}dow\nwin dow"), ["win\u{AD}dow"])
+        let letter = try XCTUnwrap(LibrarySearchPrefilter(query: "w", options: TextSearchOptions()))
+        XCTAssertEqual(candidateLines(letter, in: "no\u{AD}ne\nwin"), ["win"])
     }
 
     /// A whole chapter may hold a match when the anchor stands anywhere in
