@@ -151,6 +151,65 @@ final class BrailleExportUEBMathTests: XCTestCase {
         XCTAssertEqual(joined.last?.equations.first?.range.lowerBound, 1)
     }
 
+    /// The table should see a word on either side of punctuation (RUEB 7.5–6).
+    /// Only the equation itself should differ from the same text with "oak".
+    func testEquationPunctuationAndEmphasisInEveryUEBTable() throws {
+        let eq = try equation("<msup><mi>x</mi><mn>2</mn></msup>")
+        let marks = ["", ".", ",", ";", ":", "!", "?", "??", "?!", "…", "—", "–", "-", "/", " ?", "-?"]
+        let pairs = marks.map { ("", $0) } + [("(", ")?"), ("[", "]"), ("{", "}"), ("“", "?”"),
+                                              ("‘", "’"), ("«", "»"), ("\"", "\""), ("'", "'")]
+        var words: [ExportBlock] = [], formulas: [ExportBlock] = []
+        for style: BrailleEmphasis in [[], .italic, .bold, [.bold, .italic]] {
+            /// Keep one continuous style through the equation and its punctuation.
+            func styled(_ text: String) -> ExportRun {
+                ExportRun(text, isEmphasis: style.contains(.italic), isStrong: style.contains(.bold))
+            }
+            for (open, close) in pairs {
+                var power = styled(eq.reading)
+                power.equation = eq
+                words.append(.paragraph([styled("Read \(open)oak\(close) now")]))
+                formulas.append(.paragraph([styled("Read \(open)"), power, styled("\(close) now")]))
+            }
+        }
+        let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: words + formulas)
+        let blocks = BrailleExportBlocks.printBlocks(of: document)
+        let folder = try makeSandboxDirectory("UEBPunctuation")
+        let tables = BrailleTableCatalog.exportTables.filter { $0.englishCode == .unified }
+        XCTAssertFalse(tables.isEmpty)
+        for table in tables {
+            let format = BraillePageFormat(cellsPerLine: 80, numbersPages: false)
+            let options = BrailleExportOptions(page: format, table: table.id)
+            let pages = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: folder)
+            let rows = pages.flatMap { $0 }.filter { !$0.isEmpty }
+            XCTAssertEqual(rows.count, words.count * 2, table.id)
+            let power = table.contraction == .no ? "⠭⠔⠼⠃" : "⠭⠰⠔⠼⠃"
+            for (control, result) in zip(rows.prefix(words.count), rows.dropFirst(words.count)) {
+                XCTAssertTrue(control.contains("⠕⠁⠅"), table.id)
+                XCTAssertEqual(result, control.replacingOccurrences(of: "⠕⠁⠅", with: power), table.id)
+            }
+        }
+    }
+
+    /// A closing question mark, bracket or quote belongs before the grade 1
+    /// terminator even when it comes from the next print run (GTM 1.7.3).
+    func testGrade1PassageEndsAfterOutsidePunctuation() throws {
+        let eq = try equation(["a", "b", "c"].map { "<msub><mi>x</mi><mi>\($0)</mi></msub>" }.joined(separator: "<mo>=</mo>"))
+        var run = ExportRun(eq.reading)
+        run.equation = eq
+        let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: [
+            .paragraph([ExportRun("“"), run, ExportRun("?” Next.")]),
+            .paragraph([ExportRun("("), run, ExportRun(").")]),
+            .paragraph([run, ExportRun(" ?")]),
+        ])
+        let folder = try makeSandboxDirectory("UEBPassage")
+        let options = BrailleExportOptions(page: BraillePageFormat(numbersPages: false), table: "en-ueb-g2.ctb")
+        let pages = try BrailleDocumentWriter.pages(of: BrailleExportBlocks.printBlocks(of: document), options: options, workingIn: folder)
+        let text = pages.flatMap { $0 }.joined(separator: "\n")
+        XCTAssertTrue(text.contains("⠉⠦⠴⠰⠄"))
+        XCTAssertTrue(text.contains("⠉⠐⠜⠲⠰⠄"))
+        XCTAssertTrue(text.contains("⠉⠰⠄⠀⠰⠦"))
+    }
+
     /// Non-UEB tables keep the plain reading even when equations are present.
     func testNonUEBTableKeepsPlainReading() throws {
         let frac = try equation("<mfrac><mi>a</mi><mi>b</mi></mfrac>")
