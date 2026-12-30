@@ -1487,9 +1487,10 @@ final class AudioPitchPlaybackTests: XCTestCase {
     ///
     /// The player starts the tap's time before the place, 35 ms at a book's
     /// rate and up to 0.14 s at 8 kHz, and gives the tap silence until it is
-    /// reached. It tells that time in steps of 12 ms of listening. After a
-    /// pause GitHub's Mac left out 34 ms of the recording unless the seek
-    /// was made again as the player started.
+    /// reached. It tells that time in steps of 12 ms of listening. As it
+    /// starts it may leave out one round of the output device, as much as a
+    /// call of the tap renders: 20 ms of listening on a Mac with a sound
+    /// device, and 86 ms on GitHub's, which has none.
     private func assertTheRecordingGoesOn(
         from place: TimeInterval,
         through tap: AudioPitchTap,
@@ -1515,7 +1516,8 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertGreaterThan(jump, -0.3 * speed, "the tap's time went on \(jump) s from \(place)", file: file, line: line)
         #if DEBUG
         let sound = try XCTUnwrap(counts.soundAfterJump, "\(counts)", file: file, line: line) - place
-        XCTAssertTrue((-0.02 * speed...0.06 * speed).contains(sound), "the recording went on \(sound) s from \(place)", file: file, line: line)
+        let round = Double(counts.renderedFrames) / Double(max(counts.renderedCalls, 1)) / counts.sampleRate
+        XCTAssertTrue((-0.02 * speed...(round + 0.03) * speed).contains(sound), "the recording went on \(sound) s from \(place), rounds of \(round) s", file: file, line: line)
         // Where each began, for the log, as it differs from Mac to Mac.
         print("FU47 from \(place) at \(counts.sampleRate) Hz, speed \(speed): recordingMs=\(milliseconds(sound)) tapMs=\(milliseconds(jump)) tapAheadOfClockMs=\(milliseconds(counts.furthestTime - clock)) \(counts)")
         #endif
