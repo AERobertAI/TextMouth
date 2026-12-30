@@ -2797,7 +2797,7 @@ enum FileImportService {
         try run.begin(.savingRecord, in: staging.directory)
         try writeVerifiedRecord(of: book, contentIndex: content.index, into: staging.directory, feedLink: feedLink, replacing: replaced)
 
-        try run.begin(.publishing, in: staging.directory)
+        try beginPublishing(book, from: staging, run: &run)
         try publish(staging)
         // The tracks left out of a book of several (review9 finding 2), then
         // the transcripts not attached, as one message.
@@ -2805,6 +2805,16 @@ enum FileImportService {
             book: book, report: content.report, notice: joinedNotices(run.audioNotice, transcriptNotice), lacksSound: run.lacksSound,
             leftOutCompanion: transcriptNotice != nil
         )
+    }
+
+    /// Begins the last step of `book`'s import, with the directory of its
+    /// library folder in place. An empty folder that was renamed, moved or
+    /// deleted since the import began took its directory along at once. The
+    /// book still goes to the old place, and the library brings it to where
+    /// the folder is by now (`LibraryViewModel.followFolder(of:)`).
+    static func beginPublishing(_ book: Book, from staging: ImportStaging, run: inout ImportRun) throws {
+        try run.begin(.publishing, in: staging.directory)
+        try TextMouthPaths.ensureLibrarySubfolder(book.folderPath)
     }
 
     /// What reading a book's content as the reader will produced: the index

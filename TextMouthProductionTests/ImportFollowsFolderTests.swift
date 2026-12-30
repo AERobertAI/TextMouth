@@ -65,31 +65,41 @@ final class ImportFollowsFolderTests: XCTestCase {
 
     /// An empty folder is renamed at once, whatever is on its way into it.
     func testABookOnItsWayIntoAnEmptyFolderFollowsIt() async throws {
-        try await checkARenameDuringAnImport(after: [])
+        try await checkAChangeDuringAnImport(after: [])
+    }
+
+    /// So is one that is deleted: the book goes into the folder above it.
+    func testABookOnItsWayIntoADeletedFolderGoesIntoTheFolderAbove() async throws {
+        let inbox = self.inbox
+        try await checkAChangeDuringAnImport(after: [], endsIn: shelf) { $0.removeFolderAndEverything(inbox) }
+        XCTAssertEqual(model.library.folders.map(\.fullPath), [shelf.fullPath], "the deleted folder came back")
     }
 
     /// The rename of a folder with books waits for the import under way,
     /// whose book it didn't know of when it began.
     func testABookOnItsWayFollowsTheOthersOfItsFolder() async throws {
-        try await checkARenameDuringAnImport(after: ["Harbour Lights"])
+        try await checkAChangeDuringAnImport(after: ["Harbour Lights"])
     }
 
     /// A typed text or a recording joins the library by a way of its own,
     /// once the index that names it is on disk.
     func testATypedTextOnItsWayFollowsItsFolder() async throws {
-        try await checkARenameDuringAnImport(after: []) {
+        try await checkAChangeDuringAnImport(after: [], importing: {
             self.model.createBookFromText(
                 title: "Tide Tables", author: "", text: "High water comes fifty minutes later each day.",
                 toFolder: self.inbox.fullPath
             )
-        }
+        })
     }
 
     /// Imports the texts named `earlier`, and then the book "Tide Tables",
-    /// a text file unless `importing` adds it. The folder is renamed during
-    /// that one's copying. All of them end in the renamed folder.
-    private func checkARenameDuringAnImport(
-        after earlier: [String], line: UInt = #line, importing: (() -> Void)? = nil
+    /// a text file unless `importing` adds it. During that one's copying
+    /// `changing` changes the folder, which is renamed without it. All the
+    /// books end in `endsIn`, the renamed folder without it, and nothing is
+    /// left at the old place.
+    private func checkAChangeDuringAnImport(
+        after earlier: [String], importing: (() -> Void)? = nil, endsIn: BookFolder? = nil, line: UInt = #line,
+        changing: (@MainActor @Sendable (LibraryViewModel) -> Void)? = nil
     ) async throws {
         model.importFiles(urls: try texts(earlier), toFolder: inbox.fullPath)
         await waitForQueuedImports(in: model)
@@ -99,10 +109,10 @@ final class ImportFollowsFolderTests: XCTestCase {
         queue.stepObserver = { step, _ in
             guard step == .copying else { return }
             Task { @MainActor in
-                model.renameFolder(inbox, to: renamed.name)
+                if let changing { changing(model) } else { model.renameFolder(inbox, to: renamed.name) }
                 // It is done at once, or holds the storage work and waits.
                 let deadline = Date().addingTimeInterval(10)
-                while !model.library.folders.contains(where: { $0.fullPath == renamed.fullPath }),
+                while model.library.folders.contains(where: { $0.fullPath == inbox.fullPath }),
                       StorageBoundary.shared.heldFor == nil, Date() < deadline {
                     try? await Task.sleep(for: .milliseconds(5))
                 }
@@ -124,7 +134,9 @@ final class ImportFollowsFolderTests: XCTestCase {
         while model.library.books.contains(where: { $0.folderPath == inbox.fullPath }), Date() < deadline {
             try await Task.sleep(for: .milliseconds(20))
         }
-        try assertBooks((earlier + ["Tide Tables"]).sorted(), areIn: renamed.fullPath, line: line)
+        try assertBooks((earlier + ["Tide Tables"]).sorted(), areIn: (endsIn ?? renamed).fullPath, line: line)
+        let oldPlace = TextMouthPaths.libraryDir.appendingPathComponent(inbox.fullPath, isDirectory: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: oldPlace.path), "an empty folder stays at the old place", line: line)
     }
 
     // MARK: - An Import That Asks
