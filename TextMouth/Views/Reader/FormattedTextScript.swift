@@ -225,6 +225,7 @@ enum FormattedTextScript {
     ///   letter or a digit, after a space where one without any, or a line
     ///   break, stands between it and the last in the same block; the number
     ///   of the block element holding each; and how many links the page has.
+    ///   For an XHTML document that is not well formed it answers null.
     /// - `setupAligned(words, map, length, trims, edges, parts)`: takes the
     ///   alignment (`FormattedTextAlignment.Result`), makes each block of the
     ///   map focusable, shows any element with an aligned word that the
@@ -700,8 +701,9 @@ enum FormattedTextScript {
         // on any of them played from the first, and VoiceOver, which doesn't
         // move to an element that holds the one it is on, stayed where it was.
         // By its role it is to VoiceOver what a `p` is. Marks right beside
-        // its words, as a full stop after a link, stand in it too.
-        const isMarks = (node) => node && node.nodeType !== 8 && /\S/.test(node.textContent) && !wordy.test(node.textContent);
+        // its words in the line, as a full stop after a link, stand in it too.
+        const isMarks = (node) => node && /\S/.test(node.textContent) && !wordy.test(node.textContent)
+          && (node.nodeType === 3 || (node.nodeType === 1 && isInline(node)));
         blockElements.forEach((element, number) => {
           if (!shared.has(element)) { return; }
           const {first, last} = ends[number];
@@ -711,11 +713,11 @@ enum FormattedTextScript {
           let end = childHolding(around, last);
           while (isMarks(start.previousSibling)) { start = start.previousSibling; }
           while (isMarks(end.nextSibling)) { end = end.nextSibling; }
-          const paragraph = document.createElementNS(XHTML, 'span');
-          paragraph.setAttribute('role', 'paragraph');
-          start.before(paragraph);
-          while (paragraph.lastChild !== end) { paragraph.append(paragraph.nextSibling); }
-          blockElements[number] = paragraph;
+          const own = document.createElementNS(XHTML, 'span');
+          own.setAttribute('role', 'paragraph');
+          start.before(own);
+          while (own.lastChild !== end) { own.append(own.nextSibling); }
+          blockElements[number] = own;
         });
         return {texts: kept.map((node, index) => gaps[index] + node.data), blocks: keptBlock, links: links.length};
       }

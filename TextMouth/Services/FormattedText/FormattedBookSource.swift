@@ -159,8 +159,8 @@ struct FormattedBookSource: Equatable, Sendable {
     /// extension. A document is XHTML when its extension says so, when the
     /// book is an EPUB (whose documents are XHTML whatever they are named),
     /// or when it begins as XML does, so a self-closing tag and MathML read
-    /// as the book wrote them; a document that is not well formed then
-    /// fails to line up and is shown as TextMouth writes it.
+    /// as the book wrote them; a document that is not well formed is
+    /// refused (`prepare`) and shown as TextMouth writes it.
     static func contentType(forPath path: String, data: Data, kind: Kind) -> String {
         let fileExtension = (path as NSString).pathExtension.lowercased()
         switch fileExtension {

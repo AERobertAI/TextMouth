@@ -396,7 +396,7 @@ final class FormattedBookSourceTests: XCTestCase {
         let pages = [
             ("<div>One <i>oar</i>.<br><br>[<a href='#x'>Two</a>] oars.<br>\n<br>Three<br>oars.</div>",
              ["span One oar.", "span [Two] oars.", "span Three oars."]),
-            ("One oar.<h2>Two</h2>Three oars.<hr>Four oars.<p>Five.</p>",
+            ("One oar.<h2>Two</h2>Three oars.<center>* * *</center>Four oars.<p>Five.</p>",
              ["span One oar.", "h2 Two", "span Three oars.", "span Four oars.", "p Five."]),
             ("<ul><li>One<ul><li>Two</li></ul></li></ul><h1>Three<br><br>oars</h1>", ["span One", "li Two", "h1 Three oars"]),
             ("<style>h4, h4 + p { display: inline }</style><div><h4>One.</h4> <p>Two oars.</p></div>", ["h4 One.", "p Two oars."]),
