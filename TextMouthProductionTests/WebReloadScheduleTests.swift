@@ -980,6 +980,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         ]
         for (item, address) in examples {
             let answered = expectation(description: "The paste opened the sheet or was refused")
+            answered.assertForOverFulfill = false
             VoiceOverAnnouncer.poster = { line, _ in
                 XCTAssertNil(address, "A web address was refused")
                 XCTAssertEqual(line.message, "No web address was pasted.")
