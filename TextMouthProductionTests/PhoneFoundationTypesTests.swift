@@ -235,6 +235,12 @@ final class PhoneReaderSheetTests: XCTestCase {
             }
         }
     }
+
+    /// The sheets that list places of a book close as the next book takes the screen. The sleep timer goes on with that book,
+    /// and what was typed over Book Settings, or an export, is still the last book's.
+    func testTheSheetsThatListPlacesCloseWithTheirBook() {
+        XCTAssertEqual(PhoneReaderSheet.allCases.filter(\.closesWithItsBook), [.bookmarks, .headings, .search, .goTo])
+    }
 }
 
 /// `ReaderPhoneHooks`: every default leaves the reader as on the Mac.
