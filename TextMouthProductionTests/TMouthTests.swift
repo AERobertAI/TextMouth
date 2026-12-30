@@ -161,6 +161,7 @@ final class TMouthTests: XCTestCase {
             assertOutput(prefix + command + ["--json"], "[\(saved)]\n")
         }
         assertOutput(prefix + ["search", "missing", "--json"], "[]\n")
+        assertOutput(prefix + ["search", "--", "-missing"], "")
         let book = #"{"author":"Ana Ruiz","bookmarks":[],"duration":null,"format":"markdown","headings":[],"id":"\#(id)","language":null,"pages":null,"pictures":null,"title":"Ledger"}"#
         assertOutput(prefix + ["info", id, "--json"], book + "\n")
 
@@ -170,6 +171,13 @@ final class TMouthTests: XCTestCase {
         assertOutput(["feed", feed.path], "News\nhttps://paper.example/rss\n")
         let subscriptions = #"{"format":"opml","subscriptions":[{"title":"News","url":"https://paper.example/rss"}]}"#
         assertOutput(["feed", "--json", feed.path], subscriptions + "\n")
+        let rss = try TextPipelineFixtures.writeText(
+            #"<rss version="2.0"><channel><title>Orders</title><item><title>Shipped</title></item></channel></rss>"#,
+            named: "Orders.xml", for: self)
+        assertOutput(["feed", rss.path], "Orders\nFormat: RSS\n1. Shipped\n")
+        let item = #"{"author":null,"bytes":null,"chapters":null,"duration":null,"enclosure":null,"link":null,"title":"Shipped","transcripts":[],"type":null}"#
+        let news = #"{"author":null,"format":"rss","items":[\#(item)],"link":null,"title":"Orders"}"#
+        assertOutput(["feed", rss.path, "--json"], news + "\n")
 
         let archive = try makeTemporaryZip(prefix: "tmouth", entries: ["Ledger.md": Data("# Ledger".utf8)])
         defer { try? FileManager.default.removeItem(at: archive) }
@@ -321,8 +329,9 @@ final class TMouthTests: XCTestCase {
     /// Neither a missing stream nor EOF nor undecodable data can cause a
     /// wait for keyboard input, a single-byte guess or a partial success.
     func testMissingEmptyBinaryAndOversizePipesAreRefused() throws {
-        for command in ["read", "info", "feed"] {
-            let args = [command, "-"]
+        let target = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent("Copy.txt")
+        for command in ["read", "info", "feed", "convert"] {
+            let args = [command, "-"] + (command == "convert" ? ["-o", target.path] : [])
             for result in [call(args), try piped(args, Data())] {
                 refused(result)
                 XCTAssertEqual(result.status, 1)
@@ -332,6 +341,7 @@ final class TMouthTests: XCTestCase {
                 refused(try piped(args, bytes))
             }
         }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
         let tooLong = try DocumentByteLimit.$current.withValue(8) {
             try piped(["read", "-"], Data("123456789".utf8))
         }
@@ -1245,13 +1255,23 @@ final class TMouthTests: XCTestCase {
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: data.root)
         let index = LibraryFileAwaited.index.url(in: data.root)
         let before = try Data(contentsOf: index)
+        let names = try FileManager.default.contentsOfDirectory(atPath: data.root.path).sorted()
         for dir in [data.root, link] {
             for name in ["library.json", "New.md"] {
                 refused(call(["convert", data.file.path, "--data-dir", data.root.path, "--to", "md",
                               "--force", "--out", dir.appendingPathComponent(name).path]))
             }
+            // Exercise the inferred writer, a pipe, and an existing
+            // destination directory with both real and aliased paths.
+            let args = ["--data-dir", data.root.path, "convert", "-fo"]
+            refused(try piped(args + [dir.appendingPathComponent("New.md").path, "-"], Data("New.".utf8)))
+            let batch = call(args + [dir.path, "-tmd", data.file.path, data.file.path])
+            XCTAssertEqual(batch.status, 1)
+            XCTAssertTrue(batch.bytes.isEmpty)
+            XCTAssertEqual(batch.error.split(separator: "\n").count, 2)
         }
         XCTAssertEqual(try Data(contentsOf: index), before)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: data.root.path).sorted(), names)
         XCTAssertFalse(FileManager.default.fileExists(atPath: data.root.appendingPathComponent("New.md").path))
         // A missing root could be an offline location. Its own name
         // cannot be taken by a new file either.
@@ -1437,7 +1457,9 @@ final class TMouthTests: XCTestCase {
             ["--help"], ["read", book.path], ["read", book.path, "--chapter", "2"], ["read", book.path, "--headings"],
             ["info", book.path], ["info", book.path, "--json"], ["convert", book.path, "--to", "md", "--out", converted.path],
             ["list"], ["search", "coil", "of", "cable"], ["info", data.row.id.uuidString],
-            ["archive", "list", book.path], ["archive", "extract", book.path, "--out", extracted.path], ["feed", feed.path]
+            ["archive", "list", book.path], ["archive", "extract", book.path, "--out", extracted.path], ["feed", feed.path],
+            ["list", "--folder=Examples", "--limit=1", "-j"], ["search", "coil", "--folder", "Examples", "--limit", "1"],
+            ["info", "-j", book.path, book.path], ["read", "-c1", book.path, book.path]
         ]
         var output = ""
         let prefix = ["--data-dir", root.path]
