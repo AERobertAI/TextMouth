@@ -133,13 +133,19 @@ extension TMouth {
     /// heard doesn't answer it. Nil when there is no terminal to ask on.
     static func terminalQuestion(input: Int32 = STDIN_FILENO, errors: Int32 = STDERR_FILENO) -> ((String) -> String?)? {
         guard isatty(input) == 1, isatty(errors) == 1 else { return nil }
+        let terminal = FileHandle(fileDescriptor: errors)
         return { question in
             tcflush(input, TCIFLUSH)
-            try? FileHandle(fileDescriptor: errors).write(contentsOf: Data(question.utf8))
+            try? terminal.write(contentsOf: Data(question.utf8))
             // A terminal hands over one line at a time.
             var typed = [UInt8](repeating: 0, count: 1024)
             let count = Darwin.read(input, &typed, typed.count)
-            return count > 0 ? String(decoding: typed.prefix(count), as: UTF8.self) : nil
+            guard count > 0 else {
+                // Ctrl-D ends no line, and what comes next needs one of its own.
+                try? terminal.write(contentsOf: Data("\n".utf8))
+                return nil
+            }
+            return String(decoding: typed.prefix(count), as: UTF8.self)
         }
     }
 }

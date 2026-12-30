@@ -275,7 +275,8 @@ final class TMouthDeleteTests: XCTestCase {
     // MARK: - The Terminal
 
     /// The question shows on the terminal, and only what is typed after it
-    /// answers it: a line typed earlier could belong to anything.
+    /// answers it: a line typed earlier could belong to anything. After
+    /// Ctrl-D, which ends no line, the next words have a line of their own.
     func testOnlyWhatIsTypedAfterTheQuestionAnswersIt() throws {
         for (typed, line) in [("\n", "\n"), ("yes\n", "yes\n"), ("\u{4}", nil)] as [(String, String?)] {
             var master: Int32 = -1, terminal: Int32 = -1
@@ -290,6 +291,7 @@ final class TMouthDeleteTests: XCTestCase {
             Self.typeLine(typed, on: master, after: "Remove it?", done: listener)
             XCTAssertEqual(ask("Remove it?"), line, typed.debugDescription)
             wait(for: [listener], timeout: 20)
+            XCTAssertTrue(Self.shown(on: master, until: "\r\n").contains("\r\n"), typed.debugDescription)
         }
     }
 
@@ -366,19 +368,26 @@ final class TMouthDeleteTests: XCTestCase {
     }
 
     /// Types `text` at the terminal whose other end is `master` once it shows
-    /// `question`, or after ten seconds without it, so that no test hangs.
+    /// `question`.
     private nonisolated static func typeLine(_ text: String, on master: Int32, after question: String, done: XCTestExpectation) {
         Thread.detachNewThread {
-            var shown = ""
-            var bytes = [UInt8](repeating: 0, count: 1_024)
-            var entry = pollfd(fd: master, events: Int16(POLLIN), revents: 0)
-            while !shown.contains(question), poll(&entry, 1, 10_000) > 0 {
-                let count = read(master, &bytes, bytes.count)
-                guard count > 0 else { break }
-                shown += String(decoding: bytes.prefix(count), as: UTF8.self)
-            }
+            _ = shown(on: master, until: question)
             _ = write(master, text, text.utf8.count)
             done.fulfill()
         }
+    }
+
+    /// What the terminal whose other end is `master` shows from now on, up
+    /// to `words`, or until ten seconds bring nothing, so that no test hangs.
+    private nonisolated static func shown(on master: Int32, until words: String) -> String {
+        var shown = ""
+        var bytes = [UInt8](repeating: 0, count: 1_024)
+        var entry = pollfd(fd: master, events: Int16(POLLIN), revents: 0)
+        while !shown.contains(words), poll(&entry, 1, 10_000) > 0 {
+            let count = read(master, &bytes, bytes.count)
+            guard count > 0 else { break }
+            shown += String(decoding: bytes.prefix(count), as: UTF8.self)
+        }
+        return shown
     }
 }
