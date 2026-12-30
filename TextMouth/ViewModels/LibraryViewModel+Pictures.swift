@@ -219,6 +219,23 @@ extension LibraryViewModel {
             return PictureWording.finished(described: 0, left: 0, unreadable: list.missing)
         }
 
+        // Serialize every save with moves and edits. Ask where the book
+        // is only after any pending move has finished, even mid-run.
+        var saved = PictureDescriptionStore.RunSave()
+        let save: @MainActor @Sendable (PictureDescriptionRecord) async throws -> Void = { record in
+            let previous = saved
+            saved = try await OffMainWork.runThrowing {
+                let boundary = StorageBoundary.shared
+                return try boundary.perform(.textExtraction) { _ in
+                    let placed = DispatchQueue.main.sync { self.atItsPlaceNow(book) }
+                    let current = boundary.rebasedToCurrent(placed ?? book)
+                    guard !current.isPasswordProtected else { throw LibraryEditFailure(message: ProtectionWording.explanation) }
+                    if edit != nil { try Self.checkEditedSource(of: current) }
+                    return try PictureDescriptionStore.writeDescribed(record, since: existing, for: current, after: previous)
+                }
+            }
+        }
+        describer.checkpoint = save
         let outcome: PictureDescriber.Outcome
         let pace = PictureProgressPace()
         do {
@@ -243,23 +260,9 @@ extension LibraryViewModel {
         // the first result, even if some pictures have since gone away.
         let needsText = !(outcome.wasCancelled && outcome.describedCount == 0) && (changed || !record.pictures.isEmpty)
 
-        var saved = (describedCount: 0, keptPrevious: false, total: 0)
         if changed && needsText {
-            // The record is written as storage work, before the text that is
-            // written from it, and with what came in while the run went on.
-            // Asked for within that work, which waits for a move under way,
-            // the book's place is where its package stays.
             do {
-                saved = try await OffMainWork.runThrowing {
-                    let boundary = StorageBoundary.shared
-                    return try boundary.perform(.textExtraction) { _ in
-                        let placed = DispatchQueue.main.sync { self.atItsPlaceNow(book) }
-                        let current = boundary.rebasedToCurrent(placed ?? book)
-                        guard !current.isPasswordProtected else { throw LibraryEditFailure(message: ProtectionWording.explanation) }
-                        if edit != nil { try Self.checkEditedSource(of: current) }
-                        return try PictureDescriptionStore.writeDescribed(record, since: existing, for: current)
-                    }
-                }
+                try await save(record)
             } catch {
                 return PictureWording.failed(error.localizedDescription)
             }

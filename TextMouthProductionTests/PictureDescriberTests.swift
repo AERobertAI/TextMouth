@@ -1571,6 +1571,64 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(try cachedMarkdown(of: book), before)
     }
 
+    /// Read the files as a relaunch would find them between pictures.
+    /// The first two take 90 seconds each, the third another three minutes.
+    /// Only the fourth improves an existing description.
+    @MainActor
+    func testLongRunsSaveAlongTheWayButRewriteTextAndKeepEarlierWordsOnlyOnce() async throws {
+        let chart = try DrawnPictures.plainPNG(width: 123, height: 90)
+        let url = try writePictureEPUB(chapters: [
+            """
+            <h1>Figures</h1><p>Output by month.</p>
+            <p><img src="../images/a.png"/></p><p><img src="../images/b.png"/></p>
+            <p><img src="../images/c.png"/></p><p><img src="../images/d.png"/></p>
+            """,
+        ], pictures: [
+            "a.png": try DrawnPictures.plainPNG(width: 120, height: 90),
+            "b.png": try DrawnPictures.plainPNG(width: 121, height: 90),
+            "c.png": try DrawnPictures.plainPNG(width: 122, height: 90),
+            "d.png": chart,
+        ])
+        for improving in [false, true] {
+            var book = try makeBook(holding: url)
+            let package = book.tmbDirectory
+            let file = TextMouthPaths.pictureDescriptionsPath(in: package)
+            let backup = TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package)
+            if improving {
+                let old = PictureDescription(
+                    digest: BookPicture.digest(of: chart), mark: PictureWording.machineMark, text: "A chart.",
+                    tier: .sentence, createdAt: PictureFixtures.date, evidence: PictureFixtures.chart
+                )
+                try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [old]), into: package)
+            }
+            let original = try? Data(contentsOf: file)
+            XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+            let cache = MarkdownCacheService.cacheURL(for: book)
+            let text = try Data(contentsOf: cache)
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: [book])
+            let reader = ScriptedEvidenceReader.finding(PictureFixtures.chart)
+            let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise.")) { image in
+                let completed = image.width - 120
+                let saved = PictureDescriptionStore.read(from: package).record?.pictures ?? []
+                let due = completed >= 2
+                XCTAssertEqual(saved.filter { $0.tier == .caption }.count, due ? completed : 0)
+                XCTAssertEqual(try? Data(contentsOf: backup), due ? original : nil)
+                XCTAssertEqual(try? Data(contentsOf: cache), text)
+            }
+            var describer = PictureFixtures.describer(reader: reader, writer: writer)
+            describer.now = {
+                let count = reader.askedCount
+                return PictureFixtures.date.addingTimeInterval(count > 2 ? 360 : Double(count) * 90)
+            }
+            let report = await library.describePictures(of: book, describer: describer)
+            XCTAssertEqual(report, PictureWording.finished(described: 4, left: 0, keptPrevious: improving))
+            XCTAssertEqual(writer.captionCount, 4)
+            XCTAssertEqual(try? Data(contentsOf: backup), original)
+            XCTAssertEqual(try cachedMarkdown(of: book).components(separatedBy: "The bars rise").count - 1, 4)
+        }
+    }
+
     /// The command needs a package for keeping its descriptions and says
     /// which formats it supports when another format asks.
     func testDescribePicturesNeedsASupportedBookInItsOwnPackage() throws {
