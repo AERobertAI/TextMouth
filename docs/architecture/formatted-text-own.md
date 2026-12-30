@@ -108,6 +108,7 @@ The coordinator checks the page again before passing the words to Export.
 - `prepare` collects each text node of the body that holds a letter or a digit, outside `script`, `style`, `noscript`, `template`, `title`, `desc`, and MathML's annotations, with its block: the nearest element around it not laid out inline.
   An element whose tag parts paragraphs in the reading text (`p`, `li`, `h4`) is a block also where the book sets it in a line, as the items of a menu.
   An element that stands in a line by its name (`span`, `b`, `a`) counts as inline where the book sets it afloat or places it, as a large first letter and a page's number: WebKit calls it a block then, but the reading text runs on through it.
+  An element amid a paragraph's words that stands in no line, as a note that the book hides, is that paragraph's for the same reason.
   It passes over what the reading text leaves out (`PublicationSemantics.isExcludedFromReadingFlow`): elements with `hidden`, lists of pages, and landmarks.
 - Words right in an element with more than one paragraph get a `span` for each, which is their block; its role, `paragraph`, is what a `p` has ([HTML-AAM](https://www.w3.org/TR/html-aam-1.0/)).
   Two line breaks part such paragraphs (a blog's post), or a tag that parts them in the reading text (words right in an old page's body, an item with a list inside); a heading, a link and a `pre` are never divided.

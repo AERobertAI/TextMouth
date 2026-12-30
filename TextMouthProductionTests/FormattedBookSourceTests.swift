@@ -389,7 +389,8 @@ final class FormattedBookSourceTests: XCTestCase {
     /// A post whose paragraphs only line breaks part, an old web page with words right in its body, and an item with a list inside:
     /// each paragraph of the reading text is a block, so a press plays from it, and a move to it takes VoiceOver there. They had
     /// one block together, the element around them, whose beginning every press and every move went to. A heading that its book
-    /// sets in the line of its paragraph is a block itself, and stays a heading to VoiceOver.
+    /// sets in the line of its paragraph is a block itself, and stays a heading to VoiceOver. A paragraph that goes on after a note
+    /// its book hides is one block: it had two, and a press on its first words played from those after the note.
     @MainActor
     func testParagraphsRightInOneElementAreBlocksOfTheirOwn() async throws {
         let pages = [
@@ -399,6 +400,7 @@ final class FormattedBookSourceTests: XCTestCase {
              ["span One oar.", "h2 Two", "span Three oars.", "span Four oars.", "p Five."]),
             ("<ul><li>One<ul><li>Two</li></ul></li></ul><h1>Three<br><br>oars</h1>", ["span One", "li Two", "h1 Three oars"]),
             ("<style>h4, h4 + p { display: inline }</style><div><h4>One.</h4> <p>Two oars.</p></div>", ["h4 One.", "p Two oars."]),
+            ("<p>One <span style='display:none'>oar, two</span> oars.</p><p>Three.</p>", ["p One oar, two oars.", "p Three."]),
         ]
         for (body, blocks) in pages {
             let page = FormattedTextPage(rules: nil)

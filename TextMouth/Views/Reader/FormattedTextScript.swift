@@ -601,7 +601,6 @@ enum FormattedTextScript {
         // they are their paragraph's, though WebKit calls them blocks.
         kept = [];
         keptBlock = [];
-        gaps = [];
         blockElements = [];
         aligned = null;
         const displays = new Map();
@@ -629,7 +628,8 @@ enum FormattedTextScript {
         // page is always one.
         const shared = new Set([body]);
         const partAround = (node) => node.parentElement.closest(parting);
-        // The first and the last kept node of each block.
+        // The first and the last kept node of each block, and the place in
+        // `kept` where its paragraph of the reading text began.
         const ends = [];
         const unread = /^(script|style|noscript|template|title|desc|annotation|annotation-xml)$/i;
         // The reading text leaves out what the book hides, its list of pages
@@ -647,6 +647,8 @@ enum FormattedTextScript {
         // kept, and how many line breaks; a parting tag counts as two.
         let isParted = false;
         let breaks = 0;
+        let paragraph = 0;
+        const parted = [];
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
           if (node.nodeType !== 3 || !wordy.test(node.data)) {
             if (node.nodeType === 3 || node.localName === 'br') { isParted = true; }
@@ -664,24 +666,35 @@ enum FormattedTextScript {
             && (breaks > 1 || (keptBlock[last] !== number && partAround(node) !== partAround(kept[last])))
             && !node.parentElement.closest('h1,h2,h3,h4,h5,h6,summary,pre,a[href]')?.contains(kept[last]);
           if (isNext) {
+            paragraph = kept.length;
             const before = blockElements[keptBlock[last]];
             if (before.contains(element)) { shared.add(before); } else if (element.contains(before)) { shared.add(element); }
           }
-          if (isNext || number === undefined) {
+          if (number === undefined || ends[number].paragraph !== paragraph) {
+            if (number !== undefined) { shared.add(element); }
             number = blockElements.length;
             numbers.set(element, number);
             blockElements.push(element);
-            ends.push({first: node});
+            ends.push({first: node, paragraph: paragraph});
+          }
+          // The paragraph goes on after an element amid its words that
+          // stands in no line (a note that the book hides, a line set by
+          // itself). The reading text runs on through that, so it is the
+          // paragraph's: with a block of its own there, a press on the
+          // words before it played from those after it.
+          for (let index = last; index >= paragraph && keptBlock[index] !== number && ends[number].first !== node; index--) {
+            keptBlock[index] = number;
           }
           ends[number].last = node;
           breaks = 0;
-          // Chinese lines up across one white space, and not across two.
-          const needsGap = isParted && keptBlock[last] === number && !/\s$/.test(kept[last].data) && !/^\s/.test(node.data);
-          gaps.push(needsGap ? ' ' : '');
+          parted.push(isParted);
           isParted = false;
           kept.push(node);
           keptBlock.push(number);
         }
+        // Chinese lines up across one white space, and not across two.
+        gaps = kept.map((node, index) => parted[index] && keptBlock[index - 1] === keptBlock[index]
+          && !/\s$/.test(kept[index - 1].data) && !/^\s/.test(node.data) ? ' ' : '');
         // Each paragraph right in a shared element gets one of its own, to
         // be pressed and gone to. With the shared one for them all, a press
         // on any of them played from the first, and VoiceOver, which doesn't
