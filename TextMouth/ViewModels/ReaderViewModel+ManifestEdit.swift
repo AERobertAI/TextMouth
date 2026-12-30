@@ -74,6 +74,7 @@ extension ReaderViewModel {
         // This reader's sleep timer for the end of the heading waits for
         // the heading after the cursor in the new arrangement.
         refreshSleepTimerHeading()
+        followNewOrderAfterHeadingPause()
         savePosition()
         refreshPlaybackUI(forceVisibleTextRefresh: true)
     }

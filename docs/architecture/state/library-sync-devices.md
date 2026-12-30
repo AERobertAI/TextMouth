@@ -92,7 +92,7 @@ Neither a baseline without a number, from before 0.6.19, nor sync that is off, n
 
 When the library or a feed's record can't be saved after a merge, as on a full disk, the merged rows stay in memory and their keys wait for the next sync.
 From then on the baseline in memory goes with the library in memory, and `baseline.json` with the files, which the next start reads (`SyncProjection.saved`).
-`SyncEngine.didApply` notes what the merge brought, and the next recording takes into the baseline what the library has of it (`absorbUnsaved(in:)`).
+`SyncEngine.didApply` notes what the merge brought, and the next recording takes into the baseline what the library has of it (`absorbUnsaved(in:removed:unsaved:)`).
 So none of it goes out as a change made here, whatever the other devices say by then, but a change the listener makes of it does.
 Only a change back to what the file has, made in the seconds before that recording, is not seen: the next sync brings the merged value again.
 Once a merge lands, all of the library is saved, and the two baselines are one again (`noteSaved(besides:)`), but for a feed whose record still waits.

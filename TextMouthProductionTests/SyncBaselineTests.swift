@@ -77,8 +77,9 @@ final class SyncBaselineTests: XCTestCase {
 
     /// A merge changes the recording of a bookmark, renames a book, turns the reading list round, removes a book and adds
     /// one. Then nothing can be saved, and the library has any part of that, as the listener was busy with the rest. None
-    /// of it is a change made here, but every bookmark that the listener takes out is, and the baseline's file goes on
-    /// saying what it said (B379).
+    /// of it is a change made here, but every bookmark that the listener takes out is (B379). The next start, which finds
+    /// each book as its own record has it, saved or not, and the list as the baseline's file has it (B120), sends nothing
+    /// but those.
     func testAnUnsavedMergeIsKnownAsFarAsTheLibraryHasIt() throws {
         let place = ReadingPosition(characterOffset: 40).place
         let marks = ["before", "song"].map { AudioEditPlaces.Mark(file: .init(book: $0), at: place) }
@@ -125,10 +126,18 @@ final class SyncBaselineTests: XCTestCase {
             let removals = Dictionary(uniqueKeysWithValues: bookmarks.prefix(has(3) ? 3 : 4).map { ($0, JSONValue.null) })
             // The listener takes the bookmarks out after the next recording, or before it.
             for (looked, now, made) in [(library, library, [:]), (library, emptied, removals), (emptied, emptied, removals)] {
-                var known = noted
-                known.absorbUnsaved(in: SyncProjection.of(looked, contents: [:]))
-                XCTAssertEqual(SyncMerge.changes(from: known, to: SyncProjection.of(now, contents: [:]), atLaunch: false), made, "\(part)")
-                XCTAssertEqual(known.saved, baseline, "\(part)")
+                for unsaved in [SyncUnsavedRecords(index: true), SyncUnsavedRecords(index: true, books: Set(ids))] {
+                    var known = noted
+                    XCTAssertTrue(known.absorbUnsaved(in: SyncProjection.of(looked, contents: [:]), removed: [], unsaved: unsaved))
+                    XCTAssertEqual(SyncMerge.changes(from: known, to: SyncProjection.of(now, contents: [:]), atLaunch: false), made, "\(part)")
+                    var start = looked
+                    if !unsaved.books.isEmpty {
+                        start.books = looked.books.map { row in before.books.first { $0.id == row.id } ?? row }
+                    }
+                    start = known.saved.restoringArrangement(ofOlder: start)
+                    let sent = SyncMerge.changes(from: known.saved, to: SyncProjection.of(start, contents: [:]), atLaunch: true)
+                    XCTAssertEqual(sent, looked == emptied && unsaved.books.isEmpty ? made : [:], "\(part)")
+                }
             }
         }
     }

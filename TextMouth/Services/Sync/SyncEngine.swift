@@ -322,10 +322,12 @@ actor SyncEngine {
     ///   - readAgain: whether the library was read from the disk again since the last record, as by an
     ///     index recovery: what it lacks is then held as at launch, until the next `settleLaunch`.
     ///   - confirming: the removals held when the listener chose Sync Now. Only this record may send them.
+    ///   - unsaved: what of `library` and the feeds can't be saved now: the next start won't find it.
     @discardableResult
     func record(
         library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), readAgain: Bool = false,
-        removalIDs: Set<UUID>? = nil, confirming: Set<SyncKey> = [], feedRecords: [UUID: FeedRecord] = [:]
+        removalIDs: Set<UUID>? = nil, confirming: Set<SyncKey> = [], feedRecords: [UUID: FeedRecord] = [:],
+        unsaved: SyncUnsavedRecords = SyncUnsavedRecords()
     ) throws -> SyncRecordResult {
         if readAgain {
             launchHold = SyncLaunchHold()
@@ -337,7 +339,8 @@ actor SyncEngine {
         var projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists, feedRecords: feedRecords)
         let otherKind = booksOfOtherKind(in: library)
         projection.leaveOut(placesOf: otherKind.replaced, settingsOf: otherKind.awaited)
-        baseline.absorbUnsaved(in: projection)
+        let requests = (removalIDs ?? []).compactMap { local.removal($0, device: outbox.device) }
+        let isBehind = baseline.absorbUnsaved(in: projection, removed: Set(requests.map(\.book)), unsaved: unsaved)
         // A backup can write a content key into an otherwise lost
         // baseline. Only a full library record can vouch for removals.
         let joining = !baseline.hasLibraryRecord
@@ -396,7 +399,6 @@ actor SyncEngine {
         // Keep the launch hold intact for everything else, even another book
         // missing from the very same index. A failed or undone action leaves
         // a live row, and an unreadable row cannot vouch for a deletion.
-        let requests = (removalIDs ?? []).compactMap { local.removal($0, device: outbox.device) }
         var requested: [SyncKey: SyncStamp] = [:]
         if removalIDs != nil {
             changes = changes.keepingEntries { key, value in
@@ -496,6 +498,7 @@ actor SyncEngine {
         let askedNow = Set(ordered.map(\.key).filter { $0 == $0.rowPresence && changes[$0] == .null })
             .subtracting(requested.keys.filter { !confirmedKeys.contains($0) })
         requested.merge(followingItsRow(askedNow), uniquingKeysWith: { _, now in now })
+        baseline.keepOnDisk(changes.keys, of: unsaved)
         let recorded = try append(ordered.map { [baseline] key, value in
             let answers = replaced(key)
             // A first record after an upgrade discovers marks older than the sync itself.
@@ -507,6 +510,7 @@ actor SyncEngine {
                 staysHere: staying.contains(key), answers: answers, reserved: requested[key]
             )
         }, updatingBaseline: true)
+        if isBehind, recorded == 0 { try saveBaseline() }
         if outbox.device.hasRecordedLibrary != true {
             try outbox.updateDevice { $0.hasRecordedLibrary = true }
         }
@@ -934,7 +938,7 @@ actor SyncEngine {
         launchHold.appliedEpisodes(keys)
         // Once anything landed the library is saved, though the record of a single feed can still have failed.
         let refused = application.appliedKeys.subtracting(keys)
-        if !keys.isEmpty { baseline.noteSaved(besides: Set(refused.compactMap(\.subscription))) }
+        if !keys.isEmpty { baseline.noteSaved(besides: SyncUnsavedRecords(feeds: Set(refused.compactMap(\.subscription)))) }
         // A folder that was folded into another is gone from memory too, and nobody deleted it.
         let folds = application.entriesToRecord.keepingEntries { $0.key.folderID != nil }
         baseline.noteUnsaved(refused, from: sharedWinners(for: refused), own: application.ownValues.merging(folds) { own, _ in own })

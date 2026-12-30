@@ -1659,7 +1659,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         let merge = await world.mac.engine.application(for: saved, voices: nil)
         XCTAssertEqual(merge.library.books.first?.bookmarks.count, 1)
         try await world.mac.engine.didApply(merge, keys: [])
-        let unsaved = try await world.mac.engine.record(library: merge.library, feeds: [])
+        let unsaved = try await world.mac.engine.record(library: merge.library, feeds: [], unsaved: .init(index: true, books: [book.id]))
         XCTAssertEqual(unsaved.recorded, 0)
 
         try world.restart(\.mac)
@@ -1817,7 +1817,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         for feed in [saved, left] {
             let merge = await world.mac.engine.application(for: library, feeds: [feed], voices: nil)
             try await world.mac.engine.didApply(merge, keys: merge.appliedKeys.filter { $0.subscription == nil })
-            let unsaved = try await world.mac.engine.record(library: library, feeds: [left])
+            let unsaved = try await world.mac.engine.record(library: library, feeds: [left], unsaved: .init(feeds: [left.id]))
             XCTAssertEqual(unsaved.recorded, 0)
         }
         try world.restart(\.mac)

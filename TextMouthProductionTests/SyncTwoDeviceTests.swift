@@ -45,17 +45,17 @@ struct SyncTwoDevices {
     /// - Parameters:
     ///   - voices: the voices the device has; nil counts every voice as there.
     ///   - open: the books open in a reader, whose removal waits.
-    ///   - saves: whether the library can be saved, without which none of the merge lands.
+    ///   - unsaved: what can't be saved. Without the library's index none of the merge lands.
     ///   - meanwhile: what the listener changes while the merge is applied.
     /// - Returns: the library the device then holds, and how much its next record sent. That is what the listener
     ///   changed meanwhile, or else nothing: whatever more it sent was something that had just arrived.
     func sync(
-        _ engine: SyncEngine, holding library: Library, voices: Set<String>? = nil, open: Set<UUID> = [], saves: Bool = true,
-        meanwhile: (inout Library) -> Void = { _ in }
+        _ engine: SyncEngine, holding library: Library, voices: Set<String>? = nil, open: Set<UUID> = [],
+        unsaved: SyncUnsavedRecords = SyncUnsavedRecords(), meanwhile: (inout Library) -> Void = { _ in }
     ) async throws -> (library: Library, sentBack: Int) {
-        try await engine.record(library: library)
+        try await engine.record(library: library, unsaved: unsaved)
         _ = try await engine.exchange(in: folder)
-        try await engine.record(library: library)
+        try await engine.record(library: library, unsaved: unsaved)
         let application = await engine.application(for: library, voices: voices)
         let added = application.booksToAdd.map(\.book)
         var current = library
@@ -65,9 +65,9 @@ struct SyncTwoDevices {
         var merged = merge.library
         for book in application.booksToRemove where !open.contains(book) { merged.removeBook(id: book) }
         let keys = merge.appliedKeys(of: application, failed: open.intersection(application.booksToRemove))
-        try await engine.didApply(application, keys: saves ? keys : [])
+        try await engine.didApply(application, keys: unsaved.index ? [] : keys)
         try await engine.settleLaunch(library: merged)
-        let sentBack = try await engine.record(library: merged).recorded
+        let sentBack = try await engine.record(library: merged, unsaved: unsaved).recorded
         return (merged, sentBack)
     }
 }
@@ -315,7 +315,7 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(application.library.books.map(\.title), ["Tide Tables, Revised"])
         try await world.phone.engine.didApply(application, keys: [])
         for _ in 0..<2 {
-            let sent = try await world.phone.engine.record(library: application.library)
+            let sent = try await world.phone.engine.record(library: application.library, unsaved: .init(index: true, books: [book.id]))
             XCTAssertEqual(sent.recorded, 0)
         }
         try world.restart(\.phone)
@@ -325,10 +325,10 @@ final class SyncTwoDeviceTests: XCTestCase {
         XCTAssertEqual(phone.library.books.map(\.title), ["Tide Tables, Revised"])
     }
 
-    /// The Mac's library can't be saved after three merges in a row. What they brought is in it all the same, and stays the
-    /// iPhone's: the bookmark removed there goes here too, and the title typed there follows (B379). What the listener
-    /// changes here meanwhile is theirs, though the library's file has it so already. That file, read at a start or in
-    /// between, has nothing to send either.
+    /// Neither the Mac's library nor the book's own record can be saved after three merges in a row. What they brought is in
+    /// memory all the same, and stays the iPhone's: the bookmark removed there goes here too, and the title typed there
+    /// follows (B379). What the listener changes here meanwhile is theirs, though the library's file has it so already.
+    /// That file, read at a start or in between, has nothing to send either.
     func testWhatUnsavedMergesBroughtIsNotSentAsMadeHere() async throws {
         /// What comes between the failed saves and the one that succeeds.
         enum Between: CaseIterable { case removal, start, readingAgain }
@@ -349,7 +349,7 @@ final class SyncTwoDeviceTests: XCTestCase {
             for (title, bookmarks) in [("Second Edition", [quote, name]), ("Third Edition", [name]), ("Fourth Edition", [name])] {
                 onPhone.edit(book.id) { ($0.title, $0.bookmarks) = (title, bookmarks) }
                 onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
-                let mac = try await world.sync(world.mac.engine, holding: onMac, saves: false)
+                let mac = try await world.sync(world.mac.engine, holding: onMac, unsaved: .init(index: true, books: [book.id]))
                 check(mac.library, title: title, bookmarks: bookmarks)
                 XCTAssertEqual(mac.sentBack, 0)
                 onMac = mac.library
@@ -376,6 +376,56 @@ final class SyncTwoDeviceTests: XCTestCase {
             let start = try await world.mac.engine.record(library: mac)
             XCTAssertEqual(start.recorded, 0, "\(between)")
         }
+    }
+
+    /// A merge that couldn't be saved brought a book, and the listener removes it before the next recording, as while other
+    /// books download. The removal goes to the other device, and the next merge doesn't bring the book again (B379).
+    func testABookThatAnUnsavedMergeBroughtIsRemovedForGood() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-unsaved-arrival"))
+        let phone = world.phone, kept = SyncTestFixtures.book(title: "Tide Tables"), new = SyncTestFixtures.book(title: "Harbor Signals")
+        let before = SyncTestFixtures.library(books: [kept]), both = SyncTestFixtures.library(books: [kept, new])
+        try await world.mac.engine.record(library: both)
+        for book in both.books { try await world.mac.engine.recordContent(SyncTestFixtures.content(of: book), for: book.id) }
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        try await phone.engine.record(library: before, removalIDs: [])
+        _ = try await phone.engine.exchange(in: world.folder)
+        let merge = await phone.engine.application(for: before, voices: nil)
+        XCTAssertEqual(merge.addedBookIDs, [new.id])
+        try await phone.engine.didApply(merge, keys: [])
+
+        try phone.files.removing(new.id, at: Date()) {}
+        try await phone.engine.record(library: before, removalIDs: phone.files.removalIDs())
+        _ = try await phone.engine.exchange(in: world.folder)
+        let next = await phone.engine.application(for: before, voices: nil)
+        XCTAssertEqual(next.addedBookIDs, [])
+        let mac = try await world.sync(world.mac.engine, holding: both).library
+        XCTAssertEqual(mac.books.map(\.title), ["Tide Tables"])
+    }
+
+    /// Two merges in a row can't be saved: the first renames a book, and the second would remove it. The next start makes the
+    /// library again from the books' own records, which have the new title. That is no choice made here, and doesn't bring
+    /// the book back on every device (B120, B379).
+    func testWhatAnUnsavedMergeGaveABookDoesNotUndoItsRemoval() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-unsaved-removal"))
+        let kept = SyncTestFixtures.book(title: "Tide Tables"), gone = SyncTestFixtures.book(title: "Harbor Signals")
+        let saved = SyncTestFixtures.library(books: [kept, gone])
+        var onMac = try await world.sync(world.mac.engine, holding: saved).library
+        var onPhone = try await world.sync(world.phone.engine, holding: saved).library
+        onPhone.edit(gone.id) {
+            ($0.title, $0.bookmarks) = ("Harbor Signals, Revised", [Bookmark(number: 1, chapterIndex: 0, characterOffset: 40)])
+        }
+        onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
+        onMac = try await world.sync(world.mac.engine, holding: onMac, unsaved: .init(index: true)).library
+        XCTAssertEqual(onMac.books.map(\.title), ["Tide Tables", "Harbor Signals, Revised"])
+        onPhone.removeBook(id: gone.id)
+        _ = try await world.sync(world.phone.engine, holding: onPhone)
+        onMac = try await world.sync(world.mac.engine, holding: onMac, open: [gone.id], unsaved: .init(index: true)).library
+
+        try world.restart(\.mac)
+        let start = try await world.mac.engine.record(library: onMac)
+        XCTAssertEqual(start.recorded, 0)
+        let mac = try await world.sync(world.mac.engine, holding: onMac).library
+        XCTAssertEqual(mac.books.map(\.title), ["Tide Tables"])
     }
 
     /// A second device joins with the Reading List's options as TextMouth comes, which are nobody's choice: the first
