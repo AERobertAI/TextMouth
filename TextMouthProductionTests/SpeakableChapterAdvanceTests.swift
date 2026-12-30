@@ -691,6 +691,26 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
         }
     }
 
+    /// Go To while paused abandons the interrupted play. Even a jump within
+    /// its current heading must respect the skip on the next Play.
+    func testAJumpWhilePausedEndsTheExceptionForThePieceUnderWay() throws {
+        let chapter = Chapter(text: "Part\n\nPage\n\nEnd", headings: [
+            Heading(level: 1, text: "Part"), Heading(level: 3, text: "Page", characterOffset: 6),
+            Heading(level: 1, text: "End", characterOffset: 12),
+        ])
+        try withReader(chapters: [chapter]) { reader in
+            defer { silence(reader) }
+            reader.currentCharacterOffset = 2
+            reader.play()
+            reader.pause()
+            reader.toggleHeadingSkip(try XCTUnwrap(reader.headings.first))
+            XCTAssertTrue(reader.speechService.isPaused)
+            reader.navigateTo(chapterIndex: 0, characterOffset: 0)
+            XCTAssertEqual(reader.preparedSpeech(forChapterAt: 0)?.text, "End")
+            XCTAssertEqual(reader.playbackStartPlace()?.characterOffset, 12)
+        }
+    }
+
     /// A look-ahead chosen before a section was skipped is forgotten when the
     /// next one is chosen: its engine is dropped instead of being paired
     /// with the new chapter, and the new choice passes over the now-silent

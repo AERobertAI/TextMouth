@@ -274,7 +274,7 @@ extension ReaderViewModel {
         // Compare only what is still to start in the chapter already loaded.
         guard !isAudioBook, speechService.isActive,
               before.piecesAhead(of: cursorPlace) != after.piecesAhead(of: cursorPlace) else { return }
-        finishingSkippedPieceAt = after.section(holding: cursorPlace) == nil ? nil : cursorPlace
+        finishingSkippedPiece = after.section(holding: cursorPlace).map { (cursorChapterPlay, $0) }
         speakChangedChapter()
     }
 

@@ -324,7 +324,7 @@ extension ReaderViewModel {
     /// them, and Where Am I?'s keeps those the announcement left running.
     func restartPlaybackAtCursor() {
         restartPlaybackBackendOnNextResume = false
-        defer { finishingSkippedPieceAt = nil }
+        defer { finishingSkippedPiece = nil }
         if isAudioBook {
             stopTranscriptPlay()
             restartAudioAtCursor(volume: audioPlaybackService.intendedVolume)
@@ -517,7 +517,7 @@ extension ReaderViewModel {
     /// This reader's minutes sleep timer's countdown halts until Play, as at
     /// a pause (`finishStopping(wasActive:wasSleepTimerFading:)`).
     func stop() {
-        finishingSkippedPieceAt = nil
+        finishingSkippedPiece = nil
         // What was under way counts, as for `pause()`: playback playing or
         // paused, or waiting to play (`isPlaybackUnderWay`): for a chapter's
         // files to download or a Where Am I announcement to end, for a move
@@ -1893,14 +1893,12 @@ extension ReaderViewModel {
     /// Nil when no content is loaded or the index is out of range.
     func speechInputs(forChapterAt chapterIndex: Int) -> ChapterSpeechInputs? {
         guard let content, content.chapters.indices.contains(chapterIndex) else { return nil }
-        let skipped = skippedSections
-        var cuts = skipped.ranges[chapterIndex] ?? []
+        var cuts = skippedSections.ranges[chapterIndex] ?? []
         // Keep the current words only while restarting the interrupted play.
         // A move elsewhere or a later Play follows all skips as usual.
-        if let place = finishingSkippedPieceAt, place.chapter == chapterIndex,
-           chapterIndex == currentChapterIndex, let current = skipped.section(holding: place),
-           current.contains(currentCharacterOffset) {
-            cuts.removeAll { $0 == current }
+        if let piece = finishingSkippedPiece, piece.play == cursorChapterPlay,
+           chapterIndex == piece.play.chapterIndex, piece.range.contains(currentCharacterOffset) {
+            cuts.removeAll { $0 == piece.range }
         }
         return SpeechPreparationSettings(
             repeatedSymbolRule: substitutionService.repeatedSymbolRule,
