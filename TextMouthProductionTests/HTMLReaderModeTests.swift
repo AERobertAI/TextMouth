@@ -47,7 +47,8 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
     // MARK: - Fixtures
 
     /// An HTML book of the library holding `html`, with its text cached as
-    /// the book says it is read, in the encoding `encoding` records.
+    /// the book says it is read, in the encoding `encoding` records. It
+    /// came from the listener's file, unless `source` names a web page.
     private func makeHTMLBook(
         _ title: String, html: String, reading: HTMLReading? = nil, source: WebSource? = nil,
         hash: String = UUID().uuidString, encoding: TextEncodingRecord = .unrecorded
@@ -59,7 +60,8 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         try html.write(to: file, atomically: true, encoding: .utf8)
         var book = Book(
             title: title, format: .html, filePath: file.path, md5Hash: hash, folderPath: folderPath,
-            tmbDirectoryName: packageName, cacheFormatVersion: "3.0.3", htmlReading: reading, webSource: source
+            tmbDirectoryName: packageName, sourceFilePath: source == nil ? "/Users/someone/Documents/\(title).html" : nil,
+            cacheFormatVersion: "3.0.3", htmlReading: reading, webSource: source
         )
         book.textEncodingRecord = encoding
         return try commitCache(of: book)

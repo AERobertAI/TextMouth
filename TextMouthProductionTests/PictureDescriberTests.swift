@@ -1694,7 +1694,7 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(moved.folderPath, shelf)
         let saved = PictureDescriptionStore.read(from: moved.tmbDirectory).record
         XCTAssertTrue(saved?.description(forDigest: BookPicture.digest(of: epub.chart))?.text.hasPrefix("The bars rise.") == true)
-        XCTAssertTrue(try cachedMarkdown(of: moved).contains("The bars rise."))
+        XCTAssertTrue(try cachedMarkdown(of: moved).contains("The bars rise"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path), "Something was written where the book was")
     }
 

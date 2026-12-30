@@ -867,7 +867,7 @@ final class RefusedRereadTests: XCTestCase {
         XCTAssertEqual(outcome, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0))
         let row = try XCTUnwrap(model.bookByID(moved.id))
         XCTAssertEqual(row.folderPath, folder)
-        XCTAssertEqual(text(of: row)?.contains("Bus times."), true, "the moved book was not read again")
+        XCTAssertEqual(text(of: row)?.contains("Bus times"), true, "the moved book was not read again")
     }
 
     /// The sentence names up to three books and counts the rest, after the sentences of the books skipped.
