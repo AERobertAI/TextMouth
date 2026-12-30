@@ -168,7 +168,11 @@ enum BrailleDocumentWriter {
         var result = EmphasizedText(), start = 0
         for span in block.equations {
             let range = span.range
+            // A unit may start in the next run. Keep one translation for
+            // the whole word so numeric mode cannot turn 4cm into 43m.
             guard range.lowerBound >= start, range.upperBound <= scalars.count, !range.isEmpty,
+                  scalars[..<range.lowerBound].last.map(CharacterSet.alphanumerics.contains) != true,
+                  scalars[range.upperBound...].first.map(CharacterSet.alphanumerics.contains) != true,
                   let math = UEBMathTranslator.translation(Data(span.mathML.utf8), contracted: contracted) else { continue }
             result.append(printForBraille(source.slice(start..<range.lowerBound, scalars: scalars)))
             result.append(contentsOf: "o⣿o", source.hasEmphasis ? source.emphasis[range.lowerBound] : [])

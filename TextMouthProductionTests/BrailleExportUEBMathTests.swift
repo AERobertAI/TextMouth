@@ -191,6 +191,24 @@ final class BrailleExportUEBMathTests: XCTestCase {
         }
     }
 
+    /// A digit beside print a–j needs an indicator across the run boundary.
+    /// Splitting the translation would turn 4cm into 43m (RUEB 6.5.2).
+    func testUnspacedPrintAndEquationShareNumericMode() throws {
+        var four = ExportRun("4"), unit = ExportRun("cm")
+        four.equation = try equation("<mn>4</mn>")
+        unit.equation = try equation("<mi>cm</mi>")
+        let book = ExportDocument(book: ExportBookDetails(title: ""), blocks: [
+            .paragraph([four, ExportRun("cm")]), .paragraph([ExportRun("4"), unit]),
+        ])
+        let blocks = BrailleExportBlocks.printBlocks(of: book)
+        let folder = try makeSandboxDirectory("UEBMeasure")
+        for table in ["en-ueb-g1.ctb", "en-ueb-g2.ctb"] {
+            let options = BrailleExportOptions(page: BraillePageFormat(numbersPages: false), table: table)
+            let rows = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: folder).flatMap { $0 }
+            XCTAssertEqual(rows.filter { !$0.isEmpty }, ["⠀⠀⠼⠙⠰⠉⠍", "⠀⠀⠼⠙⠰⠉⠍"], table)
+        }
+    }
+
     /// A closing question mark, bracket or quote belongs before the grade 1
     /// terminator even when it comes from the next print run (GTM 1.7.3).
     func testGrade1PassageEndsAfterOutsidePunctuation() throws {
