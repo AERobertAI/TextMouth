@@ -41,7 +41,7 @@ final class PDFReadingOrderTests: XCTestCase {
         let lines = [
             "A brass instru\u{AD}", "ment can be re-", "covered in short-",
             "and long-term storage. We recovered it and re-covered the case."
-        ].map { PDFTextParser.TextLine(text: $0, isHeading: false, headingLevel: 0, fontSize: 12) }
+        ].map { PDFTextParser.TextLine(text: $0, fontSize: 12) }
         XCTAssertEqual(
             PDFTextParser.joinLinesIntoParagraphs(lines),
             "A brass instrument can be re-covered in short- and long-term storage. We recovered it and re-covered the case."
@@ -420,9 +420,7 @@ final class PDFReadingOrderTests: XCTestCase {
 
         // A pair of backslashes prints one backslash. The stars
         // following the pair close the bold run, unlike the first star.
-        let line = PDFTextParser.TextLine(
-            text: #"**Read \* and \\**"#, isHeading: false, headingLevel: 0, fontSize: 12
-        )
+        let line = PDFTextParser.TextLine(text: #"**Read \* and \\**"#, fontSize: 12)
         XCTAssertEqual(line.withoutEmphasis, #"Read \* and \\"#)
     }
 

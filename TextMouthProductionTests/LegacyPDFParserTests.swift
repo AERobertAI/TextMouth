@@ -357,13 +357,9 @@ final class LegacyPDFParserTests: XCTestCase {
         The harvest season rewards patience and planning.
         """
 
-    private func line(_ text: String, headingLevel: Int? = nil, fontSize: CGFloat = 12) -> PDFTextParser.TextLine {
-        PDFTextParser.TextLine(
-            text: text,
-            isHeading: headingLevel != nil,
-            headingLevel: headingLevel ?? 0,
-            fontSize: fontSize
-        )
+    /// Construct a printed line with the role and size used by the joiner.
+    private func line(_ text: String, headingLevel: Int = 0, fontSize: CGFloat = 12) -> PDFTextParser.TextLine {
+        PDFTextParser.TextLine(text: text, headingLevel: headingLevel, fontSize: fontSize)
     }
 
     private func join(_ lines: [PDFTextParser.TextLine]) -> String {

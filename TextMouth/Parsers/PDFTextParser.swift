@@ -309,8 +309,8 @@ package enum PDFTextParser {
         _ page: PDFPage, number: Int, lines printed: [TextLine], detectsHeadings: Bool, ocr: inout OCRSession
     ) -> PageReading {
         var lines = printed
-        // Pictures are found from the page's drawing operators. Only a page
-        // that draws some needs to know where its lines are.
+        // Only the picture planner needs every line's bounds up front.
+        // On other pages ask for the few positions the print rules need.
         let images = page.pageRef.map(PDFPageImageScanner.imageRects(on:)) ?? []
         let lineBounds = images.isEmpty ? [] : bounds(of: lines, on: page)
         let regions = images.isEmpty ? [] : PDFRecognitionPlan.regions(
@@ -507,10 +507,7 @@ package enum PDFTextParser {
     private static func unformattedLines(in text: String) -> [TextLine] {
         let bodySize = mostCommonFontSize(in: [:])
         return nonBlankLineRanges(in: text as NSString).map { range in
-            TextLine(
-                text: MarkdownLiteral.minimallyEscaped((text as NSString).substring(with: range)),
-                isHeading: false, headingLevel: 0, fontSize: bodySize
-            )
+            TextLine(text: MarkdownLiteral.minimallyEscaped((text as NSString).substring(with: range)), fontSize: bodySize)
         }
     }
 
@@ -597,14 +594,7 @@ package enum PDFTextParser {
         let page: PDFPage
         let count: Int
         let known: [CGRect?]
-        private lazy var ranges = nonBlankLineRanges(in: (page.string ?? "") as NSString)
-
-        /// The image planner has either every printed line or no bounds.
-        init(page: PDFPage, count: Int, known: [CGRect?]) {
-            self.page = page
-            self.count = count
-            self.known = known
-        }
+        lazy var ranges = nonBlankLineRanges(in: (page.string ?? "") as NSString)
 
         /// The same displayed coordinate system as the page's pictures.
         var visible: CGRect {
@@ -647,7 +637,7 @@ package enum PDFTextParser {
                       cells[..<dot].contains(where: { $0.contains(where: \.isLetter) }),
                       cells.count - dot >= 5, cells[dot...].dropLast().allSatisfy({ $0 == "." }) else { return nil }
                 let text = MarkdownLiteral.minimallyEscaped(cells.joined(separator: " "))
-                rows.append(TextLine(text: text, isHeading: false, headingLevel: 0, fontSize: size, startsParagraph: true))
+                rows.append(TextLine(text: text, fontSize: size, startsParagraph: true))
                 rest = rest.dropFirst(row.count)
             }
             return rows.count >= 2 ? rows : nil
@@ -700,7 +690,6 @@ package enum PDFTextParser {
         let title = lines[first.index...last.index].map(\.withoutEmphasis).joined(separator: " ")
         guard (5...150).contains(title.count), title.first?.isLetter == true, !title.hasSuffix(".") else { return }
         lines[first.index].text = title
-        lines[first.index].isHeading = true
         lines[first.index].headingLevel = 1
         lines[first.index].followingLines = last.index - first.index
     }
@@ -725,7 +714,7 @@ package enum PDFTextParser {
             let size = title.fontSize
             while index < lines.count && index - first < 3 {
                 let next = lines[index]
-                guard next.isHeading, next.headingLevel == title.headingLevel,
+                guard next.headingLevel == title.headingLevel,
                       abs(size - next.fontSize) < 0.5, size > 0,
                       title.text.count + next.text.count < 120,
                       let start = next.text.first, start.isLetter || start == "&",
@@ -747,10 +736,7 @@ package enum PDFTextParser {
             if title.headingLevel > strongest, title.text.last == ".",
                title.text.dropLast().last?.isLowercase == true,
                title.text.split(separator: " ").count(where: { $0.first?.isLowercase == true }) >= 5 {
-                for row in first..<index {
-                    lines[row].isHeading = false
-                    lines[row].headingLevel = 0
-                }
+                for row in first..<index { lines[row].headingLevel = 0 }
                 lines[first].startsParagraph = true
             } else {
                 strongest = min(strongest, title.headingLevel)
@@ -803,7 +789,6 @@ package enum PDFTextParser {
             }
 
             lines[index].text = title
-            lines[index].isHeading = true
             lines[index].headingLevel = opening ? 1 : 3 + (depth ?? 1)
             if opening { return }
         }
@@ -825,7 +810,6 @@ package enum PDFTextParser {
             }
             guard entries.count >= 3, titles.intersection(entries.map { titleWords($0.text) }).count >= 2 else { continue }
             lines[index].text = title
-            lines[index].isHeading = true
             lines[index].headingLevel = 1
             return
         }
@@ -1113,8 +1097,10 @@ package enum PDFTextParser {
     /// A printed line, with the type size used when joining it to its neighbours.
     package struct TextLine {
         package var text: String
-        package var isHeading: Bool
-        package var headingLevel: Int
+        /// Zero denotes ordinary text. A line can change its role as the
+        /// print and outline are compared. Only the level needs updating.
+        package var headingLevel = 0
+        package var isHeading: Bool { headingLevel > 0 }
         package var fontSize: CGFloat
         /// Further printed lines covered by this heading. Keep the original
         /// line numbers for inserting picture text between paragraphs.
@@ -1147,7 +1133,7 @@ package enum PDFTextParser {
     private static func formattedLines(in attributed: NSAttributedString, detectsHeadings: Bool) -> [TextLine] {
         let body = detectBodyFontSize(in: attributed)
         let text = attributed.string as NSString
-        let empty = TextLine(text: "", isHeading: false, headingLevel: 0, fontSize: body)
+        let empty = TextLine(text: "", fontSize: body)
         var lines: [TextLine] = []
         var line = empty
         var emphasis = ""
@@ -1167,7 +1153,6 @@ package enum PDFTextParser {
                 // Long lines tend to be body text. A large ornament, quote
                 // mark or attachment is no heading either, but a number can be.
                 if line.isHeading && (line.text.count - escapes > 80 || line.text.rangeOfCharacter(from: .alphanumerics) == nil) {
-                    line.isHeading = false
                     line.headingLevel = 0
                 }
                 lines.append(line)
@@ -1247,10 +1232,7 @@ package enum PDFTextParser {
                 line.text += literal
                 space = part.last?.isWhitespace == true
                 line.fontSize = size
-                if large {
-                    line.isHeading = true
-                    line.headingLevel = max(line.headingLevel, headingLevelFromFontSize(size, bodySize: body))
-                }
+                if large { line.headingLevel = max(line.headingLevel, headingLevelFromFontSize(size, bodySize: body)) }
             }
         }
         finishLine(at: body)
@@ -1712,7 +1694,6 @@ package enum PDFTextParser {
                 if pending[key]?.isEmpty == true { pending[key] = nil }
                 let entry = entries[match]
                 lines[start].text = prefix + entry.printedTitle
-                lines[start].isHeading = true
                 lines[start].headingLevel = min(6, entry.level + 1)
                 end = index
                 while end + 1 < limit && overprinted(end + 1, from: start) { end += 1 }
