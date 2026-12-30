@@ -578,7 +578,9 @@ final class AudioPitchPlaybackTests: XCTestCase {
             }, "\(label): the play never finished")
             let finished = ProcessInfo.processInfo.systemUptime, notice = try XCTUnwrap(ended)
             XCTAssertGreaterThanOrEqual(finished - notice, tap.delay, label)
-            if isFollowed, !pauses {
+            if isFollowed {
+                XCTAssertTrue(playback._playerForTesting === player, "\(label): lost the queue during the tail")
+                XCTAssertEqual(playback.loadedURL?.lastPathComponent, "27.wav", label)
                 XCTAssertTrue(eventually { player.currentItem !== item }, "\(label): the queue never moved on")
                 XCTAssertGreaterThanOrEqual((movedOn ?? finished) - notice, tap.delay, label)
             }

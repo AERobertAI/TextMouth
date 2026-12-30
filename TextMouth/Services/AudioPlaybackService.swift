@@ -1474,13 +1474,16 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     }
 
     /// Whether the player is moving on into the file named to follow: the
-    /// loaded file has played to its end, or the player has already left it
-    /// for the named file, and that end has yet to be acted on. The player
+    /// loaded file has played to an automatic advance, or the player has
+    /// already left it for the named file. The player
     /// moves on, and shows it in `currentItem`, on its own schedule, so until
     /// the end is acted on (`finishPlayback()`) its queue is left alone.
     private var isMovingOnToFollowingFile: Bool {
         guard let following = followingFile, let player, let playerItem else { return false }
-        return player.currentItem === following.item || Self.isAtEndOfFile(playerItem)
+        // A tapped queue stays on the old item until we advance it.
+        // A pause in its tail can still seek there without losing the queue.
+        return player.currentItem === following.item ||
+            (player.actionAtItemEnd != .none && Self.isAtEndOfFile(playerItem))
     }
 
     /// Whether the player's queue is out of step with the loaded file: it is
@@ -2021,8 +2024,14 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// tap, while nothing plays, and while a seek on its way decides the place.
     private var placeToPlayOnFrom: TimeInterval? {
         guard isPlaying, !isPaused, soundDelay > 0, !seekGate.isSeeking,
-              let clock = playerItem?.currentTime(), clock.isNumeric else { return nil }
-        return heardTime(atClock: clock.seconds)
+              let item = playerItem, player?.currentItem === item else { return nil }
+        let clock = item.currentTime()
+        guard clock.isNumeric else { return nil }
+        let place = heardTime(atClock: clock.seconds)
+        // A seek to the end, or a clock already past all the sound, owes
+        // only completion. A new seek could cancel its one end notice.
+        guard place < (passageEnd?.seconds ?? loadedFileDuration ?? .infinity) else { return nil }
+        return place
     }
 
     // MARK: - Chapter/Marker Extraction
