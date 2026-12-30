@@ -294,7 +294,7 @@ extension LibraryViewModel {
     /// Why the index could not be written just now, as a sentence: it can't
     /// be read, so nothing replaces it; the library is out of reach; or what
     /// the system said of the write.
-    private var reasonIndexWasNotSaved: String {
+    var reasonIndexWasNotSaved: String {
         if LibraryPersistenceService.areIndexWritesSuspended { return LibraryIndexRecoveryText.banner }
         if let dataDirectoryUnavailability { return dataDirectoryUnavailability.explanation }
         let failure = failureCenter.outstandingFailures().last { $0.key == .libraryIndex }
