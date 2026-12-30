@@ -68,7 +68,7 @@ final class ImportFollowsFolderTests: XCTestCase {
         try await checkAChangeDuringAnImport(after: [])
     }
 
-    /// So is one that is deleted: the book goes into the folder above it.
+    /// An empty folder is deleted at once too: the book then goes into the one above it.
     func testABookOnItsWayIntoADeletedFolderGoesIntoTheFolderAbove() async throws {
         let inbox = self.inbox
         try await checkAChangeDuringAnImport(after: [], endsIn: shelf) { $0.removeFolderAndEverything(inbox) }
