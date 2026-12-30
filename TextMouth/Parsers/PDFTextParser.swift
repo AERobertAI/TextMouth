@@ -1589,6 +1589,12 @@ package enum PDFTextParser {
         return digits
     }
 
+    /// The outline can use straight apostrophes and the page curly
+    /// ones. Keep other punctuation so that C and C++ differ.
+    private static func outlineKey(_ text: String) -> String {
+        text.whitespaceCollapsed.lowercased().foldingApostrophes()
+    }
+
     /// Match complete printed titles before the paragraph joiner can attach a
     /// title to what follows it. Match a given outline entry only once. Later
     /// lines with the same words may be part of the book, e.g. in a poem.
@@ -1597,16 +1603,11 @@ package enum PDFTextParser {
     ) -> [OutlineEntry] {
         guard !entries.isEmpty, let text = page.string else { return entries }
 
-        /// The outline can use straight apostrophes and the page curly
-        /// ones. Keep other punctuation so that C and C++ differ.
-        func titleKey(_ text: String) -> String {
-            text.whitespaceCollapsed.lowercased().foldingApostrophes()
-        }
         // Use the plain print, without Markdown emphasis.
-        let keys = text.components(separatedBy: "\n").map(titleKey).filter { !$0.isEmpty }
+        let keys = text.components(separatedBy: "\n").map(outlineKey).filter { !$0.isEmpty }
         guard keys.count == lines.count else { return entries }
 
-        var pending = Dictionary(grouping: entries.indices.reversed()) { titleKey(entries[$0].title) }
+        var pending = Dictionary(grouping: entries.indices.reversed()) { outlineKey(entries[$0].title) }
         var placed: [Int: Int] = [:]
         var layout = Layout(page: page, count: lines.count, known: [])
         /// A shadow repeats a line almost exactly on top of itself. The
@@ -1692,20 +1693,21 @@ package enum PDFTextParser {
         return blocks.joined(separator: "\n\n")
     }
 
-    /// On a scan the title can be a recognized line. A numbered part can also
+    /// A missing space at a change of type or a recognized line on a scan
+    /// can reveal a title only after the lines are joined. A numbered part may
     /// stand alone before the subtitle that the outline adds after a colon.
     /// A substring such as "I" or "In" is no evidence of a duplicate.
     package static func removeHeadingDuplicate(_ heading: String, from text: String) -> String {
-        let key = heading.whitespaceCollapsed.lowercased()
+        let key = outlineKey(heading)
         let label = key.prefix(while: { $0 != ":" })
         let words = label.split(separator: " ")
         let numbered = label.count < key.count && words.count >= 2 && words.last.map {
             Int($0) != nil || MarkdownPageMarker.romanNumeralValue($0.uppercased()) != nil
         } == true
         var lines = text.components(separatedBy: "\n")
-        if let index = lines.firstIndex(where: { $0.whitespaceCollapsed.lowercased() == key }) {
+        if let index = lines.firstIndex(where: { outlineKey($0) == key }) {
             lines.remove(at: index)
-        } else if numbered, lines.first?.whitespaceCollapsed.lowercased() == String(label) {
+        } else if numbered, lines.first.map(outlineKey) == String(label) {
             lines.removeFirst()
         }
         return lines.joined(separator: "\n")

@@ -277,6 +277,18 @@ final class PDFReadingOrderTests: XCTestCase {
         ])
     }
 
+    /// The two sizes have no intervening space in PDFKit's plain text.
+    /// The formatted reading restores it. Its apostrophe is still curly.
+    func testOutlineMatchesTitleAfterSpacingTwoRuns() throws {
+        let outline = PDFFixtures.outline([("Editor's choice", 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            PDFFixtures.drawText("Editor’s", size: 20, at: CGPoint(x: 60, y: 710), in: context)
+            PDFFixtures.drawText("CHOICE", size: 18, at: CGPoint(x: 126.7, y: 710), in: context)
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(separator: "\n"), ["# Editor's choice"])
+    }
+
     /// The larger word on the left is drawn last. Use its position only
     /// where the two pieces of the outline's title share a printed row.
     func testOutlineTitleDrawnFromTheRightOnOneRow() throws {
