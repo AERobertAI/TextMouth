@@ -26,7 +26,7 @@ enum BookProtection {
     /// shared package could otherwise change a file outside this book.
     static func checkedPackage(of book: Book) throws -> URL {
         // A password change also needs the listener's index and recovery journal.
-        guard book.home == .shared, !book.format.isAudio, !BookTextEditSessions.shared.isEditing(book.id),
+        guard book.belongsToSharedLibrary, !book.format.isAudio, !BookTextEditSessions.shared.isEditing(book.id),
               !FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id, home: book.home).path),
               let package = SealedText.package(of: book),
               !DatalessFiles.isDataless(package), !DatalessFiles.isDataless(book.bookFileURL),

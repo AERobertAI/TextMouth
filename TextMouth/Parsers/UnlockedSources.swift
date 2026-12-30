@@ -112,12 +112,11 @@ package enum ProtectionDetector {
 
     /// Whether a save of the answers is already waiting.
     private static let saveWaiting = OSAllocatedUnfairLock(initialState: false)
-    private static let temporaryPrefix = MachineLocalPaths.temporaryBooks.standardizedFileURL.path + "/"
 
     /// Readers need the answer in memory. A shared cache must not retain
     /// the name of a temporary source when another book triggers a save.
     package static func canRememberOnDisk(_ path: String) -> Bool {
-        !path.hasPrefix(temporaryPrefix)
+        !MachineLocalPaths.isTemporarySource(path)
     }
 
     /// Saves the answers a few seconds from now, once for every look made

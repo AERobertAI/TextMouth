@@ -729,7 +729,7 @@ extension SyncProjection {
         var unreadableMarks = Set<SyncKey>()
         var bookIDs = Set<UUID>()
         var protectedBooks = Set<UUID>()
-        for source in library.books where source.home == .shared && !source.isFeedItem {
+        for source in library.books where source.belongsToSharedLibrary && !source.isFeedItem {
             // Never upload the old row's anchors or an unsealed note
             // while an incoming book is waiting for its first unlock.
             let protected = source.isProtectedForDisplay
@@ -825,7 +825,7 @@ extension SyncProjection {
                 }
             }
         }
-        for row in [library.books, library.feedShelf.rows].joined() where row.home == .shared {
+        for row in [library.books, library.feedShelf.rows].joined() where row.belongsToSharedLibrary {
             guard let link = row.feedLink, known.contains(link.feedID),
                   !library.feedShelf.indexesLeftAlone.contains(link.feedID) else { continue }
             let episode = SyncEpisode(feedID: link.feedID, itemID: link.itemID)

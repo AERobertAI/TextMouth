@@ -301,7 +301,7 @@ extension Book {
     /// a book reloaded on a schedule, which each device fetches from its
     /// address itself, as each fetches a feed's items.
     var staysOffSyncBackup: Bool {
-        if home != .shared { return true }
+        if !belongsToSharedLibrary { return true }
         guard let source = webSource, !isFeedItem, !isProtectedForDisplay else { return false }
         // A book not fetched here yet has no file to back up, whatever its schedule says now.
         return source.isScheduled || source.awaitsFirstLoad

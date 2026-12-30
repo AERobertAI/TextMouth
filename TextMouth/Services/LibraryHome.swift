@@ -92,7 +92,7 @@ final class LibraryHome: Sendable, Equatable {
         let parent = MachineLocalPaths.temporaryBooks
         let location = DataDirectoryLocation(parent)
         let user = DataDirectoryLocation(TextMouthRuntime.current.homeDirectory)
-        guard location.real.path == user.relocating(parent.path, to: user.real),
+        guard location.real.path == user.relocating(location.named.path, to: user.real),
               DataDirectoryOverlap(source: DataDirectoryLocation(TextMouthPaths.root), destination: location) == nil
         else { throw CocoaError(.fileWriteNoPermission) }
 
@@ -102,8 +102,8 @@ final class LibraryHome: Sendable, Equatable {
         let directory = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try files.createDirectory(at: directory, withIntermediateDirectories: false, attributes: mode)
         do {
-            try checkOwner(of: directory)
             try exclude(directory)
+            try checkOwner(of: directory)
             let fresh = URL(fileURLWithPath: directory.path, isDirectory: true)
             let status = try fresh.resourceValues(forKeys: [.isExcludedFromBackupKey, .volumeIsLocalKey])
             guard status.isExcludedFromBackup == true, status.volumeIsLocal == true,

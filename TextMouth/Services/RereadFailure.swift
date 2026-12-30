@@ -247,7 +247,7 @@ enum ReadingNotes {
     /// the protection.
     static func whileReading<Value>(_ book: Book, _ work: () throws -> Value) rethrows -> Value {
         // Only the listener's library runs the next launch's recovery pass.
-        guard book.home == .shared else { return try work() }
+        guard book.belongsToSharedLibrary else { return try work() }
         let id = book.id
         guard let files = AudioAnalysisFailures.signature(of: book) else { return try work() }
         let isNoted = run.withLock { run in
@@ -339,7 +339,7 @@ enum ReadingNotes {
 
     /// The note an earlier run left of `book`, while its files, TextMouth, and the system are as they were then.
     private static func standing(of book: Book) -> Note? {
-        guard book.home == .shared else { return nil }
+        guard book.belongsToSharedLibrary else { return nil }
         let id = book.id
         guard let data = run.withLock({ $0.reading.contains(id) ? nil : (try? Data(contentsOf: url(of: id))) }),
               let note = try? JSONDecoder().decode(Note.self, from: data), note.reader == AudioAnalysisFailures.analyzer,

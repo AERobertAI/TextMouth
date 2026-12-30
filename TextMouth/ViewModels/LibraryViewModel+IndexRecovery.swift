@@ -291,6 +291,7 @@ extension LibraryViewModel {
     /// index writes, puts the model into recovery: the library shown is
     /// rebuilt from disk and the recovery options are presented.
     func loadLibraryIndex() {
+        guard home == .shared else { return }
         let result = LibraryPersistenceService.load()
         switch result {
         case .loaded(let loaded), .older(let loaded):
@@ -321,6 +322,7 @@ extension LibraryViewModel {
     /// recovery, as at launch. When the index was already unreadable before
     /// the loss, recovery's own Try Again reads it.
     func reloadLibraryAfterDataDirectoryReturned() {
+        guard home == .shared else { return }
         guard indexRecovery == nil else {
             retryLibraryIndex()
             return
@@ -456,6 +458,7 @@ extension LibraryViewModel {
     /// once: what the listener changes on it after that stays when the
     /// library is built again, as after an import.
     func buildProvisionalLibrary() {
+        guard home == .shared else { return }
         FileImportService.adoptOrphanedTMBPackages(library: &library)
         FileImportService.adoptLibraryFolders(library: &library, includingFoldersOnDisk: indexRecovery?.hasEveryFolder != true)
         let needsList = indexRecovery?.arrangementNotKept.contains(.readingList) == true

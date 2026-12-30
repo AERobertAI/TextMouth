@@ -8,7 +8,7 @@ import XCTest
 /// back the old index and journal and remove only its own packages.
 final class TemporaryLibraryTests: XCTestCase {
     private typealias Writer = LibraryPersistenceService
-    private let sync = SyncLocalFiles(dataDirectory: TextMouthPaths.root, storeID: UUID())
+    private lazy var sync = SyncLocalFiles(dataDirectory: TextMouthPaths.root, storeID: UUID())
     private var sandbox: LibraryIndexSandbox?
     private var listener = Library()
     private var folders: [URL] = []
@@ -61,11 +61,10 @@ final class TemporaryLibraryTests: XCTestCase {
     /// Compare bytes, including any file added to or removed from a package.
     private func snapshot() throws -> [String: Data] {
         var files = [TextMouthPaths.libraryIndexFile, TextMouthPaths.readingCheckpointsFile, sync.baselineURL]
-        for book in listener.books {
-            for name in try FileManager.default.subpathsOfDirectory(atPath: book.tmbDirectory.path) {
-                let file = book.tmbDirectory.appendingPathComponent(name)
-                if !file.isFolder { files.append(file) }
-            }
+        let shelf = try XCTUnwrap(listener.books.first).tmbDirectory.deletingLastPathComponent()
+        for name in try FileManager.default.subpathsOfDirectory(atPath: shelf.path) {
+            let file = shelf.appendingPathComponent(name)
+            if !file.isFolder { files.append(file) }
         }
         var bytes: [String: Data] = [:]
         for file in files { bytes[file.path] = try Data(contentsOf: file) }
@@ -91,6 +90,16 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertThrowsError(try LibraryHome.temporary { url in
             refused = url
             throw CocoaError(.fileWriteNoPermission)
+        })
+        XCTAssertFalse(files.fileExists(atPath: try XCTUnwrap(refused).path))
+        // A successful exclusion does not excuse a folder others can enter.
+        XCTAssertThrowsError(try LibraryHome.temporary { url in
+            refused = url
+            var destination = url
+            var settings = URLResourceValues()
+            settings.isExcludedFromBackup = true
+            try destination.setResourceValues(settings)
+            try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
         })
         XCTAssertFalse(files.fileExists(atPath: try XCTUnwrap(refused).path))
     }
@@ -139,11 +148,21 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertEqual(renamed.home, original.home)
         XCTAssertEqual(renamed.bookFileURL, original.bookFileURL)
         XCTAssertEqual(renamed.tmbDirectory, original.tmbDirectory)
-        XCTAssertThrowsError(try BookProtection.checkedPackage(of: renamed))
+        XCTAssertThrowsError(try BookProtection.checkedPackage(of: original))
         var stripped = Library(books: [renamed])
         stripped.books.removeAll()
         XCTAssertFalse(Writer.saveAndWait(stripped))
         Writer.saveBookInfo(for: renamed)
+        // Even if a caller forgets the argument, a source in our private
+        // folder must not give it permission to overwrite the real package.
+        let real = try XCTUnwrap(listener.books.first)
+        let missingOwner = Book(
+            record: try BookInfo.load(from: original.tmbDirectory), filePath: original.filePath,
+            folderPath: real.folderPath, tmbDirectoryName: real.tmbDirectoryName
+        )
+        XCTAssertFalse(Writer.saveAndWait(Library(books: [missingOwner])))
+        Writer.saveBookInfo(for: missingOwner)
+        XCTAssertThrowsError(try missingOwner.saveBookInfoThrowing())
         Writer.flushPendingSave()
         XCTAssertEqual(try BookInfo.load(from: original.tmbDirectory).metadata.bookID, original.id)
         XCTAssertEqual(try snapshot(), before)
@@ -369,6 +388,9 @@ final class TemporaryLibraryTests: XCTestCase {
         let before = try snapshot()
         let model = LibraryViewModel(home: book.home)
         model.library.books.append(book)
+        model.loadLibraryIndex()
+        model.reloadLibraryAfterDataDirectoryReturned()
+        model.buildProvisionalLibrary()
         model.migrateOldBooksIfNeeded()
         XCTAssertEqual(model.library.books, [book])
         let rebuild = await model.rebuildDirectoryReturningOutcome()

@@ -778,7 +778,7 @@ final class LibraryViewModel: ObservableObject {
     /// (`startupMaintenanceDidEnd()`). It runs once: at launch, or on the Try
     /// Again that first finds the library.
     func startLibrary() {
-        guard !hasStartedLibrary else { return }
+        guard home == .shared, !hasStartedLibrary else { return }
         hasStartedLibrary = true
 
         // Ensure directory structure exists on first launch

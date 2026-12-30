@@ -355,7 +355,7 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
 
     /// A row can also arrive on its own, e.g. in a freshly assembled snapshot.
     var belongsToSharedLibrary: Bool {
-        home == .shared && books.allSatisfy { $0.home == .shared } && feedShelf.rows.allSatisfy { $0.home == .shared }
+        home == .shared && books.allSatisfy { $0.belongsToSharedLibrary } && feedShelf.rows.allSatisfy { $0.belongsToSharedLibrary }
     }
 
     /// Preserve the owner when the model replaces its entire value, even on reset.
@@ -582,12 +582,12 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// library's lists, counts, and maintenance read these; library.json
     /// holds exactly these.
     var libraryBooks: [Book] {
-        home == .shared ? books.filter { $0.home == .shared && !$0.isFeedItem } : []
+        home == .shared ? books.filter { $0.belongsToSharedLibrary && !$0.isFeedItem } : []
     }
 
     /// How many books the library counts: its own, never a feed's items.
     var libraryBookCount: Int {
-        home == .shared ? books.reduce(0) { $1.isFeedItem || $1.home != .shared ? $0 : $0 + 1 } : 0
+        home == .shared ? books.reduce(0) { $1.isFeedItem || !$1.belongsToSharedLibrary ? $0 : $0 + 1 } : 0
     }
 
     /// Each book's place in `books`. A repeated ID keeps its first place,

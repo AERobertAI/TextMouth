@@ -110,8 +110,17 @@ extension EditedText {
 struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// The path's owner travels with every copy. Only the path goes in the index.
     private struct Source: Equatable {
-        var path = ""
+        let path: String
         let home: LibraryHome
+        let belongsToSharedLibrary: Bool
+
+        /// Check the reserved path only when it changes, outside the writer's
+        /// walk of all the rows at each checkpoint.
+        init(_ path: String = "", home: LibraryHome = .shared) {
+            self.path = home.sourcePath(path)
+            self.home = home
+            belongsToSharedLibrary = home == .shared && !MachineLocalPaths.isTemporarySource(path)
+        }
     }
 
     /// Every stored field of a book, held once and shared by every copy of
@@ -131,7 +140,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var title: String = ""
         var author: String = ""
         var format: BookFormat
-        var filePath = Source(home: .shared)
+        var filePath = Source()
         var md5Hash: String = ""
         var audioImportHash: String?
         var folderPath: String = ""
@@ -286,9 +295,10 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         _modify { makeUnique(); yield &storage.format }
     }
     var home: LibraryHome { storage.filePath.home }
+    var belongsToSharedLibrary: Bool { storage.filePath.belongsToSharedLibrary }
     var filePath: String {
         get { storage.filePath.path }
-        set { makeUnique(); storage.filePath.path = home.sourcePath(newValue) }
+        set { makeUnique(); storage.filePath = Source(newValue, home: home) }
     }
     var md5Hash: String {
         get { storage.md5Hash }
@@ -847,7 +857,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         ]
     )
     func encode(to encoder: Encoder) throws {
-        guard LibraryHome.acceptsSharedWrite(home == .shared) else { throw CocoaError(.fileWriteNoPermission) }
+        guard LibraryHome.acceptsSharedWrite(belongsToSharedLibrary) else { throw CocoaError(.fileWriteNoPermission) }
         // The row's unknown keys first, so a field always wins (V04);
         // nothing at all for a row without any.
         try storage.unknownKeys.write(to: encoder)
@@ -1082,7 +1092,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.title = title
         storage.author = author
         storage.format = format
-        storage.filePath = Source(path: home.sourcePath(filePath), home: home)
+        storage.filePath = Source(filePath, home: home)
         storage.md5Hash = md5Hash
         storage.audioImportHash = audioImportHash
         storage.folderPath = folderPath
@@ -1164,7 +1174,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         storage.title = try container.decode(String.self, forKey: .title)
         storage.author = try container.decode(String.self, forKey: .author)
         storage.format = try container.decode(BookFormat.self, forKey: .format)
-        storage.filePath.path = try container.decode(String.self, forKey: .filePath)
+        storage.filePath = Source(try container.decode(String.self, forKey: .filePath))
         storage.md5Hash = try container.decode(String.self, forKey: .md5Hash)
         storage.audioImportHash = fields.optionalValue(.audioImportHash) { $0.isEmpty ? nil : $0 }
         storage.folderPath = try container.decode(String.self, forKey: .folderPath)
@@ -1845,7 +1855,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         inPackageAt tmbDir: URL,
         notingMoveToLibraryAt movedToLibrary: Date? = nil
     ) throws -> Data {
-        if let package = home.package, tmbDir != package { throw CocoaError(.fileWriteNoPermission) }
+        guard belongsToSharedLibrary || tmbDir == home.package else { throw CocoaError(.fileWriteNoPermission) }
         let stored = try StoredBookRecord.toReplace(in: tmbDir)
         if home != .shared {
             // A single serial writer owns the latest places. A protected book

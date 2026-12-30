@@ -740,7 +740,7 @@ enum LibraryPersistenceService {
 
     /// Save a single book's bookInfo.json. Call this when a specific book's data changes.
     static func saveBookInfo(for book: Book) {
-        guard LibraryHome.acceptsSharedWrite(book.home == .shared) else { return }
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return }
         guard !book.tmbDirectoryName.isEmpty else { return }
         enqueueBookInfoSave(book: book, contentIndex: nil)
     }
@@ -749,7 +749,7 @@ enum LibraryPersistenceService {
     /// but the write skips `Book.takeStandingReadingState(of:)`, so a record's older
     /// or later place can't stand over the merged one.
     static func saveBookInfo(for book: Book, asMerged: Bool) {
-        guard LibraryHome.acceptsSharedWrite(book.home == .shared) else { return }
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return }
         guard !book.tmbDirectoryName.isEmpty else { return }
         if asMerged {
             // The queue is serial, so the mark is in place before the write
@@ -765,7 +765,7 @@ enum LibraryPersistenceService {
     /// anew, so the row's choice stands over an older one the record holds, and the book's first
     /// reading here uses it.
     static func saveBookInfo(for book: Book, decidingReadingChoices: Bool) {
-        guard LibraryHome.acceptsSharedWrite(book.home == .shared) else { return }
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return }
         guard !book.tmbDirectoryName.isEmpty else { return }
         if decidingReadingChoices {
             // The queue is serial, so the mark is in place before the write that the next call queues.
@@ -775,7 +775,7 @@ enum LibraryPersistenceService {
     }
 
     static func saveBookInfo(for book: Book, contentIndex: BookContentIndex) {
-        guard LibraryHome.acceptsSharedWrite(book.home == .shared) else { return }
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return }
         guard !book.tmbDirectoryName.isEmpty else { return }
         // A protected book's headings are never written (FR41): its record
         // keeps the empty index it was added with.
@@ -893,7 +893,7 @@ enum LibraryPersistenceService {
         webSource: WebSource? = nil,
         replacingAudioIndex original: BookContentIndex? = nil
     ) throws -> Book? {
-        guard LibraryHome.acceptsSharedWrite(analyzed.home == .shared), !analyzed.tmbDirectoryName.isEmpty else { return nil }
+        guard LibraryHome.acceptsSharedWrite(analyzed.belongsToSharedLibrary), !analyzed.tmbDirectoryName.isEmpty else { return nil }
         // Nothing of a protected book's text or headings is saved (FR41).
         guard !analyzed.isPasswordProtected else { return nil }
 
@@ -993,7 +993,7 @@ enum LibraryPersistenceService {
     /// analysis and index, including their original source and reader versions.
     /// A pending checkpoint still owns the latest places, as in a rebuild.
     static func saveCacheSpelling(_ cache: FileFingerprint, of book: Book, replacing old: TextCacheFingerprint) throws -> Book? {
-        guard LibraryHome.acceptsSharedWrite(book.home == .shared) else { return nil }
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return nil }
         return try bookInfoSaveQueue.sync {
             guard let state = try latestDurableState(of: book), state.pendingContentIndex == nil,
                   contentChange(from: state.book, to: state.latest) == nil, state.latest.editedText == nil,
@@ -1037,7 +1037,7 @@ enum LibraryPersistenceService {
     ///   discarded. A write that throws keeps the copy and rethrows.
     @discardableResult
     static func saveMovedPlaces(_ movedPlaces: MovedPlaces, for book: Book) throws -> Book? {
-        guard LibraryHome.acceptsSharedWrite(book.home == .shared) else { return nil }
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return nil }
         guard !book.tmbDirectoryName.isEmpty else {
             movedPlaces.discardSnapshot()
             return nil
@@ -1615,7 +1615,7 @@ enum LibraryPersistenceService {
     /// is left to save for a book that has left the library (TODO S09).
     static func retirePackage(of book: Book, removedAt: Date = Date()) throws -> PackageRetirement {
         try bookInfoSaveQueue.sync { () throws -> PackageRetirement in
-            guard LibraryHome.acceptsSharedWrite(book.home == .shared) else { throw CocoaError(.fileWriteNoPermission) }
+            guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { throw CocoaError(.fileWriteNoPermission) }
             guard !book.tmbDirectoryName.isEmpty, !isMissing(book.tmbDirectory) else {
                 cancelQueuedWrites(for: book)
                 failureCenter.withdraw(.book(book.id))
@@ -1655,7 +1655,7 @@ enum LibraryPersistenceService {
     /// they would put its record in the place of the other book's.
     static func leaveSharedPackage(of book: Book) -> PackageRetirement {
         bookInfoSaveQueue.sync {
-            guard LibraryHome.acceptsSharedWrite(book.home == .shared) else {
+            guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else {
                 return PackageRetirement(isPackageMarked: false, recordDeletionError: CocoaError(.fileWriteNoPermission))
             }
             retiredPackages.insert(RetiredPackage(book))
@@ -1673,7 +1673,7 @@ enum LibraryPersistenceService {
     /// write for the book already under way, so that write's report cannot
     /// outlast the withdrawal.
     static func forgetDeletedBook(_ book: Book) {
-        guard LibraryHome.acceptsSharedWrite(book.home == .shared) else { return }
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return }
         bookInfoSaveQueue.sync {
             cancelQueuedWrites(for: book)
             failureCenter.withdraw(.book(book.id))
@@ -1686,7 +1686,7 @@ enum LibraryPersistenceService {
     /// is saved again. Throws when the marker cannot be deleted, and the
     /// package then stays retired.
     static func reinstatePackage(of book: Book) throws {
-        guard LibraryHome.acceptsSharedWrite(book.home == .shared) else { throw CocoaError(.fileWriteNoPermission) }
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { throw CocoaError(.fileWriteNoPermission) }
         guard !book.tmbDirectoryName.isEmpty else { return }
         try bookInfoSaveQueue.sync {
             try RemovedFromLibraryMarker.remove(from: book.tmbDirectory)
