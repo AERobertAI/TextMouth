@@ -66,8 +66,18 @@ extension TMouth {
 
     /// Use the importer's file checks, including a Kindle voucher beside
     /// the book. Unlock exclusively in memory and release even on failure.
-    func book(at url: URL) throws -> Reading {
+    func book(at url: URL, pipedAs format: BookFormat? = nil) throws -> Reading {
         do {
+            if let format {
+                // A binary pipe must not become a plausible book through
+                // the file decoder's single-byte encoding fallback.
+                let data = try pipedData()
+                guard !data.contains(where: { $0 < 32 && !(9...13).contains($0) }),
+                      let text = try? TextFileDecoder.decode(data, fileName: "-", format: format,
+                                                             policy: .chosen(TextFileDecoder.utf8Identifier))
+                else { throw Failure(message: TMouthWording.unreadable) }
+                return try Self.document(at: url, format: format, suppliedText: text)
+            }
             let folder = url.isFolder
             if !folder {
                 try Self.regularFile(url)
@@ -134,9 +144,10 @@ extension TMouth {
         catch { throw Failure(message: TMouthWording.unreadable) }
     }
 
-    /// An ordinary file or the authenticated original from a private folder.
-    private static func document(at url: URL, format: BookFormat) throws -> Reading {
-        let (markdown, names) = try MarkdownCacheService.standaloneText(at: url, format: format)
+    /// A file, the authenticated original in a private folder or text
+    /// already decoded from a pipe. All share the same chapter reader.
+    private static func document(at url: URL, format: BookFormat, suppliedText: DecodedText? = nil) throws -> Reading {
+        let (markdown, names) = try MarkdownCacheService.standaloneText(at: url, format: format, suppliedText: suppliedText)
         let reading = try Reading.text(markdown, title: names.title, author: names.author, format: format, language: names.language)
         guard reading.chapters.contains(where: \.holdsText) else { throw FileImportError.noTextToRead }
         return reading
@@ -166,7 +177,7 @@ extension TMouth {
             guard let number = Int(value), number > 0 else { throw Failure(message: TMouthWording.chapter) }
             return number - 1
         }
-        let source = try book(at: URL(fileURLWithPath: path))
+        let source = try book(at: URL(fileURLWithPath: path), pipedAs: request.pipedFormat)
         let count = source.info.format.isAudio ? source.info.headings.count : source.chapters.count
         if let wanted, wanted >= count { throw Failure(message: TMouthWording.chapter) }
         if request.options["--headings"] != nil {

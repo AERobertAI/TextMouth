@@ -19,9 +19,10 @@ final class TMouthTests: XCTestCase {
     }
 
     /// No process-wide redirection. Several calls may use the same fixture.
-    private func call(_ arguments: [String], password: @escaping () -> Secret? = { nil }) -> Result {
+    private func call(_ arguments: [String], input: FileHandle? = nil, password: @escaping () -> Secret? = { nil }) -> Result {
         var result = Result()
-        let command = TMouth(output: { result.bytes.append($0) }, diagnostic: { result.error += $0 }, password: password)
+        let command = TMouth(output: { result.bytes.append($0) }, diagnostic: { result.error += $0 }, password: password,
+                             input: input)
         let status = command.run(arguments)
         result.status = status
         return result
@@ -235,7 +236,7 @@ final class TMouthTests: XCTestCase {
             let result = call(arguments)
             refused(result)
             XCTAssertEqual(result.status, 2)
-            let names = arguments.contains("convert") ? "-t --to, -o --out, -f --force, " : ""
+            let names = arguments.contains("convert") ? "-t --to, -o --out, -f --force, --from, " : ""
             XCTAssertEqual(result.error, "Unknown option \(flag). Choose from \(names)--data-dir, -h --help.\n")
             XCTAssertFalse(result.error.contains("private"))
         }
@@ -273,6 +274,108 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(result.error.split(separator: "\n").count, 1, file: file, line: line)
         XCTAssertTrue(result.error.hasSuffix("\n"), file: file, line: line)
         XCTAssertFalse(result.error.contains("\u{1b}"), file: file, line: line)
+    }
+
+    /// Supply a small, closed pipe so a broken reader cannot wait for EOF.
+    /// Use a redirected file for anything larger than one small write.
+    private func piped(_ arguments: [String], _ bytes: Data) throws -> Result {
+        guard bytes.count <= 512 else { throw CocoaError(.fileWriteOutOfSpace) }
+        let pipe = Pipe()
+        let writer = pipe.fileHandleForWriting
+        if !bytes.isEmpty { try writer.write(contentsOf: bytes) }
+        try writer.close()
+        return call(arguments, input: pipe.fileHandleForReading) {
+            XCTFail("Piped input must not ask for a password")
+            return nil
+        }
+    }
+
+    /// The default is literal text. Only an explicit --from changes how
+    /// markup is read, even if a real file called stdin happens to exist.
+    func testPipedBooksUseTheTextMarkdownAndHTMLReaders() throws {
+        let markdown = Data("The **second** desk.".utf8)
+        XCTAssertEqual(try piped(["read", "-"], markdown).text, "The **second** desk.\n")
+        XCTAssertEqual(try piped(["read", "-", "--from=md", "-c1"], markdown).text, "The second desk.\n")
+        let html = Data("<h2>Orders</h2><p>Check <em>two</em> copies.</p>".utf8)
+        let read = try piped(["read", "-", "--from", "html"], html)
+        XCTAssertTrue(read.text.contains("## Orders"), read.error)
+        XCTAssertTrue(read.text.contains("Check two copies."))
+        let details = try piped(["info", "--from", "html", "-", "-j"], html)
+        let values = try XCTUnwrap(try JSONSerialization.jsonObject(with: details.bytes) as? [String: Any])
+        XCTAssertEqual(values["format"] as? String, "html")
+        XCTAssertEqual((values["headings"] as? [[String: Any]])?.first?["text"] as? String, "Orders")
+        let target = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent("Desk.txt")
+        let saved = try piped(["convert", "-", "--from", "md", "-ttxt", "-o", target.path], markdown)
+        XCTAssertEqual(saved.status, 0, saved.error)
+        XCTAssertTrue(try String(contentsOf: target, encoding: .utf8).contains("The second desk."))
+        XCTAssertNil(try TMouth.Request(["read", "--", "-"]).pipeIndex)
+        for args in [["read", "-", "--from", "epub"], ["read", "file.txt", "--from", "md"],
+                     ["read", "-", "-"], ["archive", "list", "-"], ["feed", "-", "--from", "html"]] {
+            XCTAssertEqual(call(args).status, 2, "\(args)")
+        }
+    }
+
+    /// Neither a missing stream nor EOF nor undecodable data can cause a
+    /// wait for keyboard input, a single-byte guess or a partial success.
+    func testMissingEmptyBinaryAndOversizePipesAreRefused() throws {
+        for command in ["read", "info", "feed"] {
+            let args = [command, "-"]
+            for result in [call(args), try piped(args, Data())] {
+                refused(result)
+                XCTAssertEqual(result.status, 1)
+                XCTAssertEqual(result.error, "Nothing was piped to tmouth.\n")
+            }
+            for bytes in [Data([0xff, 0xfe, 0xfd]), Data([65, 0, 66]), Data([1, 2, 3])] {
+                refused(try piped(args, bytes))
+            }
+        }
+        let tooLong = try DocumentByteLimit.$current.withValue(8) {
+            try piped(["read", "-"], Data("123456789".utf8))
+        }
+        refused(tooLong)
+        XCTAssertEqual(tooLong.error, DocumentTooLargeError(limit: 8).localizedDescription + "\n")
+        XCTAssertFalse(TextMouthRuntime.isTerminalCommand)
+    }
+
+    /// Split a multibyte letter across two reads and check that the
+    /// reader consumes the rest without mistaking a full chunk for EOF.
+    func testRedirectedInputIsReadToTheEnd() throws {
+        let text = String(repeating: "a", count: 65_535) + "⠋ end."
+        let file = try TextPipelineFixtures.writeText(text, named: "Long.txt", for: self)
+        let input = try FileHandle(forReadingFrom: file)
+        defer { try? input.close() }
+        let result = call(["read", "-"], input: input)
+        XCTAssertEqual(result.status, 0, result.error)
+        XCTAssertEqual(result.bytes, Data((text + "\n").utf8))
+    }
+
+    /// A redirect supplies only an open descriptor. Protect its identity
+    /// from --force just as when the listener names the source file.
+    func testForceNeverOverwritesRedirectedInput() throws {
+        let file = try TextPipelineFixtures.writeText("Check the total.", named: "Ledger.txt", for: self)
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        let result = call(["convert", "-", "-ftmd", "-o", file.path], input: handle)
+        refused(result)
+        XCTAssertEqual(result.error, TMouthWording.destination + "\n")
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "Check the total.")
+    }
+
+    /// The filename supplies no hint in a pipe. Compare each supported
+    /// format with its regular file, including the complete JSON structure.
+    func testFeedPipeRecognizesOPMLAndFeedsByContent() throws {
+        for name in ["opml-subscriptions.opml", "prefixes-unusual.xml", "swiftorg-atom.xml", "jsonfeed-podcast.json"] {
+            let url = try requireFile("feeds/" + name)
+            let input = try FileHandle(forReadingFrom: url)
+            defer { try? input.close() }
+            let result = call(["feed", "-", "-j"], input: input)
+            XCTAssertEqual(result.status, 0, name + result.error)
+            XCTAssertEqual(result.bytes, call(["feed", url.path, "--json"]).bytes, name)
+        }
+        let outline = Data(#"<opml><body><outline text="News" xmlUrl="https://paper.example/rss"/></body></opml>"#.utf8)
+        XCTAssertEqual(try piped(["feed", "-"], outline).text, "News\nhttps://paper.example/rss\n")
+        refused(try piped(["feed", "-"], outline.dropLast()))
+        refused(try DocumentByteLimit.$current.withValue(12) { try piped(["feed", "-"], outline) })
     }
 
     /// Compare a real two-chapter EPUB with the page-list reader's fixture.

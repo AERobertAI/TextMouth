@@ -9,6 +9,7 @@ struct TMouth {
     var output: (Data) throws -> Void = { try FileHandle.standardOutput.write(contentsOf: $0) }
     var diagnostic: (String) -> Void = { try? FileHandle.standardError.write(contentsOf: Data($0.utf8)) }
     var password: () -> Secret? = { terminalPassword() }
+    var input: FileHandle? = .standardInput
 
     /// Keep every command read-only towards preferences, the saved
     /// library and import caches, including calls made by file readers.
@@ -36,8 +37,9 @@ struct TMouth {
                 let file = URL(fileURLWithPath: name)
                 // An explicit path still means a file after it disappears.
                 // Bare names may be titles, including titles with a slash.
-                if name.hasPrefix("/") || name.hasPrefix("./") || name.hasPrefix("../") || FileIdentity(itemAt: file) != nil {
-                    try show(try book(at: file).details(), json: request.json)
+                if request.pipeIndex != nil || name.hasPrefix("/") || name.hasPrefix("./") || name.hasPrefix("../")
+                    || FileIdentity(itemAt: file) != nil {
+                    try show(try book(at: file, pipedAs: request.pipedFormat).details(), json: request.json)
                 } else {
                     try library(request, name: name)
                 }
@@ -72,9 +74,10 @@ struct TMouth {
             try line(description())
             try line("tmouth " + command + " " + syntax) // l10n: no (shell syntax)
         }
-        try entry("read", TMouthWording.read, "FILE [--chapter N] [--headings]") // l10n: no (shell syntax)
-        try entry("info", TMouthWording.info, "FILE|BOOK [--json] [--data-dir DIR]") // l10n: no (shell syntax)
-        try entry("convert", TMouthWording.convert, "FILE --to FORMAT [--out FILE] [--force]") // l10n: no (shell syntax)
+        let file = all ? "FILE" : "FILE|-" // l10n: no (shell syntax)
+        try entry("read", TMouthWording.read, "\(file) [--chapter N] [--headings]") // l10n: no (shell syntax)
+        try entry("info", TMouthWording.info, "\(file)|BOOK [--json] [--data-dir DIR]") // l10n: no (shell syntax)
+        try entry("convert", TMouthWording.convert, "\(file) --to FORMAT [--out FILE] [--force]") // l10n: no (shell syntax)
         if all || request.command == "convert" { try line(Self.formats.joined(separator: ", ")) }
         try entry("list", TMouthWording.list, "[--json] [--data-dir DIR]") // l10n: no (shell syntax)
         try entry("search", TMouthWording.search, "WORDS [--json] [--data-dir DIR]") // l10n: no (shell syntax)
@@ -83,7 +86,8 @@ struct TMouth {
             if request.words.first != "extract" { try line("tmouth archive list FILE [--json]") } // l10n: no (shell syntax)
             if request.words.first != "list" { try line("tmouth archive extract FILE [--out DIR]") } // l10n: no (shell syntax)
         }
-        try entry("feed", TMouthWording.feed, "FILE [--json]") // l10n: no (shell syntax)
+        try entry("feed", TMouthWording.feed, "\(file) [--json]") // l10n: no (shell syntax)
+        if ["read", "info", "convert"].contains(request.command) { try line("- [--from txt|md|html]") } // l10n: no (shell syntax)
         if !all { try line(request.flagNames) }
     }
 
@@ -122,19 +126,27 @@ struct TMouth {
         let words: [String]
         let options: [String: String]
         let help: Bool
+        var pipeIndex: Int?
         var json: Bool { options["--json"] != nil }
+
+        // A dash after -- is an ordinary file name, including when a
+        // single request also has a dash that stands for standard input.
+        private static let textFormats: [String: BookFormat] = ["txt": .txt, "md": .markdown, "html": .html]
+        var pipedFormat: BookFormat? {
+            pipeIndex == nil ? nil : Self.textFormats[options["--from"]?.lowercased() ?? "txt"]
+        }
 
         // Parsing a group is independent of dispatch. In particular the
         // future delete command can check --force and --yes separately.
         private static let short: [Character: String] = [
             "h": "--help", "j": "--json", "o": "--out", "t": "--to", "f": "--force", "c": "--chapter", "y": "--yes"
         ]
-        private static let takesValue: Set<String> = ["--chapter", "--to", "--out", "--data-dir"]
+        private static let takesValue: Set<String> = ["--chapter", "--to", "--out", "--data-dir", "--from"]
 
         /// The same spellings drive validation, help and diagnostics.
         private static let commands = [
-            "read": ["--chapter", "--headings"], "info": ["--json"], "feed": ["--json"],
-            "list": ["--json"], "search": ["--json"], "convert": ["--to", "--out", "--force"],
+            "read": ["--chapter", "--headings", "--from"], "info": ["--json", "--from"], "feed": ["--json"],
+            "list": ["--json"], "search": ["--json"], "convert": ["--to", "--out", "--force", "--from"],
             "archive": ["--json", "--out"], "archive list": ["--json"], "archive extract": ["--out"] // l10n: no (shell syntax)
         ]
         private let allowed: [String]
@@ -180,7 +192,12 @@ struct TMouth {
             while let word = rest.popFirst() {
                 if word == "--" { words.append(contentsOf: rest); break }
                 guard word.hasPrefix("-") else { words.append(word); continue }
-                guard word != "-" else { throw Failure.usage }
+                if word == "-" {
+                    guard pipeIndex == nil, !words.isEmpty else { throw Failure.usage }
+                    pipeIndex = words.count - 1
+                    words.append(word)
+                    continue
+                }
                 for flag in Self.flags(in: word) {
                     flags.append(flag)
                     var value = flag.attached.map(String.init)
@@ -203,6 +220,8 @@ struct TMouth {
                 let flag = String(bad.typed.prefix { !$0.isWhitespace })
                 throw Failure(message: TMouthWording.unknownOption(flag, choices: flagNames), status: 2)
             }
+            if pipeIndex != nil, command != "feed", !allowed.contains("--from") { throw Failure.usage }
+            if options["--from"] != nil, pipedFormat == nil { throw Failure.usage }
             guard !malformed else { throw Failure.usage }
         }
 
@@ -215,8 +234,26 @@ struct TMouth {
         func single() throws -> String {
             try check(1)
             guard let name = words.first else { throw Failure.usage }
-            return name
+            return pipeIndex == nil ? name : "stdin"
         }
+    }
+
+    /// Read through short writes to EOF. Probe one byte past the limit,
+    /// never the whole of an oversized stream. A terminal must not wait
+    /// for typing, and a password still requires its own terminal prompt.
+    func pipedData() throws -> Data {
+        let missing = Failure(message: TMouthWording.noInput)
+        guard let input, isatty(input.fileDescriptor) == 0 else { throw missing }
+        var data = Data()
+        while true {
+            let remaining = max(0, DocumentByteLimit.current) - Int64(data.count)
+            let count = Int(min(remaining, 65_535)) + 1
+            guard let chunk = try input.read(upToCount: count), !chunk.isEmpty else { break }
+            try DocumentByteLimit.check(byteCount: Int64(data.count + chunk.count))
+            data.append(chunk)
+        }
+        guard !data.isEmpty else { throw missing }
+        return data
     }
 
     /// Write UTF-8 with a final newline even when output goes to a pipe.
@@ -282,6 +319,11 @@ struct TMouth {
 
 /// The command's spoken lines. Spellings a shell must recognize stay literal.
 enum TMouthWording {
+    static var noInput: String {
+        // Translators: Terminal with no pipe or an empty one. Keep tmouth.
+        InterfaceText.line("tmouth.noInput", "Nothing was piped to tmouth.")
+    }
+
     /// Only flag names come from the command line.
     static func unknownOption(_ flag: String, choices: String) -> String {
         // Translators: Terminal syntax error. %@: flag. %@: valid flags.

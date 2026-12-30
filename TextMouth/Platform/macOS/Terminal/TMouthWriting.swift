@@ -38,7 +38,7 @@ extension TMouth {
     /// Write the complete file or directory in the exporter's private
     /// scratch folder. Even with --force, a new name is taken exclusively.
     /// Replacing is only for the same regular file seen at the outset.
-    func publish(_ target: URL, replacing: Bool = false, source: URL,
+    func publish(_ target: URL, replacing: Bool = false, source: URL, alsoProtecting inputs: Set<FileIdentity> = [],
                  write: (URL, BookExportCancellation) throws -> Void) throws {
         typealias Item = BookExportService.ItemIdentity
         let directory = target.deletingLastPathComponent()
@@ -46,7 +46,7 @@ extension TMouth {
         let blocked = Failure(message: TMouthWording.destination)
         guard let parent = FileIdentity(of: directory) else { throw blocked }
         if let old {
-            guard replacing, old.kind == S_IFREG, old.file != FileIdentity(of: source),
+            guard replacing, old.kind == S_IFREG, old.file != FileIdentity(of: source), !inputs.contains(old.file),
                   FileManager.default.isWritableFile(atPath: target.path) else { throw blocked }
         }
         let delivery = BookExportDelivery(makeScratchFolder: BookExportDelivery.moving.makeScratchFolder) { scratch, target, _ in
@@ -94,11 +94,20 @@ extension TMouth {
         let writer = try Self.conversion(format.lowercased())
         let source = URL(fileURLWithPath: file)
         let sibling = source.deletingPathExtension().appendingPathExtension(writer?.fileExtension ?? "txt")
-        let target = try request.destination(default: sibling, protecting: source)
+        let target = try request.destination(default: sibling, protecting: request.pipeIndex == nil ? source : nil)
+        // With shell redirection the input can be the output itself or
+        // another link to it, even though its only name here is a dash.
+        var inputs = Set<FileIdentity>()
+        if request.pipeIndex != nil, let input {
+            var status = stat()
+            guard fstat(input.fileDescriptor, &status) == 0 else { throw Failure(message: TMouthWording.noInput) }
+            inputs.insert(FileIdentity(status))
+        }
         // Capture the folder and file before a potentially long read or
         // password prompt. A save during either belongs to the listener.
-        try publish(target, replacing: request.options["--force"] != nil, source: source) { scratch, token in
-            let reading = try book(at: source)
+        let force = request.options["--force"] != nil
+        try publish(target, replacing: force, source: source, alsoProtecting: inputs) { scratch, token in
+            let reading = try book(at: source, pipedAs: request.pipedFormat)
             guard let markdown = reading.markdown else { throw FileImportError.noTextToRead }
             guard let writer else {
                 let text = BookExportService.plainText(of: reading.chapters)
