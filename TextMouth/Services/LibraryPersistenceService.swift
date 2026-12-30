@@ -226,7 +226,7 @@ enum LibraryPersistenceService {
     static let readingCheckpointDelay: TimeInterval = 5 * 60
 
     /// Save the library index to disk. Does NOT write individual bookInfo.json files —
-    /// use saveBookInfo(for:in:) for that when a specific book changes.
+    /// use saveBookInfo(for:) for that when a specific book changes.
     static func save(_ library: Library) {
         saveQueue.async {
             guard LibraryHome.acceptsSharedWrite(library.belongsToSharedLibrary) else { return }
@@ -739,44 +739,25 @@ enum LibraryPersistenceService {
     }
 
     /// Save a single book's bookInfo.json. Call this when a specific book's data changes.
-    static func saveBookInfo(for book: Book) {
-        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return }
-        guard !book.tmbDirectoryName.isEmpty else { return }
-        enqueueBookInfoSave(book: book, contentIndex: nil)
-    }
-
-    /// Saves a single book's record after a sync merge (FR43): as `saveBookInfo(for:)`,
-    /// but the write skips `Book.takeStandingReadingState(of:)`, so a record's older
-    /// or later place can't stand over the merged one.
-    static func saveBookInfo(for book: Book, asMerged: Bool) {
-        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return }
-        guard !book.tmbDirectoryName.isEmpty else { return }
-        if asMerged {
-            // The queue is serial, so the mark is in place before the write
-            // that the next call queues.
-            bookInfoSaveQueue.async { mergedBookIDs.insert(book.id) }
-        }
-        enqueueBookInfoSave(book: book, contentIndex: nil)
-    }
-
-    /// Saves a single book's record after a sync gave its row another device's choice of how its
-    /// file is read (FU25), for a book whose file has not been read on this device: as
-    /// `saveBookInfo(for:)`, but the write decides the text encoding and the braille file characters
-    /// anew, so the row's choice stands over an older one the record holds, and the book's first
-    /// reading here uses it.
-    static func saveBookInfo(for book: Book, decidingReadingChoices: Bool) {
-        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return }
-        guard !book.tmbDirectoryName.isEmpty else { return }
-        if decidingReadingChoices {
-            // The queue is serial, so the mark is in place before the write that the next call queues.
-            bookInfoSaveQueue.async { decidingBookIDs.insert(book.id) }
-        }
-        enqueueBookInfoSave(book: book, contentIndex: nil)
-    }
-
-    static func saveBookInfo(for book: Book, contentIndex: BookContentIndex) {
-        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return }
-        guard !book.tmbDirectoryName.isEmpty else { return }
+    /// - Parameters:
+    ///   - contentIndex: The book's new index; nil leaves the one it has.
+    ///   - asMerged: After a sync merge (FR43) the write skips
+    ///     `Book.takeStandingReadingState(of:)`, so a record's older or later
+    ///     place can't stand over the merged one.
+    ///   - decidingReadingChoices: After a sync gave the row another device's
+    ///     choice of how its file is read (FU25), for a book whose file has
+    ///     not been read on this device: the write decides the text encoding
+    ///     and the braille file characters anew, so the row's choice stands
+    ///     over an older one the record holds, and the book's first reading
+    ///     here uses it.
+    static func saveBookInfo(
+        for book: Book, contentIndex: BookContentIndex? = nil, asMerged: Bool = false, decidingReadingChoices: Bool = false
+    ) {
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary), !book.tmbDirectoryName.isEmpty else { return }
+        // The queue is serial, so a mark is in place before the write that
+        // the last call queues.
+        if asMerged { bookInfoSaveQueue.async { mergedBookIDs.insert(book.id) } }
+        if decidingReadingChoices { bookInfoSaveQueue.async { decidingBookIDs.insert(book.id) } }
         // A protected book's headings are never written (FR41): its record
         // keeps the empty index it was added with.
         enqueueBookInfoSave(book: book, contentIndex: book.isPasswordProtected ? nil : contentIndex)
@@ -1270,7 +1251,6 @@ enum LibraryPersistenceService {
 
     /// Save all bookInfo.json files (for bulk operations like migration/rebuild).
     static func saveAllBookInfos(_ library: Library) {
-        guard LibraryHome.acceptsSharedWrite(library.belongsToSharedLibrary) else { return }
         for book in library.books where !book.tmbDirectoryName.isEmpty {
             saveBookInfo(for: book)
         }

@@ -52,9 +52,7 @@ final class LibraryHome: Sendable, Equatable {
             } else {
                 LibraryPersistenceService.save(library)
             }
-            guard let book else { return }
-            if let index { LibraryPersistenceService.saveBookInfo(for: book, contentIndex: index) }
-            else { LibraryPersistenceService.saveBookInfo(for: book) }
+            if let book { LibraryPersistenceService.saveBookInfo(for: book, contentIndex: index) }
             return
         }
         guard let row = library.books.first else { return }
