@@ -171,12 +171,16 @@ struct AudioPitchTapCounts: Equatable, Sendable {
     var passedThroughCalls = 0
     /// Jumps in the item's time, each of which emptied the unit.
     var resets = 0
-    /// Where the latest jump landed, in seconds of the item's time.
+    /// Where the item's time went on from at the latest jump, in seconds: a
+    /// little before the jump's target, as the player gives silence first.
     var latestJumpTarget: Double?
     /// The furthest point of the item's time the audio rendered reached, in
     /// seconds.
     var furthestTime = 0.0
     #if DEBUG && os(macOS)
+    /// Where the recording began after the latest jump, in seconds of the
+    /// item's time: the player gives silence before it (FU47).
+    var soundAfterJump: Double?
     /// The first timed fetch and the quiet intervals on either side of
     /// the unit, for FU50. Retain only frame numbers, never the audio.
     var firstFetchTime: Double?
@@ -197,6 +201,18 @@ struct AudioPitchTapCounts: Equatable, Sendable {
         }
         inputTones?.note(input, count: count, doubled: doubled)
         outputTones?.note(output, count: count, doubled: doubled)
+    }
+
+    /// Notes where the recording begins in the `samples` of the call that
+    /// covers `stretch`, unless an earlier call since the jump did: at the
+    /// first louder than half of 16-bit audio's smallest step, so a tone too
+    /// quiet for anybody to hear is told from the player's silence.
+    mutating func noteSound(in samples: UnsafePointer<Float>, count: Int, covering stretch: AudioPitchTapStretch) {
+        guard soundAfterJump == nil, stretch.end > stretch.start else { return }
+        for frame in 0..<count where abs(samples[frame]) > 1 / 65_536 {
+            soundAfterJump = stretch.start + (stretch.end - stretch.start) * Double(frame) / Double(count)
+            return
+        }
     }
 
     /// Counts quiet frames across callback boundaries. A tone crosses
@@ -505,7 +521,8 @@ private func processPitchTap(
 
     let covered = AudioPitchTapStretch(start: timeRange.start.seconds, end: timeRange.end.seconds)
     if !covered.isEmpty {
-        if state.pointee.covered.jumps(to: covered) {
+        let jumped = state.pointee.covered.jumps(to: covered)
+        if jumped {
             // What the unit holds belongs before the jump.
             AudioUnitReset(unit, kAudioUnitScope_Global, 0)
             state.pointee.counts.resets += 1
@@ -513,6 +530,10 @@ private func processPitchTap(
         }
         state.pointee.covered = covered
         state.pointee.counts.furthestTime = max(state.pointee.counts.furthestTime, covered.end)
+        #if DEBUG && os(macOS)
+        if jumped { state.pointee.counts.soundAfterJump = nil }
+        state.pointee.counts.noteSound(in: input, count: fetchedFrames, covering: covered)
+        #endif
     }
 
     // The unit renders over the fetched audio, pulling it through

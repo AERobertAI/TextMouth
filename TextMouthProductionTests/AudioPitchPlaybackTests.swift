@@ -322,11 +322,6 @@ final class AudioPitchPlaybackTests: XCTestCase {
         }
     }
 
-    /// Milliseconds in the test log, preserving the sign of overlaps.
-    private func milliseconds(_ seconds: Double) -> String {
-        String(format: "%.2f", seconds * 1_000)
-    }
-
     /// A delayed mix can miss the start entirely. Give both the first
     /// item time the tap saw and where the input and output actually sound.
     private func reportTones(_ counts: AudioPitchTapCounts, label: String) {
@@ -349,25 +344,19 @@ final class AudioPitchPlaybackTests: XCTestCase {
 
     // MARK: - Moving and Pausing
 
-    /// A seek empties the tap's unit, counted where it landed, and the tap
-    /// renders on from there.
+    /// A seek empties the tap's unit, and the tap renders on from there, in a
+    /// file at these tests' 8 kHz and in one at a book's rate.
     func testASeekEmptiesTheUnitAndTheTapRendersOnFromThere() throws {
-        let playback = AudioPlaybackService()
-        defer { playback.stop() }
-        playback.setPitch(1.5)
-        XCTAssertTrue(playback.load(url: try silentFile(named: "05.wav", lasting: 5)))
-        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
-        XCTAssertTrue(playback.play())
-        spinMainRunLoop(for: 1)
+        for rate in [8_000.0, 44_100] {
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            let tap = try loadQuietTone(named: "05.wav", lasting: 5, sampleRate: rate, at: 1.5, into: playback)
+            XCTAssertTrue(playback.play())
+            spinMainRunLoop(for: 1)
 
-        playback.seek(to: 3)
-        spinMainRunLoop(for: 1)
-
-        let counts = finishedCounts(of: tap, stopping: playback)
-        XCTAssertGreaterThanOrEqual(counts.resets, 1, "\(counts)")
-        XCTAssertEqual(try XCTUnwrap(counts.latestJumpTarget, "\(counts)"), 3, accuracy: 0.3, "\(counts)")
-        XCTAssertGreaterThan(counts.furthestTime, 3.5, "\(counts)")
-        assertNothingFailed(counts)
+            playback.seek(to: 3)
+            try assertTheRecordingGoesOn(from: 3, through: tap, of: playback)
+        }
     }
 
     /// After a pause the tap renders on from the place heard as it was made
@@ -376,9 +365,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
     func testThePlayAfterAPauseRendersOnThroughTheTap() throws {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
-        playback.setPitch(0.5)
-        XCTAssertTrue(playback.load(url: try silentFile(named: "06.wav", lasting: 5)))
-        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+        let tap = try loadQuietTone(named: "06.wav", lasting: 5, at: 0.5, into: playback)
         XCTAssertTrue(playback.play())
         spinMainRunLoop(for: 1)
 
@@ -390,12 +377,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertEqual(try playerClock(of: playback), pausedAt, accuracy: 0.002)
         XCTAssertEqual(playback.currentTime, pausedAt, "the place moved during the pause")
         XCTAssertTrue(playback.resume())
-        spinMainRunLoop(for: 1.2)
-
-        let counts = finishedCounts(of: tap, stopping: playback)
-        XCTAssertEqual(try XCTUnwrap(counts.latestJumpTarget, "\(counts)"), pausedAt, accuracy: 0.05, "\(counts)")
-        XCTAssertGreaterThan(counts.furthestTime, pausedAt + 0.5, "paused at \(pausedAt): \(counts)")
-        assertNothingFailed(counts)
+        try assertTheRecordingGoesOn(from: pausedAt, through: tap, of: playback)
     }
 
     /// A change of speed with a pitch set leaves the pitch to the tap and the
@@ -406,9 +388,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
     func testASpeedChangeKeepsTheTapRenderingAtItsPitch() throws {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
-        playback.setPitch(1.5)
-        XCTAssertTrue(playback.load(url: try silentFile(named: "07.wav", lasting: 6)))
-        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+        let tap = try loadQuietTone(named: "07.wav", lasting: 6, at: 1.5, into: playback)
         XCTAssertTrue(playback.play())
         spinMainRunLoop(for: 0.9)
 
@@ -419,13 +399,8 @@ final class AudioPitchPlaybackTests: XCTestCase {
         playback.setSpeed(2)
         let changedAt = playback.currentTime
         XCTAssertEqual(changedAt, clock - tap.delay, accuracy: 0.02)
-        spinMainRunLoop(for: 1.5)
-
+        try assertTheRecordingGoesOn(from: changedAt, through: tap, of: playback)
         XCTAssertEqual(tap.pitchInCents, AudioEngineService.pitchCents(for: 1.5), accuracy: 0.01)
-        let counts = finishedCounts(of: tap, stopping: playback)
-        XCTAssertEqual(try XCTUnwrap(counts.latestJumpTarget, "\(counts)"), changedAt, accuracy: 0.1, "\(counts)")
-        XCTAssertGreaterThan(counts.furthestTime, changedAt + 1.6, "changed at \(changedAt): \(counts)")
-        assertNothingFailed(counts)
     }
 
     // MARK: - What Is Heard (FU47)
@@ -1167,6 +1142,76 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let items = queue.items()
         XCTAssertEqual(items.count, 2, file: file, line: line)
         XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2, file: file, line: line)
+    }
+
+    /// Loads a tone lasting `seconds` into `playback` at `pitch`, and returns
+    /// its tap. It tells the recording from the silence a player adds (FU47),
+    /// and may be played on any Mac, as nobody can hear it: its peak is
+    /// 16-bit audio's smallest step, in a muted player at volume 0.
+    private func loadQuietTone(
+        named name: String,
+        lasting seconds: TimeInterval,
+        sampleRate: Double = 8_000,
+        at pitch: Double,
+        into playback: AudioPlaybackService
+    ) throws -> AudioPitchTap {
+        let url = try temporaryFile(named: name)
+        let tone = ToneWriting.Tone(seconds: seconds, frequency: 440, amplitude: 1 / 32_768)
+        try ToneWriting.writeWAVE([tone], to: url, sampleRate: sampleRate)
+        playback.setVolume(0)
+        playback.setPitch(pitch)
+        XCTAssertTrue(playback.load(url: url))
+        try XCTUnwrap(playback._playerForTesting).isMuted = true
+        return try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+    }
+
+    /// Waits until `playback` has run on from `place`, where a seek, the play
+    /// after a pause, or a change of speed put it, stops it, and asserts that
+    /// the tap got the recording from there on and nothing before it, so that
+    /// nothing is lost or heard twice (FU47).
+    ///
+    /// The player starts its clock and the tap's time before the place, the
+    /// further the longer the output's own delay, and gives the tap silence
+    /// until it is reached: at speed 1, 23 to 35 ms on GitHub's Mac. It tells
+    /// the tap's time in steps of 12 ms of listening. After a pause it left
+    /// out 33 ms of the recording there, which it had still played when it
+    /// was paused.
+    private func assertTheRecordingGoesOn(
+        from place: TimeInterval,
+        through tap: AudioPitchTap,
+        of playback: AudioPlaybackService,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let speed = playback.playbackSpeed
+        let item = try XCTUnwrap(playback._playerItemForTesting, file: file, line: line)
+        var clock = place, lowestClock = place, lowestPlace = place
+        let ranOn = eventually(within: 1.5) {
+            clock = item.currentTime().seconds
+            // Before a seek ahead has landed, the clock still stands far back.
+            if clock > place - 1 { lowestClock = min(lowestClock, clock) }
+            lowestPlace = min(lowestPlace, playback.currentTime)
+            return clock > place + 0.6 * speed
+        }
+        XCTAssertTrue(ranOn, "the player's clock came from \(place) to \(clock) only", file: file, line: line)
+        XCTAssertEqual(lowestPlace, place, "a place reported lay before the one it went on from", file: file, line: line)
+
+        let counts = finishedCounts(of: tap, stopping: playback)
+        assertNothingFailed(counts, file: file, line: line)
+        XCTAssertGreaterThan(counts.furthestTime, clock, "\(counts)", file: file, line: line)
+        let jump = try XCTUnwrap(counts.latestJumpTarget, "\(counts)", file: file, line: line) - place
+        XCTAssertTrue((-0.3 * speed...0.02 * speed).contains(jump), "the tap's time went on \(jump) s from \(place)", file: file, line: line)
+        #if DEBUG
+        let sound = try XCTUnwrap(counts.soundAfterJump, "\(counts)", file: file, line: line) - place
+        XCTAssertTrue((-0.02 * speed...0.06 * speed).contains(sound), "the recording went on \(sound) s from \(place)", file: file, line: line)
+        // Where each began, for the log, as it differs from output to output.
+        print("FU47 from \(place) at \(counts.sampleRate) Hz, speed \(speed): recordingMs=\(milliseconds(sound)) tapMs=\(milliseconds(jump)) lowestClockMs=\(milliseconds(lowestClock - place)) tapAheadOfClockMs=\(milliseconds(counts.furthestTime - clock)) \(counts)")
+        #endif
+    }
+
+    /// Milliseconds in the test log, preserving the sign of overlaps.
+    private func milliseconds(_ seconds: Double) -> String {
+        String(format: "%.2f", seconds * 1_000)
     }
 
     /// A silent file named `name`, lasting `seconds`, in a folder of the
