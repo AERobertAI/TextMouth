@@ -868,7 +868,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         try storage.unknownKeys.writeKeepingUnreadable(storage.localPitch, .localPitch, to: &container)
         try storage.unknownKeys.writeKeepingUnreadable(storage.localHeadingPause, .localHeadingPause, to: &container)
         try container.encodeIfPresent(storage.skippedHeadingIDs, forKey: .skippedHeadingIDs)
-        try storage.unknownKeys.writeKeepingUnreadable(storage.skippedHeadings, .skippedHeadings, to: &container)
+        try storage.unknownKeys.writeKeepingUnreadable(skipsForStorage, .skippedHeadings, to: &container)
         try storage.unknownKeys.writeKeepingUnreadable(storage.waitingSkippedHeadings, .waitingSkippedHeadings, to: &container)
         try container.encodeIfPresent(storage.localEndOfBookBehavior, forKey: .localEndOfBookBehavior)
         try container.encodeIfPresent(storage.localSkipForwardUnit, forKey: .localSkipForwardUnit)
@@ -2184,7 +2184,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 localPitch: localPitch,
                 localHeadingPause: localHeadingPause,
                 skippedHeadingIDs: skippedHeadingIDs,
-                skippedHeadings: skippedHeadings,
+                skippedHeadings: skipsForStorage,
                 waitingSkippedHeadings: waitingSkippedHeadings,
                 localEndOfBookBehavior: localEndOfBookBehavior,
                 localSkipForwardUnit: localSkipForwardUnit,
@@ -2958,13 +2958,25 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// measured yet, and for one that takes nothing out, as a part's heading
     /// right before its first chapter's.
     var length: Int?
+    /// How much of this skip comes before a place. A listener who is in
+    /// the middle of a piece will hear it out, so it counts as before.
+    private struct Part: Codable, Hashable, Sendable {
+        let chapter: Int
+        let offset: Int
+        let before: Int
+    }
+    /// Starts under this heading, for the open reader only. Even a skip of
+    /// thousands of pages writes just one choice and at most one measure
+    /// inside it, at the Library's saved place.
+    private var parts: [Part] = []
+    private var atSavedPlace: Part?
     /// The keys of the stored skip that this TextMouth does not know (V04),
     /// written back as they were; none in a skip made here, or read from a
     /// heading ID alone.
     var unknownKeys = UnknownKeys()
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case level, label, chapterIndex, characterOffset, anchor, includesSubheadings, length
+        case level, label, chapterIndex, characterOffset, anchor, includesSubheadings, length, atSavedPlace
     }
 
     /// The names of a skip's keys that this version knows.
@@ -3002,6 +3014,7 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
         // A damaged flag must never silence more of a book.
         includesSubheadings = (try? container.decode(Bool.self, forKey: .includesSubheadings)) ?? false
         length = try? container.decodeIfPresent(Int.self, forKey: .length)
+        atSavedPlace = try? container.decodeIfPresent(Part.self, forKey: .atSavedPlace)
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
 
@@ -3018,6 +3031,7 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
         try container.encodeIfPresent(anchor, forKey: .anchor)
         if includesSubheadings { try container.encode(true, forKey: .includesSubheadings) }
         try container.encodeIfPresent(length, forKey: .length)
+        try container.encodeIfPresent(atSavedPlace, forKey: .atSavedPlace)
     }
 
     /// The skip of `heading`, with the text at its start.
@@ -3042,6 +3056,54 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
         moved.characterOffset = heading.characterOffset
         moved.anchor = anchor
         return moved
+    }
+
+    /// Start a fresh measure when the text or the units have changed.
+    mutating func forgetMeasure() {
+        length = nil
+        parts = []
+        atSavedPlace = nil
+    }
+
+    /// Credit a slice only to its outermost skip. Its own start is already
+    /// on the skip, so a one-piece section needs no list.
+    mutating func take(_ range: Range<Int>, in chapter: Int) {
+        let before = length ?? 0
+        if includesSubheadings, chapter != chapterIndex || range.lowerBound != characterOffset {
+            parts.append(Part(chapter: chapter, offset: range.lowerBound, before: before))
+        }
+        length = before.clampedPlus(range.count)
+    }
+
+    /// Find the first piece that has not started yet. A heading behind the
+    /// cursor can still have many pages ahead, so use the ordered starts.
+    func lengthAhead(of place: TextPlace) -> Int {
+        guard let length, length > 0 else { return 0 }
+        let here = (place.chapter, place.offset)
+        if (chapterIndex, characterOffset) >= here { return length }
+        guard includesSubheadings else { return 0 }
+        if let saved = atSavedPlace, (saved.chapter, saved.offset) == here {
+            return length - min(length, max(0, saved.before))
+        }
+        var low = 0, high = parts.count
+        while low < high {
+            let mid = low + (high - low) / 2
+            let part = parts[mid]
+            if (part.chapter, part.offset) < here { low = mid + 1 }
+            else { high = mid }
+        }
+        return low == parts.count ? 0 : length - min(length, parts[low].before)
+    }
+
+    /// The Library can ask about only its saved place until a reader has
+    /// the book's text again. Save one answer if it falls inside this skip.
+    func forStorage(at place: TextPlace) -> Self {
+        guard !parts.isEmpty, let length, (chapterIndex, characterOffset) < (place.chapter, place.offset) else { return self }
+        let rest = lengthAhead(of: place)
+        guard rest > 0 else { return self }
+        var copy = self
+        copy.atSavedPlace = Part(chapter: place.chapter, offset: place.offset, before: length - rest)
+        return copy
     }
 
     /// The skip a heading ID names, read from the ID's form,
@@ -3091,6 +3153,13 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
 // MARK: - Saving Skipped Headings (T06)
 
 extension Book {
+    /// The Library and the book's own record need the same time at the
+    /// saved place, even before the reader has the headings again.
+    var skipsForStorage: [SkippedHeading]? {
+        guard let place = readingPosition?.textPlace() else { return skippedHeadings }
+        return skippedHeadings?.map { $0.forStorage(at: place) }
+    }
+
     /// Saves `headings` as the headings this book skips during playback,
     /// each with the text at its start (T06's branch B): what the reader
     /// saves when a skip is toggled. `skippedHeadingIDs` is written from
@@ -3112,7 +3181,7 @@ extension Book {
         guard var skips = skippedHeadings else { return }
         for index in skips.indices where skips[index].includesSubheadings {
             skips[index].includesSubheadings = false
-            skips[index].length = nil
+            skips[index].forgetMeasure()
         }
         skippedHeadings = skips
     }
@@ -3124,9 +3193,14 @@ extension Book {
     /// come, as it is read on to its end
     /// (`ReaderViewModel.skippedSection(holding:)`).
     func skippedLength(from place: TextPlace?) -> Int {
+        guard let skippedHeadings else { return 0 }
         let start = place ?? TextPlace(chapter: 0, offset: 0)
-        let ahead = (skippedHeadings ?? []).filter { ($0.chapterIndex, $0.characterOffset) >= (start.chapter, start.offset) }
-        return ahead.reduce(0) { $0.clampedPlus(max(0, $1.length ?? 0)) }
+        if skippedHeadings.count == 1 { return skippedHeadings.first?.lengthAhead(of: start) ?? 0 }
+        // A repeated ID in a record takes the first copy's measure on load.
+        var seen: Set<String> = []
+        return skippedHeadings.reduce(0) { total, skip in
+            seen.insert(skip.id).inserted ? total.clampedPlus(skip.lengthAhead(of: start)) : total
+        }
     }
 
     /// Measures what each skipped section takes out of the text that `index`

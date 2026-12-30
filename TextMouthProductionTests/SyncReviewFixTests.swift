@@ -101,6 +101,26 @@ final class SyncReviewFixTests: XCTestCase {
         XCTAssertTrue(SyncValueCoding.isMovedAlone(recording, from: whole, for: key))
     }
 
+    /// Saving how much of a skip lies beyond a lower heading changes
+    /// neither the listener's choice nor its stamp.
+    func testRemainingTimeAtTheSavedPlaceIsNotASkipChange() throws {
+        var book = Fixtures.book()
+        let content = DocumentContent(title: "Routes", author: "", chapters: [
+            Chapter(text: "Fares\nReturns", headings: [
+                Heading(level: 1, text: "Fares"), Heading(level: 2, text: "Returns", characterOffset: 6)
+            ])
+        ])
+        book.setSkippedHeadings([SkippedHeading(try XCTUnwrap(content.allHeadings.first), includesSubheadings: true)])
+        XCTAssertTrue(book.measureSkippedSections(in: content.contentIndex))
+        let key = SyncKey.book(book.id, .skippedHeadings)
+        let before = SyncValueCoding.json(SyncSkippedHeadingsValue(book))
+        book.readingPosition = ReadingPosition(characterOffset: 3)
+        let after = SyncValueCoding.json(SyncSkippedHeadingsValue(book))
+        XCTAssertNotEqual(before, after)
+        XCTAssertEqual(SyncValueCoding.comparable(before, for: key), SyncValueCoding.comparable(after, for: key))
+        XCTAssertTrue(SyncValueCoding.isSame(before, after, for: key))
+    }
+
     /// A place that differs from the baseline only in its words, heading index, or global offset is no change.
     func testPlaceGivenAnchorWithoutMovingIsNotAChange() {
         var book = Fixtures.book()

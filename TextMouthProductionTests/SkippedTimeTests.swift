@@ -63,6 +63,117 @@ final class SkippedTimeTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(SkippedHeading.self, from: Data(stored.utf8)), skip(1, nil))
     }
 
+    // MARK: - How far a choice reaches
+
+    /// Skip each heading separately in book order, looking ahead for its end
+    /// and marking every character by hand. Overlapping choices mark a
+    /// character only once. This deliberately shares no scan with the reader.
+    private func reference(
+        _ skips: [SkippedHeading], in content: DocumentContent
+    ) -> (owners: [String: String], removed: Set<Int>) {
+        var owners: [String: String] = [:], removed: Set<Int> = []
+        let headings = content.allHeadings
+        for (i, heading) in headings.enumerated() {
+            guard let skip = skips.first(where: { $0.id == heading.id }) else { continue }
+            let later = headings[(i + 1)...]
+            let stop = later.first { !skip.includesSubheadings || $0.level <= heading.level }
+            let limit = skip.includesSubheadings ? content.totalCharacterCount : content.chapterStartOffset(heading.chapterIndex + 1)
+            let end = min(limit, stop.map { content.globalOffset(chapterIndex: $0.chapterIndex, localOffset: $0.characterOffset) } ?? limit)
+            let start = content.globalOffset(chapterIndex: heading.chapterIndex, localOffset: heading.characterOffset)
+            if start < end { removed.formUnion(start..<end) }
+            for covered in headings[i...] {
+                if covered.id == stop?.id { break }
+                if owners[covered.id] == nil { owners[covered.id] = heading.id }
+            }
+        }
+        return (owners, removed)
+    }
+
+    /// Empty files, several headings at one place, jumps in level and choices
+    /// in any order. Include both older choices and ones from this version.
+    func testThreeThousandBooksAgainstTheIndividualSkips() {
+        var random = SeededGenerator(state: 144)
+        for trial in 0..<3_000 {
+            let chapters = (0..<Int.random(in: 2...6, using: &random)).map { _ -> Chapter in
+                let count = Int.random(in: 0...36, using: &random)
+                let headings = (0..<Int.random(in: 0...7, using: &random)).map { n in
+                    Heading(level: Int.random(in: 1...6, using: &random), text: "Heading \(n)",
+                            characterOffset: Int.random(in: 0...count, using: &random))
+                }.sorted { $0.characterOffset < $1.characterOffset }
+                return Chapter(text: String(repeating: "x", count: count), headings: headings)
+            }
+            let content = DocumentContent(title: "Sections", author: "", chapters: chapters)
+            var skips = content.allHeadings.compactMap { heading -> SkippedHeading? in
+                guard Bool.random(using: &random) else { return nil }
+                return SkippedHeading(heading, includesSubheadings: Bool.random(using: &random))
+            }
+            skips.shuffle(using: &random)
+            let expected = reference(skips, in: content)
+            let reach = SkippedSections(skips, in: content.contentIndex)
+            var taken: Set<Int> = []
+            for (chapter, cuts) in reach.ranges {
+                for cut in cuts {
+                    let start = content.chapterStartOffset(chapter)
+                    taken.formUnion((start + cut.lowerBound)..<(start + cut.upperBound))
+                }
+            }
+            let row = book(.epub, skipping: SkippedSectionFilter.measured(skips, in: content.contentIndex))
+            let name = "seed 144, book \(trial)"
+            XCTAssertEqual(reach.headingIDs, Set(expected.owners.keys), name)
+            XCTAssertEqual(reach.ownerByID, expected.owners, name)
+            XCTAssertEqual(taken, expected.removed, name)
+            XCTAssertEqual(row.skippedLength(from: nil), expected.removed.count, name)
+            for (chapter, entry) in chapters.enumerated() {
+                // At a heading or file start the whole piece is skipped. In
+                // its middle, count only what comes after the current piece.
+                let count = entry.text.utf16.count
+                let offset = Int.random(in: 0...count, using: &random)
+                var from = offset
+                if offset > 0, !entry.headings.contains(where: { $0.characterOffset == offset }) {
+                    from = entry.headings.first { $0.characterOffset > offset }?.characterOffset ?? count
+                }
+                let global = content.globalOffset(chapterIndex: chapter, localOffset: from)
+                let left = expected.removed.filter { $0 >= global }.count
+                let place = TextPlace(chapter: chapter, offset: offset)
+                XCTAssertEqual(row.skippedLength(from: place), left, "\(name), chapter \(chapter), offset \(offset)")
+            }
+        }
+    }
+
+    /// A re-read can put a formerly independent choice inside another.
+    /// Keep both choices until Include, but charge the covered words once,
+    /// including a file with no heading and the opening of the next file.
+    func testOverlapsAndFileOpeningsSurviveTheLibraryRoundTrip() throws {
+        let content = DocumentContent(title: "Sections", author: "", chapters: [
+            Chapter(text: "aabbb", headings: [Heading(level: 2, text: "Fares", characterOffset: 2)]),
+            Chapter(text: "cccc"),
+            Chapter(text: "ddeeeff", headings: [
+                Heading(level: 4, text: "Returns", characterOffset: 2),
+                Heading(level: 1, text: "Routes", characterOffset: 5)
+            ])
+        ])
+        let first = try XCTUnwrap(content.allHeadings.first)
+        let child = try XCTUnwrap(content.allHeadings.first { $0.level == 4 })
+        let parent = SkippedHeading(first, includesSubheadings: true)
+        let nested = SkippedHeading(child)
+        let list = SkippedSectionFilter.measured([nested, parent, parent], in: content.contentIndex)
+        var row = book(.epub, skipping: list)
+        XCTAssertEqual(row.skippedLength(from: nil), 12)
+        for (chapter, offset, expected) in [(0, 3, 9), (1, 2, 5), (2, 1, 3), (2, 2, 3), (2, 3, 0)] {
+            let place = TextPlace(chapter: chapter, offset: offset)
+            row.readingPosition = ReadingPosition(chapterIndex: chapter, characterOffset: offset)
+            let saved = try JSONDecoder().decode(Book.self, from: JSONEncoder().encode(row))
+            XCTAssertEqual(row.skippedLength(from: place), expected, "open at \(place)")
+            XCTAssertEqual(saved.skippedLength(from: place), expected, "saved at \(place)")
+            XCTAssertEqual(saved.skippedLength(from: nil), 12)
+            let record = try JSONDecoder().decode(BookInfo.self, from: JSONEncoder().encode(row.makeBookInfo()))
+            XCTAssertEqual(record.state.skippedHeadings?.first { $0.id == parent.id }?.lengthAhead(of: place), expected)
+        }
+        let old = SkippedSections([SkippedHeading(first), nested], in: content.contentIndex)
+        XCTAssertEqual(old.ranges, [0: [2..<5], 2: [2..<5]])
+        XCTAssertEqual(old.measured.map(\.length), [3, 3])
+    }
+
     // MARK: - In an Open Reader
 
     /// A section skipped in the reader is out of the time remaining at once, there and in the Library, and back as soon as it

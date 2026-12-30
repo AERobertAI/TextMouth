@@ -205,7 +205,7 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
 
     /// The value of `book`'s three lists; none is an empty list.
     init(_ book: Book) {
-        skipped = book.skippedHeadings ?? []
+        skipped = book.skipsForStorage ?? []
         ids = book.skippedHeadingIDs ?? []
         waiting = book.waitingSkippedHeadings ?? []
     }

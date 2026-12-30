@@ -276,70 +276,90 @@ extension ReaderViewModel {
     }
 }
 
-/// Removes excluded heading ranges while preserving the source/filtered offset
-/// relationship required by seeking and playback highlighting. Speech
-/// preparation applies it to each chapter with the chapter's own headings
-/// (`ChapterSpeechInputs.prepare()`).
+/// What a book skips in this edition (FU144). Only the choices are stored.
+/// The reader and the exporter build the same ranges from the ordered index.
+struct SkippedSections: Sendable {
+    /// Includes the lower headings so the two lists and the pause rule agree.
+    private(set) var headingIDs: Set<String>
+    /// A covered row acts on the choice that covered it.
+    private(set) var ownerByID: [String: String] = [:]
+    /// One piece per heading, plus any opening carried from a previous file.
+    /// Adjacent pieces stay separate so the listener can finish the one under way.
+    private(set) var ranges: [Int: [Range<Int>]] = [:]
+    /// The explicit choices with their lengths, in the order they were saved.
+    private(set) var measured: [SkippedHeading]
+
+    /// An older skip ends at any heading or file boundary. A new skip stays
+    /// open until a peer or higher heading. Nothing inside can outlast it,
+    /// so even after an edit puts skips inside one another we need no stack.
+    init(_ skips: [SkippedHeading], in index: BookContentIndex?) {
+        let ids = skips.map(\.id)
+        headingIDs = Set(ids)
+        measured = skips
+        guard !skips.isEmpty, let index else { return }
+
+        var choices: [String: Int] = [:]
+        for (i, id) in ids.enumerated() {
+            // The first copy is the one SkippedHeading.inStep keeps on load.
+            if choices[id] == nil { choices[id] = i }
+            measured[i].forgetMeasure()
+        }
+
+        var parent: Int?
+        for (chapter, entry) in index.chapters.enumerated() {
+            var owner = parent
+            var start = 0
+            let count = max(0, entry.characterCount)
+            for heading in entry.headings {
+                let end = min(max(start, heading.characterOffset), count)
+                if let owner { take(start..<end, in: chapter, for: owner) }
+                start = end
+                if let root = parent, heading.level <= skips[root].level { parent = nil }
+                owner = parent ?? choices[heading.id]
+                guard let owner else { continue }
+                if skips[owner].includesSubheadings { parent = owner }
+                headingIDs.insert(heading.id)
+                ownerByID[heading.id] = ids[owner]
+            }
+            if let owner { take(start..<count, in: chapter, for: owner) }
+        }
+    }
+
+    /// Charge this part of the chapter only to its outermost skip.
+    private mutating func take(_ range: Range<Int>, in chapter: Int, for owner: Int) {
+        guard !range.isEmpty else { return }
+        ranges[chapter, default: []].append(range)
+        measured[owner].take(range, in: chapter)
+    }
+}
+
+/// Removes excluded heading ranges while preserving the source/filtered
+/// offset relationship required by seeking and playback highlighting.
 enum SkippedSectionFilter {
-    /// The ranges, in UTF-16 offsets of a chapter's text, that skipped
-    /// headings take out: each skipped heading's section, from the heading to
-    /// the next heading (or the chapter's end). Empty when nothing is skipped.
-    /// `apply` removes them from the speech, and the page commands (PG02) use
-    /// them to pass over a page that begins inside one.
+    /// Measure the same pieces that speech and navigation pass over.
+    static func measured(_ skips: [SkippedHeading], in index: BookContentIndex) -> [SkippedHeading] {
+        SkippedSections(skips, in: index).measured
+    }
+
+    /// The literal skips of a single chapter, without any other files.
     static func excludedRanges(
         textLength: Int,
         headings: [Heading],
         skippedIDs: Set<String>
     ) -> [Range<Int>] {
-        excludedSections(textLength: textLength, headings: headings, skippedIDs: skippedIDs).map(\.range)
-    }
-
-    /// `skips`, each with how much it takes out of the text that `index`
-    /// describes (`SkippedHeading.length`, FU143), and none where it takes
-    /// out nothing.
-    static func measured(_ skips: [SkippedHeading], in index: BookContentIndex) -> [SkippedHeading] {
-        let skippedIDs = Set(skips.map(\.id))
-        let headings = index.allHeadings.grouped { $0.chapterIndex }
-        var lengths: [String: Int] = [:]
-        for chapter in Set(skips.map(\.chapterIndex)) where index.chapters.indices.contains(chapter) {
-            let length = index.chapters[chapter].characterCount
-            for section in excludedSections(textLength: length, headings: headings[chapter] ?? [], skippedIDs: skippedIDs) {
-                lengths[section.id] = section.range.count
-            }
-        }
-        return skips.map { skip in
-            var measured = skip
-            measured.length = lengths[skip.id]
-            return measured
-        }
-    }
-
-    /// The ranges `excludedRanges` gives, each with the ID of the skipped
-    /// heading that takes it out.
-    private static func excludedSections(
-        textLength: Int,
-        headings: [Heading],
-        skippedIDs: Set<String>
-    ) -> [(id: String, range: Range<Int>)] {
-        guard !skippedIDs.isEmpty, !headings.isEmpty else { return [] }
-
-        // Build ranges to exclude
-        var excludeRanges: [(id: String, range: Range<Int>)] = []
-        let sortedHeadings = headings.sortedStably { $0.characterOffset < $1.characterOffset }
-        for (i, heading) in sortedHeadings.enumerated() {
-            guard skippedIDs.contains(heading.id) else { continue }
+        guard !skippedIDs.isEmpty else { return [] }
+        var ranges: [Range<Int>] = []
+        let sorted = headings.sortedStably { $0.characterOffset < $1.characterOffset }
+        for (i, heading) in sorted.enumerated() where skippedIDs.contains(heading.id) {
             let start = min(max(0, heading.characterOffset), textLength)
-            let end: Int
-            if i + 1 < sortedHeadings.count {
-                end = min(max(start, sortedHeadings[i + 1].characterOffset), textLength)
-            } else {
-                end = textLength
-            }
-            if start < end { excludeRanges.append((heading.id, start..<end)) }
+            let next = i + 1 < sorted.count ? sorted[i + 1].characterOffset : textLength
+            let end = min(max(start, next), textLength)
+            if start < end { ranges.append(start..<end) }
         }
-        return excludeRanges
+        return ranges
     }
 
+    /// Remove the literal skips of a single chapter and map the remaining words.
     static func apply(
         text: String,
         headings: [Heading],
