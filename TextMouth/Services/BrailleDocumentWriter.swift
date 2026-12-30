@@ -96,39 +96,38 @@ enum BrailleDocumentWriter {
         workingIn folder: URL
     ) throws -> [[String]] {
         let table = BrailleTableCatalog.table(withID: options.table)
-        var texts = blocks.map { printForBraille($0.print) }
         var equations: [Int: [Splice]] = [:]
-        if table?.englishCode == .unified {
-            for i in blocks.indices where !blocks[i].equations.isEmpty {
-                prepare(blocks[i], contracted: table?.contraction != .no, text: &texts[i], equations: &equations[i, default: []])
-            }
+        var texts = blocks.indices.map { i -> EmphasizedText in
+            let block = blocks[i]
+            guard !block.equations.isEmpty, table?.englishCode == .unified else { return printForBraille(block.print) }
+            return prepare(block, contracted: table?.contraction != .no, equations: &equations[i, default: []])
         }
         if texts.contains(where: \.hasEmphasis), table?.englishCode == .american {
             omitAmericanLayoutEmphasis(blocks, texts: &texts)
         }
-        var braille = try BrailleTranslator.translate(
-            texts, table: options.table, direction: .printToBraille, workingIn: folder
-        )
-        // One translation per block, in order; a mismatch would pair a block
-        // with another's text, so it is refused rather than guessed at.
-        guard braille.count == blocks.count else {
-            throw BrailleTranslator.Failure.failed
+        /// A missing row would pair a block with another block's text.
+        func translate(_ rows: [EmphasizedText]) throws -> [EmphasizedText] {
+            let cells = try BrailleTranslator.translate(rows, table: options.table, direction: .printToBraille, workingIn: folder)
+            guard cells.count == rows.count else { throw BrailleTranslator.Failure.failed }
+            return cells
         }
-        var breaks: [Int: UEBMathTranslator.Breaks] = [:]
+        // The print pages are numbered together, as a label's neighbours say
+        // how to read it, and each block then takes those that begin with it.
+        var numbers = BraillePrintPageNumber.numbers(for: blocks.flatMap(\.pagesBefore), code: table?.englishCode)[...]
+        var translated = zip(blocks, try translate(texts)).map { block, cells in
+            let pages = Array(numbers.prefix(block.pagesBefore.count))
+            numbers = numbers.dropFirst(pages.count)
+            return BrailleLayoutBlock(block: block.block.withText(cells.text), pagesBefore: pages, isContinuation: block.isContinuation)
+        }
+        // Retry changed markers or overwide mathematical units in one batch.
         var retry: [Int] = []
         for (i, spans) in equations where !spans.isEmpty {
-            if let restored = restore(braille[i].text, spans: spans, block: blocks[i].block, width: options.page.clamped.cellsPerLine) {
-                braille[i] = EmphasizedText(restored.block.text)
-                breaks[i] = restored.breaks
-            } else { retry.append(i) }
+            if let block = restore(translated[i], spans: spans, width: options.page.clamped.cellsPerLine) { translated[i] = block }
+            else { retry.append(i) }
         }
-        // A table may change a marker, or the page may be too narrow for
-        // a number. Retry those blocks together with their original reading.
         if !retry.isEmpty {
-            let plain = retry.map { printForBraille(blocks[$0].print) }
-            let rows = try BrailleTranslator.translate(plain, table: options.table, direction: .printToBraille, workingIn: folder)
-            guard rows.count == retry.count else { throw BrailleTranslator.Failure.failed }
-            for (i, cells) in zip(retry, rows) { braille[i] = cells }
+            let plain = try translate(retry.map { printForBraille(blocks[$0].print) })
+            for (i, cells) in zip(retry, plain) { translated[i].block = blocks[i].block.withText(cells.text) }
         }
         // An eight-dot cell a table makes from an ordinary character is never
         // written as its six-dot part: the book fails, naming the character
@@ -136,24 +135,10 @@ enum BrailleDocumentWriter {
         // such as "@". No table, bundled or on this Mac, writes an emphasis
         // indicator in eight dots (all 328 of macOS 26's were measured on
         // October 21, 2026), so emphasis adds no such failure.
-        for (block, cells) in zip(blocks, braille) {
-            guard let cell = BrailleCells.firstEightDotCell(in: cells.text) else { continue }
+        for (block, output) in zip(blocks, translated) {
+            guard let cell = BrailleCells.firstEightDotCell(in: output.block.text) else { continue }
             let character = try character(writtenWithEightDotsIn: printForBraille(block.block.text), table: options.table, workingIn: folder)
             throw BrailleFileWriter.EightDotCell(cell: cell, character: character)
-        }
-        // The print pages are numbered together, as a label's neighbours say
-        // how to read it, and each block then takes those that begin with it.
-        var numbers = BraillePrintPageNumber.numbers(
-            for: blocks.flatMap(\.pagesBefore), code: table?.englishCode
-        )[...]
-        let translated = blocks.indices.map { i in
-            let block = blocks[i], cells = braille[i]
-            let pages = Array(numbers.prefix(block.pagesBefore.count))
-            numbers = numbers.dropFirst(pages.count)
-            return BrailleLayoutBlock(
-                block: block.block.withText(cells.text), pagesBefore: pages, isContinuation: block.isContinuation,
-                breaks: breaks[i] ?? [:]
-            )
         }
         return BrailleLayout.pages(of: translated, format: options.page)
     }
@@ -163,7 +148,7 @@ enum BrailleDocumentWriter {
     /// Protect math from liblouis's second pass. Only our markers have eight
     /// dots after printForBraille. The o's give quotes and ? ordinary word
     /// context (RUEB 7.5–6) and let the table put emphasis around the marker.
-    private static func prepare(_ block: BraillePrintBlock, contracted: Bool, text: inout EmphasizedText, equations: inout [Splice]) {
+    private static func prepare(_ block: BraillePrintBlock, contracted: Bool, equations: inout [Splice]) -> EmphasizedText {
         let source = block.print, scalars = Array(source.text.unicodeScalars)
         var result = EmphasizedText(), start = 0
         for span in block.equations {
@@ -184,19 +169,19 @@ enum BrailleDocumentWriter {
             }.allSatisfy { Character($0).isPunctuation }
             equations.append((math, punctuation))
         }
-        guard !equations.isEmpty else { return }
         result.append(printForBraille(source.slice(start..<scalars.count, scalars: scalars)))
-        text = result
+        return result
     }
 
     /// Require one unchanged marker per expression, in order. Move each
     /// equation's runover positions by the actual number of preceding cells.
-    private static func restore(_ text: String, spans: [Splice], block: BrailleBlock, width: Int) -> BrailleLayoutBlock? {
-        let prose = text.components(separatedBy: "⠕⣿⠕")
+    private static func restore(_ original: BrailleLayoutBlock, spans: [Splice], width: Int) -> BrailleLayoutBlock? {
+        let prose = original.block.text.components(separatedBy: "⠕⣿⠕")
         guard prose.count == spans.count + 1, var cells = prose.first else { return nil }
-        var breaks: UEBMathTranslator.Breaks = [:], offset = cells.unicodeScalars.count
+        var block = original
         for (span, tail) in zip(spans, prose.dropFirst()) {
-            for (i, cut) in span.math.breaks { breaks[offset + i] = cut }
+            let offset = cells.utf8.count / 3 // all braille cells occupy three bytes
+            for (i, cut) in span.math.breaks { block.breaks[offset + i] = cut }
             if span.punctuation {
                 let end = tail.firstIndex { $0 == "⠀" || $0.isWhitespace } ?? tail.endIndex
                 cells += span.math.cells.dropLast(2)
@@ -204,10 +189,9 @@ enum BrailleDocumentWriter {
                 cells += "⠰⠄"
                 cells += tail[end...]
             } else { cells += span.math.cells + tail }
-            offset += span.math.cells.unicodeScalars.count + tail.unicodeScalars.count
         }
-        let restored = BrailleLayoutBlock(block: block.withText(cells), breaks: breaks)
-        return BrailleLayout.canWrapMath(restored, width: width) ? restored : nil
+        block.block = original.block.withText(cells)
+        return BrailleLayout.canWrapMath(block, width: width) ? block : nil
     }
 
     /// BANA EBAE II §10a(2) omits type used for a centered heading or
