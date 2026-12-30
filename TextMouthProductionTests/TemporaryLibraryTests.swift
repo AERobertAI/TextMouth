@@ -609,6 +609,32 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertEqual(try savedIndex().books.map(\.id), listener.books.map(\.id))
     }
 
+    /// A private twin of the listener's first book moves nowhere and makes no folder of theirs. Removing it leaves the
+    /// password they had remembered for that file.
+    @MainActor
+    func testAPrivateLibraryChangesNoFolderAndForgetsNoPassword() async throws {
+        let store = InMemoryCredentialStore()
+        let restore = CredentialStores.use(store)
+        defer { restore() }
+        let book = try privateBook(), before = try snapshot()
+        store.remember(Secret("test"), forBook: book.md5Hash)
+        let model = LibraryViewModel(home: book.home)
+        model.library.books = [book]
+        let folder = "Not for the library \(UUID().uuidString)"
+        XCTAssertFalse(model.createFolderReturningOutcome(name: folder, parentPath: "").succeeded)
+        let move = await model.moveBooksReturningOutcome([book], toFolder: folder)
+        XCTAssertFalse(move.succeeded)
+        XCTAssertThrowsError(try model.commitLibraryTransition(model.library, affectedBookIDs: [book.id]))
+        XCTAssertEqual(model.library.books, [book])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: book.bookFileURL.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.libraryDir.appendingPathComponent(folder).path))
+        model.removeDeletedBook(book)
+        CredentialStores.waitForWrites()
+        XCTAssertNotNil(store.password(forBook: book.md5Hash))
+        Writer.flushPendingSave()
+        XCTAssertEqual(try snapshot(), before)
+    }
+
     /// Only preferences changed by hand can put the data directory in the reserved folder. It is still the listener's
     /// library, whose saves would all be refused unheard, and no private home is made beside it.
     @MainActor

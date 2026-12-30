@@ -388,8 +388,10 @@ extension LibraryViewModel {
     /// Asked for a book of any format: an audiobook has no password of its
     /// own, but one made of a large protected archive has the archive's
     /// checksum, under which that password is kept (FR66).
+    ///
+    /// A private library can't tell whether the listener has the same file, and forgets nothing.
     func forgetPassword(ofFile hash: String) {
-        guard !library.books.contains(where: { $0.md5Hash == hash }) else { return }
+        guard home == .shared, !library.books.contains(where: { $0.md5Hash == hash }) else { return }
         CredentialStores.forgetLater(forBook: hash)
     }
 
@@ -578,12 +580,14 @@ extension LibraryViewModel {
     /// Plans the transition to `proposedLibrary`: checks the paths it
     /// introduces, and works out where each affected book's package goes and
     /// whether it moves on disk, without changing anything. Throws for a
-    /// destination folder path the library refuses.
+    /// destination folder path the library refuses, and in a private library, whose
+    /// package would go into the listener's Library folder.
     private func planLibraryTransition(
         _ proposedLibrary: Library,
         affectedBookIDs: Set<UUID>,
         equivalence: FolderPathEquivalence
     ) throws -> LibraryTransitionPlan {
+        guard home == .shared else { throw MoveToLibraryError.libraryUnavailable }
         var proposed = proposedLibrary
         let existingPaths = Set(library.folders.map(\.fullPath))
         let changedFolders = proposed.folders.filter { !existingPaths.contains($0.fullPath) }
