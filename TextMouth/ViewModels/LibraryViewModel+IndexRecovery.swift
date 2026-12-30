@@ -16,6 +16,9 @@ struct LibraryIndexRecovery {
     /// from the unreadable index (FR09), which the outcome of saving the
     /// provisional library as the new index names.
     var arrangementNotKept: LibraryIndexArrangement = []
+    /// How many books on disk the provisional library leaves out, because
+    /// their files are only in the cloud or can't be read.
+    var booksLeftOut = 0
     /// A complete list distinguishes a real empty folder from a directory left by a deletion.
     var hasEveryFolder = false
 }
@@ -454,8 +457,13 @@ extension LibraryViewModel {
     /// The sync gives the reading list only while nothing else has, and so
     /// once: what the listener changes on it after that stays when the
     /// library is built again, as after an import.
-    func buildProvisionalLibrary() {
-        FileImportService.adoptOrphanedTMBPackages(library: &library)
+    ///
+    /// The books left out are counted for the recovery sheet: a short list
+    /// would pass for the whole library.
+    func buildProvisionalLibrary(access: MaintenanceFileAccess = .live) {
+        var leftOut = 0
+        FileImportService.adoptOrphanedTMBPackages(library: &library, access: access) { leftOut += 1 }
+        indexRecovery?.booksLeftOut = leftOut
         FileImportService.adoptLibraryFolders(library: &library, includingFoldersOnDisk: indexRecovery?.hasEveryFolder != true)
         let needsList = indexRecovery?.arrangementNotKept.contains(.readingList) == true
         guard takeArrangementFromSync(readingList: needsList), needsList else { return }

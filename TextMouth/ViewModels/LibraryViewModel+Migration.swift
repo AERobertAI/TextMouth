@@ -68,7 +68,7 @@ extension LibraryViewModel {
         // recover, so show a library rebuilt from disk and save nothing. The
         // feed items join it all the same: their indexes are not library.json.
         guard indexRecovery == nil else {
-            buildProvisionalLibrary()
+            buildProvisionalLibrary(access: access)
             joinFeedItems(journaled: journaled, access: access, skips: nil)
             return
         }

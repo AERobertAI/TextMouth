@@ -32,6 +32,44 @@ final class PhoneIndexRecoveryTests: XCTestCase {
         XCTAssertTrue(fresh.library.folders.contains { $0.fullPath == "Removed" })
     }
 
+    /// A list rebuilt from disk leaves out a book whose record is only in the cloud or can't be read. The sheet
+    /// says how many before Rebuild Library Index is chosen, since a short list would pass for the whole library.
+    /// A package without a record, as an import cut short leaves it, is no book.
+    func testTheSheetCountsTheBooksARebuiltListLeavesOut() throws {
+        _ = try makeCurrentDataDirectory("left-out-recovery")
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        let model = LibraryViewModel(initializeServices: false)
+        model.loadLibraryIndex()
+        XCTAssertEqual(model.indexRecovery?.booksLeftOut, 0)
+
+        /// The record of a new book's package at the top of the library.
+        func makeRecord(_ name: String) throws -> URL {
+            let package = TextMouthPaths.tmbPath(folderPath: "", tmbName: name + ".tmb")
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            let file = package.appendingPathComponent("timetable.txt")
+            try Data("The ferry leaves at noon.".utf8).write(to: file)
+            try Book(
+                title: name, format: .txt, filePath: file.path, md5Hash: name, tmbDirectoryName: package.lastPathComponent
+            ).saveBookInfoThrowing()
+            return TextMouthPaths.bookInfoPath(in: package)
+        }
+        _ = try makeRecord("Here")
+        _ = try makeRecord("In the Cloud")
+        try Data("{ cut short".utf8).write(to: makeRecord("Damaged"))
+        try FileManager.default.removeItem(at: makeRecord("Unfinished"))
+        let cloud = MaintenanceFileAccess(isDataless: { $0.path.hasSuffix("In the Cloud.tmb/bookInfo.json") })
+
+        model.migrateOldBooksIfNeeded(access: cloud)
+
+        XCTAssertEqual(model.library.books.map(\.title), ["Here"])
+        XCTAssertEqual(model.indexRecovery?.booksLeftOut, 2)
+        let words = "Books left out, because their files are only in the cloud or can't be read: 2."
+        XCTAssertTrue(LibraryIndexRecoveryText.rebuild(savedCopy: nil, leftOut: 2).contains(words))
+        XCTAssertFalse(LibraryIndexRecoveryText.rebuild(savedCopy: nil).contains("left out"))
+    }
+
     /// One episode's record can be unreadable when recovery starts. Try Again must take its row from
     /// the feed index, even when the session already holds another episode of that feed (FU74).
     func testTryAgainKeepsEveryEpisodeOfAPartlyReadFeed() throws {

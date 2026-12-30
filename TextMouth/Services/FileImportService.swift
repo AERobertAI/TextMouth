@@ -5515,13 +5515,17 @@ enum FileImportService {
     /// recorded in `unanswered`, while its folder or the marker is in the
     /// cloud, where another Mac sharing the library may still be asking its
     /// question. `access` is how the repair reaches the packages' files.
+    ///
+    /// `onLeftOut` is called for each book the walk leaves out because its
+    /// package is in the cloud, or its record is there and can't be read.
     @discardableResult
     static func adoptOrphanedTMBPackages(
         library: inout Library,
         libraryDirectory: URL = TextMouthPaths.libraryDir,
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil,
-        unanswered: UnansweredDuplicates? = nil
+        unanswered: UnansweredDuplicates? = nil,
+        onLeftOut: () -> Void = {}
     ) -> Int {
         let fm = FileManager.default
         let libraryDir = libraryDirectory
@@ -5604,8 +5608,15 @@ enum FileImportService {
                     }
                     orphan = found
                 } catch {
-                    // Only a refusal: part of the package is in the cloud.
-                    skips?.record(package: url, of: missing)
+                    onLeftOut()
+                    if DatalessFiles.isDownloadRefusal(error) {
+                        skips?.record(package: url, of: missing)
+                    } else {
+                        DiagnosticLog.event(
+                            .storage,
+                            "ORPHAN_RECORD_UNREADABLE: \(url.lastPathComponent): \(error.localizedDescription)"
+                        )
+                    }
                     continue
                 }
 
@@ -5766,13 +5777,14 @@ enum FileImportService {
 
     /// The book the orphaned package at `url` holds, as its bookInfo.json
     /// describes it and placed in the library folder the package is in, with
-    /// the folder path the record names; nil when it holds none to adopt: its
-    /// record cannot be read, its book was taken out with Remove from Library
-    /// Only, or it has no book file.
+    /// the folder path the record names; nil when it holds none to adopt: it
+    /// has no record, its book was taken out with Remove from Library Only, or
+    /// it has no book file.
     /// - Throws: a download refusal (`DatalessFiles.isDownloadRefusal`) when
     ///   the package, its record, or its removal marker is in the cloud, or
-    ///   its book file can't be looked for without a download (FR02), so
-    ///   nothing is decided about the package.
+    ///   its book file can't be looked for without a download (FR02), and the
+    ///   failure to read a record that is there. Nothing is decided about the
+    ///   package then.
     static func orphanedBook(
         in url: URL,
         libraryDirectory libraryDir: URL,
@@ -5788,10 +5800,10 @@ enum FileImportService {
         let info: BookInfo
         do {
             info = try access.read(record) { try BookInfo.load(from: url) }
-        } catch where DatalessFiles.isDownloadRefusal(error) {
-            throw error
         } catch {
-            return nil
+            // Without a record, as an import cut short leaves it, it is no book.
+            if access.isGone(record) { return nil }
+            throw error
         }
 
         // The user removed this book from the library; it stays out.
