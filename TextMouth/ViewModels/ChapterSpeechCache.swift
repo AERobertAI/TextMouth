@@ -3,10 +3,13 @@ import TextMouthBase
 import TextMouthParsers
 
 extension String {
+    /// Both bytes must occur together. Each can belong to another scalar.
+    var hasSoftHyphens: Bool { containsUTF8Byte(0xC2, followedBy: 0xAD) }
+
     /// A discretionary line break is silent in speech. Scan for the exact
     /// UTF-8 pair first so an unmarked chapter needs no copy or map points.
     var joiningSoftHyphens: (text: String, map: OffsetMap) {
-        guard containsUTF8Byte(0xC2, followedBy: 0xAD) else { return (self, .identity) }
+        guard hasSoftHyphens else { return (self, .identity) }
         var joined = "", cursor = startIndex, offset = 0
         joined.reserveCapacity(utf8.count)
         var map = SpanReplacementMap()
@@ -175,7 +178,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         )
         let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: words)
         let (pausedText, pauseMap) = ReaderViewModel.applyPunctuationPauses(symbolText, level: punctuationPauseLevel)
-        let substituted = substitutions.transform(pausedText)
+        let substituted = substitutions.transform(pausedText, hyphens: hyphens, through: [equationMap, symbolMap, pauseMap])
         var stages = [filterMap, symbolMap, pauseMap]
         if equationMap.hasChanges { stages.insert(equationMap, at: 1) }
         if hyphens.hasChanges { stages.insert(hyphens, at: 1) }

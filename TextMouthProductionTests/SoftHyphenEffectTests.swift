@@ -88,6 +88,49 @@ final class SoftHyphenEffectTests: XCTestCase {
         }
     }
 
+    /// Ordinary rules see joined words. A rule naming a mark still
+    /// distinguishes the marked spelling, even after another rule ran.
+    @MainActor
+    func testPronunciationsKeepTheirOrderAndTheirOriginalPatterns() {
+        let rules = [
+            SubstitutionRule(pattern: "butter", replacement: "spread", wholeWord: true),
+            SubstitutionRule(pattern: "re\u{AD}ad", replacement: "redd", wholeWord: true),
+            SubstitutionRule(pattern: "s\u{AD}ow", replacement: "se\u{AD}w"),
+            SubstitutionRule(pattern: "(b)[\u{AD}]+(ow)", replacement: "$1end", isRegex: true),
+            SubstitutionRule(pattern: "sew", replacement: "stitch"),
+            SubstitutionRule(pattern: "\u{AD}", replacement: "+")
+        ]
+        let service = TextSubstitutionService(rules: rules)
+        let text = "bu\u{AD}tter butterfly read re\u{AD}ad s\u{AD}ow b\u{AD}\u{AD}ow a\u{AD}b end"
+        let expected = "spread butterfly read redd stitch bend a+b end"
+        let spoken = speech(text, rules: service.substitutionPass)
+        XCTAssertEqual(spoken.text, expected)
+        XCTAssertEqual(spoken.offsetMap.toOriginal(expected.utf16.count - 3), text.utf16.count - 3)
+        XCTAssertEqual(spoken.offsetMap.toModified(text.utf16.count - 3), expected.utf16.count - 3)
+        XCTAssertEqual(service.transform(text).modifiedText, expected, "The editor's Test button")
+        XCTAssertEqual(service.rules, rules)
+    }
+
+    /// The rule sees a mark after other stages moved it. A mark in a
+    /// replacement stays silent, even when the chapter held none.
+    @MainActor
+    func testExplicitRulesFollowChangedOffsetsAndNeverReturnASoftHyphen() {
+        let pass = TextSubstitutionService(rules: [
+            SubstitutionRule(pattern: "re\u{AD}ad", replacement: "red\u{AD}d"),
+            SubstitutionRule(pattern: "page", replacement: "pa\u{AD}per")
+        ]).substitutionPass
+        let input = "Wait. ==\u{AD}== re\u{AD}ad read page"
+        let spoken = ChapterSpeechInputs(
+            chapterIndex: 0, text: input, repeatedSymbolRule: .init(style: .leaveOut, threshold: 4, symbols: "="),
+            punctuationPauseLevel: 1, substitutions: pass
+        ).prepare()
+        XCTAssertTrue(spoken.text.hasPrefix("Wait.. "))
+        XCTAssertTrue(spoken.text.hasSuffix("redd read paper"), spoken.text)
+        XCTAssertFalse(spoken.text.contains("="))
+        XCTAssertEqual(spoken.offsetMap.toOriginal(spoken.text.utf16.count), input.utf16.count)
+        XCTAssertEqual(speech("page", rules: pass).text, "paper")
+    }
+
     // MARK: - Search in Book
 
     /// An EPUB keeps its soft hyphens, and Foundation's literal search and a regular expression both stop at one. The word

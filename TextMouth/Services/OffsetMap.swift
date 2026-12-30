@@ -72,6 +72,16 @@ struct OffsetMap: Equatable {
         return OffsetMap(points: edges, mapsWholeSpans: true)
     }
 
+    /// Where each deleted run would sit after later edits, for a text
+    /// rule that explicitly matches a soft hyphen. As for equation anchors,
+    /// these edits are ordered in both texts, so each lookup is binary.
+    func deletions(through ordered: [OffsetMap]) -> [(offset: Int, length: Int)] {
+        stride(from: 0, to: points.count - 1, by: 2).map { index in
+            let offset = ordered.reduce(points[index].targetPos) { $1.mapped($0, fromSource: true) }
+            return (offset, points[index + 1].cumulativeDelta - points[index].cumulativeDelta)
+        }
+    }
+
     /// Find the last boundary at or before this offset. Whole spans are
     /// ordered in both texts, including a shared end and start.
     private func mapped(_ offset: Int, fromSource: Bool) -> Int {

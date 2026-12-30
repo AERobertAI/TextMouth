@@ -95,6 +95,14 @@ struct SubstitutionPass: Equatable, Sendable {
     struct Replacement: Sendable {
         let range: NSRange
         let replacement: String
+
+        /// A match in the joined spelling includes only the discretionary
+        /// breaks inside it. Keep breaks at its edges for the next rule.
+        func inMarkedText(using map: OffsetMap) -> Self {
+            let start = map.toSource(range.location)
+            let end = range.length == 0 ? start : map.toSource(NSMaxRange(range) - 1) + 1
+            return Self(range: NSRange(location: start, length: end - start), replacement: replacement)
+        }
     }
 
     /// A text that rules look in, with the folded copy that those of several
@@ -121,18 +129,53 @@ struct SubstitutionPass: Equatable, Sendable {
     /// `text` with every rule applied in order, each to the text the rules
     /// before it made, and the map between offsets in `text` and in the
     /// result.
-    func transform(_ text: String) -> TextTransformation {
+    func transform(
+        _ text: String, hyphens: OffsetMap = .identity, through earlier: @autoclosure () -> [OffsetMap] = []
+    ) -> TextTransformation {
         guard !rules.isEmpty else { return .identity(text) }
 
         // Apply rules sequentially and compose their coordinate maps. Sorting
         // all rules' breakpoints together mixes different intermediate texts.
         var current = SearchedText(text)
         var stages: [OffsetMap] = []
+        var joined = SearchedText("")
+        var omissions = OffsetMap.identity
 
-        for rule in rules {
-            guard let stage = Self.applying(replacements(of: rule, in: &current), to: current.text) else { continue }
+        /// Keep the two spellings only while a rule can see a soft hyphen.
+        /// Both searches then follow the same edits in the listener's order.
+        func apply(_ edits: [Replacement], mayHaveMarks: Bool) {
+            guard let stage = Self.applying(edits, to: current.text) else { return }
             current = SearchedText(stage.text)
             stages.append(stage.offsetMap)
+            if mayHaveMarks {
+                let plain = stage.text.joiningSoftHyphens
+                joined = SearchedText(plain.text)
+                omissions = plain.map
+            }
+        }
+
+        // Restore the exact runs for an explicit pattern only. Rewriting a
+        // regex could change a character class or turn a pattern empty.
+        if hyphens.hasChanges, rules.contains(where: { $0.rule.pattern.hasSoftHyphens }) {
+            let marks = hyphens.deletions(through: earlier()).map {
+                Replacement(range: NSRange(location: $0.offset, length: 0), replacement: String(repeating: "\u{AD}", count: $0.length))
+            }
+            apply(marks, mayHaveMarks: true)
+        }
+
+        for rule in rules {
+            let edits: [Replacement]
+            if omissions.hasChanges, !rule.rule.pattern.hasSoftHyphens {
+                edits = replacements(of: rule, in: &joined).map { $0.inMarkedText(using: omissions) }
+            } else {
+                edits = replacements(of: rule, in: &current)
+            }
+            guard !edits.isEmpty else { continue }
+            apply(edits, mayHaveMarks: omissions.hasChanges || rule.rule.replacement.hasSoftHyphens)
+        }
+        if omissions.hasChanges {
+            stages.append(omissions)
+            current = joined
         }
 
         return TextTransformation(modifiedText: current.text, offsetMaps: stages)
@@ -579,7 +622,10 @@ final class TextSubstitutionService: ObservableObject {
 
     /// Apply all enabled rules to the text, returning the modified text and an offset mapping.
     func transform(_ text: String) -> TextTransformation {
-        substitutionPass.transform(text)
+        let (joined, hyphens) = text.joiningSoftHyphens
+        let result = substitutionPass.transform(joined, hyphens: hyphens)
+        guard hyphens.hasChanges else { return result }
+        return TextTransformation(modifiedText: result.modifiedText, offsetMaps: [hyphens] + result.offsetMap.stages)
     }
 
     /// The rules in force now, each compiled and ready to apply: nothing
