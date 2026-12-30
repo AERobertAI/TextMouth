@@ -1049,12 +1049,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
     }
 
-    /// Sends `ranges` to the page, the word left out when the person has
-    /// only the sentence highlighted, with the sentence's paragraph marked
-    /// as the current one when `marks` is true, unless the page has all of
-    /// them already. A page with a problem is never ready. `painted` keeps
-    /// the ranges as they were found, the word with them, since the
-    /// sentence's cache reads them.
+    /// Sends `ranges` to the page, whose word is not painted when the person
+    /// has only the sentence highlighted, but still says where a sentence
+    /// longer than the view has got to. The sentence's paragraph is marked
+    /// as the current one when `marks` is true. Nothing is sent when the
+    /// page has all of it already. A page with a problem is never ready.
+    /// `painted` keeps the ranges, since the sentence's cache reads them.
     private func paint(
         _ ranges: FormattedTextFollowPolicy.Ranges,
         following: FormattedTextFollowPolicy.Following,
@@ -1065,13 +1065,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         painted = ranges
         paintedFollowing = following
         paintedMark = marks
-        let shown = ranges.painted(highlightingEachWord: following.highlightsEachWord)
         let scrolls = scrolls || scrollsOnNextPaint
         scrollsOnNextPaint = false
-        call("return textmouth.show(s0, s1, w0, w1, scroll, mark)", [ // l10n: no (script)
-            "s0": shown.sentence.lowerBound, "s1": shown.sentence.upperBound,
-            "w0": shown.word.lowerBound, "w1": shown.word.upperBound,
-            "scroll": scrolls, "mark": marks,
+        call("return textmouth.show(s0, s1, w0, w1, scroll, mark, paintsWord)", [ // l10n: no (script)
+            "s0": ranges.sentence.lowerBound, "s1": ranges.sentence.upperBound,
+            "w0": ranges.word.lowerBound, "w1": ranges.word.upperBound,
+            "scroll": scrolls, "mark": marks, "paintsWord": following.highlightsEachWord,
         ])
     }
 

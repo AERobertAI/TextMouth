@@ -173,9 +173,12 @@ The same map keeps the bar in [a selection exported as speech](state/exports.md#
   There is no timer: the reader's own refresh drives each paint.
 - The page paints two ranges with CSS Custom Highlight, the sentence and the word, and marks the sentence's block with `aria-current="location"` only while the book rests (below).
   The two look different without color, with a light, a dark, and a higher-contrast form.
-  With Highlight each word off, `Ranges.painted(highlightingEachWord:)` leaves the word out.
+  With Highlight each word off, `show` gets the word all the same and doesn't paint it (`paintsWord`).
   The coordinator keeps the full ranges as `painted`, since the sentence's cache reads them, the `Following` it painted by as `paintedFollowing`, and the mark it sent as `paintedMark`.
   So a change of the setting (`settingsChanged()`) or of whether the book rests paints again at once, at the same place.
+- The view scrolls just far enough to show the sentence (`reveal`), and the word of one it has no room for.
+  Vertical lines, as in a Japanese novel, and wide tables scroll sideways.
+  A step the page's end stops is tried once: repeated at each word, it hid the person's own scroll.
 - The page has no live region, but on the iPhone VoiceOver says "Current location" by itself, wherever it is, each time the page sets `aria-current` on a paragraph; it says nothing as the mark is taken away, and does not read it on the paragraph (GitHub run 48932039809).
   A mark that went with the speech had it speak about every 6 seconds while a book played (B58).
   So the page marks the paragraph only while the book rests: paused or stopped, and not held by Where Am I?, whose end plays it on (`FormattedTextFollowPolicy.marksSpokenBlock`, question 83's answer a).

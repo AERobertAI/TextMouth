@@ -180,11 +180,13 @@ enum FormattedTextScript {
     ///   checks every length. It answers `{ok: true, blocks, paints}`, or
     ///   `{ok: false, block, expected, found}` at the first block whose text
     ///   is not as long as the map says, which is a bug of the writer's.
-    /// - `show(s0, s1, w0, w1, scroll, mark)`: paints the sentence `s0..<s1`
-    ///   and the word `w0..<w1` (chapter offsets; an empty range paints
-    ///   nothing), puts `aria-current="location"` on the sentence's block
-    ///   when `mark` is true and on no block when it is false, and, when
-    ///   `scroll` is true, brings the sentence into view if it is not. The
+    /// - `show(s0, s1, w0, w1, scroll, mark, paintsWord)`: paints the
+    ///   sentence `s0..<s1` and, unless `paintsWord` is false, the word
+    ///   `w0..<w1` (chapter offsets; an empty range paints nothing), puts
+    ///   `aria-current="location"` on the sentence's block when `mark` is
+    ///   true and on no block when it is false, and, when `scroll` is true,
+    ///   brings the sentence into view if it is not, or the word of one that
+    ///   is longer than the view. The
     ///   app marks the block only while the book rests (B58), since the
     ///   iPhone's VoiceOver says "Current location" at each change of the
     ///   mark. It answers the number of the block marked, or -1. Setting and
@@ -297,6 +299,9 @@ enum FormattedTextScript {
       // last reported a scroll of the person's.
       let ownScroll = -1000;
       let lastScrollPost = -1000;
+      // The step `reveal` scrolled last, from where and how far, until the
+      // page moves.
+      let lastStep = '';
       // Document changes seen: aria-current's, and all others.
       let currentChanges = 0;
       let otherChanges = 0;
@@ -948,24 +953,51 @@ enum FormattedTextScript {
         return range;
       }
 
-      // Scrolls just far enough to bring a range into view, when it is not.
-      function reveal(range) {
-        const box = range.getBoundingClientRect();
-        const height = window.innerHeight;
-        const margin = Math.min(48, height / 4);
-        let by = 0;
-        if (box.top < margin) {
-          by = box.top - margin;
-        } else if (box.bottom > height - margin) {
-          by = Math.min(box.top - margin, box.bottom - height + margin);
-        }
-        if (Math.abs(by) >= 1) {
-          ownScroll = performance.now();
-          window.scrollBy(0, by);
-        }
+      // What `reveal` keeps free, in a view `size` long, beside what it shows.
+      const margin = (size) => Math.min(48, size / 4);
+
+      // How far to scroll a view `size` long to show what stands `near` to
+      // `far` from its first edge, or the beginning of what is longer: just
+      // far enough. In the direction the lines follow each other (`isAlong`)
+      // the margins have to be free; across it, nothing may be cut off.
+      function onward(near, far, size, isAlong) {
+        const edge = isAlong ? margin(size) : 0;
+        if (near >= edge && far <= size - edge) { return 0; }
+        const toStart = near - margin(size);
+        return near < edge ? toStart : Math.min(toStart, far - size + margin(size));
       }
 
-      function show(s0, s1, w0, w1, scroll, mark) {
+      // Scrolls just far enough to bring a sentence into view, when it is
+      // not. One the view has no room for is followed word by word; where
+      // the word has no place in the page, any part of the sentence will
+      // do. Vertical lines, as a Japanese novel's, follow each other
+      // sideways, most of them from the right.
+      function reveal(sentenceRange, wordRange) {
+        const {innerWidth: width, innerHeight: height} = window;
+        const {writingMode, direction} = getComputedStyle(document.body || document.documentElement);
+        const isVertical = writingMode !== 'horizontal-tb';
+        const room = (size, isAlong) => isAlong ? size - 2 * margin(size) : size;
+        let box = sentenceRange.getBoundingClientRect();
+        if (box.width > room(width, isVertical) || box.height > room(height, !isVertical)) {
+          const isPartlyShown = box.bottom > 0 && box.top < height && box.right > 0 && box.left < width;
+          if (!wordRange && isPartlyShown) { return; }
+          box = (wordRange || sentenceRange).getBoundingClientRect();
+        }
+        const down = onward(box.top, box.bottom, height, !isVertical);
+        const isFromRight = isVertical ? writingMode.endsWith('-rl') : direction === 'rtl';
+        const across = isFromRight
+          ? -onward(width - box.right, width - box.left, width, isVertical)
+          : onward(box.left, box.right, width, isVertical);
+        // A step that the page's end stopped is not tried again at every
+        // word: it would pass for a scroll, and hide the person's own.
+        const step = [window.scrollX, window.scrollY, across, down].join();
+        if ((Math.abs(across) < 1 && Math.abs(down) < 1) || step === lastStep) { return; }
+        lastStep = step;
+        ownScroll = performance.now();
+        window.scrollBy(across, down);
+      }
+
+      function show(s0, s1, w0, w1, scroll, mark, paintsWord = true) {
         if (blocks.length === 0) { return -1; }
         const sentenceRange = rangeOf(s0, s1);
         const wordRange = rangeOf(w0, w1);
@@ -973,7 +1005,7 @@ enum FormattedTextScript {
           sentence.clear();
           word.clear();
           if (sentenceRange) { sentence.add(sentenceRange); }
-          if (wordRange) { word.add(wordRange); }
+          if (wordRange && paintsWord) { word.add(wordRange); }
         }
         // The sentence's block is marked only when the app asks (`mark`,
         // while the book rests), and the attribute changes only when the
@@ -987,7 +1019,7 @@ enum FormattedTextScript {
           if (next >= 0) { blocks[next].element.setAttribute('aria-current', 'location'); }
           current = next;
         }
-        if (scroll && sentenceRange) { reveal(sentenceRange); }
+        if (scroll && sentenceRange) { reveal(sentenceRange, wordRange); }
         return current;
       }
 
@@ -1244,6 +1276,7 @@ enum FormattedTextScript {
       // the page's clock, which no message's way to the app delays.
       window.addEventListener('focus', () => post('live', Date.now()));
       window.addEventListener('scroll', () => {
+        lastStep = '';
         const now = performance.now();
         // A scroll just after this script's own is its own.
         if (now - ownScroll < 300 || now - lastScrollPost < 1000) { return; }
