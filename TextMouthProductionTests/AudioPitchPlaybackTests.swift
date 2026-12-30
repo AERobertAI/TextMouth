@@ -382,6 +382,45 @@ final class AudioPitchPlaybackTests: XCTestCase {
         }
     }
 
+    /// The system may have stopped the player already when a call comes
+    /// or the headphones go. The reader saves before another tick can
+    /// arrive and a fresh player on a new route starts from that save.
+    func testARoutePauseSavesTheHeardPlaceBeforeAnotherTick() throws {
+        let world = try makeIntegrationWorld("Pitch route pause")
+        let book = try world.makeSilentAudioBook(title: "Ticket Office", trackDurations: [8])
+        let reader = world.openReader(for: book)
+        defer { reader.stop() }
+        reader.soundEffectService = RecordedSoundEffects()
+        waitForReaderToLoad(reader)
+        _ = recordingAnnouncements { reader.setAudioPitch(1.5) }
+        let playback = reader.audioPlaybackService
+        reader.play()
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+
+        // Hold ordinary ticks back so the cursor still names an earlier
+        // place, as when the main queue hasn't handled the latest one.
+        let update = try XCTUnwrap(playback.onPositionUpdate)
+        playback.onPositionUpdate = nil
+        XCTAssertTrue(eventually { item.currentTime().seconds > 0.7 })
+        playback._pausePlayerForTesting()
+        let clock = item.currentTime().seconds
+        playback.onPositionUpdate = update
+        reader.pauseForAudioRouteChange(playingPauseSound: false)
+
+        let heard = playback.currentTime
+        XCTAssertGreaterThan(tap.delay, 0)
+        XCTAssertEqual(heard, clock - tap.delay, accuracy: 0.01)
+        let saved = try XCTUnwrap(reader.libraryViewModel.bookByID(book.id)?.readingPosition)
+        XCTAssertGreaterThan(saved.characterOffset, 0)
+        let savedTime = AudioBookParser.time(forCharacterOffset: saved.characterOffset)
+        XCTAssertLessThanOrEqual(savedTime, heard)
+        XCTAssertLessThan(heard - savedTime, 1 / AudioBookParser.audioCharsPerSecond)
+        reader.playOrResume()
+        XCTAssertFalse(playback._playerItemForTesting === item)
+        XCTAssertEqual(playback.currentTime, savedTime, accuracy: 0.001)
+    }
+
     /// A change of speed with a pitch set leaves the pitch to the tap and the
     /// speed to the player: the tap renders on, at twice the item's time once
     /// the speed is doubled, and its unit keeps its pitch. It starts from the

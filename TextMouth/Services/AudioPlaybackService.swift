@@ -1080,6 +1080,12 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         cancelProgressCheck()
         if let place {
             seekLoadedFile(to: place)
+            // The reader saves in this same turn, before a seek's tick.
+            // A route change can start a fresh player from that save.
+            // As for a paused tick, leave an end to the play that owns it.
+            if isPaused, place < (clipEndTime ?? .infinity) {
+                onPositionUpdate?(currentTime)
+            }
         }
     }
 
