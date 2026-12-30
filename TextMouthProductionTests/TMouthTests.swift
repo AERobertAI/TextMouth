@@ -1023,6 +1023,64 @@ final class TMouthTests: XCTestCase {
         refused(call(prefix + ["info", "An absent book"]))
     }
 
+    /// Select whole folder names in library order, then count matches.
+    /// A prefix in another folder is neither a child nor a search hit.
+    func testFolderAndLimitForListAndSearch() throws {
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        let paths = ["Orders Old", "Orders", "Orders/July", "Orders/July/Filed", "Orders/August", "Other/Orders"]
+        let books = paths.enumerated().map { index, path in
+            Book(title: index == 1 ? "Index" : "Invoice \(index)", format: .txt, filePath: "File\(index).txt",
+                 md5Hash: "\(index)", folderPath: path)
+        }
+        try writeIndex(books, in: root)
+        let index = LibraryFileAwaited.index.url(in: root)
+        let before = try Data(contentsOf: index)
+        let prefix = ["--data-dir", root.path]
+
+        /// Compare names, IDs and order with the same unfiltered index.
+        func titles(_ args: [String]) throws -> [String] {
+            let result = call(prefix + args + ["-j"])
+            XCTAssertEqual(result.status, 0, result.error)
+            let rows = try XCTUnwrap(try JSONSerialization.jsonObject(with: result.bytes) as? [[String: Any]])
+            let titles = rows.compactMap { $0["title"] as? String }
+            let expectedIDs = books.filter { titles.contains($0.title) }.map { $0.id.uuidString }
+            XCTAssertEqual(rows.compactMap { $0["id"] as? String }, expectedIDs)
+            return titles
+        }
+        XCTAssertEqual(try titles(["list"]), books.map(\.title))
+        XCTAssertEqual(try titles(["list", "--folder", "Orders"]), ["Index", "Invoice 2", "Invoice 3", "Invoice 4"])
+        XCTAssertEqual(try titles(["--limit=1", "list", "--folder=Orders/July"]), ["Invoice 2"])
+        XCTAssertEqual(try titles(["search", "Invoice", "--folder", "Orders", "--limit", "2"]), ["Invoice 2", "Invoice 3"])
+        XCTAssertEqual(try titles(["search", "Invoice", "--limit=1"]), ["Invoice 0"])
+        XCTAssertEqual(try titles(["list", "--folder", "Missing"]), [])
+        let entry = try XCTUnwrap(books.first { $0.title == "Invoice 3" })
+        assertOutput(prefix + ["search", "--folder=Orders/July/Filed", "Invoice", "--limit=1"],
+                     "\(entry.title)\n\(entry.id.uuidString)\n")
+        for bad in ["0", "-1", "2.5", "private", "999999999999999999999999"] {
+            let result = call(prefix + ["list", "--limit=" + bad])
+            XCTAssertEqual(result.status, 2)
+            XCTAssertFalse(result.error.contains("private"))
+        }
+        XCTAssertEqual(call(prefix + ["info", "--folder", "Orders", "Index"]).status, 2)
+        XCTAssertEqual(try Data(contentsOf: index), before)
+    }
+
+    /// Excluded packages and ones after the limit must not be consulted.
+    /// Make a later package invalid so truncating the output alone fails.
+    func testSearchStopsBeforeAnExcludedOrUnneededPackage() throws {
+        let data = try libraryFixture()
+        var bad = data.row
+        bad.tmbDirectoryName = "../Other.tmb"
+        bad.folderPath = "Elsewhere"
+        let good = Book(title: "Packing slip", format: .txt, filePath: "Slip.txt", md5Hash: "slip", folderPath: "Invoices")
+        try writeIndex([good, bad], in: data.root)
+        let args = ["--data-dir", data.root.path, "search", "packing"]
+        let expected = "\(good.title)\n\(good.id.uuidString)\n"
+        assertOutput(args + ["--folder", "Invoices"], expected)
+        assertOutput(args + ["--limit", "1"], expected)
+        refused(call(args))
+    }
+
     /// A shell's keyboard types straight marks, and a typeset title has curly ones: search and info find the book by either.
     func testATitleIsFoundWhicheverMarksWereTyped() throws {
         let data = try libraryFixture()

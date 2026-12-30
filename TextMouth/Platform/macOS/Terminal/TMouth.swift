@@ -112,8 +112,9 @@ struct TMouth {
         let out = all ? "--to FORMAT [--out FILE]" : "(-t FORMAT [-o FILE|DIR] | -o FILE.FORMAT)" // l10n: no (shell syntax)
         try entry("convert", TMouthWording.convert, "\(file) \(out) [--force]") // l10n: no (shell syntax)
         if all || request.command == "convert" { try line(Self.formats.joined(separator: ", ")) }
-        try entry("list", TMouthWording.list, "[--json] [--data-dir DIR]") // l10n: no (shell syntax)
-        try entry("search", TMouthWording.search, "WORDS [--json] [--data-dir DIR]") // l10n: no (shell syntax)
+        let filters = all ? "" : "[--folder NAME] [--limit N] " // l10n: no (shell syntax)
+        try entry("list", TMouthWording.list, "\(filters)[--json] [--data-dir DIR]") // l10n: no (shell syntax)
+        try entry("search", TMouthWording.search, "WORDS \(filters)[--json] [--data-dir DIR]") // l10n: no (shell syntax)
         if all || request.command == "archive" {
             try line(TMouthWording.archive)
             let paths = all ? "FILE" : "FILE ..." // l10n: no (shell syntax)
@@ -184,12 +185,13 @@ struct TMouth {
         private static let short: [Character: String] = [
             "h": "--help", "j": "--json", "o": "--out", "t": "--to", "f": "--force", "c": "--chapter", "y": "--yes"
         ]
-        private static let takesValue: Set<String> = ["--chapter", "--to", "--out", "--data-dir", "--from"]
+        private static let takesValue: Set<String> = ["--chapter", "--to", "--out", "--data-dir", "--from", "--folder", "--limit"]
+        private static let libraryFlags = ["--json", "--folder", "--limit"]
 
         /// The same spellings drive validation, help and diagnostics.
         private static let commands = [
             "read": ["--chapter", "--headings", "--from"], "info": ["--json", "--from"], "feed": ["--json"],
-            "list": ["--json"], "search": ["--json"], "convert": ["--to", "--out", "--force", "--from"],
+            "list": libraryFlags, "search": libraryFlags, "convert": ["--to", "--out", "--force", "--from"],
             "archive": ["--json", "--out"], "archive list": ["--json"], "archive extract": ["--out"] // l10n: no (shell syntax)
         ]
         private let allowed: [String]
