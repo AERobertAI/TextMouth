@@ -227,6 +227,19 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertTrue(book.isLocked)
     }
 
+    /// A password that opens the book after its reader has gone, the window closed meanwhile, leaves it locked.
+    func testAPasswordTriedAsTheReaderGoesLeavesTheBookLocked() throws {
+        try prepare()
+        let password = Secret("secret")
+        try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .pdf, password: password)
+        XCTAssertTrue(UnlockedSources.isUnlocked(book.bookFileURL))
+        let choice = UnlockChoice(password: password, remember: true, removePassword: true)
+        ReaderViewModel.unlockEnded(.failure(.wrongPassword), choice: choice, book: book, for: nil)
+        XCTAssertTrue(UnlockedSources.isUnlocked(book.bookFileURL), "a wrong one lets go of another window's hold")
+        ReaderViewModel.unlockEnded(.success(()), choice: choice, book: book, for: nil)
+        XCTAssertFalse(UnlockedSources.isUnlocked(book.bookFileURL))
+    }
+
     // MARK: - Removing the Password
 
     /// Remove the password rewrites the book's own file, in place, with no second copy,
