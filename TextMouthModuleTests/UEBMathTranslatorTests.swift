@@ -387,6 +387,12 @@ final class UEBMathTranslatorTests: XCTestCase {
             ("<mn>1</mn><mo>≉</mo><mn>2</mn>", "⠼⠁⠀⠘⠔⠈⠱⠀⠼⠃", "⠼⠁⠀⠘⠔⠈⠱⠀⠼⠃"),
             ("<msup><mi>B</mi><mo>′</mo></msup><mo>≅</mo><msup><mi>B</mi><mo>″</mo></msup>",
              "⠠⠃⠶⠀⠐⠸⠔⠀⠠⠃⠶⠶", "⠠⠃⠰⠶⠀⠐⠸⠔⠀⠠⠃⠰⠶⠶"),
+            // RUEB 9.2.1 and GTM 11.6, 15.6. Keep a set letter or vector
+            // distinct from an ordinary letter even beside a modifier.
+            ("<mi>ℝ</mi>", "⠈⠆⠠⠗", "⠈⠆⠰⠠⠗"),
+            ("<mi>𝐩</mi>", "⠘⠆⠏", "⠘⠆⠰⠏"),
+            ("<msup><mi>ℝ</mi><mi>n</mi></msup>", "⠈⠆⠠⠗⠔⠝", "⠈⠆⠠⠗⠰⠔⠝"),
+            ("<mi>𝐀</mi><mi>B</mi>", "⠘⠆⠠⠁⠠⠃", "⠘⠆⠠⠁⠠⠃"),
         ]
         for (markup, uncontracted, contracted) in examples {
             let data = Data("<math>\(markup)</math>".utf8)

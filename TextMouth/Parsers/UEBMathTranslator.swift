@@ -30,7 +30,7 @@ package struct UEBMathTranslator {
 
     /// Keep the print letters until we know if contractions are allowed.
     private enum Kind {
-        case blank, latin, function, text, number, sign, punctuation
+        case blank, latin, function, text, typeform, number, sign, punctuation
         case open, close, group, end, operation, comparison, line, script
         var letters: Bool { self == .latin || self == .function || self == .text }
     }
@@ -241,6 +241,17 @@ package struct UEBMathTranslator {
             if let cells = Self.operationSigns[text] { add(cells, .operation, spaced: spaced); return }
         }
         if let cell = Self.greek[text.lowercased()] { add((text.first?.isUppercase == true ? "⠠⠨" : "⠨") + cell); return }
+        // Encoded vector and set letters retain their distinction from ordinary
+        // variables. Restrict compatibility decomposition to these alphabets
+        // so no other mathematical symbol is simplified (GTM 1.5, 11.6, 15.6).
+        if let scalar = text.unicodeScalars.first, !scalar.isASCII, text.unicodeScalars.count == 1 {
+            let bold = (0x1D400...0x1D433).contains(scalar.value)
+            if bold || "ℂℍℕℙℚℝℤ".contains(text) {
+                add(bold ? "⠘⠆" : "⠈⠆", .typeform)
+                add(text.decomposedStringWithCompatibilityMapping, .text)
+                return
+            }
+        }
         let period = text.last == "."
         let word = text == "ⅆ" ? "d" : String(text.dropLast(period ? 1 : 0))
         let lower = word.lowercased(), function = Self.functionNames.contains(lower)
@@ -345,7 +356,7 @@ package struct UEBMathTranslator {
     /// Which signs in one symbols-sequence need grade 1 (RUEB 2.6, 5.7,
     /// 6.5). After a number the rest of this sequence is already in grade 1.
     private func needs(_ word: ArraySlice<Part>) -> [Int] {
-        let first = word.firstIndex { $0.kind != .open }
+        let first = word.firstIndex { $0.kind != .open && $0.kind != .typeform }
         let last = word.lastIndex { $0.kind != .close && $0.kind != .punctuation && $0.value != "⠒" }
         return word.prefix { $0.kind != .number }.indices.filter { i in
             let part = parts[i]
@@ -409,7 +420,7 @@ package struct UEBMathTranslator {
     /// fraction line belongs to the fraction, outside the numerator.
     private func division(at i: Int, depth: Int) -> Int? {
         let previous = parts[i - 1].kind
-        guard ![.script, .group, .open, .operation, .comparison, .line].contains(previous) else { return nil }
+        guard ![.script, .group, .open, .typeform, .operation, .comparison, .line].contains(previous) else { return nil }
         switch parts[i].kind {
         case .comparison: return depth * 4
         case .operation: return depth * 4 + 1
