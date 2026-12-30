@@ -190,7 +190,7 @@ extension ReaderViewModel {
         var marks = book.relocatablePlaces
         marks.position = nil
         takeMoves(MovedPlaces(bookID: book.id, original: marks, moved: placesInShownText(marks) ?? marks, snapshot: nil))
-        if skippedHeadingIDs != skippedBefore { refreshLookAhead() }
+        if skippedHeadingIDs != skippedBefore { followSkipsAhead() }
     }
 
     /// Moves the reader to the place of `synced` when the reader is at rest

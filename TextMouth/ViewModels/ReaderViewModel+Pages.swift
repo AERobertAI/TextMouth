@@ -146,6 +146,12 @@ extension ReaderViewModel {
         )
     }
 
+    /// Whether the listener skips chapter `chapterIndex` of an audiobook. Its
+    /// headings all stand at its start, so a skip takes out all or nothing.
+    func skipsAudioChapter(_ chapterIndex: Int) -> Bool {
+        isAudioBook && !skippedRanges(inChapter: chapterIndex, skipping: skippedHeadingIDs).isEmpty
+    }
+
     /// Hands `body` a check that says whether a page is passed over: it
     /// starts inside a skipped section, as speech passes over the section, or
     /// after the book's last word, where it has no words and the reader

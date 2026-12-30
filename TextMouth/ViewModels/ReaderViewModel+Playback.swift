@@ -1016,8 +1016,8 @@ extension ReaderViewModel {
         startSpeaking(start, playing: takeLookAheadEngine(for: speech))
     }
 
-    /// Skip a run of cut-away sections before deciding on a pause or
-    /// timer. Their headings remain available for explicit navigation.
+    /// Skip a run of cut-away and skipped sections before deciding on a
+    /// pause or timer. Their headings remain available for explicit navigation.
     private func nextAudioChapter(from start: Int) -> Int {
         var chapter = start
         while isSilentSection(chapter) { chapter += 1 }
@@ -2556,6 +2556,9 @@ extension ReaderViewModel {
     /// audio service's next report can be: an end of an earlier play still
     /// on its way is stale.
     ///
+    /// At the start of a chapter the listener skips, the next one plays, as
+    /// speech passes over a skipped section; with none left, that one does.
+    ///
     /// While the library moves the book's package, nothing is read: the
     /// chapter waits as audio set aside for the move does, and the move's
     /// end plays it from the cursor (ST08).
@@ -2568,6 +2571,10 @@ extension ReaderViewModel {
         stopWaitingOutChapterPause(because: "a chapter starts now") // l10n: no (debug-log reason)
         guard isAudioBook, let content = content,
               content.chapters.indices.contains(currentChapterIndex) else { return }
+        if skipsAudioChapter(currentChapterIndex), cursorPlace == TextPlace(chapter: currentChapterIndex, offset: 0) {
+            let next = nextAudioChapter(from: currentChapterIndex)
+            if next < content.chapters.count { cursorPlace = TextPlace(chapter: next, offset: 0) }
+        }
         // A voice needs no player and no further downloads. The chapter's
         // end still belongs to the audiobook, with its pauses and timer.
         stopTranscriptPlay()
@@ -2701,7 +2708,7 @@ extension ReaderViewModel {
 
     /// Both continuous files and chains of clips can share a file across a heading.
     private var stopsAtChapterEnd: Bool {
-        pauseAfterChapter(currentChapterIndex) > 0 ||
+        pauseAfterChapter(currentChapterIndex) > 0 || skipsAudioChapter(currentChapterIndex + 1) ||
             sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: nextAudioChapter(from: currentChapterIndex + 1))
     }
 
@@ -2753,6 +2760,7 @@ extension ReaderViewModel {
     ///   (`chapterHasFileOnlyInCloud(_:)`);
     /// - when a pause follows the chapter (`pauseAfterChapter(_:)`), which
     ///   the reader waits out before it starts the next one itself;
+    /// - when the listener skips the next chapter;
     /// - when the following track needs a stop for the voice (FR113). A
     ///   queued track can play past that stop before the reader takes it.
     /// None either in any other layout, whose chapters play a chain of clips

@@ -411,6 +411,49 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertNil(reader.audioPlaybackService.loadedURL)
     }
 
+    /// An audiobook passes over the chapters its listener skips, at Play,
+    /// as it plays on, and by the heading commands, as speech does. It read
+    /// them all, though Skip Section had said "Section skipped".
+    func testAnAudiobookPassesOverTheChaptersItsListenerSkips() throws {
+        let reader = try reader(skipping: ["Fares"], initialPause: 0)
+        // Held as for a package move, so that no sound can start.
+        let updates = reader.libraryViewModel.bookUpdates
+        updates.packagesWillMove([reader.book.id])
+        defer {
+            reader.stop()
+            updates.packagesDidMove([reader.book.id])
+        }
+        let next = TextPlace(chapter: 2, offset: 0)
+        XCTAssertEqual(reader.audioPlaybackService.stopsAfterLastClip?(), true, "its recording could be heard")
+        reader.audioPlaybackService.onPlaybackFinished?()
+        XCTAssertEqual(reader.cursorPlace, next)
+        reader.cursorPlace = TextPlace(chapter: 1, offset: 0)
+        reader.playAudioChapter()
+        XCTAssertEqual(reader.cursorPlace, next)
+        // A listener inside it stays there.
+        let inside = TextPlace(chapter: 1, offset: 50)
+        reader.cursorPlace = inside
+        reader.playAudioChapter()
+        XCTAssertEqual(reader.cursorPlace, inside)
+
+        reader.cursorPlace = TextPlace(chapter: 0, offset: 0)
+        reader.nextHeading()
+        XCTAssertEqual(reader.cursorPlace, next)
+        reader.previousHeading()
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        reader.toggleHeadingSkip(try XCTUnwrap(reader.headings.first { $0.text == "Fares" }))
+        XCTAssertEqual(reader.audioPlaybackService.stopsAfterLastClip?(), false, "included again, it follows")
+    }
+
+    /// With every later chapter skipped, the book ends where it stands.
+    func testAnAudiobookEndsBeforeItsSkippedLastChapters() throws {
+        let reader = try reader(skipping: ["Fares", "Timetable"], initialPause: 0)
+        reader.book.localEndOfBookBehavior = EndOfBookBehavior.stop.rawValue
+        reader.audioPlaybackService.onPlaybackFinished?()
+        XCTAssertTrue(reader.hasFinishedBook)
+        XCTAssertNil(reader.audioPlaybackService.loadedURL)
+    }
+
     /// Put the words that remain after the cut into the reader's index.
     private func addText(
         to reader: ReaderViewModel, sentences: [TranscriptSentence] = [], passages: [TranscriptPassage]? = nil

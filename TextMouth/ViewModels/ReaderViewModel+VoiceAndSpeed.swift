@@ -244,11 +244,18 @@ extension ReaderViewModel {
         }
         book.setSkippedHeadings(skipped)
         libraryViewModel.updateSkippedHeadings(bookID: book.id, headings: skipped)
-        refreshLookAhead()
+        followSkipsAhead()
         if !isAudioBook, heading.chapterIndex == currentChapterIndex,
            !heading.startsAtOrBefore(chapterIndex: currentChapterIndex, characterOffset: currentCharacterOffset) {
             speakChangedChapter()
         }
+    }
+
+    /// Has what plays after this chapter follow the skips as they now are: a
+    /// text book's audio rendered ahead, or an audiobook's file named ahead.
+    func followSkipsAhead() {
+        refreshLookAhead()
+        nameFileAfterCurrentChapter()
     }
 }
 
