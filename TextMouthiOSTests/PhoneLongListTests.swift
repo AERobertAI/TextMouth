@@ -160,6 +160,31 @@ final class PhoneLongListTests: XCTestCase {
         XCTAssertGreaterThan(rows() ?? 0, 0, "Book Settings stood empty")
     }
 
+    /// The Library's search and the podcast directory's look for a name as it is typed. The keyboard's correction, which comes
+    /// with the Search key too, made another of one it doesn't know, so that nothing was found.
+    func testTheKeyboardCorrectsNoSearch() throws {
+        let library = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Index")])
+        let model = try makeModel(over: library)
+        let location = LibraryLocation(category: .folders, folderPath: "")
+        let libraryWindow = try phoneWindow(showing: NavigationStack { PhoneLibraryView(model: model, location: location) })
+        defer { libraryWindow.isHidden = true }
+        let addFeed = PhoneAddFeedSheet(
+            model: AddFeedModel(center: .shared, parentPath: "", announce: { _ in }), library: library, feedFolders: .shared,
+            onSubscribed: { _ in }, onCancel: {}
+        )
+        let feedWindow = try phoneWindow(showing: addFeed)
+        defer { feedWindow.isHidden = true }
+        /// The text fields of `window`, once SwiftUI has made them.
+        func fields(in window: UIWindow) -> [UITextField] { views(in: window) { $0 is UITextField }.compactMap { $0 as? UITextField } }
+        // The Library has its search field alone; Add Feed has the address and the search.
+        for (window, count) in [(libraryWindow, 1), (feedWindow, 2)] {
+            XCTAssertTrue(eventually(within: Self.patience) {
+                let found = fields(in: window)
+                return found.count == count && found.allSatisfy { $0.autocorrectionType == .no }
+            }, "Of \(count) fields: \(fields(in: window).map(\.autocorrectionType.rawValue))")
+        }
+    }
+
     /// The app's model over `library`, with settings, sounds and a session of the test's own.
     private func makeModel(over library: LibraryViewModel) throws -> PhoneAppModel {
         let preferences = makeSandboxedPreferences("long-list-model")

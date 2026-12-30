@@ -264,6 +264,8 @@ struct PhoneAddFeedSheet: View {
     private var searchSection: some View {
         Section {
             TextField(FeedWording.searchLabel, text: $model.searchTerm)
+                // Many a podcast's name is no word that the keyboard knows.
+                .autocorrectionDisabled()
                 .submitLabel(.search)
                 .onSubmit { model.search() }
                 .disabled(model.isWorking)

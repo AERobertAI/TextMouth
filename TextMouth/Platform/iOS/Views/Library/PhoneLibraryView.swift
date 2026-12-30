@@ -276,6 +276,9 @@ struct PhoneLibraryView: View {
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: Text(PhoneLibraryVocabulary.searchPrompt)
         )
+        // As in the other search fields, a name is looked for as it is written: the keyboard's correction made another of an
+        // author it doesn't know.
+        .autocorrectionDisabled()
         .searchFocused($searchFieldFocused)
         // While Settings covers the list, leave its announcements alone.
         // On return, arrive() reads the latest definition and sort together.
