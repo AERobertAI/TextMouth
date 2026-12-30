@@ -156,6 +156,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
     ///   - here: the paths of the book's own files that this device changed.
     ///   - there: those that the other one did.
     static func keepsRecording(here: Set<String>, there: Set<String>, isUnsent: Bool) -> Bool? {
+        /// Whether the file at `path` holds the names and times, and no sound.
         func isManifest(_ path: String) -> Bool { (path as NSString).lastPathComponent == AudioManifest.fileName }
         let sound = (here: !here.allSatisfy(isManifest), there: !there.allSatisfy(isManifest))
         guard !here.isDisjoint(with: there), here.union(there).contains(where: isManifest), sound.here || sound.there else { return nil }
@@ -164,6 +165,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
 
     /// The paths of the book's own files that differ between two versions.
     static func bookFiles(changedFrom before: StoreManifest, to after: StoreManifest) -> Set<String> {
+        /// The digest of each of the book's own files in `version`, by path.
         func digests(_ version: StoreManifest) -> [String: String] {
             version.files.filter(\.isBookFile).dictionaryKeepingFirst { ($0.path, $0.sha256) }
         }
