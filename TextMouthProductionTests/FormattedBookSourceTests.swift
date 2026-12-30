@@ -365,25 +365,31 @@ final class FormattedBookSourceTests: XCTestCase {
 
     /// A post whose paragraphs only line breaks part, an old web page with words right in its body, and an item with a list inside:
     /// each paragraph of the reading text is a block, so a press plays from it, and a move to it takes VoiceOver there. They had
-    /// one block together, the element around them, whose beginning every press and every move went to.
+    /// one block together, the element around them, whose beginning every press and every move went to. A heading that its book
+    /// sets in the line of its paragraph is a block itself, and stays a heading to VoiceOver.
     @MainActor
     func testParagraphsRightInOneElementAreBlocksOfTheirOwn() async throws {
         let pages = [
-            ("<div>One <i>oar</i>.<br><br><a href='#x'>Two</a> oars.<br>\n<br>Three<br>oars.</div>", ["One oar.", "Two oars.", "Three oars."]),
-            ("One oar.<h2>Two</h2>Three oars.<hr>Four oars.<p>Five.</p>", ["One oar.", "Two", "Three oars.", "Four oars.", "Five."]),
-            ("<ul><li>One<ul><li>Two</li></ul></li></ul><h1>Three<br><br>oars</h1>", ["One", "Two", "Three oars"]),
+            ("<div>One <i>oar</i>.<br><br><a href='#x'>Two</a> oars.<br>\n<br>Three<br>oars.</div>",
+             ["span One oar.", "span Two oars.", "span Three oars."]),
+            ("One oar.<h2>Two</h2>Three oars.<hr>Four oars.<p>Five.</p>",
+             ["span One oar.", "h2 Two", "span Three oars.", "span Four oars.", "p Five."]),
+            ("<ul><li>One<ul><li>Two</li></ul></li></ul><h1>Three<br><br>oars</h1>", ["span One", "li Two", "h1 Three oars"]),
+            ("<style>h4, h4 + p { display: inline }</style><div><h4>One.</h4> <p>Two oars.</p></div>", ["h4 One.", "p Two oars."]),
         ]
-        for (body, paragraphs) in pages {
+        for (body, blocks) in pages {
             let page = FormattedTextPage(rules: nil)
             defer { page.takeDown() }
+            let paragraphs = blocks.map { $0.drop { $0 != " " }.dropFirst() }
             try await load("<html><body>\(body)</body></html>", reading: paragraphs.joined(separator: "\n\n"), in: page)
             let found = await page.script("""
                 return Array.from({length: count}, (_, block) => {
                   textmouth.focusBlock(block);
-                  return document.activeElement.innerText.replace(/\\s+/g, ' ').trim();
+                  const element = document.activeElement;
+                  return element.localName + ' ' + element.innerText.replace(/\\s+/g, ' ').trim();
                 });
-                """, ["count": paragraphs.count]) as? [String]
-            XCTAssertEqual(found, paragraphs, body)
+                """, ["count": blocks.count]) as? [String]
+            XCTAssertEqual(found, blocks, body)
         }
     }
 

@@ -603,13 +603,18 @@ enum FormattedTextScript {
         aligned = null;
         const displays = new Map();
         const lineNames = /^(a|abbr|b|big|cite|em|font|i|small|span|strong|sub|sup|u)$/;
+        // The tags that part the reading text's paragraphs. Each is a block
+        // also where the book sets it in a line, as the items of a menu.
+        const parting = 'p,div,section,article,main,aside,header,footer,nav,hgroup,h1,h2,h3,h4,h5,h6,ul,ol,dl,menu,dir,li,dt,dd,'
+          + 'pre,blockquote,hr,address,figure,figcaption,form,fieldset,table,details,center';
         const isInline = (element) => {
           if (element.namespaceURI !== XHTML) { return true; }
           let display = displays.get(element);
           if (display === undefined) {
             const style = getComputedStyle(element);
             const isTakenOut = style.cssFloat !== 'none' || style.position === 'absolute' || style.position === 'fixed';
-            display = isTakenOut && style.display === 'block' && lineNames.test(element.localName) ? 'inline' : style.display;
+            display = isTakenOut && style.display === 'block' && lineNames.test(element.localName) ? 'inline'
+              : (style.display.startsWith('inline') && element.matches(parting) ? 'block' : style.display);
             displays.set(element, display);
           }
           return display.startsWith('inline') || display === 'contents' || display.startsWith('ruby');
@@ -617,11 +622,9 @@ enum FormattedTextScript {
         const numbers = new Map();
         // The elements that hold more than one paragraph and have words
         // right in them: two line breaks part those (a blog's post, many a
-        // converted book), or one of the tags that part the reading text's
-        // paragraphs does. The body of an old web page is always one.
+        // converted book), or a parting tag does. The body of an old web
+        // page is always one.
         const shared = new Set([body]);
-        const parting = 'p,div,section,article,main,aside,header,footer,nav,hgroup,h1,h2,h3,h4,h5,h6,ul,ol,dl,menu,dir,li,dt,dd,'
-          + 'pre,blockquote,hr,address,figure,figcaption,form,fieldset,table,details,center';
         const partAround = (node) => node.parentElement.closest(parting);
         // The first and the last kept node of each block.
         const ends = [];
