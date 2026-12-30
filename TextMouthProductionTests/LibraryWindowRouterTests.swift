@@ -108,12 +108,12 @@ final class LibraryWindowRouterTests: XCTestCase {
             try withLibraryWindow(2) { second in
                 XCTAssertEqual(router.registeredLibraryWindows, [first, second])
                 /// Checks that an alert comes up over `window`, and none over `other` within a second.
-                func expectAlert(over window: NSWindow, notOver other: NSWindow, _ what: String) {
+                @MainActor func expectAlert(over window: NSWindow, notOver other: NSWindow, _ what: String) {
                     XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet != nil && other.attachedSheet == nil }, what)
                     XCTAssertFalse(waitUntil(timeout: 1) { window.attachedSheet == nil || other.attachedSheet != nil }, "\(what), for a second")
                 }
                 /// Presses the button of the alert over `window` that changes nothing, and waits until it is gone.
-                func leave(_ window: NSWindow) throws {
+                @MainActor func leave(_ window: NSWindow) throws {
                     let alert = try XCTUnwrap(window.attachedSheet?.contentView)
                     let leaving = descendants(of: alert, as: NSButton.self).first { ["OK", "Cancel"].contains($0.title) }
                     try XCTUnwrap(leaving, "No button that changes nothing").performClick(nil)
