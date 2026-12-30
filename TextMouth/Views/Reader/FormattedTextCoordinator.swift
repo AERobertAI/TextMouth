@@ -114,11 +114,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// The chapter the link is in.
         var chapterIndex: Int
         /// Where in the chapter the paragraph focus was on begins, or the
-        /// text shown where it was on none: the page to show again where the
-        /// book is shown one page at a time.
+        /// text shown where it was on none: where focus goes without a link.
         var offset: Int
         /// The link's number in its page, when the page told it.
         var link: Int?
+        /// The text shown as the link was pressed, whose links the number
+        /// counts, and whether that was one page of the book's.
+        var window: Range<Int>
+        var isOnePage: Bool
     }
 
     // MARK: State the views read
@@ -1621,7 +1624,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         let index = chapterIndex ?? shown.chapterIndex
         guard let chapter = reader?.chapter(index) else { return false }
         let window = window(of: chapter, index: index, around: offset)
-        guard index != shown.chapterIndex || window != shown.window else {
+        // A part of a long chapter that has the place stays, though one cut
+        // around the place would begin elsewhere.
+        guard index != shown.chapterIndex || (window != shown.window && !shown.window.contains(offset)) else {
             guard let block = self.chapter?.blockIndex(at: offset) else { return false }
             focusBlock(block)
             return true
@@ -1643,11 +1648,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         setLinkReturn(nil)
         guard let chapter = reader?.chapter(back.chapterIndex) else { return true }
         lastScroll = now()
-        let window = window(of: chapter, index: back.chapterIndex, around: back.offset)
+        // The very text the link was pressed in: another part of a long
+        // chapter, or another amount chosen since, has other links before it.
+        let isAsPressed = back.isOnePage == (reader?.pages() != nil) && back.window.upperBound <= chapter.text.utf16Length
+        let window = isAsPressed ? back.window : window(of: chapter, index: back.chapterIndex, around: back.offset)
         if shown?.chapterIndex != back.chapterIndex || shown?.window != window {
             load(chapter, index: back.chapterIndex, window: window)
         }
-        focus(.link(back.link, offset: back.offset))
+        focus(.link(isAsPressed ? back.link : nil, offset: back.offset))
         return true
     }
 
@@ -1983,7 +1991,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         pressedLink = nil
         return shown.map {
             LinkReturn(
-                chapterIndex: $0.chapterIndex, offset: focusedBlockRange?.lowerBound ?? $0.window.lowerBound, link: pressed
+                chapterIndex: $0.chapterIndex, offset: focusedBlockRange?.lowerBound ?? $0.window.lowerBound, link: pressed,
+                window: $0.window, isOnePage: shownPages != nil
             )
         }
     }
@@ -1999,7 +2008,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// the press among them. By the page's own next answer it has come.
     private func numbered(_ origin: LinkReturn) -> LinkReturn {
         guard origin.link == nil, let link = takePressedLink()?.link else { return origin }
-        return LinkReturn(chapterIndex: origin.chapterIndex, offset: origin.offset, link: link)
+        var origin = origin
+        origin.link = link
+        return origin
     }
 
     /// The person answered Cancel to the question about a web link, on the

@@ -42,6 +42,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#web-links-
 - After Cancel in the iPhone's question, `cancelLinkQuestion()` gives the page's focus back to the link while VoiceOver runs (`focus(.link)`, as Go Back does).
   By itself VoiceOver came back to the words before the link: the run above says "Read" there, and in 4 of 4 tries without this.
   With it VoiceOver was on the link in 10 of 10, and said it within 0.3 seconds (GitHub's iPhone simulator, iOS 27.2).
+  VoiceOver is outside the text while the alert is up, so `follow()` holds the page while `linkQuestion` is set, and for five seconds after (`endLinkQuestion`).
   The page tells each pressed link's number (`link`), its place among the page's links, on TextMouth's own pages too; a load forgets it (`askedLink`).
 - Nobody has heard the Mac's links.
   That a right click on a Mac link shows no menu is the check's reading of WebKit, not run.
@@ -61,8 +62,9 @@ Phase 5: a link of a book's own document ([A book's own document](formatted-text
   The coordinator looks up that number in `FormattedChapter.notes` and focuses the note's words, even on another page or in another chapter.
 - Speech never moves, and the view holds still after the move as after the person's own scroll (`lastScroll`).
   With Play from VoiceOver's place on, Play then starts at the paragraph VoiceOver landed on, as anywhere in the formatted text.
-- `LinkReturn` keeps the chapter, the link's index on the page and the offset of the focused block or the start of the part shown.
+- `LinkReturn` keeps the chapter, the link's index on the page, the text shown then (`window`), and the offset of the focused block or the start of that text.
   Go Back can then return to the right mark even when several lead to one note.
+  It shows that very window again: a part of a long chapter cut around the link holds other links, so the index would name another.
   `linkReturnChanged` sets `ReaderViewModel.hasFormattedLinkReturn`.
 - Go Back and the Return button (`goBack` and `returnToSavedPosition`) try the link first (`returnToFormattedLink`).
   `returnToLink` shows the link's chapter again if another is shown, and puts focus on the link (`focusLink`), or on that block when the link's number is not known.
@@ -70,7 +72,7 @@ Phase 5: a link of a book's own document ([A book's own document](formatted-text
 - Only the latest jump returns: a jump that moves speech (`savePositionForReturn`) forgets the link, and Go Back returns speech as before.
   After a return to a link, Go Back returns speech to where its last jump began, if it has one.
 - The Mac's toolbar shows the Return button while either return is held; the iPhone's Return to Previous Position, always in the grid, goes through the same `goBack`.
-- A press that finds no place says nothing.
+- After a press that finds no place, VoiceOver says so (`sayLinkLeadsNowhere`, B351).
 
 ## A text of its own
 <!-- id: formatted-text-notes; keys: FormattedNotes, FormattedNotesArea, showText, focusFirstBlock, isBookContent, descriptionNotes, FEED_NOTES_KEYS, show notes; src: TextMouth/Services/FormattedText/FormattedNotes.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouthProductionTests/FeedShowNotesFormattedTests.swift -->
