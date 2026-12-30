@@ -101,7 +101,7 @@ Each start, by a play, a jump, a resume, or a change of speed, has that much mor
   That was 23 to 35 ms, and 0.14 s over Bluetooth headphones on the development Mac, where a start is heard that much later.
 - A pause and a change of speed cut the sound off, and a player left where it stands goes on 0.2 to 0.3 s of the recording later.
   So both play on from the place heard (`placeToPlayOnFrom`): a pause sets the player back at once, and a change of speed seeks there.
-  After such a pause the sound went on within 2 ms of where it had stopped.
+  After such a pause the sound went on within 10 ms of where it had stopped: it had played on for 44 ms after the pause, and the player left out the first 34 ms of the recording as it went on.
 - The player comes to the end of a file or a clip before the sound does.
   It goes on calling the tap, with silence, which brings out what the unit holds, and the service acts on the end once the delay has passed (`endOnceHeard()`): it plays the next clip, moves the queue on, or finishes.
 - A player that moves on into the next file by itself cuts off the last 75 ms of the one it leaves.
