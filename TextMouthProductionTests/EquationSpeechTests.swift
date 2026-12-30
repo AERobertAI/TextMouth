@@ -671,16 +671,23 @@ final class EquationSpeechTests: XCTestCase {
     /// Passages in a narrated book are indexed separately from the recording.
     /// Their marks must survive reopening at either a paragraph or a chapter.
     func testNarratorGapKeepsThePrintedSignsAndTheSpokenEquation() throws {
+        try checkNarratorGap(after: "See")
+        try checkNarratorGap(after: "Se\u{AD}e")
+    }
+
+    /// Opening at the slash must find the fraction's first word with
+    /// either spelling of the preceding word in the printed book.
+    private func checkNarratorGap(after opening: String) throws {
         let html = """
         <p id="first">Recorded.</p>
-        <p>Se\u{AD}e <span aria-hidden="true">ignore</span>  \(fraction.mathML) here.</p>
+        <p>\(opening) <span aria-hidden="true">ignore</span>  \(fraction.mathML) here.</p>
         <p id="last">Recorded again.</p>
         """
         let document = try EPUBNarratedDocument(html: html, narrated: ["first", "last"])
         let gap = try XCTUnwrap(document.unreadParagraphs.first)
         let text = gap.text.whitespaceCollapsed
-        XCTAssertEqual(text, "Se\u{AD}e a/b here.")
-        XCTAssertEqual(gap.equations?.first?.end, "Se\u{AD}e a/b".utf16.count)
+        XCTAssertEqual(text, "\(opening) a/b here.")
+        XCTAssertEqual(gap.equations?.first?.end, "\(opening) a/b".utf16.count)
         let first = TranscriptTextBuilder.ChapterSentence(text: "Recorded.", startMilliseconds: 0, endMilliseconds: 200)
         var second = TranscriptTextBuilder.ChapterSentence(
             text: text, startMilliseconds: 200, endMilliseconds: 200, unrecorded: .text, equations: gap.equations
@@ -697,16 +704,18 @@ final class EquationSpeechTests: XCTestCase {
         let chapter = try XCTUnwrap(written.chapters.first)
         for whole in [false, true] {
             let start = whole ? 0 : entry.characterOffset
+            let printed = entry.characterOffset - start + "\(opening) ".utf16.count
             let speech = NarrationSpeech(
-                text: whole ? chapter.text : text, start: start, offset: entry.characterOffset - start + 6,
+                text: whole ? chapter.text : text, start: start, offset: printed + 1,
                 lastPassage: whole ? nil : entries.indices.last, entries: whole ? entries[...] : entries.suffix(1)
             )
             let (words, hyphens, equations) = ChapterSpeechInputs.spokenWords(in: speech.text, marks: speech.equations, language: "fr")
             let map = ComposedOffsetMap(stages: [hyphens, equations])
             XCTAssertTrue(words.hasSuffix("See a sur b here."))
-            let equation = entry.characterOffset - start + 4
+            XCTAssertEqual(hyphens.hasChanges, opening != "See")
+            let equation = entry.characterOffset - start + "See ".utf16.count
             XCTAssertEqual(map.toModified(speech.offset), equation)
-            XCTAssertEqual(map.toOriginal(equation + 4), equation + 1)
+            XCTAssertEqual(map.toOriginal(equation + 4), printed)
         }
     }
 
