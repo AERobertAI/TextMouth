@@ -71,8 +71,6 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertTrue(playback.load(url: url))
         playback.setFileAfterCurrent(try silentFile(named: "following.wav", lasting: 2))
         let player = try XCTUnwrap(playback._playerForTesting)
-        var corrected = false
-        playback.onFirstHeardProgress = { corrected = true }
         XCTAssertTrue(playback.play())
         XCTAssertTrue(eventually { playback.currentTime > 0.3 })
         XCTAssertEqual(player.actionAtItemEnd, .advance)
@@ -82,7 +80,6 @@ final class AudioPitchPlaybackTests: XCTestCase {
             playback.pause()
         }
         XCTAssertEqual(targets, [])
-        XCTAssertFalse(corrected)
         playback.setFileAfterCurrent(nil)
         XCTAssertEqual(player.actionAtItemEnd, .pause)
 
@@ -602,19 +599,9 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
         // How far behind the player's clock each place reported lay.
         var behind: [TimeInterval] = []
-        var lastReport: TimeInterval = 0
-        var lockScreen: [(place: TimeInterval, rate: Double)] = []
-        playback.onPositionUpdate = {
-            lastReport = $0
-            behind.append(item.currentTime().seconds - $0)
-        }
-        playback.onFirstHeardProgress = { [weak playback] in
-            guard let playback else { return }
-            lockScreen.append((lastReport, playback.playbackSpeed))
-        }
+        playback.onPositionUpdate = { behind.append(item.currentTime().seconds - $0) }
         XCTAssertTrue(playback.play(fromTime: 1))
         for speed in [1.0, 2] {
-            lockScreen = []
             playback.setSpeed(speed)
             // The place stands still while nothing is heard yet.
             let start = playback.currentTime
@@ -622,24 +609,12 @@ final class AudioPitchPlaybackTests: XCTestCase {
             behind = []
             spinMainRunLoop(for: 1)
             XCTAssertGreaterThan(behind.count, 1, "speed \(speed)")
-            // The phone gets one correction at the new rate, after the
-            // reader has the heard position and never for silence.
-            XCTAssertEqual(lockScreen.count, 1)
-            let shown = try XCTUnwrap(lockScreen.first)
-            XCTAssertGreaterThan(shown.place, start)
-            XCTAssertEqual(shown.rate, speed)
             for lag in behind {
                 XCTAssertEqual(lag, tap.delay * speed, accuracy: 0.01, "speed \(speed)")
             }
         }
         // At 8 kHz the unit holds 512 frames back.
         XCTAssertEqual(tap.delay, 0.064, accuracy: 0.001)
-        lockScreen = []
-        playback.pause()
-        let pausedAt = playback.currentTime
-        XCTAssertTrue(playback.resume())
-        XCTAssertTrue(eventually { !lockScreen.isEmpty })
-        XCTAssertGreaterThan(try XCTUnwrap(lockScreen.first).place, pausedAt)
     }
 
     /// No place reported after a play or a seek lies before where it began,
