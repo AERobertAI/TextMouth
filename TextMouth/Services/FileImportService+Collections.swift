@@ -122,17 +122,8 @@ extension FileImportService {
         guard web.source.archiveMember != nil else { throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook) }
         var web = web
         web.reloadingArchive = true
-        // Check before even opening the archive and carry the same queue
-        // cancellation to work that may leave the importing thread.
-        try ImportCancellation.throwIfCancelled()
-        let cancelled: ImportCancellationCheck = { [current = ImportCancellation.current] in current?.isCancelled == true }
-        let collection = try CollectionArchive(of: url, questions: nil, isCancelled: cancelled)
-        defer { collection.remove() }
-        let imported = try importCollection(
-            collection, chosen: url, toFolder: folder, observers: CollectionImportObservers(book: { observer }),
-            existingBooks: { ([], []) }, isCancelled: cancelled, chapterNames: chapterNames, web: web
-        )
-        switch imported {
+        let observers = CollectionImportObservers(book: { observer })
+        switch try importArchiveUnasked(at: url, toFolder: folder, observers: observers, chapterNames: chapterNames, web: web) {
         case .book(let one):
             return one.book
         case .batch(let result):
@@ -140,6 +131,25 @@ extension FileImportService {
             guard let book = result.books.first else { throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook) }
             return book
         }
+    }
+
+    /// Imports the archive at `url` with nobody there to ask: a protected one is refused without a password prompt, a large one
+    /// is imported as its contents suggest, and what the library holds is not looked at.
+    /// - Throws: `ImportCancelled`, or why the archive can't be read.
+    static func importArchiveUnasked(
+        at url: URL, toFolder folder: String = "", observers: CollectionImportObservers,
+        chapterNames: (any ChapterNameTranscriber)?, web: WebImportOrigin? = nil
+    ) throws -> CollectionImport {
+        // Check before even opening the archive and carry the same queue
+        // cancellation to work that may leave the importing thread.
+        try ImportCancellation.throwIfCancelled()
+        let cancelled: ImportCancellationCheck = { [current = ImportCancellation.current] in current?.isCancelled == true }
+        let collection = try CollectionArchive(of: url, questions: nil, isCancelled: cancelled)
+        defer { collection.remove() }
+        return try importCollection(
+            collection, chosen: url, toFolder: folder, observers: observers,
+            existingBooks: { ([], []) }, isCancelled: cancelled, chapterNames: chapterNames, web: web
+        )
     }
 
     /// Imports the archive `url` the person chose, a ZIP or RAR archive of

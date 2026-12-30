@@ -860,11 +860,9 @@ extension LibraryViewModel {
                 // An archive holding one book, a DAISY book or an audiobook's
                 // tracks, is named in the overlay with each step it begins,
                 // as a single file is (FR10).
-                let observers = CollectionImportObservers(
-                    book: { progress.observeBook(url.lastPathComponent, then: queue.stepObserver) },
-                    extraction: { progress.observeExtraction() },
-                    batch: { report in DispatchQueue.main.async { progress.receive(report) } }
-                )
+                let observers = progress.observeCollection {
+                    progress.observeBook(url.lastPathComponent, then: queue.stepObserver)
+                }
                 let imported = try FileImportService.importCollection(
                     collection,
                     chosen: url,
@@ -989,20 +987,10 @@ extension LibraryViewModel {
                 let request = request.importing(source)
                 do {
                     let observer = progress.observeBook(source.lastPathComponent, then: queue.stepObserver)
-                    let imported: ImportedBook
-                    if FolderContents.isFolder(source) {
-                        imported = try FileImportService.importFolderItem(
-                            from: source, toFolder: folderPath, observer: observer, chapterNames: chapterNames
-                        )
-                    } else if asksIfIndexFile {
-                        imported = try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer,
-                                                                         pageFile: source == url ? pageFile : nil)
-                    } else {
-                        var result = try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: observer)
-                        // A folder import never offers to remove any of its files.
-                        result.isFromFolder = true
-                        imported = result
-                    }
+                    let imported = try Self.importSource(
+                        source, asksIfIndexFile: asksIfIndexFile, toFolder: folderPath, observer: observer,
+                        pageFile: source == url ? pageFile : nil, chapterNames: chapterNames
+                    )
                     self.lookForFile(withChecksum: imported.book.md5Hash)
                     DispatchQueue.main.sync {
                         self.completeSingleImportedBook(imported, originalURL: source, request: request)
@@ -1021,6 +1009,27 @@ extension LibraryViewModel {
                 }
             }
         }
+    }
+
+    /// Imports `source`, one of the sources of a chosen item (`importPlan(for:)`), on the import queue: a folder as the book it
+    /// is, a file chosen by itself as the book it is or stands for, and a file of a chosen folder as itself. A book that isn't
+    /// added to the library is imported by it too (`TemporaryBook`).
+    nonisolated static func importSource(
+        _ source: URL, asksIfIndexFile: Bool, toFolder folderPath: String = "", observer: ImportStepObserver?, pageFile: URL? = nil,
+        chapterNames: (any ChapterNameTranscriber)?
+    ) throws -> ImportedBook {
+        if FolderContents.isFolder(source) {
+            return try FileImportService.importFolderItem(
+                from: source, toFolder: folderPath, observer: observer, chapterNames: chapterNames
+            )
+        }
+        if asksIfIndexFile {
+            return try FileImportService.importChosenFile(from: source, toFolder: folderPath, observer: observer, pageFile: pageFile)
+        }
+        var imported = try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: observer)
+        // A folder import never offers to remove any of its files.
+        imported.isFromFolder = true
+        return imported
     }
 
     /// Looks through the folder `url` for books of their own (FR79), on the
@@ -1198,33 +1207,43 @@ extension LibraryViewModel {
     /// the import's progress; the download's folder is removed when it ends.
     /// - Returns: the copy, or why the file could not be imported.
     func importWebCopy(_ download: WebDownload, as web: WebImportOrigin, toFolder folderPath: String) async -> Result<Book, Error> {
-        let queue = importOperationQueue
-        let progress = importProgress
         // Read here, on the main actor, for the import queue.
         let chapterNames = self.chapterNames
+        return await importApart(named: download.file.lastPathComponent, cleanUp: { WebFetcher.discard(download) }) { observer in
+            if download.isArchive {
+                return try FileImportService.reloadArchive(
+                    at: download.file, web: web, toFolder: folderPath, observer: observer, chapterNames: chapterNames
+                )
+            }
+            return try FileImportService.importFileWithReport(
+                from: download.file,
+                checksum: nil,
+                toFolder: folderPath,
+                observer: observer,
+                web: web
+            ).book
+        }
+    }
+
+    /// Runs `work`, an import whose result the caller takes and the library doesn't, on the import queue, after whatever waits
+    /// there. Its progress is shown under `name`, and a Cancel while it waited ends it before it begins. `cleanUp` runs at its
+    /// end, however it ends.
+    private func importApart<Made: Sendable>(
+        named name: String, cleanUp: @escaping @Sendable () -> Void = {},
+        _ work: @escaping @Sendable (@escaping ImportStepObserver) throws -> Made
+    ) async -> Result<Made, Error> {
+        let queue = importOperationQueue
+        let progress = importProgress
         return await withCheckedContinuation { continuation in
             enqueueImport {
-                defer { WebFetcher.discard(download) }
-                let imported: Result<Book, Error> = Result {
-                    // Cancelled while it waited: its reload says so.
+                let made: Result<Made, Error> = Result {
+                    defer { cleanUp() }
                     try ImportCancellation.throwIfCancelled()
-                    let observer = progress.observeBook(download.file.lastPathComponent, then: queue.stepObserver)
-                    if download.isArchive {
-                        return try FileImportService.reloadArchive(
-                            at: download.file, web: web, toFolder: folderPath, observer: observer, chapterNames: chapterNames
-                        )
-                    }
-                    return try FileImportService.importFileWithReport(
-                        from: download.file,
-                        checksum: nil,
-                        toFolder: folderPath,
-                        observer: observer,
-                        web: web
-                    ).book
+                    return try work(progress.observeBook(name, then: queue.stepObserver))
                 }
                 DispatchQueue.main.async {
                     progress.clear()
-                    continuation.resume(returning: imported)
+                    continuation.resume(returning: made)
                 }
             }
         }

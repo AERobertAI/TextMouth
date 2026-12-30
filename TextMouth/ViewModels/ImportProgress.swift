@@ -696,6 +696,16 @@ final class ImportProgress: ObservableObject {
         }
     }
 
+    /// For an archive, or a folder of books, imported on the import queue: shows it as the one book it holds, whose steps
+    /// the observer that `book` makes is told, or as a batch (FR10).
+    nonisolated func observeCollection(book: @escaping () -> ImportStepObserver?) -> CollectionImportObservers {
+        CollectionImportObservers(
+            book: book,
+            extraction: { self.observeExtraction() },
+            batch: { report in DispatchQueue.main.async { self.receive(report) } }
+        )
+    }
+
     /// Shows how far the archive holding the one book under way has been
     /// extracted.
     func receive(extraction: ArchiveExtractionProgress) {
