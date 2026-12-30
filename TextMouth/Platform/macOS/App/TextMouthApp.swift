@@ -104,6 +104,7 @@ struct TextMouthApp: App {
                     LibrarySearchWindowController.shared.attach(libraryViewModel)
                 }
         }
+        .withoutRestoredWindows()
         .commands {
             let menu = MenuShortcuts(shortcuts: shortcutManager)
             // Open Book…, New from Text…, and New Recording… beside the
@@ -122,7 +123,6 @@ struct TextMouthApp: App {
         }
 
         // Book reader windows — opened programmatically via openWindow(id:value:)
-        // Restoration disabled so old reader windows don't reopen on launch.
         WindowGroup(SceneWording.bookReaderTitle, id: BookReaderWindowView.windowID, for: UUID.self) { $bookID in
             // Each window keeps its own sleep timer above the book it shows,
             // so the timer stays with the window when listening goes on to
@@ -139,6 +139,7 @@ struct TextMouthApp: App {
             .namesShortcutKeys(of: shortcutManager, in: .reader)
             .followsInterfaceLanguage()
         }
+        .withoutRestoredWindows()
         // Without this, SwiftUI adds File > New > New Book Reader Window,
         // which opens a reader with no book: an empty window whose Playback
         // and Navigate menus can do nothing (TODO A05). A reader opens only
@@ -153,6 +154,16 @@ struct TextMouthApp: App {
                 .environmentObject(soundEffectService)
                 .followsInterfaceLanguage()
         }
+        .withoutRestoredWindows()
+    }
+}
+
+private extension Scene {
+    /// This scene, whose windows don't come back at a launch. After TextMouth was ended by force, macOS opens them again
+    /// whatever `AppDelegate.disableWindowRestoration` set (B384); macOS 14 lets no scene say that it shouldn't.
+    func withoutRestoredWindows() -> some Scene {
+        if #available(macOS 15.0, *) { return restorationBehavior(.disabled) }
+        return self
     }
 }
 

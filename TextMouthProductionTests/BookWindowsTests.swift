@@ -1,6 +1,5 @@
 import AppKit
 import AVFoundation
-import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -14,16 +13,6 @@ import XCTest
 /// audiobooks are silent, and the editors play through a player without sound.
 @MainActor
 final class BookWindowsTests: XCTestCase {
-    /// A window with the view that a reader and the Library find theirs by says that macOS need not open it again, as it
-    /// did after a forced end (B384).
-    func testAWindowThatIsFoundDoesNotComeBackAtALaunch() {
-        var found: NSWindow?
-        withHostedView(Text("Book").background(WindowAccessor(onWindowFound: { found = $0 })), until: { _ in found != nil }) { view in
-            XCTAssertNotNil(found)
-            XCTAssertEqual(view.window?.isRestorable, false)
-        }
-    }
-
     // MARK: - Readers
 
     /// The removed book's window closes, and its reader has stopped and saved

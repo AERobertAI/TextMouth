@@ -114,7 +114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// (`NSQuitAlwaysKeepsWindows`), so previous sessions don't spawn extra
     /// library or reader windows on launch. Only one library window should
     /// appear on startup; additional ones require Cmd+N.
-    /// This holds for an ordinary quit: after a forced end, each window says itself that it doesn't come back (`WindowAccessor`).
+    /// This holds for an ordinary quit. For a forced end, each scene of `TextMouthApp` says that its windows don't come back.
     ///
     /// - Parameter preferences: Where the setting is saved: this process's
     ///   preferences. In the app they are the standard store AppKit reads;

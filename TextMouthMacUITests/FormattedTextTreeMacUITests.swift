@@ -56,15 +56,16 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(windowless.isEmpty, "No window for \(windowless.count) of 5 launches:\n\(windowless.joined(separator: "\n"))")
     }
 
-    /// After TextMouth was ended by force, the next launch shows no reader but that of the book it was opened for. macOS opens
-    /// an app's windows again then, and until 0.6.21 it brought the readers back, one without its book as "Book: Unknown" (B384).
+    /// After TextMouth was ended by force, the next launch shows no reader but that of the book it was opened for, and none
+    /// when it is started by itself. macOS opens an app's windows again then, and until 0.6.21 it brought the readers back (B384).
     func testNoReaderComesBackAfterTextMouthWasEndedByForce() throws {
+        let anyReader = NSPredicate(format: "title BEGINSWITH 'Book: '")
         let samples = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("format-samples/fb2")
         for (file, title) in [("harbour-utf8.fb2", "Harbour Notes"), ("tariff-office.fb2", "The Tariff Office")] {
             let app = try launch(opening: samples.appendingPathComponent(file))
             let reader = app.windows.matching(NSPredicate(format: "title BEGINSWITH %@", "Book: \(title)")).firstMatch
             XCTAssertTrue(reader.waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
-            let readers = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Book: '")).allElementsBoundByIndex
+            let readers = app.windows.matching(anyReader).allElementsBoundByIndex
             // Each reader leaves its title and its words in the log.
             let described = readers.map { "\($0.title): \($0.staticTexts.allElementsBoundByIndex.map { "\($0.value ?? "")" })" }
             print("READERS with \(title) opened: \(described)")
@@ -72,6 +73,11 @@ final class FormattedTextTreeMacUITests: XCTestCase {
             // XCTest ends the app by force. An ordinary quit would have macOS forget its windows.
             app.terminate()
         }
+        let app = try launch()
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: Self.patience), "No window:\n\(app.debugDescription)")
+        let reader = app.windows.matching(anyReader).firstMatch
+        XCTAssertFalse(reader.waitForExistence(timeout: 3), "A reader came back: \(reader.title)")
+        print("WINDOWS of TextMouth started by itself: \(app.windows.allElementsBoundByIndex.map(\.title))")
     }
 
     /// View > Show Text As chooses how the text shows, by the menu's own keys, as a VoiceOver user goes through it, and by the
@@ -148,15 +154,15 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         app.typeKey("r", modifierFlags: [.option, .command])
     }
 
-    /// Launches the app the script names by opening `file`, tracing its debug log.
+    /// Launches the app the script names, by opening `file` if there is one, tracing its debug log.
     /// Skips unless the script's variables are set.
-    private func launch(opening file: URL) throws -> XCUIApplication {
+    private func launch(opening file: URL? = nil) throws -> XCUIApplication {
         let environment = ProcessInfo.processInfo.environment
         try XCTSkipUnless(environment[Self.allowedVariable] == "1", "Only runner_mac_ui.py runs this, on a GitHub runner.")
         let path = try XCTUnwrap(environment[Self.appVariable], "The script names the app in \(Self.appVariable)")
         let app = XCUIApplication(url: URL(fileURLWithPath: path))
         app.launchEnvironment = ["TEXTMOUTH_TRACE_LOG": "1"]
-        app.open(file)
+        if let file { app.open(file) } else { app.launch() }
         return app
     }
 }
