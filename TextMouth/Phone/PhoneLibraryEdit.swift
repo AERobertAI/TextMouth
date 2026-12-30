@@ -25,14 +25,6 @@ struct PhoneLibraryEdit {
         selected.isEmpty ? nil : BookExportWording.commandTitle(count: selected.count)
     }
 
-    /// A replacement import can reuse an ID and a title. A change in
-    /// reading progress alone must never invalidate a check.
-    static func sameBook(_ now: Book, _ then: Book) -> Bool {
-        now.id == then.id && now.feedLink == then.feedLink && now.title == then.title
-            && now.folderPath == then.folderPath && now.tmbDirectoryName == then.tmbDirectoryName
-            && now.md5Hash == then.md5Hash && now.dateAdded == then.dateAdded
-    }
-
     /// How many of the listed books are checked, in the words of the Mac's edit bar.
     var count: String {
         EditModeBar.accessibilityLabel(selectedCount: selected.count, totalCount: listedBooks.count)
@@ -156,9 +148,12 @@ extension PhoneLibraryEdit {
     /// download's too (B184). Leave an export or transcription alone even if
     /// the book is also open. A cloud placeholder moves intact to Recently
     /// Deleted. Ordinary folder moves still wait for the files. A mixed move
-    /// leaves feed downloads in place.
+    /// leaves feed downloads in place. One copy, as in StableSort, serves
+    /// each way to look the cloud's state up.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     static func fileRefusal(
-        for books: [Book], moving: Bool, transcribing: UUID?, exporting: Set<UUID>,
+        for books: some Collection<Book>, moving: Bool, transcribing: UUID?, exporting: Set<UUID>,
         cloud: (UUID) -> BookCloudState?
     ) -> String? {
         if moving && books.allSatisfy(\.isFeedItem) {
@@ -242,8 +237,7 @@ extension PhoneLibraryRows {
     func currentSelection(matching expected: [Book]) -> [Book]? {
         guard editSelection != nil, !expected.isEmpty else { return nil }
         rebuild()
-        guard let current = editBar?.selected, current.count == expected.count,
-              zip(current, expected).allSatisfy({ PhoneLibraryEdit.sameBook($0, $1) }) else { return nil }
+        guard let current = editBar?.selected, current.elementsEqual(expected, by: LibrarySelectionPolicy.sameBook) else { return nil }
         return current
     }
 
@@ -285,7 +279,7 @@ extension LibraryViewModel {
     /// Accept a newer reading position, but never a replacement or a
     /// feed item that became a library book under the same ID.
     func confirmedPhoneBook(_ requested: Book) -> Book? {
-        guard let current = bookByID(requested.id), PhoneLibraryEdit.sameBook(current, requested) else { return nil }
+        guard let current = bookByID(requested.id), LibrarySelectionPolicy.sameBook(current, requested) else { return nil }
         return current
     }
 
@@ -296,7 +290,7 @@ extension LibraryViewModel {
     func workRefusal(of book: Book, cloud: (UUID) -> BookCloudState? = { _ in nil }) -> String? {
         guard !audioEditorIsAtWork(book.id) else { return "\(book.title): \(RecentlyDeletedWording.busy)" }
         return PhoneLibraryEdit.fileRefusal(
-            for: [book], moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
+            for: CollectionOfOne(book), moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
             exporting: BookExportModel.booksBeingExported, cloud: cloud
         )
     }
@@ -323,8 +317,7 @@ extension PhoneLibraryRows {
         guard editSelection != nil, !offered.books.isEmpty else { return false }
         rebuild()
         guard let current = editBar?.readingList.first(where: { $0.kind == offered.kind }),
-              current.books.count == offered.books.count,
-              zip(current.books, offered.books).allSatisfy({ PhoneLibraryEdit.sameBook($0, $1) }) else { return false }
+              current.books.elementsEqual(offered.books, by: LibrarySelectionPolicy.sameBook) else { return false }
         perform(current)
         // In Reading List the books just taken off disappear and lose their
         // checks. Elsewhere a second action on the same books is still useful.

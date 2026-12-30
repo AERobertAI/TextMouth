@@ -58,7 +58,7 @@ enum SyncStatusLine {
     /// heard from, how far the backup is, what this device's choice of books left undone, which
     /// books or places have yet to go up, and what doesn't sync because this version can't read it.
     static func detailLines(for status: SyncStatus, time: (Date) -> String = timeOfDay, isPhone: Bool = ThisDevice.isPhone) -> [String] {
-        var lines = status.lastHeard.sorted { $0.key < $1.key }.map { SyncWording.lastHeard(from: $0.key, at: time($0.value)) }
+        var lines = status.lastHeard.sortedStably { $0.key < $1.key }.map { SyncWording.lastHeard(from: $0.key, at: time($0.value)) }
         if let done = status.booksBackedUp, let total = status.booksToBackUp, done < total {
             lines.append(SyncWording.backingUp(done: done, total: total))
         }

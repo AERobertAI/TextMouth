@@ -209,6 +209,19 @@ On the iPhone they are two buttons of the reader's screen, which say and do the 
 Quitting TextMouth, by Command-Q, logging out, or shutting down, saves the place of each open reader whose place moved since its last save, so a book that was playing opens at the second it stopped, not up to 30 seconds back.
 A reader at rest writes nothing, so a Mac that sits idle beside another on a shared library never undoes the other's newer places.
 
+## Sections you skip
+<!-- id: reader-sections-you-skip; keys: Skip Section, Include Section, skipped chapter, time remaining; src: TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/Phone/PhoneHeadingsModel.swift -->
+
+In [Headings](reader-windows.md#show-headings), Skip Section has playback pass over the words under a heading, up to the next heading of any level, and Include Section brings them back.
+In an audiobook it passes over that chapter.
+
+- The choice holds at once, also for a section ahead in the chapter being read; a section you are in is read to its end.
+- Skip Backward passes over a skipped section, and so does a skip by seconds in either direction in an audiobook.
+- Next Heading and Previous Heading pass over a skipped chapter of an audiobook, and stop at a skipped heading of a text book.
+- Go To takes you to a skipped section; Play then goes on with what follows it.
+- The End of heading sleep timer waits at the next chapter that you don't skip.
+- The time remaining still counts what you skip.
+
 ## Words kept around your places
 <!-- id: reader-words-kept-around-your-places; keys: text anchors, place snapshots, reading position, bookmark words, skipped heading; src: TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+PlaceSnapshots.swift -->
 
@@ -225,7 +238,7 @@ When an update checks the print in a [PDF](reads-text-files.md#pdf-files), TextM
 An update that gives books pages makes it read them again at the next launch (see [A book's package](book-packages.md)).
 They stay with their words after Redo Text Extraction too.
 When a book's text changes in any other way, they still do: each time you open a book, TextMouth checks every saved place, and finds one whose words have moved.
-When you edit a book's text with Edit Text, your places follow each edit too, and an open reader's cursor stays on the words it was at.
+When you edit a book's text with Edit Text, your places follow each edit too, and an open reader's cursor stays on the words it was at, as does the place that Go Back returns to.
 When Replace Existing puts a new copy in a text book's place, your reading position, bookmarks, and skipped sections follow their words into it as well (see [Duplicate books and Replace Existing](duplicate-books.md)).
 All of this is silent.
 A skipped section the new text no longer has is kept aside and skips nothing, until a later text brings it back.

@@ -515,6 +515,67 @@ final class PhoneAddFromURLHubReadingListTests: XCTestCase {
         return model
     }
 
+    /// The paste and drop use the same destination as Add to Library. An
+    /// address is offered for review, and a late one cannot replace a draft.
+    func testOfferingAnAddressFillsOnlyANewSheetAndWaitsForAdd() throws {
+        let library = emptyLibrary()
+        let hub = PhoneAddFromURLHub()
+        let address = try XCTUnwrap(URL(string: "http://news.example/daily"))
+        let list = LibraryLocation(category: .readingList, folderPath: "")
+        let folder = LibraryLocation(category: .folders, folderPath: "Serials")
+        hub.offer(address, in: library, at: list)
+        let first = try XCTUnwrap(hub.model)
+        XCTAssertEqual(first.address, address.absoluteString)
+        XCTAssertTrue(first.addsToReadingList)
+        XCTAssertEqual(first.folderPath, "")
+        XCTAssertFalse(first.notes.isEmpty, "Plain HTTP still needs its warning")
+        XCTAssertTrue(first.canAdd)
+        XCTAssertFalse(first.isWorking)
+        XCTAssertFalse(first.isAdded)
+
+        first.address = "A draft"
+        hub.offer(address, in: library, at: folder)
+        XCTAssertTrue(hub.model === first)
+        XCTAssertEqual(hub.model?.address, "A draft")
+        hub.model = nil
+        hub.offer(address, in: library, at: folder)
+        XCTAssertEqual(hub.model?.folderPath, "Serials")
+        XCTAssertEqual(hub.model?.addsToReadingList, false)
+    }
+
+    /// Supply the providers directly so no test reads a person's clipboard.
+    /// Check both kinds of link, ordinary text, a file and an empty paste.
+    func testWebAddressProvidersOpenOnlyWebAddresses() throws {
+        let link = try XCTUnwrap(NSURL(string: "https://news.example/daily"))
+        let file = NSURL(fileURLWithPath: "/Books/Article.html")
+        // A link copied with its caption takes precedence over the text.
+        let caption = NSItemProvider(object: "Morning edition" as NSString)
+        let examples: [([NSItemProvider], String?)] = [
+            ([NSItemProvider(object: link)], "https://news.example/daily"),
+            ([caption, NSItemProvider(object: link)], "https://news.example/daily"),
+            ([NSItemProvider(object: "news.example/daily" as NSString)], "https://news.example/daily"),
+            ([NSItemProvider(object: "  news.example/café\n" as NSString)], "https://news.example/caf%C3%A9"),
+            ([NSItemProvider(object: " \t\n" as NSString)], nil),
+            ([NSItemProvider(object: "news.example\nweekly.example" as NSString)], nil),
+            ([NSItemProvider(object: "book title" as NSString)], nil),
+            ([NSItemProvider(object: file)], nil),
+            ([], nil),
+        ]
+        for (items, expected) in examples {
+            let answered = expectation(description: "Address accepted or refused")
+            answered.assertForOverFulfill = false
+            let asked = WebAddressDrop.loadAddress(from: items, onFailure: {
+                XCTAssertNil(expected)
+                answered.fulfill()
+            }, then: { address in
+                XCTAssertEqual(expected, address.absoluteString)
+                answered.fulfill()
+            })
+            XCTAssertEqual(asked, !items.isEmpty)
+            wait(for: [answered], timeout: 5)
+        }
+    }
+
     /// The sheet's model holds the folder and the answer the request made,
     /// for either answer, and is not made before it is asked for.
     func testTheSheetTakesTheRequestsFolderAndReadingListAnswer() {

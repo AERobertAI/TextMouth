@@ -177,8 +177,8 @@ enum SkipUnit: String, CaseIterable, Codable {
         case (.seconds60, true): return "goforward.60"
         case (.sentence, false): return "text.line.first.and.arrowtriangle.forward"
         case (.sentence, true): return "text.line.last.and.arrowtriangle.forward"
-        case (.paragraph, false): return "text.justify.left"
-        case (.paragraph, true): return "text.justify.right"
+        case (.paragraph, false): return "text.justify.leading"
+        case (.paragraph, true): return "text.justify.trailing"
         case (.page, _): return "doc.text"
         case (.heading, false), (.subheading, false): return "backward.end.fill"
         case (.heading, true), (.subheading, true): return "forward.end.fill"
@@ -904,6 +904,18 @@ final class SettingsViewModel: ObservableObject {
     var selectedVoice: AVSpeechSynthesisVoice? {
         guard !selectedVoiceID.isEmpty else { return nil }
         return voiceLookup.answeredVoice(.identifier(selectedVoiceID))
+    }
+
+    /// What the Voice control calls the voice chosen when the voices offered
+    /// leave it out, so that it never stands on nothing: its name and
+    /// quality, since another language is chosen, or that it isn't installed
+    /// here, as after it was deleted in the system's settings, when speech
+    /// uses another. Nil while it is offered, and until the voices are listed.
+    var unofferedVoiceLabel: String? {
+        guard voiceCatalog.isLoaded, !selectedVoiceID.isEmpty,
+              !availableVoices.contains(where: { $0.identifier == selectedVoiceID }) else { return nil }
+        let voice = voiceCatalog.voices.first { $0.identifier == selectedVoiceID }
+        return voice.map { VoiceOption($0).choiceLabel } ?? PlaybackScopeWording.missingVoice
     }
 
     func voiceQualityLabel(_ voice: AVSpeechSynthesisVoice) -> String {

@@ -61,12 +61,15 @@ struct FeedShelf: Equatable {
         indexesLeftAlone: Set<UUID> = [],
         unreadableRows: [UUID: [UnreadableLibraryRow]] = [:]
     ) {
+        // A feed with only unreadable rows still needs an index. Use the
+        // very same entries for the index list and for writing those rows.
+        let kept = unreadableRows.keepingEntries { !$0.value.isEmpty }
         self.rows = rows
         self.indexedFeedIDs = indexedFeedIDs
             .union(rows.compactMap { $0.feedLink?.feedID })
-            .union(unreadableRows.filter { !$0.value.isEmpty }.keys)
+            .union(kept.keys)
         self.indexesLeftAlone = indexesLeftAlone
-        self.unreadableRows = unreadableRows.filter { !$0.value.isEmpty }
+        self.unreadableRows = kept
     }
 
     /// How many rows of feed indexes are kept unshown, all feeds together.

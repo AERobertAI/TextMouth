@@ -158,6 +158,28 @@ final class PlaceRelocatorTests: XCTestCase, MillBookReading {
         }
     }
 
+    /// A finding belongs with its own old and new places, even when a
+    /// sequence starts partway through or the other one ends early.
+    func testMappingPairsKeepsTheirOrderAndStopsAtTheFirstError() {
+        enum Stop: Error { case refused }
+        let old = [0, 5, 9, 16].dropFirst()
+        let changes = zip(old, [6, 11]).mapPairs(with: ["moved", "same", "later"]) { places, label in
+            "\(label) \(places.0) \(places.1)"
+        }
+        XCTAssertEqual(changes, ["moved 5 6", "same 9 11"])
+        XCTAssertEqual(old.mapPairs(with: [6]) { $1 - $0 }, [1])
+
+        var visited: [Int] = []
+        XCTAssertThrowsError(try old.mapPairs(with: [6, 11, 17]) { before, after in
+            visited.append(before)
+            if after == 11 { throw Stop.refused }
+            return after
+        }) { error in
+            guard case Stop.refused = error else { return XCTFail("Unexpected error \(error)") }
+        }
+        XCTAssertEqual(visited, [5, 9])
+    }
+
     // MARK: - Reading the Books
 
     /// A relocator reads a loaded book's old and new texts, chapter by

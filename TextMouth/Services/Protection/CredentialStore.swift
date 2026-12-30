@@ -230,7 +230,7 @@ struct KeychainCredentialStore: CredentialStore {
             return (item[kSecAttrCreationDate as String] as? Date ?? .distantPast, account)
         }
         var unique: [Secret] = []
-        for (_, account) in dated.sorted(by: { $0.0 > $1.0 }) {
+        for (_, account) in dated.sortedStably(by: { $0.0 > $1.0 }) {
             guard let secret = password(forBook: account), !unique.contains(secret) else { continue }
             unique.append(secret)
         }

@@ -138,6 +138,27 @@ final class TranscriptionProgressTests: XCTestCase {
         assertQuotesNothingHeard(lines)
     }
 
+    /// The spoken job keeps its title, while even a failure mentioning the
+    /// enclosure leaves only the tag and the error code in the log.
+    func testAnEpisodeTranscriptionKeepsItsTitleAndAddressOutOfTheLog() async throws {
+        let world = try makeIntegrationWorld("Transcription Episode")
+        let title = "Interview \(UUID().uuidString)"
+        let address = "https://example.org/recording/\(UUID().uuidString)"
+        var episode = try world.makeSilentAudioBook(title: title, trackDurations: [1])
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: address)
+        let center = makeScriptedCenter(script: [:], refusal: .recognitionFailed(address))
+        XCTAssertTrue(center.start(episode, language: "en-US", library: world.library, window: nil))
+        XCTAssertEqual(center.current?.bookTitle, title)
+        let ended = await eventuallyHolds { center.current == nil }
+        XCTAssertTrue(ended)
+        XCTAssertEqual(center.lastEnding?.job.bookTitle, title)
+        let lines = debugLogLines(containing: "TRANSCRIPTION_")
+        for event in ["TRANSCRIPTION_STARTED", "TRANSCRIPTION_FAILED"] {
+            XCTAssertEqual(lines.filter { $0.contains("\(event): \(episode.feedLogTag):") }.count, 1)
+        }
+        XCTAssertFalse(lines.contains { $0.contains(title) || $0.contains(address) })
+    }
+
     /// A transcription cancelled, or one that fails, writes how long it ran
     /// and, for a failure, why, in the words VoiceOver hears; neither
     /// quotes a word heard.

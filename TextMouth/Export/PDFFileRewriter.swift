@@ -135,7 +135,7 @@ struct PDFDrawnFile {
 
         // Each object runs to where the next begins; the last, to the table.
         let ordered = offsets.enumerated().compactMap { number, offset in offset.map { (number: number, offset: $0) } }
-            .sorted { $0.offset < $1.offset }
+            .sortedStably { $0.offset < $1.offset }
         for (place, object) in ordered.enumerated() {
             let end = place + 1 < ordered.count ? ordered[place + 1].offset : tableOffset
             objects.append((object.number, object.offset..<end))

@@ -120,12 +120,16 @@ extension AudioEditorModel {
             + chapterWarning(for: format)
         let fileBefore = session.audioFile
         let markerCount = chapters.count
+        let cancellation = ImportCancellation()
+        if session.timeline.sectionClock != nil { sectionSave = cancellation }
+        defer { sectionSave = nil }
         progress = AudioEditorProgress(title: AudioEditorWording.savingTitle, detail: detail, fraction: 0)
         sheet = .progress
         announce(detail)
         defer { endProgress() }
         do {
-            let outcome = try await session.save(progress: progressReporter())
+            let outcome = try await session.save(cancellation: cancellation, progress: progressReporter())
+            sectionSave = nil
             endProgress()
             cursor = clamped(cursor)
             await loadPreview()
@@ -134,12 +138,25 @@ extension AudioEditorModel {
             announce(AudioEditorWording.saved(outcome.duration, renamedTo: renamed)
                 + markersLeftOut(outcome.chapterMarkersLeftOut, count: markerCount))
             return true
+        } catch is CancellationError {
+            endProgress()
+            announce(AudioEditorWording.saveCancelled)
+            return false
         } catch {
             DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the edits couldn't be saved (\(AudioEditorLauncher.describe(error)))")
             endProgress()
             announce(AudioEditorWording.saveFailed(error.localizedDescription))
             return false
         }
+    }
+
+    /// Only a section save works on a whole private package. The sheet
+    /// stays up until the worker confirms it stopped or finished.
+    func cancelSectionSave() {
+        guard let sectionSave else { return }
+        self.sectionSave = nil
+        sectionSave.cancel()
+        announce(ImportProgressWording.cancellingLine)
     }
 
     /// Reads the format a save writes the book's file in, for the save's
@@ -220,11 +237,11 @@ extension AudioEditorModel {
     /// N" without one, as the list numbers it; each a point.
     var labelEntries: [AudacityLabels.Label] {
         let chapterLabels = chapters.map { AudacityLabels.Label(start: $0.start, end: $0.start, text: $0.title) }
-        let markerLabels = orderedMarkers.map { marker in
+        let markerLabels = orderedMarkers.enumerated().map { index, marker in
             AudacityLabels.Label(
                 start: marker.time,
                 end: marker.time,
-                text: marker.name.nonBlank ?? AudioEditorWording.markerName(number(of: marker), named: "")
+                text: marker.name.nonBlank ?? AudioEditorWording.markerName(index + 1, named: "")
             )
         }
         return (chapterLabels + markerLabels).sortedStably { $0.start < $1.start }

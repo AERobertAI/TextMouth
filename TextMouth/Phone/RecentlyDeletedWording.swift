@@ -146,13 +146,13 @@ extension RecentlyDeletedWording {
     static func row(_ entry: RecentlyDeleted.Entry, at date: Date) -> String {
         var fields: [String] = []
         if let record = entry.record {
-            fields += [record.book.title, record.book.author, timeLeft(record.daysLeft(at: date))]
+            fields += [record.book.title, Book.displayAuthor(record.book.author), timeLeft(record.daysLeft(at: date))]
         } else {
             fields.append(damaged)
         }
         if let note = availability(entry) { fields.append(note) }
         fields.append(StorageWording.size(entry.bytes))
-        return fields.filter { !$0.isEmpty }.joined(separator: ", ")
+        return SentenceWording.commaJoined(fields.filter { !$0.isEmpty })
     }
 
     /// Distinguish a download the listener can request from a missing file.

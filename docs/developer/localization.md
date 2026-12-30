@@ -85,7 +85,7 @@ It knows only the framing: the header, the directory, the bounds, and the compre
 Each pack gives it a format (its magic, its version, and the limits that stop a hostile header) and says what its blobs hold, and a pack can check each directory record in file order (`recordCheck`).
 The header's count is the number of IDs here and the number of table files in the braille pack.
 This pack's magic is `TMSP` and its format is 2: the header's version is 2, and each blob's 32-byte directory record ends with its method.
-- Method 0 is an xz stream (LZMA2), which Apple's Compression framework decodes (`COMPRESSION_LZMA`).
+- Method 0 is an xz stream (LZMA2), written with settings for text (`lc=4`, `pb=0`), which Apple's Compression framework decodes (`COMPRESSION_LZMA`).
 - Method 1 is a bzip2 stream, which the system's `libbz2` decodes in one call.
 - `pack.py build` compresses each blob both ways and keeps the smaller, LZMA on a tie, so the two can mix in one pack.
 - The reader refuses any other version, format 1 included, right after the magic, and any other method.

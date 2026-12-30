@@ -5,6 +5,71 @@ import XCTest
 /// element mapping and MathML 3 chapter 3. Check the text and the rewritten
 /// MathML independently so an accidental flattening cannot pass unnoticed.
 final class EquationTests: XCTestCase {
+    /// Record markers without requiring valid XML or exact words yet.
+    /// An identical unmarked expression and inline code are ordinary text.
+    func testChapterKeepsEncodedMarksInItsTrimmedUTF16Coordinates() throws {
+        let fraction = try read("<mfrac><mi>a</mi><mi>b</mi></mfrac>")
+        let raw = "  🧮 a/b \(fraction.markdown) \(fraction.markdown) c<!-- math: invalid -->"
+        let chapter = try MarkdownDocParser.parseChapter(markdown: raw)
+        XCTAssertEqual(chapter.text, "🧮 a/b a/b a/b c")
+        let payload = Data(fraction.mathML.utf8).base64EncodedString()
+        XCTAssertEqual(chapter.equations.map(\.payload), [payload, payload, "invalid"])
+        XCTAssertEqual(chapter.equations.map(\.end), [10, 14, 16])
+        let code = try MarkdownDocParser.parseChapter(markdown: "a/b `\(fraction.markdown)`")
+        XCTAssertTrue(code.equations.isEmpty)
+    }
+
+    /// A transcript collapses Unicode spaces and trims both ends. Its
+    /// equation marks must still hit the right fraction after that step.
+    func testNarrationCountsCollapsedSpacesBetweenEquations() throws {
+        let math = try read("<mfrac><mi>a</mi><mi>b</mi></mfrac>").mathML
+        let html = """
+        <p id="one">Recorded.</p>
+        <p>\u{a0}See\u{a0} \(math) 🧮 \u{202f} \(math)\(math)</p>
+        <p>\(math) <span aria-hidden="true">omit</span>\u{a0} \(math)</p>
+        <p id="two">Recorded again.</p>
+        """
+        let book = try EPUBNarratedDocument(html: html, narrated: ["one", "two"])
+        let first = try XCTUnwrap(book.unreadParagraphs.first)
+        XCTAssertEqual(first.text.whitespaceCollapsed, "See a/b 🧮 a/ba/b")
+        XCTAssertEqual(first.equations?.map(\.end), [7, 14, 17])
+        let second = try XCTUnwrap(book.unreadParagraphs.last)
+        XCTAssertEqual(second.text.whitespaceCollapsed, "a/b a/b")
+        XCTAssertEqual(second.equations?.map(\.end), [3, 7])
+    }
+
+    /// Empty and incomplete products cannot make differential pairs.
+    func testDifferentialsNeedAtLeastOneCompletePair() {
+        XCTAssertFalse(Equation.isDifferential([String](), token: \.self))
+        XCTAssertFalse(Equation.isDifferential(["d", "x", "d"], token: \.self))
+        XCTAssertFalse(Equation.isDifferential(["dx", "y"], token: \.self))
+        XCTAssertTrue(Equation.isDifferential(["∂", "x", "∂", "y"], token: \.self))
+    }
+
+    /// A standalone MathML part keeps literal names. The Office readers
+    /// still translate declared names and unwind the scope at the close.
+    func testEquationAndOfficeNameScopes() {
+        let scopes: [([String: String], String)] = [([:], "m:mi"), (["math": "usual"], "usual:mi")]
+        for (prefixes, expected) in scopes {
+            var names = OfficeNameScope(usualPrefixes: prefixes)
+            names.enter(["xmlns:m": "math"])
+            names.enter([:])
+            XCTAssertEqual(names.usualElement("m:mi"), expected)
+            names.leave()
+            XCTAssertEqual(names.usualElement("m:mi"), expected)
+            names.leave()
+            XCTAssertEqual(names.usualElement("m:mi"), "m:mi")
+        }
+    }
+
+    /// Empty arrays share their storage. Each chapter adds one word to
+    /// the chapter array, or 40,000 bytes for 5,000 on either 64-bit app.
+    func testChaptersWithoutEquationsKeepOnlyOneArrayReferenceEach() {
+        let chapters = Array(repeating: Chapter(text: "a/b"), count: 5_000)
+        XCTAssertTrue(chapters.allSatisfy { $0.equations.isEmpty })
+        XCTAssertEqual(chapters.reduce(0) { $0 + MemoryLayout.size(ofValue: $1.equations) }, 40_000)
+    }
+
     /// Compare bytes, since Swift String equality can hide changes to
     /// combining marks. A pass-through implementation must fail too.
     private func assertRoundTrip(_ markdown: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -1274,5 +1339,60 @@ final class EquationTests: XCTestCase {
         let line = try read("<mi>x</mi>").marker + "After."
         let chapter = try MarkdownDocParser.parseChapter(markdown: line, includeNavigationHeadings: true)
         XCTAssertEqual(chapter.text, "After.")
+    }
+
+    /// Equations inside a footnote's indented continuation paragraphs (four
+    /// spaces or a tab) compact and reopen like list continuations, while an
+    /// eight-space code block inside a footnote or a four-space code block
+    /// outside it still stays literal. A footnote mark right after an equation
+    /// keeps both the equation and the link.
+    func testEquationsInMarkdownFootnoteContinuationsAndAfterReferences() throws {
+        let square = try read("<msup><mi>x</mi><mn>2</mn></msup>")
+        let ratio = try read("<mfrac><mi>a</mi><mi>b</mi></mfrac>")
+        let raw = """
+            See \(square.markdown)[^1] and \(ratio.markdown)[^2].
+
+            [^1]: First note paragraph
+              wrapped by two spaces.
+
+                Continued with \(square.markdown).
+
+            \tTab paragraph with \(ratio.markdown).
+
+                    \(square.markdown)
+
+            [^2]:
+
+                Only continuation \(ratio.markdown).
+
+            After notes.
+
+                \(square.markdown)
+            """
+        let stored = Equation.storedText(from: raw)
+        XCTAssertTrue(stored.contains("<!-- math: 1 -->[^1]"))
+        XCTAssertTrue(stored.contains("Continued with x²<!-- math: 1 -->."))
+        XCTAssertTrue(stored.contains("\tTab paragraph with a\\/b<!-- math: 2 -->."), stored)
+        XCTAssertTrue(stored.contains("Only continuation a\\/b<!-- math: 2 -->."), stored)
+        // Code blocks (8 spaces inside the footnote, 4 spaces outside) stay untouched.
+        XCTAssertTrue(stored.contains("        \(square.markdown)"))
+        XCTAssertTrue(stored.contains("\n    \(square.markdown)"))
+
+        let reopened = Equation.workingText(from: stored)
+        XCTAssertTrue(reopened.utf8.elementsEqual(raw.utf8))
+
+        let parsed = try MarkdownDocParser.parseChapterWithStructure(markdown: reopened)
+        // Body has 2 equations; footnote 1 has 2 continuation equations; footnote 2 has 1.
+        XCTAssertEqual(parsed.structure.equations.count, 5)
+        let noteRefs = parsed.structure.events.compactMap { event -> Int? in
+            if case let .note(number, _, isDefinition) = event, !isDefinition { return number }
+            return nil
+        }
+        let noteDefs = parsed.structure.events.compactMap { event -> Int? in
+            if case let .note(number, _, isDefinition) = event, isDefinition { return number }
+            return nil
+        }
+        XCTAssertEqual(noteRefs, [1, 2])
+        XCTAssertEqual(noteDefs, [1, 2])
     }
 }

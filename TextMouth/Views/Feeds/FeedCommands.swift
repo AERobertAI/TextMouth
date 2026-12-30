@@ -776,6 +776,15 @@ extension FeedWording {
         InterfaceText.line("feed.deleteItemQuestion", "Delete “\(title)”?")
     }
 
+    /// Both apps append the same sync warning after explaining what happens
+    /// here, even when the local episode has become a book in the library.
+    static func deleteItemMessage(
+        isArticle: Bool, keepsListenerState: Bool = false, isInLibrary: Bool = false, syncIsOn: Bool
+    ) -> String {
+        let local = deleteItemMessage(isArticle: isArticle, keepsListenerState: keepsListenerState, isInLibrary: isInLibrary)
+        return SentenceWording.joined([local] + RemovalWording.syncSentences(syncIsOn: syncIsOn))
+    }
+
     /// The confirmation's message, saying what deleting does: the item
     /// leaves the list and its download goes, and, when TextMouth keeps the
     /// listener's place, bookmarks, or transcript for it

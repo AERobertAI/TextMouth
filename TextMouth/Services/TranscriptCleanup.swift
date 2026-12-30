@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 /// The experimental transcript cleanup (FR05): a transcript's sentences
@@ -50,8 +51,9 @@ struct TranscriptCleanup: Sendable {
         var examples: [Example]
     }
 
-    /// What cleaning up a transcript changes.
-    struct Preview: Equatable, Sendable {
+    /// What cleaning up a transcript changes, which the examination and the
+    /// sheet share: nothing in it changes once it is made.
+    final class Preview: Equatable, Sendable {
         /// The transcript as it was.
         let original: Transcript
         /// The transcript cleaned up: each sentence a rule changed rewritten.
@@ -61,6 +63,20 @@ struct TranscriptCleanup: Sendable {
         let changes: [RuleChanges]
         /// How many sentences changed.
         let changedSentences: Int
+
+        /// Takes what one pass through the rules found.
+        init(original: Transcript, cleaned: Transcript, changes: [RuleChanges], changedSentences: Int) {
+            self.original = original
+            self.cleaned = cleaned
+            self.changes = changes
+            self.changedSentences = changedSentences
+        }
+
+        /// By what they hold, as another pass can find the same.
+        static func == (lhs: Preview, rhs: Preview) -> Bool {
+            lhs.original == rhs.original && lhs.cleaned == rhs.cleaned
+                && lhs.changes == rhs.changes && lhs.changedSentences == rhs.changedSentences
+        }
 
         /// How many corrections the rules made in all.
         var corrections: Int {
@@ -144,7 +160,7 @@ struct TranscriptCleanup: Sendable {
 
         /// What the core is matched by: lower case, every apostrophe straight.
         var key: String {
-            core.foldingApostrophes().lowercased()
+            core.foldingCaseApostrophesAndSpaces()
         }
 
         /// The core's possessive ending, "'s" as written, when the core is a

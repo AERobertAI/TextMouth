@@ -417,7 +417,7 @@ struct PackageFileBeforeInstall {
             let failure = error as NSError
             DiagnosticLog.event(
                 .storage,
-                "\(logTag): \(book.title): \(url.lastPathComponent) could not be put back "
+                "\(logTag): \(book.diagnosticTitle): \(url.lastPathComponent) could not be put back "
                     + "after \(work) failed: error \(failure.code) in \(failure.domain)"
             )
         }
@@ -447,10 +447,10 @@ struct PackageFileBeforeInstall {
         }
         guard let earlier = keptBytes, earlier != current.bytes else { return }
         guard let copy = BookTextEditSessions.keepCopy(of: url, bytes: earlier) else {
-            DiagnosticLog.event(.storage, "\(logTag): \(book.title): could not keep the earlier \(url.lastPathComponent)")
+            DiagnosticLog.event(.storage, "\(logTag): \(book.diagnosticTitle): could not keep the earlier \(url.lastPathComponent)")
             return
         }
-        DiagnosticLog.event(.storage, "\(logTag): \(book.title): earlier text kept as \(copy.lastPathComponent)")
+        DiagnosticLog.event(.storage, "\(logTag): \(book.diagnosticTitle): earlier text kept as \(copy.lastPathComponent)")
         Task { @MainActor [title = book.title, name = url.lastPathComponent] in
             // For a record or index the earlier text belongs to that file.
             let label = PackageFileNames.isKeptMetadataCopy(copy.lastPathComponent)

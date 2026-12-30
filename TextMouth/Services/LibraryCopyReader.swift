@@ -266,7 +266,7 @@ struct LibraryCopyReader: Sendable {
         group.wait()
         let result = found.withLock { $0 }
         // In the books' own order, so a list of them reads the same on every run.
-        let order = Dictionary(books.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let order = books.enumerated().dictionaryKeepingFirst { ($1.id, $0) }
         let unread = result.unread.sortedStably { lhs, rhs in
             func place(_ file: LibraryUnreadFile) -> Int {
                 if case .record(let id, _) = file.subject { return order[id] ?? Int.max }

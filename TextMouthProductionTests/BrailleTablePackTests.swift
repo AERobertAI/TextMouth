@@ -519,20 +519,27 @@ private extension Data {
 /// The catalog read from a pack's index is the catalog read from the same files in a folder, for the sample pack and for the
 /// pack the app carries; and the app's pack is what its platform ships.
 final class BrailleTablePackCatalogTests: XCTestCase {
-    /// Every file of `unpacker`'s pack, unpacked into its folder.
-    private func unpackEverything(_ unpacker: BrailleTableUnpacker) throws {
-        for name in unpacker.pack.names { try unpacker.unpackedFolder(for: name) }
+    /// Every file of `pack`, written into a new folder this test makes, and that folder. Each group is decoded once: the
+    /// unpacker would decode the iPhone's one group, 12 MB, again for almost each of its 432 files.
+    private func folderOfEverything(in pack: BrailleTablePack) throws -> URL {
+        let folder = try makeSandboxDirectory("BrailleCatalog")
+        for (group, files) in Dictionary(grouping: pack.files.values, by: \.group) {
+            let decoded = try pack.decodedGroup(group)
+            for file in files {
+                let bytes = try XCTUnwrap(BrailleTablePack.bytes(of: file, in: decoded), file.name)
+                try bytes.write(to: folder.appendingPathComponent(file.name, isDirectory: false))
+            }
+        }
+        return folder
     }
 
     /// The sample pack lists its tables as a folder of the same files does: the twin that only includes another table of its
     /// language is left out, in the same order and with the same fields.
     func testTheSamplePackListsWhatItsFilesList() throws {
         let pack = try BrailleTablePack(data: BrailleTablePackBytes.sample().data())
-        let unpacker = BrailleTableUnpacker(pack: pack, folder: try makeSandboxDirectory("BrailleCatalogSample").appendingPathComponent("tables"))
-        try unpackEverything(unpacker)
         let fromIndex = BrailleTableCatalog.tables(in: pack)
         XCTAssertEqual(fromIndex.map(\.id), ["plain.ctb", "other.ctb"], "wrap.tbl only includes plain.ctb, so it is a twin")
-        XCTAssertEqual(fromIndex, BrailleTableCatalog.tables(in: unpacker.folder))
+        XCTAssertEqual(fromIndex, BrailleTableCatalog.tables(in: try folderOfEverything(in: pack)))
         XCTAssertEqual(fromIndex.first?.displayName, "Plain braille")
         XCTAssertEqual(fromIndex.first?.contraction, Contraction.no)
     }
@@ -541,13 +548,12 @@ final class BrailleTablePackCatalogTests: XCTestCase {
     /// targets the index records (`braille_tables.py`) are what Swift reads from the file itself, and the catalog from the
     /// index is the catalog from the files, table for table.
     func testTheAppsPackListsWhatItsFilesList() throws {
-        let app = try XCTUnwrap(BrailleTableUnpacker.app, "the app has no braille table pack")
-        let unpacker = BrailleTableUnpacker(pack: app.pack, folder: try makeSandboxDirectory("BrailleCatalogApp").appendingPathComponent("tables"))
-        try unpackEverything(unpacker)
+        let pack = try XCTUnwrap(BrailleTableUnpacker.app, "the app has no braille table pack").pack
+        let folder = try folderOfEverything(in: pack)
         let catalogKeys: Set = ["type", "dots", "display-name", "language", "locale", "contraction", "grade", "direction", "index-name", "system", "region"]
-        for name in unpacker.pack.names {
-            let file = try XCTUnwrap(unpacker.pack.files[name])
-            let url = unpacker.folder.appendingPathComponent(name)
+        for name in pack.names {
+            let file = try XCTUnwrap(pack.files[name])
+            let url = folder.appendingPathComponent(name)
             let size = try XCTUnwrap(try FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int)
             XCTAssertEqual(size, file.length, name)
             let read = BrailleTableCatalog.metadata(ofTableAt: url)
@@ -555,8 +561,8 @@ final class BrailleTablePackCatalogTests: XCTestCase {
             XCTAssertEqual(file.fields, expected, "\(name): the fields")
             XCTAssertEqual(file.includeOnly, BrailleTableCatalog.includeOnlyTargets(ofTableAt: url), "\(name): the include-only targets")
         }
-        XCTAssertEqual(BrailleTableCatalog.tables(in: app.pack), BrailleTableCatalog.tables(in: unpacker.folder))
-        XCTAssertEqual(BrailleTableCatalog.bundled, BrailleTableCatalog.tables(in: unpacker.folder))
+        XCTAssertEqual(BrailleTableCatalog.tables(in: pack), BrailleTableCatalog.tables(in: folder))
+        XCTAssertEqual(BrailleTableCatalog.bundled, BrailleTableCatalog.tables(in: folder))
     }
 
     /// The Mac's pack holds exactly the four English tables, and the iPhone's holds those and many more, each language's

@@ -110,7 +110,7 @@ package enum PageImageText {
     /// The middle of the lines' heights: the page's usual line height, which
     /// a heading or a footnote among them does not move far.
     private static func medianHeight(of lines: [RecognizedTextLine]) -> CGFloat {
-        let heights = lines.map(\.normalizedBounds.height).sorted()
+        let heights = lines.map(\.normalizedBounds.height).sortedStably()
         return heights[heights.count / 2]
     }
 

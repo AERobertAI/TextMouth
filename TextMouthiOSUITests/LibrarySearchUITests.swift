@@ -88,6 +88,51 @@ final class LibrarySearchUITests: TextMouthUITestCase {
 
     // MARK: - A search, and what a result does
 
+    /// The key must pass the same folder to Search in as the bar button.
+    func testSearchLibraryKeyTakesTheVisibleFolder() throws {
+        try requireSound("Typing a folder name")
+        let app = try launch(sendingTheBook: false)
+        pressFirstCommandKey(in: app)
+        let folder = app.buttons["Folder settings for Lectures"]
+        tap(try makeFolder(named: "Lectures", in: app), until: folder, in: app, what: "Lectures")
+        app.typeKey("f", modifierFlags: [.command, .option])
+        let bar = app.navigationBars[Self.title]
+        XCTAssertTrue(bar.appears(within: Self.patience), "The folder missed Option-Command-F")
+        let choices = app.navigationBars["Search in"]
+        tap(app.buttons["Search in"], until: choices, in: app, what: "Search in")
+        XCTAssertTrue(app.buttons["Folder Lectures and its subfolders"].appears(within: Self.patience))
+        closeSheet(titled: "Search in", with: "Cancel", in: app)
+        tap(bar.buttons.element(boundBy: 0), until: folder, in: app, what: "Back to Lectures")
+    }
+
+    /// The menu can be left without choosing a result. The same command
+    /// from a result reuses the existing search, with one Back to Library.
+    func testBookActionsAndTheReaderKeyReachTheSameSearch() throws {
+        try requireSound("Typing a search from the reader")
+        let app = try launchIntoTheReader()
+        pressFirstCommandKey(in: app)
+        let bar = app.navigationBars[Self.title]
+        let back = app.navigationBars.buttons.element(boundBy: 0)
+        let actions = app.buttons["Book Actions"]
+        let search = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Search Library…")).firstMatch
+        tap(actions, until: search, in: app, what: "Book Actions")
+        tap(search, until: bar, in: app, what: "Search Library in Book Actions")
+        back.tap()
+        XCTAssertTrue(actions.appears(within: Self.patience), "Back left the book")
+
+        app.typeKey("f", modifierFlags: [.command, .option])
+        XCTAssertTrue(bar.appears(within: Self.patience), "The reader missed Option-Command-F")
+        try type(Self.word, intoFieldLabeled: Self.fieldLabel, in: app)
+        _ = try waitForStatus(holding: " in 1 book", in: app)
+        let row = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", in \(Self.bookTitle)")).firstMatch
+        tap(row, until: actions, in: app, what: "the search result")
+        tap(actions, until: search, in: app, what: "Book Actions at a match")
+        tap(search, until: bar, in: app, what: "the earlier search")
+        XCTAssertTrue(row.appears(within: Self.patience), "The search lost the result")
+        back.tap()
+        XCTAssertTrue(app.navigationBars["Library"].appears(within: Self.patience), "A second reader or search is still on the stack")
+    }
+
     /// A word of the one book in the library is found: the status counts its
     /// matches in 1 book, the book's heading names it with its author and
     /// count, and each result is a button that reads the match, where it is,

@@ -193,7 +193,7 @@ extension LibraryViewModel {
     ///   opened or downloaded, as after Remove Download, whatever this device downloads by itself.
     func putBackLostPackages(_ packages: [ReturningPackage], in libraryDirectory: URL, deletedInFinder: Bool) {
         guard SyncActivity.isOn, mayReturnPackages(in: libraryDirectory) else { return }
-        let waiting = Dictionary(packages.map { ($0.book.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let waiting = packages.dictionaryKeepingFirst { ($0.book.id, $0) }
         // A reading that ended just now reaches its row up to half a second later: after the change below it would say
         // again that the book was read here.
         analysisSummaries.flush()

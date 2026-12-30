@@ -154,7 +154,7 @@ struct AudioExportSource: Equatable, Sendable {
     /// the files after it. One pass backwards counts those bytes for every
     /// track without re-reading the book's folder and index for each file.
     func separateTracks() -> [AudioExportSource] {
-        let byTrack = Dictionary(grouping: headings, by: \.track)
+        let byTrack = headings.grouped(by: \.track)
         var following: Int64 = 0
         var separate = tracks.enumerated().reversed().map { index, track in
             let own = (byTrack[index] ?? []).map { Heading(title: $0.title, track: 0, start: $0.start) }

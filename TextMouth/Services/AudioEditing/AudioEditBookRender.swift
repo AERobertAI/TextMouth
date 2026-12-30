@@ -36,7 +36,7 @@ enum AudioEditBookRender {
     /// What to render.
     struct Request: Sendable {
         /// The book's package.
-        let package: URL
+        var package: URL
         /// The book's file, by its path inside the package: a recording's
         /// take is the original of this file (`AudioEditHistoryStore`).
         let bookFile: String
@@ -62,6 +62,23 @@ enum AudioEditBookRender {
         /// How the book's places are to follow the sound, for the note of the
         /// save; nil when that isn't known.
         var move: AudioEditPlaces.Move?
+        /// Cancellation follows the caller across the storage queue and async bridge.
+        var cancellation: ImportCancellation?
+        /// Only a private package copy can receive a segmented render.
+        var stagingSections = false
+        /// The timeline that supplied the editor's marks, when open.
+        var expectedClock: AudioSectionClock?
+        /// The manifest that supplied those marks can change while the editor is open.
+        var expectedManifest: String?
+        /// Two sets of edits can have the same lengths and different
+        /// recordings. An open editor identifies the one it previewed.
+        var expectedEdits: AudioEditList?
+
+        /// Stop before any irrevocable change. Once installed, finish the record.
+        func checkCancellation() throws {
+            try Task.checkCancellation()
+            if cancellation?.isCancelled == true { throw CancellationError() }
+        }
     }
 
     /// What a render did.
@@ -92,6 +109,10 @@ enum AudioEditBookRender {
         /// render had for it (`AudioEditRenderer.Outcome`), which the save
         /// then says.
         var chapterMarkersLeftOut = false
+        /// The clock that actually rendered the file, before publishing.
+        var sectionClock: AudioSectionClock?
+        /// The exact route, also kept with the unfinished-save note.
+        var sectionMove: AudioEditPlaces.Move?
     }
 
     /// Renders `request` at `now`, telling `progress` how far it is.
@@ -106,7 +127,12 @@ enum AudioEditBookRender {
         now: Date = Date(),
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> Result {
+        try request.checkCancellation()
         let package = request.package
+        if !request.stagingSections, request.audioFile != request.bookFile,
+           try AudioEditorTracks.manifest(in: package.appendingPathComponent(request.bookFile), package: package)?.manifest.segments?.isEmpty == false {
+            throw AudioEditError.sectionTiming
+        }
         guard let bookFileURL = AudioEditPackage.url(of: request.audioFile, in: package) else {
             throw AudioEditError.fileOutsidePackage
         }
@@ -128,7 +154,22 @@ enum AudioEditBookRender {
         // the file's first render and the policy keeps one.
         let list = try AudioEditHistoryStore.update(package: package, bookFile: request.bookFile) { history in
             var list = history.listOrNew(for: request.audioFile)
+            if request.stagingSections, let preview = request.expectedEdits {
+                // User markers are saved independently. Compare the
+                // edits and their base, ignoring rounded storage dates.
+                guard request.expectedClock != nil, list.file.checksum == preview.file.checksum,
+                      list.original?.file == preview.original?.file, list.original?.sections == preview.original?.sections,
+                      list.baseCursor == preview.baseCursor,
+                      list.appliedEntries.elementsEqual(preview.appliedEntries, by: { $0.id == $1.id && $0.edit == $1.edit })
+                else { throw AudioEditError.fileChanged }
+            }
             guard !isSaved(list) else { return list }
+            if request.stagingSections {
+                // The current file can hold a discarded redo, but must
+                // still be the one described by the published timings.
+                guard (list.file.checksum ?? checksum) == checksum else { throw AudioEditError.fileChanged }
+                try list.checkSectionOriginal(in: package)
+            }
             // Without an original the edits go on from this very file.
             guard list.original != nil || list.continues(from: checksum) else { throw AudioEditError.anotherFile }
             // The setting in force at this save goes with the book, so every device the book travels to
@@ -174,13 +215,16 @@ enum AudioEditBookRender {
         // the book's file.
         let baseFile = list.original?.file ?? request.audioFile
         guard let baseURL = AudioEditPackage.url(of: baseFile, in: package) else { throw AudioEditError.fileOutsidePackage }
-        let base = baseFile == request.audioFile ? current : try await AudioEditBase.load(baseURL, name: baseFile)
+        var base = baseFile == request.audioFile ? current : try await AudioEditBase.load(baseURL, name: baseFile)
+        if request.stagingSections { base.sectionMarks = [] }
         let sources = AudioEditComposition.Sources(base: base, package: package, scratch: request.scratch)
         let processor = request.makeProcessor(sources)
         var timeline = base.timeline
         for entry in list.entriesOverBase {
+            try request.checkCancellation()
             try await timeline.apply(entry.edit, processor: processor)
         }
+        if let expected = request.expectedClock, expected != timeline.sectionClock { throw AudioEditError.sectionTiming }
         let format = AudioRenderFormat.inPlace(
             forFileNamed: bookFileURL.lastPathComponent,
             stored: current.format,
@@ -193,15 +237,25 @@ enum AudioEditBookRender {
             : unnamedRender(of: list, as: format, in: package) ?? freeURL(named: newName, in: folder)
         let staged = stagedFile(beside: bookFileURL, extension: format.fileExtension)
         defer { try? FileManager.default.removeItem(at: staged) }
-        let outcome = try await AudioEditRenderer.render(
-            timeline,
-            sources: sources,
-            to: staged,
-            format: format,
-            metadata: request.metadata,
-            ffmpeg: request.ffmpeg,
-            progress: progress
-        )
+        let outcome: AudioEditRenderer.Outcome
+        if request.stagingSections, renderedIDs.isEmpty, list.original != nil,
+           baseURL.pathExtension.lowercased() == destination.pathExtension.lowercased() {
+            // Reverting a DAISY track to the same format needs no
+            // encoding. Keep even the original MP3 padding and tags.
+            try FileManager.default.copyItem(at: baseURL, to: staged)
+            outcome = .init(frames: base.frames, copiedSamples: true)
+            progress?(1)
+        } else {
+            outcome = try await AudioEditRenderer.render(
+                timeline,
+                sources: sources,
+                to: staged,
+                format: format,
+                metadata: request.metadata,
+                ffmpeg: request.ffmpeg,
+                progress: progress
+            )
+        }
 
         // 3. The rendered file, read back.
         let written = try await AudioEditBase.load(staged, name: request.audioFile)
@@ -228,7 +282,10 @@ enum AudioEditBookRender {
             guard request.mayReplace() else { throw AudioEditError.bookIsOpen }
             do {
                 try SavedFile.flushAllToDisk(at: staged)
+                try request.checkCancellation()
                 try SavedFile.moveReplacing(staged, destination)
+            } catch is CancellationError {
+                throw CancellationError()
             } catch {
                 throw AudioEditError.renderFailed(error.logSummary)
             }
@@ -240,7 +297,7 @@ enum AudioEditBookRender {
             rendered: true,
             appliedEditCount: renderedIDs.count,
             checksum: rendered.checksum,
-            chapterMarkersLeftOut: outcome.chapterMarkersLeftOut
+            chapterMarkersLeftOut: outcome.chapterMarkersLeftOut, sectionClock: timeline.sectionClock
         )
     }
 

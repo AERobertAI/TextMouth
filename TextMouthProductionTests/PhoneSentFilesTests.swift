@@ -294,15 +294,16 @@ final class PhoneSentFilesTests: XCTestCase {
     /// The list for Settings has every file and folder of the Inbox, by name, with the bytes it takes: a hidden file too,
     /// which would otherwise stay for good with nobody told.
     func testTheListNamesWhatIsThereWithItsSize() throws {
-        let files = try receive("Emma.epub", "Dune.epub", ".Hidden.epub")
-        try Data(count: 12).write(to: files[1])
+        let files = try receive("Emma 10.epub", "Dune.epub", ".Hidden.epub", "Emma 2.epub")
+        let dune = try XCTUnwrap(files.first { $0.lastPathComponent == "Dune.epub" })
+        try Data(count: 12).write(to: dune)
         let folder = inbox.appendingPathComponent("Radio Drama", isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try Data(count: 30).write(to: folder.appendingPathComponent("01.mp3"))
 
         let list = PhoneSentFiles.list(in: inbox)
-        XCTAssertEqual(list.map(\.id), [".Hidden.epub", "Dune.epub", "Emma.epub", "Radio Drama"])
-        XCTAssertEqual(list.map(\.bytes), [0, 12, 0, 30])
+        XCTAssertEqual(list.map(\.id), [".Hidden.epub", "Dune.epub", "Emma 2.epub", "Emma 10.epub", "Radio Drama"])
+        XCTAssertEqual(list.map(\.bytes), [0, 12, 0, 0, 30])
         XCTAssertEqual(PhoneSentFiles.list(in: inbox.appendingPathComponent("None")), [])
     }
 
@@ -559,10 +560,13 @@ final class PhoneSentFilesTests: XCTestCase {
         let broken = folder.appendingPathComponent("Broken.txt")
         let caption = folder.appendingPathComponent("Talk.srt")
         try Data().write(to: caption)
+        // The companion is separate. The first supported file is still
+        // book one even when the collection's first index is nonzero.
+        let books = [caption, audio, broken].dropFirst()
         for stops in [true, false] {
             let cancellation = ImportCancellation()
             let result = FileImportService.importSupportedFiles(
-                [audio, broken], companionFiles: [caption], toFolder: "", existingHashes: ["Talk.wav"],
+                books, companionFiles: [caption], toFolder: "", existingHashes: ["Talk.wav"],
                 progress: { step in
                     if stops && step == .importing(done: 1, total: 2, skippedDuplicate: true) { cancellation.cancel() }
                 },
@@ -570,7 +574,7 @@ final class PhoneSentFilesTests: XCTestCase {
                 checksum: { $0.lastPathComponent },
                 importer: { _, _, _, _ in throw FileImportError.importFailed("unreadable") }
             )
-            XCTAssertEqual(result.cancellation != nil, stops)
+            XCTAssertEqual(result.cancellation, stops ? .afterBooks(completed: 1, total: 2) : nil)
             XCTAssertEqual(result.failures.map(\.fileName), stops ? ["Talk.srt"] : ["Broken.txt", "Talk.srt"])
             XCTAssertTrue(result.keepsOriginal)
             let summary = try XCTUnwrap(result.failureSummary)

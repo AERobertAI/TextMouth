@@ -61,6 +61,8 @@ final class VoiceOverLanding: NSObject {
 
         /// The binding can still name the opener while VoiceOver stands on Back or the title.
         /// Real bar destinations use their own mark.
+        @inline(never)
+        @_semantics("optimize.sil.specialize.generic.never")
         static func row<Value: Equatable>(_ row: PhoneListFocus.Row<Value>) -> Target {
             Target(
                 holds: { element in !VoiceOverLanding.inNavigationBar(element) && row.holds(ObjectIdentifier(element)) },
@@ -101,6 +103,8 @@ final class VoiceOverLanding: NSObject {
         /// and a focus state set for one moved nothing (research/BOTTOM-BAR-FOCUS-2026-12-19.md), so VoiceOver is sent
         /// to UIKit's view where the identifier finds one, and by the state where it doesn't. Only Sort has
         /// been measured on the Library bar.
+        @inline(never)
+        @_semantics("optimize.sil.specialize.generic.never")
         static func barButton<Value: Hashable>(
             marked identifier: String, _ focus: AccessibilityFocusState<Value?>.Binding, _ value: Value
         ) -> Target {

@@ -824,6 +824,7 @@ struct PhoneSettingsView: View {
     private var voiceOffer: PhoneSettingsVoiceOffer {
         PhoneSettingsVoiceOffer(
             current: settings.selectedVoice.map { VoiceOption($0) },
+            unoffered: settings.unofferedVoiceLabel,
             forLanguage: settings.availableVoices.map { VoiceOption($0) },
             installed: settings.voiceCatalog.voices.map { VoiceOption($0) },
             hasListed: settings.voiceCatalog.isLoaded

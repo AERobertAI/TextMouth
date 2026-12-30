@@ -22,6 +22,7 @@ struct ReadOnlyTextArea: NSViewRepresentable {
         let scrollView = NSTextView.scrollableTextView()
         scrollView.hasVerticalScroller = true
         scrollView.borderType = .bezelBorder
+        applyLayoutDirection(context.environment.layoutDirection, to: scrollView)
         if let textView = scrollView.documentView as? NSTextView {
             textView.isEditable = false
             textView.isSelectable = true
@@ -43,12 +44,22 @@ struct ReadOnlyTextArea: NSViewRepresentable {
         return scrollView
     }
 
-    /// Keeps the text view's text and label current.
+    /// Keeps the text view's text, label, and layout direction current.
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        applyLayoutDirection(context.environment.layoutDirection, to: scrollView)
         guard let textView = scrollView.documentView as? NSTextView else { return }
         if textView.string != text {
             textView.string = text
         }
         textView.setAccessibilityLabel(label)
+    }
+
+    /// Propagates SwiftUI's `layoutDirection` to the scroll view and its text
+    /// view so a live switch to an RTL language mirrors the scrollbar and
+    /// neutral-only text while preserving natural per-paragraph direction.
+    private func applyLayoutDirection(_ direction: LayoutDirection, to scrollView: NSScrollView) {
+        let nsDirection: NSUserInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
+        scrollView.userInterfaceLayoutDirection = nsDirection
+        (scrollView.documentView as? NSTextView)?.userInterfaceLayoutDirection = nsDirection
     }
 }

@@ -39,7 +39,7 @@ enum JumpInputValidator {
     /// holding the reading place, nil before the first page.
     static func page(_ raw: String, in pages: BookPages, currentIndex: Int?) -> PageResult {
         guard !pages.isEmpty else { return .error(ReaderPageWording.noPages) }
-        let typed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typed = cleanedPageInput(raw)
         guard !typed.isEmpty else { return .error(ReaderPageWording.emptyField) }
         let matches = pageIndices(named: typed, in: pages)
         // The first match after the current page, else the first in the book.
@@ -55,16 +55,32 @@ enum JumpInputValidator {
     }
 
     /// The indices in `pages.breaks`, in book order, of every page that
-    /// `raw` names: its label is `raw` once the spaces and line breaks
-    /// around `raw` are set aside and case is ignored. More than one index is
-    /// a label the book uses twice. The one rule `page(_:in:currentIndex:)`
-    /// takes its match by and `ReaderViewModel.occurrence(ofPageAt:)` counts
-    /// them by, so the two cannot disagree about what a label names.
+    /// `raw` names: its label is `raw` once invisible direction controls and
+    /// surrounding spaces or line breaks are set aside and case is ignored.
+    /// When nothing matches verbatim, Unicode decimal digits (such as
+    /// Arabic-Indic "١٢" or Persian "۱۲") are normalized to ASCII so an Arabic
+    /// keyboard reaches ASCII pages and an ASCII keyboard reaches Arabic pages.
+    /// More than one index is a label the book uses twice. The one rule
+    /// `page(_:in:currentIndex:)` takes its match by and
+    /// `ReaderViewModel.occurrence(ofPageAt:)` counts them by, so the two
+    /// cannot disagree about what a label names.
     static func pageIndices(named raw: String, in pages: BookPages) -> [Int] {
-        let typed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        return pages.breaks.indices.filter {
-            pages.breaks[$0].label.caseInsensitiveCompare(typed) == .orderedSame
+        let typed = cleanedPageInput(raw)
+        let exact = pages.breaks.indices.filter {
+            cleanedPageInput(pages.breaks[$0].label).caseInsensitiveCompare(typed) == .orderedSame
         }
+        if !exact.isEmpty { return exact }
+        let normalized = InterfaceLanguage.asciiDecimalDigits(typed)
+        return pages.breaks.indices.filter {
+            InterfaceLanguage.asciiDecimalDigits(cleanedPageInput(pages.breaks[$0].label))
+                .caseInsensitiveCompare(normalized) == .orderedSame
+        }
+    }
+
+    /// Drops invisible writing-direction controls and trims surrounding spaces
+    /// and line breaks from a page label or typed Go to Page input.
+    private static func cleanedPageInput(_ text: String) -> String {
+        text.filter { !$0.isDirectionControl }.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Go to Percent's field: a number from 0 to 100, spaces around it

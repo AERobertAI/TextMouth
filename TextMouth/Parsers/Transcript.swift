@@ -216,6 +216,10 @@ package struct TranscriptSentence: Codable, Equatable, Sendable {
     /// The sentence's words, in order, each where it lies in `text` and
     /// when it was spoken. Empty when the recognizer timed none.
     package var words: [TranscriptWord]
+    /// A sentence collapsed by an audio edit keeps its printed heading
+    /// even when the first sound after the cut begins another chapter.
+    /// Below zero for words that no chapter played.
+    package var silentChapter: Int? = nil
 
     /// Makes one from each stored property, as the initializer Swift writes does; written
     /// out so that code outside this module can call it (FR76).

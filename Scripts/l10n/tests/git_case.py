@@ -22,7 +22,7 @@ class GitCase(unittest.TestCase):
 
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
-        self.addCleanup(folder.cleanup)
+        self.addCleanup(self.clear, folder)
         self.repo = Path(folder.name)
         # The user's and the system's git configuration are not read: only the scratch repository's own.
         self.env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull, "GIT_CONFIG_NOSYSTEM": "1"}
@@ -30,6 +30,14 @@ class GitCase(unittest.TestCase):
         self.git("config", "user.name", "Test")
         self.git("config", "user.email", "test@example.com")
         self.git("config", "commit.gpgsign", "false")
+
+    def clear(self, folder):
+        """Removes the scratch repository. Once something still wrote into `.git` meanwhile: a failure names what is left (Q83)."""
+        try:
+            folder.cleanup()
+        except OSError as error:
+            left = sorted(str(entry.relative_to(self.repo)) for entry in self.repo.rglob("*"))
+            raise AssertionError(f"{error}; still there: {left}") from error
 
     def git(self, *arguments, check=True):
         """Runs git in the scratch repository; returns the completed process (text output). Fails the test when `check` and

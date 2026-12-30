@@ -166,6 +166,88 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertEqual(posted.names, (actions + actions).map(\.rawValue))
     }
 
+    // MARK: - Another Panel's Key
+
+    /// A reader's window shows one sheet at a time: another panel's key opens that panel in place of the one that shows, and a
+    /// panel's own key closes it. Until December 29, 2026 the second waited, unseen and unsaid, for the first to be closed. Book
+    /// Settings, Export and Move to Library… may hold what isn't finished, so no key opens a panel while one of them shows.
+    func testAnotherPanelsKeyTakesTheSheetsPlace() {
+        let lists: [WritableKeyPath<ReaderPanels, Bool>] = [\.headings, \.bookmarks, \.sleepTimer, \.search]
+        /// Which of the lists show, by their places in `lists`.
+        func shown(_ panels: ReaderPanels) -> [Int] {
+            lists.indices.filter { panels[keyPath: lists[$0]] }
+        }
+        for first in lists.indices {
+            for second in lists.indices {
+                var panels = ReaderPanels()
+                panels.toggle(lists[first])
+                XCTAssertEqual(shown(panels), [first])
+                panels.toggle(lists[second])
+                XCTAssertEqual(shown(panels), first == second ? [] : [second])
+            }
+            var open = ReaderPanels()
+            open.toggle(lists[first])
+            var (exporting, moving, inSettings) = (open, open, open)
+            exporting.export = BookExportModel(books: [])
+            moving.moveToLibrary = MoveToLibraryRequest(books: [])
+            inSettings.toggle(\.bookSettings)
+            XCTAssertTrue(inSettings.bookSettings)
+            for var held in [exporting, moving, inSettings] {
+                XCTAssertEqual(shown(held), [], "The list stayed under the sheet")
+                held.toggle(lists[first])
+                XCTAssertEqual(shown(held), [], "A list waits behind the sheet")
+            }
+        }
+    }
+
+    /// What a reader's window shows its panels over, and where their keys arrive.
+    private struct PanelHost: View {
+        let reader: ReaderViewModel
+        @State private var panels = ReaderPanels()
+
+        var body: some View {
+            Color.clear.frame(width: 700, height: 700)
+                .modifier(ReaderPanelSheets(viewModel: reader, panels: $panels))
+                .modifier(ReaderPanelCommands(viewModel: reader, panels: $panels))
+        }
+    }
+
+    /// On screen, the key of each panel, pressed in the sheet of another, puts that panel in its place, by the sheet's own title;
+    /// pressed again it closes the panel, and nothing else comes up. `FormattedTextTreeMacUITests` does it in the app itself.
+    func testASecondPanelsKeyShowsItInPlaceOfTheFirst() throws {
+        try TestMachine.skipUnlessGitHubRunner("It shows sheets")
+        let reader = makeLongBookReader(parts: 1)
+        defer { reader.close() }
+        let keys = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("sheet-keys-panels"), installsEventMonitor: false)
+        try withHostedView(PanelHost(reader: reader), size: NSSize(width: 700, height: 700), until: { _ in true }) { hosting in
+            let window = try XCTUnwrap(hosting.window)
+            window.identifier = NSUserInterfaceItemIdentifier("book-reader-AppWindow-1")
+            window.orderFrontRegardless()
+            reader.hostWindow = window
+            /// Presses the key of `action` where a listener's would arrive: in the sheet, once one shows.
+            @MainActor func press(_ action: ShortcutAction) throws {
+                let key = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(keys.bindingsFor(action).first, action.rawValue))
+                XCTAssertTrue(keys.handleKeyEvent(key, keyWindow: window.attachedSheet ?? window, firstResponder: nil), action.rawValue)
+            }
+            /// The title of the sheet that shows, one of the panels'; nil with none.
+            @MainActor func title() -> String? {
+                guard let sheet = window.attachedSheet?.contentView else { return nil }
+                let words = clientElements(in: sheet).filter { ["AXHeading", "AXStaticText"].contains($0.role) }.flatMap(\.spokenTexts)
+                return [HeadingNavigatorView.sheetTitle, BookmarkPanelView.title, SleepTimerView.title].first { words.contains($0) }
+            }
+            for (action, panel) in [
+                (.showHeadingList, HeadingNavigatorView.sheetTitle), (.showBookmarkList, BookmarkPanelView.title),
+                (.showSleepTimer, SleepTimerView.title), (.showHeadingList, HeadingNavigatorView.sheetTitle),
+            ] as [(ShortcutAction, String)] {
+                try press(action)
+                XCTAssertTrue(waitUntil(timeout: 10) { title() == panel }, "\(panel) never came up; the sheet is \(title() ?? "none")")
+            }
+            try press(.showHeadingList)
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Headings stayed")
+            XCTAssertFalse(waitUntil(timeout: 1) { window.attachedSheet != nil }, "A sheet came up by itself")
+        }
+    }
+
     // MARK: - Space
 
     /// In a sheet Space presses the button VoiceOver is on, once however long it is held, whatever Play / Pause's keys are. On

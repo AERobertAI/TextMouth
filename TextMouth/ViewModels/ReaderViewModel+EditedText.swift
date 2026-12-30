@@ -97,6 +97,7 @@ extension ReaderViewModel {
             from: current,
             to: edited
         )
+        carryReturnPlace { PlaceRelocator.relocate($0, from: current, to: edited) }
         // The speech of the old text, its look-ahead, and what was prepared
         // from it all go: none of it is the book's any more.
         if isCurrentlyPlaying || isCurrentlyPaused || isWaitingForChapterSpeech {

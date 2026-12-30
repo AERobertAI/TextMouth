@@ -184,6 +184,33 @@ final class SpeechExportJobTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
     }
 
+    /// A failed delivery left a chapter spoken in signs. Retry with the same
+    /// voice identifier and selection once its language is known. Reusing
+    /// that chapter would leave the second recorder empty.
+    func testAKeptChapterInSignsIsSpokenAgainInWords() async throws {
+        let sandbox = try makeSandbox()
+        let destination = sandbox.destination(.caf)
+        let math = Equation.token("a", "mi").over(.token("b", "mi"), hasBar: true)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: "See \(math.markdown) here.")
+        var request = Self.request(format: .caf, range: .selectedText)
+        request.selectedText = chapter.text
+        request.selectedEquations = chapter.equations
+        let first = Self.makeFake()
+        let failed = await failure(
+            exporting: request, in: sandbox, to: destination, context: context(sandbox, synthesizer: first),
+            deliver: { throw CocoaError(.fileWriteFileExists) }
+        )
+        XCTAssertEqual((failed as? CocoaError)?.code, .fileWriteFileExists)
+        XCTAssertEqual(first.written.map(\.text).joined(), "See a/b here.")
+        XCTAssertEqual(SpeechExportStore.kept(in: sandbox.storeRoot)?.spoken, 1)
+
+        request.preparation.language = "fr-FR"
+        let second = Self.makeFake()
+        try await export(request, in: sandbox, to: destination, context: context(sandbox, synthesizer: second))
+        XCTAssertEqual(second.written.map(\.text).joined(), "See a sur b here.")
+        XCTAssertNil(SpeechExportStore.kept(in: sandbox.storeRoot))
+    }
+
     /// A range from a heading to the book's end speaks only its headings'
     /// sections, leaving out a skipped heading's section as the reader does:
     /// the file's chapters are the headings left, with no chapter under the

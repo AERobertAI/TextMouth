@@ -9,6 +9,59 @@ import XCTest
 /// book's import writes. Also checks when a track can keep its timed text.
 /// Shared with the iPhone's unit bundle.
 final class NarrationTranscriptTests: XCTestCase {
+    /// A partial download can turn off saving and name missing tracks
+    /// without changing the original reading or confusing its two indexes.
+    /// Only the reader's data is needed. No reader is made.
+    func testPartialDownloadChangesOnlyItsOwnCopyOfTheReading() {
+        var index = TranscriptFixtures.indexWithATranscript()
+        let content = DocumentContent(
+            title: "Tracks", author: "", chapters: [Chapter(title: "One", text: "one two", headings: [])],
+            contentIndex: index
+        )
+        index.totalWordCount = 7
+        let original = ReaderViewModel.LoadedContent(
+            content: content, index: index, audioFiles: ["one.wav"], audioSegments: nil,
+            audioTags: AudioMetadata(title: "Tracks"), shouldPersistContentIndex: true,
+            cacheFormatVersion: nil, transcriptWithheld: .textInCloud
+        )
+        var partial = original
+        partial.shouldPersistContentIndex = false
+        partial.missingFiles = .chapters("2")
+        index.transcript?.audioFiles.removeAll()
+
+        XCTAssertTrue(original.shouldPersistContentIndex)
+        XCTAssertNil(original.missingFiles)
+        XCTAssertFalse(partial.shouldPersistContentIndex)
+        XCTAssertEqual(partial.missingFiles, .chapters("2"))
+        XCTAssertEqual(partial.content.contentIndex, TranscriptFixtures.indexWithATranscript())
+        XCTAssertEqual(partial.index.totalWordCount, 7)
+        XCTAssertEqual(original.index, partial.index)
+        XCTAssertNotEqual(partial.index, index)
+        XCTAssertEqual(partial.audioTags?.title, "Tracks")
+        XCTAssertEqual(partial.transcriptWithheld, .textInCloud)
+    }
+
+    /// Taking the cleaned transcript to save must leave the preview and
+    /// its original timings intact, even across copies of the preview.
+    func testCleanupKeepsBothVersionsOfTheTimedText() throws {
+        var source = TranscriptFixtures.twoFiles
+        let rule = TranscriptCleanupRule(pattern: "ferry", replacement: "boat", wholeWord: true, evidence: 0, note: nil)
+        let cleanup = TranscriptCleanup(rules: [rule])
+        let preview = cleanup.preview(of: source)
+        let copy = preview
+        var forSaving = copy.cleaned
+        forSaving.files.removeAll()
+        source.files.removeAll()
+
+        XCTAssertTrue(source.files.isEmpty && forSaving.files.isEmpty)
+        XCTAssertEqual(preview.original, TranscriptFixtures.twoFiles)
+        XCTAssertEqual(preview, cleanup.preview(of: TranscriptFixtures.twoFiles))
+        XCTAssertEqual(copy.changedSentences, 1)
+        let sentence = try XCTUnwrap(preview.cleaned.files.first?.sentences.first)
+        XCTAssertEqual(sentence.text, "Quillwort grows by the boat slip.")
+        XCTAssertEqual(sentence.endMilliseconds, 2_400)
+    }
+
     /// One MPEG-1 layer III frame at 128 kb/s, 44.1 kHz, no padding.
     /// Only the header is read. No decoder opens these files.
     private func frame(filledWith byte: UInt8 = 0) -> Data {

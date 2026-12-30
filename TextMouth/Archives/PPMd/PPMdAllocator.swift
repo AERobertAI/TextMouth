@@ -70,7 +70,11 @@ package final class RARPPMdHeap {
     private let base: UnsafeMutableRawPointer
     /// Whether any access fell outside the heap, which only damaged or
     /// hostile data can cause.
-    package private(set) var isDamaged = false
+    package var isDamaged: Bool { foundDamage }
+    /// What `isDamaged` says. It is read twice for each byte decoded:
+    /// private, so that the compiler sees every access and proves that no
+    /// two overlap, where it would check for that each time.
+    private var foundDamage = false
 
     /// A zeroed heap of `byteCount` bytes, or nil when the count is not
     /// positive or the memory is not to be had.
@@ -89,7 +93,7 @@ package final class RARPPMdHeap {
     @inline(__always)
     private func holds(_ offset: Int, _ count: Int) -> Bool {
         if offset >= 0, count >= 0, offset <= byteCount - count { return true }
-        isDamaged = true
+        foundDamage = true
         return false
     }
 

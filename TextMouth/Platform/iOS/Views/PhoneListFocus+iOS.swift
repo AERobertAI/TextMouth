@@ -15,6 +15,9 @@ extension PhoneListFocus {
     }
 
     /// Resolve a replacement only when it is needed, since export progress can change during the wait.
+    /// Share the binding bridge across row types, like the corresponding Row methods.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     static func focus<ID: Hashable>(
         choosing row: @escaping @MainActor () -> ID?,
         state: AccessibilityFocusState<ID?>.Binding,

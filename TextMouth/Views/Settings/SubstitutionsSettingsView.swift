@@ -464,6 +464,9 @@ struct SubstitutionRuleRow: View {
         })
     }
 
+    /// Logical forward arrow so pattern -> replacement mirrors in RTL layouts.
+    static let replacementArrowSymbol = "arrow.forward" // l10n: no (SF Symbol name)
+
     /// The rule's name, pattern, replacement, and option tags, dimmed while
     /// the rule is disabled. Clicking it opens the editor, as clicking a rule
     /// always has. VoiceOver hears the same facts in the row's label, so the
@@ -481,7 +484,7 @@ struct SubstitutionRuleRow: View {
                         .foregroundColor(.primary)
                         .lineLimit(1)
 
-                    Image(systemName: "arrow.right")
+                    Image(systemName: Self.replacementArrowSymbol)
                         .font(.caption2)
                         .foregroundColor(.secondary)
 
@@ -725,9 +728,19 @@ struct SubstitutionRuleEditorView: View {
         patternError = rule.patternError
     }
 
+    /// Shows and says what the rule makes of the test input.
     private func runTest() {
         guard !rule.pattern.isEmpty, !testInput.isEmpty else { return }
-        testOutput = Self.testResult(of: rule, on: testInput)
+        testOutput = Self.saidTestResult(of: rule, on: testInput)
+    }
+
+    /// What `rule` alone makes of `text`, for the Test button of either
+    /// app's editor to show, and said at once, since the result appears
+    /// above the button VoiceOver is on.
+    static func saidTestResult(of rule: SubstitutionRule, on text: String) -> String {
+        let result = testResult(of: rule, on: text)
+        VoiceOverAnnouncer.announce(SubstitutionsWording.testResultLabel(result))
+        return result
     }
 
     /// What `rule` alone makes of `text`, as the Test button shows it.

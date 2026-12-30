@@ -167,7 +167,8 @@ extension StorePointer {
         guard let first = here.min(), new.subtracting(here).allSatisfy({ hereByStem[stem(of: $0)] != nil }) else { return [:] }
 
         let audio = Set(BookFormat.audio.fileExtensions), noted = Set((deleted ?? [:]).values)
-        let goneByStem = Dictionary(grouping: gone.filter { audio.contains(($0.path as NSString).pathExtension.lowercased()) }) { stem(of: $0.path) }
+        let goneByStem = gone.filter { audio.contains(($0.path as NSString).pathExtension.lowercased()) }
+            .grouped { stem(of: $0.path) }
         var replaced: [String: String] = [:]
         for (stem, files) in goneByStem where files.count == 1 {
             if let new = hereByStem[stem], !noted.contains(new) { replaced[files[0].path] = new }
@@ -306,7 +307,7 @@ extension StorePointer {
         func isOfBook(_ file: StoreManifest.File) -> Bool {
             file.isBookFile ? !StoreBackup.couldBeCacheNamedSource(file.path) : StoreBackup.isReadFromContent(file.path)
         }
-        let listed = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let listed = files.dictionaryKeepingFirst { ($0.path, $0) }
         var version = version
         // Its line is of that file as well, and not of the one here (B370).
         for file in version.files where file.isBookFile { version.carriedFrom?[file.path] = nil }
@@ -387,7 +388,7 @@ extension StoreManifest {
     /// each would pass for a change to the other, or for its deletion, on every device (B176). Of such files the one that
     /// `pointer` says is here is taken, else the one that opens the book, else the first.
     func split(forVolumeOf package: URL, holding pointer: StorePointer) -> (held: StoreManifest, unheld: [File]) {
-        let sameName = Dictionary(grouping: files) { $0.path.folding(options: .caseInsensitive, locale: nil) }
+        let sameName = files.grouped { $0.path.folding(options: .caseInsensitive, locale: nil) }
         // Hardly any book has such names, and then the volume isn't asked.
         guard sameName.count < files.count,
               (try? package.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames != true
@@ -605,12 +606,12 @@ struct StoreFetch: Sendable {
     /// that was replaced meanwhile would pass for lost, and come back in the place of the new one (B236).
     private static func write(_ pointer: StorePointer, in package: URL, noting noted: inout [String: [String: String]]) throws {
         let key = package.standardizedFileURL.path
-        noted[key] = noted[key]?.filter { isGone($0.key, in: package) }
+        noted[key] = noted[key]?.keepingEntries { isGone($0.key, in: package) }
         var pointer = pointer
         var deleted = (pointer.deleted ?? [:]).merging(noted[key] ?? [:]) { _, new in new }
         if !deleted.isEmpty {
             let here = Set(pointer.files.lazy.filter(\.onThisDevice).map(\.path))
-            deleted = deleted.filter { (pointer.recording != nil || here.contains($0.key)) && isGone($0.key, in: package) }
+            deleted = deleted.keepingEntries { (pointer.recording != nil || here.contains($0.key)) && isGone($0.key, in: package) }
         }
         pointer.deleted = deleted.isEmpty ? nil : deleted
         try SavedFile.write(SyncFormats.encode(pointer), to: package.appendingPathComponent(StorePointer.fileName))
@@ -1114,8 +1115,7 @@ struct StoreFetch: Sendable {
         // It calls the safety copies it doesn't know content, too, on a
         // device someone went back to it on: those are told by their names.
         lazy var source = recorded ?? StoredBookRecord.sourceName(in: package)
-        lazy var known = Dictionary(pointer.files.map { ($0.path, $0) },
-                                    uniquingKeysWith: { first, _ in first })
+        lazy var known = pointer.files.dictionaryKeepingFirst { ($0.path, $0) }
         // It also sent the temporary file of a save it was stopped in.
         manifest.files.removeAll { SaveTemporaryNames.isTemporary(($0.path as NSString).lastPathComponent) }
         let listed = manifest.files

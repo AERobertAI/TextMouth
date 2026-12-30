@@ -485,6 +485,9 @@ struct TimeRemainingBar: View {
 // MARK: - Breadcrumb Bar
 
 struct BreadcrumbBar: View {
+    /// Logical forward chevron so the breadcrumb separator mirrors in RTL layouts.
+    static let separatorSymbol = "chevron.forward" // l10n: no (SF Symbol name)
+
     let path: String
     let onNavigate: (String) -> Void
     let onNavigateRoot: () -> Void
@@ -497,7 +500,7 @@ struct BreadcrumbBar: View {
 
             let parts = path.components(separatedBy: "/")
             ForEach(Array(parts.enumerated()), id: \.offset) { index, part in
-                Image(systemName: "chevron.right")
+                Image(systemName: Self.separatorSymbol)
                     .foregroundColor(.secondary)
                     .accessibilityHidden(true)
 
@@ -887,7 +890,7 @@ struct BookRow: View {
             parts.append(Self.remainingText(remaining).spoken)
         }
         parts.append(book.format.displayName)
-        return parts.joined(separator: ", ")
+        return SentenceWording.commaJoined(parts)
     }
 
     // The row's words, apart from the view, so a feed item's row (FR11,
@@ -1352,7 +1355,7 @@ extension Array where Element == BookFolder {
         // Replace "/" with "\0" for comparison so path separators sort before
         // any printable character (space is 0x20, "/" is 0x2F — both after "\0").
         // This ensures "Misc SciFi\0Sub" < "Misc SciFi anthologies".
-        sorted {
+        sortedStably {
             let a = $0.fullPath.lowercased().replacingOccurrences(of: "/", with: "\0")
             let b = $1.fullPath.lowercased().replacingOccurrences(of: "/", with: "\0")
             return a < b
@@ -1373,6 +1376,28 @@ extension View {
     func trackingRemovalPreferences(_ preferences: Binding<RemovalPreferences>) -> some View {
         onReceive(RemovalPreferencesModel.shared.$preferences) { current in
             preferences.wrappedValue = current
+        }
+    }
+}
+
+// MARK: - The Search Field's Count
+
+/// Has VoiceOver say what a search of the list finds once typing has stopped
+/// for a second, as the iPhone does: the list narrows below the field, and a
+/// listener who types there hears nothing of it.
+struct SpokenSearchCount: ViewModifier {
+    /// What is typed.
+    let search: String
+    /// The words for what the list shows as it is asked; nil says nothing.
+    let found: () -> String?
+    /// Says them.
+    let say: (String) -> Void
+
+    func body(content: Content) -> some View {
+        // The next letter, an emptied field, and a closed window end the wait.
+        content.task(id: search) {
+            guard !search.isEmpty, (try? await Task.sleep(for: .seconds(1))) != nil, let words = found() else { return }
+            say(words)
         }
     }
 }

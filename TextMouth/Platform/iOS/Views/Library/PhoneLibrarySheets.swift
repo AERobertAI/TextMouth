@@ -13,11 +13,12 @@ enum PhoneLibraryFolderSheet: Hashable {
     case move(BookFolder)
     /// Delete Folder... of this folder.
     case delete(BookFolder)
-    /// Move to Folder... of the book with this ID.
-    case moveBook(UUID)
+    /// Move to Folder... of this book.
+    case moveBook(Book)
 }
 
-/// A sheet a Library screen presents.
+/// A sheet a Library screen presents. One about a book holds the book as it was when the sheet was asked for: looked up by its
+/// ID, a book that another device deletes would leave the sheet open with nothing in it, not even a way to close it.
 enum PhoneLibrarySheet: Identifiable {
     /// Library view's choices.
     case libraryView(LibraryViewDefinitionList)
@@ -27,16 +28,16 @@ enum PhoneLibrarySheet: Identifiable {
     case readingListOptions
     /// The local list of books still recoverable on this phone.
     case recentlyDeleted
-    /// Book Settings of the book with this ID.
-    case bookInfo(UUID)
+    /// Book Settings of this book.
+    case bookInfo(Book)
     /// One of the folder sheets.
     case folder(PhoneLibraryFolderSheet)
     /// Edit Mode keeps the original request while sync changes the list.
     case moveSelection(PhoneFolderSheetModel)
-    /// The Export sheet of the book with this ID.
-    case export(UUID)
-    /// The Export sheet of every book in the folder at this path and below it.
-    case exportFolder(String)
+    /// The Export sheet of this book.
+    case export(Book)
+    /// Keep the folder's identity and the books chosen at the press.
+    case exportFolder(LibraryFolderExport)
     /// Keep the named books even when the list changes under Export.
     case exportSelection([Book])
 
@@ -49,10 +50,10 @@ enum PhoneLibrarySheet: Identifiable {
         case .sort: "sort"
         case .readingListOptions: "readingListOptions"
         case .recentlyDeleted: "recentlyDeleted"
-        case .bookInfo(let bookID): "bookInfo-\(bookID.uuidString)"
+        case .bookInfo(let book): "bookInfo-\(book.id.uuidString)"
         case .folder(let sheet): "folder-\(sheet.hashValue)"
-        case .export(let bookID): "export-\(bookID.uuidString)"
-        case .exportFolder(let path): "exportFolder-\(path)"
+        case .export(let book): "export-\(book.id.uuidString)"
+        case .exportFolder(let selection): "exportFolder-\(selection.offer.id.uuidString)"
         }
     }
 }

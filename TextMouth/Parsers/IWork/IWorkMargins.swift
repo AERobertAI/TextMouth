@@ -121,7 +121,7 @@ struct IWorkMargins {
             (index: Int(clamping: entry.message(1)?.integer(1) ?? 0), object: entry.reference(2))
         }
         var deletions = texts.deletedRanges(of: storage, length: .max)[...]
-        for highlight in highlights.sorted(by: { $0.index < $1.index }) where comments.count < texts.limits.drawables {
+        for highlight in highlights.sortedStably(by: { $0.index < $1.index }) where comments.count < texts.limits.drawables {
             while let deletion = deletions.first, deletion.upperBound <= highlight.index { deletions.removeFirst() }
             guard deletions.first?.contains(highlight.index) != true,
                   let comment = texts.store.message(highlight.object, of: IWorkType.highlight)?.reference(1) else { continue }

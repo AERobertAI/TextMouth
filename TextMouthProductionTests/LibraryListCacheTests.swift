@@ -142,6 +142,8 @@ final class LibraryListCacheTests: XCTestCase {
 
         _ = model.displayedBooks(at: shelf, matching: "OrCh")
         _ = model.displayedBooks(at: shelf, matching: "orch")
+        XCTAssertEqual(model.displayedBooks(at: shelf, matching: " orch ").map(\.id), found.map(\.id), "with spaces around it")
+        XCTAssertEqual(model.displayedBooks(at: shelf, matching: " ").map(\.id), all.map(\.id), "a space alone")
         XCTAssertEqual(model.listCache.derivationCount, derivations + 1, "the same search, in either case, is kept")
 
         let byAuthor = model.displayedBooks(at: shelf, matching: "halvorsen")

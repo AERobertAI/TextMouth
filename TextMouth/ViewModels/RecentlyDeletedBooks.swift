@@ -67,8 +67,7 @@ final class RecentlyDeletedBooks: ObservableObject {
 
     /// The count and total include damaged entries.
     var summary: String {
-        [CountWording.books(entries.count), StorageWording.size(entries.reduce(0) { $0 + $1.bytes })]
-            .joined(separator: ", ")
+        SentenceWording.commaJoined([CountWording.books(entries.count), StorageWording.size(entries.reduce(0) { $0 + $1.bytes })])
     }
 
     /// A launch or foreground turn may sweep, but only outside the list,
@@ -251,7 +250,7 @@ struct RemovalSharing: Equatable {
 
     /// A removal that becomes local or keeps more files is safe. The
     /// opposite could take the only copy here or on another device.
-    @MainActor func stillHolds(for books: [Book], in library: LibraryViewModel) -> Bool {
+    @MainActor func stillHolds(for books: some Collection<Book>, in library: LibraryViewModel) -> Bool {
         // Two previously separate books can now have only one recoverable
         // record. One previously separate book can only gain protection.
         guard !local.isEmpty || books.count > 1 else { return true }
@@ -262,6 +261,9 @@ struct RemovalSharing: Equatable {
 
 extension LibraryViewModel {
     /// Only a complete selection of the owners can take their files.
+    /// One copy for every collection, as for `deletionMessage`.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func removalSharing(_ books: some Collection<Book>) -> RemovalSharing {
         let own = books.compactMap { bookByID($0.id) }.filter { !$0.isFeedItem }
         guard !own.isEmpty else { return RemovalSharing() }

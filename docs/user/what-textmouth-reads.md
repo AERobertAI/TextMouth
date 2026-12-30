@@ -63,22 +63,27 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A Word [equation](#equations) stays in its sentence or on a line of its own, with any number beside it.
 
 ## Equations
-<!-- id: reads-equations; keys: fractions, powers, indices, square root, MathML, Office Math, OMML, LibreOffice Math; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/EquationSource.swift, TextMouth/Models/PageReaderVersions.swift -->
+<!-- id: reads-equations; keys: fractions, powers, indices, square root, MathML, Office Math, OMML, LibreOffice Math; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/EquationSource.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/EquationSpeech.swift -->
 
-In speech and braille an equation takes one line of text.
+When TextMouth reads aloud or exports spoken audio, an English voice says "a minus three" for `a − 3`.
+TextMouth uses the voice's language and leaves the signs as written if it isn't one of TextMouth's [25 languages](settings.md) or you've edited the equation.
+In Plain Text and in text and braille exports, the equation keeps its signs on one line.
+
 For example, a half is `1/2`, the square root of x plus one is `√(x + 1)` and the cube root of x is `√[3](x)`.
 The parentheses in `(a + b)/(c + d)` tell you which terms go together.
 A product above the line and a derivative need none, as in `2πr/T` and `dy/dx`.
 Digits in a power or an index are small, as in "x²" and "H₂O".
-Anything else follows `^` or `_`, as in `x^n`, `x^(n + 1)` and `x_i`, because most voices leave out small letters and minus signs.
+Other powers and indices follow `^` or `_`, as in `x^n`, `x^(n + 1)` and `x_i`.
 In a matrix a comma ends a cell and a semicolon a row, as in `(1, 0; 0, 1)`.
 The lines of a calculation also have a semicolon between them.
 Where a brace has a label, the label follows its terms after a colon, as in `(1 + 1 + 1: three times)`.
-The words in a sum such as `∑ from i = 1 to n` take the language of the interface when TextMouth reads the file.
+The written words in a sum such as `∑ from i = 1 to n` take the language of the interface when TextMouth reads the file.
 
 If TextMouth can't make out a MathML equation, it uses the author's alternative text when there is one.
 An equation saved only as a picture follows the Pictures read setting.
-In [Formatted Text](reader-windows.md#what-the-formatted-text-shows-of-the-books-structure), try exploring a fraction's numerator and denominator with VoiceOver.
+[Formatted Text](reader-windows.md#what-the-formatted-text-shows-of-the-books-structure) shows it as in print, and with VoiceOver you can explore its parts, such as a fraction's numerator and denominator.
+On the Mac, the line on a braille display then shows only the equation's letters.
+Press VO-Shift-Down Arrow on the equation to go into it, and the display shows a fraction such as a/b whole.
 You can [keep the parts of an equation in an EPUB or HTML file](exporting-books.md#where-the-text-comes-from).
 
 For a book already in your library, TextMouth checks for equations when it updates the book's text.

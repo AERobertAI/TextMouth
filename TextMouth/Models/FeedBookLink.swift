@@ -27,6 +27,12 @@ struct FeedBookLink: Codable, Hashable, Sendable, KeepsUnknownKeys {
 // MARK: - Identity
 
 extension FeedBookLink {
+    /// A short diagnostic identifier, even when the item's ID is a private URL.
+    var logTag: String {
+        let episode = SyncEpisode(feedID: feedID, itemID: itemID)
+        return "\(feedID.logTag)/\(episode.digest.prefix(8))"
+    }
+
     /// Two links are the same link when they name the same item of the same
     /// feed. A link is an identity: TextMouth finds a feed item's book by
     /// comparing the link a row holds with one it makes from the feed and
@@ -44,6 +50,20 @@ extension FeedBookLink {
         hasher.combine(feedID)
         hasher.combine(itemID)
     }
+}
+
+extension Feed {
+    /// Identify the same episode before and after the download gets its own book ID.
+    func episodeTag(_ itemID: FeedItem.ID) -> String { FeedBookLink(feedID: id, itemID: itemID).logTag }
+}
+
+extension Book {
+    /// An older download being migrated need not have its link yet.
+    var feedLogTag: String { feedLink?.logTag ?? id.logTag }
+
+    /// Reader and storage events may name an ordinary book, but a feed
+    /// download uses the same opaque identifier as the episode list.
+    var diagnosticTitle: String { feedLink?.logTag ?? title }
 }
 
 // MARK: - Coding

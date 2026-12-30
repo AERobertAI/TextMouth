@@ -380,6 +380,17 @@ extension InterfaceTextTests {
         XCTAssertNil(try XCTUnwrap(InterfaceTextIDList(ids: [])).index(of: "x.y"))
     }
 
+    /// A spoken chapter looks up many IDs with the same prefix. A shorter
+    /// name or an embedded NUL must never borrow a neighbor's words.
+    func testSharedEquationPrefixesRespectEveryByteOfARuntimeID() throws {
+        let ids = ["equationSpeech.plus", "equationSpeech.plusMinus", "equationSpeech.power"]
+        let list = try XCTUnwrap(InterfaceTextIDList(ids: ids))
+        for key in ids + ["", "equationSpeech.plu", "equationSpeech.plus\0", "equationSpeech.plusÉ", "equationSpeech.powerX"] {
+            let found = Array(key.utf8).withUnsafeBufferPointer { list.index(ofUTF8: $0) }
+            XCTAssertEqual(found, ids.firstIndex(of: key), key)
+        }
+    }
+
     func testTheIDListRefusesBadLists() {
         XCTAssertNil(InterfaceTextIDList(ids: ["b.x", "a.x"]), "out of order")
         XCTAssertNil(InterfaceTextIDList(ids: ["a.x", "a.x"]), "given twice")

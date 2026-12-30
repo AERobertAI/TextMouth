@@ -535,6 +535,10 @@ final class LibraryViewModel: ObservableObject {
     /// redraws only the views showing it, never this model's observers
     /// (TODO PERF12).
     let textExtraction = TextExtractionProgress()
+    #if os(iOS)
+    /// Reopening Settings while a rebuild waits must show the same work.
+    let directoryRebuild = PhoneDirectoryRebuild()
+    #endif
     /// The conversion of the library's Ogg audio to AAC (B06): which book
     /// converts, which its reader refuses to play, and how far it has got,
     /// which the Library window's overlay shows.
@@ -1223,11 +1227,24 @@ final class LibraryViewModel: ObservableObject {
 
     // MARK: - Book Update Helpers
 
-    /// Find a book by ID, apply a mutation, then save and persist.
-    /// Centralizes the repeated find-index -> mutate -> save -> persist pattern.
+    /// Where the book `id` stands in the library now, the first of two that
+    /// share the ID. Kept, as `saveBookUpdate` is, out of the code of each
+    /// kind of edit.
+    @inline(never)
+    func libraryBookIndex(_ id: UUID) -> Int? {
+        library.books.firstIndex { $0.id == id }
+    }
+
+    /// Change the row in place, then save the library and the package.
     func updateBook(id: UUID, _ mutate: (inout Book) -> Void) {
-        guard let index = library.books.firstIndex(where: { $0.id == id }) else { return }
+        guard let index = libraryBookIndex(id) else { return }
         mutate(&library.books[index])
+        saveBookUpdate(at: index)
+    }
+
+    /// Saves the library, and then the record of the row at `index`.
+    @inline(never)
+    private func saveBookUpdate(at index: Int) {
         save()
         LibraryPersistenceService.saveBookInfo(for: library.books[index])
     }

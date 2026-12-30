@@ -787,7 +787,7 @@ struct ImportedBookNotice: Equatable {
     /// each may be part of another.
     private var namings: [Range<String.Index>] {
         [name, title, (name as NSString).deletingPathExtension]
-            .sorted { $0.count > $1.count }
+            .sortedStably { $0.count > $1.count }
             .map(places(of:))
             .first { !$0.isEmpty } ?? []
     }
@@ -3408,10 +3408,10 @@ enum FileImportService {
         return Int64(size)
     }
 
-    /// Import files discovered inside a ZIP while retaining individual errors
+    /// Import files discovered in a folder or archive while retaining individual errors
     /// and the books imported without all they hold.
-    /// This is separate from archive discovery so partial-import behavior is
-    /// deterministic and independently testable.
+    /// Keep one generic batch loop separate from discovery. Each source
+    /// supplies its own checksum and importer, and progress starts at one.
     ///
     /// A TextMouth package (`isTMBPackageFolder(_:)`) is identified once, by
     /// its record or its removal marker (`identifyTMBPackage(at:)`), whose
@@ -3452,8 +3452,10 @@ enum FileImportService {
     ///     checksum the duplicate check read, nil when it could not, so the
     ///     file's bytes are read once for it, and telling the observer it is
     ///     given as each step on the book's package begins.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     static func importSupportedFiles(
-        _ supportedFiles: [URL],
+        _ supportedFiles: some Collection<URL>,
         companionFiles: [URL] = [],
         sourceFolder: FolderSource? = nil,
         toFolder folderPath: String,
@@ -4939,7 +4941,7 @@ enum FileImportService {
             book.totalCharacterCount = nil
             book.audioDuration = nil
         }
-        let packageReferences = Dictionary(grouping: library.books.indices) { LibraryPackageKey(library.books[$0]) }
+        let packageReferences = library.books.indices.grouped { LibraryPackageKey(library.books[$0]) }
 
         let kept = library.keptRowPackages
         lazy var root = libraryDirectory.resolvingSymlinksInPath()
@@ -5519,7 +5521,7 @@ enum FileImportService {
         let libraryDir = libraryDirectory
 
         // The rows currently tracked in the library, by their .tmb directory names
-        let rowsByPackage = Dictionary(grouping: library.books.indices) { library.books[$0].tmbDirectoryName }
+        let rowsByPackage = library.books.indices.grouped { library.books[$0].tmbDirectoryName }
         /// Whether the package of `book`, one of the library's own, is gone from where its row says it is.
         func isAstray(_ book: Book) -> Bool {
             guard !book.tmbDirectoryName.isEmpty, !book.isFeedItem else { return false }

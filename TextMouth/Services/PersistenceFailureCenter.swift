@@ -227,6 +227,21 @@ struct PersistenceFailure: Identifiable, Sendable {
     /// folder “.TextMouth”."
     var sentence: String { subject.sentence(reason: reason) }
 
+    /// An episode's title can also appear in the path and provider's reason.
+    /// Keep the full notice for the listener and identify its package in logs.
+    private var episodeTag: String? {
+        FeedItemPackage.logTag(forFile: URL(fileURLWithPath: path, isDirectory: false))
+    }
+
+    /// The same identifier throughout a retry, recovery or withdrawal.
+    var logName: String { episodeTag ?? subject.logName }
+
+    /// Include the error code when the diagnostic cannot quote the reason.
+    var logDetail: String {
+        if let episodeTag { return "\(episodeTag): \(error.logSummary)" }
+        return "\(sentence) Path: \(DiagnosticLog.loggablePath(path))" // l10n: no (debug log text)
+    }
+
     /// `text` without surrounding white space, ending as a sentence ends:
     /// a full stop is added unless it already ends with one, a question
     /// mark, or an exclamation mark.
@@ -443,7 +458,7 @@ struct PersistenceBannerRow: Identifiable, Equatable {
     /// The rows for `failures`, one for each subsystem among them, in
     /// subsystem order. Each row leads with its subsystem's latest failure.
     static func rows(for failures: [PersistenceFailure]) -> [PersistenceBannerRow] {
-        let bySubsystem = Dictionary(grouping: failures, by: \.subsystem)
+        let bySubsystem = failures.grouped(by: \.subsystem)
         return bySubsystem.keys.sortedStably().compactMap { subsystem in
             guard let group = bySubsystem[subsystem],
                   let latest = group.max(by: { $0.id < $1.id }) else { return nil }
@@ -630,7 +645,7 @@ final class PersistenceFailureCenter: ObservableObject {
             subject, path: path, error: error, waitsForStorageWork: waitsForStorageWork, retry: retry
         )
         if !replaced {
-            Self.log("PERSISTENCE_FAILURE: \(failure.sentence) Path: \(DiagnosticLog.loggablePath(path))")
+            Self.log("PERSISTENCE_FAILURE: \(failure.logDetail)")
         }
         schedulePublish()
     }
@@ -639,7 +654,7 @@ final class PersistenceFailureCenter: ObservableObject {
     /// outstanding for it, if any.
     nonisolated func recordSuccess(_ key: PersistenceFailure.Key) {
         guard let settled = ledger.remove(key) else { return }
-        Self.log("PERSISTENCE_RECOVERED: \(settled.subject.logName) is \(settled.subsystem.outcomeWord)")
+        Self.log("PERSISTENCE_RECOVERED: \(settled.logName) is \(settled.subsystem.outcomeWord)")
         schedulePublish()
     }
 
@@ -648,7 +663,7 @@ final class PersistenceFailureCenter: ObservableObject {
     nonisolated func withdraw(_ key: PersistenceFailure.Key) {
         guard let withdrawn = ledger.remove(key) else { return }
         Self.log(
-            "PERSISTENCE_WITHDRAWN: \(withdrawn.subject.logName) no longer needs to be "
+            "PERSISTENCE_WITHDRAWN: \(withdrawn.logName) no longer needs to be "
                 + withdrawn.subsystem.outcomeWord
         )
         forgetKeptRetry(for: key)
@@ -851,7 +866,7 @@ final class PersistenceFailureCenter: ObservableObject {
             retry: retry
         )
         if retriesKeptForStorageWork.updateValue(failure.subsystem, forKey: failure.key) == nil {
-            Self.log("PERSISTENCE_RETRY_WAITS: \(failure.subject.logName) waits for \(operation) to end")
+            Self.log("PERSISTENCE_RETRY_WAITS: \(failure.logName) waits for \(operation) to end")
         }
         waitForStorageWorkToBeFree()
     }

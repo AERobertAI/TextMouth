@@ -2,8 +2,8 @@
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests -p test_download_ios_platform.py
 
-The script runs for real, with stand-ins for `xcrun`, `xcodebuild` and `sudo` first on the PATH, and with limits of less than a
-second. A stand-in writes what it was asked to a file, and hangs, fails or ends well as the test says.
+The script runs for real, with stand-ins for `xcrun`, `xcodebuild` and `sudo` first on the PATH, and with a limit of less
+than a second for one that hangs. A stand-in writes what it was asked to a file, and hangs, fails or ends well as the test says.
 """
 import os
 import signal
@@ -41,14 +41,20 @@ class DownloadTests(unittest.TestCase):
         path.write_text(f'#!/bin/sh\necho "{name} $*" >> "$CALLS"\n{body}\n', encoding="utf-8")
         path.chmod(0o755)
 
+    @staticmethod
+    def limit(body):
+        """The seconds a stand-in gets: few if it hangs at every call, many if it has to answer, however busy the Mac is."""
+        return "0.4" if body.endswith(HANG) else "4" if HANG in body else "20"
+
     def run_script(self, xcrun="exit 0", xcodebuild="exit 0"):
         """Runs the script with these stand-ins; returns the finished process and the commands the stand-ins were asked."""
         self.stand_in("xcrun", xcrun)
         self.stand_in("xcodebuild", xcodebuild)
         self.stand_in("sudo", "exit 0")
         environment = {"PATH": f"{self.folder}:{Path(sys.executable).parent}:/usr/bin:/bin", "CALLS": str(self.calls),
-                       "TEXTMOUTH_SIMCTL_SECONDS": "0.4", "TEXTMOUTH_DOWNLOAD_SECONDS": "0.4", "TEXTMOUTH_RETRY_SECONDS": "0"}
-        done = subprocess.run(["bash", str(SCRIPT)], env=environment, capture_output=True, text=True, timeout=30)
+                       "TEXTMOUTH_SIMCTL_SECONDS": self.limit(xcrun), "TEXTMOUTH_DOWNLOAD_SECONDS": self.limit(xcodebuild),
+                       "TEXTMOUTH_RETRY_SECONDS": "0"}
+        done = subprocess.run(["bash", str(SCRIPT)], env=environment, capture_output=True, text=True, timeout=120)
         return done, self.calls.read_text(encoding="utf-8").splitlines()
 
     def assert_nothing_left(self):

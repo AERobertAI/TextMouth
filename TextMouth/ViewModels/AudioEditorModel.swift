@@ -106,6 +106,9 @@ final class AudioEditorModel: ObservableObject {
     var previewedFilter: AudioEditorFilterPreview?
     /// A save or an export under way, as its sheet shows it.
     @Published var progress: AudioEditorProgress?
+    /// While the section save can be stopped, the sheet and the phone's
+    /// background task share one request, even before the first sample.
+    @Published var sectionSave: ImportCancellation?
     /// Whether Revert to Original is asking to be confirmed.
     @Published var confirmingRevert = false
     /// The format a save writes the book's file in, by name, once read.
@@ -157,6 +160,14 @@ final class AudioEditorModel: ObservableObject {
 
     /// What the player is doing for the editor.
     var playing: Playing = .idle
+    /// Where the last jump landed: a move back soon after counts from there
+    /// (`targetOfMoveBack(before:)`). Nil once a small step or an edit
+    /// follows it.
+    var lastLanding: TimeInterval?
+    /// Where the cursor was as the sheet's question was asked: the audio
+    /// plays on behind the sheet and takes the cursor along, while the
+    /// silence or the chapter marker asked for goes here.
+    var promptPlace: TimeInterval = 0
 
     // MARK: Collaborators
 

@@ -42,7 +42,7 @@ extension LibraryViewModel {
         guard found == .atItsAddress else { return found }
         // A reading that ended just now reaches its row up to half a second later, and would say that the book is here.
         analysisSummaries.flush()
-        guard let index = library.books.firstIndex(where: { $0.id == bookID }) else { return .unclear }
+        guard let index = libraryBookIndex(bookID) else { return .unclear }
         var row = library.books[index]
         // After a stop between the two steps below, the package waits and the row doesn't: both are made again.
         let isMade = SyncPlaceholder.awaitsWebLoad(place)

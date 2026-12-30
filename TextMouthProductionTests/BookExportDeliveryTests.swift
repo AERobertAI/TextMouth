@@ -27,6 +27,24 @@ func XCTAssertExportFileError(
 /// user's files.
 final class BookExportDeliveryTests: XCTestCase {
 
+    /// Conversions hold the details chosen at planning time. A correction
+    /// for a second export leaves the first intact, and equality compares
+    /// independently planned values as well as copies.
+    func testAChangedConversionKeepsTheOriginalBookDetails() {
+        let url = URL(fileURLWithPath: "/books/content.md")
+        let details = ExportBookDetails(title: "Invoice register", seriesNumber: "3")
+        let original = BookExportFile.Source.converted(from: url, book: details, by: .markdown)
+        var copy = original
+        guard case .converted(let source, var corrected, let conversion) = copy else {
+            return XCTFail("Expected a converted file")
+        }
+        corrected.seriesNumber = "4"
+        copy = .converted(from: source, book: corrected, by: conversion)
+        XCTAssertNotEqual(copy, original)
+        XCTAssertEqual(original, .converted(from: url, book: details, by: .markdown))
+        XCTAssertEqual(copy.url, url)
+    }
+
     // MARK: - The copy itself
 
     /// Both app targets use the same open handle for tags and packets.

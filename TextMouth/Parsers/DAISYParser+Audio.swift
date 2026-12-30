@@ -990,7 +990,7 @@ package enum DAISYAudioConverter {
             let starts = indices.compactMap { index -> (element: Int, group: Int)? in
                 guard let start = text.positions[silent[index].id]?.element, placed.insert(start).inserted else { return nil }
                 return (start, index)
-            }.sorted { $0.element < $1.element }
+            }.sortedStably { $0.element < $1.element }
             guard !starts.isEmpty else { continue }
             var section = 0
             for paragraph in text.unreadParagraphs {

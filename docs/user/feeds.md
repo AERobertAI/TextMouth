@@ -125,9 +125,11 @@ The feed's size counts the episodes you deleted too, since the feed still lists 
 A feed whose record doesn't hold its size yet, as one subscribed in an earlier version, gives its size after its next check, which reads the whole feed once.
 
 ### A feed's folder and its episodes
-<!-- id: feeds-folder-episodes; keys: episode rows, Episodes heading, Delete Folder, Rename Folder, Move Folder, Waiting to Download, Download Failed; src: TextMouth/Views/Feeds/LibraryFeedFolders.swift, TextMouth/Views/Feeds/FeedLibraryWording.swift, TextMouth/Views/Feeds/FeedRows.swift, TextMouth/Views/Feeds/FeedLibraryPresentation.swift -->
+<!-- id: feeds-folder-episodes; keys: episode rows, Episodes heading, Delete Folder, Rename Folder, Move Folder, Waiting to Download, Download Failed, sync; src: TextMouth/Views/Feeds/LibraryFeedFolders.swift, TextMouth/Views/Feeds/FeedLibraryWording.swift, TextMouth/Views/Feeds/FeedRows.swift, TextMouth/Views/Feeds/FeedLibraryPresentation.swift, TextMouth/Models/Sync/SyncFolderPlan.swift -->
 
 Each feed is listed once.
+When you [sync](syncing-your-library.md#what-sync-carries) two different feeds called News, each keeps a folder.
+In the same parent folder, the later subscription gets News 2, or the next number free.
 In Folders, a feed's folder has no row of its own, since the feed's row in the Feeds section stands for it: the row opens the folder, and its context menu ends with the folder's Rename Folder… and Move Folder….
 A feed's folder holding only its items offers no Delete Folder…: Delete Feed… (see [Commands](feed-commands.md)) deletes the feed, and its folder when nothing else is in it, so a feed has one command that deletes it.
 A feed's folder that also holds books or folders of your own does offer Delete Folder…; its first question ends
@@ -147,6 +149,9 @@ A downloaded one as its book's row, and any other with, in this order:
 - its date;
 - and its duration.
 
+Before your first download here, you can hear a place saved on another device, as in "Not Downloaded, 12 minutes in, 1 bookmark".
+An article says "In Progress" in place of the time.
+Open the row to download the episode or article and resume there.
 The screen shows the same details, in shorter forms such as "42%" and "16:00 left", and a row that says a place has the hint "Downloads it again, then opens it where you left off".
 The folder's other books follow, under Books.
 The summary bar gives the feed's count and its last check, as its row does, beside the listening time left in the folder's books.

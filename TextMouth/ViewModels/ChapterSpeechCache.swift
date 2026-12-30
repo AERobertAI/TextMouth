@@ -7,31 +7,36 @@ import TextMouthParsers
 /// Everything one chapter's speech is prepared from, as values: the
 /// chapter's text, the sections of it that are skipped, the pictures'
 /// words the Pictures setting leaves unspoken and those a sound comes
-/// before, how runs of a repeated symbol are read, the punctuation pause level, and the substitution rules.
+/// before, the equations and the language to say them in, how runs of a
+/// repeated symbol are read, the punctuation pause level, and the substitution rules.
 ///
 /// Preparing speech reads nothing else, so speech prepared from equal inputs
 /// is the same speech, and a reader uses what it prepared again for as long
 /// as the inputs stay the same (`ChapterSpeechCache`). Being values, the
 /// inputs can also be carried off the main actor, where a long chapter is
-/// prepared. The voice is not among them: it shapes the audio rendered from
-/// the speech, which its render signature covers, not the speech itself.
+/// prepared. The voice shapes the audio, which its render signature covers.
+/// Only a chapter with equations needs the voice's language for its words.
 struct ChapterSpeechInputs: Equatable, Sendable {
     /// The chapter's index in its book.
     let chapterIndex: Int
     /// The chapter's text, as the book holds it.
     let text: String
+    /// UTF-16 ends and still encoded MathML comments, in reading order.
+    let equations: [EquationMark]
+    /// Nil for a chapter with no equations or a voice with no supported language.
+    let language: String?
     /// The chapter's headings while any of its sections is skipped, and
-    /// otherwise none: without a skipped section they shape nothing, so a
+    /// otherwise none. Without a skipped section they shape nothing, so a
     /// section skipped in another chapter leaves these inputs as they were.
     let headings: [Heading]
     /// The IDs of the chapter's skipped headings.
     let skippedHeadingIDs: Set<String>
     /// The places of the pictures' words that are not spoken, as UTF-16
-    /// ranges of the text (`PictureLineFilter.silentRanges`): none while
+    /// ranges of the text (`PictureLineFilter.silentRanges`), none while
     /// every description is read.
     let silentPictureRanges: [Range<Int>]
     /// Where the pictures' words begin that a short sound comes before, as
-    /// UTF-16 offsets of the text (`PictureNoteMark.places`): none while the
+    /// UTF-16 offsets of the text (`PictureNoteMark.places`), none while the
     /// sound is off.
     let notedPicturePlaces: [Int]
     /// How runs of a repeated symbol are read.
@@ -46,9 +51,12 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     /// `bookSkippedHeadingIDs`. `pictures` are the chapter's pictures, of
     /// which `pictureReading` says whose words are spoken, and
     /// `notesPictures` whether a short sound comes before them.
+    /// Only a chapter with `equations` keeps the supported language of its voice.
     init(
         chapterIndex: Int,
         text: String,
+        equations: [EquationMark] = [],
+        language: String? = nil,
         chapterHeadings: [Heading],
         bookSkippedHeadingIDs: Set<String>,
         pictures: [PictureLine] = [],
@@ -61,6 +69,8 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         let skipped = bookSkippedHeadingIDs.intersection(chapterHeadings.lazy.map(\.id))
         self.chapterIndex = chapterIndex
         self.text = text
+        self.equations = equations
+        self.language = equations.isEmpty ? nil : language.flatMap(InterfaceLanguage.carriedLanguage)
         self.headings = skipped.isEmpty ? [] : chapterHeadings
         self.skippedHeadingIDs = skipped
         self.silentPictureRanges = PictureLineFilter.silentRanges(of: pictures, under: pictureReading)
@@ -78,8 +88,46 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         text.utf16Length > SpeechRenderCoordinator.maximumTextLength
     }
 
+    /// Replace only intact readings. Walk the deletions alongside the
+    /// comments so an omitted reading cannot match an earlier copy.
+    static func expandingEquations(
+        in text: String, marks: [EquationMark], language: String?, filter: OffsetMap = .identity
+    ) -> (String, OffsetMap) {
+        guard let language, !marks.isEmpty else { return (text, .identity) }
+        var map = SpanReplacementMap(), cache: [String: (reading: String, words: String)] = [:]
+        map.mapsWholeSpans = true
+        var cuts = filter.points[...], delta = 0, boundary = 0
+        var output = "", cursor = text.startIndex, copied = 0
+        let length = text.utf16.count
+        for mark in marks {
+            while let cut = cuts.first, cut.targetPos + delta < mark.end {
+                delta = cut.cumulativeDelta
+                boundary = cut.targetPos
+                cuts = cuts.dropFirst()
+            }
+            guard mark.end > delta + max(boundary, copied), mark.payload.utf8.count <= Equation.maximumPayloadBytes else { continue }
+            let end = mark.end - delta
+            guard end <= length, let stop = text.utf16.index(cursor, offsetBy: end - copied, limitedBy: text.endIndex)?.samePosition(in: text),
+                  let spoken = cache[mark.payload] ?? Data(base64Encoded: mark.payload).flatMap({ EquationSpeech.words($0, language: language) })
+            else { continue }
+            cache[mark.payload] = spoken
+            let start = end - spoken.reading.utf16.count
+            guard start >= boundary, EquationMark.matches(spoken.reading, before: text[cursor..<stop].utf8),
+                  let first = text.utf8.index(stop, offsetBy: -spoken.reading.utf8.count).samePosition(in: text) else { continue }
+            output += text[cursor..<first]
+            let next = text[stop...].first
+            let words = RepeatedSymbolRule.padded(spoken.words, after: output.last, before: next?.isPunctuation == true ? nil : next)
+            output += words
+            map.replace(sourceRange: start..<end, withLength: words.utf16.count)
+            cursor = stop
+            copied = end
+        }
+        return copied == 0 ? (text, .identity) : (output + text[cursor...], map.offsetMap)
+    }
+
     /// The chapter's speech: skipped sections and unspoken pictures' words
-    /// removed, runs of a repeated symbol rewritten, punctuation pauses
+    /// removed, intact equations spoken in words, runs of a repeated
+    /// symbol rewritten, punctuation pauses
     /// added, the substitution rules applied, then a mark put before each
     /// description that a sound comes before, with the map through every
     /// stage.
@@ -90,7 +138,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     ///
     /// Pure: it reads nothing but these inputs, so it may run on any thread.
     func prepare() -> ReaderViewModel.ChapterSpeech {
-        // Each stage reports how it shifted character offsets; composing the
+        // Each stage reports how it shifted character offsets. Composing the
         // stages converts between original chapter text and spoken text.
         // One removal takes out the skipped sections and the pictures'
         // words that are not spoken, so the two never disagree about a
@@ -101,19 +149,22 @@ struct ChapterSpeechInputs: Equatable, Sendable {
             skippedIDs: skippedHeadingIDs
         ) + silentPictureRanges
         let (filteredText, filterMap) = SkippedSectionFilter.removing(excluded, from: text)
-        let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: filteredText)
+        let (words, equationMap) = Self.expandingEquations(in: filteredText, marks: equations, language: language, filter: filterMap)
+        let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: words)
         let (pausedText, pauseMap) = ReaderViewModel.applyPunctuationPauses(symbolText, level: punctuationPauseLevel)
         let substituted = substitutions.transform(pausedText)
-        let earlierStages = ComposedOffsetMap(stages: [filterMap, symbolMap, pauseMap])
+        var stages = [filterMap, symbolMap, pauseMap]
+        if equationMap.hasChanges { stages.insert(equationMap, at: 1) }
+        let earlierStages = ComposedOffsetMap(stages: stages)
         let marks = notedPicturePlaces
             .filter { place in !excluded.contains { $0.contains(place) } }
             .map { substituted.toModifiedOffset(earlierStages.toModified($0)) }
         let transformation = PictureNoteMark.marking(substituted, at: marks)
-        return ReaderViewModel.ChapterSpeech(
-            inputs: self,
-            transformation: transformation,
-            offsetMap: ComposedOffsetMap(stages: earlierStages.stages + transformation.offsetMap.stages)
-        )
+        stages += transformation.offsetMap.stages
+        if equationMap.hasChanges, pauseMap.hasChanges || substituted.offsetMap.hasChanges {
+            stages.append(equationMap.anchors(through: [symbolMap, pauseMap] + transformation.offsetMap.stages))
+        }
+        return ReaderViewModel.ChapterSpeech(inputs: self, transformation: transformation, offsetMap: ComposedOffsetMap(stages: stages))
     }
 
     /// Whether two sets of inputs are the same. The texts must be the same
@@ -122,6 +173,7 @@ struct ChapterSpeechInputs: Equatable, Sendable {
     /// other characters, at other offsets.
     static func == (lhs: ChapterSpeechInputs, rhs: ChapterSpeechInputs) -> Bool {
         lhs.chapterIndex == rhs.chapterIndex
+            && lhs.language == rhs.language && lhs.equations == rhs.equations
             && lhs.punctuationPauseLevel == rhs.punctuationPauseLevel
             && lhs.repeatedSymbolRule == rhs.repeatedSymbolRule
             && lhs.skippedHeadingIDs == rhs.skippedHeadingIDs

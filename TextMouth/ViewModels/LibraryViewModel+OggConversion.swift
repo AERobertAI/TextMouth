@@ -21,6 +21,15 @@ enum OggConversionWait: Equatable, Sendable {
     /// file changed.
     case bookChanged
 
+    /// A conversion failure can quote the original file. A feed item can
+    /// carry its title in both that file name and the name of the book.
+    func logLine(for book: Book) -> String {
+        let reason: String
+        if book.isFeedItem, case .failed = self { reason = "its conversion failed" } // l10n: no (debug log)
+        else { reason = logReason }
+        return "OGG_CONVERSION_WAITS: \(book.diagnosticTitle): \(reason)"
+    }
+
     /// The reason the debug log gives.
     var logReason: String {
         switch self {
@@ -501,7 +510,7 @@ extension LibraryViewModel {
         } catch {
             ImportAudioConverter.discard(renamed + replaced)
             guard !Task.isCancelled else {
-                DiagnosticLog.event(.storage, "OGG_CONVERSION_CANCELLED: \(book.title)")
+                DiagnosticLog.event(.storage, "OGG_CONVERSION_CANCELLED: \(book.diagnosticTitle)")
                 return .cancelled
             }
             return await wait(.failed(Self.loggable(error)), for: book)
@@ -537,7 +546,7 @@ extension LibraryViewModel {
         let after = conversions.reduce(0) { $0 + $1.bytesAfter }
         DiagnosticLog.event(
             .storage,
-            "OGG_CONVERTED: \(book.title): \(conversions.count) track(s) in "
+            "OGG_CONVERTED: \(book.diagnosticTitle): \(conversions.count) track(s) in "
                 + String(format: "%.1f", Date().timeIntervalSince(started) / 60)
                 + " minute(s), \(before) bytes before, \(after) bytes after"
         )
@@ -598,10 +607,10 @@ extension LibraryViewModel {
     /// hears so, unless the conversion of that very book, `endedBookID`, has
     /// ended, which is told of by itself.
     private func endWaitIfConversionStoodStill(endOf endedBookID: UUID? = nil) {
-        guard let bookID = oggConversion.endWaitIfItStoodStill(), let title = bookByID(bookID)?.title else { return }
-        DiagnosticLog.event(.storage, "OGG_CONVERSION_STOOD_STILL: \(title)")
+        guard let bookID = oggConversion.endWaitIfItStoodStill(), let book = bookByID(bookID) else { return }
+        DiagnosticLog.event(.storage, "OGG_CONVERSION_STOOD_STILL: \(book.diagnosticTitle)")
         guard bookID != endedBookID else { return }
-        tellOfImport(OggConversionWording.stoodStill(title: title))
+        tellOfImport(OggConversionWording.stoodStill(title: book.title))
     }
 
     /// Commits the converted tracks of `book`, a book of tracks in
@@ -828,7 +837,7 @@ extension LibraryViewModel {
             let restored = PackageFileBeforeInstall(indexBefore.url)
             guard indexBefore.isKept, restored.isKept, indexBefore.keptBytes == restored.keptBytes,
                   (try? ImportAudioConverter.renameTracks(of: named.map(\.reversed), inManifestOf: folder, bookID: book.id)) == true else {
-                DiagnosticLog.event(.storage, "OGG_CONVERSION_NOT_UNDONE: \(book.title): kept both sets of tracks")
+                DiagnosticLog.event(.storage, "OGG_CONVERSION_NOT_UNDONE: \(book.diagnosticTitle): kept both sets of tracks")
                 return
             }
             ImportAudioConverter.discard(named)
@@ -892,7 +901,8 @@ extension LibraryViewModel {
         } catch {
             DiagnosticLog.event(
                 .storage,
-                "AUDIO_EDITS_LEFT_BEHIND: \(book.title): its audio was converted, and its edits could not follow: \(loggable(error))"
+                "AUDIO_EDITS_LEFT_BEHIND: \(book.diagnosticTitle): its audio was converted, and its edits could not follow: "
+                    + loggable(error, for: book)
             )
         }
         return transcript.flatMap { TranscriptStore.install($0, forConvertedBook: book) }
@@ -929,7 +939,7 @@ extension LibraryViewModel {
             return .waiting(.failed(Self.loggable(error)))
         }
         // The book may have moved or left the library while it converted.
-        guard let row = library.books.firstIndex(where: { $0.id == book.id }),
+        guard let row = libraryBookIndex(book.id),
               library.books[row].filePath == book.filePath else {
             ImportAudioConverter.discard([analyzed.named])
             return .waiting(.bookChanged)
@@ -965,7 +975,7 @@ extension LibraryViewModel {
             await StorageBoundary.shared.waitForRelease(after: StorageBoundary.shared.releases)
             if bookByID(book.id)?.filePath != book.filePath { wait = .bookChanged }
         }
-        DiagnosticLog.event(.storage, "OGG_CONVERSION_WAITS: \(book.title): \(wait.logReason)")
+        DiagnosticLog.event(.storage, wait.logLine(for: book))
         return .waiting(wait)
     }
 
@@ -1002,7 +1012,9 @@ extension LibraryViewModel {
 
     /// `error` as the debug log may give it: a conversion's own words, which
     /// name files, never paths, or else only its domain and code.
-    nonisolated static func loggable(_ error: Error) -> String {
+    /// A feed file's name can reveal the episode's title.
+    nonisolated static func loggable(_ error: Error, for book: Book? = nil) -> String {
+        if book?.isFeedItem == true { return error.logSummary }
         if let failure = error as? ImportAudioConverter.Failure, let words = failure.errorDescription { return words }
         return error.logSummary
     }
@@ -1053,7 +1065,8 @@ extension TranscriptStore {
         } catch {
             DiagnosticLog.event(
                 .storage,
-                "TRANSCRIPT_LEFT_BEHIND: \(book.title): its audio was converted, and its transcript could not follow: \(LibraryViewModel.loggable(error))"
+                "TRANSCRIPT_LEFT_BEHIND: \(book.diagnosticTitle): its audio was converted, and its transcript could not follow: "
+                    + LibraryViewModel.loggable(error, for: book)
             )
             return nil
         }

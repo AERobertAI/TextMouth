@@ -64,6 +64,35 @@ final class EPUBHeadingRecoveryTests: XCTestCase {
         XCTAssertEqual(direct.chapters.map(\.text), content.chapters.map(\.text))
     }
 
+    /// An EPUB 3 TOC link holding MathML reads the equation cleanly without
+    /// concatenating `<annotation>` sources into chapter titles or headings.
+    func testEPUB3NavigationReadsEquationsInTOCLabelsWithoutAnnotations() throws {
+        let html = "<html><body><p id='intro'>Opening.</p><p id='part'>Detail.</p></body></html>"
+        let book = try makeBook(
+            chapters: [("Text/one.xhtml", html)],
+            extraFiles: ["Navigation/nav.xhtml": """
+            <html xmlns:epub="http://www.idpf.org/2007/ops"><body>
+            <nav epub:type="toc"><ol>
+            <li><a href="../Text/one.xhtml">Powers of <math><semantics><msup><mi>x</mi><mn>2</mn></msup><annotation encoding="application/x-tex">x^2</annotation></semantics></math></a><ol>
+              <li><a href="../Text/one.xhtml#part">Identity <math><semantics><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><annotation encoding="application/x-tex">a+b</annotation></semantics></math></a></li>
+            </ol></li>
+            </ol></nav></body></html>
+            """],
+            manifest: """
+            <item id="nav" href="../Navigation/nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+            """
+        )
+        let cached = try MarkdownCacheService.loadFromCache(for: book)
+        let direct = try EPUBParser.parse(url: URL(fileURLWithPath: book.filePath))
+        for content in [cached, direct] {
+            let chapter = try XCTUnwrap(content.chapters.first)
+            XCTAssertEqual(chapter.title, "Powers of x²")
+            XCTAssertEqual(content.allHeadings.map(\.text), ["Powers of x²", "Identity a + b"])
+            XCTAssertFalse(chapter.title.contains("x^2"))
+            XCTAssertFalse(chapter.title.contains("<!--"))
+        }
+    }
+
     /// NCX references are relative to the NCX, including sibling directories,
     /// encoded filenames, and nested sections within the same spine document.
     func testNestedNCXUsesDeclaredSpineTOCAndCanonicalPaths() throws {

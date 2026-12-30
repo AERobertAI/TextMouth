@@ -90,10 +90,16 @@ extension ReaderViewModel {
                 outcome = .failure(.damaged)
             }
             let finished = outcome
-            DispatchQueue.main.async {
-                self?.finishUnlock(finished, choice: choice, book: book)
-            }
+            DispatchQueue.main.async { Self.unlockEnded(finished, choice: choice, book: book, for: self) }
         }
+    }
+
+    /// Hands the outcome of an attempt to `reader`. One that is gone, its
+    /// window closed while the password was tried, leaves the book locked: it
+    /// would open without its password until TextMouth quits.
+    static func unlockEnded(_ outcome: Result<Void, UnlockFailure>, choice: UnlockChoice, book: Book, for reader: ReaderViewModel?) {
+        if let reader { return reader.finishUnlock(outcome, choice: choice, book: book) }
+        if case .success = outcome { UnlockedSources.release(book.bookFileURL) }
     }
 
     /// What follows an attempt: on success, the password is remembered when

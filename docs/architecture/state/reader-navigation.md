@@ -61,10 +61,12 @@ Library search requests (libsearch): the move to a match that Search Library ope
 - Tests: LibrarySearchJumpTests, in the reader-text area of Scripts/test/areas.conf.
 
 ### Search Library on the iPhone
-<!-- id: phone-search-library-screen; keys: PhoneLibrarySearchView, PhoneLibrarySearchOpener, librarySearch route, screenOpened, focus, rotors; src: TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift, TextMouth/Phone/PhoneLibrarySearch.swift, TextMouth/Phone/PhoneRoute.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Views/LibrarySearch/LibrarySearchRotors.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift -->
+<!-- id: phone-search-library-screen; keys: PhoneLibrarySearchView, PhoneLibrarySearchOpener, librarySearch route, screenOpened, focus, rotors; src: TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift, TextMouth/Phone/PhoneLibrarySearch.swift, TextMouth/Phone/PhoneRoute.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Views/LibrarySearch/LibrarySearchRotors.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Platform/iOS/App/PhoneRootView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift -->
 
-- `PhoneLibraryView`'s navigation bar holds the Search Library button, which pushes `PhoneRoute.librarySearch`; `PhoneRootView` shows `PhoneLibrarySearchView` over `PhoneAppModel.librarySearch`.
-  - The bottom bar was not used: its four buttons are all that fit at the largest text sizes.
+- The Library's navigation button and the reader's Book Actions both reach `PhoneRoute.librarySearch`.
+  `PhoneRootView` shows `PhoneLibrarySearchView` over `PhoneAppModel.librarySearch`.
+  `PhoneRoute.showingLibrarySearch` returns to existing results or keeps the reader underneath a new search for Back.
+  If a deletion closes that reader, `leavingReader` keeps the search visible.
 - The model is the Mac's `LibrarySearchModel`, one for the process, made by `PhoneLibrarySearch.makeModel(for:)`.
   The phone gives it three things: the one-second typing pause, `PhoneAnnouncer.say` for the status, and `PhoneLibrarySearchOpener`.
 - Shared with the Mac's window, not copied:
@@ -79,7 +81,9 @@ Library search requests (libsearch): the move to a match that Search Library ope
   - The book counts as opened so that Back to the results does not close it as one opened by mistake.
 - An empty search starts on the field.
   Closing Search In returns to its button.
-  Back from a book returns to the match if it is still listed.
+  Choosing a match puts one reader above one search, even when the search started from that reader.
+  Reordering the stack can rebuild the search view, so `PhoneAppModel.searchRowLeft` keeps the row for Back until the search view returns or the search leaves the stack.
+  Back returns to the match if it is still listed.
   The rotors, the scroller and [VoiceOver](voiceover-landing.md#where-voiceover-lands) use the same row IDs.
   `focusReadsTheEnd`, `endsLeftToFocus` and `movedOffShowAll` keep the result from being spoken twice or focus moving back to Show All.
 - `ReaderViewModel.libraryJumpWordsDelay` gives the reader time to appear before it says where the search took it.

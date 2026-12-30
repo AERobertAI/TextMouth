@@ -10,6 +10,7 @@ The reader window itself and its menus are in [Reader windows](reader-windows.md
 
 Search in Book, in the Playback menu (Command-F) and as the toolbar's Search button, which VoiceOver calls "Search in book", opens a sheet with VoiceOver in the field "Search text".
 After it come the search's status and two checkboxes, Match Case and "Use regular expression", both unchecked unless you check them.
+Neither the kind of apostrophe nor the kind of space in what you type matters, except in a regular expression.
 The matches are listed as you type, and VoiceOver says how many there are, as in "12 matches".
 It lists the first 500, saying so when it finds more, in a list that keeps every row, so VoiceOver's cursor stays put in a long list.
 For a text book each result gives its words in context, the heading it is under, and where it is, as a percentage, a time or, in a book with several pages, a page, as the picker VoiceOver calls "Position display mode" chooses, as in "a drowned harbour, The Battle, at 12.5 percent of book".
@@ -25,11 +26,11 @@ A number on its own searches only for that number.
 Back to Book, or Escape, closes the sheet, and VoiceOver goes [where it was](reader-windows.md#the-readers-panels).
 
 ## Search Library from a reader
-<!-- id: reader-search-library-from-reader; keys: Option-Command-F, Find submenu, LibrarySearchWording, match in a book; src: TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: reader-search-library-from-reader; keys: Option-Command-F, Find submenu, LibrarySearchWording, match in a book; src: TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift -->
 
 Search Library, in the Edit menu's Find submenu (Option-Command-F), searches every book at once and opens a match in its reader, at those words, saying "Moved to the match, Chapter 3." once the window is in front.
 [Go Back](reader-windows.md#go-back) returns to where the reader was before (see [Search Library](search-library.md)).
-On the iPhone, Search Library is in the Library screen rather than inside a reader.
+On the iPhone, choose Search Library… in Book Actions, press Option-Command-F on a hardware keyboard, or use the Search Library button in the Library.
 
 ## Choosing a transcript result
 <!-- id: reader-choosing-transcript-result; keys: audio search result, sentence start, Moved to, Auto-play on navigate; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift -->

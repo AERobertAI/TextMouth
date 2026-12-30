@@ -79,12 +79,19 @@ Only a completed check still in time can put omissions in `notice` and announce 
 The final report uses the actual files and includes pictures lost during writing.
 
 ### How an export is shown
-<!-- id: export-shown; keys: BookExportSheet, LibraryExportSupport, ReaderBookCommandsSupport, didEverything, BOOK_EXPORT, summary; src: TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Views/Export/BookExportPresentation.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift -->
+<!-- id: export-shown; keys: BookExportSheet, LibraryExportSupport, ReaderBookCommandsSupport, didEverything, BOOK_EXPORT, summary; src: TextMouth/Views/Export/BookExportSheet.swift, TextMouth/Views/Export/BookExportPresentation.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/Library.swift, TextMouthProductionTests/BookExportSheetTests.swift -->
 
-- How others observe it: BookExportSheet shows the model, VoiceOver's focus on its first checkbox.
-  LibraryExportSupport presents it on a Library window, for the selection File > Export… finds or the books a row's context menu acts on, and ReaderBookCommandsSupport on a reader, for its book, from File > Export… or the toolbar's Export button.
-  The end is announced once (BookExportWording.finished); the dialog closes when everything was exported (didEverything), or for a share once its picker is done, and keeps its summary otherwise.
-  Each export writes one BOOK_EXPORT line, and each file that couldn't be written a BOOK_EXPORT_FAILED line.
+- On the Mac, `LibraryExportSupport` gives File > Export… and the Library's row commands the same `BookExportSheet` with Share and Save to a Folder.
+  `ReaderBookCommandsSupport` presents it for the reader's book.
+  VoiceOver starts on the first checkbox once the books are listed.
+- On both devices `LibraryFolderExport.Offer` keeps the folder's ID, path and cached book count for the context menu and VoiceOver action.
+  Only the press collects the books, including subfolders and excluding feed downloads.
+  It refuses a changed folder or count and keeps the list for the sheet.
+  After any wait, `BookExportModel.checkSelection` checks them again before staging or writing.
+  `LibrarySelectionPolicy.sameBook` accepts reading progress and rejects a replacement that reuses the book ID.
+- The end is announced once (`BookExportWording.finished`).
+  The dialog closes when everything was exported (`didEverything`) or the share picker is done, and keeps its summary otherwise.
+  Each export writes one `BOOK_EXPORT` line, and each file that couldn't be written a `BOOK_EXPORT_FAILED` line.
 
 ## Share or Save to a Folder
 <!-- id: export-share-or-save; keys: Share…, Share or save, sharing picker, staging folder, exportMode, FR72; src: TextMouth/Models/BookExportSharing.swift, TextMouth/Views/Export/BookExportModePicker.swift, TextMouth/Platform/macOS/Views/Export/BookExportSharePicker.swift, TextMouthProductionTests/BookExportShareTests.swift -->
@@ -204,7 +211,7 @@ An in-place save of a FLAC book still makes Apple Lossless.
   When there is a cover, a [PICTURE block](https://www.rfc-editor.org/rfc/rfc9639.html#section-8.8) follows the comments and ends the metadata.
 
 ## Spoken audio export
-<!-- id: spoken-audio-export; keys: Text as spoken audio, Selected text, playing time, file size, AVSpeechSynthesizer, quit hold, FMT43, FMT44; src: TextMouth/Services/SpeechExport/, TextMouth/Models/SpeechExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/App/QuitHold.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
+<!-- id: spoken-audio-export; keys: Text as spoken audio, Selected text, playing time, file size, AVSpeechSynthesizer, quit hold, FMT43, FMT44; src: TextMouth/Services/SpeechExport/, TextMouth/Models/SpeechExportWording.swift, TextMouth/Views/Export/BookExportSheet.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/App/QuitHold.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouthProductionTests/EquationSpeechTests.swift -->
 
 `BookExportKind.spokenAudio` makes [one audio file](../../user/exporting-spoken-audio.md) from a text book, a range of headings or a selection (FMT43, FMT44).
 
@@ -222,7 +229,9 @@ An in-place save of a FLAC book still makes Apple Lossless.
   Both platforms wait off the main thread for each voice lookup, since a timeout could give the whole file the wrong voice.
 - `SpeechExportText.headingPlaces` gives the options and the job the same range.
   `SpeechExportText.Measure` totals words and chapters after skips and substitutions, counting a spoken introduction and leaving out empty sections.
+  Both the count and the export use the [reader's equation words](../reading-a-book.md#play-preparing-and-starting-speech) for the chosen voice.
   A selection makes one chapter from the displayed words.
+  Only a selection with one exact match in the book takes its complete equations with it.
   `SpeechExportSection.pauseBefore` uses the book's pause once per [group of headings](../shared-helpers-values.md#chapterpauses), or the original half second between chapters at None.
   A silent section passes the group's pause to the next audible one.
   `SpeechExportJob` writes the pause at the end of the preceding chapter, so the first chapter starts at once and a kept chapter already holds its trailing silence.
@@ -265,11 +274,12 @@ An in-place save of a FLAC book still makes Apple Lossless.
   If closing a copy fails, `copyExclusively` removes the copy it made.
 
 ## Kept chapters of spoken audio
-<!-- id: speech-export-kept-chapters; keys: resume, quit, a week, Export.json, SpeechExportNote, keptWords, Discard Spoken Chapters, sweep; src: TextMouth/Services/SpeechExport/SpeechExportStore.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/SpeechExportOptionsView.swift -->
+<!-- id: speech-export-kept-chapters; keys: resume, quit, a week, Export.json, SpeechExportNote, keptWords, Discard Spoken Chapters, sweep; src: TextMouth/Services/SpeechExport/SpeechExportStore.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift, TextMouth/ViewModels/SpeechExportOptionsState.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/SpeechExportOptionsView.swift, TextMouthProductionTests/EquationSpeechTests.swift -->
 
 An export that is cut short leaves its chapters for the next one, on the Mac and the iPhone alike (FR29).
 
 - Each is a file in the device's Caches folder, in Speech Export, under a key made from the book, what is spoken of it, the voice, the speed, the pitch and the pauses between chapters.
+  `SpeechExportJob.key` includes the prepared words, so a chapter spoken in signs cannot stand in for one that now says an equation in words.
   `SpeechExportStore.key` keeps the old key when every gap is half a second, including when there is no gap to write.
   The format is not in the key.
 - `SpeechExportStore.claim()` admits one job at a time.

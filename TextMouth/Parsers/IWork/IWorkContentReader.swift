@@ -80,7 +80,7 @@ package struct IWorkTexts {
     package func attributeEntries(_ number: Int, of storage: IWorkMessage) -> [(index: Int, object: UInt64?)] {
         (storage.message(number)?.messages(1) ?? [])
             .map { entry in (index: Int(clamping: entry.integer(1) ?? 0), object: entry.reference(2)) }
-            .sorted { $0.index < $1.index }
+            .sortedStably { $0.index < $1.index }
     }
 
     /// The paragraphs of the text `storage`.

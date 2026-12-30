@@ -34,8 +34,8 @@ import TextMouthParsers
     var updates: [StoreUpdateOutcome] = []
     /// Each reading choice the sync asked the host to apply, before the host decides whether it can.
     var readingChoices: [SyncSharedValueUpdate] = []
-    /// Whether the library can be written to the disk.
-    var savesRows = true
+    /// Whether the library can be written to the disk, and whether it can when a merge has changed it.
+    var savesRows = true, savesMerges = true
     /// How many books had files away each time the sync had the library look, in order.
     var booksAway: [Int] = []
 
@@ -51,7 +51,7 @@ import TextMouthParsers
             merged.books.append(book)
         }
         library = merged
-        return application.appliedKeys
+        return savesMerges ? application.appliedKeys : []
     }
 
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool) {
@@ -105,6 +105,11 @@ import TextMouthParsers
     }
 
     func syncSaveRows() async -> Bool { savesRows }
+
+    /// Without a save, neither library.json nor a book's own record has what the host holds.
+    var syncUnsavedRecords: SyncUnsavedRecords {
+        savesRows && savesMerges ? SyncUnsavedRecords() : SyncUnsavedRecords(index: true, books: Set(library.books.map(\.id)))
+    }
 
     /// Record the request. The test host has no reader for the new encoding.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
@@ -403,6 +408,34 @@ final class SyncChangedContentTests: XCTestCase {
             let choices = mac.host.readingChoices.filter { $0.bookID == id && $0.name == BookSharedValues.textEncoding.name }
             XCTAssertEqual(choices.count, choosesAgain ? 0 : 1)
         }
+    }
+
+    /// A merge that couldn't be saved goes on to download another book's new file. What the listener takes back of it
+    /// meanwhile is their change, though the file of the library never had it (B379).
+    func testWhatIsTakenBackOfAnUnsavedMergeDuringADownloadStaysAway() async throws {
+        let world = try await makeWorld()
+        let (mac, drive) = try restartMac(of: world)
+        await sync(mac)
+        let id = try importBook("A second book.", on: mac)
+        await sync(mac)
+        await sync(world.phone)
+        try write("Revised edition.", as: Name.book, in: world.phonePackage)
+        world.phone.host.library.edit(id) { $0.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 4)] }
+        await sync(world.phone)
+
+        mac.host.savesMerges = false
+        var reachedDownload = false
+        drive.atNextRead(of: try blobName(of: world.phonePackage)) {
+            reachedDownload = true
+            XCTAssertEqual(mac.host.bookByID(id)?.bookmarks.count, 1)
+            mac.host.library.edit(id) { $0.bookmarks = [] }
+            mac.center.libraryDidChange()
+        }
+        await sync(mac)
+        XCTAssertTrue(reachedDownload)
+        mac.host.savesMerges = true
+        for device in [mac, world.phone, mac] { await sync(device) }
+        for device in [mac, world.phone] { XCTAssertEqual(device.host.bookByID(id)?.bookmarks, []) }
     }
 
     /// Another file of the same name comes for a book, and TextMouth is stopped before the library is saved.

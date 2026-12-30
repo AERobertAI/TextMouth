@@ -17,6 +17,22 @@ final class SyncRegistersTests: XCTestCase {
         XCTAssertEqual(registers.entries[key]?.value, .string("a"))
     }
 
+    /// A damaged file may list a key twice. Reading it keeps the first
+    /// entry even if a merge would give the second entry precedence.
+    func testARepeatedKeyInOneStoredListKeepsItsFirstEntry() throws {
+        struct File: Encodable {
+            let entries: [SyncEntry]
+            let throughSeq: Int
+        }
+        let key = SyncKey.book(UUID(), .title)
+        let original = entry(key, .string("First"), wall: 1)
+        let repeated = entry(key, .string("Second"), wall: 2)
+        let data = try SyncFormats.encode(File(entries: [original, repeated], throughSeq: 7))
+        let read = try SyncValueCoding.makeDecoder().decode(SyncRegisters.self, from: data)
+        XCTAssertEqual(read.inOrder, [original])
+        XCTAssertEqual(read.throughSeq, 7)
+    }
+
     /// A later entry replaces an earlier, and an earlier does not replace a later.
     func testLaterEntryWins() {
         let key = SyncKey.book(UUID(), .title)
@@ -94,6 +110,22 @@ final class SyncRegistersTests: XCTestCase {
         let file = try SyncValueCoding.makeDecoder().decode(JSONValue.self, from: SyncFormats.encode(registers))
         guard case .array(let list)? = file["entries"] else { return XCTFail("Expected a list of entries") }
         XCTAssertEqual(list.compactMap { $0["key"]?.stringValue }, [SyncKey.readingList(book: high).text] + keys.map(\.text))
+    }
+
+    /// Equal stamps can span several runs of the sort. Two devices receiving a batch
+    /// in opposite orders must still agree on every byte of their files.
+    func testTiedEntriesKeepKeyOrderAcrossALargeBatch() throws {
+        let book = UUID()
+        let batch = (0..<160).map { index in
+            entry(.bookValue(book, name: "setting\(index)"), .integer(Int64(index)), wall: Int64(index % 3))
+        }
+        var first = SyncRegisters(), second = SyncRegisters()
+        first.merge(batch)
+        second.merge(batch.reversed())
+        let expected = batch.sorted { ($0.stamp, $0.key.text) < ($1.stamp, $1.key.text) }
+        XCTAssertEqual(first.inOrder, expected)
+        XCTAssertEqual(second.inOrder, expected)
+        XCTAssertEqual(try SyncFormats.encode(first), try SyncFormats.encode(second))
     }
 
     /// A key reads back from its text, and a text that is no key reads as none.

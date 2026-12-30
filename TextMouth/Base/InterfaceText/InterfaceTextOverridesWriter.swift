@@ -47,7 +47,7 @@ package enum InterfaceTextOverridesWriter {
         let others = kept.keys.sorted().map { ($0, Node(any: kept[$0] ?? NSNull())) }
         // Each other language keeps its lines, in the fixed order of a line (a person's editor may have put `base` first).
         let all = (languages.keys.sorted().map { ($0, Node.existingLanguage(languages[$0] ?? NSNull(), code: $0)) } + [(reference.language, added)])
-            .sorted { $0.0 < $1.0 }
+            .sortedStably { $0.0 < $1.0 }
         return root(languages: all, others: others).rendered
     }
 

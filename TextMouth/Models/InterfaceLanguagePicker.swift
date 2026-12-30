@@ -90,7 +90,7 @@ enum InterfaceLanguagePicker {
         )
         let languages = PluralRules.categories.keys
             .map { (code: $0, own: ownName(of: $0)) }
-            .sorted(by: isOrderedBefore)
+            .sortedStably(by: isOrderedBefore)
             .map { language in
                 InterfaceLanguageOption(choice: .language(language.code), label: label(for: language.code, ownName: language.own, interfaceLanguage: interfaceLanguage))
             }

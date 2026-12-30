@@ -63,6 +63,7 @@ struct PhoneFeedInfoSheet: View {
     @StateObject private var deletionDays = DownloadDaysDraft()
     /// The row whose list of choices is open, if any.
     @State private var openChoice: PhoneFeedInfo.ChoiceRow?
+    @State private var folderReply = PhoneFeedFolderReply()
     /// The row whose list was last opened: `onDismiss` runs once `openChoice` is already nil, and focus returns here.
     @State private var lastOpenedChoice: PhoneFeedInfo.ChoiceRow?
     /// VoiceOver's focus, set only on return from a list of choices.
@@ -138,11 +139,13 @@ struct PhoneFeedInfoSheet: View {
             // "Choices"). Focus comes back to the row that opened it, which reads its new value.
             .sheet(item: $openChoice, onDismiss: {
                 if let lastOpenedChoice { PhoneListFocus.focus(lastOpenedChoice, state: $focusedRow) }
+                folderReply.pickerClosed()
             }, content: { row in
                 choices(for: row)
             })
         }
         .phoneSheetEscape { onDone() }
+        .onDisappear(perform: folderReply.close)
         .savingDownloadDays(deletionDays, in: model.ownDays, followsGlobal: model.deletesAfterGlobalDays)
     }
 
@@ -284,10 +287,9 @@ struct PhoneFeedInfoSheet: View {
     private func choices(for row: PhoneFeedInfo.ChoiceRow) -> some View {
         switch row {
         case .folder:
-            PhoneChoiceSheet(
-                title: FeedWording.folderInfoLabel,
-                choices: PhoneFeedInfo.folderChoices(folderOptions),
-                selected: model.folderPath
+            PhoneFeedFolderChoices(
+                title: FeedWording.folderInfoLabel, library: model.library, picker: .feedDownloads(feedFolders),
+                options: folderOptions, selected: model.folderPath, reply: folderReply
             ) { path in
                 model.chooseFolder(atPath: path)
             }

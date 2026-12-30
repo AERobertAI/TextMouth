@@ -2901,7 +2901,7 @@ extension [Bookmark] {
     /// Puts the bookmarks in the order they were made in, by date, then ID, and numbers them so: every device then gives
     /// the bookmarks that a sync brought together the same numbers.
     mutating func numberByDate() {
-        sort { ($0.dateCreated, $0.id.uuidString) < ($1.dateCreated, $1.id.uuidString) }
+        sortStably { ($0.dateCreated, $0.id.uuidString) < ($1.dateCreated, $1.id.uuidString) }
         for index in indices { self[index].number = index + 1 }
     }
 
@@ -3129,8 +3129,8 @@ extension Book {
 
         // Each bookmark, where it still is as it was. The first of any
         // bookmarks sharing an ID answers for it.
-        let originalBookmarks = Dictionary(original.bookmarks.map { ($0.id, $0) }) { first, _ in first }
-        let movedBookmarks = Dictionary(moved.bookmarks.map { ($0.id, $0) }) { first, _ in first }
+        let originalBookmarks = original.bookmarks.firstByID
+        let movedBookmarks = moved.bookmarks.firstByID
         bookmarks = bookmarks.map { held in
             guard Self.isAsStored(held, originalBookmarks[held.id]), let now = movedBookmarks[held.id] else { return held }
             return now

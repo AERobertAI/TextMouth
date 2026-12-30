@@ -573,7 +573,7 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
     /// did. A download waiting for the item waits on, for the new task.
     private func followTheCellularChoice() {
         guard let session else { return }
-        let stale = running.filter { $0.value.task.requestAllowsCellular != allowsCellular(for: $0.value.name) }
+        let stale = running.keepingEntries { $0.value.task.requestAllowsCellular != allowsCellular(for: $0.value.name) }
         for key in stale.keys {
             stopTask(of: key)
             // Every task under way is of an item the manager wants or awaits

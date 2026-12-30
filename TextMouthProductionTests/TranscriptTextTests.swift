@@ -558,6 +558,16 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertNil(Self.timedText.passage(atTextOffset: 20, heardAt: 40, inChapter: 0), "a text without passages")
     }
 
+    /// The time alone names the first sentence once it has begun, although
+    /// a passage without a recording stands before it.
+    func testAPlaceInsideTheFirstSentenceNeedsNoPassage() throws {
+        let text = try narratedTextWithPassages()
+        let words = try XCTUnwrap(text.index.chapter(0)?.sentences.first { $0.unrecorded == nil })
+        XCTAssertEqual(words.startMilliseconds, 0)
+        XCTAssertNotNil(text.passage(atTextOffset: words.characterOffset, heardAt: 0, inChapter: 0))
+        XCTAssertNil(text.passage(atTextOffset: words.characterOffset, heardAt: 10, inChapter: 0))
+    }
+
     /// A selection carried over from another text can be outside the
     /// current chapter. Clamp before subtracting a positive body start.
     func testOutOfRangeTextPlacesCannotOverflowInAPassage() throws {

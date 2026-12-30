@@ -43,6 +43,8 @@ Part of [TextMouth's documentation](../../README.md).
   Unchecked, capital and small letters match each other, with the full folding of Unicode: "STRASSE" finds "Straße".
   Checked, a match must have the same capital and small letters.
   Either way, a letter with an accent written as one character matches the same letter written as a base letter and a combining mark.
+- Neither the kind of apostrophe nor the kind of space in what you type matters, except in a regular expression.
+  So "don't" finds the word with a curly apostrophe, and "Mr. Darcy" finds the two words joined by a no-break space.
 - A search matches whole characters: "e" does not find the e inside "é" written as e and a combining mark, and a word with a soft hyphen or a zero-width space inside it is not found by its plain spelling.
 - Regular Expression, unchecked unless you check it, makes the search text an ICU regular expression, the kind Search in Book takes.
   Matches may cross line ends.
@@ -168,10 +170,14 @@ Part of [TextMouth's documentation](../../README.md).
 - The debug log has one line for each background pass, LIBRARY_SEARCH_PREPARATION, with counts only (see [Folders of this Mac's own](this-macs-folders.md)).
 
 ## On the iPhone
-<!-- id: library-search-iphone; keys: Search Library button, iPhone screen, switches, Stop, Back, typing pause, focus; src: TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift, TextMouth/Phone/PhoneLibrarySearch.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/ViewModels/LibrarySearchModel.swift -->
+<!-- id: library-search-iphone; keys: Search Library button, iPhone screen, Book Actions, switches, Stop, Back, typing pause, focus; src: TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift, TextMouth/Phone/PhoneLibrarySearch.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneRoute.swift -->
 
 - Search Library is a button at the top of every Library screen, right after the screen's title and before the field "Search books".
   Its hint is "Opens a search of the text of every book in the library."
+- In the reader, choose Search Library… in Book Actions, or press Option-Command-F there or in the Library.
+  Back from a new search returns to the book until you choose a match.
+  If the book closes during the search, the search stays open and Back returns to the Library.
+  From a match, Search Library… takes you back to the same results.
 - It opens a screen called "Search Library", which finds what the Mac's window finds: the same matches, in the same order, with the same limits and the same words.
   What VoiceOver reaches, in order:
   - Back, and the title.

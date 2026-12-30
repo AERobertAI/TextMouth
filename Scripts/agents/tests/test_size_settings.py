@@ -57,6 +57,12 @@ def on_github(yes):
         yield
 
 
+def swift_words(found):
+    """The words that the settings `found` pass Swift's compiler for every module, but for those it inherits."""
+    flags, = (item.partition("=")[2] for item in found if item.startswith("OTHER_SWIFT_FLAGS="))
+    return shlex.split(flags.replace("$(inherited)", ""))
+
+
 class OptimizerTests(unittest.TestCase):
     """What Swift's optimizer makes of a copy that is changed inside a closure, in a program built as the apps are."""
 
@@ -67,13 +73,13 @@ print(wrong.isEmpty ? "right" : "wrong: " + wrong.joined(separator: ", "))
 """
 
     def said(self, profile, without=()):
-        """What the program prints, built with the Swift flags of `profile` less those named in `without`."""
-        flags, = (item for item in size_settings.settings(without, profile) if item.startswith("OTHER_SWIFT_FLAGS="))
+        """What the program prints, built with the Swift flags of `profile`, less those named in `without`."""
+        flags = swift_words(size_settings.settings(without, profile))
         with tempfile.TemporaryDirectory() as folder:
             main, program = Path(folder) / "main.swift", Path(folder) / "ways"
             main.write_text(self.MAIN, encoding="utf-8")
             command = ["xcrun", "swiftc", "-swift-version", "6", "-Osize", "-whole-module-optimization",
-                       *shlex.split(flags.partition("$(inherited) ")[2]), str(self.WAYS), str(main), "-o", str(program)]
+                       *flags, str(self.WAYS), str(main), "-o", str(program)]
             built = subprocess.run(command, capture_output=True, text=True, cwd=folder)
             self.assertEqual(built.returncode, 0, built.stderr)
             return subprocess.run([str(program)], capture_output=True, text=True, check=True).stdout.strip()
@@ -111,10 +117,9 @@ class SizeSettingsTests(unittest.TestCase):
 
     def test_the_goldens_leave_out_internalize_at_link_alone(self):
         found = size_settings.settings(without=size_settings.LEFT_OUT_FOR_TESTS, profile=FULL)
-        self.assertEqual(len(found), 4)
-        self.assertIn("-Xfrontend -conditional-runtime-records", found[3])
-        self.assertNotIn("internalize", found[3])
-        self.assertIn("SWIFT_LTO=YES", found)
+        whole = size_settings.settings(profile=FULL)
+        self.assertNotEqual(found, whole)
+        self.assertEqual(found, [each.replace(" -Xfrontend -internalize-at-link", "") for each in whole])
 
     def test_the_goldens_command_has_every_setting_of_its_profile_but_that_flag(self):
         # The script's own dry run, which prints the command and builds nothing. A test bundle cannot link against an
@@ -175,9 +180,10 @@ class SizeSettingsTests(unittest.TestCase):
             self.assertEqual(re.findall(r'BlueprintName = "(\w+)"', action), [scheme])
 
     def test_leaving_out_every_flag_and_step_leaves_no_other_swift_flags(self):
-        named = (*size_settings.FRONTEND_FLAGS, *size_settings.LEFT_OUT_STEPS)
-        self.assertFalse(any(item.startswith("OTHER_SWIFT_FLAGS") for item in size_settings.settings(without=named, profile=FULL)))
-        self.assertIsNone(size_settings.swift_flags((), ()))
+        named = (*size_settings.FRONTEND_FLAGS, *size_settings.LEFT_OUT_STEPS, *size_settings.LLVM_OPTIONS,
+                 *size_settings.LEFT_OUT_FOR_SIZE)
+        self.assertFalse(any("SWIFT_FLAGS" in item for item in size_settings.settings(without=named, profile=FULL)))
+        self.assertIsNone(size_settings.swift_flags((), (), ()))
         self.assertTrue(set(named) <= size_settings.known_names(), "each can be named on the command line")
 
     def test_every_release_build_and_its_tests_leave_the_optimizers_step_out(self):
@@ -185,6 +191,35 @@ class SizeSettingsTests(unittest.TestCase):
             for found in (size_settings.settings(profile=profile), size_settings.testable(profile)):
                 flags, = (item for item in found if item.startswith("OTHER_SWIFT_FLAGS="))
                 self.assertIn("-Xllvm -sil-disable-pass=compute-escape-effects", flags, profile)
+
+    def test_every_release_build_and_its_tests_ask_llvm_for_its_options_once(self):
+        # LLVM refuses an option that it is given twice, and the build then fails.
+        self.assertIn("-enable-linkonceodr-outlining", size_settings.LLVM_OPTIONS)
+        for option in size_settings.LLVM_OPTIONS:
+            for profile in (FULL, LIGHT):
+                for found in (size_settings.settings(profile=profile), size_settings.testable(profile)):
+                    flags, = (item for item in found if item.startswith("OTHER_SWIFT_FLAGS="))
+                    self.assertEqual(flags.split().count(option), 1, profile)
+                    self.assertIn(f"-Xllvm {option}", flags, profile)
+                self.assertNotIn(option, " ".join(size_settings.settings(without=(option,), profile=profile)), profile)
+
+    def test_every_module_goes_without_the_step_that_copies_functions_for_closures(self):
+        step = "-sil-disable-pass=closure-specialization"
+        for profile in (FULL, LIGHT):
+            for found in (size_settings.settings(profile=profile), size_settings.testable(profile)):
+                words = swift_words(found)
+                self.assertEqual(words.count(step), 1, profile)
+                self.assertEqual(words[words.index(step) - 1], "-Xllvm", profile)
+                self.assertFalse([word for word in words if "$" in word], "a word that would differ from module to module")
+            self.assertNotIn(step, " ".join(size_settings.settings(without=("closure-specialization",), profile=profile)), profile)
+
+    def test_every_release_build_asks_the_linker_for_small_message_stubs(self):
+        option = "OTHER_LDFLAGS=$(inherited) -Xlinker -objc_stubs_small"
+        for profile in (FULL, LIGHT):
+            self.assertIn(option, size_settings.settings(profile=profile), profile)
+            self.assertIn(option, size_settings.testable(profile), profile)
+            for name in ("-objc_stubs_small", "OTHER_LDFLAGS"):
+                self.assertNotIn("LDFLAGS", " ".join(size_settings.settings(without=(name,), profile=profile)), (profile, name))
 
     def test_auto_is_full_on_github_actions_and_light_anywhere_else(self):
         self.assertEqual(size_settings.resolved(AUTO, {"GITHUB_ACTIONS": "true"}), FULL)
@@ -199,7 +234,8 @@ class SizeSettingsTests(unittest.TestCase):
         # Full link-time optimization's link takes several GB, so no setting of it may reach a light build.
         found = size_settings.settings(profile=LIGHT)
         self.assertEqual(found[0], "GCC_OPTIMIZATION_LEVEL=z")
-        self.assertEqual(len(found), 2, "the C code's level, and OTHER_SWIFT_FLAGS")
+        self.assertEqual([item.partition("=")[0] for item in found],
+                         ["GCC_OPTIMIZATION_LEVEL", "OTHER_SWIFT_FLAGS", "OTHER_LDFLAGS"])
         self.assertNotIn("LTO", " ".join(found))
         self.assertEqual(size_settings.settings(profile=AUTO, environ={}), found)
         self.assertEqual(size_settings.settings(profile=AUTO, environ={"GITHUB_ACTIONS": "true"}),

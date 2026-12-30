@@ -12,7 +12,9 @@ import TextMouthSearch
 enum AudioEditSetAside {
     /// What a file that was put aside holds.
     enum Item: Hashable, Sendable {
-        case edits(Edits)
+        /// Share the immutable history through the file, row and question.
+        /// Taking a list to put back still gives the editor its own value.
+        indirect case edits(Edits)
         case sound(Sound)
 
         /// The edits that can be heard and put back; nil for a sound, and for edits nobody can tell apart.

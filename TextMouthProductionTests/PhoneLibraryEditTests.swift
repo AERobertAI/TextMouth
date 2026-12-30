@@ -172,6 +172,37 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(rows.editSelection, [b.id])
     }
 
+    /// A single-row command has the same scope as a selection of that row.
+    /// Even without a wait, a changed question must prevent the removal.
+    func testOneRowChecksOnlyThatBookAndStillNeedsCurrentConsent() {
+        let busy = PhoneLibraryFixture.book("Notes")
+        let chosen = PhoneLibraryFixture.book("Reports")
+        let books = [busy, chosen]
+        let one = CollectionOfOne(chosen)
+        let missing = LibraryCloudWording.notDownloaded(titles: [chosen.title])
+        var checked: [UUID] = []
+        /// Record the order as well as the reason for refusing the move.
+        func cloud(_ id: UUID) -> BookCloudState? {
+            checked.append(id)
+            return .inCloud
+        }
+        XCTAssertEqual(PhoneLibraryEdit.fileRefusal(
+            for: books.dropFirst(), moving: true, transcribing: busy.id, exporting: [], cloud: cloud
+        ), missing)
+        XCTAssertEqual(PhoneLibraryEdit.fileRefusal(
+            for: one, moving: true, transcribing: busy.id, exporting: [], cloud: cloud
+        ), missing)
+        XCTAssertEqual(checked, [chosen.id, chosen.id])
+
+        let library = PhoneLibraryFixture.model(books: books)
+        var checks = 0
+        library.whenReadyForRemoval(of: one, checking: {
+            checks += 1
+            return false
+        }) { XCTFail("A stale request must never remove the row") }
+        XCTAssertEqual(checks, 1)
+    }
+
     /// One busy or unavailable book stops a file command before it touches
     /// any package. Reading-list membership doesn't depend on a download.
     func testFileCommandsWaitForDownloadsTranscriptionAndExport() {
@@ -252,6 +283,13 @@ extension PhoneLibraryEditTests {
         reading.openBookIDs = Set(selection.map(\.id))
         let warning = reading.deletionMessage(RemovalChoiceWording(books: selection, movesToTrash: false).title, deleting: selection)
         XCTAssertTrue(warning.hasSuffix("1 open book closes; 2 open downloads close."), warning)
+        // The feed asks with its dictionary values. Removing the same downloads
+        // from the library should name exactly the same readers that will close.
+        let downloads = ["discussion": episode, "debate": another]
+        let question = RemovalChoiceWording(books: [episode, another], movesToTrash: false).title
+        let fromFeed = reading.deletionMessage(question, deleting: downloads.values)
+        XCTAssertTrue(fromFeed.hasSuffix("2 open downloads close."), fromFeed)
+        XCTAssertEqual(fromFeed, reading.deletionMessage(question, deleting: [episode, another]))
         // The download on another device stays, so only the books are said to go there.
         let reach = "Sync is on, so books you remove here are also deleted on your other devices."
         XCTAssertTrue(mixed.message.contains(reach), mixed.message)

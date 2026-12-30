@@ -4,7 +4,7 @@ import TextMouthBase
 
 // PhoneLibraryStorageRows.swift: what Settings' Storage section shows of the
 // library itself, as the Mac's Storage tab does (FR91): its counts, and the
-// two commands that maintain it. Each view gives the section its rows, under
+// commands that maintain it. Each view gives the section its rows, under
 // a heading of their own.
 
 /// Library Statistics: a row for each count, which VoiceOver reads as its
@@ -105,7 +105,7 @@ struct PhoneTextExtractionProgress: View {
     }
 }
 
-/// Library Maintenance: Find Duplicate Books and Redo Text Extraction. Above
+/// Library Maintenance starts with Find Duplicate Books and Redo Text Extraction. Above
 /// its heading stand the files not imported, while there are any: as the last
 /// of them goes, VoiceOver goes to this heading, so they share one focus.
 ///
@@ -118,7 +118,7 @@ struct PhoneTextExtractionProgress: View {
 /// sheet or question closes, and to Redo Text Extraction when it was on the
 /// progress as the work ended.
 struct PhoneLibraryMaintenance: View {
-    /// The library both commands work on.
+    /// The library these commands work on.
     private let library: LibraryViewModel
     /// The work under way and what the last redo did. The library keeps
     /// them, so they are here again when Settings is opened again.
@@ -178,6 +178,7 @@ struct PhoneLibraryMaintenance: View {
                     .phoneWholeWords()
             }
         }
+        PhoneDirectoryMaintenance(library: library, center: library.failureCenter, rebuild: library.directoryRebuild)
     }
 
     /// Redo Text Extraction, with its question.
@@ -264,6 +265,87 @@ struct PhoneLibraryMaintenance: View {
     /// iOS 26 hasn't been measured.
     private func returnFocus(to target: Target) {
         PhoneListFocus.focus(target, state: $focus)
+    }
+}
+
+/// Keep progress and the result with the library even if Settings closes
+/// while an import finishes. A second visit cannot start a second rebuild.
+@MainActor
+final class PhoneDirectoryRebuild: ObservableObject {
+    @Published private(set) var status: StorageStatus?
+    @Published private var isRunning = false
+
+    /// The Mac's gate, checked both on display and after confirmation.
+    func isUnavailable(in library: LibraryViewModel) -> Bool {
+        StorageSettingsView.maintenanceUnavailable(
+            isRecoveringIndex: library.indexRecovery != nil,
+            isRunning: isRunning || library.dataDirectoryMove != nil,
+            isLibraryUnavailable: library.dataDirectoryUnavailability != nil
+        )
+    }
+
+    /// Let the rebuild finish its writes if the listener locks the phone.
+    /// Wait for the question to close before announcing a short run's result.
+    func start(in library: LibraryViewModel) {
+        guard !isUnavailable(in: library) else { return }
+        isRunning = true
+        status = .running(.rebuild)
+        let endHold = library.beginHold("Rebuilding the directory") // l10n: no (iOS background task name)
+        Task { @MainActor in
+            defer { endHold() }
+            let outcome = await StorageSettingsView.run(.rebuild, in: library) { self.status = $0.announced() }
+            let result = StorageStatus.finished(outcome)
+            status = result
+            isRunning = false
+            PhoneTextRulesModel.sayOnceFocusIsBack([result.message])
+        }
+    }
+}
+
+/// The Mac's Storage Directory commands that apply to the phone's private library.
+private struct PhoneDirectoryMaintenance: View {
+    @ObservedObject var library: LibraryViewModel
+    @ObservedObject var center: PersistenceFailureCenter
+    @ObservedObject var rebuild: PhoneDirectoryRebuild
+    @State private var asksToRebuild = false
+    private typealias Words = StorageSettingsWording
+
+    /// A temporary index must never be saved over the library being recovered.
+    private var canSave: Bool {
+        library.indexRecovery == nil && library.dataDirectoryUnavailability == nil
+    }
+
+    var body: some View {
+        // Dismiss hides a Library notice. Only a successful write can clear
+        // an unsaved change here, and a failed cleanup is never a save.
+        let rows = center.unsavedRows
+        if canSave, !rows.isEmpty {
+            Text(StorageSettingsView.unsavedExplanation(rows))
+                .phonePrimaryText()
+                .phoneWholeWords()
+            if rows.contains(where: \.canRetry) {
+                PhoneActionButton(title: Words.retrySavingTitle) {
+                    guard canSave else { return }
+                    center.retryUnsavedChanges(announcing: true)
+                }
+                .accessibilityHint(Words.retrySavingHint)
+            }
+        }
+        PhoneActionButton(title: Words.rebuildDirectoryTitle) { asksToRebuild = true }
+            .accessibilityLabel(Words.rebuildDirectoryLabel)
+            .accessibilityHint(Words.rebuildDirectoryHint)
+            .disabled(rebuild.isUnavailable(in: library))
+            .phoneAlert(Words.rebuildDirectoryTitle, isPresented: $asksToRebuild) {
+                Button(CommonWording.cancel, role: .cancel) {}
+                Button(Words.rebuildButtonTitle) { rebuild.start(in: library) }
+            } message: {
+                Text(Words.rebuildMessage)
+            }
+        if let status = rebuild.status {
+            Text(status.message)
+                .phonePrimaryText()
+                .phoneWholeWords()
+        }
     }
 }
 

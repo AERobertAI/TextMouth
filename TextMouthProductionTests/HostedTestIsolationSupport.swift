@@ -15,8 +15,16 @@ import XCTest
 /// its limit of 1.0) would otherwise fail a test that checks only that the app does not run away. A value below 1, or one that is
 /// not a number, is read as 1, so the scale can only widen a limit, and nothing on the development Mac sets it.
 enum TestMachine {
-    /// The factor the limits of timing tests are multiplied by.
-    static let timeScale: Double = scale(from: ProcessInfo.processInfo.environment["TEXTMOUTH_TEST_TIME_SCALE"])
+    /// The factor the limits of timing tests are multiplied by. The iPhone's tests run on GitHub alone, and the script that
+    /// starts them hands over no factor: they take the one that run-on-runner.py names (`RUNNER_TIME_SCALE`).
+    static let timeScale: Double = {
+        let given = ProcessInfo.processInfo.environment["TEXTMOUTH_TEST_TIME_SCALE"]
+        #if os(macOS)
+        return scale(from: given)
+        #else
+        return scale(from: given ?? "2.5")
+        #endif
+    }()
 
     /// The factor `text` (the environment's value, or nil) stands for: the number when it is one of 1 or more, else 1.
     static func scale(from text: String?) -> Double {

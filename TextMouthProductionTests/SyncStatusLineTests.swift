@@ -111,13 +111,17 @@ final class SyncStatusLineTests: XCTestCase {
     /// The detail lines name the devices heard from, and the backup's progress while it goes on.
     func testDetailLines() {
         var status = upToDate
-        status.lastHeard = ["iPhone": Date(timeIntervalSince1970: 50)]
+        status.lastHeard = ["iPhone": Date(timeIntervalSince1970: 50), "Mac": Date(timeIntervalSince1970: 25)]
         status.booksBackedUp = 612
         status.booksToBackUp = 750
         let lines = SyncStatusLine.detailLines(for: status, time: time)
-        XCTAssertEqual(lines, [SyncWording.lastHeard(from: "iPhone", at: "9:41 AM"), SyncWording.backingUp(done: 612, total: 750)])
+        XCTAssertEqual(lines, [
+            SyncWording.lastHeard(from: "Mac", at: "9:41 AM"),
+            SyncWording.lastHeard(from: "iPhone", at: "9:41 AM"),
+            SyncWording.backingUp(done: 612, total: 750),
+        ])
         status.booksBackedUp = 750
-        XCTAssertEqual(SyncStatusLine.detailLines(for: status, time: time).count, 1, "a finished backup says nothing")
+        XCTAssertEqual(SyncStatusLine.detailLines(for: status, time: time), Array(lines.dropLast()), "a finished backup says nothing")
     }
 
     /// What this version can't read, and so leaves out of the sync, is said in lines of its own (B134), while the

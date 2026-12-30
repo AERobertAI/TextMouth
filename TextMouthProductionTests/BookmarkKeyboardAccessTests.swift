@@ -439,7 +439,9 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         XCTAssertEqual(BookmarkPanelView.openingFocusTarget(for: unmarked), .addButton)
     }
 
-    /// Adding a bookmark from the panel sends focus to the new bookmark.
+    /// Adding a bookmark from the panel sends focus to the new bookmark,
+    /// which is where Add Bookmark was pressed, though the book has played on
+    /// into another chapter while the note was written.
     func testAddingFromThePanelFocusesTheNewBookmark() throws {
         let reader = makeReader(
             bookmarks: makeBookmarks(count: 2),
@@ -447,13 +449,16 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         )
         defer { reader.close() }
 
+        let pressed = reader.cursorPlace
+        reader.cursorPlace = TextPlace(chapter: 5, offset: 60)
         var target: BookmarkPanelFocusTarget?
         recordingAnnouncements {
-            target = BookmarkPanelView.add(note: "Fork in the road", to: reader)
+            target = BookmarkPanelView.add(note: "Fork in the road", at: pressed, to: reader)
         }
 
         let added = try XCTUnwrap(reader.bookmarks.first { $0.label == "Fork in the road" })
         XCTAssertEqual(target, .bookmark(added.id))
+        XCTAssertEqual([added.chapterIndex, added.characterOffset], [4, 2])
     }
 
     /// Saving a note keeps focus on the edited bookmark, and the list keeps
@@ -841,6 +846,25 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
             }
         }
         XCTAssertEqual(reader.bookmarks.count, 3)
+    }
+
+    /// The drawn panel keeps the place too: the book plays on between Add
+    /// Bookmark and Add, and the bookmark stays where Add Bookmark was pressed.
+    func testThePanelsNoteLeavesTheBookmarkWhereAddBookmarkWasPressed() throws {
+        let reader = makeReader(position: ReadingPosition(chapterIndex: 4, characterOffset: 2))
+        defer { reader.close() }
+
+        try recordingAnnouncements {
+            try withRenderedPanel(for: reader) { hostingView in
+                try pressButton(named: BookmarkPanelView.addBookmarkTitle, in: hostingView)
+                waitForTheNoteField(in: hostingView)
+                reader.cursorPlace = TextPlace(chapter: 5, offset: 60)
+                try pressButton(named: BookmarkPanelView.addTitle, in: hostingView)
+                XCTAssertTrue(waitUntil { !reader.bookmarks.isEmpty }, "Add added no bookmark")
+            }
+        }
+
+        XCTAssertEqual(reader.bookmarks.map { [$0.chapterIndex, $0.characterOffset] }, [[4, 2]])
     }
 
     /// Changing one bookmark's note, and any other reader update, redraws

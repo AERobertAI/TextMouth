@@ -344,6 +344,7 @@ final class FeedRefresher {
             discretionary: origin.isDiscretionary,
             keepEntries: keepEntries,
             keptRecords: keptRecords(feedID),
+            waiting: store.waitingEpisodes,
             now: started
         )
         // A feed gone, or unsubscribed from (FR11, branch D), while it was
@@ -395,7 +396,8 @@ final class FeedRefresher {
                     keepEntries: keptEntries,
                     now: started,
                     texts: &texts,
-                    keepingRecordsOf: keptRecords(feedID)
+                    keepingRecordsOf: keptRecords(feedID),
+                    waiting: store.waitingEpisodes
                 )
             }
             // The record as the store holds it after the merge, written or
@@ -484,6 +486,7 @@ final class FeedRefresher {
         discretionary: Bool,
         keepEntries: Int,
         keptRecords: Set<FeedItem.ID> = [],
+        waiting: [SyncEpisode: SyncEpisodeState] = [:],
         now: Date
     ) async -> Work {
         // The last body counts only when it was merged keeping as many
@@ -526,7 +529,8 @@ final class FeedRefresher {
                 let feed = try FeedParser.parse(body.data, baseURL: body.finalURL)
                 var copy = record
                 var texts = FeedTextCache()
-                FeedReconciler.merge(feed, into: &copy, keepEntries: keepEntries, now: now, texts: &texts, keepingRecordsOf: keptRecords)
+                FeedReconciler.merge(feed, into: &copy, keepEntries: keepEntries, now: now, texts: &texts,
+                                     keepingRecordsOf: keptRecords, waiting: waiting)
                 return .read(feed, body, texts)
             } catch let error as FeedParseError {
                 return .failed(.parse(error))

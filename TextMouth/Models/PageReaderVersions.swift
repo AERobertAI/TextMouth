@@ -207,8 +207,12 @@ enum PageReaderVersions {
             // policy, and Far East and Cyrillic text in the code page their
             // fonts name, so every .doc book is read again once more. At
             // "1.4.0" a Word 97 picture is read as its description (DR35), or
-            // says that it has none (FR62).
-            return "1.4.1"
+            // says that it has none (FR62). At "1.4.1" localized automatic
+            // Office picture notes are stripped (FU118). At "1.4.2" numbered
+            // lists keep their starting numbers, continuations, and letter or
+            // Roman styles (B378); only a book whose stored text has a numbered
+            // list needs its file again (`changeToldByText(of:)`).
+            return "1.4.2"
         case .odt:
             // OpenDocument text (FMT27) is read by TextMouth's own reader from
             // "1.1.0": the document's own headings, the pages of its style
@@ -539,7 +543,7 @@ enum PageReaderVersions {
     private static let toldByText: [BookFormat: (before: String, now: String)] = [
         .txt: ("1.1.0", "1.1.1"),
         .epub: ("1.0.4", "1.0.6"), .html: ("1.0.6", "1.0.8"), .mobi: ("1.1.3", "1.1.5"), .daisy: ("1.0.2", "1.0.5"),
-        .docx: ("1.6.0", "1.6.1"), .doc: ("1.4.0", "1.4.1"), .wordml: ("1.4.0", "1.4.1"),
+        .docx: ("1.6.0", "1.6.1"), .doc: ("1.4.1", "1.4.2"), .wordml: ("1.4.0", "1.4.1"),
         .rtf: ("1.4.0", "1.4.1"), .rtfd: ("1.5.0", "1.5.1"), .odt: ("1.3.0", "1.3.1"),
         .slides: ("1.1.0", "1.1.1"),
         .iworkPages: ("1.1.0", "1.1.1"), .iworkKeynote: ("1.1.0", "1.1.1"),
@@ -692,6 +696,9 @@ enum PageReaderVersions {
         if book.format == .docx, previous == "1.5.0" {
             return { wordTextMayChange($0) || PictureMarkdown.hasLocalizedOfficeNote(in: $0) }
         }
+        if book.format == .doc, previous == "1.4.0" {
+            return { PictureMarkdown.hasLocalizedOfficeNote(in: $0) || MarkdownMarkerWriter.hasNumberedList(in: $0) }
+        }
         guard previous == reader.before else { return nil }
         if book.format == .txt { return PlainTextParser.hasNumberedChapter }
         // A table row is an ordinary paragraph. Slide and sheet headings
@@ -724,7 +731,8 @@ enum PageReaderVersions {
             return { $0.contains(MarkdownPageMarker.prefix) }
         }
         switch book.format {
-        case .docx, .doc, .wordml, .rtf, .rtfd, .odt: return PictureMarkdown.hasLocalizedOfficeNote
+        case .doc: return { MarkdownMarkerWriter.hasNumberedList(in: $0) }
+        case .docx, .wordml, .rtf, .rtfd, .odt: return PictureMarkdown.hasLocalizedOfficeNote
         default: return textChanges
         }
     }

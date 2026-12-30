@@ -2,6 +2,65 @@ import Foundation
 import TextMouthBase
 import TextMouthParsers
 
+// MARK: - Loops Kept in One Copy (TL125)
+//
+// Each generic function here is one copy of a standard library loop for the
+// whole app, as in StableSort. A row costs several times as much as in a
+// copy made for its kind, which a small list never shows. What goes through
+// a whole library as its rows are shown or moved, or through every clip of
+// a recording, keeps the plain call.
+
+extension Sequence {
+    /// What `transform` makes of each pair, in order, up to the end of the
+    /// shorter sequence.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
+    func mapPairs<Other: Sequence, Value>(
+        with other: Other, _ transform: ((Element, Other.Element)) throws -> Value
+    ) rethrows -> [Value] {
+        try zip(self, other).map(transform)
+    }
+
+    /// The rows by key. Where a damaged library or sync file holds an ID or
+    /// a path twice, the first counts, as in a search from the start.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
+    func dictionaryKeepingFirst<Key: Hashable, Value>(_ pair: (Element) -> (Key, Value)) -> [Key: Value] {
+        Dictionary(map(pair), uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The rows of each key, in their own order.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
+    func grouped<Key: Hashable>(by key: (Element) -> Key) -> [Key: [Element]] {
+        Dictionary(grouping: self, by: key)
+    }
+}
+
+extension Array where Element: Identifiable {
+    /// Folders or bookmarks by ID, the first of two that share one.
+    var firstByID: [Element.ID: Element] {
+        dictionaryKeepingFirst { ($0.id, $0) }
+    }
+}
+
+extension Array where Element == Book {
+    /// The books by ID, the first of two that share one, in a copy of its
+    /// own: the lists index a whole library with it on the main thread.
+    var firstByID: [UUID: Book] {
+        Dictionary(map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+}
+
+extension Dictionary {
+    /// The entries for which `matches` is true.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
+    func keepingEntries(where matches: (Element) -> Bool) -> Self {
+        filter(matches)
+    }
+}
+
 /// Per-folder sort configuration. Stored in library.json keyed by folder
 /// path, or by a category's reserved key (see `LibraryLocation`). A window
 /// shows it through `LibrarySortState`, which applies the rule for manual
@@ -64,7 +123,7 @@ struct FolderSortSetting: Codable, Equatable {
         FolderSortSetting(
             sortField: sortField,
             sortAscending: sortField.hasDirection ? sortAscending : true,
-            rememberedDirections: rememberedDirections.filter { field, _ in
+            rememberedDirections: rememberedDirections.keepingEntries { field, _ in
                 field != sortField && field.hasDirection
             }
         )
@@ -996,10 +1055,7 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         equivalence: FolderPathEquivalence = .library
     ) -> EquivalentFolderRepair {
         var repair = EquivalentFolderRepair()
-        let originalPositions = Dictionary(
-            folders.enumerated().map { ($0.element.fullPath, $0.offset) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let originalPositions = folders.enumerated().dictionaryKeepingFirst { ($0.element.fullPath, $0.offset) }
 
         // Visit parents before children (library order among equals), so a
         // subfolder resolves against its parent's surviving spelling and

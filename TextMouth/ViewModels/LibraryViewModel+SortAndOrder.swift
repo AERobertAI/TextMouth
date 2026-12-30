@@ -253,7 +253,7 @@ extension LibraryViewModel {
         let folderBooks = ManualBookOrder.orderedBooks(in: library, folderPath: book.folderPath, articles: leadingArticles)
         let beyond = ListNeighbors.beyond(book.id, going: direction, in: folderBooks.map(\.id)) ?? []
         // Each book is found by its ID in the order already in hand.
-        let booksByID = Dictionary(folderBooks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let booksByID = folderBooks.firstByID
         return beyond.compactMap { booksByID[$0] }
     }
 

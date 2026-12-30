@@ -627,15 +627,18 @@ final class BookExportModel: ObservableObject, Identifiable {
             // Wait for the real answer, even for US English. A timeout
             // could put the wrong voice in an entire exported book.
             let answer = await OffMainWork.run { () -> ([Heading], SpeechExportText.Measure, SpeechExportVoiceSettings, SpeechExportVoiceInfo?)? in
-                guard let (headings, measure) = Self.speechContents(
-                    at: markdown, for: book, access: access, preparation: preparation, selectedText: selectedText
-                ) else { return nil }
                 var chosen: SpeechExportVoiceInfo?
                 let settings = SpeechExportVoiceSettings.of(book, around: layers, global: global, isInstalled: { identifier in
                     chosen = voiceInfo(identifier)
                     return chosen != nil
                 })
-                return (headings, measure, settings, chosen ?? settings.voiceIdentifier.flatMap(voiceInfo))
+                let voice = chosen ?? settings.voiceIdentifier.flatMap(voiceInfo)
+                var spoken = preparation
+                spoken.language = voice?.language
+                guard let (headings, measure) = Self.speechContents(
+                    at: markdown, for: book, access: access, preparation: spoken, selectedText: selectedText
+                ) else { return nil }
+                return (headings, measure, settings, voice)
             }
             // A dialog listed again can already be waiting for another reply.
             guard let self, case .making(request) = speechOptionsMaking else { return }
@@ -1201,13 +1204,16 @@ final class BookExportModel: ObservableObject, Identifiable {
             format: choices.format,
             range: choices.range,
             selectedText: options.usesSelection ? selectedText : nil,
+            selectedEquations: options.selectedEquations,
             voice: SpeechExportVoiceSettings(
                 voiceIdentifier: options.voice?.identifier,
                 wordsPerMinute: choices.wordsPerMinute,
                 pitch: choices.pitch
             ),
             skippedHeadingIDs: Set(book.skippedHeadingIDs ?? []),
-            preparation: SpeechPreparationSettings.current(substitutions: substitutionService, defaults: speechDefaults, book: book)
+            preparation: SpeechPreparationSettings.current(
+                substitutions: substitutionService, defaults: speechDefaults, book: book, language: options.voice?.language
+            )
         )
     }
 

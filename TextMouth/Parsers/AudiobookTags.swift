@@ -71,7 +71,7 @@ package enum AudiobookTags {
     /// are taken in the names' order, since a dictionary's own changes from
     /// launch to launch.
     package static func details(of tags: [String: String], author: String, fileExtension: String = "") -> NamedDetails {
-        details(of: tags.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }, author: author, fileExtension: fileExtension)
+        details(of: tags.sortedStably { $0.key < $1.key }.map { ($0.key, $0.value) }, author: author, fileExtension: fileExtension)
     }
 
     /// `details` as tags with names of their own, for a format that holds any

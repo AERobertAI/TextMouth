@@ -94,7 +94,8 @@ struct SyncBookmarkValue: Codable, Equatable, Sendable {
     var label: String
     var dateCreated: Date
     var anchor: TextAnchor?
-    /// Internal to the projection, as is `passage`. SyncEngine splits both off before writing any change file.
+    /// A book sends this and `passage` as companion keys for older readers.
+    /// An episode's bookmark keeps both in its own value.
     var audioPlace: AudioEditPlaces.Mark?
     /// The words of a passage that nobody recorded, which the bookmark's time can't name (FR113).
     var passage: TranscriptPassageMark?
@@ -148,6 +149,14 @@ extension SyncKey {
     private func companion(_ member: String) -> SyncKey? {
         guard case .bookmark(let book, let id) = self else { return nil }
         return .bookValue(id, name: member + book.uuidString.replacingOccurrences(of: "-", with: "").lowercased())
+    }
+
+    /// The book whose bookmark this key stands beside (`companion(_:)`), for its own ID is the bookmark's.
+    var companionBook: UUID? {
+        guard case .bookValue(_, let name) = self, name.count > 32 else { return nil }
+        var digits = String(name.suffix(32))
+        for place in [20, 16, 12, 8] { digits.insert("-", at: digits.index(digits.startIndex, offsetBy: place)) }
+        return UUID(uuidString: digits)
     }
 
     /// An older version projects content through the fields it knows, so

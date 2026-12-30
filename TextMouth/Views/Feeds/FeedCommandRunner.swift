@@ -274,7 +274,7 @@ extension LibraryFeedsPresenter {
         }
         return Task {
             // Before any work is stopped, and again after each wait, the engine's own for the imports included.
-            guard stillHolds(), await library.readyForRemoval(Array(library.feedItemRows(of: feedID).downloaded.values)),
+            guard stillHolds(), await library.readyForRemoval(library.feedItemRows(of: feedID).downloaded.values),
                   stillHolds() else { return }
             do throws(FeedDeleteError) {
                 guard let outcome = try await center.deleteFeed(feedID, stillAgreed: stillHolds) else { return }
@@ -362,17 +362,19 @@ extension LibraryFeedsPresenter {
                 revealBooks([book])
             }
         case .deleteItem:
+            let terms = context.library.removalTerms
             let message = FeedWording.deleteItemMessage(
                 isArticle: item.isArticle,
                 keepsListenerState: keepsListenerState(of: item.id, in: record.feed.id, context),
-                isInLibrary: state.libraryBookID != nil
+                isInLibrary: state.libraryBookID != nil, syncIsOn: terms.syncIsOn
             )
             let download = center.downloadedRow(of: item, in: record.feed.id)
             confirmation = FeedConfirmation(
                 kind: .deleteItem(feedID: record.feed.id, itemID: item.id, title: item.title),
                 title: FeedWording.deleteItemQuestion(title: item.title),
                 message: context.library.deletionMessage(message, deleting: download.map { [$0] } ?? []),
-                confirmTitle: FeedWording.deleteItemButton(isArticle: item.isArticle)
+                confirmTitle: FeedWording.deleteItemButton(isArticle: item.isArticle),
+                terms: terms
             )
         }
     }
@@ -404,16 +406,17 @@ extension LibraryFeedsPresenter {
     /// once nothing writes into its download any more, if it has one
     /// (`LibraryViewModel.whenReadyForRemoval(of:_:)`), and while its files
     /// still go where they went when the listener agreed or chose the
-    /// command. Sync isn't asked: no question about one item speaks of it.
+    /// command. Delete Episode also checks sync. Delete Download stays local.
     private func whenReadyForRemoval(
         of itemID: FeedItem.ID, in feedID: UUID, agreed: LibraryViewModel.RemovalTerms? = nil,
-        _ context: FeedCommandContext, _ remove: @escaping @MainActor () -> Void
+        deletingItem: Bool = false, _ context: FeedCommandContext, _ remove: @escaping @MainActor () -> Void
     ) {
         let library = context.library
         let download = library.feedItemRows(of: feedID).downloaded[itemID]
-        let mode = (agreed ?? library.removalTerms).mode
+        let terms = agreed ?? library.removalTerms
         library.whenReadyForRemoval(of: download.map { [$0] } ?? [], checking: { [self] in
-            guard library.removalTerms.mode != mode else { return true }
+            let now = library.removalTerms
+            guard now.mode != terms.mode || (deletingItem && now.syncIsOn != terms.syncIsOn) else { return true }
             refuse(message: RemovalText.libraryChanged)
             return false
         }, remove)
@@ -429,7 +432,10 @@ extension LibraryFeedsPresenter {
         if rows.kept[itemID] != nil {
             return true
         }
-        guard let downloaded = rows.downloaded[itemID] else { return false }
+        guard let downloaded = rows.downloaded[itemID] else {
+            guard let waiting = context.center.store.waitingState(of: itemID, in: feedID) else { return false }
+            return waiting.position != nil || !waiting.bookmarks.isEmpty
+        }
         return FeedItemPackage.holdsListenerState(downloaded, package: downloaded.tmbDirectory)
     }
 
@@ -472,7 +478,7 @@ extension LibraryFeedsPresenter {
     func confirm(_ confirmation: FeedConfirmation, in context: FeedCommandContext) {
         switch confirmation.kind {
         case let .deleteItem(feedID, itemID, title):
-            whenReadyForRemoval(of: itemID, in: feedID, agreed: confirmation.terms, context) { [self] in
+            whenReadyForRemoval(of: itemID, in: feedID, agreed: confirmation.terms, deletingItem: true, context) { [self] in
                 do {
                     try context.center.deleteItem(itemID, of: feedID)
                     // An item moved into the library keeps its book there (FR11,

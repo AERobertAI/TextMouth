@@ -8,7 +8,7 @@ That section has Library Statistics, Library Maintenance, and Audio Editing.
 [Files Not Imported](import-progress-and-errors.md#a-file-sent-to-the-iphone-that-wasnt-imported) follows the statistics when a file sent to the iPhone could not be imported.
 Share Logs…, in its About section, stands for the Logs group (see [Library logs](library-logs.md#choosing-where-the-logs-go)).
 Its library stays in the app's own folder, which the Files app doesn't show.
-Storage Directory and Import Behavior are not built for it yet, except the switch for originals of converted audio (see Import Behavior, below).
+Library Maintenance includes Retry Saving and Rebuild Directory, followed by the switch for originals of converted audio (see Import Behavior below).
 
 ## Recently Deleted on the iPhone
 <!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
@@ -46,6 +46,19 @@ Under the Status, when any are kept, it shows how many books this TextMouth cann
 It is kept as it is, but not shown." or "3 books in this library need a newer version of TextMouth.
 They are kept as they are, but not shown."
 The count joins the books of library.json to those of the feeds' indexes, and the group says nothing when there are none.
+
+### Retry Saving and Rebuild Directory
+<!-- id: storage-retry-rebuild; keys: Retry Saving, Rebuild Directory, Library Maintenance, unsaved changes; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
+
+When a save fails, Storage Directory on the Mac and Library Maintenance on the iPhone say which changes are unsaved and why.
+When a save can be tried again, choose Retry Saving, even after dismissing the notice in the Library.
+VoiceOver says which changes were saved or what still needs attention.
+
+Rebuild Directory, which VoiceOver calls "Rebuild TextMouth directory", is in the same place.
+It asks before restoring the library's folders, moving older books into packages and finding books missing from the list.
+Books and reading positions are kept, and copies in Recently Deleted stay there.
+VoiceOver says what the rebuild is waiting for, then the number of books in the library or what went wrong.
+On the iPhone you can leave Settings and come back to read the result.
 
 ## Audio Editing storage
 <!-- id: audio-editing-storage; keys: original audio, recordingOriginalPolicy, recordingOriginalDays, useInstalledFFmpeg, filter presets, Filter Presets; src: TextMouth/Platform/iOS/Views/Settings/PhoneAudioEditingSettings.swift, TextMouth/Views/Settings/AudioEditingSettingsSection.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift, TextMouth/Models/AudioEditWording.swift -->
@@ -111,6 +124,7 @@ This holds for a feed and its downloads too.
 
 The Storage tab's Find Duplicate Books… groups the library's books, never a feed's episodes and articles, by the criteria you check: Identical File (MD5), checked as the sheet opens, Same ISBN, Same Title, and Same Author.
 Checked criteria combine, so Same Title with Same Author groups by both, and no separate Same Title & Author is offered; a book without an author is left out while Same Author is checked, so check Same Title alone to find two copies of it.
+Case and the kind of apostrophe or space make no other title or author.
 - Scan for Duplicates says how many duplicate groups it found, or that it found none.
 - Identical File (MD5) compares the files themselves, not a checksum noted earlier, so two different books are never listed as the same file.
   When that takes more than a second, as with long audiobooks, you hear "Comparing files...", and Scan for Duplicates becomes Stop Comparing.

@@ -16,14 +16,18 @@ The playback generation.
   Look-ahead renders are kept only within the generation they began in.
 
 ## Prepared speech
-<!-- id: prepared-speech; keys: speech cache, chapter speech, render cache, ChapterSpeechInputs, capacity; src: TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/SpeechService.swift -->
+<!-- id: prepared-speech; keys: speech cache, chapter speech, render cache, ChapterSpeechInputs, capacity; src: TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouthProductionTests/SpeechPreparationCacheTests.swift -->
 
 Prepared speech: what the reader will say for each chapter.
 
 - Owner: ReaderViewModel.chapterSpeechCache, a ChapterSpeechCache, on the main actor.
   It holds each prepared ChapterSpeech with the ChapterSpeechInputs it was prepared from, for the four chapters prepared last (ChapterSpeechCache.capacity).
   The inputs are the chapter's text, compared byte for byte, its skipped sections, the pictures whose words are not spoken and those a short sound comes before, the repeated-symbol rule, the punctuation pause level, and the substitution pass.
-  It also holds the look-ahead's speech, carried until its chapter begins.
+  Only a chapter with equations adds their marks and the effective voice's language to the key.
+  With no voice or an unsupported language, the signs stand as written.
+  When the language changes, `prepareCurrentVoice()` restarts speech containing equations at the cursor, waiting for Resume if paused.
+  `toggleHeadingSkip(_:)` does so for a section ahead in the chapter being read (`speakChangedChapter()`), and the look-ahead of an audiobook names no file of a chapter that the listener skips (`skipsAudioChapter(_:)`).
+  The cache also holds the look-ahead's speech, carried until its chapter begins.
 - Who may write it: preparedSpeech(for:), through which the reader asks for a chapter's speech: speech kept for exactly the current inputs is used again, and anything else is prepared and kept, replacing the chapter's older speech.
   ChapterSpeechInputs.prepare() is pure, so the look-ahead prepares a chapter longer than SpeechRenderCoordinator.maximumTextLength off the main actor instead (prepareInBackground), never twice at once, and chooses again once it is ready; speech whose inputs changed meanwhile is not kept.
   Play's own chapter is prepared at once when nothing is kept for it, unless it is long and a background preparation of exactly its current inputs is under way.

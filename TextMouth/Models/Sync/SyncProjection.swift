@@ -201,7 +201,23 @@ extension SyncKey {
         case .book(let id, _), .bookValue(let id, _): return id
         case .bookmark(let book, _): return book
         case .readingList(let book): return book
-        case .folder, .readingListOption, .feed, .feedSeen, .rule, .ruleOrder, .ruleEdition: return nil
+        case .folder, .readingListOption, .feed, .feedSeen, .feedItem, .feedBookmark, .rule, .ruleOrder, .ruleEdition: return nil
+        }
+    }
+
+    /// Episode keys never count as a change to the subscription or its local book.
+    var episode: SyncEpisode? {
+        switch self {
+        case .feedItem(let item, _), .feedBookmark(let item, _): item
+        default: nil
+        }
+    }
+
+    /// Both kinds of position take their stamp from the visit.
+    var isPosition: Bool {
+        switch self {
+        case .book(_, .position), .feedItem(_, .position): true
+        default: false
         }
     }
 
@@ -236,8 +252,8 @@ extension SyncKey {
     /// Whether the key is a place that a listener saved in a book. In a text it counts letters, and in a recording time.
     var isSavedPlace: Bool {
         switch self {
-        case .bookmark, .book(_, .position), .book(_, .skippedHeadings): true
-        default: false
+        case .bookmark, .feedBookmark, .book(_, .skippedHeadings): true
+        default: isPosition
         }
     }
 
@@ -262,7 +278,7 @@ extension SyncKey {
     /// `.null` is a value that is none (a detail cleared, say).
     func marksRemoval(_ value: JSONValue) -> Bool {
         switch self {
-        case .book(_, .presence), .bookmark, .readingList, .feed(_, .presence): return value == .null
+        case .book(_, .presence), .bookmark, .readingList, .feed(_, .presence), .feedBookmark, .feedItem(_, .played): return value == .null
         case .folder(_, .presence): return value == .null || value.stringValue != nil
         default: return false
         }
@@ -286,16 +302,37 @@ struct SyncFolderIndex: Sendable {
     func id(atPath path: String) -> UUID? { idByPath[path] }
 }
 
+/// What could not be saved, by what the next start finds instead (B120, B379).
+struct SyncUnsavedRecords: Equatable, Sendable {
+    /// Whether the library's index couldn't be: library.json, or a feed's own, which has its episodes' places and bookmarks.
+    var index = false
+    /// The books and the feeds whose own records couldn't be.
+    var books: Set<UUID> = [], feeds: Set<UUID> = []
+
+    /// Whether the next start finds the old value under `key`. It doesn't use a library.json that is behind: a book is then
+    /// where its package is and as the record there has it, and the folders and the Reading List are as the sync's own
+    /// record has them (`SyncProjection.restoringArrangement(ofOlder:)`).
+    func holds(_ key: SyncKey) -> Bool {
+        switch key {
+        case .readingList, .book(_, .presence), .book(_, .folder): false
+        default:
+            if let book = key.companionBook ?? key.bookID { index && books.contains(book) }
+            else { index && key.episode != nil || key.subscription.map(feeds.contains) == true }
+        }
+    }
+}
+
 /// The library's syncing values, key by key: the projection of a library
 /// (`of(_:contents:)`), and the baseline, the projection as last recorded or
 /// applied, which the changes are measured from.
 ///
-/// A baseline is kept only through `absorb(_:)` (what this device recorded)
-/// and `absorbApplied(_:from:)` (what an apply took from the winners):
+/// A baseline is kept only through `absorb(_:)` (what this device recorded),
+/// `absorbApplied(_:from:)` (what an apply took from the winners) and
+/// `absorbUnsaved(in:removed:unsaved:)` (what of it could not be saved, but is in memory):
 /// removals are forgotten, hand edits noted, and each book's place on the
 /// reading list kept as its order key. The values cannot be set from outside,
 /// so a caller cannot keep one wrongly. A baseline is saved and read as
-/// itself (`Codable`).
+/// itself (`Codable`), but without what is in memory alone (`saved`).
 struct SyncProjection: Equatable, Sendable {
     /// In a baseline, the number of the library.json it was saved beside (B120, `Library.IndexNumber`). It has no key, so
     /// it never leaves this device.
@@ -321,6 +358,10 @@ struct SyncProjection: Equatable, Sendable {
     /// Missing from the projection because they did not read: a bookmark's
     /// location, or a place's own voice, speed, and pitch.
     fileprivate var unreadableMarks: Set<SyncKey> = []
+    /// Evidence for removals only, never stored. Losing a download or dropping an item from
+    /// the newest-N window must not say Mark as Unplayed or delete a bookmark. Each episode with its row's ID.
+    fileprivate var episodeRows: [SyncEpisode: UUID] = [:]
+    fileprivate var episodeRecords: [UUID: FeedRecord] = [:]
     /// The books whose saved places this projection leaves out (`leaveOut(placesOf:settingsOf:)`).
     fileprivate var booksWithoutPlaces: Set<UUID> = []
     /// What a later TextMouth left in the two lists of a saved baseline (`SyncOwnList`): nothing here compares it, and
@@ -329,6 +370,16 @@ struct SyncProjection: Equatable, Sendable {
 
     /// Both, for the debug log.
     var laterItems: [JSONValue] { laterValues + laterByHand }
+
+    /// What a baseline knows of one key: its value, nil for none, and whether a person made it.
+    private struct Known: Equatable, Sendable {
+        var value: JSONValue?
+        var isByHand: Bool
+    }
+    /// What a merge that could not be saved brought to a baseline, until the library is looked at for it (`absorbUnsaved`).
+    private var brought: [SyncKey: Known] = [:]
+    /// What the next start still finds where the library is ahead of its files (`saved`, `SyncUnsavedRecords`).
+    private var onDisk: [SyncKey: Known] = [:]
 
     /// A new baseline needs all three options to recognize its next
     /// record. Keep these local defaults out of registers and the outbox.
@@ -373,7 +424,7 @@ struct SyncProjection: Equatable, Sendable {
     mutating func leaveOut(placesOf replaced: Set<UUID>, settingsOf awaited: Set<UUID>) {
         guard !replaced.isEmpty || !awaited.isEmpty else { return }
         booksWithoutPlaces = replaced
-        values = values.filter { key, value in
+        values = values.keepingEntries { key, value in
             guard key.isSavedPlace || key.isVoiceSetting, let book = key.bookID else { return true }
             if replaced.contains(book) { return false }
             guard awaited.contains(book) else { return true }
@@ -406,7 +457,7 @@ struct SyncProjection: Equatable, Sendable {
     /// Forgets which books the reading list held, for a list that says
     /// nothing of them (`SyncEngine.record`).
     mutating func forgetReadingList() {
-        values = values.filter { key, _ in
+        values = values.keepingEntries { key, _ in
             if case .readingList = key { return false }
             return true
         }
@@ -414,13 +465,13 @@ struct SyncProjection: Equatable, Sendable {
 
     /// Forgets what the list of rules `list` held, for a list that says nothing of it (`SyncEngine.record`).
     mutating func forgetRules(of list: SyncRuleList) {
-        values = values.filter { key, _ in key.ruleList != list }
+        values = values.keepingEntries { key, _ in key.ruleList != list }
     }
 
     /// A book backup can save its manifest independently of a library
     /// record. Keep those versions when rebuilding an incomplete baseline.
     mutating func keepOnlyContent() {
-        values = values.filter { key, _ in
+        values = values.keepingEntries { key, _ in
             if case .book(_, .content) = key { return true }
             return false
         }
@@ -465,6 +516,83 @@ struct SyncProjection: Equatable, Sendable {
         for (key, value) in own where !keys.contains(key) { values[key] = value }
     }
 
+    /// Notes what a merge brought under `keys`, which did not land, mostly because the library or a feed's record could not
+    /// be saved. The library can have it all the same, in memory: the next record looks (`absorbUnsaved(in:removed:unsaved:)`).
+    /// A list of rules never has, as it is written before it is used, and while it is being edited no look could tell.
+    mutating func noteUnsaved(_ keys: Set<SyncKey>, from winners: SyncRegisters, own: [SyncKey: JSONValue] = [:]) {
+        guard !keys.isEmpty else { return }
+        var merged = self
+        merged.absorbApplied(keys, from: winners, own: own)
+        for key in Set(values.keys).union(merged.values.keys) where key.ruleList == nil && merged[key] != self[key] {
+            brought[key] = merged[key]
+        }
+    }
+
+    /// Takes what a merge brought that could not be saved, as far as the library, `now`, doesn't say otherwise. So it is no
+    /// change made here, whatever the other devices say by the time it is saved, and the listener's change of it is one
+    /// (B379). What `now` has otherwise never reached the library, or the listener has changed it already.
+    /// - Parameters:
+    ///   - removed: The books the listener removed here. One that the merge brought had reached the library.
+    ///   - unsaved: What still can't be saved.
+    /// - Returns: Whether the file of this baseline has to be written again.
+    mutating func absorbUnsaved(in now: SyncProjection, removed: Set<UUID>, unsaved: SyncUnsavedRecords) -> Bool {
+        let behind = onDisk.count
+        noteSaved(besides: unsaved)
+        guard !brought.isEmpty else { return onDisk.count != behind }
+        var others = Set(SyncMerge.changes(from: taking(brought), to: now, atLaunch: false).keys)
+        others.subtract(removed.map { .book($0, .presence) })
+        // A bookmark goes with the recording it is of, and the reading list goes whole: its keys only say what comes first.
+        others.formUnion(others.compactMap(\.audioPlaceKey))
+        let isOnList = { (key: SyncKey) in if case .readingList = key { true } else { false } }
+        if others.contains(where: isOnList) { others.formUnion(brought.keys.filter(isOnList)) }
+        for (key, known) in brought where !others.contains(key) {
+            // Nothing counts of a row that is here, or gone, against the merge.
+            if let row = key.rowPresence ?? key.subscription.map({ .feed($0, .presence) }), others.contains(row) { continue }
+            keepOnDisk([key], of: unsaved)
+            self[key] = known
+        }
+        brought = [:]
+        return true
+    }
+
+    /// Notes what the next start finds under `keys`, which are about to change in this baseline, and beside its bookmarks,
+    /// where `unsaved` has them.
+    mutating func keepOnDisk(_ keys: some Sequence<SyncKey>, of unsaved: SyncUnsavedRecords) {
+        guard unsaved != SyncUnsavedRecords() else { return }
+        for key in keys {
+            for held in [key, key.audioPlaceKey].compactMap({ $0 }) where onDisk[held] == nil && unsaved.holds(held) {
+                onDisk[held] = self[held]
+            }
+        }
+    }
+
+    /// Notes that the files have all that the library holds, but for what `unsaved` has.
+    mutating func noteSaved(besides unsaved: SyncUnsavedRecords) {
+        onDisk = onDisk.keepingEntries { unsaved.holds($0.key) }
+    }
+
+    /// This baseline as its file says it, which the next start holds against the library it finds: what is in memory alone
+    /// is not in it. Taken for known there, its lack would be sent as the listener's change.
+    var saved: SyncProjection {
+        var saved = taking(onDisk)
+        (saved.brought, saved.onDisk) = ([:], [:])
+        return saved
+    }
+
+    /// This baseline with `others` in place of what it knows of their keys.
+    private func taking(_ others: [SyncKey: Known]) -> SyncProjection {
+        others.reduce(into: self) { $0[$1.key] = $1.value }
+    }
+
+    /// What this baseline knows of `key`.
+    private subscript(key: SyncKey) -> Known {
+        get { Known(value: values[key], isByHand: byHand.contains(key)) }
+        set {
+            values[key] = newValue.value
+            if newValue.isByHand { byHand.insert(key) } else { byHand.remove(key) }
+        }
+    }
+
     /// Takes one entry, as `absorb(_:)` does.
     private mutating func absorb(_ entry: SyncEntry) {
         if entry.byHand { byHand.insert(entry.key) } else { byHand.remove(entry.key) }
@@ -494,7 +622,7 @@ struct SyncProjection: Equatable, Sendable {
         case .folder(let id, .presence):
             for gone in values.keys.filter({ $0.folderID == id }) { values[gone] = nil; byHand.remove(gone) }
         case .feed(let id, .presence):
-            for gone in values.keys.filter({ $0.feedID == id }) { values[gone] = nil; byHand.remove(gone) }
+            for gone in values.keys.filter({ $0.subscription == id }) { values[gone] = nil; byHand.remove(gone) }
         default:
             values[key] = nil
             byHand.remove(key)
@@ -529,10 +657,10 @@ extension SyncProjection: Codable {
 
     /// Writes the baseline in a fixed order.
     func encode(to encoder: Encoder) throws {
-        let pairs = values.sorted { $0.key.text < $1.key.text }.map { Stored.Pair(key: $0.key, value: $0.key.wireValue($0.value)) }
+        let pairs = values.sorted(byKey: \.key).map { Stored.Pair(key: $0.key, value: $0.key.wireValue($0.value)) }
         let stored = Stored(
             values: SyncOwnList(known: pairs, later: laterValues),
-            byHand: SyncOwnList(known: byHand.sorted { $0.text < $1.text }, later: laterByHand),
+            byHand: SyncOwnList(known: byHand.sorted(byKey: { $0 }), later: laterByHand),
             indexNumber: indexNumber
         )
         try stored.encode(to: encoder)
@@ -547,10 +675,12 @@ extension SyncProjection {
     ///   - feeds: the subscriptions (FR56), or nil when the host has none to give yet (its feed
     ///     store not loaded): the projection then holds no feed key and leaves the feeds alone.
     ///   - rules: the lists of rules that can be read now (FR117); it leaves any other list alone.
+    ///   - feedRecords: the local played and deleted dates, read with the subscriptions.
     /// - Note: A book's place on the reading list is its order, a whole number.
-    ///   Feed items are left out, and so is `keep`, which no row holds.
+    ///   Feed items stay off the shared reading list and out of book backups.
     static func of(
-        _ library: Library, contents: [UUID: SyncContent], feeds: [Feed]? = nil, rules: [SyncRules] = []
+        _ library: Library, contents: [UUID: SyncContent], feeds: [Feed]? = nil, rules: [SyncRules] = [],
+        feedRecords: [UUID: FeedRecord] = [:]
     ) -> SyncProjection {
         var values: [SyncKey: JSONValue] = [:]
         var byHand = Set<SyncKey>()
@@ -634,7 +764,41 @@ extension SyncProjection {
         result.leavesListAlone = !library.readingList.unreadable.isEmpty
         result.unreadableBooks = library.unreadableBookIDs
         result.unreadableMarks = unreadableMarks
+        if let feeds { result.projectEpisodes(in: library, feeds: feeds, records: feedRecords) }
         return result
+    }
+
+    /// Only a listener's state travels. A feed book can be in either index, and a played or
+    /// deleted item need never have had a book here. The record keeps its first identity.
+    private mutating func projectEpisodes(in library: Library, feeds: [Feed], records: [UUID: FeedRecord]) {
+        let known = Set(feeds.map(\.id))
+        for feedID in known {
+            guard let record = records[feedID] else { continue }
+            episodeRecords[feedID] = record
+            for item in record.items where item.deletedDate != nil || item.playedDate != nil {
+                let episode = SyncEpisode(feedID: feedID, itemID: item.id)
+                if let deleted = item.deletedDate {
+                    values[.feedItem(episode, .deleted)] = SyncValueCoding.json(date: deleted)
+                } else if let played = item.playedDate {
+                    values[.feedItem(episode, .played)] = SyncValueCoding.json(date: played)
+                }
+            }
+        }
+        for row in [library.books, library.feedShelf.rows].joined() {
+            guard let link = row.feedLink, known.contains(link.feedID),
+                  !library.feedShelf.indexesLeftAlone.contains(link.feedID) else { continue }
+            let episode = SyncEpisode(feedID: link.feedID, itemID: link.itemID)
+            guard episodeRows[episode] == nil else { continue }
+            episodeRows[episode] = row.id
+            if let place = row.readingPosition, !place.hasUnreadableLocation {
+                values[.feedItem(episode, .position)] = SyncValueCoding.json(place)
+            }
+            for mark in row.bookmarks {
+                let key = SyncKey.feedBookmark(episode, id: mark.id)
+                if mark.hasUnreadableLocation { unreadableMarks.insert(key) }
+                else { values[key] = SyncValueCoding.json(SyncBookmarkValue(mark)) }
+            }
+        }
     }
 }
 
@@ -667,26 +831,51 @@ extension SyncUnreadableParts {
     }
 }
 
+// MARK: - After an episode was downloaded anew
+
+extension SyncProjection {
+    /// What the new rows of `episodes` bring that is no choice of the listener's. A download takes what the last merge left
+    /// waiting for its episode (`FeedStore.waitingEpisodes`), and they can have gone on since in a row that is gone, as
+    /// Move to Library takes it along. Theirs are only a place later than the one known and a bookmark nobody knows.
+    func olderWaitingKeys(in changes: [SyncKey: JSONValue], rowsOf episodes: Set<SyncEpisode>, winners: [SyncKey: SyncEntry]) -> Set<SyncKey> {
+        guard !episodes.isEmpty else { return [] }
+        let place = { SyncValueCoding.decode(ReadingPosition.self, from: $0) }
+        return Set(changes.filter { key, value in
+            guard key.isSavedPlace, key.episode.map(episodes.contains) == true,
+                  let known = values[key] ?? winners[key]?.value else { return false }
+            return !key.isPosition || place(value)?.isSavedLater(than: place(known)) != true
+        }.keys)
+    }
+}
+
 // MARK: - After the library's index was lost
 
 extension SyncProjection {
     /// A package used in a rebuild can predate the library's last
     /// checkpoint. Follow Book.readingState(standingAgainst:) for the
-    /// places and settings it carries. Last opened has its own date.
+    /// places and settings it carries. Last opened and played have their own dates.
     /// A bookmark of such a package that was deleted since (`winners` holds
     /// its removal) is as old, though this baseline has forgotten it.
-    func olderReadingKeys(in changes: [SyncKey: JSONValue], winners: SyncRegisters) -> Set<SyncKey> {
+    func olderReadingKeys(in changes: [SyncKey: JSONValue], now: SyncProjection, winners: SyncRegisters) -> Set<SyncKey> {
         var older = Set<UUID>()
+        var olderEpisodes = Set<SyncEpisode>()
         var held = Set<SyncKey>()
         for (key, value) in changes {
+            // A never-opened episode projects no position key, so the
+            // position comparison below cannot see this older package.
+            if case .feedBookmark(let episode, _) = key {
+                let position = SyncKey.feedItem(episode, .position)
+                if values[position] != nil, now.values[position] == nil { olderEpisodes.insert(episode) }
+            }
             guard let previous = values[key] else { continue }
             switch key {
-            case .book(let id, .position):
+            case .book(_, .position), .feedItem(_, .position):
                 if let saved = SyncValueCoding.decode(ReadingPosition.self, from: previous),
                    saved.isSavedLater(than: SyncValueCoding.decode(ReadingPosition.self, from: value)) {
-                    older.insert(id)
+                    if let id = key.bookID { older.insert(id) }
+                    if let episode = key.episode { olderEpisodes.insert(episode) }
                 }
-            case .book(_, .lastOpened):
+            case .book(_, .lastOpened), .feedItem(_, .played):
                 if let saved = SyncValueCoding.date(from: previous),
                    saved > (SyncValueCoding.date(from: value) ?? .distantPast) {
                     held.insert(key)
@@ -694,8 +883,12 @@ extension SyncProjection {
             default: break
             }
         }
-        guard !older.isEmpty else { return held }
+        guard !older.isEmpty || !olderEpisodes.isEmpty else { return held }
         for key in changes.keys {
+            if let episode = key.episode, olderEpisodes.contains(episode), key.isSavedPlace,
+               values[key] != nil || winners.entries[key]?.value == .null {
+                held.insert(key)
+            }
             guard let id = key.bookID, older.contains(id), values[key] != nil || winners.entries[key]?.value == .null else { continue }
             switch key {
             case .bookmark, .book(_, .position), .book(_, .skippedHeadings),
@@ -748,7 +941,7 @@ extension SyncProjection {
         var restored = library
         // The folders' paths by the merge's own rules, which leave no two folders at one path.
         let pathByID = SyncFolderPlan(library: Library(), entries: entries { $0.folderID != nil }).pathByID
-        let idByPath = Dictionary(pathByID.map { ($0.value, $0.key) }, uniquingKeysWith: { first, _ in first })
+        let idByPath = pathByID.dictionaryKeepingFirst { ($0.value, $0.key) }
         // An ID that a row has already is never given to a second one.
         var used = Set(library.folders.map(\.id))
         restored.folders = library.folders.map { folder in
@@ -811,10 +1004,10 @@ extension SyncValueCoding {
     /// place); and a place's heading index and global offset are left out.
     static func comparable(_ value: JSONValue, for key: SyncKey) -> JSONValue {
         switch key {
-        case .book(_, .position):
+        case .book(_, .position), .feedItem(_, .position):
             guard case .object(let members) = value else { return value }
-            return .object(members.filter { ["chapterIndex", "characterOffset", "lastUpdated"].contains($0.key) })
-        case .bookmark:
+            return .object(members.keepingEntries { ["chapterIndex", "characterOffset", "lastUpdated"].contains($0.key) })
+        case .bookmark, .feedBookmark:
             guard case .object(var members) = key.wireValue(value) else { return value }
             members["anchor"] = nil
             return .object(members)
@@ -871,7 +1064,7 @@ extension SyncValueCoding {
     /// names in a recording the ones that `held` names in the text it was made from.
     static func isMovedAlone(_ value: JSONValue, from held: JSONValue, for key: SyncKey) -> Bool {
         switch key {
-        case .bookmark:
+        case .bookmark, .feedBookmark:
             guard case .object = value, case .object = held else { return false }
             return withoutNumbers(comparable(value, for: key)) == withoutNumbers(comparable(held, for: key))
         case .book(_, .skippedHeadings):
@@ -886,7 +1079,7 @@ extension SyncValueCoding {
     /// Whether what is saved under `key` can move without a person's choice: the cases of `isMovedAlone`.
     static func canMove(_ key: SyncKey) -> Bool {
         switch key {
-        case .bookmark, .book(_, .skippedHeadings): true
+        case .bookmark, .feedBookmark, .book(_, .skippedHeadings): true
         default: false
         }
     }
@@ -908,7 +1101,7 @@ extension SyncValueCoding {
     /// Whether `value` is a reading position or a bookmark that holds the words around it.
     private static func isPlaceWithWords(_ value: JSONValue, for key: SyncKey) -> Bool {
         switch key {
-        case .book(_, .position), .bookmark: value["anchor"].map { $0 != .null } ?? false
+        case .book(_, .position), .feedItem(_, .position), .bookmark, .feedBookmark: value["anchor"].map { $0 != .null } ?? false
         default: false
         }
     }
@@ -943,7 +1136,7 @@ extension SyncValueCoding {
 /// would switch them off on every device.
 struct SyncLaunchHold: Sendable {
     /// The keys held back: the presence keys of books, folders, and feeds missing at launch, and the keys of a
-    /// place's own voice, speed, and pitch.
+    /// place's own voice, speed, and pitch, and missing episode bookmarks and played marks.
     private(set) var held: Set<SyncKey> = []
     /// Whether the launch has been looked at.
     private(set) var hasObserved = false
@@ -953,27 +1146,54 @@ struct SyncLaunchHold: Sendable {
     private(set) var hasObservedFeeds = false
     /// Whether the feeds' hold has ended.
     private var hasSettledFeeds = false
+    /// The row of each episode when it was last looked at (`observeLaunch`).
+    private var episodeRows: [SyncEpisode: UUID] = [:]
+    /// The episodes whose row is a new one since the look before, as a download makes it.
+    private(set) var newEpisodeRows: Set<SyncEpisode> = []
 
     init() {}
 
     /// Looks at the library as it stands at launch: the first call holds what of the library
     /// the baseline has and `now` lacks, and the first call whose `now` has the feeds holds what
-    /// is missing of them the same way. Later calls hold nothing more, and let go of what is
-    /// there again: once a person has made it, or it was put back, its loss is a person's.
-    mutating func observeLaunch(baseline: SyncProjection, now: SyncProjection) {
+    /// is missing of them the same way. Later calls let go of what is there again: once a person
+    /// has made it, or it was put back, its loss is a person's. They hold nothing more, but for an
+    /// episode whose row is gone, as Move to Library takes it, or is a new one. The feed store gives
+    /// a new download what the last merge left waiting for it, and that is nothing where the episode
+    /// had a row by then: no person took the bookmarks that the new row lacks.
+    /// - Returns: Whether something of such an episode is held, which the next merge puts in its
+    ///   new row or leaves waiting for one.
+    @discardableResult
+    mutating func observeLaunch(baseline: SyncProjection, now: SyncProjection) -> Bool {
         held = held.filter { now.values[$0] == nil }
         let observesFeeds = !hasObservedFeeds && !now.leavesFeedsAlone
-        guard !hasObserved || observesFeeds else { return }
+        let rows = now.leavesFeedsAlone ? episodeRows : now.episodeRows
+        let parted = Set(episodeRows.filter { rows[$0.key] != $0.value }.keys)
+        newEpisodeRows = observesFeeds ? [] : Set(rows.filter { episodeRows[$0.key] != $0.value }.keys)
+        episodeRows = rows
+        let left: [SyncKey] = parted.isEmpty ? [] : baseline.values.compactMap { key, value in
+            value != .null && key.isSavedPlace && now.values[key] == nil && key.episode.map(parted.contains) == true ? key : nil
+        }
+        held.formUnion(left)
+        guard !hasObserved || observesFeeds else { return !left.isEmpty }
         let observesLibrary = !hasObserved
         hasObserved = true
         if observesFeeds { hasObservedFeeds = true }
         held.formUnion(baseline.values.keys.filter { key in
-            guard now.values[key] == nil, key.feedID == nil ? observesLibrary : observesFeeds else { return false }
+            guard now.values[key] == nil, key.subscription == nil ? observesLibrary : observesFeeds else { return false }
             switch key {
             case .book(_, .presence), .folder(_, .presence), .feed(_, .presence): return true
+            // A first listing or a rebuilt package may precede the waiting registers.
+            case .feedBookmark, .feedItem(_, .played): return true
             default: return now.holdsPlaceWithout(key)
             }
         })
+        return !left.isEmpty
+    }
+
+    /// A rebuilt episode can still lack both marks when the first merge
+    /// cannot save a feed or move a folder. Release each only on success.
+    mutating func appliedEpisodes(_ keys: Set<SyncKey>) {
+        held = held.filter { $0.episode == nil || !keys.contains($0) }
     }
 
     /// Ends the hold after the first apply after launch: a held key that is still missing from
@@ -982,7 +1202,8 @@ struct SyncLaunchHold: Sendable {
     mutating func settle(baseline: inout SyncProjection, now: SyncProjection, preserving: Set<UUID> = []) {
         let settlesFeeds = hasObservedFeeds && !now.leavesFeedsAlone
         for key in held {
-            let isFeed = key.feedID != nil
+            if key.episode != nil { continue }
+            let isFeed = key.subscription != nil
             if isFeed && !settlesFeeds { continue }
             // A held request still needs its baseline at confirmation.
             if now.values[key] == nil, key.bookID.map(preserving.contains) != true { baseline.forget(key) }
@@ -1001,7 +1222,7 @@ struct SyncLaunchHold: Sendable {
 extension SyncMerge {
     /// Which of `changes`, the differences of `library` from its baseline, a merge made and no person: the merge put
     /// them in the library, and then the baseline never took them, as TextMouth stopped before that (a merge can wait
-    /// for minutes while books download) or the library could not be saved. They belong in the baseline and are sent to
+    /// for minutes while books download) or the library was saved only later. They belong in the baseline and are sent to
     /// nobody. Sent, they would be dated now, so they would win over what another device has changed since, and undo
     /// a deletion made there.
     ///
@@ -1019,8 +1240,9 @@ extension SyncMerge {
         guard !changes.isEmpty, !winners.entries.isEmpty else { return [] }
         // Every voice counts as there: one that isn't is found by the row that lacks it.
         let again = apply(winners, to: library, feeds: feeds, rules: rules, voices: nil, held: held)
+        let shared = SyncFeedAliases(winners).sharing(winners, with: Set((feeds ?? []).map(\.id)))
         var made: [SyncEntry] = changes.compactMap { key, value in
-            guard var entry = winners.entries[key], entry.byHand || !isByHand(key) else { return nil }
+            guard var entry = shared.entries[key], entry.byHand || !isByHand(key) else { return nil }
             if case .readingList = key { return nil }
             let isMade = key.marksRemoval(value)
                 ? key.marksRemoval(entry.value)
@@ -1080,7 +1302,9 @@ extension SyncMerge {
             }
         }
 
-        // What was in the baseline and is gone.
+        // Check the local catalogue only when a played date went missing. Most
+        // records need never hash the identities of thousands of untouched items.
+        var unplayed: [UUID: Set<SyncEpisode>] = [:]
         for (key, stored) in baseline.values where now.values[key] == nil {
             if now.unreadableMarks.contains(key) { continue }
             if let book = key.bookID, now.unreadableBooks.contains(book) { continue }
@@ -1097,6 +1321,16 @@ extension SyncMerge {
             case .bookmark(let book, _):
                 // A vanished book takes its bookmarks with it.
                 if now.values[.book(book, .presence)] != nil { changes[key] = .null }
+            case .feedBookmark(let episode, _):
+                if reportsRemoval && !held.contains(key) && now.episodeRows[episode] != nil { changes[key] = .null }
+            case .feedItem(let episode, .played):
+                guard reportsRemoval && !held.contains(key) else { continue }
+                let id = episode.feedID
+                if unplayed[id] == nil, let record = now.episodeRecords[id] {
+                    unplayed[id] = Set(record.items.lazy.filter { $0.playedDate == nil && $0.deletedDate == nil }
+                        .map { SyncEpisode(feedID: id, itemID: $0.id) })
+                }
+                if unplayed[id]?.contains(episode) == true { changes[key] = .null }
             case .readingList:
                 // Membership and order are compared together below.
                 break
@@ -1132,7 +1366,7 @@ extension SyncMerge {
             if case .readingList(let book) = key, case .integer(let place) = value { return (book, place) }
             return nil
         }
-        .sorted { ($0.1, $0.0.uuidString) < ($1.1, $1.0.uuidString) }
+        .sortedStably { ($0.1, $0.0.uuidString) < ($1.1, $1.0.uuidString) }
         .map(\.0)
 
         for (book, key) in SyncOrderKey.assign(order: order, existing: baselineKeys) {
@@ -1179,7 +1413,7 @@ extension SyncMerge {
         if let previous, let held, SyncValueCoding.isMovedAlone(value, from: held, for: key) {
             return wasHere ? previous.stamp.next(by: recorded.device) : saved
         }
-        guard case .book(_, .position) = key, value != .null, saved.wall > 0 else {
+        guard key.isPosition, value != .null, saved.wall > 0 else {
             guard wasHere, let previous else { return recorded }
             let device = recorded.device
             return max(recorded, SyncValueCoding.canMove(key) ? previous.stamp.nextChoice(by: device) : previous.stamp.next(by: device))
@@ -1202,9 +1436,9 @@ extension SyncMerge {
     static func joiningStamp(for key: SyncKey, value: JSONValue, device: String, now: Date = Date()) -> SyncStamp {
         let dated: JSONValue?
         switch key {
-        case .book(_, .position): dated = value["lastUpdated"]
-        case .bookmark: dated = value["dateCreated"]
-        case .book(_, .lastOpened): dated = value
+        case .book(_, .position), .feedItem(_, .position): dated = value["lastUpdated"]
+        case .bookmark, .feedBookmark: dated = value["dateCreated"]
+        case .book(_, .lastOpened), .feedItem(_, .played), .feedItem(_, .deleted): dated = value
         default: dated = nil
         }
         let milliseconds = dated.flatMap { SyncValueCoding.date(from: $0) }.map { SyncClock.milliseconds(of: $0) } ?? 0

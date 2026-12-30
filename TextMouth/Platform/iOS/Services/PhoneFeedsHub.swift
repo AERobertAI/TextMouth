@@ -288,7 +288,7 @@ final class PhoneFeedsHub {
                 return
             }
             guard !self.isBusy(), !self.waiting.isEmpty, !self.waitForListener(in: library) else { return }
-            let reports = self.waiting.values.sorted { $0.feedTitle.localizedStandardCompare($1.feedTitle) == .orderedAscending }
+            let reports = self.waiting.values.sortedStably { $0.feedTitle.localizedStandardCompare($1.feedTitle) == .orderedAscending }
             self.waiting.removeAll()
             guard library.feeds.settings.refreshAlert else { return }
             let arrivals = Self.arrivals(FeedRefreshSummary(origin: .scheduled, reports: reports), in: library.feeds)

@@ -42,6 +42,9 @@ struct SyncRecordResult: Equatable, Sendable {
     /// Whether a book removed here is back from Recently Deleted (FR103): the store may hold newer values for its
     /// row, which only an apply puts there.
     var returnsBooks = false
+    /// What was done to an episode must reach what waits for a download, even if no other device writes: a Delete
+    /// Episode… before the catalogue expires its record, and the place and bookmarks of a row that is gone or made anew.
+    var changesWaitingEpisodes = false
     /// What of the library this version can't read, so that it was not recorded (B134).
     var unreadable = SyncUnreadableParts()
     /// The books whose new file here is of the other kind, text or audio, than the one the other devices have. Their
@@ -92,14 +95,14 @@ actor SyncEngine {
     private let identity: SyncDeviceIdentity
     /// Reads the time, so a test sets it.
     private let now: @Sendable () -> Date
+    /// Since when this start of TextMouth has told the listener that a removal counts on every device.
+    private let started: Date
     private var outbox: SyncOutbox
     private var clock: SyncClock
     private var registers: SyncRegisters
     private var baseline: SyncProjection
     /// The book and folder keys the baseline holds that the library lacked at launch, held until the first apply (R7).
     private var launchHold = SyncLaunchHold()
-    /// Whether the library holds the last merge in memory alone, as it could not be saved.
-    private var isMergeUnsaved = false
     /// Whether the last record found a reading list that this TextMouth can't read in full (B119).
     private var listWasUnreadable = false
     private var cursors: SyncCursors
@@ -135,10 +138,12 @@ actor SyncEngine {
     /// `throughSeq` that a crash kept out (section 4, step 6).
     ///
     /// It reads megabytes of JSON for a large library: call it off the main actor (`SyncEngine.open`).
-    init(local: SyncLocalFiles, identity: SyncDeviceIdentity, now: @escaping @Sendable () -> Date = { Date() }) throws {
+    /// - Parameter started: when the launch began, or sync was turned on; now by default.
+    init(local: SyncLocalFiles, identity: SyncDeviceIdentity, now: @escaping @Sendable () -> Date = { Date() }, started: Date? = nil) throws {
         self.local = local
         self.identity = identity
         self.now = now
+        self.started = started ?? now()
         try local.prepare()
 
         var state = local.loadDevice()
@@ -171,9 +176,9 @@ actor SyncEngine {
     }
 
     /// Opens the engine off the main actor: its files are read there.
-    static func open(local: SyncLocalFiles, identity: SyncDeviceIdentity, now: @escaping @Sendable () -> Date = { Date() }) async throws -> SyncEngine {
+    static func open(local: SyncLocalFiles, identity: SyncDeviceIdentity, now: @escaping @Sendable () -> Date, started: Date) async throws -> SyncEngine {
         try await Task.detached(priority: .utility) {
-            try SyncEngine(local: local, identity: identity, now: now)
+            try SyncEngine(local: local, identity: identity, now: now, started: started)
         }.value
     }
 
@@ -219,7 +224,7 @@ actor SyncEngine {
     /// from a backup (B120). While there is none, as after an index that is not to be used, the baseline keeps its number.
     private func saveBaseline() throws {
         if let number = local.indexNumber { baseline.indexNumber = number }
-        try local.saveBaseline(baseline)
+        try local.saveBaseline(baseline.saved)
     }
 
     /// Stamps `changes`, writes them as the next outbox file, and puts them in the registers. The
@@ -234,6 +239,9 @@ actor SyncEngine {
         // So is this device's first record of its books' shared values (FU25): what each book held before
         // they traveled is no fresh choice.
         let joinsSharedValues = outbox.device.hasRecordedSharedValues != true
+        let subscriptions = Set(pairs.compactMap(\.key.subscription))
+        let aliases = subscriptions.isEmpty ? nil : SyncFeedAliases(registers)
+        let previousEntries = aliases?.sharing(registers, with: subscriptions).entries ?? registers.entries
         var localOnly: [SyncEntry] = []
         var companions: [SyncEntry] = []
         var outgoing = pairs.compactMap { pair -> SyncEntry? in
@@ -248,7 +256,7 @@ actor SyncEngine {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
             } else {
                 // Keep on All Devices is in no baseline: a person changes what the store says of it.
-                let previous = registers.entries[pair.key]
+                let previous = previousEntries[pair.key]
                 stamp = SyncMerge.checkpointStamp(
                     for: pair.key, value: pair.value, previous: previous,
                     held: updatingBaseline ? baseline.values[pair.key] : previous?.value, recorded: clock.next(at: time), now: time
@@ -258,7 +266,7 @@ actor SyncEngine {
             // An undated value can tie the original joining stamp. Device
             // ID, text order or a stale hand-edit flag would then decide.
             // Remember it locally for comparison until the winners land.
-            if pair.staysHere || (pair.recovering && stamp.wall == 0 && registers.entries[pair.key] != nil) {
+            if pair.staysHere || (pair.recovering && stamp.wall == 0 && previousEntries[pair.key] != nil) {
                 localOnly.append(entry)
                 return nil
             }
@@ -282,11 +290,13 @@ actor SyncEngine {
             return entry
         }
         outgoing += companions
-        let seq = outgoing.isEmpty ? nil : try outbox.append(outgoing)
+        // The baseline stays in the local IDs that the next projection will read.
+        let sent = aliases?.sending(outgoing) ?? outgoing
+        let seq = sent.isEmpty ? nil : try outbox.append(sent)
         // The outbox file is on disk: the registers and the baseline take the entries in memory at once, before any
         // save that may fail, so a snapshot made after a failed save still holds them (a snapshot that left them out
         // would make every device skip the files that do).
-        registers.merge(outgoing)
+        registers.merge(sent)
         if let seq { registers.throughSeq = seq }
         if updatingBaseline {
             // Only `absorb` writes the baseline: it forgets removals, notes hand edits, and keeps list orders.
@@ -297,7 +307,7 @@ actor SyncEngine {
         try local.saveClock(clock)
         try local.saveRegisters(registers)
         if updatingBaseline { try saveBaseline() }
-        return outgoing.count
+        return sent.count
     }
 
     /// Compares `library`'s projection with the baseline and records each changed key
@@ -312,17 +322,25 @@ actor SyncEngine {
     ///   - readAgain: whether the library was read from the disk again since the last record, as by an
     ///     index recovery: what it lacks is then held as at launch, until the next `settleLaunch`.
     ///   - confirming: the removals held when the listener chose Sync Now. Only this record may send them.
+    ///   - unsaved: what of `library` and the feeds can't be saved now: the next start won't find it.
     @discardableResult
     func record(
         library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), readAgain: Bool = false,
-        removalIDs: Set<UUID>? = nil, confirming: Set<SyncKey> = []
+        removalIDs: Set<UUID>? = nil, confirming: Set<SyncKey> = [], feedRecords: [UUID: FeedRecord] = [:],
+        unsaved: SyncUnsavedRecords = SyncUnsavedRecords()
     ) throws -> SyncRecordResult {
+        if readAgain {
+            launchHold = SyncLaunchHold()
+            // What was in memory alone went with the library that had it.
+            baseline = baseline.saved
+        }
         // A book's content is what this device holds of it, never the registers' winner: another device's
         // version is no change of this device's, and stays out of the baseline until its files are here (B37).
-        var projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists)
+        var projection = SyncProjection.of(library, contents: heldContents(), feeds: feeds, rules: rules.lists, feedRecords: feedRecords)
         let otherKind = booksOfOtherKind(in: library)
         projection.leaveOut(placesOf: otherKind.replaced, settingsOf: otherKind.awaited)
-        if readAgain { launchHold = SyncLaunchHold() }
+        let requests = (removalIDs ?? []).compactMap { local.removal($0, device: outbox.device) }
+        let isBehind = baseline.absorbUnsaved(in: projection, removed: Set(requests.map(\.book)), unsaved: unsaved)
         // A backup can write a content key into an otherwise lost
         // baseline. Only a full library record can vouch for removals.
         let joining = !baseline.hasLibraryRecord
@@ -341,39 +359,49 @@ actor SyncEngine {
         var joiningRules = projection.ruleLists.subtracting(recordedRules)
         if rules.textStandsIn, projection.ruleLists.contains(.text) { joiningRules.insert(.text) }
         for list in joiningRules { baseline.forgetRules(of: list) }
-        let joiningFeeds = feeds != nil && !launchHold.hasObservedFeeds
-            && !baseline.values.keys.contains { $0.feedID != nil }
+        let openingFeeds = feeds != nil && !launchHold.hasObservedFeeds
+        let joiningFeeds = openingFeeds && !baseline.values.keys.contains { $0.feedID != nil }
         let opening = !launchHold.hasObserved
-        launchHold.observeLaunch(baseline: baseline, now: projection)
+        // The feeds often load after the library (FR56). What a launch asks of a value, its first record alone answers:
+        // the feeds' record comes later, and must find nothing of the books to undo.
+        let isJustRead: @Sendable (SyncKey) -> Bool = { $0.subscription == nil ? opening : openingFeeds }
+        let partsWithEpisodes = launchHold.observeLaunch(baseline: baseline, now: projection)
         var changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
         // The rows the store has and this baseline doesn't: at launch they are copies from before it forgot them.
         let newRows = Set(changes.keys.compactMap(\.rowPresence)).filter(isNewToBaseline)
         let isNewRow = { (key: SyncKey) in key.rowPresence.map(newRows.contains) ?? false }
-        if opening || isMergeUnsaved {
-            var measured = baseline
-            measured.absorb(SyncMerge.changesOfAMerge(
-                among: changes, in: library, feeds: feeds, rules: rules, held: heldContents(), winners: registers,
+        let doubted = changes.filter { isJustRead($0.key) }
+        if !doubted.isEmpty {
+            let made = SyncMerge.changesOfAMerge(
+                among: doubted, in: library, feeds: feeds, rules: rules, held: heldContents(), winners: registers,
                 isByHand: { projection.byHand.contains($0) }, isNewRow: isNewRow
-            ))
-            changes = SyncMerge.changes(from: measured, to: projection, hold: launchHold)
-            // A library just read from its file holds that merge for good. One that could not be saved can still lose
-            // it, so the baseline, which is saved, must not say it is there: with the older library read at the next
-            // start, the lack of it would be taken for a person's change.
-            if opening, measured != baseline {
-                baseline = measured
+            ).filter { isJustRead($0.key) }
+            var known = baseline
+            known.absorb(made)
+            if known != baseline {
+                baseline = known
+                changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)
                 try saveBaseline()
             }
         }
+        // What waited for an episode is put in place as a refresh lists it, or as its download lands, and that can come
+        // before a merge has told the baseline. The store says the same already: sent again it would be dated now, and undo
+        // what another device has changed since.
+        let ofEpisodes = changes.keys.filter { $0.episode != nil }
+        let winnersOfEpisodes = ofEpisodes.isEmpty ? [:] : sharedWinners(for: ofEpisodes).entries
+        let alreadyTold = Set(ofEpisodes.filter { key in
+            guard let value = changes[key], let winner = winnersOfEpisodes[key] else { return false }
+            return SyncValueCoding.isSame(winner.value, value, for: key)
+        })
 
         // A device with receipts sends only explicit book removals. The
         // engine's standalone histories model edits directly, without a host.
         // Keep the launch hold intact for everything else, even another book
         // missing from the very same index. A failed or undone action leaves
         // a live row, and an unreadable row cannot vouch for a deletion.
-        let requests = (removalIDs ?? []).compactMap { local.removal($0, device: outbox.device) }
         var requested: [SyncKey: SyncStamp] = [:]
         if removalIDs != nil {
-            changes = changes.filter { key, value in
+            changes = changes.keepingEntries { key, value in
                 if case .book(_, .presence) = key { return value != .null }
                 return true
             }
@@ -394,7 +422,7 @@ actor SyncEngine {
         // removal made after it for a part of it.
         let confirmedKeys = heldKeys.intersection(confirming)
         let waiting = Set(requests.filter(\.held).map { SyncKey.book($0.book, .presence) }.filter { requested[$0] != nil })
-        var heldBooks = massRemoval(in: changes.filter { !waiting.contains($0.key) }) {
+        var heldBooks = massRemoval(in: changes.keepingEntries { !waiting.contains($0.key) }) {
             if case .book(_, .presence) = $0 { return true } else { return false }
         }
         // Only requests the listener made can protect a local absence
@@ -419,7 +447,21 @@ actor SyncEngine {
 
         // A rebuilt row can lack the saved place and its bookmarks.
         // Keep these differences local until the register values land.
-        var staying = opening ? baseline.olderReadingKeys(in: changes, winners: registers) : []
+        let justRead = changes.filter { isJustRead($0.key) }
+        var staying = justRead.isEmpty ? []
+            : baseline.olderReadingKeys(in: justRead, now: projection, winners: sharedWinners(for: justRead.keys))
+        // An episode found deleted when the feeds are first looked at was deleted while nothing was recorded, most often
+        // with a TextMouth whose Delete Episode… was for its own device alone (FR56). Another device may keep that episode
+        // on purpose, so its download goes only for a choice made while the deletion counts on every device (R7): one
+        // made since this start, whose question said so. A value holds its date to the second.
+        if openingFeeds {
+            staying.formUnion(changes.filter { key, value in
+                key.isEpisodeDeletion && SyncValueCoding.date(from: value) ?? .distantPast < started.addingTimeInterval(-1)
+            }.keys)
+        }
+        staying.formUnion(alreadyTold)
+        let olderWaiting = baseline.olderWaitingKeys(in: changes, rowsOf: launchHold.newEpisodeRows, winners: winnersOfEpisodes)
+        staying.formUnion(olderWaiting)
         // Deleting a folder already moves its children on every device. Remember
         // the landing here so a later record cannot send it as a fresh edit (B133).
         staying.formUnion(automaticLandings(in: changes, now: projection))
@@ -456,15 +498,19 @@ actor SyncEngine {
         let askedNow = Set(ordered.map(\.key).filter { $0 == $0.rowPresence && changes[$0] == .null })
             .subtracting(requested.keys.filter { !confirmedKeys.contains($0) })
         requested.merge(followingItsRow(askedNow), uniquingKeysWith: { _, now in now })
-        let recorded = try append(ordered.map { key, value in
+        baseline.keepOnDisk(changes.keys, of: unsaved)
+        let recorded = try append(ordered.map { [baseline] key, value in
             let answers = replaced(key)
+            // A first record after an upgrade discovers marks older than the sync itself.
+            let oldEpisode = openingFeeds && key.episode != nil && baseline.values[key] == nil
             return PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
-                recovering: joining || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key)
+                recovering: joining || oldEpisode || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key)
                     || (answers == nil && isReadFromFile(key)) || key.ruleList.map(joiningRules.contains) ?? false,
                 staysHere: staying.contains(key), answers: answers, reserved: requested[key]
             )
         }, updatingBaseline: true)
+        if isBehind, recorded == 0 { try saveBaseline() }
         if outbox.device.hasRecordedLibrary != true {
             try outbox.updateDevice { $0.hasRecordedLibrary = true }
         }
@@ -486,6 +532,7 @@ actor SyncEngine {
         return SyncRecordResult(
             recorded: recorded, heldRemovals: heldBooks.count, heldFeedRemovals: heldFeeds.count, heldKeys: heldKeys,
             returnsBooks: !returned.isEmpty,
+            changesWaitingEpisodes: partsWithEpisodes || !olderWaiting.isEmpty || changes.keys.contains { $0.isEpisodeDeletion && !staying.contains($0) },
             unreadable: SyncUnreadableParts(of: library, feeds: feeds), booksWithoutPlaces: otherKind.replaced
         )
     }
@@ -584,7 +631,7 @@ actor SyncEngine {
     /// reports and that look like a mass removal, to be held back: more than `massRemovalLimit` at
     /// once, or more than half of the kind's at least four in the baseline. The caller takes the confirmed ones out.
     private func massRemoval(in changes: [SyncKey: JSONValue], ofKind isKind: (SyncKey) -> Bool) -> Set<SyncKey> {
-        let removals = changes.filter { key, value in isKind(key) && value == .null }.keys
+        let removals = changes.keepingEntries { key, value in isKind(key) && value == .null }.keys
         let known = baseline.values.keys.filter(isKind).count
         guard removals.count > Self.massRemovalLimit || (known >= 4 && removals.count * 2 > known) else { return [] }
         return Set(removals)
@@ -688,7 +735,7 @@ actor SyncEngine {
     /// is gone (B173). The content of a removed book stays in the registers, and a library can list the book a while
     /// longer: an open one keeps its row until a later sync.
     func contentsOfBooksNotRemoved() -> [UUID: SyncContent] {
-        contents().filter { registers.entries[.book($0.key, .presence)]?.value != .null }
+        contents().keepingEntries { registers.entries[.book($0.key, .presence)]?.value != .null }
     }
 
     /// The content this device holds of each book, from the baseline: the version it uploaded itself
@@ -796,7 +843,10 @@ actor SyncEngine {
         // The iPhone going to the background and the Mac quitting only send (section 7).
         guard readsOthers else { return result }
 
-        let reader = SyncReader(folder: folder, ownDeviceID: outbox.device.deviceID, limits: limits)
+        let reader = SyncReader(
+            folder: folder, ownDeviceID: outbox.device.deviceID, limits: limits,
+            looksForEpisodes: registers.entries.keys.contains { $0.feedID != nil }
+        )
         let read = try await reader.read(after: cursors)
         try stopAfter?(.read)
         result.read = read
@@ -857,12 +907,19 @@ actor SyncEngine {
     /// What the merged registers do to `library`.
     func application(
         for library: Library, feeds: [Feed]? = nil, rules: SyncRuleFiles = SyncRuleFiles(), voices: Set<String>?,
+        feedRecords: [UUID: FeedRecord] = [:],
         audioEdition: @escaping @Sendable (Book) -> AudioEditPlaces.Edition? = { AudioEditHistoryStore.edition(of: $0) }
     ) -> SyncApplication {
         SyncMerge.apply(
             registers, to: library, feeds: feeds, rules: rules, voices: voices, held: heldContents(),
-            awaitingConfirmation: heldBookIDs, audioEdition: audioEdition
+            awaitingConfirmation: heldBookIDs, feedRecords: feedRecords, audioEdition: audioEdition
         )
+    }
+
+    /// Last known marks for the first feed listing after a restart.
+    func waitingEpisodes() -> [SyncEpisode: SyncEpisodeState] {
+        let local = Set(baseline.values.keys.compactMap(\.feedID))
+        return SyncMerge.waitingEpisodes(in: registers, for: local.isEmpty ? nil : local)
     }
 
     /// Takes the values applied to the library into the baseline, key by key, so a change made
@@ -872,21 +929,23 @@ actor SyncEngine {
         // Of what the library holds instead of the winners' values, only what landed counts: an applied key's own
         // value with its key, and a new row's other values once any key of the row has landed, so the row is there.
         let landedBooks = Set(keys.compactMap(\.bookID)), landedFeeds = Set(keys.compactMap(\.feedID))
-        let own = application.ownValues.filter { key, _ in
+        let own = application.ownValues.keepingEntries { key, _ in
             if application.appliedKeys.contains(key) { return keys.contains(key) }
             return key.bookID.map(landedBooks.contains) ?? key.feedID.map(landedFeeds.contains) ?? false
         }
         // The baseline takes the winning entry of each applied key, through `absorbApplied` alone.
-        baseline.absorbApplied(keys, from: registers, own: own)
-        // A single feed can fail to save while every other record lands.
-        // Its in-memory values still came from this merge. Sending them as
-        // local edits would advance the baseline past the record on disk.
-        isMergeUnsaved = (!application.appliedKeys.isEmpty && application.appliedKeys.isDisjoint(with: keys))
-            || application.appliedKeys.contains { $0.feedID != nil && !keys.contains($0) }
+        baseline.absorbApplied(keys, from: sharedWinners(for: keys), own: own)
+        launchHold.appliedEpisodes(keys)
+        // Once anything landed the library is saved, though the record of a single feed can still have failed.
+        let refused = application.appliedKeys.subtracting(keys)
+        if !keys.isEmpty { baseline.noteSaved(besides: SyncUnsavedRecords(feeds: Set(refused.compactMap(\.subscription)))) }
+        // A folder that was folded into another is gone from memory too, and nobody deleted it.
+        let folds = application.entriesToRecord.keepingEntries { $0.key.folderID != nil }
+        baseline.noteUnsaved(refused, from: sharedWinners(for: refused), own: application.ownValues.merging(folds) { own, _ in own })
         try saveBaseline()
         // A host that deferred the folder change still holds the original
         // row. Publishing the fold now would forget it in the baseline.
-        let marks = application.entriesToRecord.filter { key, _ in
+        let marks = application.entriesToRecord.keepingEntries { key, _ in
             // The host can have refused a place the listener changed during the merge.
             (key.folderID == nil && !key.isSavedPlace) || keys.contains(key)
         }.sorted(byKey: \.key)
@@ -898,9 +957,7 @@ actor SyncEngine {
     /// The rows were saved before their downloads began. Only the file and reading choices that have since landed
     /// belong in the baseline now. Repeating the whole apply could undo a place sent during the download (FU21).
     func didApplyUpdates(_ keys: Set<SyncKey>, saved: Bool) throws {
-        // A recording before the next save can see the other device's choice in memory. Treat it like
-        // any other unsaved part of a merge, or recording it as ours would advance the baseline anyway.
-        guard saved else { isMergeUnsaved = true; return }
+        guard saved else { return baseline.noteUnsaved(keys, from: registers) }
         baseline.absorbApplied(keys, from: registers)
         try saveBaseline()
     }
@@ -935,10 +992,18 @@ actor SyncEngine {
         return [SyncFolderField.presence, .name, .parent].compactMap { registers.entries[.folder(folder, $0)]?.stamp }.max()
     }
 
+    /// The baseline and the device a reader hears must see exactly what the
+    /// merge saw, even for a winning episode known by another subscription ID.
+    private func sharedWinners(for keys: some Sequence<SyncKey>) -> SyncRegisters {
+        let ids = Set(keys.compactMap(\.subscription))
+        return ids.isEmpty ? registers : SyncFeedAliases(registers).sharing(registers, with: ids)
+    }
+
     /// The device ID that wrote the winning entry of each of `keys`.
     func writers(of keys: Set<SyncKey>) -> [SyncKey: String] {
         var found: [SyncKey: String] = [:]
-        for key in keys { if let entry = registers.entries[key] { found[key] = entry.stamp.device } }
+        let winners = sharedWinners(for: keys)
+        for key in keys { if let entry = winners.entries[key] { found[key] = entry.stamp.device } }
         return found
     }
 

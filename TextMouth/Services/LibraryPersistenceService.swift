@@ -110,8 +110,8 @@ enum LibraryPersistenceService {
         /// Without the number, which would make each write look like a change.
         var bytes = SavedFile.OnDiskMemory<String>()
         var identity: ContentFileIdentity?
-        /// The number of the index last read, written, or tried to be written (B120), or of the sync's record where that is
-        /// higher. The next write counts on from it. 0 where there is none.
+        /// The number of the index last read, written, or tried to be written (B120), also where a feed's index failed before
+        /// it, or of the sync's record where that is higher. The next write counts on from it. 0 where there is none.
         var number: Int64 = 0
 
         /// Discard every part when a different directory becomes current.
@@ -489,7 +489,12 @@ enum LibraryPersistenceService {
             )
         }
         try TextMouthPaths.ensureDirectoryStructure()
-        try writeFeedIndexes(of: library)
+        do {
+            try writeFeedIndexes(of: library)
+        } catch {
+            countUntriedLibraryFile(library)
+            throw error
+        }
         try writeLibraryFileIfChanged(library)
         failureCenter.recordSuccess(.libraryIndex)
         // Writing again: a later hold is logged afresh.
@@ -521,6 +526,17 @@ enum LibraryPersistenceService {
     /// The number for the copy of library.json in a data directory about to replace this one, whose sync record it has.
     static func nextIndexNumber() -> Int64 {
         saveQueue.sync { Library.IndexNumber.next(after: libraryIndexOnDisk.number) }
+    }
+
+    /// Counts a save that a feed's index ended before library.json was tried as a failed write of that too, if `library` has
+    /// something new for it. The file is as old then, and what the sync records next is newer (B120). Must run on saveQueue.
+    private static func countUntriedLibraryFile(_ library: Library) {
+        libraryIndexOnDisk.startOver(unlessIn: TextMouthPaths.root)
+        guard let index = try? encodedIndex(library),
+              !libraryIndexOnDisk.bytes.holds(index, for: libraryIndexMemoryKey, at: libraryFileURL) else { return }
+        // Forgotten, as after any failed write, so that the next save writes the file with its number, whatever it holds.
+        libraryIndexOnDisk.bytes.forget(libraryIndexMemoryKey)
+        libraryIndexOnDisk.number = Library.IndexNumber.next(after: libraryIndexOnDisk.number)
     }
 
     /// Encodes `library` the way every index write does and replaces
@@ -1198,6 +1214,8 @@ enum LibraryPersistenceService {
             return "its format changed from \(analyzed.format.logName) to \(latest.format.logName)" // l10n: no (debug log text)
         }
         if latest.filePath != analyzed.filePath {
+            // Both the source and its package can carry the episode's title.
+            if analyzed.isFeedItem || latest.isFeedItem { return "its source file moved" } // l10n: no (debug log text)
             return "its source file moved from \(DiagnosticLog.loggablePath(analyzed.filePath)) " // l10n: no (debug log text)
                 + "to \(DiagnosticLog.loggablePath(latest.filePath))" // l10n: no (debug log text)
         }
@@ -1227,7 +1245,7 @@ enum LibraryPersistenceService {
     /// stays on one line.
     private static func logDroppedAnalysis(of book: Book, because change: String) {
         logLine(
-            "CONTENT_ANALYSIS_DROPPED: book \(book.id.logTag) \"\(book.title)\": "
+            "CONTENT_ANALYSIS_DROPPED: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
                 + "\(change); the result was not saved"
         )
     }
@@ -1280,9 +1298,10 @@ enum LibraryPersistenceService {
             failureCenter.recordSuccess(.book(book.id))
         } catch {
             guard !packageWasMovedOrRemoved(book) else {
+                let location = book.isFeedItem ? "" : " at \(DiagnosticLog.loggablePath(book.tmbDirectory))" // l10n: no (debug log text)
                 logLine(
-                    "BOOK_METADATA_DROPPED: book \(book.id.logTag) \"\(book.title)\": "
-                        + "no package at \(DiagnosticLog.loggablePath(book.tmbDirectory)); the book moved or left the library "
+                    "BOOK_METADATA_DROPPED: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
+                        + "no package\(location); the book moved or left the library "
                         + "after this write was queued"
                 )
                 return
@@ -1448,9 +1467,10 @@ enum LibraryPersistenceService {
     /// written again. Must run on bookInfoSaveQueue.
     private static func noteRecordInCloud(of book: Book, at item: URL) {
         guard booksWithRecordsInCloud.insert(book.id).inserted else { return }
+        let record = book.isFeedItem ? "its record" : DiagnosticLog.loggablePath(item) // l10n: no (debug log text)
         logLine(
-            "BOOK_RECORD_IN_CLOUD: book \(book.id.logTag) \"\(book.title)\": "
-                + "\(DiagnosticLog.loggablePath(item)) is only in the cloud, so the library index alone "
+            "BOOK_RECORD_IN_CLOUD: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
+                + "\(record) is only in the cloud, so the library index alone "
                 + "holds its saves until the record is on this Mac"
         )
     }

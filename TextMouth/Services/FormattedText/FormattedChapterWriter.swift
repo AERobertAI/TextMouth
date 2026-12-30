@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 // MARK: - A Formatted Chapter (FR78)
@@ -243,6 +244,13 @@ enum FormattedChapterWriter {
         /// no language: it goes on the app's words among the book's. With
         /// no language named, nothing claims one.
         let appLang: String
+        /// Whether the book itself reads from right to left, from its
+        /// declared language or, when none is named, from its first letter.
+        let isBookRightToLeft: Bool
+        /// Explicit direction attribute for the app's own chrome (part
+        /// buttons, page breaks) when the interface direction differs from
+        /// the book's document direction; empty when they match.
+        let appDir: String
 
         /// The frame of `chapter`, or of the part of it in `range` (nil for
         /// the whole), for a book in `language` (nil when it names none).
@@ -254,11 +262,16 @@ enum FormattedChapterWriter {
             self.labels = labels
             bookLang = language.map(FormattedChapterWriter.lang) ?? ""
             appLang = language == nil ? "" : FormattedChapterWriter.lang(labels.language)
+            isBookRightToLeft = ExportTextDirection.isRightToLeft(language: language, chapterText: chapter.text)
+            let isAppRightToLeft = ExportTextDirection.isRightToLeft(language: labels.language)
+            appDir = isAppRightToLeft == isBookRightToLeft
+                ? ""
+                : (isAppRightToLeft ? " dir=\"rtl\"" : " dir=\"ltr\"") // l10n: no (markup)
         }
 
         /// The page break of the chapter's page `index`.
         func pageBreak(_ index: Int) -> String {
-            pageBreakMarkup(index, of: chapter, labels: labels, lang: appLang)
+            pageBreakMarkup(index, of: chapter, labels: labels, lang: appLang, dir: appDir)
         }
 
         /// The reading text at `range`, in the chapter's offsets and inside
@@ -293,16 +306,17 @@ enum FormattedChapterWriter {
         /// The document whose body is `body`, between the part buttons the
         /// window's edges need, with `blocks` as its map.
         func document(body: String, blocks: [FormattedBlock], styleSheet: String) -> FormattedChapter {
-            var html = "<!DOCTYPE html><html aria-label=\"\(XMLEscaping.attribute(labels.contentName))\"><head>" // l10n: no (markup)
+            let rootDir = isBookRightToLeft ? " dir=\"rtl\"" : "" // l10n: no (markup)
+            var html = "<!DOCTYPE html><html\(rootDir) aria-label=\"\(XMLEscaping.attribute(labels.contentName))\"><head>" // l10n: no (markup)
             html += "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"\(FormattedTextScript.viewport)\">" // l10n: no (markup)
             html += "<title>\(XMLEscaping.text(chapter.title))</title><style>\(styleSheet)</style></head><body>" // l10n: no (markup)
             let parts = labels.partTitles(around: window, of: whole)
             if let previous = parts.previous {
-                html += partButton(FormattedTextScript.previousPartID, previous, lang: appLang)
+                html += partButton(FormattedTextScript.previousPartID, previous, lang: appLang, dir: appDir)
             }
             html += body
             if let next = parts.next {
-                html += partButton(FormattedTextScript.nextPartID, next, lang: appLang)
+                html += partButton(FormattedTextScript.nextPartID, next, lang: appLang, dir: appDir)
             }
             html += "</body></html>" // l10n: no (markup)
             return FormattedChapter(html: html, blocks: blocks, range: window)
@@ -473,7 +487,7 @@ enum FormattedChapterWriter {
     /// as "Page 12, page break", holding the page's label for the eye in a
     /// child hidden from assistive technology, which the script's map skips.
     /// `lang` is its language attribute (`lang(_:)`), or empty.
-    fileprivate static func pageBreakMarkup(_ index: Int, of chapter: Chapter, labels: Labels, lang: String) -> String {
+    fileprivate static func pageBreakMarkup(_ index: Int, of chapter: Chapter, labels: Labels, lang: String, dir: String) -> String {
         let page = chapter.pages[index]
         let label = page.label
         // The script can switch just these labels, keeping the same element.
@@ -482,7 +496,7 @@ enum FormattedChapterWriter {
                 + " data-braille-name=\"\(XMLEscaping.attribute(labels.pageName(label)))\"" // l10n: no (markup)
                 + " data-print-name=\"\(XMLEscaping.attribute(labels.pageName(printed)))\"" // l10n: no (markup)
         } ?? ""
-        return "<span id=\"\(pageID(index))\"\(lang) role=\"doc-pagebreak\"\(names)" // l10n: no (markup)
+        return "<span id=\"\(pageID(index))\"\(lang)\(dir) role=\"doc-pagebreak\"\(names)" // l10n: no (markup)
             + " aria-roledescription=\"\(XMLEscaping.attribute(labels.pageBreak))\"" // l10n: no (markup)
             + " aria-label=\"\(XMLEscaping.attribute(labels.pageName(label)))\">" // l10n: no (markup)
             + "<span aria-hidden=\"true\">\(XMLEscaping.text(label))</span></span>" // l10n: no (markup)
@@ -493,9 +507,10 @@ enum FormattedChapterWriter {
     /// A part button: a `button` of the page with the id `id`, titled
     /// `title`, that submits nothing (`type="button"`); TextMouth's script
     /// hears its press. `lang` is its language attribute (`lang(_:)`), or
-    /// empty.
-    fileprivate static func partButton(_ id: String, _ title: String, lang: String) -> String {
-        "<button id=\"\(id)\" type=\"button\"\(lang)>\(XMLEscaping.text(title))</button>" // l10n: no (markup)
+    /// empty, and `dir` isolates the interface direction when it differs from
+    /// the document's.
+    fileprivate static func partButton(_ id: String, _ title: String, lang: String, dir: String) -> String {
+        "<button id=\"\(id)\" type=\"button\"\(lang)\(dir)>\(XMLEscaping.text(title))</button>" // l10n: no (markup)
     }
 
     /// Block `index`'s element, its text escaped so that every length is

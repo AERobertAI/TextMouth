@@ -260,9 +260,9 @@ struct SyncCenterEnvironment {
         installs += 1
         for join in joinsWaitingForMove { join.resume() }
         joinsWaitingForMove = []
-        self.host = host
         // A second install starts over for the library now in hand; the preferences stay as they are.
         if status.isOn { deactivate() }
+        self.host = host
         self.dataDirectory = dataDirectory
         let preferences = environment.preferences
         installTask?.cancel()
@@ -271,6 +271,8 @@ struct SyncCenterEnvironment {
               let storeID = SyncPreferences.storeID.read(from: preferences) else { return }
         let files = SyncLocalFiles(dataDirectory: dataDirectory, storeID: storeID)
         installing = files
+        // From here on a removal's question says that it counts on every device (`maySendRemovals`).
+        let started = environment.now()
         // R6 and this store's files are looked at off the main actor (R2); sync is on once they are found.
         installTask = Task { [weak self] in
             guard let self else { return }
@@ -279,7 +281,7 @@ struct SyncCenterEnvironment {
             // Whoever cancelled this look has said what comes after it.
             guard !Task.isCancelled else { return }
             self.installing = nil
-            guard mayStart, self.activate(bookmark: bookmark, storeID: storeID) else { return }
+            guard mayStart, self.activate(bookmark: bookmark, storeID: storeID, started: started) else { return }
             self.moment(.launch)
         }
     }
@@ -307,6 +309,8 @@ struct SyncCenterEnvironment {
 
     /// Stops what runs for this library, keeping the preferences: the library is changing, not sync.
     private func deactivate() {
+        host?.setWaitingEpisodes([:])
+        host?.syncDidRecordFeeds(nil)
         wakeTask?.cancel()
         backupTask?.cancel()
         engineTask?.cancel()
@@ -348,9 +352,9 @@ struct SyncCenterEnvironment {
     }
 
     /// Starts the engine (off the main actor) and the timers for the store `storeID` in the folder
-    /// `bookmark` leads to.
+    /// `bookmark` leads to. Removals count on every device since `started`.
     @discardableResult
-    private func activate(bookmark: Data, storeID: UUID) -> Bool {
+    private func activate(bookmark: Data, storeID: UUID, started: Date) -> Bool {
         guard let dataDirectory else { return false }
         let environment = environment
         let installID = SyncPreferences.installIDCreatingIfNeeded(in: environment.preferences)
@@ -358,7 +362,13 @@ struct SyncCenterEnvironment {
         let identity = SyncDeviceIdentity(name: environment.deviceName, platform: environment.platform, appVersion: environment.appVersion, installID: installID)
         let now = environment.now
         // The engine reads the device's files, megabytes of JSON for a large library: not on the main actor (R2).
-        engineTask = Task { try? await SyncEngine.open(local: files, identity: identity, now: now) }
+        engineTask = Task { [weak self] in
+            guard let engine = try? await SyncEngine.open(local: files, identity: identity, now: now, started: started) else { return nil }
+            let episodes = await engine.waitingEpisodes()
+            guard !Task.isCancelled else { return nil }
+            self?.host?.setWaitingEpisodes(episodes)
+            return engine
+        }
         engine = nil
         local = files
         access = environment.makeAccess(bookmark)
@@ -463,7 +473,7 @@ struct SyncCenterEnvironment {
             stop()
             SyncPreferences.bookmark.write(bookmark, to: environment.preferences)
             SyncPreferences.storeID.write(store.storeID, to: environment.preferences)
-            guard activate(bookmark: bookmark, storeID: store.storeID) else { throw SyncProblem.folderMissing }
+            guard activate(bookmark: bookmark, storeID: store.storeID, started: environment.now()) else { throw SyncProblem.folderMissing }
             let isReady = await readyEngine() != nil
             guard installs == installed, host?.isLibraryMoving != true else { continue }
             if isReady { break }
@@ -817,12 +827,14 @@ struct SyncCenterEnvironment {
     ) async throws {
         try requireCurrent(engine)
         let readAgain = wasReadAgain
+        let records = host?.syncFeedRecords ?? [:]
         let result: SyncRecordResult
         do {
             let requests = try local?.removalIDs() ?? []
             wasReadAgain = false
             result = try await engine.record(
-                library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests, confirming: keys
+                library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests, confirming: keys,
+                feedRecords: records, unsaved: host?.syncUnsavedRecords ?? SyncUnsavedRecords()
             )
         } catch {
             // The change may not even be in the outbox yet. Give the next sync or quit another chance
@@ -835,6 +847,7 @@ struct SyncCenterEnvironment {
             throw error
         }
         try requireCurrent(engine)
+        if feeds != nil { host?.syncDidRecordFeeds(records) }
         let newlyHeld = result.heldRemovals > 0 && status.heldRemovals != result.heldRemovals
         heldKeys = result.heldKeys
         status.heldRemovals = result.heldRemovals
@@ -844,8 +857,9 @@ struct SyncCenterEnvironment {
         if newlyHeld, !status.isSyncing {
             environment.announce(heldRemovalReport)
         }
-        // The next sync applies even if it reads nothing new: the store's newer values are for a row that was away.
-        if result.returnsBooks { applyAgain = true }
+        // A returned book needs its newer values, and so does what waits for an
+        // episode's download, even when the next sync reads nothing new.
+        if result.returnsBooks || result.changesWaitingEpisodes { applyAgain = true }
         try await findRuleVersions(with: engine)
     }
 
@@ -1045,20 +1059,23 @@ struct SyncCenterEnvironment {
             defer { recorder?.isApplying = false }
             hostWantsMerge = false
             var source: Library, sourceFeeds: [Feed]?, sourceRules: SyncRuleFiles, application: SyncApplication
+            var records: [UUID: FeedRecord], writerIDs: [SyncKey: String]
             repeat {
                 source = host.library
                 // The feeds are read with the library, so the merge is made from the subscriptions recorded (FR56).
                 sourceFeeds = host.syncFeeds
+                records = host.syncFeedRecords
                 sourceRules = host.syncRules
                 try await record(source, feeds: sourceFeeds, rules: sourceRules, with: engine)
                 application = await engine.application(
-                    for: source, feeds: sourceFeeds, rules: sourceRules, voices: host.availableVoiceIDs
+                    for: source, feeds: sourceFeeds, rules: sourceRules, voices: host.availableVoiceIDs, feedRecords: records
                 )
-                // A book that was removed here and that the merge puts back comes with its own files where the device
-                // still has them (FR103), and the merge is made again from its row.
+                // Ask who wrote each value before the last check for a row
+                // just returned (FR103) or an episode that just arrived (FR56).
+                writerIDs = await engine.writers(of: application.appliedKeys.union(result.changedKeys))
+                try requireCurrent(engine)
             } while await host.returnRemovedBooks(application.addedBookIDs)
-            // Who wrote each winning value, by name, for the host's words.
-            let writerIDs = await engine.writers(of: application.appliedKeys.union(result.changedKeys))
+                || application.feeds.hasArrival(from: source, to: host.library, before: records, now: host.syncFeedRecords)
             try requireCurrent(engine)
             guard !wasReadAgain, host.maySyncNow else {
                 return outcomeLine
@@ -1071,6 +1088,12 @@ struct SyncCenterEnvironment {
             // rows that landed before allowing such a send, so it cannot echo what another device just wrote.
             try await engine.didApply(application, keys: applied)
             try requireCurrent(engine)
+            // What the library has of a merge that couldn't be saved is noted before the downloads, which can last minutes:
+            // when the listener takes some of it back meanwhile, that is their change (B379).
+            if !application.appliedKeys.isSubset(of: applied), host.maySyncNow, !wasReadAgain {
+                try? await record(host.library, feeds: host.syncFeeds, rules: host.syncRules, with: engine)
+                try requireCurrent(engine)
+            }
             let hasDownloads = !application.contentUpdates.isEmpty
             if hasDownloads {
                 // A send already waiting goes next. The files are still due at the next full sync.
@@ -1143,7 +1166,7 @@ struct SyncCenterEnvironment {
         }
         if result.changedKeys.isEmpty { return SyncWording.announceNothingNew }
         // The device the changes came from is the one that wrote them, never an old identity of this one.
-        let device = result.read.names.sorted { $0.key < $1.key }.first?.value ?? ""
+        let device = result.read.names.min { $0.key < $1.key }?.value ?? ""
         return SyncWording.announceSynced(changes: result.changedKeys.count, from: device)
     }
 
@@ -1506,7 +1529,7 @@ struct SyncCenterEnvironment {
         status.booksToBackUp = contents.count + found.filter { $0.0.recorded == nil }.count
         status.booksBackedUp = contents.count
         let ordered = StoreBackup.order(found.map { StoreBackupCandidate(bookID: $0.0.bookID, isText: !$0.0.book.format.isAudio, bytes: $0.1) })
-        let byID = Dictionary(found.map { ($0.0.bookID, $0) }, uniquingKeysWith: { first, _ in first })
+        let byID = found.dictionaryKeepingFirst { ($0.0.bookID, $0) }
         scan.candidates = ordered.compactMap { candidate -> BackupCandidate? in
             guard let (row, bytes, tracked) = byID[candidate.bookID] else { return nil }
             return BackupCandidate(

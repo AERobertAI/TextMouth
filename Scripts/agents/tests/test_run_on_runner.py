@@ -357,6 +357,11 @@ class GateRulesTests(RunnerTestCase):
         self.assertEqual(runner.runner_environment({"time_scale": 4})[name], "4.0")
         self.assertGreater(runner.RUNNER_TIME_SCALE, 1)
 
+    def test_the_iphones_tests_take_the_same_time_scale_by_themselves(self):
+        # Their script hands over no scale: the Swift file names it, once more (TestMachine.timeScale).
+        swift = Path(__file__).resolve().parents[3] / "TextMouthProductionTests/HostedTestIsolationSupport.swift"
+        self.assertIn(f'scale(from: given ?? "{runner.RUNNER_TIME_SCALE}")', swift.read_text(encoding="utf-8"))
+
     def test_a_time_scale_must_be_a_number_from_one_to_the_most(self):
         for good in ({}, {"time_scale": 1}, {"time_scale": 2.5}, {"time_scale": runner.MAX_TIME_SCALE}):
             with self.subTest(good=good):

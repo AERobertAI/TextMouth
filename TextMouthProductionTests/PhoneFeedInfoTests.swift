@@ -23,6 +23,92 @@ final class PhoneFeedInfoTests: XCTestCase {
 
     // MARK: - The Folder
 
+    /// Only a picker that closed on a feed sheet still open can say
+    /// what it made. A late answer must never replace a newer visit's.
+    func testNewFolderConfirmationBelongsToOneFeedSheetVisit() async {
+        let reply = PhoneFeedFolderReply()
+        let heard = AnnouncementCapture(includingResults: true)
+        defer { heard.stop() }
+
+        let old = reply.keep
+        old("Still choosing")
+        reply.close()
+        reply.pickerClosed()
+        reply.keep("Already queued")
+        reply.pickerClosed()
+        reply.close()
+
+        reply.keep("Selected")
+        old("Came back late")
+        reply.pickerClosed()
+        reply.pickerClosed()
+        let delivered = await eventually(timeout: 5) { heard.messages.contains("Selected") }
+        XCTAssertTrue(delivered)
+        XCTAssertEqual(heard.messages, ["Selected"])
+    }
+
+    /// Add Feed and OPML need a level below the new folder. A feed can
+    /// put its downloads there directly. Neither can nest inside a feed.
+    func testNewFolderLeavesRoomForTheFeedsOwnFolder() async throws {
+        let (world, info) = try await feedInfo(label: "PhoneFeedFolderDepth")
+        let library = world.library
+        let feeds = LibraryFeedFolders(center: world.center)
+        var parent = ""
+        // The fixture subscribes directly into its only starting folder.
+        XCTAssertEqual(info.folderPath, world.folder.path)
+        var allowed = [""]
+        for depth in 1...BookFolder.maxDepth {
+            // Only the rows are needed to ask for choices.
+            let folder = BookFolder(name: "Étage \(depth)", parentPath: parent)
+            library.library.folders.append(folder)
+            parent = folder.fullPath
+            if depth < BookFolder.maxDepth { allowed.append(parent) }
+        }
+        // Check every legal depth, independent of translated picker labels.
+        let subscriptions = Array(allowed.dropLast())
+        let cases: [(PhoneFolderPicker, [String])] = [
+            (.addFeed(feeds), subscriptions), (.importOPML(feeds), subscriptions), (.feedDownloads(feeds), allowed)
+        ]
+        for (picker, expected) in cases {
+            let model = PhoneFolderSheetModel(task: .newFolderInPicker(picker), library: library)
+            let paths = model.destinationOptions.map(\.path)
+            XCTAssertFalse(paths.contains(info.folderPath))
+            XCTAssertEqual(Set(paths), Set(expected))
+            XCTAssertEqual(paths.count, expected.count)
+            XCTAssertEqual(paths.first, "")
+        }
+    }
+
+    /// A feed may take the chosen parent without changing its ID. Recheck
+    /// the choices at Create and keep the name for a retry in another folder.
+    func testNewFolderRechecksWhetherAFeedTookItsParent() async throws {
+        let (world, info) = try await feedInfo(label: "PhoneFeedFolderChange")
+        let library = world.library
+        // Keep both real directories inside the tree this test removes.
+        let receipts = try library.createFolderReturningFolder(name: "Receipts", parentPath: world.folder.path)
+        let picker = PhoneFolderPicker.addFeed(LibraryFeedFolders(center: world.center))
+        var heard: [String] = []
+        let model = PhoneFolderSheetModel(
+            task: .newFolderInPicker(picker), library: library,
+            announce: { heard.append($0) }, announceAfterClosing: { heard.append($0) }
+        )
+        model.name = "October"
+        model.destination = receipts.fullPath
+        info.chooseFolder(atPath: receipts.fullPath)
+        XCTAssertEqual(info.folderPath, receipts.fullPath)
+        let refused = await model.confirm()
+        XCTAssertNil(refused)
+        XCTAssertFalse(library.library.folders.contains { $0.fullPath == "\(receipts.fullPath)/October" })
+        XCTAssertEqual(model.name, "October")
+        XCTAssertEqual(heard, [try XCTUnwrap(model.failureMessage)])
+
+        model.destination = world.folder.path
+        let created = await model.confirm()
+        let path = "\(world.folder.path)/October"
+        XCTAssertEqual(created, .createdFolder(path: path))
+        XCTAssertEqual(heard.last, "Folder October created. Folder to hold the feed's own folder: \(path).")
+    }
+
     /// The folder row says the folder the feed's downloads go to, offers every folder but another feed's, and lists the
     /// feed's items in the folder chosen from then on.
     func testTheFolderRowSaysAndChangesWhereDownloadsGo() async throws {

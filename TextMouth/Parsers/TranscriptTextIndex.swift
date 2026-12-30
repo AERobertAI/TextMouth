@@ -256,6 +256,8 @@ package struct BookContentTranscriptChapterIndex: Codable, Hashable, Sendable {
 /// `[1266, 140, 99300, 99300, 1]`. An earlier TextMouth reads the four
 /// numbers and passes over the fifth, so the passage's words have their
 /// place and their time there too.
+/// A sixth field, present only for a passage with equations, keeps their
+/// marks relative to its words. Older readers pass over this field too.
 package struct BookContentSentenceIndex: Hashable, Sendable {
     /// Where the sentence begins in its chapter's text, in UTF-16 units.
     package var characterOffset: Int
@@ -267,6 +269,8 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
     package var endMilliseconds: Int
     /// What a passage that no audio reads is; nil for a sentence.
     package var unrecorded: TranscriptPassage.Kind?
+    /// Ends relative to this passage, measured in UTF-16 units.
+    package var equations: [EquationMark]?
     /// Whether it is a passage at which the recording gives way to the
     /// voice. A heading right over recorded words is not: the narrator says
     /// what begins there in other words.
@@ -276,13 +280,14 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
     /// out so that code outside this module can call it (FR76).
     package init(
         characterOffset: Int, characterCount: Int, startMilliseconds: Int, endMilliseconds: Int,
-        unrecorded: TranscriptPassage.Kind? = nil
+        unrecorded: TranscriptPassage.Kind? = nil, equations: [EquationMark]? = nil
     ) {
         self.characterOffset = characterOffset
         self.characterCount = characterCount
         self.startMilliseconds = startMilliseconds
         self.endMilliseconds = endMilliseconds
         self.unrecorded = unrecorded
+        self.equations = equations
     }
 
     /// Where the sentence ends in its chapter's text, in UTF-16 units.
@@ -293,7 +298,7 @@ package struct BookContentSentenceIndex: Hashable, Sendable {
 
 extension BookContentSentenceIndex: Codable {
     /// Reads a sentence as the index writes it: four whole numbers, and a
-    /// fifth for a passage that no audio reads.
+    /// fifth for a passage that no audio reads. Older passages end there.
     package init(from decoder: Decoder) throws {
         var container = try decoder.unkeyedContainer()
         characterOffset = try container.decode(Int.self)
@@ -301,9 +306,11 @@ extension BookContentSentenceIndex: Codable {
         startMilliseconds = try container.decode(Int.self)
         endMilliseconds = try container.decode(Int.self)
         unrecorded = try container.isAtEnd ? nil : container.decode(TranscriptPassage.Kind.self)
+        equations = try container.isAtEnd ? nil : container.decode([EquationMark].self)
     }
 
     /// Writes a sentence as four whole numbers, and a passage as five.
+    /// Only a passage containing math needs a sixth field.
     package func encode(to encoder: Encoder) throws {
         var container = encoder.unkeyedContainer()
         try container.encode(characterOffset)
@@ -311,6 +318,7 @@ extension BookContentSentenceIndex: Codable {
         try container.encode(startMilliseconds)
         try container.encode(endMilliseconds)
         if let unrecorded { try container.encode(unrecorded) }
+        if unrecorded != nil, let equations { try container.encode(equations) }
     }
 }
 
@@ -359,14 +367,10 @@ package final class TranscriptText: Sendable {
     package init(chapters: [Chapter], index: BookContentTranscriptIndex) {
         self.chapters = chapters
         self.index = index
-        if index.transcript.source?.passages != nil {
-            let recordings = index.audioFiles.map { $0.fingerprint.mp3PlaybackDigest ?? $0.fingerprint.digest }
-            recordingDigest = Self.digest(of: recordings.joined(separator: "\n"))
-            stops = index.chapters.map { Self.passageRanges(among: $0.sentences) }
-        } else {
-            recordingDigest = ""
-            stops = []
-        }
+        // A cut sentence can need a named place even in a recording
+        // with no omitted passages. Only the latter stop the player.
+        recordingDigest = Self.recordingDigest(of: index.audioFiles)
+        stops = index.transcript.source?.passages == nil ? [] : index.chapters.map { Self.passageRanges(among: $0.sentences) }
     }
 
     /// Make the runs once, while loading the immutable text. A heading
@@ -549,7 +553,7 @@ package final class TranscriptText: Sendable {
 
     /// The words that a cursor at `audioOffset` has to name, so that it
     /// means the place `offset` in chapter `chapterIndex`'s text: those of
-    /// the passage holding the place, or of the sentence after a passage
+    /// a passage or cut sentence, or the first words following it
     /// where the time alone means other words. Nil when the time is enough.
     package func passage(
         atTextOffset offset: Int, heardAt audioOffset: Int, inChapter chapterIndex: Int
@@ -558,12 +562,18 @@ package final class TranscriptText: Sendable {
         guard !sentences.isEmpty else { return nil }
         let entry = min(Self.entry(atTextOffset: offset, among: sentences), sentences.count - 1)
         let words = sentences[entry]
-        if words.unrecorded != nil {
+        if words.unrecorded != nil || words.startMilliseconds == words.endMilliseconds {
             let inside = max(offset, words.characterOffset) - words.characterOffset
             return TranscriptPassagePlace(entry: entry, offset: min(inside, words.characterCount))
         }
-        guard entry > 0, sentences[entry - 1].unrecorded != nil,
-              sentence(atAudioOffset: audioOffset, inChapter: chapterIndex) != words else { return nil }
+        guard entry > 0 else { return nil }
+        // Text starts with the cut words at zero unless the listener
+        // chose the sentence that still has its recording.
+        let previous = sentences[entry - 1]
+        guard previous.unrecorded == nil
+                ? previous.endMilliseconds == 0 && audioOffset == 0
+                : sentence(atAudioOffset: audioOffset, inChapter: chapterIndex) != words
+        else { return nil }
         return TranscriptPassagePlace(entry: entry, offset: 0)
     }
 
@@ -689,8 +699,17 @@ package final class TranscriptText: Sendable {
     /// number so the same passage can still be found after such an edit.
     private func identity(of entry: BookContentSentenceIndex, inChapter chapterIndex: Int) -> String? {
         guard let words = text(of: entry, inChapter: chapterIndex) else { return nil }
-        let kind = entry.unrecorded?.rawValue ?? 0
-        return Self.digest(of: "\(recordingDigest)|\(kind)|\(entry.startMilliseconds)|\(words)")
+        return Self.identity(of: words, kind: entry.unrecorded, at: entry.startMilliseconds, recording: recordingDigest)
+    }
+
+    /// The same recording on either side of a rename or a change to tags.
+    package static func recordingDigest(of files: [TranscriptAudioFile]) -> String {
+        digest(of: files.map { $0.fingerprint.mp3PlaybackDigest ?? $0.fingerprint.digest }.joined(separator: "\n"))
+    }
+
+    /// The editor renews a mark only where the same passage survived.
+    package static func identity(of words: String, kind: TranscriptPassage.Kind?, at time: Int, recording: String) -> String {
+        digest(of: "\(recording)|\(kind?.rawValue ?? 0)|\(time)|\(words)")
     }
 
     /// Only the digest leaves the book.

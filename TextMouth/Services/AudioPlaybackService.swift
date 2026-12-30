@@ -361,17 +361,25 @@ struct AudioClipChain: Equatable, Sendable {
     }
 
     /// The chain `segment` plays, each clip's file found in `folder`, the
-    /// book's audio folder. A clip whose end is not after its start (an end
-    /// of 0 means just this) plays to the end of its file, as a segment's
-    /// clip always has.
+    /// book's audio folder. A zero end plays to the end of the file
+    /// unless the editor marked this clip empty.
     init(segment: AudioSegment, folder: URL) {
         self.init(nonEmpty: segment.clips.map { clip in
             Clip(
                 url: folder.appendingPathComponent(clip.file),
                 start: clip.startTime,
-                end: clip.endTime > clip.startTime ? clip.endTime : nil
+                end: clip.empty == true || clip.endTime > clip.startTime ? clip.endTime : nil
             )
         })
+    }
+
+    /// Drop cut-away clips only when handing the chapter to the player.
+    /// The transcript still needs every clip's original ordinal.
+    var playable: AudioClipChain? {
+        guard clips.contains(where: { $0.end == $0.start }) else { return self }
+        var chain = AudioClipChain(clips: clips.filter { $0.end != $0.start })
+        chain?.isCut = isCut
+        return chain
     }
 
     /// The chain of `clips`, which holds at least one.
@@ -2560,7 +2568,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         }
         DiagnosticLog.event(
             .playback,
-            "AUDIO_PLAYBACK_STALLED: file=\(DiagnosticLog.loggablePath(url)) "
+            "AUDIO_PLAYBACK_STALLED: file=\(FeedItemPackage.logPath(of: url)) "
                 + "time=\(String(format: "%.2f", lastProgress.fileTime ?? fileTime)) "
                 + "secondsWithoutProgress=\(String(format: "%.1f", secondsWithoutProgress)) rate=\(rate)"
         )

@@ -1476,6 +1476,10 @@ extension LibraryViewModel {
         var source = input
         var checksPDFPlaces = false
         if !force {
+            // Leave a book open in Edit Text to its session (FR05): an
+            // automatic upgrade would overwrite content.md behind the editor
+            // without moving places (`keptPlaceSnapshot` skips active edits).
+            guard !BookTextEditSessions.shared.isEditing(book.id) else { return .summaryOnly(nil) }
             if let saved = try BookContentAnalysisService.recoveredTextCache(
                 for: book,
                 hasher: access.hasher,
@@ -1981,7 +1985,7 @@ extension LibraryViewModel {
         DispatchQueue.global(qos: .utility).async {
             HeldTextReadings.removeAll(but: books)
             let boundary = StorageBoundary.shared
-            let rows = Dictionary(books.map { ($0.id, $0) }) { first, _ in first }
+            let rows = books.firstByID
             for copy in PlaceSnapshot.leftovers(in: MachineLocalPaths.editTextSnapshots) {
                 // The book as listed, with its paths in the data directory in
                 // use now, as the place recovery reads it.

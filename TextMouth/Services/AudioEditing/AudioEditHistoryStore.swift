@@ -405,7 +405,9 @@ enum AudioEditHistoryStore {
     }
 
     /// `update`'s work, which also `replaceAudio` does, under the lock that
-    /// the caller holds.
+    /// the caller holds. One copy, as in StableSort, for every result.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     private static func updateLocked<Result>(
         package: URL,
         bookFile: String,
