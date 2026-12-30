@@ -46,6 +46,7 @@ A book opened from the Reading List also has Previous in Reading List and Next i
 - VoiceOver says which book, once: "Starting: Dune" from a book that was playing, which then plays, or "Opening: Dune" from one that wasn't.
 - With no book that way nothing changes, and VoiceOver says why, as in "No more books in folder." or "No next book in the reading list."
 - The book you leave is saved at its place and closed, and its row in the Library shows that place.
+  If its Bookmarks, Headings, Go To, or Search in Book is open as the next book starts, the sheet closes; a bookmark's note stays open until you finish it.
 - A running sleep timer goes on with the move, as on the Mac, and with a book you open from the Library once it plays.
   If you leave that book unplayed, the timer stays with the book still open.
   A timer that already fades the sound out ends as the other book plays, and VoiceOver says so.

@@ -32,7 +32,8 @@ Four tabs have pages of their own, and this page holds the rest:
 <!-- id: default-voice; keys: Voice tab, Voice language, Select voice, Preview Voice, Default speed, Default pitch, words per minute; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Models/SettingsPolicy.swift -->
 
 The Voice tab, and the iPhone's Voice section, choose the voice, speed, and pitch for books read aloud.
-Voice language shortens the list of voices to one language, or offers them all.
+Voice language shortens the list of voices to one language, or offers them all; your voice stays named.
+If it was deleted in the system's settings, Voice says "A voice that isn't installed here".
 If the system is slow to find your voice, the iPhone's Voice row and the Mac's Quality and Language update when it does.
 Preview Voice, which VoiceOver calls "Preview selected voice", speaks a sample.
 Leaving Settings stops the sample, as does leaving the Voice tab on the Mac.
@@ -332,6 +333,7 @@ Without sync, a lexicon exported on one device and imported on the other moves t
 The Text tab's Reset to Defaults asks first, naming how many rules it replaces, as in "The 17 rules in the list will be replaced by TextMouth's 15 default rules.
 Rules you added or changed will be lost."
 While sync is on, it adds that what you remove is also deleted on your other devices.
+A plain text rule finds its words whichever kind of apostrophe or space the book has.
 In a regular expression rule's replacement, $1, $2, and so on put back what each group of the pattern matched, as the replacement field's hint says, naming the dollar sign in words.
 The iPhone's Text screen asks the same question, and VoiceOver then says the new count, as in "15 rules (15 enabled)".
 

@@ -153,7 +153,7 @@ The section ends with the commands on every feed, which the Mac has in its Libra
   When you come back to TextMouth, the switch reads iOS's permission again.
 - While TextMouth is in front, the alert waits until you have left the reader, for a pause in playback, recording and your work with VoiceOver, and for the end of a password prompt.
   An episode that another device already announced is not announced again here, as sync allows; two devices that can't reach each other may both announce it.
-- Tap a notification to go to the current folder of the first feed it names.
+- Tap a notification to go to the current folder of the first feed it names; while a book plays, TextMouth waits until you pause it.
   If it names just one item and that item is still new in a feed you follow, TextMouth opens it.
   Nothing is posted for a feed whose new items are not yet saved.
 - A refresh you ask for, Refresh All Feeds Now or Check Feed, is answered by VoiceOver as described under Refreshing every feed.

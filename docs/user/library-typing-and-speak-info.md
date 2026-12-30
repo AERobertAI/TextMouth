@@ -31,7 +31,7 @@ It changes nothing in a title: Book Settings, a reader window, Now Playing, Spea
   - H goes to The Hobbit, as do "ho" and "hobbit".
     "the h" goes to it too: once you have typed more than the article and its space, the letters may be the title as written.
     "the" alone goes only to titles that file under those letters, such as Theory of Everything, since more letters may follow.
-    Letter case, accents, and the kind of apostrophe never matter.
+    Letter case, accents, and the kind of apostrophe or space never matter.
     In Ignored When Typing and Sorting, whose rows show "Hobbit, The", "hobbit, t" reaches it too.
   - Letters typed within about a second and a quarter of each other (1.25 seconds) add up to one search, and a letter typed later begins another.
     A key you hold types its letter once.
@@ -54,7 +54,7 @@ It changes nothing in a title: Book Settings, a reader window, Now Playing, Spea
     A folder's manual order stays as you arranged it, and books you have not placed in it follow the order of their titles as this choice reads them; the Reading List keeps the order you gave it, in every choice.
   - A row's VoiceOver label, a braille display, and the Books rotor read the title as the row shows it, and so does the Folders rotor's entry for a feed whose row stands for its folder.
     A folder's name is shown and typed as written.
-  - The search field finds a title as it is written or as the row shows it: in Ignored When Typing and Sorting, "hobbit, the" and "The Hobbit" both find it; it also finds the author, series, and narrator.
+  - The search field finds a title as it is written or as the row shows it: in Ignored When Typing and Sorting, "hobbit, the" and "The Hobbit" both find it; it also finds the author, series, and narrator, ignoring case, the kind of apostrophe or space, and spaces around the words.
 - A change of the setting takes effect at once in every open Library window.
   The iPhone's Library shows and sorts titles by the same setting.
 
