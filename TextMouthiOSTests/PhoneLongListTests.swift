@@ -135,10 +135,11 @@ final class PhoneLongListTests: XCTestCase {
         XCTAssertEqual(model.pendingRowFocus, .book(book.id))
     }
 
-    /// All Items of `library`, which holds a book Pilot, in a window of its own, and its keys, which act on Pilot's row.
+    /// `library`, which holds a book Pilot, in a window of its own, and its keys, which act on Pilot's row. It opens on All
+    /// Folders, the first view it offers, whatever its `location` said.
     private func keysOnPilot(in library: LibraryViewModel) throws -> (window: MagicTapWindow, keys: PhoneShortcutHost) {
         let model = try makeModel(over: library)
-        let location = LibraryLocation(category: .allItems, folderPath: "")
+        let location = LibraryLocation(category: .folders, folderPath: "")
         let window = try keyWindow(showing: UIHostingController(rootView: NavigationStack {
             PhoneLibraryView(model: model, location: location)
         }))
@@ -159,7 +160,7 @@ final class PhoneLongListTests: XCTestCase {
         VoiceOverAnnouncer.poster = { announcement, _ in said.append(announcement.message) }
         PhoneAnnouncer.schedule = { _, work in work() }
         let reasons: [(ShortcutAction, String)] = [
-            (.moveBookUp, ManualBookOrder.noArrangedOrderAnnouncement(at: LibraryLocation(category: .allItems, folderPath: ""))),
+            (.moveBookUp, ManualBookOrder.noArrangedOrderAnnouncement(at: LibraryLocation(category: .folders, folderPath: ""))),
             (.removeFromReadingList, ReadingListWording.removeRefusal(selected: ["Pilot"])),
             (.moveToLibrary, FeedWording.nothingToMoveToLibrary),
             (.reloadFromWeb, WebSourceWording.notFromWeb)
