@@ -87,6 +87,12 @@ final class TemporaryLibraryTests: XCTestCase {
         let values = try directory.resourceValues(forKeys: [.isExcludedFromBackupKey, .volumeIsLocalKey])
         XCTAssertEqual(values.volumeIsLocal, true)
         XCTAssertEqual(values.isExcludedFromBackup, true)
+        // A folder that others could enter, as an earlier copy can leave it, is closed again and serves the next book.
+        let parent = MachineLocalPaths.temporaryBooks
+        try files.setAttributes([.posixPermissions: 0o755], ofItemAtPath: parent.path)
+        let next = try LibraryHome.temporary()
+        folders.append(try XCTUnwrap(next.directory))
+        XCTAssertEqual(try files.attributesOfItem(atPath: parent.path)[.posixPermissions] as? NSNumber, 0o700)
         var refused: URL?
         XCTAssertThrowsError(try LibraryHome.temporary { url in
             refused = url

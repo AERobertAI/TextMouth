@@ -102,6 +102,8 @@ final class LibraryHome: Sendable, Equatable {
 
         let mode: [FileAttributeKey: Any] = [.posixPermissions: 0o700]
         try files.createDirectory(at: parent, withIntermediateDirectories: true, attributes: mode)
+        // One that was there keeps the mode it has, and would refuse every book from now on.
+        try files.setAttributes(mode, ofItemAtPath: parent.path)
         try checkOwner(of: parent)
         let directory = parent.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try files.createDirectory(at: directory, withIntermediateDirectories: false, attributes: mode)
