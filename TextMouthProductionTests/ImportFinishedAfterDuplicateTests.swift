@@ -31,6 +31,48 @@ import XCTest
 @MainActor
 final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
+    /// A ZIP name can fit in UTF-8 and still run past the disk's limit
+    /// when decomposed. Keep the archive, name each omission even inside
+    /// another archive and retain the order of the readable books.
+    func testLongArchiveNamesLeaveOnlyTheirOwnFilesOut() throws {
+        let bytes = String(repeating: "b", count: 252) + ".txt"
+        let units = String(repeating: "ǖ", count: 84) + ".txt"
+        XCTAssertEqual(FileNameLength(of: units).units, 256)
+        XCTAssertLessThan(units.utf8.count, 255)
+        let inside = try makeTemporaryZip(prefix: "Inner", orderedEntries: [
+            TestZIPEntry(units, Data("omitted".utf8)), TestZIPEntry("Third.txt", Data("third".utf8))
+        ])
+        defer { try? FileManager.default.removeItem(at: inside) }
+        let archive = try makeTemporaryZip(prefix: "Outside", orderedEntries: [
+            TestZIPEntry("Second.txt", Data("second".utf8)), TestZIPEntry(bytes, Data("too long".utf8)),
+            TestZIPEntry("First.txt", Data("first".utf8)), TestZIPEntry("Middle.zip", try Data(contentsOf: inside))
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let before = try Data(contentsOf: archive)
+        let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
+        XCTAssertEqual(result.books.map(\.title), ["First", "Second", "Third"])
+        XCTAssertEqual(result.failures.map(\.fileName), [bytes, units])
+        let report = try XCTUnwrap(result.failureSummary)
+        XCTAssertTrue(report.contains(bytes))
+        XCTAssertTrue(report.contains(units))
+        XCTAssertTrue(result.keepsOriginal)
+        XCTAssertEqual(try Data(contentsOf: archive), before)
+    }
+
+    /// An archive of tracks has a different completion path. Neither
+    /// after-import deletion nor iPhone Inbox cleanup may take its original.
+    func testAnOversizedTrackNameKeepsTheOriginalAndNamesTheLostTrack() throws {
+        let name = String(repeating: "t", count: 252) + ".wav"
+        let track = ToneWriting.wave([.silence(1)], sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "Tracks", entries: ["One.wav": track, name: track])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let imported = try FileImportService.importAudioZipWithReport(from: archive, toFolder: folderPath)
+        XCTAssertFalse(imported.mayDeleteOriginal)
+        XCTAssertFalse(imported.holdsAllOfOriginal)
+        XCTAssertTrue(imported.notice?.contains(name) == true)
+        XCTAssertEqual(imported.book.format, .audio)
+    }
+
     /// A writer can replace a perfectly readable file after the import
     /// computed its checksum. A cut-short book then looks like a duplicate
     /// of a file it never held. Exercise each route through track staging.

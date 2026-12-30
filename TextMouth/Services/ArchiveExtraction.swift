@@ -154,6 +154,7 @@ enum ArchiveExtractor {
                 guard let destination = containedDestination(of: member.name, in: directory) else {
                     throw FileImportError.archivePathOutside
                 }
+                guard canPlace(member.name, charging: budget) else { report.entryDone(); continue }
                 if member.isDirectory {
                     try createEntryFolder(at: destination)
                 } else {
@@ -210,6 +211,22 @@ enum ArchiveExtractor {
 
     // MARK: Entries
 
+    /// After the containment check, leave an unusable name out only
+    /// where the caller reports it. Never rename a link or a track
+    /// another file may refer to. Nested archives share the same list.
+    private static func canPlace(_ path: String, charging budget: ArchiveBudget) -> Bool {
+        guard budget.leftOutNames != nil else { return true }
+        let parts = path.split(separator: "/")
+        for name in parts {
+            guard name.utf8.count <= FileNameLength.limit.bytes, FileNameLength(of: name).fits(in: .limit),
+                  name.droppingMarksAFileNameRefuses() == name else {
+                budget.leftOutNames?.append(String(parts.last ?? name))
+                return false
+            }
+        }
+        return true
+    }
+
     /// The refusal of an archive whose `entry` could not be read for `error`:
     /// it names the entry, since ZIPFoundation's own errors carry no
     /// description a listener could use.
@@ -231,6 +248,7 @@ enum ArchiveExtractor {
         guard let destination = containedDestination(of: entry.path, in: directory) else {
             throw FileImportError.archivePathOutside
         }
+        guard canPlace(entry.path, charging: budget) else { return }
         switch entry.type {
         case .directory:
             // Created plainly: an archive's own permissions could make a

@@ -3165,6 +3165,7 @@ enum FileImportService {
             let directory = try ArchiveExtractionDirectory.make()
             extraction = directory
             let budget = ArchiveBudget()
+            budget.leftOutNames = []
             do {
                 try run.reading(shown) {
                     try extract(
@@ -3177,7 +3178,7 @@ enum FileImportService {
                 // Every book in the archive, each once, those in the archives
                 // it holds included. They are extracted into another folder,
                 // so the search of the archive never meets them.
-                return .found(try importCandidates(
+                var found = try importCandidates(
                     in: directory.archiveDirectory,
                     unpacking: NestedArchiveUnpacking(
                         directory: directory.nestedDirectory,
@@ -3187,7 +3188,13 @@ enum FileImportService {
                         progress: progress,
                         remembersMembers: web != nil
                     )
-                ), in: directory.archiveDirectory)
+                )
+                // Count these as failures so neither preference nor Inbox
+                // cleanup can dispose of the only complete archive.
+                for name in budget.leftOutNames ?? [] {
+                    found.failures.append(ZipImportFailure(fileName: name, message: ArchiveStandInWording.unusableName))
+                }
+                return .found(found, in: directory.archiveDirectory)
             } catch is ImportCancelled {
                 // The reader's choice, not a failure: nothing is logged as one.
                 return .cancelled
@@ -4388,9 +4395,9 @@ enum FileImportService {
         // The import's Cancel stops the extraction at its next entry, as it
         // stops a large archive's (`importLargeArchiveTracks`).
         let cancellation = ImportCancellation.current
-        return try importTracks(named: original ?? zipURL, hashing: zipURL, toFolder: folderPath, observer: observer, web: web) { audioDirectory in
+        return try importTracks(named: original ?? zipURL, hashing: zipURL, toFolder: folderPath, observer: observer, web: web) { audioDirectory, budget in
             try ArchiveExtractor.extract(
-                archiveAt: zipURL, into: audioDirectory, budget: ArchiveBudget(),
+                archiveAt: zipURL, into: audioDirectory, budget: budget,
                 isCancelled: { cancellation?.isCancelled ?? false }, progress: extraction)
         }
     }
@@ -4409,9 +4416,9 @@ enum FileImportService {
         isCancelled: @escaping ImportCancellationCheck = { false },
         web: WebImportOrigin? = nil
     ) throws -> ImportedBook {
-        try importTracks(named: source, hashing: source, toFolder: folderPath, observer: observer, web: web) { audioDirectory in
+        try importTracks(named: source, hashing: source, toFolder: folderPath, observer: observer, web: web) { audioDirectory, budget in
             try ArchiveExtractor.extract(
-                ownArchive: archive, into: audioDirectory, budget: ArchiveBudget(), isCancelled: isCancelled, progress: extraction)
+                ownArchive: archive, into: audioDirectory, budget: budget, isCancelled: isCancelled, progress: extraction)
         }
     }
 
@@ -4431,7 +4438,7 @@ enum FileImportService {
         toFolder folderPath: String,
         observer: ImportStepObserver?,
         web: WebImportOrigin?,
-        extract: (_ audioDirectory: URL) throws -> Void
+        extract: (_ audioDirectory: URL, _ budget: ArchiveBudget) throws -> Void
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: shown.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
@@ -4444,10 +4451,12 @@ enum FileImportService {
 
             try run.begin(.extractingArchive, in: staging.directory)
             let audioDirectory = try makeAudioDirectory(in: staging)
-            try extract(audioDirectory)
+            let budget = ArchiveBudget()
+            budget.leftOutNames = []
+            try extract(audioDirectory, budget)
             // List the archive before a conversion gives tracks other names
             // or a cue sheet supplies a manifest of our own.
-            return try publishTracks(
+            var imported = try publishTracks(
                 titled: zipName,
                 in: audioDirectory,
                 of: staging,
@@ -4461,6 +4470,17 @@ enum FileImportService {
                 web: web,
                 run: &run
             )
+            // Name omissions even when the preference already keeps
+            // originals. An omitted track means the recording is incomplete.
+            if let names = budget.leftOutNames, !names.isEmpty {
+                imported.tookOnlyPartOfOriginal = true
+                if names.contains(where: { formatByName(of: $0) == .audio }) { imported.lacksSound = true }
+                else { imported.leftOutCompanion = true }
+                imported.notice = joinedNotices(imported.notice, SentenceWording.joined([
+                    ArchiveStandInWording.unusableName, ArchiveLeftoversWording.notImported(names)
+                ]))
+            }
+            return imported
         }
     }
 
