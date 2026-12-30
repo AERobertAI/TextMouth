@@ -290,6 +290,26 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(text.split(separator: "\n"), ["# Annual checks", "See the tables for next year."])
     }
 
+    /// A shadow and its letters occupy the same space. A second
+    /// occurrence of the very same words further down is still read.
+    func testOutlineTitleWithAPrintedShadow() throws {
+        let outline = PDFFixtures.outline([("Two lines", 0), ("One line", 1)])
+        let url = try PDFFixtures.makePDF(for: self, pages: 2, outline: outline) { context, page in
+            if page == 1 {
+                for y in [710, 650] {
+                    PDFFixtures.drawText("One line", size: 24, at: CGPoint(x: 60, y: y), in: context)
+                }
+                return
+            }
+            for delta in [0, 1, 160] {
+                PDFFixtures.drawText("TWO", size: 32, at: CGPoint(x: 60, y: 710 - delta), in: context)
+                PDFFixtures.drawText("LINES", size: 24, at: CGPoint(x: 60, y: 670 - delta), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text.split(separator: "\n"), ["# Two lines", "TWO", "LINES", "# One line", "One line"])
+    }
+
     /// Do not turn two numbers into a decimal or move words across rows
     /// to match a bookmark. Both destinations have no printed title.
     func testOutlineDoesNotCombineSeparateNumbersOrReverseRows() throws {

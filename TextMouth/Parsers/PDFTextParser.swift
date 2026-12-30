@@ -1609,13 +1609,24 @@ package enum PDFTextParser {
         var pending = Dictionary(grouping: entries.indices.reversed()) { titleKey(entries[$0].title) }
         var placed: [Int: Int] = [:]
         var layout = Layout(page: page, count: lines.count, known: [])
+        /// A shadow repeats a line almost exactly on top of itself. The
+        /// second drawing can follow each line or the title as a whole.
+        func overprinted(_ index: Int, from start: Int) -> Bool {
+            guard let original = keys[start..<index].firstIndex(of: keys[index]),
+                  let a = layout.box(original), let b = layout.box(index) else { return false }
+            let shared = a.intersection(b)
+            return shared.width > 0.9 * max(a.width, b.width) && shared.height > 0.9 * max(a.height, b.height)
+        }
+
         var start = 0
         while start < lines.count && !pending.isEmpty {
             // Try a whole line first. A narrow column can wrap a title
             // over four lines. Bound the work even for a very long outline.
             var key = ""
             var end = start
-            for index in start..<min(lines.count, start + 4) {
+            let limit = min(lines.count, start + 4)
+            for index in start..<limit {
+                if index > start && overprinted(index, from: start) { continue }
                 if index > start { key += " " }
                 key += keys[index]
                 // The section number can stand on its own line with no
@@ -1641,9 +1652,10 @@ package enum PDFTextParser {
                 lines[start].text = entry.title
                 lines[start].isHeading = true
                 lines[start].headingLevel = min(6, entry.level + 1)
-                lines[start].followingLines = index - start
-                placed[match] = start
                 end = index
+                while end + 1 < limit && overprinted(end + 1, from: start) { end += 1 }
+                lines[start].followingLines = end - start
+                placed[match] = start
                 break
             }
             start = end + 1
