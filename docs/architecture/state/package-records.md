@@ -45,7 +45,7 @@ Beside it, contentIndex.json holds the content index alone, compact with sorted 
   A feed's index rebuilds its rows the same way, keeping the link (see [Feed records](feeds.md)).
 
 ## A separate home for one book
-<!-- id: temporary-library-home; keys: FR131, temporary book, library.json, checkpoints, backup, cache; src: TextMouth/Services/LibraryHome.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Bookmarks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouthProductionTests/TemporaryLibraryTests.swift -->
+<!-- id: temporary-library-home; keys: FR131, temporary book, library.json, checkpoints, backup, cache, delete private folder; src: TextMouth/Services/LibraryHome.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Bookmarks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouthProductionTests/TemporaryLibraryTests.swift, TextMouthProductionTests/TemporaryBookHomeTests.swift -->
 
 On Mac and iPhone, a `LibraryHome` tells the model and its books where their changes belong.
 The default, `LibraryHome.shared`, follows the listener's data folder when it moves.
@@ -65,8 +65,14 @@ So do the notes of work that a stop can interrupt, which only the home's own mod
 The private model starts no library maintenance or sync, makes no folder, moves no book, forgets no password and keeps no book on all devices.
 Its serial queue saves bookmarks and the reading place in the package record, with no separate index or checkpoint journal.
 A queued save holds the book after the model has gone away.
-Before taking the package away, the caller waits for `LibraryHome.waitForSaves()`, which throws if the latest save failed.
+`LibraryHome.waitForSaves()` waits for that queue, and throws if the latest save failed.
 The editors of text, audio, transcripts and manifests, a reread, and an audio conversion still save through `LibraryPersistenceService` alone, which refuses a private book: each needs a way through the home before a reader offers it for one.
+
+`LibraryHome.remove()` waits for the last save too, and takes the home off the disk with the book, its caches and all that an import left there.
+Nothing tells it a path: it takes the one folder that `temporary()` made for this home, known by its `FileIdentity`, and leaves anything else that has the name by then.
+It renames the folder first, to `.removing-` and a UUID, so nothing can take its place between the look and the removal.
+A folder with such a name is what a stop left of a removal, and nobody's book.
+No link in it is followed, and the listener's own home never goes.
 
 `LibraryPersistenceService` checks ownership before replacing any waiting work.
 It refuses a private library, even an empty one, and private rows alone, which would empty the listener's index.
@@ -76,6 +82,36 @@ A repair goes by the names of packages, so it refuses such a library as a whole.
 `tmouth` writes into no private home.
 `SyncEngine.record` checks before comparing with the baseline, since an empty library could otherwise mean removing every book.
 `TemporaryLibraryTests` compares both index and journal, the sync baseline and the listener's package files byte for byte.
+`TemporaryBookHomeTests` tries the removal on homes with links in them and on exchanged folders.
+
+## Importing into a separate home
+<!-- id: temporary-book-import; keys: FR131, SeveralBooksFound, claim, unclaimed book, private import, ImportRun.home, independent copy; src: TextMouth/Services/TemporaryBook.swift, TextMouth/Services/LibraryHome.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouthProductionTests/TemporaryBookImportTests.swift, TextMouthProductionTests/TemporaryBookHomeTests.swift, TextMouthProductionTests/TemporaryBookTestSupport.swift -->
+
+`LibraryViewModel.importTemporaryBook(from:)` is the one way in, on Mac and iPhone, for a command that opens a file or a folder without adding it to the library.
+It runs on the import queue with the import's progress and Cancel, and gives back a `TemporaryBook`, the owner of the finished book, or why there is none.
+
+It is the library's own import with another destination, `ImportRun.home`, which `TemporaryBook.make` sets for the import's thread.
+`ImportStaging` builds the package inside that home and publishes it there with one rename, and archives are unpacked there, so a failed or cancelled import leaves nothing once the home is gone.
+Meanwhile the book's own home is `LibraryHome.staged(at:)`, whose paths lead into the staged package.
+Code of the import that goes to a folder of the listener's has to ask `ImportRun.home` first.
+
+- The source is only read, "After Importing a Book" isn't asked, and the import history doesn't hear of it.
+- The book is always a new copy with an ID of its own, whatever the library holds, since much that the process keeps goes by the ID alone.
+- Nobody is asked anything: the import's guess of a braille code or a text encoding stands, and a protected archive is refused.
+  A protected file becomes a locked book, and no remembered password is tried.
+- Several books in an archive or a folder make none: `SeveralBooksFound` names them.
+- Twice the source's size has to be free on the home's volume.
+- Of a `.tmb` package only the plain files come along, with their places, bookmarks and edits (`ImportStaging.copyPlainFiles(of:)`).
+  Links, the sync's `.storeCopy.json`, a removal marker, the feed and the web address stay behind.
+- The import runs in the log's private scope (`DiagnosticLog.protectedBookID`), so no line names the file, the title or the folder.
+
+Until somebody claims the book, ending or losing its `TemporaryBook` removes the home.
+`claim()` gives one reader the model of this one book, once, and from then on only `end()` removes the home.
+Removals take their turn on a queue that `TemporaryBook.waitForRemovals()` waits for.
+
+`TemporaryBookImportTests` compares each kind of item with its import into the library.
+It also compares the item, the library and the private folder before and after an import that ends, fails or is cancelled.
+`TemporaryBookHomeTests` covers the owner's states.
 
 ## Revisions
 <!-- id: revisions; keys: revision counter, revisionFloor, record version, monotonic; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/LibraryPersistenceService.swift -->
