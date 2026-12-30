@@ -26,15 +26,17 @@ import TextMouthBase
 ///   no Swift object, and no actor (`processPitchTap`).
 ///
 /// The unit holds back 4,096 frames, its latency (93 ms at 44.1 kHz,
-/// measured December 9, 2026), which the tap does not make up: a tap can
-/// fetch no more of its source in one call than the most frames a call asks
-/// for, 4,096 again, and making the latency up would need that many beyond
-/// the call's own. So the shifted audio is heard 93 ms after the player's
-/// clock, starts 93 ms late after a start or a seek, and the last 93 ms of a
-/// file stay in the unit: 93 ms of listening, which at speed 2 is 186 ms of
-/// the recording, as the unit renders the audio at the speed it plays. A
-/// jump in the item's time, a seek or a resume from elsewhere, empties the
-/// unit, so nothing from before the jump is heard after it.
+/// measured December 9, 2026), which the tap can't make up by fetching
+/// ahead: a tap that asked a live player for more frames than the call wanted
+/// got none, and the clock never started (measured December 29, 2026). So all
+/// that is heard comes `delay` after the player's clock, which the service
+/// allows for (`AudioPlaybackService.heardTime(atClock:)`, FU47), and a start
+/// or a seek begins with that much silence. It is time of listening: at speed
+/// 2, 93 ms are 186 ms of the recording, as the unit renders the audio at the
+/// speed it plays. Past the end of a file or a clip the player goes on calling
+/// the tap, with silence, which brings out what the unit holds. A jump in the
+/// item's time, as a seek makes, empties the unit, so nothing from before the
+/// jump is heard after it.
 ///
 /// The tap's report (`report`) counts what its callbacks did, published from
 /// prepare, unprepare, and finalize, the callbacks off the real-time thread.
@@ -111,6 +113,14 @@ final class AudioPitchTap {
         AudioUnitSetParameter(unit, kNewTimePitchParam_Pitch, kAudioUnitScope_Global, 0, cents, 0)
     }
 
+    /// How far what is heard runs behind the player's clock, in seconds of
+    /// listening: what the unit holds back. It is 0 before the first prepare,
+    /// and while the audio passes through unchanged.
+    var delay: TimeInterval {
+        let counts = report.counts
+        return counts.sampleRate > 0 ? Double(counts.latencyFrames) / counts.sampleRate : 0
+    }
+
     /// The pitch the unit shifts by now, in cents: for tests.
     var pitchInCents: Double {
         var cents: AudioUnitParameterValue = 0
@@ -150,7 +160,8 @@ struct AudioPitchTapCounts: Equatable, Sendable {
     var sampleRate = 0.0
     var channelCount = 0
     var maxFrames = 0
-    /// The frames the unit holds back, as it reported them when last prepared.
+    /// The frames the unit holds back, as it reported them when last
+    /// prepared; 0 when it could not be set up.
     var latencyFrames = 0
     /// Process calls the unit rendered, and the frames of the item's audio
     /// they took.
@@ -407,6 +418,7 @@ private func preparePitchTap(
     state.pointee.counts.prepares += 1
     if let problem = startRendering(state, maxFrames: Int(maxFrames), format: format.pointee) {
         state.pointee.counts.bypassedPrepares += 1
+        state.pointee.counts.latencyFrames = 0
         DiagnosticLog.event(.playback, "AUDIO_PITCH_BYPASSED: the audio plays at its own pitch: \(problem)")
     }
     publishCounts(state)

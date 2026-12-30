@@ -54,15 +54,7 @@ extension AudioPitchTap {
             throw OfflineReadFailure.noAudioTrack
         }
         let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVLinearPCMBitDepthKey: 32,
-            AVLinearPCMIsFloatKey: true,
-            AVLinearPCMIsNonInterleaved: false,
-            AVLinearPCMIsBigEndianKey: false,
-            AVSampleRateKey: sampleRate,
-            AVNumberOfChannelsKey: 1,
-        ])
+        let output = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: Self.monoFloats(at: sampleRate))
         if shifting { output.audioMix = audioMix(for: track) }
         // Each range in the reader's time: its frames over the sample rate.
         let timeScale = CMTimeScale(sampleRate)
@@ -93,6 +85,56 @@ extension AudioPitchTap {
         }
         guard reader.status == .completed else { throw reader.error ?? OfflineReadFailure.stopped(reader.status) }
         return pieces
+    }
+
+    /// The first channel of the audio file at `url` played at `speed`, and
+    /// then of the silent file at `silence`, as this tap shifts it: read as
+    /// `samples(readingFileAt:sampleRate:ranges:shifting:framesRead:)` reads
+    /// a file, both files on one track, which the player's own speech
+    /// algorithm brings to the speed. A reader stops where its audio does,
+    /// with the last of it still in the unit; the silence brings that out.
+    @MainActor
+    func samples(
+        readingFileAt url: URL,
+        at speed: Double,
+        followedBy silence: URL,
+        sampleRate: Double,
+        shifting: Bool = true
+    ) async throws -> [Float] {
+        let composition = AVMutableComposition()
+        guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else {
+            throw OfflineReadFailure.noAudioTrack
+        }
+        for file in [url, silence] {
+            guard Self.isTestRecording(file) else { throw OfflineReadFailure.notATestFile(file.lastPathComponent) }
+            let asset = AVURLAsset(url: file)
+            guard let source = try await asset.loadTracks(withMediaType: .audio).first else { throw OfflineReadFailure.noAudioTrack }
+            try track.insertTimeRange(CMTimeRange(start: .zero, duration: try await asset.load(.duration)), of: source, at: track.timeRange.end)
+        }
+        track.scaleTimeRange(track.timeRange, toDuration: CMTimeMultiplyByFloat64(track.timeRange.duration, multiplier: 1 / speed))
+        let reader = try AVAssetReader(asset: composition)
+        let output = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: Self.monoFloats(at: sampleRate))
+        output.audioTimePitchAlgorithm = .timeDomain
+        if shifting { output.audioMix = audioMix(for: track) }
+        reader.add(output)
+        guard reader.startReading() else { throw reader.error ?? OfflineReadFailure.stopped(reader.status) }
+        let samples = try Self.readPiece(of: output, framesRead: nil)
+        guard reader.status == .completed else { throw reader.error ?? OfflineReadFailure.stopped(reader.status) }
+        return samples
+    }
+
+    /// What a read asks for: the first channel as 32-bit floats at
+    /// `sampleRate`.
+    private static func monoFloats(at sampleRate: Double) -> [String: Any] {
+        [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVLinearPCMBitDepthKey: 32,
+            AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsNonInterleaved: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 1,
+        ]
     }
 
     /// The samples `output` gives until it has no more for the range it

@@ -197,6 +197,7 @@ final class AudioPitchTapTests: XCTestCase {
         XCTAssertEqual(counts.channelCount, 1, "\(counts)")
         XCTAssertGreaterThan(counts.maxFrames, 0, "\(counts)")
         XCTAssertEqual(counts.latencyFrames, 4_096, "\(counts)")
+        XCTAssertEqual(tap.delay, 4_096 / Self.sampleRate, accuracy: 1e-9)
         XCTAssertFalse(counts.isFinalized, "the test still holds the tap")
     }
 
@@ -265,6 +266,49 @@ final class AudioPitchTapTests: XCTestCase {
         XCTAssertNil(tap)
         XCTAssertTrue(report.counts.isFinalized)
         XCTAssertEqual(report.counts.prepares, 0, "never rendered")
+    }
+
+    /// At every pitch and speed a click comes out of the tap as much later
+    /// than without one as the tap says it holds audio back (`delay`), which
+    /// the service takes off the player's clock (FU47), within the 10 ms a
+    /// place may be off. The last click ends 20 ms before the file does, and
+    /// comes out whole. Each read is compared with one that has no tap, as the
+    /// player's own change of speed moves a click by up to 40 ms.
+    func testEachClickComesOutTheTapsDelayLaterAtEverySpeed() async throws {
+        let click = ToneWriting.Tone(seconds: 0.02, frequency: 1_000, amplitude: 0.5)
+        // Clicks at 0.25 s and every half second after it, and one at 2.96 s of 3.
+        let signal: [ToneWriting.Tone] = [.silence(0.25), click] + (1...4).flatMap { _ in [.silence(0.48), click] } + [.silence(0.69), click, .silence(0.02)]
+        let clicks = [0.25, 0.75, 1.25, 1.75, 2.25, 2.96].map { $0 + click.seconds / 2 }
+        let url = try writeToneSignal(signal, named: "clicks.wav")
+        let silence = try writeToneSignal([.silence(1)], named: "silence.wav")
+        for speed in [0.5, 1, 2] {
+            /// Each click's middle, with the tap's delay taken off, and its
+            /// energy, as a tap at `pitch` gives them or, at nil, without one.
+            func heard(at pitch: Double?) async throws -> [(middle: Double, energy: Double)] {
+                let tap = try XCTUnwrap(AudioPitchTap(pitch: pitch ?? 1))
+                let samples = try await tap.samples(
+                    readingFileAt: url, at: speed, followedBy: silence, sampleRate: Self.sampleRate, shifting: pitch != nil
+                )
+                return clicks.map { place in
+                    let found = ToneMeasurement.middle(
+                        of: samples, near: place / speed + tap.delay, within: 0.1, sampleRate: Self.sampleRate
+                    )
+                    return (found.middle - tap.delay, found.energy)
+                }
+            }
+            let plain = try await heard(at: nil)
+            // Slowed down, a click is two copies of itself, which a shift can
+            // set against each other.
+            let leastEnergy = speed < 1 ? 0.2 : 0.6
+            for pitch in [0.5, 0.8, 1.25, 2] {
+                for (index, (before, after)) in zip(plain, try await heard(at: pitch)).enumerated() {
+                    let place = "click \(index) at pitch \(pitch), speed \(speed)"
+                    XCTAssertGreaterThan(before.energy, 0, place)
+                    XCTAssertGreaterThan(after.energy, before.energy * leastEnergy, "\(place) is missing or cut")
+                    XCTAssertEqual(after.middle, before.middle, accuracy: 0.01, place)
+                }
+            }
+        }
     }
 
     /// A tap's counts hold a fault for the log, which its finalize writes
