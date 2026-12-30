@@ -82,6 +82,16 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(text, "Basic Seating Row B left id is required. 1/k log")
     }
 
+    /// The two sizes have equal support on a short page. The choice of
+    /// body size must not depend on the dictionary's iteration order.
+    func testTiedBodySizesDoNotPromoteHalfThePage() {
+        for size in 8...24 {
+            let larger = CGFloat(size + 5)
+            let counts = [CGFloat(size): 10, larger: 10, CGFloat(size + 8): 3]
+            XCTAssertEqual(PDFTextParser.mostCommonFontSize(in: counts), larger)
+        }
+    }
+
     /// A large ornament is still printed text. Navigation should pass it by,
     /// while a chapter identified only by its number remains a heading.
     func testLargePunctuationDoesNotMakeAHeading() throws {

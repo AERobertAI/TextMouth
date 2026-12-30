@@ -1390,9 +1390,12 @@ package enum PDFTextParser {
         return mostCommonFontSize(in: sizeCounts)
     }
 
-    /// Select the font size accounting for the most extracted characters.
+    /// At equal counts, take the larger body size. This keeps half a
+    /// short page from becoming headings at the whim of dictionary order.
     package static func mostCommonFontSize(in sizeCounts: [CGFloat: Int]) -> CGFloat {
-        sizeCounts.max(by: { $0.value < $1.value })?.key ?? 12.0
+        sizeCounts.max { a, b in
+            a.value == b.value ? a.key < b.key : a.value < b.value
+        }?.key ?? 12
     }
 
     /// Map a font size to a heading level relative to the body font size.
