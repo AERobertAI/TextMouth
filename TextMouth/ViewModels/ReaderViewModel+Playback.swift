@@ -324,6 +324,7 @@ extension ReaderViewModel {
     /// them, and Where Am I?'s keeps those the announcement left running.
     func restartPlaybackAtCursor() {
         restartPlaybackBackendOnNextResume = false
+        defer { finishingSkippedPiece = nil }
         if isAudioBook {
             stopTranscriptPlay()
             restartAudioAtCursor(volume: audioPlaybackService.intendedVolume)
@@ -516,6 +517,7 @@ extension ReaderViewModel {
     /// This reader's minutes sleep timer's countdown halts until Play, as at
     /// a pause (`finishStopping(wasActive:wasSleepTimerFading:)`).
     func stop() {
+        finishingSkippedPiece = nil
         // What was under way counts, as for `pause()`: playback playing or
         // paused, or waiting to play (`isPlaybackUnderWay`): for a chapter's
         // files to download or a Where Am I announcement to end, for a move
@@ -871,6 +873,7 @@ extension ReaderViewModel {
 
         currentTransformation = speech.transformation
         currentOffsetMap = speech.offsetMap
+        currentSpeechSkips = speech.inputs.skippedRanges
         spokenEquations = (!speech.inputs.equations.isEmpty, speech.inputs.language)
         utteranceRange = section.range
         let offset = section.range == nil ? start.offset : 0
@@ -1891,15 +1894,20 @@ extension ReaderViewModel {
     /// Nil when no content is loaded or the index is out of range.
     func speechInputs(forChapterAt chapterIndex: Int) -> ChapterSpeechInputs? {
         guard let content, content.chapters.indices.contains(chapterIndex) else { return nil }
-        // `headings` always equals `content.allHeadings`. Reading it avoids
-        // rebuilding every heading of the book for each chapter.
+        var cuts = skippedSections.ranges[chapterIndex] ?? []
+        // Keep the current words only while restarting the interrupted play.
+        // A move elsewhere or a later Play follows all skips as usual.
+        if let piece = finishingSkippedPiece, piece.play == cursorChapterPlay,
+           chapterIndex == piece.play.chapterIndex, piece.range.contains(currentCharacterOffset) {
+            cuts.removeAll { $0 == piece.range }
+        }
         return SpeechPreparationSettings(
             repeatedSymbolRule: substitutionService.repeatedSymbolRule,
             punctuationPauseLevel: settingsViewModel.punctuationPauseLevel,
             substitutions: substitutionService.substitutionPass,
             pictureReading: settingsViewModel.pictureReading, pictureNote: soundEffectService?.pictureNote,
             language: content.chapters[chapterIndex].equations.isEmpty ? nil : speechService.currentVoice?.language
-        ).inputs(forChapterAt: chapterIndex, of: content, headings: headings, skippedHeadingIDs: skippedHeadingIDs)
+        ).inputs(forChapterAt: chapterIndex, of: content, skippedRanges: cuts)
     }
 
     /// The speech `inputs` describe: the speech kept for exactly those
@@ -4210,39 +4218,37 @@ extension ReaderViewModel {
             }
         }
 
-        guard let content = content,
-              currentChapterIndex < content.chapters.count else { return }
-
+        guard let content, content.chapters.indices.contains(currentChapterIndex) else { return }
         let text = content.chapters[currentChapterIndex].text
         let offset = currentCharacterOffset
-
+        var target: Int
         switch unit {
         case .none:
-            break
+            return
         case .sentence:
-            let newOffset = findSentenceStart(in: text, before: offset)
-            if newOffset < offset {
-                DiagnosticLog.trace(.playback, "rewindOnResume: sentence rewind \(offset) -> \(newOffset)")
-                currentCharacterOffset = newOffset
-                seekSpeechService(toOriginalOffset: newOffset)
-            }
+            target = findSentenceStart(in: text, before: offset)
         case .paragraph:
-            let newOffset = findParagraphStart(in: text, before: offset)
-            if newOffset < offset {
-                DiagnosticLog.trace(.playback, "rewindOnResume: paragraph rewind \(offset) -> \(newOffset)")
-                currentCharacterOffset = newOffset
-                seekSpeechService(toOriginalOffset: newOffset)
-            }
+            target = findParagraphStart(in: text, before: offset)
         case .heading:
-            if let heading = currentHeadingAtPosition() {
-                let headingOffset = heading.chapterIndex == currentChapterIndex ? heading.characterOffset : 0
-                if headingOffset < offset {
-                    DiagnosticLog.trace(.playback, "rewindOnResume: heading rewind \(offset) -> \(headingOffset)")
-                    currentCharacterOffset = headingOffset
-                    seekSpeechService(toOriginalOffset: headingOffset)
-                }
-            }
+            guard let heading = currentHeadingAtPosition() else { return }
+            target = heading.chapterIndex == currentChapterIndex ? heading.characterOffset : 0
         }
+
+        // A sentence or paragraph can cross a heading. While finishing a
+        // skipped piece, rewind only within it. Elsewhere, a change behind
+        // the pause can mean the loaded speech no longer fits the target.
+        let canSeek: Bool
+        if let piece = skippedSections.section(holding: cursorPlace), !currentSpeechSkips.contains(piece) {
+            target = max(target, piece.lowerBound)
+            canSeek = true
+        } else {
+            canSeek = loadedSpeechMatchesSkips(from: target)
+        }
+        guard target < offset else { return }
+        DiagnosticLog.trace(.playback, "rewindOnResume: \(unit.rawValue.lowercased()) rewind \(offset) -> \(target)")
+        currentCharacterOffset = target
+        if canSeek { seekSpeechService(toOriginalOffset: target) }
+        else { restartPlaybackBackendOnNextResume = true }
     }
 
     /// Determine whether a paused book has been idle long enough for smart rewind.

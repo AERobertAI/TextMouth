@@ -212,16 +212,27 @@ A reader at rest writes nothing, so a Mac that sits idle beside another on a sha
 ## Sections you skip
 <!-- id: reader-sections-you-skip; keys: Skip Section, Include Section, skipped chapter, time remaining; src: TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+Pages.swift, TextMouth/Phone/PhoneHeadingsModel.swift -->
 
-In [Headings](reader-windows.md#show-headings), Skip Section has playback pass over the words under a heading, up to the next heading of any level, and Include Section brings them back.
-In an audiobook it passes over that chapter.
+In [Headings](reader-windows.md#show-headings), Skip Section passes over the heading and all its subheadings.
+Reading resumes at the next heading of the same or a higher level, or the book ends if there is none.
+For example, after you skip a level 2 heading, reading resumes at the next level 1 or 2 heading.
+The skip continues across files in an EPUB, even where a file begins without a heading, and across the chapters under a heading in an audiobook.
 
-- The choice holds at once, also for a section ahead in the chapter being read; a section you are in is read to its end.
+Include Section on the heading or any of its subheadings brings back the whole section, including anything you skipped separately before skipping it all.
+VoiceOver names the section it brought back.
+A skip you made before version 0.6.21 still ends at the next heading of any level or at the end of that file, whichever comes first.
+To skip its subheadings too, choose Include Section, then Skip Section.
+
+- The choice holds at once for what lies ahead.
+  If you're already listening to the section, you hear out the heading or subheading you're in, up to the next heading of any level or the end of the file.
+  While you hear it out, Rewind on Resume goes back no further than its start.
+  In an audiobook you hear out the chapter playing.
 - Skip Backward passes over a skipped section, and so does a skip by seconds in either direction in an audiobook.
 - Next Heading and Previous Heading pass over a skipped chapter of an audiobook, and stop at a skipped heading of a text book.
-- Go To takes you to a skipped section; Play then goes on with what follows it.
+- Go To takes you to a skipped section and Play then goes on with what follows it.
 - The End of heading sleep timer waits at the next chapter that you don't skip.
-- The time remaining leaves out the sections skipped from your place on, in the reader, in Where Am I? and in the Library; the percent still counts the whole book.
+- The time remaining leaves out the sections skipped from your place on, in the reader, in Where Am I? and in the Library.
   For a section skipped before version 0.6.21, the Library does so once you have opened the book again.
+  The percent still counts the whole book.
 
 ## Words kept around your places
 <!-- id: reader-words-kept-around-your-places; keys: text anchors, place snapshots, reading position, bookmark words, skipped heading; src: TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+PlaceSnapshots.swift -->

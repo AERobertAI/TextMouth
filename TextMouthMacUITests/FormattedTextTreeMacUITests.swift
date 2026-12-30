@@ -57,7 +57,7 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     }
 
     /// After TextMouth was ended by force, the next launch shows no reader but that of the book it was opened for. macOS opens
-    /// an app's windows again then, and until 0.6.21 each reader came up as "Book: Unknown", with nothing to read (B384).
+    /// an app's windows again then, and until 0.6.21 it brought the readers back, one without its book as "Book: Unknown" (B384).
     func testNoReaderComesBackAfterTextMouthWasEndedByForce() throws {
         let samples = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("format-samples/fb2")
         for (file, title) in [("harbour-utf8.fb2", "Harbour Notes"), ("tariff-office.fb2", "The Tariff Office")] {

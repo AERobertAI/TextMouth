@@ -423,7 +423,13 @@ enum DuplicateReplacement {
         } catch {
             outcome = PlaceRelocator.relocate(saved, within: newText) { newText.tableCells }
         }
-        guard let outcome else { return saved }
+        guard let outcome else {
+            // The old text was unavailable and the new one moved no place.
+            // Its headings can still change the extent of a saved section.
+            var kept = saved
+            kept.remeasureSkips(in: newText.contentIndex)
+            return kept
+        }
         if outcome.counts.anythingMoved {
             DiagnosticLog.event(.storage, outcome.counts.logLine(title: existing.title))
         }

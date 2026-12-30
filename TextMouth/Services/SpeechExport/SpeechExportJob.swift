@@ -38,9 +38,9 @@ struct SpeechExportRequest: Equatable, Sendable {
     /// The voice that speaks, at the speed and pitch of the dialog's
     /// sliders.
     var voice: SpeechExportVoiceSettings
-    /// The IDs of the book's skipped headings, whose sections are left out
-    /// as the reader leaves them out.
-    var skippedHeadingIDs: Set<String>
+    /// The book's choices. Resolve their reach against the text the job
+    /// actually opens, which may have changed since the dialog appeared.
+    var skippedHeadings: [SkippedHeading]
     /// The settings the speech is prepared with, as the reader prepares it.
     var preparation: SpeechPreparationSettings
 }
@@ -309,7 +309,7 @@ enum SpeechExportJob {
             sections = try SpeechExportText.sections(
                 of: content,
                 range: request.range,
-                skippedHeadingIDs: request.skippedHeadingIDs,
+                skippedHeadings: request.skippedHeadings,
                 settings: request.preparation,
                 bookTitle: request.bookTitle,
                 checkCancelled: checkCancelled
