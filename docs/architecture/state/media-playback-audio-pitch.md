@@ -96,9 +96,11 @@ Each start, by a play, a jump, a resume, or a change of speed, has that much mor
   So the place the service reports is the sound's: the saved place, Where Am I?, bookmarks, the chapter shown, the transcript following, a chapter mark, the sleep timer's fade and the lock screen's time all come from it.
   Only what concerns the player itself goes by its own clock: the end notice, the lead of the file queued next, and the watchdog.
 - The place never falls behind the one recorded last, which a play or a seek sets to its target.
-  The clock does at first, while nothing is heard: the player starts it up to 0.23 s before the target, and a book opened and closed again and again would wander back.
-- The player starts the tap's time before the target too, and gives the tap silence until it gets there, so nothing from before the target is heard again.
-  That was 23 to 35 ms, and 0.14 s over Bluetooth headphones on the development Mac, where a start is heard that much later.
+  The clock less the delay does at first, while nothing is heard, and a book opened and closed again and again would wander back by it.
+- The player starts the tap's time before the target, and gives the tap silence until it gets there, so nothing from before the target is heard again.
+  A seek at 44.1 kHz starts it 35 ms before, on GitHub's Mac and over Bluetooth headphones on the development Mac alike; in the tests' 8 kHz files it started up to 0.14 s before there.
+- Over those headphones the tap ran 0.23 to 0.25 s ahead of the clock, against 0.10 to 0.19 s on GitHub's Mac.
+  So the clock seems to count a device's own delay, and the place to be the ear's there too, which only a recording could prove.
 - A pause and a change of speed cut the sound off, and a player left where it stands goes on 0.2 to 0.3 s of the recording later.
   So both play on from the place heard (`placeToPlayOnFrom`): a pause sets the player back at once, and a change of speed seeks there.
   After such a pause the sound went on within 10 ms of where it had stopped: it had played on for 44 ms after the pause, and the player left out the first 34 ms of the recording as it went on.
@@ -114,7 +116,7 @@ The sound ran 87 to 94 ms behind the clock there.
 At speeds 0.5, 2 and 3 it was up to 17 ms of listening off what the delay says, as the player's own change of speed is with no tap.
 
 Not checked:
-- whether the tap gets silence before the target over Bluetooth too, which the tests of a seek, a pause and a change of speed tell; their `FU47 from` lines in the log give each time for the output at hand;
+- whether a play after a pause leaves anything out at 44.1 kHz on a real device, as on GitHub's Mac; over Bluetooth headphones it left out nothing of an 8 kHz file;
 - a route change such as an AirPods switch (read as restarting the unit, which skips up to 93 ms and adds 93 ms of silence), and AirPlay (read as rendering on the Mac, so the tap runs);
 - how much of the recording is left out as a first pitch is set while a file plays, where the player is held and run on.
 
@@ -152,7 +154,7 @@ Not checked:
 - `testTheTapTellsAJumpInTheItemsTimeFromAudioThatFollowsOn` holds `AudioPitchTapStretch` to the steps a live player was seen to make: pauses, changes of speed, seeks, and a call whose time is not a number.
 - Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.
   Two pin the player's clock, which a tap before the player's effects held: it moves after a play, and runs on once a tap set while playing has joined.
-  Those of a seek, a pause and speed 2 play a tone that nobody can hear, muted and no louder than 16-bit audio's smallest step.
+  Those of a seek, a pause and speed 2 play a tone that nobody can hear, at 8 and 44.1 kHz, muted and no louder than 16-bit audio's smallest step.
   A Debug count, `soundAfterJump`, tells it from the player's silence: the tap gets the recording from the place of the sound on, and nothing before it (`assertTheRecordingGoesOn`).
   Three pin the place reported against that clock: it runs the delay behind it at speed 1 and 2, never falls behind a play's or a seek's target, and doesn't wander back in ten short plays.
   Two pin the ends: a file's play and each clip end only once the last of them has been heard, and the queue moves on no earlier, a pause in a file's last moments too.
