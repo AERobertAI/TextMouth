@@ -83,15 +83,10 @@ private struct PhoneSimpleBookInfo: View {
     /// Closes the sheet, then saves, as the Mac's sheet does.
     private func save(_ close: @escaping @MainActor () -> Void) {
         guard let edit else { return }
-        let library = library
-        let bookID = book.id
+        let library = library, book = book
         let canConfirm = confirmations?.stillOpen
         close()
-        DispatchQueue.main.async {
-            if library.updateBookMetadata(edit, of: bookID) != nil {
-                PhoneBookInfoSave.say(PhoneLibraryVocabulary.metadataUpdated, isCurrent: canConfirm)
-            }
-        }
+        DispatchQueue.main.async { PhoneBookInfoSave.save(edit, of: book, in: library, isCurrent: canConfirm) }
     }
 }
 
@@ -227,15 +222,10 @@ private struct PhoneAudioBookInfo: View {
     /// does for audio, which writes no file.
     private func save(_ close: @escaping @MainActor () -> Void) {
         let edit = Book.MetadataEdit(opened: opened, saved: edited)
-        let library = library
-        let bookID = book.id
+        let library = library, book = book
         let canConfirm = confirmations?.stillOpen
         close()
-        DispatchQueue.main.async {
-            if library.updateBookMetadata(edit, of: bookID) != nil {
-                PhoneBookInfoSave.say(PhoneLibraryVocabulary.metadataUpdated, isCurrent: canConfirm)
-            }
-        }
+        DispatchQueue.main.async { PhoneBookInfoSave.save(edit, of: book, in: library, isCurrent: canConfirm) }
     }
 }
 

@@ -43,6 +43,22 @@ final class PhoneBookInfoSaveTests: XCTestCase {
         XCTAssertEqual(heard.messages, ["Current save"])
     }
 
+    /// A book deleted on another device while its details are typed takes no edit. The save says so, wherever the listener
+    /// is by then: it closed the editor without a word.
+    @MainActor
+    func testAnEditOfABookThatHasGoneIsSaidToBeLost() async throws {
+        let book = episode
+        let library = LibraryViewModel(initializeServices: false)
+        let heard = AnnouncementCapture(includingResults: true)
+        defer { heard.stop() }
+        let opened = SimpleBookDetails.values(title: book.title, author: book.author)
+        let edit = try XCTUnwrap(SimpleBookDetails.edit(from: opened, title: "Harbour Pilots", author: book.author))
+        PhoneBookInfoSave.save(edit, of: book, in: library, isCurrent: { false })
+        let delivered = await eventually(timeout: 5) { !heard.messages.isEmpty }
+        XCTAssertTrue(delivered)
+        XCTAssertEqual(heard.messages, [MetadataEditorWording.notInLibrary(title: book.title)])
+    }
+
     // MARK: - Kept Copies
 
     /// Both apps name the list, and neither the package (FU104).
