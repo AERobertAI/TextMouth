@@ -166,6 +166,80 @@ final class SheetKeysTests: XCTestCase {
         XCTAssertEqual(posted.names, (actions + actions).map(\.rawValue))
     }
 
+    // MARK: - Another Panel's Key
+
+    /// A reader's window shows one sheet at a time: another panel's key opens that panel in place of the one that shows, and a
+    /// panel's own key closes it. Until December 29, 2026 the second waited, unseen and unsaid, for the first to be closed. Book
+    /// Settings, Export and Move to Library… may hold what isn't finished, so no key opens a panel while one of them shows.
+    func testAnotherPanelsKeyTakesTheSheetsPlace() {
+        let lists: [WritableKeyPath<ReaderPanels, Bool>] = [\.headings, \.bookmarks, \.sleepTimer, \.search]
+        /// Which of the lists show, by their places in `lists`.
+        func shown(_ panels: ReaderPanels) -> [Int] {
+            lists.indices.filter { panels[keyPath: lists[$0]] }
+        }
+        for first in lists.indices {
+            for second in lists.indices {
+                var panels = ReaderPanels()
+                panels.toggle(lists[first])
+                XCTAssertEqual(shown(panels), [first])
+                panels.toggle(lists[second])
+                XCTAssertEqual(shown(panels), first == second ? [] : [second])
+            }
+            var open = ReaderPanels()
+            open.toggle(lists[first])
+            var (exporting, moving, inSettings) = (open, open, open)
+            exporting.export = BookExportModel(books: [])
+            moving.moveToLibrary = MoveToLibraryRequest(books: [])
+            inSettings.toggle(\.bookSettings)
+            XCTAssertTrue(inSettings.bookSettings)
+            for var held in [exporting, moving, inSettings] {
+                XCTAssertEqual(shown(held), [], "The list stayed under the sheet")
+                held.toggle(lists[first])
+                XCTAssertEqual(shown(held), [], "A list waits behind the sheet")
+            }
+        }
+    }
+
+    /// A reader's panels, where a test can open them.
+    private final class PanelBox: ObservableObject {
+        @Published var panels = ReaderPanels()
+    }
+
+    /// What a reader's window shows its panels over.
+    private struct PanelHost: View {
+        let reader: ReaderViewModel
+        @ObservedObject var box: PanelBox
+
+        var body: some View {
+            Color.clear.frame(width: 700, height: 700).modifier(ReaderPanelSheets(viewModel: reader, panels: $box.panels))
+        }
+    }
+
+    /// On screen, SwiftUI puts the second panel in the place of the first, and nothing comes up once that is closed.
+    func testTheSecondPanelIsShownInPlaceOfTheFirst() throws {
+        try TestMachine.skipUnlessGitHubRunner("It shows two sheets")
+        let reader = makeLongBookReader(parts: 1)
+        defer { reader.close() }
+        let box = PanelBox()
+        try withHostedView(PanelHost(reader: reader, box: box), size: NSSize(width: 700, height: 700), until: { _ in true }) { hosting in
+            let window = try XCTUnwrap(hosting.window)
+            window.orderFrontRegardless()
+            /// Whether the sheet with a button called `name` comes up.
+            @MainActor func comesUp(with name: String) -> Bool {
+                waitUntil(timeout: 10) {
+                    window.attachedSheet?.contentView.map { !self.accessibilityElements(labelled: name, in: $0).isEmpty } ?? false
+                }
+            }
+            box.panels.toggle(\.headings)
+            XCTAssertTrue(comesUp(with: HeadingNavigatorView.backToBookTitle), "Headings never came up")
+            box.panels.toggle(\.bookmarks)
+            XCTAssertTrue(comesUp(with: BookmarkPanelView.addBookmarkTitle), "Bookmarks never came up")
+            box.panels.toggle(\.bookmarks)
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Bookmarks stayed")
+            XCTAssertFalse(waitUntil(timeout: 1) { window.attachedSheet != nil }, "A sheet came up by itself")
+        }
+    }
+
     // MARK: - Space
 
     /// In a sheet Space presses the button VoiceOver is on, once however long it is held, whatever Play / Pause's keys are. On
