@@ -200,29 +200,57 @@ final class AudioPitchTapTests: XCTestCase {
         XCTAssertFalse(counts.isFinalized, "the test still holds the tap")
     }
 
-    /// A jump in the item's time, as a seek makes, empties the unit: what it
-    /// held from before the jump is not heard after it, the jump is counted
-    /// where it landed, and the audio after it is shifted as before. The
-    /// reader jumps by reading two time ranges, as a player seeks.
+    /// A jump in the item's time empties the unit: what it held from before
+    /// the jump is not heard after it, the jump is counted where it landed,
+    /// and the audio after it is shifted as before. A seek jumps, and so does
+    /// the short step back of a pause. The 30 ms a change of speed leaves out
+    /// are no jump, and what the unit held is heard (FU47). The reader moves
+    /// by reading two time ranges, as a player seeks.
     func testAJumpInTheItemsTimeEmptiesTheUnit() async throws {
         let url = try writeToneSignal(named: "mono.wav")
-        let tap = try XCTUnwrap(AudioPitchTap(pitch: 1.5))
-        // 0 to 1.6 seconds, the tone playing at its end, then 2.0 to 3.0.
-        let pieces = try await Self.read(url, through: tap, ranges: [0..<70_560, 88_200..<132_300])
-        // The resets and the jump are the process callback's counts, which
-        // only the read's unprepare publishes.
-        let counts = await countsOnceRenderingEnds(of: tap)
+        for (start, isJump) in [(88_200, true), (61_740, true), (71_883, false)] {
+            let tap = try XCTUnwrap(AudioPitchTap(pitch: 1.5))
+            // 0 to 1.6 seconds, the tone playing at its end, then from 2.0,
+            // 1.4, or 1.63 to 3.0.
+            let pieces = try await Self.read(url, through: tap, ranges: [0..<70_560, start..<Self.toneSignalFrames])
+            // The resets and the jump are the process callback's counts, which
+            // only the read's unprepare publishes.
+            let counts = await countsOnceRenderingEnds(of: tap)
 
-        XCTAssertEqual(pieces.map(\.count), [70_560, 44_100])
-        XCTAssertEqual(counts.resets, 1, "\(counts)")
-        XCTAssertEqual(try XCTUnwrap(counts.latestJumpTarget, "\(counts)"), 2, accuracy: 0.001)
-        let afterJump = try XCTUnwrap(pieces[checked: 1])
-        // The unit's latency after the jump is quiet: the tone it held from
-        // before the jump is gone. Then the tone after the jump is heard.
-        XCTAssertLessThan(ToneMeasurement.peak(afterJump.prefix(4_000)), 0.05)
-        XCTAssertGreaterThan(ToneMeasurement.peak(try XCTUnwrap(afterJump[checked: 4_200..<8_000])), 0.4)
-        let toneAfterJump = try XCTUnwrap(afterJump[checked: 4_410..<17_640])
-        XCTAssertEqual(ToneMeasurement.toneFrequency(toneAfterJump, sampleRate: Self.sampleRate), 660, accuracy: 6.6)
+            XCTAssertEqual(pieces.map(\.count), [70_560, Self.toneSignalFrames - start])
+            XCTAssertEqual(counts.resets, isJump ? 1 : 0, "\(counts)")
+            XCTAssertEqual(counts.latestJumpTarget ?? 0, isJump ? Double(start) / Self.sampleRate : 0, accuracy: 0.001, "\(counts)")
+            let afterMove = try XCTUnwrap(pieces[checked: 1])
+            // The unit's latency after a jump is quiet: the tone it held from
+            // before the jump is gone. Then the tone after it is heard.
+            let held = ToneMeasurement.peak(afterMove.prefix(4_000))
+            XCTAssertTrue(isJump ? held < 0.05 : held > 0.4, "a peak of \(held) after a move to frame \(start)")
+            XCTAssertGreaterThan(ToneMeasurement.peak(try XCTUnwrap(afterMove[checked: 4_200..<8_000])), 0.4)
+            let toneAfterMove = try XCTUnwrap(afterMove[checked: 4_410..<17_640])
+            XCTAssertEqual(ToneMeasurement.toneFrequency(toneAfterMove, sampleRate: Self.sampleRate), 660, accuracy: 6.6)
+        }
+    }
+
+    /// The tap tells a jump in the item's time from audio that follows on,
+    /// call by call, by the steps a live player was seen to make on December
+    /// 29, 2026 (`AudioPitchTapStretch`). A time that is not a number, as a
+    /// play's first call has, is no jump and leaves the next call uncompared
+    /// (FU51), and a call that covers no time is passed over.
+    func testTheTapTellsAJumpInTheItemsTimeFromAudioThatFollowsOn() {
+        let call = AudioPitchTapStretch(start: 2, end: 2.093)
+        // In seconds from the call's end: audio that follows on, a pause, two
+        // changes of speed, an offline read at speed 2; then a pause that
+        // steps back to the place heard, and seeks back and forward.
+        let steps = [(0.0, false), (0.024, false), (-0.009, false), (0.03, false), (-0.047, false),
+                     (-0.279, true), (-0.311, true), (0.66, true), (Double.nan, false)]
+        for (step, isJump) in steps {
+            let next = AudioPitchTapStretch(start: call.end + step, end: call.end + step + 0.093)
+            XCTAssertEqual(call.jumps(to: next), isJump, "a step of \(step) s")
+            XCTAssertFalse(next.isEmpty, "a step of \(step) s")
+        }
+        XCTAssertFalse(AudioPitchTapStretch().jumps(to: call), "nothing came before the first call")
+        XCTAssertFalse(AudioPitchTapStretch(start: 2, end: .nan).jumps(to: AudioPitchTapStretch(start: 3, end: 4)))
+        XCTAssertTrue(AudioPitchTapStretch(start: 2.4, end: 2.4).isEmpty)
     }
 
     /// A tap let go of is finalized: its unit and state are freed, and its
@@ -237,56 +265,6 @@ final class AudioPitchTapTests: XCTestCase {
         XCTAssertNil(tap)
         XCTAssertTrue(report.counts.isFinalized)
         XCTAssertEqual(report.counts.prepares, 0, "never rendered")
-    }
-
-    /// The tap tells a jump in the item's time from audio that follows on,
-    /// call by call (`AudioPitchTapTimeline`): a start over 5 ms from where
-    /// the call before ended is a jump; a call that covers none of the item's
-    /// time is passed over; and a call whose start or duration is not a
-    /// number leaves the next call uncompared. At speed 2, after the player's
-    /// effects, a call of 1,024 frames covers 2,048 frames of the item's time,
-    /// so a call whose duration is not a number, once taken to end where its
-    /// frames did, was taken to end 23 ms short of the call after it, a jump
-    /// that emptied the unit for nothing (FU51).
-    func testTheTapTellsAJumpInTheItemsTimeFromAudioThatFollowsOn() throws {
-        /// Notes a call from `start` frames into the item's time at 44.1 kHz,
-        /// covering `frames` of it, or with a duration that is not a number
-        /// when `frames` is nil, and asserts that it jumped to `target`
-        /// seconds, or followed on when `target` is nil, and reached
-        /// `reached` seconds.
-        func assertCall(
-            at start: Double,
-            covering frames: Double?,
-            jumpsTo target: Double?,
-            reaches reached: Double,
-            on timeline: inout AudioPitchTapTimeline,
-            line: UInt = #line
-        ) throws {
-            let note = timeline.note(start: start / 44_100, duration: frames.map { $0 / 44_100 })
-            let step = try XCTUnwrap(note, "the call told nothing", line: line)
-            XCTAssertEqual(step.jumpTarget == nil, target == nil, "jumped to \(String(describing: step.jumpTarget))", line: line)
-            XCTAssertEqual(step.jumpTarget ?? 0, target ?? 0, accuracy: 1e-9, line: line)
-            XCTAssertEqual(step.reached, reached / 44_100, accuracy: 1e-9, line: line)
-        }
-        var timeline = AudioPitchTapTimeline()
-
-        try assertCall(at: 0, covering: 1_024, jumpsTo: nil, reaches: 1_024, on: &timeline)
-        try assertCall(at: 1_024, covering: 1_024, jumpsTo: nil, reaches: 2_048, on: &timeline)
-        // A seek to 1 second.
-        try assertCall(at: 44_100, covering: 1_024, jumpsTo: 1, reaches: 45_124, on: &timeline)
-        // A pause's call covers none of the item's time and starts ahead of
-        // the audio: it is passed over, and the call after it follows on.
-        XCTAssertNil(timeline.note(start: 46_148 / 44_100, duration: 0))
-        try assertCall(at: 45_124, covering: 1_024, jumpsTo: nil, reaches: 46_148, on: &timeline)
-        // At speed 2: a call of 1,024 frames with no duration, then the call
-        // that follows on, 2,048 frames of the item's time later.
-        try assertCall(at: 46_148, covering: nil, jumpsTo: nil, reaches: 46_148, on: &timeline)
-        XCTAssertNil(timeline.expectedStart, "a call with no duration gave the next call an end to meet")
-        try assertCall(at: 48_196, covering: 2_048, jumpsTo: nil, reaches: 50_244, on: &timeline)
-        // A start that is not a number tells nothing, and the call after it
-        // is compared with nothing.
-        XCTAssertNil(timeline.note(start: nil, duration: nil))
-        try assertCall(at: 88_200, covering: 1_024, jumpsTo: nil, reaches: 89_224, on: &timeline)
     }
 
     /// A tap's counts hold a fault for the log, which its finalize writes
