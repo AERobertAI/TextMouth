@@ -267,6 +267,20 @@ final class LibrarySearchEngineTests: XCTestCase {
         }
     }
 
+    /// A word is found through the soft hyphens an EPUB's publisher put inside it, though the chapter holds the word's bytes
+    /// nowhere in one piece.
+    func testAWordIsFoundThroughItsSoftHyphens() throws {
+        let library = try makeLibrary([
+            ("Divided", "The hy\u{AD}phen\u{AD}ation of it."), ("Whole", "The hyphenation of it."), ("Without", "A hy\u{AD}phen."),
+        ])
+        for query in ["hyphenation", "hy\u{AD}phenation", "the hyphenation"] {
+            let found = search(query, TextSearchOptions(), in: library)
+            let matched = try (0..<3).map { found.results[(try library.book($0)).id]?.matches.map(\.matchedText) ?? [] }
+            let article = query.hasPrefix("the") ? "The " : ""
+            XCTAssertEqual(matched, [[article + "hy\u{AD}phen\u{AD}ation"], [article + "hyphenation"], []], query.debugDescription)
+        }
+    }
+
     // MARK: Books It Cannot Search
 
     /// An empty content.md is searched and holds nothing; one that is not

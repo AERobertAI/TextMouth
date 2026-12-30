@@ -114,11 +114,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// The chapter the link is in.
         var chapterIndex: Int
         /// Where in the chapter the paragraph focus was on begins, or the
-        /// text shown where it was on none: the page to show again where the
-        /// book is shown one page at a time.
+        /// text shown where it was on none: where focus goes without a link.
         var offset: Int
         /// The link's number in its page, when the page told it.
         var link: Int?
+        /// The text shown as the link was pressed, whose links the number
+        /// counts, and whether that was one page of the book's.
+        var window: Range<Int>
+        var isOnePage: Bool
     }
 
     // MARK: State the views read
@@ -606,7 +609,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// The reader's book content was replaced. When the chapter shown reads
     /// differently now (its edited text was shown), the page is of the old
-    /// text and its map is wrong, so it loads again whatever has focus; a
+    /// text and its map is wrong, so it loads again whatever has focus, in
+    /// the chapter a listener who is in the text reads (`showAnew()`); a
     /// replacement that left the chapter's text alone changes nothing. Where
     /// the book is shown one page at a time and its pages alone are others
     /// now, or none (it was read again), the page there now is shown by the
@@ -614,11 +618,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     func contentChanged() {
         guard let shown else { return }
         if reader?.chapter(shown.chapterIndex)?.text != shownText {
-            self.shown = nil
-        } else if reader?.pages() == shownPages {
-            return
+            showAnew()
+        } else if reader?.pages() != shownPages {
+            follow()
         }
-        follow()
     }
 
     /// Puts keyboard focus, which VoiceOver's cursor follows, on the block
@@ -1016,7 +1019,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         // up focus and the new one has yet to take it.
         let speechMoved = place != followedPlace
         followedPlace = place
-        let mayMove = commandMovesView || (landing == nil && FormattedTextFollowPolicy.mayMove(
+        // The iPhone's VoiceOver is outside the text while a question about
+        // one of its links is up, and Cancel takes it back to that link.
+        let mayMove = commandMovesView || (landing == nil && linkQuestion == nil && FormattedTextFollowPolicy.mayMove(
             focusIsInView: focusIsInView,
             movesVoiceOver: following.movesVoiceOver && speechMoved,
             secondsSinceScroll: lastScroll.map { now().timeIntervalSince($0) }
@@ -1044,12 +1049,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
     }
 
-    /// Sends `ranges` to the page, the word left out when the person has
-    /// only the sentence highlighted, with the sentence's paragraph marked
-    /// as the current one when `marks` is true, unless the page has all of
-    /// them already. A page with a problem is never ready. `painted` keeps
-    /// the ranges as they were found, the word with them, since the
-    /// sentence's cache reads them.
+    /// Sends `ranges` to the page, whose word is not painted when the person
+    /// has only the sentence highlighted, but still says where a sentence
+    /// longer than the view has got to. The sentence's paragraph is marked
+    /// as the current one when `marks` is true. Nothing is sent when the
+    /// page has all of it already. A page with a problem is never ready.
+    /// `painted` keeps the ranges, since the sentence's cache reads them.
     private func paint(
         _ ranges: FormattedTextFollowPolicy.Ranges,
         following: FormattedTextFollowPolicy.Following,
@@ -1060,13 +1065,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         painted = ranges
         paintedFollowing = following
         paintedMark = marks
-        let shown = ranges.painted(highlightingEachWord: following.highlightsEachWord)
         let scrolls = scrolls || scrollsOnNextPaint
         scrollsOnNextPaint = false
-        call("return textmouth.show(s0, s1, w0, w1, scroll, mark)", [ // l10n: no (script)
-            "s0": shown.sentence.lowerBound, "s1": shown.sentence.upperBound,
-            "w0": shown.word.lowerBound, "w1": shown.word.upperBound,
-            "scroll": scrolls, "mark": marks,
+        call("return textmouth.show(s0, s1, w0, w1, scroll, mark, paintsWord)", [ // l10n: no (script)
+            "s0": ranges.sentence.lowerBound, "s1": ranges.sentence.upperBound,
+            "w0": ranges.word.lowerBound, "w1": ranges.word.upperBound,
+            "scroll": scrolls, "mark": marks, "paintsWord": following.highlightsEachWord,
         ])
     }
 
@@ -1131,10 +1135,16 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// The person chose how much of the text shows at once (FR95): the view
-    /// shows that much, whatever has focus, since the choice is their own. It
-    /// shows it around the paragraph they are on, or, when they are on none,
-    /// around the place speech is at. Nothing moves VoiceOver.
+    /// shows that much, whatever has focus, since the choice is their own.
     func scopeChanged() {
+        showAnew()
+    }
+
+    /// Shows the text that is there now, or as much of it as is chosen now,
+    /// whatever has focus: around the paragraph the listener is on, held as
+    /// after their own scroll, or, when they are not in the text, around the
+    /// place speech is at. Nothing moves VoiceOver.
+    private func showAnew() {
         guard focusIsInView(), let shown, let chapter = reader?.chapter(shown.chapterIndex) else {
             shown = nil
             follow()
@@ -1144,6 +1154,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             $0.chapterIndex == shown.chapterIndex && shown.window.contains($0.offset) ? $0.offset : nil
         }
         let offset = focusedBlockRange?.lowerBound ?? spoken ?? shown.window.lowerBound
+        lastScroll = now()
         load(chapter, index: shown.chapterIndex, window: window(of: chapter, index: shown.chapterIndex, around: offset))
     }
 
@@ -1354,13 +1365,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         guard let ownPage, let shown else { return }
         let generation = generation
         let (readings, names, index) = readings(of: ownPage, shown: shown)
+        let labels = labels(forChapter: shown.chapterIndex)
         let options: [String: Any] = [
             // A web archive's own pictures and style sheets, by number.
             "base": ownWebFiles?.base ?? "", // l10n: no (script)
             "resources": ownWebFiles?.addresses ?? [], // l10n: no (script)
             "style": ownPage.usesBookStyle, // l10n: no (script)
             "css": FormattedTextScript.ownStyleSheet(usesBookStyle: ownPage.usesBookStyle), // l10n: no (script)
-            "name": labels(forChapter: shown.chapterIndex).contentName, // l10n: no (script)
+            "name": labels.contentName, // l10n: no (script)
+            "language": reader?.language ?? "", "ourLanguage": labels.language, // l10n: no (script)
             "picture": BookContentWording.pictureName, // l10n: no (script)
             // The script puts the link's own text where the mark stands.
             "footnote": BookContentWording.footnoteLink("%@"), // l10n: no (script)
@@ -1619,7 +1632,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         let index = chapterIndex ?? shown.chapterIndex
         guard let chapter = reader?.chapter(index) else { return false }
         let window = window(of: chapter, index: index, around: offset)
-        guard index != shown.chapterIndex || window != shown.window else {
+        // A part of a long chapter that has the place stays, though one cut
+        // around the place would begin elsewhere.
+        guard index != shown.chapterIndex || (window != shown.window && !shown.window.contains(offset)) else {
             guard let block = self.chapter?.blockIndex(at: offset) else { return false }
             focusBlock(block)
             return true
@@ -1641,11 +1656,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         setLinkReturn(nil)
         guard let chapter = reader?.chapter(back.chapterIndex) else { return true }
         lastScroll = now()
-        let window = window(of: chapter, index: back.chapterIndex, around: back.offset)
+        // The very text the link was pressed in: another part of a long
+        // chapter, or another amount chosen since, has other links before it.
+        let isAsPressed = back.isOnePage == (reader?.pages() != nil) && back.window.upperBound <= chapter.text.utf16Length
+        let window = isAsPressed ? back.window : window(of: chapter, index: back.chapterIndex, around: back.offset)
         if shown?.chapterIndex != back.chapterIndex || shown?.window != window {
             load(chapter, index: back.chapterIndex, window: window)
         }
-        focus(.link(back.link, offset: back.offset))
+        focus(.link(isAsPressed ? back.link : nil, offset: back.offset))
         return true
     }
 
@@ -1981,7 +1999,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         pressedLink = nil
         return shown.map {
             LinkReturn(
-                chapterIndex: $0.chapterIndex, offset: focusedBlockRange?.lowerBound ?? $0.window.lowerBound, link: pressed
+                chapterIndex: $0.chapterIndex, offset: focusedBlockRange?.lowerBound ?? $0.window.lowerBound, link: pressed,
+                window: $0.window, isOnePage: shownPages != nil
             )
         }
     }
@@ -1997,7 +2016,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// the press among them. By the page's own next answer it has come.
     private func numbered(_ origin: LinkReturn) -> LinkReturn {
         guard origin.link == nil, let link = takePressedLink()?.link else { return origin }
-        return LinkReturn(chapterIndex: origin.chapterIndex, offset: origin.offset, link: link)
+        var origin = origin
+        origin.link = link
+        return origin
     }
 
     /// The person answered Cancel to the question about a web link, on the
@@ -2020,9 +2041,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// The question about a web link ended: Cancel, Escape, or the alert
     /// going away by itself, before or after Open's own answer. Nothing
-    /// opens.
+    /// opens. The text is held as after the person's own scroll, since
+    /// VoiceOver comes back to it only once the alert has gone.
     func endLinkQuestion() {
         linkQuestion = nil
+        lastScroll = now()
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

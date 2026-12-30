@@ -395,6 +395,77 @@ final class MarkdownFootnoteTests: XCTestCase {
         try await checkLinkReturn(in: readings, to: 1, nextPageAt: 0)
     }
 
+    /// A chapter too long to show at once shows the part around speech. A
+    /// note on that part takes the focus there, and Go Back after one on
+    /// another part shows the very part the mark was pressed in: a part cut
+    /// around the mark began earlier, and the focus went to an earlier mark.
+    @MainActor
+    func testGoBackReturnsToTheExactMarkInALongChapter() async throws {
+        // A thousand units to a paragraph, a mark in every twentieth, and one
+        // note among the paragraphs.
+        var parts = (0..<260).map { index in
+            String(repeating: "word ", count: 199) + (index % 20 == 10 ? "word[^\(index)]." : "word.")
+        }
+        parts.insert("[^130]: A note close by.", at: 135)
+        parts += stride(from: 10, to: 260, by: 20).filter { $0 != 130 }.map { "[^\($0)]: Note \($0)." }
+        let read = try MarkdownDocParser.parseChapterWithStructure(markdown: parts.joined(separator: "\n\n"))
+        let (coordinator, takeDown) = textView(of: [read])
+        defer { takeDown() }
+        coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 130_000))
+        let ready = await eventually(timeout: 30) { coordinator.isReady || coordinator.problem != nil }
+        guard ready, coordinator.problem == nil else { return XCTFail("WebKit did not accept the chapter map") }
+        let part = try XCTUnwrap(coordinator.shown?.window)
+        XCTAssertGreaterThan(part.lowerBound, 20_000, "the first mark is on the part shown, so nothing is tested")
+
+        // The marks are numbered in their order: paragraph 50 has the third,
+        // and paragraph 130 the seventh.
+        for (number, isCloseBy) in [(7, true), (3, false)] {
+            _ = try await coordinator.webView.callAsyncJavaScript(
+                "const mark = document.querySelector(`a[data-tm-note='${number}']`); mark.focus(); mark.click();",
+                arguments: ["number": number], in: nil, contentWorld: FormattedTextLockdown.world
+            )
+            let left = await eventually(timeout: 30) {
+                coordinator.linkReturn != nil && coordinator.isReady && coordinator.focusedBlock != nil && !coordinator.linkHasFocus
+            }
+            XCTAssertTrue(left, "note \(number) did not take the focus")
+            XCTAssertEqual(coordinator.shown?.window == part, isCloseBy, "note \(number)")
+
+            XCTAssertTrue(coordinator.returnToLink())
+            let back = await eventually(timeout: 30) { coordinator.isReady && coordinator.linkHasFocus }
+            XCTAssertTrue(back, "Go Back from note \(number) reached no link")
+            let focused = try await coordinator.webView.callAsyncJavaScript(
+                "return document.activeElement.getAttribute('data-tm-note')",
+                arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world
+            )
+            XCTAssertEqual(focused as? String, String(number), "Go Back went to another mark")
+            XCTAssertEqual(coordinator.shown?.window, part)
+        }
+    }
+
+    /// The formatted text of `readings`, with `pages` one at a time, for a
+    /// reader that must play nothing and open nothing, and what takes it down.
+    @MainActor
+    private func textView(
+        of readings: [(chapter: Chapter, structure: MarkdownStructure)], pages: BookPages? = nil
+    ) -> (coordinator: FormattedTextCoordinator, takeDown: () -> Void) {
+        #if os(macOS)
+        let host = FormattedTextHost(chapters: readings.map { $0.chapter })
+        let coordinator = host.coordinator
+        let takeDown = { host.takeDown() }
+        #else
+        let coordinator = FormattedTextCoordinator()
+        coordinator.webView.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
+        let takeDown = { coordinator.webView.stopLoading() }
+        #endif
+        coordinator.reader = FormattedTextCoordinator.Reader(
+            chapter: { index in readings.indices.contains(index) ? readings[index].chapter : nil }, isPaused: { true },
+            play: { _ in XCTFail("A note started speech") }, pages: { pages },
+            structure: { index, _ in readings.indices.contains(index) ? readings[index].structure : nil }
+        )
+        coordinator.links.open = { _ in XCTFail("A note left the book") }
+        return (coordinator, takeDown)
+    }
+
     /// Follow the second of two marks and return to the exact link that
     /// was pressed. A page change keeps speech where it was.
     @MainActor
@@ -407,21 +478,8 @@ final class MarkdownFootnoteTests: XCTestCase {
                 PageBreak(label: "2", chapterIndex: destination, characterOffset: start),
             ])
         }
-        #if os(macOS)
-        let host = FormattedTextHost(chapters: readings.map { $0.chapter })
-        defer { host.takeDown() }
-        let coordinator = host.coordinator
-        #else
-        let coordinator = FormattedTextCoordinator()
-        coordinator.webView.frame = CGRect(x: 0, y: 0, width: 390, height: 800)
-        defer { coordinator.webView.stopLoading() }
-        #endif
-        coordinator.reader = FormattedTextCoordinator.Reader(
-            chapter: { index in readings.indices.contains(index) ? readings[index].chapter : nil }, isPaused: { true },
-            play: { _ in XCTFail("A note started speech") }, pages: { pages },
-            structure: { index, _ in readings.indices.contains(index) ? readings[index].structure : nil }
-        )
-        coordinator.links.open = { _ in XCTFail("A note left the book") }
+        let (coordinator, takeDown) = textView(of: readings, pages: pages)
+        defer { takeDown() }
         coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
         let ready = await eventually(timeout: 30) { coordinator.isReady || coordinator.problem != nil }
         guard ready, coordinator.problem == nil else { return XCTFail("WebKit did not accept the chapter map") }

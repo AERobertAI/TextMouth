@@ -318,6 +318,53 @@ final class FormattedTextScriptTests: XCTestCase {
         XCTAssertGreaterThan(following, 1_000)
     }
 
+    /// A sentence the view has no room for is followed word by word, whether
+    /// or not the word is highlighted, and a page of vertical lines, as a
+    /// Japanese novel's, sideways.
+    func testTheWordBeingSpokenIsInViewInALongSentenceAndInVerticalLines() async throws {
+        let sentence = (0..<1_500).map { "word\($0)" }.joined(separator: " ")
+        let chapter = Chapter(title: "One", text: "A short one.\n\n\(sentence)\n\nThe end.")
+        for (lines, highlightsEachWord) in [("horizontal-tb", true), ("horizontal-tb", false), ("vertical-rl", true), ("vertical-lr", true)] {
+            let host = FormattedTextHost(chapters: [chapter])
+            defer { host.takeDown() }
+            host.following.highlightsEachWord = highlightsEachWord
+            // Six seconds a step, so that no scroll holds the view.
+            var now = Date(timeIntervalSinceReferenceDate: 1_000)
+            host.coordinator.now = { now }
+            guard await host.load(place(0)) else { return }
+            _ = await host.script("document.documentElement.style.writingMode = lines", ["lines": lines])
+            for (block, word) in [(1, "word0"), (1, "word750"), (1, "word1499"), (2, "end"), (0, "short")] {
+                now = now.addingTimeInterval(6)
+                host.coordinator.show(place((chapter.text as NSString).range(of: word).location))
+                let isInView = await host.script("""
+                const text = document.getElementById('b' + block).firstChild;
+                const range = document.createRange();
+                range.setStart(text, text.data.indexOf(word));
+                range.setEnd(text, text.data.indexOf(word) + word.length);
+                const box = range.getBoundingClientRect();
+                return box.top >= -1 && box.left >= -1 && box.bottom <= innerHeight + 1 && box.right <= innerWidth + 1;
+                """, ["block": block, "word": word])
+                XCTAssertEqual(isInView as? Bool, true, "\(word) in \(lines), highlighted: \(highlightsEachWord)")
+            }
+        }
+    }
+
+    /// The first line has no room above it to stand clear of the view's
+    /// edge. Asked for again at each word, that step passed for a scroll of
+    /// the script's, and the person's own went unheard while it was spoken.
+    func testThePersonsScrollIsHeardWhileTheFirstLineIsSpoken() async throws {
+        let sample = Fixtures.sample(longParagraph: true)
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(sample.mark("h1").lowerBound)) else { return }
+        // Past the moment in which a scroll is the script's own.
+        try await Task.sleep(nanoseconds: 500_000_000)
+        host.coordinator.show(place(sample.mark("h1").lowerBound + 8))
+        _ = await host.script("window.scrollBy(0, 400)")
+        let isHeard = await host.wait(5) { host.coordinator.lastScroll != nil }
+        XCTAssertTrue(isHeard, "the page did not report the scroll")
+    }
+
     // MARK: - A Page Replaced While It Loads
 
     /// WebKit's word that a replaced page finished, or failed, can come

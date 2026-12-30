@@ -7,7 +7,8 @@ import XCTest
 /// of MOBI 6 books as well as KF8 books (`ParserUtilities.removingSoftHyphens`); if one fails, the platform
 /// changed how it treats the character and the decision should be looked at again.
 ///
-/// - Search in Book: the word is not found (this class).
+/// - Search in Book: Foundation does not find the word, so a search leaves the marks out of what it looks through; a
+///   regular expression meets them (this class).
 /// - Braille: liblouis writes a hyphen cell for it, dots 3-6, "hy-phenation", so the app leaves it out before (B172, this
 ///   class, through the real liblouis: the helper on the Mac, the library in the app on the iPhone).
 /// - Speech: the engine reads it as it reads a hyphen, a longer word with a break in it; that was measured offline
@@ -20,21 +21,25 @@ final class SoftHyphenEffectTests: XCTestCase {
 
     // MARK: - Search in Book
 
-    /// Book search is a case-insensitive literal lookup, or a regular expression: neither sees through a soft hyphen.
-    func testAWordWithASoftHyphenInItIsNotFoundBySearch() throws {
+    /// An EPUB keeps its soft hyphens, and Foundation's literal search and a regular expression both stop at one. The word
+    /// is found all the same, as it is typed or with the mark, wherever one of the two has it; a regular expression finds
+    /// what it says and no more.
+    func testAWordIsFoundThroughItsSoftHyphenButNotByARegularExpression() throws {
         let withShy = "A word, hy\u{AD}phenation, is split."
         let plain = "A word, hyphenation, is split."
-        for useRegex in [false, true] {
-            let found = try BookTextSearch.ranges(in: withShy, query: "hyphenation", useRegex: useRegex)
-            XCTAssertEqual(found.count, 0, "regex \(useRegex): 'hyphenation' found \(found) in \(withShy.debugDescription)")
-            XCTAssertEqual(
-                try BookTextSearch.ranges(in: plain, query: "hyphenation", useRegex: useRegex).count, 1,
-                "regex \(useRegex): the same word without the soft hyphen must be found")
+        XCTAssertEqual((withShy as NSString).range(of: "hyphenation", options: .caseInsensitive).location, NSNotFound)
+        for query in ["hyphenation", "hy\u{AD}phenation"] {
+            for (text, length) in [(withShy, 12), (plain, 11)] {
+                XCTAssertEqual(
+                    try BookTextSearch.ranges(in: text, query: query, useRegex: false), [NSRange(location: 8, length: length)],
+                    "\(query.debugDescription) in \(text.debugDescription)"
+                )
+                XCTAssertEqual(
+                    try BookTextSearch.ranges(in: text, query: query, useRegex: true).count, text.contains(query) ? 1 : 0,
+                    "the expression \(query.debugDescription) in \(text.debugDescription)"
+                )
+            }
         }
-        // The halves are found, as two words would be, which is how a soft hyphen splits the word for a search.
-        XCTAssertEqual(try BookTextSearch.ranges(in: withShy, query: "phenation", useRegex: false).count, 1)
-        // And a query that holds a soft hyphen finds no word that has none.
-        XCTAssertEqual(try BookTextSearch.ranges(in: plain, query: "hy\u{AD}phenation", useRegex: false).count, 0)
     }
 
     // MARK: - Braille

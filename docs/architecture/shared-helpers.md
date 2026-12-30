@@ -79,13 +79,13 @@ A publisher puts soft hyphens inside words to say where a line may break.
 - The spellings it leaves alone, since the parser keeps them as text: `&SHY;` and `&Shy;` (HTML has no such entity), `&shy1` and `&shyx` (a letter or digit follows), and any other number.
 - A text with no soft hyphen costs one scan and no copy.
 - Measured, a soft hyphen left in a word:
-  - hid the word from Search in Book: `hyphenation` did not find `hy\u{AD}phenation`, literal or as a regular expression (`SoftHyphenEffectTests`);
+  - hides the word from Foundation's search and from a regular expression, so `BookTextSearch.Matcher` leaves the marks out of what a literal search looks through and gives each match its place in the text (`SoftHyphenEffectTests`);
   - became a visible hyphen in braille, dots 3-6, with the rest of the word unchanged where no contraction spans the cut, in UEB grades 1 and 2 (`SoftHyphenEffectTests`); a cut inside a contraction was not measured;
   - was spoken as the hyphen it is taken for: the speech engine rendered exactly the frames a hyphen-minus gives, 2.2% and 5.8% more than the same words whole, in two sentences with compact Samantha (`Scripts/agents/probes/speech-soft-hyphen-probe.swift`, with its results at the end of the file).
     Nothing was played.
 - Known gap: `&shy` directly followed by `=`, `-`, `_`, `#`, or `&` is removed by the helper, while SwiftSoup would keep it as text (`a&shy=b` becomes `a=b`).
   The check found 43 such strings in 60,000 random ones, and no real book writes this.
-- Not decided: the EPUB reader keeps soft hyphens, and they do the same there.
+- Not decided: the EPUB reader keeps soft hyphens, so speech still takes them for hyphens there.
   The EPUB samples hold none.
 
 ## SentenceMarks

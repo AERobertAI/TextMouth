@@ -331,8 +331,14 @@ enum PageReaderVersions {
             // and only a book in one of these three tables is read again
             // for this (`tablesReadBetter`). At "1.6.0" both names of
             // a braille page are kept. A text without page markers needs
-            // no new names (`changeToldByText(of:)`, FR68).
-            return "1.6.0"
+            // no new names (`changeToldByText(of:)`, FR68). At "1.6.1" a
+            // blank row at a page's foot doesn't cut a sentence, and a PEF
+            // whose lines end before its page does keeps its page numbers
+            // out of the text; in contracted UEB a mark before a note's
+            // sign, a bracket or a number is no letters, "home,*", and in
+            // uncontracted UEB a quotation can begin after a dash. A stored
+            // text tells all but the second by itself.
+            return "1.6.1"
         case .markdown:
             // The first stamp distinguishes saved places that counted
             // footnote marks. Only the reading of content.md changes (FMT66).
@@ -537,7 +543,7 @@ enum PageReaderVersions {
         .slides: ("1.1.0", "1.1.1"),
         .iworkPages: ("1.1.0", "1.1.1"), .iworkKeynote: ("1.1.0", "1.1.1"),
         .iworkNumbers: ("1.1.0", "1.1.1"), .spreadsheet: ("1.1.0", "1.1.1"),
-        .braille: ("1.5.1", "1.6.0"),
+        .braille: ("1.6.0", "1.6.1"),
     ]
 
     /// These formats write numeric cells with the same formatter.
@@ -688,6 +694,20 @@ enum PageReaderVersions {
         if book.format == .doc, previous == "1.4.0" {
             return { PictureMarkdown.hasLocalizedOfficeNote(in: $0) || MarkdownMarkerWriter.hasNumberedList(in: $0) }
         }
+        // A BRL has no pages, and eBraille says itself where its pages and
+        // paragraphs begin. Of any other, 1.5.1 kept no print names.
+        if book.format == .braille, previous == "1.5.1" || previous == reader.before {
+            let file = book.bookFileURL
+            // A mark read as letters, "homeea*" for "home,*" and "(oz)dis²" for "(oz).²", or "—?But" for "—"But".
+            var sign = #"(?:ea|bb|cc|ff|[)\]}](?:dis|be|con))\\?[\[({*†‡§¶\p{N}]|[-—]\(?\?[\p{L}\p{N}]"#
+            if !BrailleBookReader.isEBrailleSource(file) {
+                // Nor does a PEF's text say whether a number in it was a page's. In any other a page
+                // begins a paragraph after one that stops within a sentence.
+                let isAnyPage = previous == "1.5.1" || file.pathExtension.lowercased() == "pef"
+                sign += (isAnyPage ? "|" : #"|[^\s.!?:"”]\n\n"#) + MarkdownPageMarker.prefix
+            }
+            return { [sign] in $0.range(of: sign, options: .regularExpression) != nil }
+        }
         guard previous == reader.before else { return nil }
         if book.format == .txt { return PlainTextParser.hasNumberedChapter }
         // A table row is an ordinary paragraph. Slide and sheet headings
@@ -712,12 +732,6 @@ enum PageReaderVersions {
             default:
                 return { MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) || PictureMarkdown.hasLocalizedOfficeNote(in: $0) }
             }
-        }
-        // BRF and PEF need their source for the second names. A BRL has
-        // no pages. eBraille's own page list already prefers print names.
-        if book.format == .braille {
-            if BrailleBookReader.isEBrailleSource(book.bookFileURL) { return { _ in false } }
-            return { $0.contains(MarkdownPageMarker.prefix) }
         }
         switch book.format {
         case .doc: return { MarkdownMarkerWriter.hasNumberedList(in: $0) }

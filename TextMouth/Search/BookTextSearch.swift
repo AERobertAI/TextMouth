@@ -39,13 +39,18 @@ package struct TextSearchOptions: Equatable, Hashable, Sendable, Codable {
 ///   match each other, as they always did in Search in Book. The apostrophe
 ///   or double quotation mark of a word is any of its kinds, and a space between words any that a
 ///   typesetter puts there, since a keyboard types one and a book has
-///   another; a mark or a space on its own is looked for as typed.
+///   another; a mark or a space on its own is looked for as typed. A soft
+///   hyphen, which only says where a word may be divided, counts for nothing
+///   in the text or the query, unless the query is nothing else.
 /// - A regular expression is an `NSRegularExpression`, with
 ///   `.caseInsensitive` unless case must match.
 package enum BookTextSearch {
     /// How many Characters of context a result shows on each side of its
     /// match.
     package static let contextLength = 30
+
+    /// The invisible mark inside a word that says where a line may divide it.
+    private static let softHyphen = "\u{AD}"
 
     /// Every match of `query` in `text`, in reading order. An empty query
     /// matches nothing; an invalid regular expression throws.
@@ -101,8 +106,10 @@ package enum BookTextSearch {
                 pattern = .regex(try NSRegularExpression(pattern: query, options: regexOptions))
             } else {
                 let folds = query.hasApostropheOrSpaceInWords
+                let words = query.replacingOccurrences(of: BookTextSearch.softHyphen, with: "", options: .literal)
+                let sought = words.isEmpty ? query : words
                 pattern = .literal(
-                    folds ? query.foldingApostrophesAndSpaces() : query,
+                    folds ? sought.foldingApostrophesAndSpaces() : sought,
                     Self.compareOptions(matchCase: options.matchCase),
                     folds: folds
                 )
@@ -207,20 +214,62 @@ package enum BookTextSearch {
             visit: (NSRange) -> Bool
         ) {
             guard case .literal(let query, let compareOptions, let folds) = pattern else { return }
-            // Only the range is folded, so a look at one place of a long chapter stays short. A fold keeps its offsets.
-            let text = folds ? text.substring(with: range).foldingApostrophesAndSpaces() as NSString : text
-            let foldStart = folds ? range.location : 0
-            let end = NSMaxRange(range) - foldStart
-            var remaining = NSRange(location: range.location - foldStart, length: range.length)
+            // Only a query of nothing but soft hyphens still begins with one, and looks for them.
+            let hasSoftHyphens = !query.hasPrefix(BookTextSearch.softHyphen)
+                && text.range(of: BookTextSearch.softHyphen, options: .literal, range: range).location != NSNotFound
+            var copy = folds || hasSoftHyphens
+                ? SearchedCopy(of: text, in: range, folds: folds, leavesOutSoftHyphens: hasSoftHyphens) : nil
+            let searched = copy?.text ?? text
+            var remaining = copy == nil ? range : NSRange(location: 0, length: searched.length)
+            let end = NSMaxRange(remaining)
             while remaining.length > 0, !shouldStop() {
-                let match = text.range(of: query, options: compareOptions, range: remaining)
-                guard match.location != NSNotFound,
-                      visit(NSRange(location: foldStart + match.location, length: match.length)) else { return }
+                let match = searched.range(of: query, options: compareOptions, range: remaining)
+                guard match.location != NSNotFound, visit(copy?.place(of: match) ?? match) else { return }
                 // Resume after the match, always moving forward so the loop
                 // ends even if a lookup ever returned an empty range.
                 let nextLocation = max(NSMaxRange(match), match.location + 1)
                 remaining = NSRange(location: nextLocation, length: max(0, end - nextLocation))
             }
+        }
+    }
+
+    /// The part of a text that a literal search looks through, copied because it must read otherwise than the text does:
+    /// with its apostrophes and spaces plain, which keeps their offsets, or without its soft hyphens, which doesn't. Only
+    /// the part is copied, so a look at one place of a long chapter stays short.
+    private struct SearchedCopy {
+        /// What the search looks through.
+        let text: NSString
+        /// Where the part begins in the text.
+        private let start: Int
+        /// For each soft hyphen left out, in order, the offset in the copy of the unit it stood before.
+        private let softHyphens: [Int]
+        /// How many of `softHyphens` stood before the end of the last match placed.
+        private var passed = 0
+
+        /// The copy of `range` of `whole`, reading as the flags say.
+        init(of whole: NSString, in range: NSRange, folds: Bool, leavesOutSoftHyphens: Bool) {
+            var part = whole.substring(with: range)
+            var softHyphens: [Int] = []
+            if leavesOutSoftHyphens {
+                var units: [UInt16] = []
+                units.reserveCapacity(range.length)
+                for unit in part.utf16 {
+                    if unit == 0xAD { softHyphens.append(units.count) } else { units.append(unit) }
+                }
+                part = String(decoding: units, as: UTF16.self)
+            }
+            text = (folds ? part.foldingApostrophesAndSpaces() : part) as NSString
+            start = range.location
+            self.softHyphens = softHyphens
+        }
+
+        /// Where `match`, a range of the copy, is in the text: from its first unit to its last, with the soft hyphens inside
+        /// it and none beside it. Each match must begin no earlier than the last one ended.
+        mutating func place(of match: NSRange) -> NSRange {
+            while passed < softHyphens.count, softHyphens[passed] <= match.location { passed += 1 }
+            let first = start + match.location + passed
+            while passed < softHyphens.count, softHyphens[passed] < NSMaxRange(match) { passed += 1 }
+            return NSRange(location: first, length: start + NSMaxRange(match) + passed - first)
         }
     }
 

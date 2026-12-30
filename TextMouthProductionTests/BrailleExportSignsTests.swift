@@ -1672,6 +1672,21 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(["\u{201C}Ingrid\u{201D}", "\"Ingrid\""], "en-ueb-g1.ctb"), ["8,INGRID0", "8,INGRID0"])
     }
 
+    /// UEB writes a typed double quotation mark as a typeset one, ⠦ or ⠴, wherever its place shows which (7.6.1, 7.6.5). liblouis
+    /// closed "But I--" with ⠦, a question mark after the dash (7.6.7), and wrote the two cells ⠠⠶ before a comma in uncontracted
+    /// braille. They stay for inches (3.15) and code.
+    func testTypedQuotationMarksOpenAndCloseInUEB() throws {
+        try assertWrites([
+            ("\"But I--\" she said.", "8,B ,I--0 %E SD4"), ("He said \"if-\" and left.", ",HE SD 8IF-0 & LEFT4"),
+            ("\"No!--\"--she left.", "8,NO6--0--%E LEFT4"), ("\"He left.\"[2]", "8,HE LEFT40.<#B.>"),
+            ("\"Yes,\" he said--\"yes!\"", "8,YES10 HE SD--8YES60"), ("<input type=\"text\">", "@<9PUT TYPE\"7,7TEXT,7@>"),
+        ], "en-ueb-g2.ctb")
+        try assertWrites([
+            ("\"Yes\", he said.", "8,YES01 HE SAID4"), ("He (\"Tom\") left--\"so.\"", ",HE \"<8,TOM0\"> LEFT--8SO40"),
+            ("\"Oh\"--\"no\"; \"well\".", "8,OH0--8NO02 8WELL04"), ("He is 6'2\", a giant.", ",HE IS #F'#B,71 A GIANT4"),
+        ], "en-ueb-g1.ctb")
+    }
+
     /// "Use ⠄ for the apostrophe", and not the closing single quotation mark ⠠⠴ of the same print character: 7.6.6, whose own
     /// examples the first six are. liblouis wrote ⠠⠴ but between letters, and ⠄ for any mark after an s (B219).
     func testUEBApostrophesAndQuotationMarksAreToldApart() throws {

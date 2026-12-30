@@ -8,7 +8,8 @@ import TextMouthParsers
 /// `BrailleDocumentWriter` translates and lays out in pages.
 ///
 /// The document's own structure decides every block, never its text's line
-/// feeds: a list is walked item by item through `ExportListItem.blocks`
+/// feeds, which part the lines of one block later
+/// (`BraillePrintBlock.linesApart(in:)`): a list is walked item by item through `ExportListItem.blocks`
 /// (never `plainText`, which joins an item with the lists inside it), so a
 /// nested list keeps its depth. Text is print, as the walker made it.
 ///
@@ -232,10 +233,12 @@ private struct PrintBlockMaker {
     }
 }
 
-private extension EmphasizedText {
+extension EmphasizedText {
     /// Whether the text holds no word.
     var isBlank: Bool { text.allSatisfy(\.isWhitespace) }
+}
 
+private extension EmphasizedText {
     /// Whether the text ends in the middle of a word that `rest` goes on
     /// with. Chinese and Japanese, which part no words, may be cut anywhere.
     func endsInsideWord(before rest: Substring) -> Bool {

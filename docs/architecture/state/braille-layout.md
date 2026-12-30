@@ -10,6 +10,7 @@ What BraillePageAnalyzer finds in a braille file's rows; how the file is read be
 BraillePageAnalyzer.structure(of:), pure and bounded, finds the blocks.
 A BRL is unformatted: each row that is not blank is a paragraph.
 Otherwise it takes the line width from a PEF's cols, else from the pages' last rows that end in a page number, when one page in ten has them, else from the longest line, which leaves out the longest lines of up to one page in twenty (`longestLine(ofPages:)`), or the centered headings.
+A PEF's cols is the page's width, so three page numbers or more in another column count before it (`minNumbersOfColumn`).
 It takes each page's braille page number, print page number, and print-page change lines out of its rows (BraillePageNumbers, with where the page begins: its first block, and the cell of that block's braille its first row begins at, firstCellOffset, PG12).
 BraillePageNumbers.braillePageLabel reads the braille page number as print through BraillePageAnalyzer.printLabel(of:), cell by cell, and falls back to the number the page's place implies (see Braille page numbers and print page numbers, below).
 The cells are letters, then the number sign with its digits (a to j for 1 to 9 and 0), then letters, a capital sign or a letter sign standing where one is needed, as "⠼⠁⠃" reads 12 and "⠏⠼⠁" reads p1.
@@ -20,6 +21,7 @@ A print page change further down the page adds no break.
 Which number is which depends on the book's layout (below).
 The analyzer reads centered runs of rows first, so a title of several lines is one level-1 heading, then rows at cell 5 and cell 7 as level-2 and level-3 headings, and the rest as paragraphs, with the runovers of paragraphs and list items, whose stretches it then judges (Lists, below).
 It drops the blank rows at a page's top, except in a book of block-style paragraphs.
+Blank rows at a page's foot don't end a paragraph that begins in cell 3, stops within a sentence, and goes on in cell 1 of the next page (`goesOnOverBlankFoot`): its last row has to be full, or a print page to end there (BF 2016, §1.11.4).
 It also applies three rules of layout.
 - Running heads (see Running heads, below): extractNumbers(fromPage:width:dropsTopBlankRows:runningHeads:) takes the head's row out of the page's text, and takes its left number word as the braille page number when the page's last row held none.
 - Print-page change lines: a Roman numeral word (isRomanNumeralWord: a letter sign or a capital sign, then one to maxNumberWordLength of i, v, x, l, c, d, and m) ends a change line like a number word, so ------;IX is left out of the text.
