@@ -100,7 +100,12 @@ final class SoftHyphenEffectTests: XCTestCase {
                 repeatedSymbolRule: .standard, punctuationPauseLevel: 0, substitutions: .none
             ).prepare()
             XCTAssertEqual(speech.text, " " + rest)
-            XCTAssertEqual(ReaderViewModel.hasSpeakableText(speech.text), !rest.isEmpty)
+            // The export uses the reader's test for speakable text.
+            // Only a section with the next paragraph should survive.
+            let section = SpeechExportSection(
+                title: "", headingID: nil, pieces: [.init(chapterIndex: 0, text: speech.text)]
+            )
+            XCTAssertEqual(section.speakable?.texts, rest.isEmpty ? nil : [" " + rest])
             XCTAssertEqual(speech.offsetMap.toOriginal(1), description.utf16.count)
         }
     }
