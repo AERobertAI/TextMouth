@@ -438,7 +438,7 @@ final class PhoneAudioEditorTests: XCTestCase {
         )
 
         // Transcribe Audio… follows it, as on the Mac's row (DR27).
-        XCTAssertEqual(commands.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .editAudio, .transcribe, .remove])
+        XCTAssertEqual(commands.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .editAudio, .transcribe, .setPassword, .remove])
         XCTAssertEqual(commands.first { $0.action == .editAudio }?.title, "Edit Audio…")
         XCTAssertEqual(commands.first { $0.action == .editAudio }?.title, LibraryAudioCommand.editAudio(fixture.book).title)
 

@@ -35,7 +35,8 @@ struct ReaderView: View {
                 viewModel: viewModel,
                 exportModel: $panels.export,
                 moveToLibrary: $panels.moveToLibrary,
-                transcription: transcription
+                transcription: transcription,
+                makesRoom: { !transcription.isShowingAny && panels.makeRoomForDialog() }
             ))
             .modifier(ReaderErrorAlert(viewModel: viewModel))
             .modifier(ReaderScanQuestionAlert(viewModel: viewModel))
@@ -246,10 +247,18 @@ struct ReaderPanels {
     /// listener hasn't finished: nothing opens while one shows, as on the
     /// iPhone.
     mutating func toggle(_ panel: WritableKeyPath<ReaderPanels, Bool>) {
-        guard !bookSettings, export == nil, moveToLibrary == nil else { return }
         let opens = !self[keyPath: panel]
-        closeLists()
+        guard makeRoomForDialog() else { return }
         self[keyPath: panel] = opens
+    }
+
+    /// Closes the lists, so that what opens next is seen, unless Book
+    /// Settings, Export or Move to Library… shows.
+    /// - Returns: Whether something may open now.
+    mutating func makeRoomForDialog() -> Bool {
+        guard !bookSettings, export == nil, moveToLibrary == nil else { return false }
+        closeLists()
+        return true
     }
 
     /// Closes the panels that hold nothing to be lost.
@@ -1446,6 +1455,15 @@ enum ReaderViewWording {
     static var closeWindowHint: String {
         // Translators: Hint of Close button in reader when a book is not ready.
         InterfaceText.line("readerView.closeWindowHint", "Closes this book's window")
+    }
+
+    // MARK: Dialogs
+
+    /// Why Export… or a transcription command opens nothing while another
+    /// of the reader's dialogs is open.
+    static var closeThisFirst: String {
+        // Translators: Spoken when a menu command can't open its dialog because another dialog is open. "this": the open dialog.
+        InterfaceText.line("readerView.closeThisFirst", "Close this first.")
     }
 
     // MARK: Toolbar

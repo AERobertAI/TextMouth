@@ -125,7 +125,7 @@ The v1 forms in `SyncKey.text` include `book/<id>/<field>`, `bookValue/<book id>
   A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
 - A bookmark merges one by one, keeping both devices' additions; its `number` is not synced, since removals renumber.
 - Two positions or bookmarks with words that differ only in chapter and offset are one value (`SyncValueCoding.isSame`, B197): each device counts in its own version of the text, and would otherwise answer the other for ever.
-  Skipped headings compare by their words (`SyncSkippedHeadingsValue.skipsTheSame(as:)`, B211), and a bookmark moved by a text or audio edit keeps the age of the listener's last change (B212).
+  Skipped headings compare by their words, never by length (`SyncSkippedHeadingsValue.skipsTheSame(as:)`, B211), and a bookmark moved by a text or audio edit keeps the age of the listener's last change (B212).
 - A folder has `presence`, `name`, and `parent` by ID, where the library's paths name folders.
 - A feed has `presence`, `address`, `subscribed`, `folder` (the library folder's ID), `unsubscribed`, and its own `itemPolicy`, `deleteAfterPlayed`, and `listening` choices (`SyncFeedField`, `SyncFeedValues`).
   Each device reads the listing and keeps its own downloads.
@@ -284,7 +284,7 @@ Applying a merge, on the main actor:
 3. `LibraryViewModel.applySync` makes a placeholder for each other new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
 4. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
 5. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
-   Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, or leaves them to the next opening when it can't find them for certain (`takeSyncedReadingState(_:)`).
+   Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, Go Back leading back, or leaves them to the next opening when it can't find them for certain (`takeSyncedReadingState(_:)`).
    A reader whose book's bookmarks or skipped headings changed takes those too, with or without a later place, moving neither its cursor nor playback (`takeSyncedMarks(of:)`); a reader whose text still loads takes nothing before it is here.
 6. A synced removal follows the local removal path, including Recently Deleted on iPhone.
    A busy book keeps its place on the Reading List until removal succeeds.
@@ -367,7 +367,7 @@ The newest `seq` a device expects is the highest it lists or its `device.json` s
 A device read for the first time starts at its newest readable snapshot.
 
 Reading is bounded (R2): 30 seconds a file and two minutes a moment (`SyncReadLimits`).
-A device whose newest files hadn't arrived is named in `notArrived`, which says "Some changes from iPhone haven't downloaded yet"; a later TextMouth's file is left alone and said; a read refused at once for want of a network sets `sawOffline`.
+A device whose newest files hadn't arrived is named in `notArrived`, which says "Some changes from another device haven't downloaded yet"; a later TextMouth's file is left alone and said; a read refused at once for want of a network sets `sawOffline`.
 
 ## The save order
 <!-- id: library-sync-save-order; keys: crash, SyncStep, registers before cursors, clock, throughSeq, atomic; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->

@@ -134,7 +134,7 @@ enum LibraryIndexQuarantine {
     /// overwritten. Any other failure removes whatever that attempt left
     /// behind (the name was unused, so a partial item there is its own) and
     /// gives up.
-    private static func createCopy(
+    static func createCopy(
         of indexURL: URL,
         marker: String,
         now: Date,

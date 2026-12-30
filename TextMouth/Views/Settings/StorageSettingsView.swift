@@ -672,6 +672,11 @@ struct StorageSettingsView: View {
                 Text(StorageSettingsWording.findDuplicatesCaption).secondaryCaption()
 
                 StorageExtractionRows(library: libraryViewModel, isMovingLibrary: isMovingLibrary)
+
+                Toggle(ProtectionWording.keepText, isOn: $settingsViewModel.keepsSealedText)
+                    .accessibilityHint(ProtectionWording.keepTextHint)
+                    .disabled(isMovingLibrary)
+                Text(ProtectionWording.keepTextHint).secondaryCaption(wraps: true)
             } header: {
                 Text(StorageSettingsWording.libraryMaintenanceHeader)
             }

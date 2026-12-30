@@ -1,0 +1,133 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthParsers
+
+/// The time remaining leaves out the sections that the listener skips from the place on (FU143): by the book's record, which
+/// the Library's rows, their totals and the Continue button go by, and in an open reader, which measures the sections. Until
+/// 0.6.20 it counted them, and jumped as each was passed over. The iPhone's tests run these too.
+@MainActor
+final class SkippedTimeTests: XCTestCase {
+
+    // MARK: - By the Book's Record
+
+    /// A book of 1,000 characters and 100 seconds, at 600 words a minute, that skips `skips`.
+    private func book(_ format: BookFormat, skipping skips: [SkippedHeading], at position: ReadingPosition? = nil) -> Book {
+        var book = Book(
+            title: "Harbour Notes", format: format, filePath: "notes", md5Hash: "notes", readingPosition: position,
+            totalWordCount: 1_000, totalCharacterCount: 1_000
+        )
+        book.audioDuration = 100
+        book.setSkippedHeadings(skips)
+        return book
+    }
+
+    /// The time left of such a book, in seconds.
+    private func timeLeft(_ book: Book) throws -> TimeInterval {
+        try XCTUnwrap(book.estimatedTimeRemaining(wpm: 600, defaultAudioSpeed: AudioSpeed.normal))
+    }
+
+    /// The Library knows no text, so it goes by the length each skip keeps, in a text book and an audiobook alike: before
+    /// the section all of it is left out, and behind it nothing. In the middle of it, where the listener hears it to its
+    /// end, it counts. A book never opened leaves out all it skips.
+    func testARowLeavesOutWhatIsSkippedAhead() throws {
+        // The second chapter begins 400 characters into the book, and the section 100 further on.
+        let section = SkippedHeading(level: 1, label: "Tolls", chapterIndex: 1, characterOffset: 100, length: 200)
+        for format in [BookFormat.txt, .audio] {
+            XCTAssertEqual(try timeLeft(book(format, skipping: [section])), 80, accuracy: 0.001, "\(format), never opened")
+            for (chapter, offset, global, left) in [
+                (0, 0, 0, 80.0), (0, 300, 300, 50), (1, 99, 499, 30.1), (1, 100, 500, 30),
+                (1, 150, 550, 45), (1, 300, 700, 30), (2, 0, 800, 20),
+            ] as [(Int, Int, Int, Double)] {
+                let place = ReadingPosition(chapterIndex: chapter, characterOffset: offset, globalCharacterOffset: global)
+                let row = book(format, skipping: [section], at: place)
+                XCTAssertEqual(try timeLeft(row), left, accuracy: 0.001, "\(format), \(global)")
+                XCTAssertEqual(BookRow.timeRemaining(for: row, wpm: 600, defaultAudioSpeed: 1), try timeLeft(row), "\(format), its row")
+            }
+        }
+    }
+
+    /// A skip that was never measured counts as it did before. A length that no text could have, as in a damaged record,
+    /// neither stops TextMouth nor gives a time below 0, and one that can't be read costs only itself.
+    func testAMissingOrDamagedLengthCostsOnlyItself() throws {
+        /// A skip of the chapter `chapter`, with `length`.
+        func skip(_ chapter: Int, _ length: Int?) -> SkippedHeading {
+            SkippedHeading(level: 1, label: "Tolls", chapterIndex: chapter, characterOffset: 0, length: length)
+        }
+        for (skips, left) in [
+            ([skip(1, nil)], 100), ([skip(1, -50)], 100), ([skip(1, 200), skip(2, nil)], 80),
+            ([skip(1, .max), skip(2, .max)], 0),
+        ] as [([SkippedHeading], Double)] {
+            XCTAssertEqual(try timeLeft(book(.txt, skipping: skips)), left, accuracy: 0.001, "\(skips.map(\.length))")
+        }
+        let stored = #"{"level":1,"label":"Tolls","chapterIndex":1,"characterOffset":0,"length":"long"}"#
+        XCTAssertEqual(try JSONDecoder().decode(SkippedHeading.self, from: Data(stored.utf8)), skip(1, nil))
+    }
+
+    // MARK: - In an Open Reader
+
+    /// A section skipped in the reader is out of the time remaining at once, there and in the Library, and back as soon as it
+    /// is included again. An edit of the text measures it anew. A section reaches to the next heading, or to the end of its
+    /// chapter, and the heading of a part takes out only what stands before the first page.
+    func testAReaderMeasuresTheSectionsItSkips() throws {
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        let reader = makeLongBookReader(parts: 2)
+        defer { reader.close() }
+        let content = try XCTUnwrap(reader.content)
+        let whole = reader.timeRemaining, character = reader.totalEstimatedTime / Double(content.totalCharacterCount)
+        let headings = reader.headings
+        guard headings.count == 200, content.chapters.count == 2 else { return XCTFail("the book has \(headings.count) headings") }
+        let part = headings[100], page = headings[5], last = headings[199]
+        let length = headings[6].characterOffset - page.characterOffset
+        let partLength = headings[101].characterOffset
+        let lastLength = content.chapters[1].text.utf16Length - last.characterOffset
+
+        reader.toggleHeadingSkip(page)
+        XCTAssertEqual(reader.timeRemaining, whole - character * Double(length), accuracy: 0.001)
+        XCTAssertEqual(reader.displayTimeRemaining, reader.timeRemaining, accuracy: 0.001)
+        reader.toggleHeadingSkip(part)
+        reader.toggleHeadingSkip(last)
+        XCTAssertEqual(reader.timeRemaining, whole - character * Double(length + partLength + lastLength), accuracy: 0.001)
+        let row = try XCTUnwrap(reader.libraryViewModel.bookByID(reader.book.id))
+        XCTAssertEqual(row.skippedHeadings?.map(\.length), [length, partLength, lastLength])
+
+        // Six more characters in the skipped page.
+        var chapters = content.chapters
+        let text = chapters[0].text, words = "\(page.text)\n"
+        let edited = text.replacingOccurrences(of: words, with: words + "Later ")
+        XCTAssertEqual(edited.utf16Length, text.utf16Length + 6)
+        chapters[0] = Chapter(title: chapters[0].title, text: edited, headings: chapters[0].headings.map {
+            Heading(level: $0.level, text: $0.text, characterOffset: $0.characterOffset + ($0.characterOffset > page.characterOffset ? 6 : 0))
+        })
+        reader.showEditedText(DocumentContent(title: content.title, author: content.author, chapters: chapters))
+        let reread = try XCTUnwrap(reader.libraryViewModel.bookByID(reader.book.id))
+        XCTAssertEqual(reread.skippedHeadings?.map(\.length), [length + 6, partLength, lastLength])
+
+        for heading in [page, part, last] { reader.toggleHeadingSkip(heading) }
+        XCTAssertNil(reader.book.skippedHeadings)
+        XCTAssertEqual(reader.book.skippedLength(from: nil), 0)
+    }
+
+    /// The first opening measures what an earlier TextMouth skipped, for the reader and the Library, and changes nothing
+    /// else of the skip. A skip that names no heading of the text has no length, and a second look finds nothing to save.
+    func testAnOpeningMeasuresTheSkipsOfAnEarlierVersion() throws {
+        let reader = makeLongBookReader(parts: 1)
+        defer { reader.close() }
+        let library = reader.libraryViewModel, id = reader.book.id, headings = reader.headings
+        guard headings.count == 100 else { return XCTFail("the book has \(headings.count) headings") }
+        let skip = SkippedHeading(headings[3]), unknown = SkippedHeading(level: 1, label: "Gone", chapterIndex: 7, characterOffset: 0)
+        library.updateBook(id: id) { $0.setSkippedHeadings([skip, unknown]) }
+        reader.book.setSkippedHeadings([skip, unknown])
+
+        reader.measureSkippedSections()
+
+        var measured = skip
+        measured.length = headings[4].characterOffset - skip.characterOffset
+        XCTAssertEqual(reader.book.skippedHeadings, [measured, unknown])
+        var row = try XCTUnwrap(library.bookByID(id))
+        XCTAssertEqual(row.skippedHeadings, [measured, unknown])
+        XCTAssertEqual(row.skippedHeadingIDs, [skip.id, unknown.id])
+        let index = try XCTUnwrap(reader.content?.contentIndex)
+        XCTAssertFalse(row.measureSkippedSections(in: index), "there is nothing left to save")
+    }
+}

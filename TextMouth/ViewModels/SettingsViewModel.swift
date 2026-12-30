@@ -1184,6 +1184,7 @@ final class SettingsViewModel: ObservableObject {
         // apart to keep the sum below quick.
         let library: [String] = [
             LeadingArticles.preference.key, SpreadsheetPreferences.namesColumns.key, LibraryRowPreferences.showsNarrator.key,
+            SealedText.preference.key,
         ] + MarginReading.switches.map(\.key)
         return earlier + [BraillePreferences.table.key]
             + [BraillePreferences.fileCode.key]
@@ -1209,6 +1210,7 @@ final class SettingsViewModel: ObservableObject {
         BraillePreferences.fileCode.key,
         LeadingArticles.preference.key,
         SpreadsheetPreferences.namesColumns.key,
+        SealedText.preference.key,
         LibraryRowPreferences.showsNarrator.key,
     ] + MarginReading.switches.map(\.key) + PicturePreferences.keys + FeedSettings.preferenceKeys)
 
@@ -1301,6 +1303,17 @@ final class SettingsViewModel: ObservableObject {
             guard newValue != namesSpreadsheetColumns else { return }
             objectWillChange.send()
             SpreadsheetPreferences.namesColumns.write(newValue, to: preferences)
+        }
+    }
+
+    /// Whether protected books may keep their encrypted readings (FR41).
+    /// Each book can still opt out when this is on.
+    var keepsSealedText: Bool {
+        get { SealedText.preference.read(from: preferences) }
+        set {
+            guard newValue != keepsSealedText else { return }
+            objectWillChange.send()
+            SealedText.preference.write(newValue, to: preferences)
         }
     }
 
@@ -1503,6 +1516,7 @@ final class SettingsViewModel: ObservableObject {
         config.pictureDescriptionInstructions = PicturePreferences.instructions.read(from: preferences)
         // Tables and Spreadsheets: whether each cell follows its column's name.
         config.namesSpreadsheetColumns = SpreadsheetPreferences.namesColumns.read(from: preferences)
+        config.keepsSealedText = keepsSealedText
         // Documents: whether their headers and footers, and their comments, are read.
         config.readsHeadersAndFooters = DocumentPreferences.readsHeadersAndFooters.read(from: preferences)
         config.readsDocumentComments = DocumentPreferences.readsComments.read(from: preferences)
@@ -1616,6 +1630,7 @@ final class SettingsViewModel: ObservableObject {
         adopt(SettingsPolicy.pictureReading.requestedValue(fromConfig: config.pictureReading), into: PicturePreferences.reading)
         adopt(config.pictureDescriptionInstructions.map(PictureInstructions.validated), into: PicturePreferences.instructions)
         adopt(config.namesSpreadsheetColumns, into: SpreadsheetPreferences.namesColumns)
+        adopt(config.keepsSealedText, into: SealedText.preference)
         adopt(config.readsHeadersAndFooters, into: DocumentPreferences.readsHeadersAndFooters)
         adopt(config.readsDocumentComments, into: DocumentPreferences.readsComments)
         adopt(config.readsSlideNumbers, into: DocumentPreferences.readsSlideNumbers)

@@ -44,11 +44,11 @@ final class DuplicateFinderTests: XCTestCase {
         XCTAssertTrue(three?.hasSuffix("and Same Author: Shared; Shared by One Author") ?? false, three ?? "no group")
     }
 
-    /// The same title and author, one written with a straight apostrophe and a plain space and one with a curly one and
-    /// a no-break space, make a group.
+    /// The same title and author, one written with straight marks and a plain space and one with curly ones and a no-break
+    /// space, make a group.
     func testAnotherKindOfApostropheMakesNoOtherTitle() {
-        let first = makeBook(title: "The Cooper's Yard", author: "Ada O'Dell", hash: "one")
-        let second = makeBook(title: "The Cooper\u{2019}s\u{A0}Yard", author: "Ada O\u{2019}Dell", hash: "two")
+        let first = makeBook(title: "The Cooper's \"Yard\"", author: "Ada O'Dell", hash: "one")
+        let second = makeBook(title: "The Cooper\u{2019}s\u{A0}\u{201C}Yard\u{201D}", author: "Ada O\u{2019}Dell", hash: "two")
         let groups = DuplicateFinderEngine.findDuplicates(books: [first, second], filters: [.title, .author], isbnCache: [:])
         XCTAssertEqual(groups.map { $0.books.map(\.id) }, [[first.id, second.id]])
     }

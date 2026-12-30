@@ -319,7 +319,9 @@ final class BookTextEditSessions: Sendable {
     /// audiobook once its package holds a transcript, looked for off the
     /// main thread without reading it.
     static func hasText(_ book: Book) async -> Bool {
-        guard book.format.isAudio else { return true }
+        // An action can outlive its menu, or arrive before the Library
+        // checked a newly synced file. Verify the source on the worker.
+        guard book.format.isAudio else { return await OffMainWork.run { !book.isPasswordProtected } }
         guard !book.tmbDirectoryName.isEmpty else { return false }
         let transcript = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
         return await OffMainWork.run { FileManager.default.fileExists(atPath: transcript.path) }
@@ -651,7 +653,7 @@ final class BookTextEditSessions: Sendable {
     ///   a package, a book being edited now, whose session checks it, and a
     ///   text whose record keeps no fingerprints to compare with.
     func settleEditSavedWhileClosed(of book: Book, access: MaintenanceFileAccess) -> BookTextEditCheck? {
-        guard !book.format.isAudio, !book.tmbDirectoryName.isEmpty, !isEditing(book.id) else { return nil }
+        guard !book.format.isAudio, !book.tmbDirectoryName.isEmpty, !isEditing(book.id), !book.isPasswordProtected else { return nil }
         return boundary.perform(.contentAnalysis) { _ in
             let current = boundary.rebasedToCurrent(book)
             guard let recorded = Self.recordedTextCacheFingerprint(of: current, access: access) else { return nil }
@@ -1008,6 +1010,7 @@ final class BookTextEditSessions: Sendable {
     ///   its package, is in the cloud, or content.md is missing or cannot
     ///   be read.
     static func baseline(of book: Book, access: MaintenanceFileAccess) -> Result<BookTextBaseline, BookTextEditStartFailure> {
+        guard !book.isPasswordProtected else { return .failure(.missing) }
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let sourceURL = sourceURL(of: book)
         if access.isInCloud(book.tmbDirectory) || access.isInCloud(cacheURL) {

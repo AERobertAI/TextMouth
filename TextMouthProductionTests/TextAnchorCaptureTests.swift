@@ -46,9 +46,10 @@ final class TextAnchorCaptureTests: XCTestCase {
     }
 
     /// Skipping a heading saves the heading itself, with the words at its
-    /// start as the text reads now, in the reader's copy, the book's row,
-    /// and its record, with its ID written from it, which the reader's
-    /// filter matches; skipping it again includes it, and saves no skip.
+    /// start as the text reads now and the length of its section (FU143),
+    /// in the reader's copy, the book's row, and its record, with its ID
+    /// written from it, which the reader's filter matches; skipping it again
+    /// includes it, and saves no skip.
     func testASkippedHeadingKeepsTheWordsAtItsStart() throws {
         let world = try makeIntegrationWorld("Anchor Capture Skipped Heading")
         let book = try world.importBook(from: writeOrchardEPUB())
@@ -60,7 +61,8 @@ final class TextAnchorCaptureTests: XCTestCase {
         reader.toggleHeadingSkip(heading)
 
         let start = TextPlace(chapter: heading.chapterIndex, offset: heading.characterOffset)
-        let expected = SkippedHeading(heading, anchor: content.anchor(at: start, measuredIn: TextAnchor.currentMeasure))
+        var expected = SkippedHeading(heading, anchor: content.anchor(at: start, measuredIn: TextAnchor.currentMeasure))
+        expected.length = content.chapters[heading.chapterIndex].text.utf16Length - heading.characterOffset
         XCTAssertNotNil(expected.anchor)
         XCTAssertEqual(reader.book.skippedHeadings, [expected])
         XCTAssertTrue(reader.isHeadingSkipped(heading))
@@ -340,9 +342,10 @@ final class TextAnchorCaptureTests: XCTestCase {
         // T06's branch E: the skip whose ID names no heading and holds no
         // words waits (the addendum's rule) instead of staying skipped.
         let waiting = try XCTUnwrap(SkippedHeading(id: gone))
-        let expectedSkips = [
-            SkippedHeading(pressing, anchor: words(pressing.chapterIndex, pressing.characterOffset)),
-        ]
+        var skipped = SkippedHeading(pressing, anchor: words(pressing.chapterIndex, pressing.characterOffset))
+        // What it takes out is measured as the book loads, too (FU143).
+        skipped.length = content.chapters[pressing.chapterIndex].text.utf16Length - pressing.characterOffset
+        let expectedSkips = [skipped]
         XCTAssertEqual(row.skippedHeadings, expectedSkips)
         XCTAssertEqual(row.waitingSkippedHeadings, [waiting])
         XCTAssertEqual(row.skippedHeadingIDs, [pressing.id])

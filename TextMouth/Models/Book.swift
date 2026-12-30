@@ -3,15 +3,18 @@ import TextMouthBase
 import TextMouthParsers
 
 /// Shared proportional remaining-time calculation for library rows and reader
-/// windows. Both surfaces must provide the same total duration and cursor.
+/// windows. Both surfaces must provide the same total duration and cursor,
+/// and what the listener skips from there on (`Book.skippedLength(from:)`),
+/// which counts as read.
 enum ReadingTimeEstimator {
     static func remaining(
         totalDuration: TimeInterval,
         globalOffset: Int,
+        skippedAhead: Int = 0,
         totalCharacterCount: Int
     ) -> TimeInterval {
         guard totalDuration > 0, totalCharacterCount > 0 else { return 0 }
-        let clampedOffset = min(max(globalOffset, 0), totalCharacterCount)
+        let clampedOffset = min(max(globalOffset, 0).clampedPlus(skippedAhead), totalCharacterCount)
         let remainingFraction = 1 - Double(clampedOffset) / Double(totalCharacterCount)
         return totalDuration * remainingFraction
     }
@@ -1725,6 +1728,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// will play at, its own or else `defaultAudioSpeed` (FU33), the speed
     /// playback uses (`effectiveAudioSpeed(fallback:)`).
     /// For text books: uses WPM-based estimate with per-book override.
+    /// Both leave out the sections the listener skips from the place on
+    /// (FU143).
     /// - Parameters:
     ///   - wpm: The speech rate a text book without a rate of its own is
     ///     estimated at.
@@ -1739,26 +1744,25 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             // snapped) before division, including legacy zero-speed values.
             let speed = effectiveAudioSpeed(fallback: defaultAudioSpeed)
             let adjustedDuration = duration / speed
-            guard let pos = readingPosition else { return adjustedDuration }
-            let globalOffset = pos.globalCharacterOffset ?? pos.characterOffset
             guard let totalChars = totalCharacterCount, totalChars > 0 else { return adjustedDuration }
-            return ReadingTimeEstimator.remaining(
-                totalDuration: adjustedDuration,
-                globalOffset: globalOffset,
-                totalCharacterCount: totalChars
-            )
+            return timeRemaining(of: adjustedDuration, totalCharacterCount: totalChars)
         }
 
         let effectiveSpeed = effectiveWPM(fallback: wpm)
         guard let totalWords = totalWordCount, let totalChars = totalCharacterCount,
               totalChars > 0, effectiveSpeed > 0 else { return nil }
-        let totalTime = Double(totalWords) / effectiveSpeed * 60.0
-        guard let pos = readingPosition else { return totalTime }
-        let globalOffset = pos.globalCharacterOffset ?? pos.characterOffset
+        return timeRemaining(of: Double(totalWords) / effectiveSpeed * 60.0, totalCharacterCount: totalChars)
+    }
+
+    /// What is left of `totalDuration`, the time of the whole book, from the
+    /// saved place on, or from the start of a book never opened.
+    private func timeRemaining(of totalDuration: TimeInterval, totalCharacterCount: Int) -> TimeInterval {
+        let position = readingPosition
         return ReadingTimeEstimator.remaining(
-            totalDuration: totalTime,
-            globalOffset: globalOffset,
-            totalCharacterCount: totalChars
+            totalDuration: totalDuration,
+            globalOffset: position.map { $0.globalCharacterOffset ?? $0.characterOffset } ?? 0,
+            skippedAhead: skippedLength(from: position?.textPlace()),
+            totalCharacterCount: totalCharacterCount
         )
     }
 
@@ -1766,7 +1770,8 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// saved position or has not been measured yet. Library rows hold only
     /// this model, never parsed content, so they report overall progress
     /// instead of a heading. The cursor and total match
-    /// `estimatedTimeRemaining(wpm:defaultAudioSpeed:)`, so a row's percent and time left agree.
+    /// `estimatedTimeRemaining(wpm:defaultAudioSpeed:)`, so a row's percent and time left agree,
+    /// but for the sections skipped ahead, which only the time leaves out: the percent is a place in the whole book.
     var percentComplete: Double? {
         guard let position = readingPosition,
               let totalChars = totalCharacterCount, totalChars > 0 else { return nil }
@@ -2941,13 +2946,21 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// The text at the heading's start when it was skipped; nil for a skip
     /// made before anchors.
     var anchor: TextAnchor?
+    /// How much of its chapter the skip takes out, in UTF-16 units, which in
+    /// an audiobook count tenths of a second (FU143): what the time
+    /// remaining leaves out, in the Library too, which has no text to
+    /// measure. Kept by a reader that has the text
+    /// (`ReaderViewModel.measureSkippedSections()`). Nil for a skip not
+    /// measured yet, and for one that takes nothing out, as a part's heading
+    /// right before its first chapter's.
+    var length: Int?
     /// The keys of the stored skip that this TextMouth does not know (V04),
     /// written back as they were; none in a skip made here, or read from a
     /// heading ID alone.
     var unknownKeys = UnknownKeys()
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case level, label, chapterIndex, characterOffset, anchor
+        case level, label, chapterIndex, characterOffset, anchor, length
     }
 
     /// The names of a skip's keys that this version knows.
@@ -2957,17 +2970,19 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// can hold unknown keys (`StoredKeyScan`).
     static let keySchema = StoredKeySchema(names: knownKeyNames, objects: ["anchor": TextAnchor.keySchema])
 
-    init(level: Int, label: String, chapterIndex: Int, characterOffset: Int, anchor: TextAnchor? = nil) {
+    init(level: Int, label: String, chapterIndex: Int, characterOffset: Int, anchor: TextAnchor? = nil, length: Int? = nil) {
         self.level = level
         self.label = label
         self.chapterIndex = chapterIndex
         self.characterOffset = characterOffset
         self.anchor = anchor
+        self.length = length
     }
 
     /// Reads a skip as the synthesized decoder read it (its level, label,
     /// chapter, and offset required; its anchor optional), and keeps every
-    /// other key as it is (V04).
+    /// other key as it is (V04). A length that can't be read is measured
+    /// anew, and never costs the skip.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         level = try container.decode(Int.self, forKey: .level)
@@ -2975,11 +2990,13 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
         chapterIndex = try container.decode(Int.self, forKey: .chapterIndex)
         characterOffset = try container.decode(Int.self, forKey: .characterOffset)
         anchor = try container.decodeIfPresent(TextAnchor.self, forKey: .anchor)
+        length = try? container.decodeIfPresent(Int.self, forKey: .length)
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
 
-    /// Writes the skip as the synthesized encoder wrote it (the anchor is
-    /// left out when nil), after the keys this version does not know (V04).
+    /// Writes the skip as the synthesized encoder wrote it (the anchor and the
+    /// length are left out when nil), after the keys this version does not
+    /// know (V04).
     func encode(to encoder: Encoder) throws {
         try unknownKeys.write(to: encoder)
         var container = encoder.container(keyedBy: CodingKeys.self)
@@ -2988,6 +3005,7 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
         try container.encode(chapterIndex, forKey: .chapterIndex)
         try container.encode(characterOffset, forKey: .characterOffset)
         try container.encodeIfPresent(anchor, forKey: .anchor)
+        try container.encodeIfPresent(length, forKey: .length)
     }
 
     /// The skip of `heading`, with the text at its start.
@@ -3060,6 +3078,29 @@ extension Book {
         // replace those with their own.
         skippedHeadingIDs = skipped?.map(\.id)
         skippedHeadings = skipped
+    }
+
+    /// How much of the book the listener skips from `place` on, in the units
+    /// of `totalCharacterCount`, as far as it was measured
+    /// (`SkippedHeading.length`, FU143); of the whole book without a place.
+    /// The section that `place` is in the middle of still counts as time to
+    /// come, as it is read on to its end
+    /// (`ReaderViewModel.skippedSection(holding:)`).
+    func skippedLength(from place: TextPlace?) -> Int {
+        let start = place ?? TextPlace(chapter: 0, offset: 0)
+        let ahead = (skippedHeadings ?? []).filter { ($0.chapterIndex, $0.characterOffset) >= (start.chapter, start.offset) }
+        return ahead.reduce(0) { $0.clampedPlus(max(0, $1.length ?? 0)) }
+    }
+
+    /// Measures what each skipped section takes out of the text that `index`
+    /// describes, and returns whether that changed anything. The headings
+    /// stay the same, and so do their IDs.
+    mutating func measureSkippedSections(in index: BookContentIndex) -> Bool {
+        guard let skipped = skippedHeadings else { return false }
+        let measured = SkippedSectionFilter.measured(skipped, in: index)
+        guard measured != skipped else { return false }
+        skippedHeadings = measured
+        return true
     }
 
     /// How many of this book's saved places keep no words yet (T06): its

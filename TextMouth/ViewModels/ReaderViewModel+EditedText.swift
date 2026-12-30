@@ -117,6 +117,7 @@ extension ReaderViewModel {
         // they are let go, or are the moved position's own where the cursor
         // is at it.
         noteLoadedTextForAnchors(cacheFormatVersion: MarkdownCacheService.currentCacheVersion)
+        measureSkippedSections()
         // This reader's sleep timer for the end of the heading waits for
         // the heading after the cursor in the edited text.
         refreshSleepTimerHeading()

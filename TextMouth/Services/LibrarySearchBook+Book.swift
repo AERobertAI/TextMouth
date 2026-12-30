@@ -65,6 +65,7 @@ extension LibrarySearchBook {
         // The same, with no file lookup, to say a password is why a book
         // has no text (FU10).
         ownFileURL = book.format.isAudio ? nil : URL(fileURLWithPath: book.filePath, isDirectory: false)
+        ownFormat = book.format
     }
 }
 

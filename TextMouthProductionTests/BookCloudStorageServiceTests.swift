@@ -323,7 +323,7 @@ final class BookCloudStorageServiceTests: XCTestCase {
         XCTAssertEqual(polls.sleeps, 4)
         XCTAssertEqual(events.tags, ["CLOUD_DOWNLOAD_STARTED", "CLOUD_DOWNLOAD_FINISHED"])
         let started = try XCTUnwrap(events.recorded.first)
-        XCTAssertEqual(started, "CLOUD_DOWNLOAD_STARTED: \(book.package.url.lastPathComponent): 2 of 3 files to come from Dropbox")
+        XCTAssertEqual(started, "CLOUD_DOWNLOAD_STARTED: \(book.package.bookID.logTag): 2 of 3 files to come from Dropbox")
         XCTAssertFalse(events.recorded.joined().contains(HostedTestSandbox.home.path), "no absolute path")
     }
 
@@ -885,7 +885,7 @@ final class BookCloudStorageServiceTests: XCTestCase {
         try makeStorage().removeDownload(of: book.package)
 
         XCTAssertEqual(paths(items.removalRequests), paths([book["bookInfo.json"], book["content.md"]]))
-        XCTAssertEqual(events.recorded, ["CLOUD_DOWNLOAD_REMOVED: \(book.package.url.lastPathComponent): 2 of 4 files"])
+        XCTAssertEqual(events.recorded, ["CLOUD_DOWNLOAD_REMOVED: \(book.package.bookID.logTag): 2 of 4 files"])
     }
 
     /// A removal the sync service refuses fails as a removal, never as a
@@ -894,7 +894,7 @@ final class BookCloudStorageServiceTests: XCTestCase {
         let book = try makePackage(["content.md"])
         items.setStatus(managed(.downloaded), of: book["content.md"])
         let refusal = CocoaError(.fileWriteNoPermission)
-        let events = self.events!
+        let events = try XCTUnwrap(self.events)
         let storage = BookCloudStorageService(
             items: RefusingRemovals(base: items, refusal: refusal),
             reachability: .online,
@@ -905,9 +905,9 @@ final class BookCloudStorageServiceTests: XCTestCase {
             XCTAssertEqual(error as? BookCloudError, .removalFailed(refusal.localizedDescription))
         }
         XCTAssertEqual(events.recorded, [
-            "CLOUD_DOWNLOAD_REMOVAL_FAILED: \(book.package.url.lastPathComponent): "
-                + "the sync service said: \(refusal.localizedDescription)",
+            "CLOUD_DOWNLOAD_REMOVAL_FAILED: \(book.package.bookID.logTag): the sync service refused removal",
         ])
+        XCTAssertFalse(events.recorded.joined().contains(refusal.localizedDescription))
     }
 
     /// A package not on this Mac has no download to remove.
@@ -1038,7 +1038,7 @@ final class BookCloudStorageServiceTests: XCTestCase {
         try makeStorage().removeDownload(of: book.package)
 
         XCTAssertEqual(paths(items.removalRequests), paths([book.package.url]))
-        XCTAssertEqual(events.recorded, ["CLOUD_DOWNLOAD_REMOVED: \(book.package.url.lastPathComponent): 2 of 2 files, as one package"])
+        XCTAssertEqual(events.recorded, ["CLOUD_DOWNLOAD_REMOVED: \(book.package.bookID.logTag): 2 of 2 files, as one package"])
     }
 
     /// A package synced as one item that is only in the cloud has no local
@@ -1051,7 +1051,7 @@ final class BookCloudStorageServiceTests: XCTestCase {
         try storage.removeDownload(of: book.package)
 
         XCTAssertEqual(items.removalRequests, [])
-        XCTAssertEqual(events.recorded, ["CLOUD_DOWNLOAD_REMOVED: \(book.package.url.lastPathComponent): 0 of 0 files, as one package"])
+        XCTAssertEqual(events.recorded, ["CLOUD_DOWNLOAD_REMOVED: \(book.package.bookID.logTag): 0 of 0 files, as one package"])
     }
 
     /// A package whose files carry flags of their own is removed file by
@@ -1185,7 +1185,7 @@ final class BookCloudStorageServiceTests: XCTestCase {
         XCTAssertEqual(paths(items.downloadRequests), paths([package]))
         XCTAssertEqual(
             events.recorded.first,
-            "CLOUD_DOWNLOAD_STARTED: \(package.lastPathComponent): 1 of 1 files to come from iCloud Drive, "
+            "CLOUD_DOWNLOAD_STARTED: \(book.package.bookID.logTag): 1 of 1 files to come from iCloud Drive, "
                 + "which syncs the package as one item"
         )
     }

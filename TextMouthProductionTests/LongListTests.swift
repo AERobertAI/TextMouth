@@ -731,6 +731,7 @@ final class LongListTests: XCTestCase {
             XCTAssertNil(step(.previous, from: 0))
             XCTAssertNil(step(.next, from: 2_999))
             XCTAssertEqual(step(.next, from: 0, typed: "page 40 of part 25"), 2_440)
+            XCTAssertEqual(step(.next, from: 0, typed: "page\u{A0}40 of part 25"), 2_440, "Any kind of space or mark finds it")
         }
     }
 

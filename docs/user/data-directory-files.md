@@ -17,7 +17,8 @@ It lists:
 - each location's sort (that of Feeds, and of a view of your own, under a key that begins with "/views/", as "/views/Feeds"),
 - and the reading list, with its order and options, as compact JSON, without line breaks.
 
-Its last value, `indexNumber`, counts the saves, so that TextMouth can tell [an older copy that you put back](syncing-your-library.md#restoring-an-older-library-index).
+For a [protected book](book-passwords.md#what-a-password-covers), bookmark locations stay readable and the notes are encrypted.
+The last value, `indexNumber`, counts the saves, so that TextMouth can tell [an older copy that you put back](syncing-your-library.md#restoring-an-older-library-index).
 
 ### When another Mac saves
 <!-- id: another-mac-saves; keys: conflict, changed index, backup, Show in Finder; src: TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/ConflictCopies.swift, TextMouth/ViewModels/LibraryViewModel+ConflictCopies.swift -->
@@ -208,6 +209,7 @@ It is read as substitutions.json is: one only in the cloud is asked for and wait
 <!-- id: reading-stats-json; keys: listening statistics, Books Finished, daily totals; src: TextMouth/Services/ReadingStatsService.swift -->
 
 reading_stats.json: listening statistics, kept by day, and the books finished, each with its kind once TextMouth began to record kinds.
+The record of a finished book omits its title when TextMouth finds the book protected.
 
 ## Sessions, the Macs that have the library open
 <!-- id: sessions-macs-that-have-library; keys: session lease, computer name, which Mac has the library open, heartbeat; src: TextMouth/Services/LibrarySessionLease.swift -->

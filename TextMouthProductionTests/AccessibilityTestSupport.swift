@@ -995,7 +995,7 @@ enum ClientMenus {
 /// a job, so a menu opened there went unread and closed after 5 seconds,
 /// and nine pop-ups seemed to open no menu (TL33).
 @MainActor
-private final class ClientMenuSession: NSObject {
+final class ClientMenuSession: NSObject {
     /// The work to do with the open menu, dropped once done or ended.
     private var work: ((NSMenu) -> Void)?
     /// The menu AppKit began tracking, once it has.

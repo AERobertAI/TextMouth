@@ -220,7 +220,8 @@ In an audiobook it passes over that chapter.
 - Next Heading and Previous Heading pass over a skipped chapter of an audiobook, and stop at a skipped heading of a text book.
 - Go To takes you to a skipped section; Play then goes on with what follows it.
 - The End of heading sleep timer waits at the next chapter that you don't skip.
-- The time remaining still counts what you skip.
+- The time remaining leaves out the sections skipped from your place on, in the reader, in Where Am I? and in the Library; the percent still counts the whole book.
+  For a section skipped before version 0.6.21, the Library does so once you have opened the book again.
 
 ## Words kept around your places
 <!-- id: reader-words-kept-around-your-places; keys: text anchors, place snapshots, reading position, bookmark words, skipped heading; src: TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+PlaceSnapshots.swift -->

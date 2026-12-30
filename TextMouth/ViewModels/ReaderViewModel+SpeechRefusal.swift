@@ -93,7 +93,7 @@ extension ReaderViewModel {
         let position = currentHeadingPosition
         return SpeechRefusalReport(
             bookTitle: book.title,
-            bookFormat: book.format.displayName,
+            bookFormat: book.originalReadingFormat.displayName,
             // Where Am I?'s own words, the book's title left to the report.
             position: Self.briefWhereAmISummary(
                 bookTitle: "",

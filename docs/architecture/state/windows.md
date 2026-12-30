@@ -17,6 +17,12 @@ App-wide actions.
 - How others observe it: only the chosen window performs the action.
   While the library is unavailable or moving, a Library window refuses the actions that add or open books and says why, on its Library Not Available screen or in the move's sheet (DataDirectoryUnavailableText.refusal(of:) and DataDirectoryMoveWording.refusal(of:)).
   Files opened from Finder during a move are imported once it ends.
+- What comes up in one window alone: every Library window draws the same LibraryViewModel, which remembers the window of each thing that comes up.
+  shows(_:whatCameUpIn:) lets that window present it, or the first one open once that window has closed.
+  - The alert (alertWindow) and the options of the index recovery (recoveryWindow) come up in libraryWindowInFront: the window the listener is in, or else the first open one that isn't in the Dock.
+    The recovery banner's button shows the options in its own window.
+  - The question of Remove comes up in the window it was chosen in (removalWindow).
+  - The password sheet comes up in the window its import started in (passwordWindow, see [Import questions on the Mac](imports-duplicates.md#import-questions-on-the-mac)).
 
 ## A reader window's book changes in place
 <!-- id: reader-window-book-switch; keys: switch window, in-place book change, one window per book, window reuse, next book in window, open books registry, sleep timer hand over; src: TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/Services/SleepTimerRegistry.swift, TextMouth/Models/NextBookWindow.swift, TextMouth/ViewModels/ReaderViewModel+NextBookWindow.swift, TextMouth/Services/WindowSwitchRequests.swift, TextMouth/Platform/macOS/Views/SwitchedWindowFocus.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, TextMouth/Services/LibraryWindowRouter.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/SleepTimerService.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/ViewModels/ReaderViewModel+SleepTimerHandOver.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/SettingsViewModel.swift -->

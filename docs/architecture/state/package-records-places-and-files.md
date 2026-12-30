@@ -17,8 +17,8 @@ ReadingPosition.anchor and Bookmark.anchor are each a TextAnchor (Models/TextAnc
 It holds up to quoteLength, 64, UTF-16 units of the chapter's reading text before and after the place, cut on composed-character boundaries, a place inside a composed character counting as at its start.
 It holds the place's share of the book, counted as Book.restsAtEnd counts a place, so an anchor captured at or past the book's total marks its end.
 It holds the text cache's and content index's versions it was measured in (currentMeasure, as "3.0.7/1.0.0"), which nothing decides by, and its format version.
-Book.skippedHeadings, and BookState.skippedHeadings in the record, hold a SkippedHeading for each skipped heading: its level, label, chapter, offset, and the anchor at its start.
-Every field is read leniently, an anchor that can't be read counting as none, and written only when set, so a book with neither writes exactly what it wrote before.
+Book.skippedHeadings, and BookState.skippedHeadings in the record, hold a SkippedHeading for each skipped heading: its level, label, chapter, offset, the anchor at its start, and the length it takes out, measured by a reader (FU143).
+Every field is read leniently, an anchor that can't be read counting as none, and written only when set.
 
 ### Who may write the anchors
 <!-- id: who-may-write-anchors; keys: anchor capture, bookmark anchor, skip toggle, capture at load; src: TextMouth/Models/TextAnchorCapture.swift, TextMouth/Models/TextAnchor.swift, TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/ViewModels/LibraryViewModel+Bookmarks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->

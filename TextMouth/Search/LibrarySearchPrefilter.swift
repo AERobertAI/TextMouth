@@ -25,7 +25,7 @@ import TextMouthBase
 /// - An ASCII character beside a non-ASCII one in the query is left out of
 ///   the anchor, since the two may stand together for one character of the
 ///   text that holds neither's bytes: e and a combining acute for é, ʼ and n
-///   for ŉ, 1, the fraction slash, and 4 for ¼. So is an apostrophe, which
+///   for ŉ, 1, the fraction slash, and 4 for ¼. So is an apostrophe or a double quotation mark, which
 ///   may be of another kind in the text (`BookTextSearch.Matcher`). A space
 ///   may be, too, so a typesetter's space is a special character for it.
 ///
@@ -106,7 +106,7 @@ package struct LibrarySearchPrefilter: Sendable {
     // MARK: Choosing the Anchor
 
     /// The anchor of `query`: its longest run of ASCII characters none of
-    /// which is an apostrophe or stands beside a non-ASCII character, its
+    /// which is an apostrophe or a double quotation mark, or stands beside a non-ASCII character, its
     /// letters in lower case when case is ignored; the first of the longest
     /// when several are as long. Nil when the query holds a line feed or
     /// carriage return, or no ASCII character to anchor on.
@@ -119,7 +119,7 @@ package struct LibrarySearchPrefilter: Sendable {
             let before = index > 0 ? scalars[index - 1] : nil
             let after = index + 1 < scalars.count ? scalars[index + 1] : nil
             let besideNonASCII = !(before?.isASCII ?? true) || !(after?.isASCII ?? true)
-            if scalar.isASCII, scalar != "'", !besideNonASCII {
+            if scalar.isASCII, scalar != "'", scalar != "\"", !besideNonASCII {
                 let byte = UInt8(scalar.value)
                 run.append(ignoringCase ? lowerCase(byte) : byte)
             } else {

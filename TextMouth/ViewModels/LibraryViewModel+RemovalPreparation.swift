@@ -217,7 +217,7 @@ extension LibraryViewModel {
     /// Moving a folder and converting audio leave the package name alone.
     func removalTargetChanged(_ requested: Book, current: Book) -> String? {
         guard current.feedLink != requested.feedLink || current.tmbDirectoryName != requested.tmbDirectoryName else { return nil }
-        return "\(requested.title): \(RemovalText.libraryChanged)"
+        return SentenceWording.labelled(requested.title, RemovalText.libraryChanged)
     }
 
     /// Only warn about stopping work that the removal can actually stop.

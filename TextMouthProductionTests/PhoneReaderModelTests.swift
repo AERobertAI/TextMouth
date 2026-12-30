@@ -80,6 +80,25 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted.map(\.priority), [.low])
     }
 
+    /// A protected note that could not be removed did not change.
+    /// Wait for the alert to close and say only why the save was refused.
+    func testPasswordChangeRefusesBookmarkRemovalOnce() throws {
+        let (model, reader) = makeModel()
+        let library = reader.libraryViewModel
+        let id = reader.book.id
+        library.library.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 0, label: "First note")
+        reader.bookmarks = library.bookmarksForBook(id)
+        let question = try XCTUnwrap(model.bookmarkToConfirmRemoving)
+        library.textRereads.begin(id, for: .passwordChange)
+        defer { library.textRereads.end(id) }
+
+        model.confirmBookmarkRemoval(question)
+
+        XCTAssertEqual(library.bookmarksForBook(id), [question.bookmark])
+        XCTAssertEqual(posted.map(\.message), [ProtectionWording.changing])
+        XCTAssertEqual(delays, [VoiceOverAnnouncer.afterSheetDelay])
+    }
+
     // MARK: - Moving While Paused
 
     /// Adjusting Play by sentence while paused moves to the next sentence,

@@ -105,7 +105,7 @@ TextMouth reads RAR archives (.rar) and .cbr comics, made by RAR 1.5 to 5.
   If TextMouth learns this only after you enter the password, the Unlock panel tells you then.
 - An archive with a password, on its files or on its names too, is added locked and asks for its password when opened, as a protected ZIP does.
   A RAR 3 or 4 archive cannot tell a wrong password from damage, and says "Wrong password, or the archive is damaged."
-  One that holds several books or tracks asks for its password once, as a protected ZIP archive does, and then imports as an unprotected one does (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
+  For several books or tracks, see [One password for a collection](import-progress-and-errors.md#one-password-for-a-collection).
 - An archive that unpacks to more than 4 GB asks first, in a dialog titled Large Archive:
   "“NAME” unpacks to 5.2 GB.
   Import it as separate books, or its tracks as one audiobook?"
@@ -126,7 +126,7 @@ TextMouth reads 7z archives (.7z) and .cb7 comics, with its own reader (see [Thi
 - It reads archives packed with LZMA, LZMA2, PPMd, Deflate, BZip2, Zstandard (the 7-Zip-zstd fork's method), or no compression, with the BCJ, BCJ2, ARM, ARM64, and delta filters, and with a packed header.
 - An archive with a password, on its files or on its names too, is added locked and asks for its password when opened, as a protected ZIP does.
   7z holds no check of its password, so a wrong one says "Wrong password, or the archive is damaged."
-  One that holds several books or tracks asks for its password once, and then imports as an unprotected one does (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
+  For several books or tracks, see [One password for a collection](import-progress-and-errors.md#one-password-for-a-collection).
 - Remove the password from this book rewrites a .cb7 as a plain ZIP under the same name, as it does a .cbr.
 - An archive that unpacks to more than 4 GB asks first in the Large Archive dialog, and its limits are a RAR archive's (see [RAR archives](#rar-archives)).
 - A method TextMouth does not read is refused by name: "The 7z archive is packed with Deflate64, which TextMouth can't read."

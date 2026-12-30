@@ -1321,6 +1321,7 @@ final class ConfigSyncTests: XCTestCase {
             PicturePreferences.instructions.key: "Say it plainly.",
             // Spreadsheets: each column's name before its cells (FR58).
             "namesSpreadsheetColumns": true,
+            "keepsSealedText": false,
             // Documents: headers and footers, and comments, read (DR15, DR16).
             "readsHeadersAndFooters": true,
             "readsDocumentComments": true,

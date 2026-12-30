@@ -97,6 +97,8 @@ struct CollectionQuestion: Identifiable {
 final class LibraryCollectionQuestions: CollectionQuestions {
     /// The library that shows the questions.
     private weak var library: LibraryViewModel?
+    /// The Library window the import started in, which asks them.
+    private let origin: ImportOrigin?
     /// The import's cancellation: the overlay's Cancel answers a waiting question.
     private let cancellation: ImportCancellation
     /// The one panel's identity, for every question of this archive.
@@ -105,10 +107,11 @@ final class LibraryCollectionQuestions: CollectionQuestions {
     /// import's thread, the one that asks.
     private var cancels: [() -> Bool] = []
 
-    /// The questions of one archive's import, shown by `library`.
-    init(library: LibraryViewModel, cancellation: ImportCancellation) {
+    /// The questions of the one archive or folder that `request` imports, shown by `library`.
+    init(library: LibraryViewModel, request: ImportRequest) {
         self.library = library
-        self.cancellation = cancellation
+        origin = request.origin
+        cancellation = request.batch
     }
 
     func password(forCollection name: String, failure: String?) -> UnlockChoice? {
@@ -152,11 +155,12 @@ final class LibraryCollectionQuestions: CollectionQuestions {
         guard !cancellation.isCancelled, !wasCancelledAfterAnswering else { return nil }
         let answer = CollectionAnswer<Value>()
         cancels.append { answer.wasCancelled }
-        DispatchQueue.main.async { [weak library] in
+        DispatchQueue.main.async { [weak library, origin] in
             guard let library else {
                 answer.give(nil)
                 return
             }
+            library.placePasswordSheet(chosenIn: origin)
             present(library, answer)
         }
         return answer.wait(for: cancellation)
