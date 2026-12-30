@@ -84,6 +84,8 @@ final class CollectionArchive {
     /// The file the person chose, when `form` reads another in its place:
     /// the messages and the books name it.
     let original: URL?
+    /// A stand-in or a question may separate the first read from extraction.
+    let sourceStamp: OriginalFileStamp?
     /// The files after `original` that a RAR archive in several volumes was
     /// read from (`OwnArchive.laterFiles`): they share its fate (B281).
     let laterFiles: [URL]
@@ -115,7 +117,11 @@ final class CollectionArchive {
         // the work, which may take minutes, begins.
         let plan: Plan
         do {
-            plan = try Self.plan(for: source, questions: questions, standInLimit: standInLimit)
+            let read = try OriginalFileStamp.taken(of: source) {
+                try Self.plan(for: source, questions: questions, standInLimit: standInLimit)
+            }
+            plan = read.value
+            sourceStamp = read.stamp
             if questions?.wasCancelledAfterAnswering == true { throw CollectionImportDeclined() }
         } catch {
             questions?.finished(unlocked: false)

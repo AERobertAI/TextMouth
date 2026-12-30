@@ -1544,12 +1544,13 @@ enum FileImportService {
         defer { extraction?.remove() }
         let inner: URL = try ImportRun.perform(importing: source.lastPathComponent, observer: observer) { run in
             try run.begin(.extractingArchive)
-            let archive = try TarArchive(fileAt: source)
+            let archive = try run.reading(source) { try TarArchive(fileAt: source) }
             guard archive.layout == .singleFile, let file = archive.members.first else { throw TarError.damaged(.header) }
             try TextMouthPaths.ensureDirectoryStructure()
             let directory = try ArchiveExtractionDirectory.make()
             extraction = directory
             try ArchiveExtractor.extract(ownArchive: archive, into: directory.archiveDirectory, budget: ArchiveBudget())
+            try run.checkSources()
             return directory.archiveDirectory.appendingPathComponent(file.name)
         }
         return try importFileWithReport(
@@ -2430,7 +2431,7 @@ enum FileImportService {
         try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
             let paths = try audioFolderPaths(in: folder)
-            let hash = try folderHash(of: paths, in: folder)
+            let hash = try run.trackHash(of: paths, in: folder)
             let (staging, bookID, dateAdded) = try beginStaging(
                 &run, title: folder.lastPathComponent, author: Book.unknownAuthor, folderPath: folderPath
             )
@@ -2554,7 +2555,7 @@ enum FileImportService {
         try ImportRun.perform(importing: playlist.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
             let folder = playlist.deletingLastPathComponent()
-            let parsed = try M3UPlaylist.read(at: playlist)
+            let parsed = try run.reading(playlist) { try M3UPlaylist.read(at: playlist) }
             guard !parsed.isStreaming else { throw PlaylistImportError.streaming }
             guard !parsed.listsOnlyWebAddresses else { throw PlaylistImportError.onlyWebAddresses }
             let (tracks, skipped) = distinctTracks(of: parsed.resolve(inFolder: folder))
@@ -2564,7 +2565,7 @@ enum FileImportService {
             guard !tracks.isEmpty else { throw PlaylistImportError.noTrack(skipped: skipped) }
 
             let bookTitle = parsed.title ?? playlist.deletingPathExtension().lastPathComponent
-            let hash = try folderHash(of: tracks.map(\.path) + [playlist.lastPathComponent], in: folder)
+            let hash = try run.trackHash(of: tracks.map(\.path) + [playlist.lastPathComponent], in: folder)
             let (staging, bookID, dateAdded) = try beginStaging(
                 &run, title: bookTitle, author: Book.unknownAuthor, folderPath: folderPath
             )
@@ -3165,11 +3166,14 @@ enum FileImportService {
             extraction = directory
             let budget = ArchiveBudget()
             do {
-                try extract(
-                    directory.archiveDirectory,
-                    budget,
-                    NestedArchiveUnpacking.extractionProgress(of: shown.lastPathComponent, to: progress)
-                )
+                try run.reading(shown) {
+                    try extract(
+                        directory.archiveDirectory,
+                        budget,
+                        NestedArchiveUnpacking.extractionProgress(of: shown.lastPathComponent, to: progress)
+                    )
+                }
+                try run.checkSources()
                 // Every book in the archive, each once, those in the archives
                 // it holds included. They are extracted into another folder,
                 // so the search of the archive never meets them.
@@ -3480,7 +3484,7 @@ enum FileImportService {
         match: (String) -> LibraryChecksumMatch = { _ in .held },
         progress: ((ZipImportProgress) -> Void)? = nil,
         isCancelled: ImportCancellationCheck = { false },
-        isDataless: (URL) -> Bool = { DatalessFiles.isDataless($0) },
+        isDataless: (URL) -> Bool = { _ in false },
         checksum: (URL) throws -> String = { try importHash(of: $0) },
         importer: (URL, String, String?, ImportStepObserver?) throws -> ImportedBook = { url, folder, known, observer in
             try importFileWithReport(from: url, checksum: known, toFolder: folder, observer: observer)
@@ -4034,7 +4038,7 @@ enum FileImportService {
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: shown.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            let content = try content()
+            let content = try run.reading(shown, content)
             let hash = content.md5Hash
             let provider = content.provider
             let metadata = try ImportedFileMetadata.readForImport(
@@ -4058,6 +4062,7 @@ enum FileImportService {
             // Cancel pressed while the audio converted stops the import here;
             // one pressed during the naming that follows stops only that.
             try ImportCancellation.throwIfCancelled()
+            try run.checkSources()
             let encoder = StoredJSON.encoder([.prettyPrinted, .sortedKeys])
             let manifestURL = audioDirectory.appendingPathComponent(AudioManifest.fileName)
             try encoder.encode(conversion.manifest).write(to: manifestURL)
@@ -4430,7 +4435,7 @@ enum FileImportService {
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: shown.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            let hash = try md5Hash(of: hashed)
+            let hash = try run.reading(shown) { try md5Hash(of: hashed) }
             let zipName = ArchiveInspection.baseName(ofArchive: shown)
             let (staging, bookID, dateAdded) = try beginStaging(
                 &run, title: zipName, author: Book.unknownAuthor, folderPath: folderPath
@@ -4532,6 +4537,7 @@ enum FileImportService {
         web: WebImportOrigin? = nil,
         run: inout ImportRun
     ) throws -> ImportedBook {
+        try run.checkSources()
         let sheets = try arrangeByCueSheets(in: audioDirectory)
         let leftovers = try archiveFiles.map {
             try audioArchiveLeftovers(named: source.lastPathComponent, files: $0, in: audioDirectory)

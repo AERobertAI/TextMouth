@@ -263,6 +263,29 @@ struct ImportRun {
     /// All other books are read from the staged file itself.
     var cacheSource: MarkdownCacheService.TextSource = .file
 
+    /// Only the files read for this book, in reading order. Nothing is
+    /// added to a book's record or to the decision about deleting a source.
+    private(set) var sources: [(URL, OriginalFileStamp)] = []
+
+    /// Remember what was read, after the download for a cloud-only file.
+    mutating func reading<Value>(_ url: URL, _ read: () throws -> Value) rethrows -> Value {
+        let (value, stamp) = try OriginalFileStamp.taken(of: url, reading: read)
+        if let stamp { sources.append((url, stamp)) }
+        return value
+    }
+
+    /// Stamp each track as its bytes contribute to the existing checksum.
+    mutating func trackHash(of paths: [String], in folder: URL) throws -> String {
+        try ContentChecksum.folderHash(of: paths, in: folder, digest: { file in
+            try reading(file) { try ContentChecksum.md5Hash(of: file) }
+        })
+    }
+
+    /// Check after copying or extracting and before publishing any book.
+    func checkSources() throws {
+        for (file, stamp) in sources { try stamp.checkUnchanged(at: file) }
+    }
+
     /// Starts `step`. A step that works on the package names its directory,
     /// and the observer, if any, is told before the step does anything.
     mutating func begin(_ step: ImportStep, in package: URL? = nil) throws {

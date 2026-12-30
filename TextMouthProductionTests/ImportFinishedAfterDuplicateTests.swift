@@ -31,6 +31,143 @@ import XCTest
 @MainActor
 final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
+    /// A writer can replace a perfectly readable file after the import
+    /// computed its checksum. A cut-short book then looks like a duplicate
+    /// of a file it never held. Exercise each route through track staging.
+    func testAChangedTrackListOrArchiveCannotPublishAnOldChecksum() throws {
+        let folder = try makeSandboxDirectory("ChangingTracks")
+        let track = folder.appendingPathComponent("One.wav")
+        let playlist = folder.appendingPathComponent("Talk.m3u")
+        let sheet = folder.appendingPathComponent("Talk.cue")
+        let sound = ToneWriting.wave([.silence(1)], sampleRate: 8_000)
+        let archive = try makeTemporaryZip(prefix: "ChangingTracks", entries: ["One.wav": sound])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        try sound.write(to: track)
+        try Data("One.wav\n".utf8).write(to: playlist)
+        try Data("FILE \"One.wav\" WAVE\n TRACK 01 AUDIO\n INDEX 01 00:00:00\n".utf8).write(to: sheet)
+
+        let cases: [(URL, URL, (URL, String, ImportStepObserver?) throws -> ImportedBook)] = [
+            (folder, track, FileImportService.importAudioFolderWithReport),
+            (playlist, track, FileImportService.importPlaylistWithReport),
+            (playlist, playlist, FileImportService.importPlaylistWithReport),
+            (sheet, track, FileImportService.importCueSheetWithReport),
+            (sheet, sheet, FileImportService.importCueSheetWithReport),
+            (archive, archive, FileImportService.importAudioZipWithReport)
+        ]
+        for (source, changing, importBook) in cases {
+            let label = "\(source.lastPathComponent) while \(changing.lastPathComponent) changes"
+            let bytes = try Data(contentsOf: changing)
+            var replaced = false
+            XCTAssertThrowsError(try importBook(source, folderPath, { step, _ in
+                guard step == .copying || step == .extractingArchive else { return }
+                try bytes.write(to: changing, options: .atomic)
+                replaced = true
+            }), label) { error in
+                XCTAssertTrue((error as? ImportFailure)?.underlying is OriginalFileChanged, "\(label) got \(error)")
+            }
+            XCTAssertTrue(replaced, label)
+            XCTAssertEqual(try Data(contentsOf: changing), bytes, label)
+            try assertNoStagedBook(label)
+        }
+    }
+
+    /// A ZIP changed after the directory was read could publish its
+    /// earlier contents as a complete batch. The source must survive.
+    func testAnArchiveChangedDuringExtractionPublishesNoBook() throws {
+        let archive = try makeTemporaryZip(prefix: "ChangingBatch", entries: [
+            "One.txt": Data("one".utf8), "Two.txt": Data("two".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let bytes = try Data(contentsOf: archive)
+        var changed = false
+        XCTAssertThrowsError(try FileImportService.importZip(from: archive, toFolder: folderPath, progress: { progress in
+            guard case .extracting = progress, !changed else { return }
+            // Change only the date so even a reader that opens the file
+            // again has a valid central directory and valid entries.
+            do {
+                try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: archive.path)
+                changed = true
+            } catch { XCTFail("Could not update the fixture \(error)") }
+        })) { error in
+            XCTAssertTrue((error as? ImportFailure)?.underlying is OriginalFileChanged, "\(error)")
+        }
+        XCTAssertTrue(changed)
+        XCTAssertEqual(try Data(contentsOf: archive), bytes)
+        try assertNoStagedBook(archive.lastPathComponent)
+    }
+
+    /// An archive can wait at a question between its listing and import.
+    /// Even a byte-for-byte replacement is a different original.
+    func testACollectionCannotSwitchFilesAfterPlanning() throws {
+        let archive = try makeTemporaryZip(prefix: "ChangingPlan", entries: ["One.txt": Data("one".utf8)])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let collection = try CollectionArchive(of: archive, questions: nil, isCancelled: { false })
+        defer { collection.remove() }
+        let bytes = try Data(contentsOf: archive)
+        try bytes.write(to: archive, options: .atomic)
+        XCTAssertThrowsError(try FileImportService.importCollection(
+            collection, chosen: archive, toFolder: folderPath, observers: CollectionImportObservers(),
+            existingBooks: { ([], []) }, isCancelled: { false }
+        )) { error in
+            XCTAssertTrue(error is OriginalFileChanged, "\(error)")
+        }
+        try assertNoStagedBook(archive.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: archive), bytes)
+    }
+
+    /// Include hidden staging folders as well as published packages.
+    private func assertNoStagedBook(_ context: String) throws {
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        if FileManager.default.fileExists(atPath: folder.path) {
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [], context)
+        }
+    }
+
+    /// Compare the same thousand files with and without the new checks.
+    /// Excluding the audio reader makes the ten percent allowance stricter.
+    func testCheckingAThousandTracksAddsAtMostATenthToHashAndCopy() throws {
+        try TestMachine.skipUnlessGitHubRunner("Compare two passes over one thousand sandbox tracks")
+        let root = try makeSandboxDirectory("TrackStampCost")
+        let sound = ToneWriting.wave([.silence(0.1)], sampleRate: 8_000)
+        let tracks = (1...1_000).map { number in
+            let name = "\(number).wav"
+            return (path: name, source: root.appendingPathComponent(name, isDirectory: false))
+        }
+        for track in tracks { try sound.write(to: track.source) }
+        let paths = tracks.map(\.path)
+        let expected = try FileImportService.folderHash(of: paths, in: root)
+
+        /// The old and new checksums must be identical. Release each
+        /// sandbox copy before the next measurement.
+        func elapsed(checking: Bool) throws -> TimeInterval {
+            let target = root.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: target, withIntermediateDirectories: false)
+            defer { try? FileManager.default.removeItem(at: target) }
+            var run = ImportRun(fileName: "Tracks", observer: nil)
+            let start = ProcessInfo.processInfo.systemUptime
+            let hash = try checking ? run.trackHash(of: paths, in: root) : FileImportService.folderHash(of: paths, in: root)
+            try FileImportService.copyTracks(tracks, into: target)
+            try run.checkSources()
+            let time = ProcessInfo.processInfo.systemUptime - start
+            XCTAssertEqual(hash, expected)
+            XCTAssertEqual(run.sources.count, checking ? paths.count : 0)
+            return time
+        }
+        // Alternate the two orders. Compare the best of each to reduce
+        // noise from unrelated work on the runner.
+        var before: [TimeInterval] = [], after: [TimeInterval] = []
+        for checkingFirst in [false, true, false, true] {
+            if checkingFirst { after.append(try elapsed(checking: true)) }
+            before.append(try elapsed(checking: false))
+            if !checkingFirst { after.append(try elapsed(checking: true)) }
+        }
+        let sample = "Before \(before), after \(after)"
+        let report = XCTAttachment(string: sample)
+        report.lifetime = .keepAlways
+        add(report)
+        XCTAssertLessThanOrEqual(try XCTUnwrap(after.min()), 1.1 * (try XCTUnwrap(before.min())), sample)
+    }
+
     /// A new import uses an ordinary name in the package and leaves its
     /// source alone. Near misses, including a non-digest, need no rename.
     func testReservedSourceIsStagedUnderAnOrdinaryName() throws {
