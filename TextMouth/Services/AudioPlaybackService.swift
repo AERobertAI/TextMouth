@@ -2071,15 +2071,21 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         return (clock.seconds, heardTime(atClock: clock.seconds), end)
     }
 
+    /// Only a mark in a continuous recording lets the reader change
+    /// chapters without finishing the play. A chain and a hard stop do
+    /// their own work after the last sound.
+    private func passChapterMark() -> Bool {
+        chained == nil && passageEnd == nil && onChapterMark?() == true
+    }
+
     /// A pause during or just after a change of speed saves in this same
-    /// turn, before a seek's tick. A new route can start from that save.
-    /// As for a paused tick, leave a clip's end to the play that owns it.
+    /// turn, before a seek's tick. If a chapter mark has already sounded
+    /// since the last tick, save in that chapter, even on a route change.
     private func returnToHeardPlace(_ place: TimeInterval) {
         seekLoadedFile(to: place)
         if isPaused { pauseSeekGeneration = playGeneration.current }
-        if isPlaying, place < (clipEndTime ?? .infinity) {
-            onPositionUpdate?(currentTime)
-        }
+        guard isPlaying, place < (clipEndTime ?? .infinity) || passChapterMark() else { return }
+        onPositionUpdate?(currentTime)
     }
 
     // MARK: - Chapter/Marker Extraction
@@ -2328,7 +2334,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             break
         case .finishClip:
             // The continuous file keeps its player, its clock and its pitch tap.
-            if chained != nil || passageEnd != nil || onChapterMark?() != true { reachedEnd() }
+            if !passChapterMark() { reachedEnd() }
         case .publish(let position):
             let queuedPlay = followingFile != nil && loadedPitchTap != nil ? playGeneration.current : nil
             let firstProgress = awaitingHeardProgress && isPlaying && !isPaused

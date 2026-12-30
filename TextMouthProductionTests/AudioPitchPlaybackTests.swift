@@ -678,6 +678,38 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(finished - (try XCTUnwrap(endNotice)), tap.delay)
     }
 
+    /// A pause may come after a mark but before the next periodic tick.
+    /// Put the mark just behind the sound in the same main turn, so the
+    /// test does not race the player. The saved place must name the new
+    /// chapter and the next tick must not cross its mark again.
+    func testAPausePublishesAMarkAlreadyHeardBetweenTicks() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "mark-pause.wav", lasting: 6)))
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { playback.currentTime > 0.5 })
+        var marks = 0, chapterReported: Int?
+        var place: TimeInterval?
+        playback.onChapterMark = { [weak playback] in
+            marks += 1
+            playback?.setClipEndTime(5, beforePassage: true)
+            return true
+        }
+        playback.onPositionUpdate = {
+            chapterReported = marks
+            place = $0
+        }
+        playback.setClipEndTime(0.5)
+        playback.pause()
+        XCTAssertEqual(chapterReported, 1)
+        XCTAssertEqual(place, playback.currentTime)
+        let paused = playback.currentTime
+        XCTAssertTrue(playback.resume())
+        XCTAssertTrue(eventually { playback.currentTime > paused })
+        XCTAssertEqual(marks, 1)
+    }
+
     /// The second clip starts earlier in the same recording. A tick
     /// measured as that seek lands must not put the old file time back
     /// and finish the new clip, or move the chapter time past its start.
