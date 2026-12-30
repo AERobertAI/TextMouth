@@ -177,8 +177,7 @@ final class SkippedTimeTests: XCTestCase {
     // MARK: - In an Open Reader
 
     /// A section skipped in the reader is out of the time remaining at once, there and in the Library, and back as soon as it
-    /// is included again. An edit of the text measures it anew. A section reaches to the next heading, or to the end of its
-    /// chapter, and the heading of a part takes out only what stands before the first page.
+    /// is included again. An edit of the text measures it anew. Skipping a part replaces the skip on its last page.
     func testAReaderMeasuresTheSectionsItSkips() throws {
         let announcements = AnnouncementCapture()
         defer { announcements.stop() }
@@ -190,17 +189,18 @@ final class SkippedTimeTests: XCTestCase {
         guard headings.count == 200, content.chapters.count == 2 else { return XCTFail("the book has \(headings.count) headings") }
         let part = headings[100], page = headings[5], last = headings[199]
         let length = headings[6].characterOffset - page.characterOffset
-        let partLength = headings[101].characterOffset
-        let lastLength = content.chapters[1].text.utf16Length - last.characterOffset
+        let partLength = content.chapters[1].text.utf16Length
 
         reader.toggleHeadingSkip(page)
         XCTAssertEqual(reader.timeRemaining, whole - character * Double(length), accuracy: 0.001)
         XCTAssertEqual(reader.displayTimeRemaining, reader.timeRemaining, accuracy: 0.001)
-        reader.toggleHeadingSkip(part)
         reader.toggleHeadingSkip(last)
-        XCTAssertEqual(reader.timeRemaining, whole - character * Double(length + partLength + lastLength), accuracy: 0.001)
+        reader.toggleHeadingSkip(part)
+        XCTAssertEqual(reader.timeRemaining, whole - character * Double(length + partLength), accuracy: 0.001)
         let row = try XCTUnwrap(reader.libraryViewModel.bookByID(reader.book.id))
-        XCTAssertEqual(row.skippedHeadings?.map(\.length), [length, partLength, lastLength])
+        XCTAssertEqual(row.skippedHeadings?.map(\.length), [length, partLength])
+        XCTAssertEqual(row.skippedHeadingIDs, [page.id, part.id])
+        XCTAssertTrue(reader.isHeadingSkipped(last))
 
         // Six more characters in the skipped page.
         var chapters = content.chapters
@@ -212,9 +212,12 @@ final class SkippedTimeTests: XCTestCase {
         })
         reader.showEditedText(DocumentContent(title: content.title, author: content.author, chapters: chapters))
         let reread = try XCTUnwrap(reader.libraryViewModel.bookByID(reader.book.id))
-        XCTAssertEqual(reread.skippedHeadings?.map(\.length), [length + 6, partLength, lastLength])
+        XCTAssertEqual(reread.skippedHeadings?.map(\.length), [length + 6, partLength])
 
-        for heading in [page, part, last] { reader.toggleHeadingSkip(heading) }
+        reader.toggleHeadingSkip(last)
+        XCTAssertEqual(reader.lastAnnouncement, VoiceAndSpeedWording.sectionIncluded(part.text))
+        XCTAssertEqual(reader.skippedHeadingIDs, [page.id])
+        reader.toggleHeadingSkip(page)
         XCTAssertNil(reader.book.skippedHeadings)
         XCTAssertEqual(reader.book.skippedLength(from: nil), 0)
     }

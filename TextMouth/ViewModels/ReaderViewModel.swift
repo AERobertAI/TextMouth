@@ -168,12 +168,16 @@ final class ReaderViewModel: ObservableObject {
         // always count exactly the same headings.
         didSet {
             cachedSkippedSections = nil
+            finishingSkippedPieceAt = nil
             headings = content?.allHeadings ?? []
         }
     }
     /// A whole-book pass belongs to one text and list of choices. Speech
     /// asks for each chapter and the Headings sheet for each update.
     var cachedSkippedSections: (choices: [SkippedHeading], reach: SkippedSections)?
+    /// A skip ahead can force a restart during a piece just skipped too.
+    /// Finish only that piece on this restart, including after a pause.
+    var finishingSkippedPieceAt: TextPlace?
     @Published var currentChapterIndex = 0 {
         didSet {
             passageCursor = nil

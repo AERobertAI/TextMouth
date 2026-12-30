@@ -647,6 +647,50 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
         }
     }
 
+    /// A parent in the preceding file changes what follows this word. Finish
+    /// this lower heading and skip the next one. Including either brings back
+    /// both, and a change behind the following peer has no effect on speech.
+    func testChangingAParentBehindTheCursorOnlyRestartsForWordsAhead() throws {
+        let chapters = [
+            chapter(sections: [("Part", "Introduction.")]),
+            Chapter(title: "", text: "Here\n\nLater\n\nNext", headings: [
+                Heading(level: 2, text: "Here", characterOffset: 0),
+                Heading(level: 2, text: "Later", characterOffset: 6),
+                Heading(level: 1, text: "Next", characterOffset: 13),
+            ]),
+        ]
+        for paused in [false, true] {
+            try withReader(chapters: chapters) { reader in
+                defer { silence(reader) }
+                let part = try XCTUnwrap(reader.headings.first)
+                let lower = try XCTUnwrap(reader.headings.first { $0.text == "Here" })
+                reader.cursorPlace = TextPlace(chapter: 1, offset: 1)
+                reader.play()
+                let original = reader.chapterPlaybackGeneration
+                if paused { reader.pause() }
+                reader.toggleHeadingSkip(part)
+                if paused {
+                    XCTAssertTrue(reader.speechService.isPaused)
+                    reader.togglePlayPause()
+                }
+                XCTAssertNotEqual(reader.chapterPlaybackGeneration, original)
+                XCTAssertEqual(reader.currentTransformation?.modifiedText, "Here\n\nNext")
+                XCTAssertNil(reader.skippedSection(holding: TextPlace(chapter: 1, offset: 3)))
+                XCTAssertEqual(reader.skippedSection(holding: TextPlace(chapter: 1, offset: 6)), 6..<13)
+                XCTAssertEqual(reader.preparedSpeech(forChapterAt: 1)?.text, "Next", "Only this play finishes Here.")
+
+                reader.toggleHeadingSkip(lower)
+                XCTAssertEqual(reader.currentTransformation?.modifiedText, "Here\n\nLater\n\nNext")
+                reader.navigateTo(chapterIndex: 1, characterOffset: 13)
+                let atPeer = reader.chapterPlaybackGeneration
+                reader.toggleHeadingSkip(part)
+                XCTAssertEqual(reader.chapterPlaybackGeneration, atPeer)
+                reader.toggleHeadingSkip(lower)
+                XCTAssertEqual(reader.chapterPlaybackGeneration, atPeer)
+            }
+        }
+    }
+
     /// A look-ahead chosen before a section was skipped is forgotten when the
     /// next one is chosen: its engine is dropped instead of being paired
     /// with the new chapter, and the new choice passes over the now-silent
@@ -656,7 +700,8 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             chapters: [
                 Chapter(title: "One", text: "First chapter."),
                 chapter(sections: [("Interlude", "Short scene.")]),
-                Chapter(title: "Three", text: "Third chapter."),
+                Chapter(title: "", text: "The rest of the scene."),
+                chapter(sections: [("Three", "Third chapter.")]),
             ]
         ) { reader in
             let earlierEngine = AudioEngineService()
@@ -672,7 +717,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             reader.chapterPlaybackGeneration += 1
 
             XCTAssertFalse(reader.lookAhead?.engine === earlierEngine)
-            XCTAssertEqual(reader.lookAhead?.chapterIndex, 2)
+            XCTAssertEqual(reader.lookAhead?.chapterIndex, 3)
         }
     }
 

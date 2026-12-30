@@ -247,23 +247,35 @@ extension ReaderViewModel {
             announceToVoiceOver(ProtectionWording.cannotSkipSections)
             return
         }
-        var skipped = book.skippedHeadings ?? []
-        if skipped.contains(where: { $0.id == heading.id }) {
-            skipped.removeAll { $0.id == heading.id }
-            announceToVoiceOver(VoiceAndSpeedWording.sectionIncluded(heading.text))
+        let before = skippedSections
+        let id = heading.id
+        let owner = before.ownerByID[id] ?? id
+        var choices = book.skippedHeadings ?? []
+        var after: SkippedSections
+        if let root = choices.first(where: { $0.id == owner }) {
+            // A reread can have put another choice inside this one. Include
+            // brings the whole section back, whichever row the listener used.
+            choices.removeAll { $0.id == owner || before.ownerByID[$0.id] == owner }
+            after = SkippedSections(choices, in: content?.contentIndex)
+            announceToVoiceOver(VoiceAndSpeedWording.sectionIncluded(root.label))
         } else {
             let start = TextPlace(chapter: heading.chapterIndex, offset: heading.characterOffset)
-            skipped.append(SkippedHeading(heading, anchor: capturedAnchor(at: start)))
+            choices.append(SkippedHeading(heading, anchor: capturedAnchor(at: start), includesSubheadings: true))
+            after = SkippedSections(choices, in: content?.contentIndex)
+            after.dropChoicesCovered(by: id)
             announceToVoiceOver(VoiceAndSpeedWording.sectionSkipped(heading.text))
         }
-        if let index = content?.contentIndex { skipped = SkippedSectionFilter.measured(skipped, in: index) }
-        book.setSkippedHeadings(skipped)
-        libraryViewModel.updateSkippedHeadings(bookID: book.id, headings: skipped)
+        book.setSkippedHeadings(after.measured)
+        cachedSkippedSections = (after.measured, after)
+        libraryViewModel.updateSkippedHeadings(bookID: book.id, headings: after.measured)
         followSkipsAhead()
-        if !isAudioBook, heading.chapterIndex == currentChapterIndex,
-           !heading.startsAtOrBefore(chapterIndex: currentChapterIndex, characterOffset: currentCharacterOffset) {
-            speakChangedChapter()
-        }
+
+        // The choice may be behind the cursor, even in an earlier file.
+        // Compare only what is still to start in the chapter already loaded.
+        guard !isAudioBook, speechService.isActive,
+              before.piecesAhead(of: cursorPlace) != after.piecesAhead(of: cursorPlace) else { return }
+        finishingSkippedPieceAt = after.section(holding: cursorPlace) == nil ? nil : cursorPlace
+        speakChangedChapter()
     }
 
     /// Has what plays after this chapter follow the skips as they now are: a
@@ -343,6 +355,18 @@ struct SkippedSections: Sendable {
         guard !range.isEmpty else { return }
         ranges[chapter, default: []].append(range)
         measured[owner].take(range, in: chapter)
+    }
+
+    /// Only a fresh choice replaces the ones it covers. The pass already
+    /// assigned all their words and rows to that choice.
+    mutating func dropChoicesCovered(by id: String) {
+        let owners = ownerByID
+        measured.removeAll { $0.id != id && owners[$0.id] == id }
+    }
+
+    /// Parts beginning at or before the cursor have already started.
+    func piecesAhead(of place: TextPlace) -> ArraySlice<Range<Int>> {
+        (ranges[place.chapter] ?? []).drop { $0.lowerBound <= place.offset }
     }
 
     /// Look up a piece by its end. A page command may ask about thousands
