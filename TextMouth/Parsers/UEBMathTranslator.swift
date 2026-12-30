@@ -209,11 +209,15 @@ package struct UEBMathTranslator {
         let op = node.name == "mo"
         if text.isEmpty || ["\u{2061}", "\u{2062}", "\u{2064}"].contains(text) { return }
         if let number = decimal(node) { add(number, .number); return }
-        if node.name == "mn", let first = text.first, "+-−".contains(first) {
-            let digits = text.dropFirst()
+        // A Word number can include its sign or factorial. Neither belongs
+        // on a numeric fraction line, so decimal(_:) excludes both.
+        if node.name == "mn", let first = text.first, "+-−".contains(first) || text.last == "!" {
+            let signed = "+-−".contains(first), factorial = text.last == "!"
+            let digits = text.dropFirst(signed ? 1 : 0).dropLast(factorial ? 1 : 0)
             guard digits.contains(where: \.isNumber), digits.allSatisfy({ Self.digitCells[$0] != nil && $0 != "/" }) else { throw Unsupported() }
-            add(first == "+" ? "⠐⠖" : "⠐⠤", .operation)
+            if signed { add(first == "+" ? "⠐⠖" : "⠐⠤", .operation) }
             add(String(digits), .number)
+            if factorial { add("⠖", .punctuation) }
             return
         }
         if let cells = Self.miscSymbols[text] { add(cells); return }

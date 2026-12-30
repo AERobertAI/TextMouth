@@ -364,6 +364,9 @@ final class UEBMathTranslatorTests: XCTestCase {
             // A final factorial has the exclamation mark's cells. Keep the
             // letter distinct from the wordsign "not" (RUEB 2.6.3, 5.7.1).
             ("<mi>n</mi><mo>!</mo>", "⠝⠖", "⠰⠝⠖"),
+            // Word can put the factorial inside the number. That denominator
+            // rules out a simple numeric fraction (GTM 6.1, 11.5.3).
+            ("<mfrac><mn>1</mn><mn>2!</mn></mfrac>", "⠷⠼⠁⠨⠌⠼⠃⠖⠾", "⠰⠷⠼⠁⠨⠌⠼⠃⠖⠾"),
             ("<mi>q</mi><mspace/><mo>.</mo>", "⠟⠲", "⠰⠟⠲"),
             ("<mi>q</mi><mtext> </mtext><mo>,</mo><mi>r</mi>", "⠟⠂⠀⠗", "⠰⠟⠂⠀⠰⠗"),
             // RUEB 5.11 and 7.5 apply in both grades.
