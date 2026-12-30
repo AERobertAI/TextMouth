@@ -236,6 +236,24 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(try headings(secondLineAt: 500), ["# Returns"])
     }
 
+    /// A cover designer can enlarge the shorter second word so that the
+    /// two lines span the same width. Neither word is a title on its own.
+    func testCoverTitleWithTwoSizesKeepsBothWords() throws {
+        let outline = PDFFixtures.outline([("Hours", 1)])
+        let url = try PDFFixtures.makePDF(for: self, pages: 2, outline: outline) { context, page in
+            if page == 0 {
+                PDFFixtures.drawText("Research", size: 20, at: CGPoint(x: 65, y: 650), in: context)
+                PDFFixtures.drawText("Review", size: 28, at: CGPoint(x: 65, y: 618), in: context)
+                PDFFixtures.drawText("Library guide", size: 10, at: CGPoint(x: 65, y: 500), in: context)
+            } else {
+                PDFFixtures.drawText("Hours", size: 16, at: CGPoint(x: 65, y: 720), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        XCTAssertEqual(text.split(separator: "\n").filter { $0.hasPrefix("#") }, ["# Research Review", "# Hours"])
+        XCTAssertTrue(text.contains("Library guide"))
+    }
+
     /// On a paper's opening page a heading can be the same size as
     /// the abstract beneath it. Distinguish the left-aligned label.
     func testCentredSummaryBetweenCoverAndFirstBookmark() throws {

@@ -670,13 +670,19 @@ package enum PDFTextParser {
             guard let box = layout.box(index), box.width > box.height * 1.5 else { return nil }
             return (index, box)
         }
-        guard let height = front.map({ $0.box.height }).max() else { return }
-        let tall = front.filter { $0.box.height >= height * 0.8 }
+        guard let largest = front.max(by: { $0.box.height < $1.box.height })?.box else { return }
+        let height = largest.height
+        // A shorter word can be set larger to fill the same width. Admit
+        // that wider range of sizes only when both edges line up.
+        let tall = front.filter { _, box in
+            box.height >= height * 0.8 || (box.height >= height * 0.7
+                && max(abs(box.minX - largest.minX), abs(box.maxX - largest.maxX)) < height * 0.3)
+        }
         guard let first = tall.first, let last = tall.last,
               first.index < 5, tall.count == last.index - first.index + 1,
               last.index + 1 < sample.endIndex || sample.count == lines.count,
               !lines[...last.index].contains(where: \.isHeading),
-              let smaller = front.map({ $0.box.height }).filter({ $0 < height * 0.8 }).max(),
+              let smaller = front.filter({ !(first.index...last.index).contains($0.index) }).map(\.box.height).max(),
               tall.allSatisfy({ $0.box.height > smaller * 1.2 }) else { return }
         for (a, b) in zip(tall, tall.dropFirst()) {
             guard (0.7...1.8).contains((a.box.midY - b.box.midY) / height),
