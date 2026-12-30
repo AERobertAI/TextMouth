@@ -14,7 +14,7 @@ package struct UEBMathTranslator {
         case division(rank: Int, continuation: Bool)
     }
     package typealias Breaks = [Int: Break]
-    package typealias Word = (cells: String, breaks: Breaks)
+    package typealias Word = (cells: String, breaks: Breaks, printWord: String?)
     package typealias Translation = (words: [Word], passage: Bool)
 
     /// Just the cells, for checking a transcription against a printed example.
@@ -283,8 +283,11 @@ package struct UEBMathTranslator {
         // GTM 9.3. Separate function names from lowercase letters.
         if let last = parts.last?.kind, last.letters, word.first?.isLowercase == true,
            function || last == .function { add("", .blank) }
+        // A separate in after a number denotes inches. Joined variables
+        // i and n must keep both letters.
+        let inches = word == "in" && parts.last?.kind == .blank && parts.dropLast().last?.kind == .number
         if joins, !function, parts.last?.kind == .latin { parts[parts.count - 1].value += word }
-        else { add(word, function ? .function : node.name == "mi" ? .latin : .text) }
+        else { add(word, function ? .function : node.name == "mi" && !inches ? .latin : .text) }
         if period { add("⠲", .punctuation) }
     }
 
@@ -421,6 +424,12 @@ package struct UEBMathTranslator {
             let arithmetic = word.allSatisfy { $0.kind == .number || $0.kind == .operation }
             var grade1 = !contracted || passage || mark == .word
             if !passage && mark == .word { cells += "⠰⠰" }
+            // RUEB 10.5.3–4. Let liblouis see the word beside any
+            // punctuation outside the equation before choosing its form.
+            if !grade1, word.count == 1, word.first?.kind == .text, word.first?.value == "in" {
+                result.append(("⠔", breaks, "in"))
+                continue
+            }
             var numeric = false, beginning = true
             for i in word.indices {
                 let part = parts[i], value = part.value
@@ -441,15 +450,14 @@ package struct UEBMathTranslator {
                 } else if part.kind.letters {
                     // Mandatory a–j after a digit never count towards word mode.
                     if numeric, let first = value.first, ("a"..."j").contains(first) { cells += "⠰" }
-                    if !grade1 && value == "in" && word.count == 1 { cells += "⠔" } // RUEB 10.5
-                    else if !grade1 && kind == .text && Self.contractedPairs.contains(value.lowercased()) { return nil }
-                    else { cells += letters(part, grade1: grade1) }
+                    if !grade1 && kind == .text && value != "in" && Self.contractedPairs.contains(value.lowercased()) { return nil }
+                    cells += letters(part, grade1: grade1)
                 } else { cells += value }
                 numeric = part.kind == .number || (numeric && value == "⠲")
                 if part.kind != .open { beginning = false }
             }
             if passage && result.count + 1 == words.count { cells += "⠰⠄" }
-            result.append((cells, breaks))
+            result.append((cells, breaks, nil))
         }
         return (result, passage)
     }

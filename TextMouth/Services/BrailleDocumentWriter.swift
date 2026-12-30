@@ -174,6 +174,7 @@ enum BrailleDocumentWriter {
             // marker for "x = 2" would leave only the x in bold.
             for (index, word) in math.words.enumerated() {
                 if index > 0 { result.append(" ", style) }
+                if let text = word.printWord { result.append(contentsOf: text, style); continue }
                 result.append(contentsOf: "o⣿ok", style)
                 // GTM 1.7.3(b). Put the terminator after closing punctuation,
                 // without extending the passage into a following word.

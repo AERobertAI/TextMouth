@@ -380,6 +380,11 @@ final class UEBMathTranslatorTests: XCTestCase {
             ("<mtext>kWh</mtext>", "⠅⠠⠺⠓", "⠅⠠⠺⠓"),
             // GTM 1.6. A string of capitals remains uncontracted.
             ("<mi>SIN</mi><mi>θ</mi>", "⠠⠠⠎⠊⠝⠨⠹", "⠠⠠⠎⠊⠝⠨⠹"),
+            // Two factors and a variable are letters. A separate measurement
+            // label can use the lower wordsign unless punctuation prevents it.
+            ("<mi>i</mi><mi>n</mi>", "⠊⠝", "⠊⠝"),
+            ("<mi>in</mi>", "⠊⠝", "⠊⠝"),
+            ("<mtext>in</mtext>", "⠊⠝", "⠔"),
             // The lower wordsign for inches cannot touch a full stop (RUEB 10.5).
             ("<mn>12</mn><mspace/><mi>in.</mi>", "⠼⠁⠃⠀⠊⠝⠲", "⠼⠁⠃⠀⠊⠝⠲"),
             ("<mn>12</mn><mspace/><mi>in</mi>", "⠼⠁⠃⠀⠊⠝", "⠼⠁⠃⠀⠔"),

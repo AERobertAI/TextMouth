@@ -178,7 +178,11 @@ final class BrailleExportUEBMathTests: XCTestCase {
     /// The table should see a word on either side of punctuation (RUEB 7.5–6).
     /// Only the equation itself should differ from the same text with "oak".
     func testEquationPunctuationAndEmphasisInEveryUEBTable() throws {
-        let eq = try equation("<msup><mi>x</mi><mn>2</mn></msup>")
+        let square = "<msup><mi>x</mi><mn>2</mn></msup>"
+        let eq = try equation(square)
+        // The lower wordsign for inches depends on the punctuation in
+        // the following print run, even under emphasis (RUEB 10.5.3–4).
+        let measurement = try equation(square + "<mspace/><mi>in</mi>")
         let marks = ["", ".", ",", ";", ":", "!", "?", "??", "?!", "…", "—", "–", "-", "/", " ?", "-?"]
         let pairs = marks.map { ("", $0) } + [("(", ")?"), ("[", "]"), ("{", "}"), ("“", "?”"),
                                               ("‘", "’"), ("«", "»"), ("\"", "\""), ("'", "'")]
@@ -189,10 +193,12 @@ final class BrailleExportUEBMathTests: XCTestCase {
                 ExportRun(text, isEmphasis: style.contains(.italic), isStrong: style.contains(.bold))
             }
             for (open, close) in pairs {
-                var power = styled(eq.reading)
-                power.equation = eq
-                words.append(.paragraph([styled("Read \(open)oak\(close) now")]))
-                formulas.append(.paragraph([styled("Read \(open)"), power, styled("\(close) now")]))
+                for (value, unit) in [(eq, ""), (measurement, " in")] {
+                    var power = styled(value.reading)
+                    power.equation = value
+                    words.append(.paragraph([styled("Read \(open)oak\(unit)\(close) now")]))
+                    formulas.append(.paragraph([styled("Read \(open)"), power, styled("\(close) now")]))
+                }
             }
         }
         let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: words + formulas)
