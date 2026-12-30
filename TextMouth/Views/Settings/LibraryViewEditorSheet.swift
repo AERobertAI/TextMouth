@@ -238,7 +238,7 @@ struct LibraryViewEditorSheet: View {
     }
 
     /// Add Condition has no current selection. The new controls precede
-    /// its button, so one swipe back reaches the new value.
+    /// its button, so one step back reaches the new value, which is said.
     @ViewBuilder
     private var addCondition: some View {
         #if os(iOS)
@@ -246,17 +246,18 @@ struct LibraryViewEditorSheet: View {
             title: Wording.addCondition, value: "", choices: { conditionChoices }, selected: nil, waitsForDismissal: true
         ) { kind in
             guard let added = model.addCondition(kind) else { return }
-            let words = Self.conditionValue(added, folders: folders)
             let number = model.conditions.count
-            let result = SentenceWording.labelled(Wording.conditionLabel(number), words)
             PhoneAnnouncer.sayResult(
-                result, after: VoiceOverAnnouncer.afterSheetDelay,
+                Self.saidAdded(added, number: number, folders: folders), after: VoiceOverAnnouncer.afterSheetDelay,
                 isCurrent: model.stillShows(added, number: number)
             )
         }
         .id(Anchor.addCondition)
         #else
-        Button(Wording.addCondition) { model.addCondition() }
+        Button(Wording.addCondition) {
+            guard let added = model.addCondition() else { return }
+            VoiceOverAnnouncer.announce(Self.saidAdded(added, number: model.conditions.count, folders: folders))
+        }
         #endif
     }
 
@@ -334,6 +335,11 @@ struct LibraryViewEditorSheet: View {
     /// individual values remain independently editable on following rows.
     static func conditionValue(_ draft: LibraryViewConditionDraft, folders: LibraryFolderChoices) -> String {
         Wording.phrase(of: draft.condition, folderName: folders.name(of:))
+    }
+
+    /// What VoiceOver says of the condition `draft`, just added.
+    static func saidAdded(_ draft: LibraryViewConditionDraft, number: Int, folders: LibraryFolderChoices) -> String {
+        SentenceWording.labelled(Wording.conditionLabel(number), conditionValue(draft, folders: folders))
     }
 
     /// The row of the condition `id`, numbered `number` in every spoken
