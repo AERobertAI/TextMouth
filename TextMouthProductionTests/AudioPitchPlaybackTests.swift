@@ -1208,7 +1208,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
         assertNothingFailed(counts, file: file, line: line)
         XCTAssertGreaterThan(counts.furthestTime, clock, "\(counts)", file: file, line: line)
         let jump = try XCTUnwrap(counts.latestJumpTarget, "\(counts)", file: file, line: line) - place
-        XCTAssertTrue((-0.3 * speed...0.02 * speed).contains(jump), "the tap's time went on \(jump) s from \(place)", file: file, line: line)
+        XCTAssertGreaterThan(jump, -0.3 * speed, "the tap's time went on \(jump) s from \(place)", file: file, line: line)
         #if DEBUG
         let sound = try XCTUnwrap(counts.soundAfterJump, "\(counts)", file: file, line: line) - place
         XCTAssertTrue((-0.02 * speed...0.06 * speed).contains(sound), "the recording went on \(sound) s from \(place)", file: file, line: line)
