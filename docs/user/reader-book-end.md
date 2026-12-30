@@ -217,10 +217,11 @@ Places saved before TextMouth kept their words take them from each book as it re
 Nothing is spoken or shown; an audiobook's places count time and need none.
 
 ## Places follow their words
-<!-- id: reader-places-follow-their-words; keys: Redo Text Extraction, Replace Existing, re-read, text changed, bookmarks move, skipped sections; src: TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+PlaceSnapshots.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
+<!-- id: reader-places-follow-their-words; keys: Redo Text Extraction, Replace Existing, re-read, text changed, bookmarks move, skipped sections; src: TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/PlaceSnapshots.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+PlaceSnapshots.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift -->
 
 Your places follow their words when a book's text changes.
 When TextMouth reads a book's text again, after an update changes how it reads books, your reading position, bookmarks, and skipped sections stay with their words.
+If an automatic update to a [PDF](reads-text-files.md#pdf-files) would lose a marked word or move you to another page, TextMouth keeps the reading you have.
 An update that gives books pages makes it read them again at the next launch (see [A book's package](book-packages.md)).
 They stay with their words after Redo Text Extraction too.
 When a book's text changes in any other way, they still do: each time you open a book, TextMouth checks every saved place, and finds one whose words have moved.

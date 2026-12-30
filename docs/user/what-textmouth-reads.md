@@ -189,7 +189,7 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
 - The marks that show bold, italic, and strikethrough are never spoken.
 
 ### Headers, footers, and comments
-<!-- id: headers-footers-comments; keys: Read headers and footers, Read comments, page header, running head, date, annotation, reviewer, print header; src: TextMouth/Parsers/MarginReading.swift, TextMouth/Parsers/MarginLines.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/DOCXParser+Margins.swift, TextMouth/Parsers/WordDocumentMargins.swift, TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/ODTMasterPages.swift, TextMouth/Parsers/RTFMargins.swift, TextMouth/Parsers/IWork/IWorkMargins.swift, TextMouthModuleTests/OfficeMarginTests.swift -->
+<!-- id: headers-footers-comments; keys: Read headers and footers, Read comments, page header, running head, date, annotation, reviewer, print header; src: TextMouth/Parsers/IWork/IWorkDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/MarginReading.swift, TextMouth/Parsers/MarginLines.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/DOCXParser+Margins.swift, TextMouth/Parsers/WordDocumentMargins.swift, TextMouth/Parsers/WordMLReader.swift, TextMouth/Parsers/ODTMasterPages.swift, TextMouth/Parsers/RTFMargins.swift, TextMouth/Parsers/IWork/IWorkMargins.swift, TextMouthModuleTests/OfficeMarginTests.swift -->
 
 Under Documents in [Settings](settings.md#documents), "Read headers and footers" and "Read comments" start off.
 Both work in Word (.docx), Word 97-2003, Word 2003 XML, OpenDocument text, rich text with or without attachments, and Pages documents from 2013 on.
@@ -211,8 +211,8 @@ Both work in Word (.docx), Word 97-2003, Word 2003 XML, OpenDocument text, rich 
   Slide numbers have their own switch, "Read slide numbers", on by default.
   The comments switch doesn't apply to slides or sheets.
 
-In PDFs, including the previews in Pages ’09 files, and in scans, TextMouth can't reliably distinguish a running head or page number from a line of text.
-It reads those lines with the page.
+In [PDFs](reads-text-files.md#pdf-files), including the previews in Pages ’09 files, TextMouth can leave out a running head or page number that repeats at the same edge on at least three pages.
+You may still hear one that looks like part of the text, or one read by text recognition.
 The switches leave Word 6 and Word 95 documents alone.
 The running heads of a braille book are [left out](reads-daisy-and-braille.md) whatever the setting.
 

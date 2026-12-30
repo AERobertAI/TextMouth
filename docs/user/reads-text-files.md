@@ -5,11 +5,13 @@ Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
 
 ## PDF files
-<!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
+<!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
 
 - TextMouth uses the PDF's outline and the size and position of the print to find headings.
   A footnote can interrupt a sentence that runs from one column to the next, and a page number can sound like part of a table.
   On a line that mixes right-to-left and left-to-right text, words can come in the wrong order.
+- When an update checks the order of the print in a PDF already in your library, it leaves edits and text from recognition alone.
+  It also checks [your saved places](reader-book-end.md#places-follow-their-words).
 - A page that holds only a scanned image is read with the Mac's or iPhone's own text recognition, as [a picture of a page](#pictures-of-pages-and-comic-book-archives) is.
   So is a picture on a page with text of its own, unless that text already lies over it.
 - When you open a scanned PDF that an earlier version of TextMouth read, TextMouth asks "Read This Book's Pages Again?"
@@ -43,7 +45,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A book already in the library keeps its words, and gains those of the pages that could be read.
 
 ## Pictures of pages and comic book archives
-<!-- id: pictures-comic-archives; keys: photo, PNG, TIFF, CBZ, comic, manga, ComicInfo.xml, text recognition; status: incomplete; issues: T10; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/RecognizedTextLine.swift -->
+<!-- id: pictures-comic-archives; keys: photo, PNG, TIFF, CBZ, comic, manga, ComicInfo.xml, text recognition; src: TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/PageImageDecoder.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouth/Parsers/PageImageText.swift, TextMouth/Parsers/PageImageWording.swift, TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/ComicPage.swift, TextMouth/Parsers/ComicPageOrder.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/RecognizedTextLine.swift -->
 
 - A picture of a page (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) is read with the Mac's or iPhone's own text recognition, and its words become the book.
   A TIFF of several pages gives a chapter for each page that has text.
@@ -61,7 +63,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   Print so tight that every letter touches can still lose words, and nothing says so.
 - Print in other scripts, such as Arabic, Chinese, Cyrillic, Hindi, Japanese, Korean and Thai, is read where your version of macOS or iOS can read it.
   You choose no language: a page, or a line, that isn't in the Latin alphabet is looked at once more for every script.
-  Greek and Hebrew can't be read, and neither can Chinese or Japanese set down the page, as in most manga (T10).
+  Text recognition can't read Greek or Hebrew, or Chinese or Japanese set down the page, as in most manga.
 - The first scanned page can take a minute or two on a Mac, while macOS prepares its text recognition, and again after an update of macOS or when the disk has been nearly full.
 - Every picture, TIFF page, and archive picture is a page of the book.
 - The book's title is the file's name, unless ComicInfo.xml gives one.
