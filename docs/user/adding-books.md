@@ -127,7 +127,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   - The book takes the name of the folder the link leads to, not the link's name, and that folder is what the book records as its source.
   - Links inside the folder are not followed, so a link inside a folder cannot lead the import elsewhere.
   - A link to nothing is still an error.
-    A link to a file is left as it is.
+    A link to a file is imported as a copy of that file, under the link's name.
 
 ## A folder of several books
 <!-- id: import-folder-of-books; keys: Folder of Books, Only the Unpacked Books, Import Everything, downloads folder, loose book; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/Models/CollectionWording.swift; status: incomplete; issues: FR79 -->

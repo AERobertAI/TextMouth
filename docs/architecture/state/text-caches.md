@@ -17,6 +17,7 @@ An eBraille book's `EBrailleReader.markdown(of:table:)` writes both its cache an
   MarkdownCacheService.generateReportedCacheAnalyzeAndStamp runs for startup maintenance (extractMissingContentCaches, through TextCacheUpdateQueue), for Redo Text Extraction in Storage settings, and for the legacy migration.
   TextCacheUpdateQueue runs ordinary EPUBs on two utility workers and everything else one at a time.
   Each update first waits for the edit sessions' queue, so that a shortening for Edit Text ends, with its record, before the pass looks at the book.
+  It then takes the book's place from the library's row (`LibraryViewModel.atItsPlaceNow(_:)`), which follows a book moved to another folder since the batch began, and passes over one that has left the library.
   Maintenance leaves a book whose files are in the cloud as it is (see [Maintenance in a cloud library](cloud-state.md)).
   The extraction a cache is written from parses each EPUB document once: EPUBParser converts a document to Markdown from the DOM its contents scan parsed, and again only when a contents page later in the book names a new destination in it.
   It asks whether an element is hidden only in markup that holds the word (PublicationSemantics.mayCarryHiddenAttribute(_:)).

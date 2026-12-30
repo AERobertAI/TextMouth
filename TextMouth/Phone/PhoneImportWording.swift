@@ -284,7 +284,7 @@ enum PhoneProgressCommand: Hashable {
             switch self {
             case .speakImport:
                 words = importing()
-                    ? PhoneImportWording.cardSummary(copying: copying(), state: progress.state, at: Date())
+                    ? PhoneImportWording.cardSummary(copying: copying(), state: progress.state, at: progress.now())
                     : ImportProgressWording.noImportUnderWay
             case .speakDownload:
                 words = downloadStatus()

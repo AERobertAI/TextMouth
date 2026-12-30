@@ -183,6 +183,19 @@ final class PhoneImportBranchTests: XCTestCase {
         ))
     }
 
+    /// A download given up after two minutes without progress is told of its file alone. Of several files chosen
+    /// together none came in with it, so the alert titled Nothing Imported tells of it. Read from the source, since no
+    /// test can keep a download waiting that long.
+    func testAStalledDownloadAmongSeveralFilesIsToldByTheAlertOnThePhone() throws {
+        let copier = try Self.source("Platform/iOS/Services/PhoneImportCopier.swift")
+        let ending = try XCTUnwrap(copier.components(separatedBy: "        case .stalled(let name):\n").last)
+        let told = try XCTUnwrap(ending.components(separatedBy: "        case .cancelled:\n").first)
+        XCTAssertTrue(told.contains("if request.urls.count == 1 {\n                library.tellOfImport(reason)\n"), told)
+        XCTAssertTrue(told.contains(
+            "library.presentAlert(reason, title: ImportProgressWording.nothingImportedTitle, keeping: kept)"
+        ), told)
+    }
+
     /// What is chosen in Add to Library, a row or files, closes the sheet by the one function that keeps VoiceOver from
     /// going back to the button while the choice opens (FR109). Read from the source, since without VoiceOver a request
     /// made in vain shows nowhere.

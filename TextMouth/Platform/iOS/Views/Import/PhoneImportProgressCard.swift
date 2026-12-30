@@ -26,8 +26,8 @@ struct PhoneImportProgressCard: View {
         if copier.isUnderWay {
             // Ticks in the steps the time on a book moves in, as the Mac's
             // overlay does, so that time keeps up between reports.
-            TimelineView(.periodic(from: progress.state.book?.startedAt ?? Date(), by: ImportProgressWording.timeOnBookStep)) { context in
-                card(at: context.date)
+            TimelineView(.periodic(from: progress.state.book?.startedAt ?? Date(), by: ImportProgressWording.timeOnBookStep)) { _ in
+                card(at: progress.now())
             }
         }
     }

@@ -834,6 +834,42 @@ final class RefusedRereadTests: XCTestCase {
         await fulfillment(of: [told], timeout: 60)
     }
 
+    /// An hour's Redo leaves time to move a book to another folder and to remove one. The first is read where it is by its turn, and
+    /// neither is called unreadable.
+    @MainActor
+    func testRedoFollowsABookMovedMeanwhileAndForgetsARemovedOne() async throws {
+        let first = try makeBook("First", format: .txt, file: Data("Tide tables.".utf8))
+        let moved = try makeBook("Moved", format: .txt, file: Data("Bus times.".utf8))
+        let removed = try makeBook("Removed", format: .txt, file: Data("Ferry fares.".utf8))
+        let folder = "Redo \(UUID().uuidString.prefix(8))"
+        addTeardownBlock { try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(folder)) }
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [first, moved, removed], folders: [BookFolder(name: folder)])
+        // The first book isn't done until the move waits for it, so the other two still have their turns to come.
+        let begun = expectation(description: "Redo reads the first book")
+        begun.assertForOverFulfill = false
+        MarkdownCacheService.extractionObserver = { reading in
+            guard reading.id == first.id else { return }
+            begun.fulfill()
+            let deadline = Date().addingTimeInterval(10)
+            while StorageBoundary.shared.heldFor == nil, Date() < deadline { usleep(5_000) }
+        }
+        defer { MarkdownCacheService.extractionObserver = nil }
+
+        let redo = Task { await model.redoAllTextExtractionReturningOutcome() }
+        await fulfillment(of: [begun], timeout: 10)
+        model.library.books.removeAll { $0.id == removed.id }
+        try FileManager.default.removeItem(at: removed.tmbDirectory)
+        let move = await model.moveBooksReturningOutcome([moved], toFolder: folder, announceCompletion: false)
+        XCTAssertTrue(move.succeeded, move.message ?? "")
+        let outcome = await redo.value
+
+        XCTAssertEqual(outcome, LibraryViewModel.textReextractionOutcome(skippedInCloud: 0))
+        let row = try XCTUnwrap(model.bookByID(moved.id))
+        XCTAssertEqual(row.folderPath, folder)
+        XCTAssertEqual(text(of: row)?.contains("Bus times."), true, "the moved book was not read again")
+    }
+
     /// The sentence names up to three books and counts the rest, after the sentences of the books skipped.
     func testRedoTextExtractionNamesThreeBooksAtMost() {
         func sentence(_ titles: String...) -> OperationOutcome {

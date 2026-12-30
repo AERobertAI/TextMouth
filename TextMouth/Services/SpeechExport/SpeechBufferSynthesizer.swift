@@ -131,13 +131,7 @@ struct SystemSpeechBufferSynthesizer: SpeechBufferSynthesizing {
 
     /// The clock the stall limits are timed by: the Mac's uptime, and the iPhone's running time, which does not count
     /// a suspension (`RunningClock.app`).
-    static var defaultClock: RunningClock {
-        #if os(macOS)
-        .system
-        #else
-        .app
-        #endif
-    }
+    static var defaultClock: RunningClock { .work }
 
     /// How long a write waits for a buffer.
     let stallLimits: StallLimits

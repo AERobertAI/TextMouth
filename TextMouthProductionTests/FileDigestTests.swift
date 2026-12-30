@@ -31,6 +31,24 @@ final class FileDigestTests: XCTestCase {
         XCTAssertEqual(try FileDigest.sha256(of: file), expected)
     }
 
+    /// A large file is never held in memory, though the caller's autorelease pool lasts for the whole of it: Add from URL…
+    /// digests files of up to 2 GB, on an iPhone too.
+    func testALargeFileIsNotHeldInMemory() throws {
+        let file = try makeFolder().appendingPathComponent("large.bin")
+        XCTAssertTrue(FileManager.default.createFile(atPath: file.path, contents: nil))
+        // Only a length: the file takes no room on the disk.
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: 256 * 1_048_576)
+        try handle.close()
+
+        let grown = try autoreleasepool { () -> Double in
+            let before = Double(try XCTUnwrap(MemoryFootprint.current()))
+            _ = try FileDigest.sha256(of: file)
+            return (Double(try XCTUnwrap(MemoryFootprint.current())) - before) / 1_048_576
+        }
+        XCTAssertLessThan(grown, 64, "the digest of 256 MB kept \(grown) MB")
+    }
+
     /// An empty file has the digest of no bytes.
     func testEmptyFile() throws {
         let file = try makeFolder().appendingPathComponent("empty")

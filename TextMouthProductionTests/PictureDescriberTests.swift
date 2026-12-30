@@ -841,6 +841,34 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(again, "Ready")
     }
 
+    /// Quitting the Mac app used to end a run where it stood, and lost all
+    /// it had described. The quit now stops it as Cancel does, and waits for
+    /// its save.
+    @MainActor
+    func testAQuitStopsTheRunAndWaitsForItsSave() async {
+        let jobs = PictureDescriptionJobs(), quit = jobs.quitWork()
+        var steps: [String] = []
+        XCTAssertFalse(quit.isRunning(), "nothing is described, so nothing holds the quit")
+        let run = Task {
+            await jobs.run(UUID()) {
+                // The picture in hand, which only a cancel cuts short.
+                try? await Task.sleep(for: .seconds(5))
+                steps.append(Task.isCancelled ? "Stopped" : "Described to the end")
+                await Task.yield()
+                steps.append("Saved")
+                return "Saved"
+            }
+        }
+        let began = await eventually { quit.isRunning() }
+
+        XCTAssertTrue(began)
+        await quit.end()
+        XCTAssertEqual(steps, ["Stopped", "Saved"])
+        let result = await run.value
+        XCTAssertEqual(result, "Saved")
+        XCTAssertFalse(quit.isRunning())
+    }
+
     /// A simulated phone leaves the screen during a picture. The save
     /// has a hold, and the listener hears its outcome once on return.
     @MainActor
@@ -1619,6 +1647,93 @@ final class PictureDescriberTests: XCTestCase {
             XCTAssertEqual(saved.source, edited ? .edited : .machine)
             XCTAssertTrue(saved.text.hasPrefix(edited ? "My chart." : "The bars rise."))
         }
+    }
+
+    /// A book moved to another folder while its pictures are described keeps
+    /// what was written: the descriptions and the text that holds them go
+    /// into its package where it is now, and nothing into the folder it left.
+    /// So do those of a run that ends while the move still waits for other
+    /// work, as for an import.
+    @MainActor
+    func testABookMovedDuringTheRunKeepsItsDescriptions() async throws {
+        for behindOtherWork in [false, true] {
+            try await checkAMoveDuringTheRun(behindOtherWork: behindOtherWork)
+        }
+    }
+
+    /// Moves a book while its one picture is described, and checks where the descriptions went.
+    @MainActor
+    private func checkAMoveDuringTheRun(behindOtherWork: Bool) async throws {
+        let epub = try makeEPUB()
+        var described = try makeBook(holding: epub.url)
+        try described.saveBookInfoThrowing()
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &described))
+        let book = described
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        let shelf = "Charts-\(UUID().uuidString)"
+        addTeardownBlock { try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(shelf)) }
+        XCTAssertEqual(library.createFolderReturningOutcome(name: shelf, parentPath: ""), .success(nil))
+        let finish = makeGate()
+        let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise.")) { _ in
+            guard behindOtherWork else {
+                let moved = await library.moveBooksReturningOutcome([book], toFolder: shelf)
+                XCTAssertEqual(moved, .success(nil))
+                return
+            }
+            // Other work outlasts the run, which ends at once now: the move waits for it, and the run's save for the move.
+            await beginMove(of: book, toFolder: shelf, in: library, waitingFor: finish)
+            DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { finish.signal() }
+        }
+        let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
+
+        let report = await library.describePictures(of: book, describer: describer)
+
+        XCTAssertEqual(report, PictureWording.finished(described: 1, left: 0))
+        let moved = try XCTUnwrap(library.bookByID(book.id))
+        XCTAssertEqual(moved.folderPath, shelf)
+        let saved = PictureDescriptionStore.read(from: moved.tmbDirectory).record
+        XCTAssertTrue(saved?.description(forDigest: BookPicture.digest(of: epub.chart))?.text.hasPrefix("The bars rise.") == true)
+        XCTAssertTrue(try cachedMarkdown(of: moved).contains("The bars rise."))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path), "Something was written where the book was")
+    }
+
+    /// Replace Existing keeps the descriptions, the listener's own words among them, and writes the new copy's text with
+    /// them, so a bookmark behind one stays at its words. Undone, it leaves the new copy as its import made it.
+    func testANewCopyTakesOverTheDescriptions() throws {
+        let epub = try makeEPUB()
+        let own = PictureDescription(
+            digest: BookPicture.digest(of: epub.chart), source: .edited, text: "My own words for the chart", createdAt: PictureFixtures.date
+        )
+        let record = PictureDescriptionRecord(pictures: [own])
+        var existing = try makeBook(holding: epub.url)
+        try PictureDescriptionStore.write(record, into: existing.tmbDirectory)
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &existing))
+        let text = try XCTUnwrap(MarkdownCacheService.parseMultiChapterMarkdownRefusing(
+            cachedMarkdown(of: existing), bookTitle: existing.title, bookAuthor: existing.author
+        ).chapters.last).text
+        let end = try XCTUnwrap(text.range(of: "The end of the reach"))
+        existing.bookmarks = [Bookmark(
+            number: 1, chapterIndex: 1, characterOffset: text.distance(from: text.startIndex, to: end.lowerBound),
+            label: "End", dateCreated: PictureFixtures.date
+        )]
+        try existing.saveBookInfoThrowing()
+        var copy = try makeBook(holding: epub.url)
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &copy))
+        try copy.saveBookInfoThrowing()
+        let imported = try cachedMarkdown(of: copy)
+        XCTAssertFalse(imported.contains(own.text))
+
+        let replacement = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+
+        XCTAssertEqual(PictureDescriptionStore.read(from: replacement.book.tmbDirectory).record, record)
+        XCTAssertTrue(try cachedMarkdown(of: replacement.book).contains(own.text), "The new text lacks the listener's words")
+        XCTAssertEqual(replacement.book.bookmarks.map(\.characterOffset), existing.bookmarks.map(\.characterOffset))
+
+        replacement.undo()
+
+        XCTAssertEqual(PictureDescriptionStore.read(from: copy.tmbDirectory), .missing)
+        XCTAssertEqual(try cachedMarkdown(of: copy), imported)
     }
 
     /// Run the command a listener chooses on a book with descriptions

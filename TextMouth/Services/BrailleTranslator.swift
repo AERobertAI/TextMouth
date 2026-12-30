@@ -56,11 +56,7 @@ enum BrailleTranslator {
     /// (`Tool.clock`): on the iPhone the app's, which counts only the time
     /// TextMouth runs (B18), as the engine it translates on is timed; on the
     /// Mac the system's uptime, counted whole.
-    #if os(iOS)
-    static let toolClock = RunningClock.app
-    #else
-    static let toolClock = RunningClock.system
-    #endif
+    static let toolClock = RunningClock.work
 
     /// What runs a translation, and what watches it: the bundled helper in
     /// the app, replaced in tests by a stand-in child (a `sleep`, `false`)

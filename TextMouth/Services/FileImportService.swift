@@ -1696,10 +1696,12 @@ enum FileImportService {
             try run.begin(.readingSource)
             try checkCaptionSize(at: sourceURL, format: format)
             let package = try daisyPackage(of: sourceURL, format: format)
+            let (hash, sourceStamp) = try OriginalFileStamp.taken(of: sourceURL) {
+                try checksum ?? importHash(of: sourceURL, package: package)
+            }
             // Only a checksum computed here can share the grade walk's
             // check that the source stayed put throughout both reads.
-            let beforeHash = format == .braille && checksum == nil ? FileStamp(of: sourceURL) : nil
-            let hash = try checksum ?? importHash(of: sourceURL, package: package)
+            let beforeHash = format == .braille && checksum == nil ? sourceStamp?.stamp : nil
             // A braille book's table and braille file characters, decided
             // once, here, so the title page below is read with the table the
             // book will be read with, a guessed one included (brfguess).
@@ -1751,6 +1753,9 @@ enum FileImportService {
 
             try run.begin(.copying, in: staging.directory)
             let stagedFile = try stageContent(of: sourceURL, format: format, package: package, in: staging.directory)
+            // Another program can still be writing the file. The copy would
+            // then be cut short, or a later edition than its checksum says.
+            try sourceStamp?.checkUnchanged(at: sourceURL)
             // Only here do the bytes settle the format. If the chosen
             // .azw is KFX, say that its selected page file stayed behind.
             let pageFileNotice = format == .mobi
@@ -2202,10 +2207,9 @@ enum FileImportService {
     /// a DAISY book kept as loose files; otherwise the source file itself,
     /// under the name `stagedFileName(for:)` gives it.
     ///
-    /// A text document that is a symbolic link is copied as what it points
-    /// to, a real file or folder named as the link was: a link copied as a
-    /// link would point out of the package, to a place that may change or
-    /// vanish. An audio file keeps today's handling (team audiofmt owns it).
+    /// A source that is a symbolic link is copied as what it points to, a
+    /// real file or folder named as the link was: a link copied as a link
+    /// would point out of the package, to a place that may change or vanish.
     ///
     /// Nothing copied stays locked or read-only, though the listener's file
     /// may be: a locked copy could be neither changed nor removed (B205), a
@@ -2218,17 +2222,16 @@ enum FileImportService {
     ) throws -> URL {
         guard let package else {
             let stagedFile = directory.appendingPathComponent(stagedFileName(for: source, format: format))
-            let isText = format != .audio
-            try FileManager.default.copyItem(at: isText ? source.resolvingSymlinksInPath() : source, to: stagedFile)
+            try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: stagedFile)
             // An audio file's companion (a WavPack correction file beside
             // it) is staged beside it, for the conversion to find.
-            if !isText, let companion = OwnAudioConverter.companion(of: source) {
+            if let companion = OwnAudioConverter.companion(of: source) {
                 try FileManager.default.copyItem(
                     at: companion, to: stagedFile.deletingPathExtension().appendingPathExtension(companion.pathExtension))
             }
             SavedFile.unlockAll(in: directory)
             // Only now, for nothing can be removed from a locked or read-only folder.
-            if isText { try removeSymbolicLinks(in: stagedFile) }
+            try removeSymbolicLinks(in: stagedFile)
             return stagedFile
         }
         logShortfalls(of: package)
@@ -3445,6 +3448,9 @@ enum FileImportService {
     ///     files not yet imported are left alone, the books already imported
     ///     are kept, and the result says after how many of how many files
     ///     the batch stopped (TODO I05).
+    ///   - isDataless: whether a file is only in the cloud, so that reading
+    ///     its checksum brings it here (`OriginalFileStamp.taken`); tests
+    ///     stand in for it.
     ///   - checksum: reads the checksum a file is known by, which the
     ///     duplicate check compares (`importHash(of:)`); tests count its
     ///     reads.
@@ -3464,6 +3470,7 @@ enum FileImportService {
         match: (String) -> LibraryChecksumMatch = { _ in .held },
         progress: ((ZipImportProgress) -> Void)? = nil,
         isCancelled: ImportCancellationCheck = { false },
+        isDataless: (URL) -> Bool = { DatalessFiles.isDataless($0) },
         checksum: (URL) throws -> String = { try importHash(of: $0) },
         importer: (URL, String, String?, ImportStepObserver?) throws -> ImportedBook = { url, folder, known, observer in
             try importFileWithReport(from: url, checksum: known, toFolder: folder, observer: observer)
@@ -3574,8 +3581,9 @@ enum FileImportService {
                 hash = try? package?.get().md5Hash
             } else {
                 package = nil
-                sourceBeforeHash = OriginalFileStamp(of: fileURL)
-                hash = try? checksum(fileURL)
+                let read = OriginalFileStamp.taken(of: fileURL, isDataless: isDataless) { try? checksum(fileURL) }
+                sourceBeforeHash = read.stamp
+                hash = read.value
             }
             var isKnownChecksum = hash.map { seenHashes.contains($0) } ?? false
             let isListedBook = (try? package?.get().bookID).map { seenBookIDs.contains($0) } ?? false
@@ -3624,9 +3632,7 @@ enum FileImportService {
                     // and hide a later copy of that book as a duplicate.
                     if step == .copying || step == .publishing {
                         guard sourceFolder?.isCurrent != false else { throw OriginalFileChanged() }
-                        if let sourceBeforeHash, OriginalFileStamp(of: fileURL)?.stillHoldsArchive(sourceBeforeHash) != true {
-                            throw OriginalFileChanged()
-                        }
+                        try sourceBeforeHash?.checkUnchanged(at: fileURL)
                     }
                     // Record only this archive's copies, before the directory
                     // is renamed and visible to another program.
@@ -5509,13 +5515,18 @@ enum FileImportService {
     /// recorded in `unanswered`, while its folder or the marker is in the
     /// cloud, where another Mac sharing the library may still be asking its
     /// question. `access` is how the repair reaches the packages' files.
+    ///
+    /// `onLeftOut` is called for each book the walk leaves out because its
+    /// package is in the cloud, or its record is there and can't be read, and
+    /// for each folder it can't look into, whose books stay unseen.
     @discardableResult
     static func adoptOrphanedTMBPackages(
         library: inout Library,
         libraryDirectory: URL = TextMouthPaths.libraryDir,
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil,
-        unanswered: UnansweredDuplicates? = nil
+        unanswered: UnansweredDuplicates? = nil,
+        onLeftOut: @escaping () -> Void = {}
     ) -> Int {
         let fm = FileManager.default
         let libraryDir = libraryDirectory
@@ -5551,7 +5562,12 @@ enum FileImportService {
             guard let enumerator = fm.enumerator(
                 at: libraryDir,
                 includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
+                options: [.skipsHiddenFiles],
+                errorHandler: { folder, _ in
+                    // A new library has no folder yet, and leaves out nothing.
+                    if !access.isGone(folder) { onLeftOut() }
+                    return true
+                }
             ) else { return 0 }
 
             while let url = enumerator.nextObject() as? URL {
@@ -5588,6 +5604,9 @@ enum FileImportService {
                 // never chose to keep. The launch's repair sets it aside once
                 // no question waits for it. One in the cloud decides nothing.
                 if passesOverUnansweredDuplicate(at: url, of: missing, access: access, skips: skips, unanswered: unanswered) {
+                    // A package that is itself in the cloud, as Remove
+                    // Download leaves it, can be any book.
+                    if access.isInCloud(url) { onLeftOut() }
                     continue
                 }
 
@@ -5598,8 +5617,15 @@ enum FileImportService {
                     }
                     orphan = found
                 } catch {
-                    // Only a refusal: part of the package is in the cloud.
-                    skips?.record(package: url, of: missing)
+                    onLeftOut()
+                    if DatalessFiles.isDownloadRefusal(error) {
+                        skips?.record(package: url, of: missing)
+                    } else {
+                        DiagnosticLog.event(
+                            .storage,
+                            "ORPHAN_RECORD_UNREADABLE: \(url.lastPathComponent): \(error.localizedDescription)"
+                        )
+                    }
                     continue
                 }
 
@@ -5760,13 +5786,14 @@ enum FileImportService {
 
     /// The book the orphaned package at `url` holds, as its bookInfo.json
     /// describes it and placed in the library folder the package is in, with
-    /// the folder path the record names; nil when it holds none to adopt: its
-    /// record cannot be read, its book was taken out with Remove from Library
-    /// Only, or it has no book file.
+    /// the folder path the record names; nil when it holds none to adopt: it
+    /// has no record, its book was taken out with Remove from Library Only, or
+    /// it has no book file.
     /// - Throws: a download refusal (`DatalessFiles.isDownloadRefusal`) when
     ///   the package, its record, or its removal marker is in the cloud, or
-    ///   its book file can't be looked for without a download (FR02), so
-    ///   nothing is decided about the package.
+    ///   its book file can't be looked for without a download (FR02), and the
+    ///   failure to read a record that is there. Nothing is decided about the
+    ///   package then.
     static func orphanedBook(
         in url: URL,
         libraryDirectory libraryDir: URL,
@@ -5782,10 +5809,10 @@ enum FileImportService {
         let info: BookInfo
         do {
             info = try access.read(record) { try BookInfo.load(from: url) }
-        } catch where DatalessFiles.isDownloadRefusal(error) {
-            throw error
         } catch {
-            return nil
+            // Without a record, as an import cut short leaves it, it is no book.
+            if access.isGone(record) { return nil }
+            throw error
         }
 
         // The user removed this book from the library; it stays out.

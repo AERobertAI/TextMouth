@@ -256,6 +256,7 @@ extension LibraryViewModel {
             return false
         }
         completion(.success(book))
+        followFolder(of: book)
         return true
     }
 
@@ -1220,7 +1221,7 @@ extension LibraryViewModel {
         var proposed = library
         let folder: BookFolder
         do {
-            folder = try proposed.createFolderThrowing(name: name, parentPath: batch.folderPath)
+            folder = try proposed.createFolderThrowing(name: name, parentPath: folderNow(at: batch.folderPath))
         } catch {
             return Self.outcome(refusing: error, context: LibraryViewModelWording.couldNotCreateFolder)
         }

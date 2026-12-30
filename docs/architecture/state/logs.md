@@ -83,6 +83,8 @@ The diagnostic logs.
 <!-- id: logs-repair-610; keys: package, baseline, registers, WEB_BOOK_LOST; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/ViewModels/LibraryViewModel+IndexRecovery.swift, TextMouth/ViewModels/LibraryViewModel+LostWebBooks.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
 
 - `PACKAGE_FOLLOWED` names the package found after its row still pointed to the old folder.
+- `ORPHAN_RECORD_UNREADABLE` names a package no row lists whose record is there and can't be read, and why.
+- `ASTRAY_BOOKS_STAY` counts the books left at a folder's old path, with the failure's domain and code (see [The library folder an import goes into](imports-folders.md#the-library-folder-an-import-goes-into)).
 - `WEB_BOOK_LOST` names a scheduled web book whose package is gone from this device and that now waits for its address again (B196).
 - `AUTHORED_PACKAGE_LEFT` gives the path and reason cleanup failed for a typed book or recording.
 - `LIBRARY_INDEX` reports folder IDs taken from sync and, when the list was restored too, its book count.
