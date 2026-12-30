@@ -53,7 +53,9 @@ import TextMouthParsers
 /// when the choice is about the new file too (`textEncodingToReadAgain(replacing:with:)`,
 /// encodingchoice): the same bytes, or other bytes that name no encoding of
 /// their own and are valid in the choice. Other bytes the choice cannot read
-/// keep their import's reading, and the replacement goes ahead.
+/// keep their import's reading, and the replacement goes ahead. A web page
+/// is read as the article alone or whole, as the old copy is
+/// (`htmlReadingToReadAgain(replacing:with:)`).
 ///
 /// The work is in three parts, so that the old copy's package goes only
 /// once the new copy is committed:
@@ -1525,8 +1527,11 @@ enum DuplicateReplacement {
         /// listener chose its braille file characters and its braille code.
         case brailleFileCodeAndTable(fileCodeID: String, tableID: String)
         /// In the text encoding of this option, a plain-text, Markdown, or
-        /// HTML book's (encodingchoice).
-        case textEncoding(TextEncodingOption)
+        /// HTML book's (encodingchoice), and in `page`, when a page's reading
+        /// is carried too, in one re-read.
+        case textEncoding(TextEncodingOption, page: HTMLReading?)
+        /// In this reading of its page: the article alone, or the whole page.
+        case htmlReading(HTMLReading)
     }
 
     /// How the new copy `copy` is read again before it takes the place of
@@ -1535,7 +1540,8 @@ enum DuplicateReplacement {
     /// (`brailleFileCodeToReadAgain(replacing:with:)`), its braille code
     /// (`brailleTableToReadAgain(replacing:with:)`), the two in one re-read
     /// when both apply, or the text encoding of a text copy
-    /// (`textEncodingToReadAgain(replacing:with:)`). A book is of one kind
+    /// (`textEncodingToReadAgain(replacing:with:)`) and how its page is read
+    /// (`htmlReadingToReadAgain(replacing:with:)`). A book is of one kind
     /// or the other, so the braille readings and the text encoding never
     /// both apply.
     private static func readingToCarry(replacing existing: Book, with copy: Book) -> CopyReading? {
@@ -1545,8 +1551,20 @@ enum DuplicateReplacement {
         case let (fileCode?, table?): return .brailleFileCodeAndTable(fileCodeID: fileCode, tableID: table)
         case let (fileCode?, nil): return .brailleFileCode(id: fileCode)
         case let (nil, table?): return .brailleTable(id: table)
-        case (nil, nil): return textEncodingToReadAgain(replacing: existing, with: copy).map(CopyReading.textEncoding)
+        case (nil, nil):
+            let page = htmlReadingToReadAgain(replacing: existing, with: copy)
+            return textEncodingToReadAgain(replacing: existing, with: copy).map { CopyReading.textEncoding($0, page: page) }
+                ?? page.map(CopyReading.htmlReading)
         }
+    }
+
+    /// How the page of the new copy `copy` is read again before it takes the place of `existing`: as the article alone or
+    /// whole (FR67), as `existing` records it, or nil when the import read it so or nothing is recorded. An import reads a
+    /// file of the listener's own whole, while they may have chosen Article only for the old copy in Book Settings.
+    static func htmlReadingToReadAgain(replacing existing: Book, with copy: Book) -> HTMLReading? {
+        guard existing.offersHTMLReadingChoice, copy.offersHTMLReadingChoice,
+              let reading = existing.htmlReading, reading != copy.standingHTMLReading else { return nil }
+        return reading
     }
 
     /// The braille file characters, by their id, that the new copy `copy`
@@ -1705,6 +1723,7 @@ enum DuplicateReplacement {
     ///   a reading that failed.
     private static func readCopyAgain(_ copy: Book, as reading: CopyReading, access: MaintenanceFileAccess) throws -> CopyReadAgain? {
         let choice: TextRereadChoice
+        var copy = copy
         switch reading {
         case .brailleFileCode(let id):
             choice = .brailleFileCode(try fileCode(withID: id, for: copy))
@@ -1714,8 +1733,12 @@ enum DuplicateReplacement {
             choice = .brailleFileCodeAndTable(
                 try fileCode(withID: fileCodeID, for: copy), table(withID: tableID)
             )
-        case .textEncoding(let option):
+        case let .textEncoding(option, page):
             choice = .textEncoding(option)
+            // The re-read takes the page's reading from the row, and records it.
+            copy.htmlReading = page ?? copy.htmlReading
+        case .htmlReading(let page):
+            choice = .htmlReading(page)
         }
         return try writingAnew(copy, access: access) {
             let reread = LibraryViewModel.rereadText(

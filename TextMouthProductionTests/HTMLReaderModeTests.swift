@@ -47,17 +47,21 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
     // MARK: - Fixtures
 
     /// An HTML book of the library holding `html`, with its text cached as
-    /// the book says it is read.
-    private func makeHTMLBook(_ title: String, html: String, reading: HTMLReading? = nil, source: WebSource? = nil) throws -> Book {
+    /// the book says it is read, in the encoding `encoding` records.
+    private func makeHTMLBook(
+        _ title: String, html: String, reading: HTMLReading? = nil, source: WebSource? = nil,
+        hash: String = UUID().uuidString, encoding: TextEncodingRecord = .unrecorded
+    ) throws -> Book {
         let packageName = "\(title)-\(UUID().uuidString).tmb"
         let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: packageName)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
         let file = package.appendingPathComponent("\(title).html")
         try html.write(to: file, atomically: true, encoding: .utf8)
-        let book = Book(
-            title: title, format: .html, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
+        var book = Book(
+            title: title, format: .html, filePath: file.path, md5Hash: hash, folderPath: folderPath,
             tmbDirectoryName: packageName, cacheFormatVersion: "3.0.3", htmlReading: reading, webSource: source
         )
+        book.textEncodingRecord = encoding
         return try commitCache(of: book)
     }
 
@@ -399,6 +403,30 @@ final class HTMLReaderModeTests: CloudMaintenanceTestCase {
         XCTAssertTrue(try cachedText(of: book).contains("Most read"))
         XCTAssertEqual(model.bookByID(book.id)?.htmlReading, .wholePage)
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.htmlReading, .wholePage)
+    }
+
+    /// The copy that replaces a page set to Article only is read so too, also
+    /// together with an encoding chosen for the page, though its import read
+    /// it whole. A replacement that doesn't go ahead leaves it as imported.
+    func testReplaceExistingKeepsHowThePageIsRead() throws {
+        for encoding in [TextEncodingRecord.unrecorded, TextEncodingRecord(identifier: "windows-1252", source: .chosen)] {
+            // The same bytes, which a choice of encoding is about.
+            let hash = UUID().uuidString
+            let existing = try makeHTMLBook("Gazette", html: WebTestPages.article(), reading: .article, hash: hash, encoding: encoding)
+            let copy = try makeHTMLBook("Gazette Again", html: WebTestPages.article(), hash: hash)
+            XCTAssertTrue(try cachedText(of: copy).contains("Most read"), "the import must read the whole page, or this proves nothing")
+
+            let replacement = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+
+            XCTAssertEqual(replacement.book.htmlReading, .article)
+            XCTAssertEqual(replacement.book.textEncodingRecord.isChosen, encoding.isChosen)
+            XCTAssertEqual(try BookInfo.load(from: replacement.movedTo).metadata.htmlReading, .article)
+            XCTAssertFalse(try cachedText(of: replacement.book).contains("Most read"))
+
+            replacement.undo()
+            XCTAssertNil(try BookInfo.load(from: copy.tmbDirectory).metadata.htmlReading)
+            XCTAssertTrue(try cachedText(of: copy).contains("Most read"))
+        }
     }
 
     /// A page without an article set to Article only is read whole, and

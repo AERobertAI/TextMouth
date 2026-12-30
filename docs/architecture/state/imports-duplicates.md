@@ -258,6 +258,7 @@ What the new copy is read again in (DuplicateReplacement.readingToCarry(replacin
     - the new bytes' import rests on a guess or the Windows-1252 fallback and not on a byte order mark, unmarked Unicode, valid UTF-8, or a declaration,
     - TextEncodingGuesser.guessSevenBit finds nothing in them, and
     - they read strictly in the choice.
+- An HTML book or web archive is also read as the old copy's row records (htmlReadingToReadAgain(replacing:with:)), in the encoding's re-read when both apply.
 
 Other bytes keep their import's reading and the replacement goes ahead.
 A reading that fails refuses the replacement by name as Refusal.copyNotReadAgain, in the re-read's own words (a table this Mac no longer offers, a choice the same bytes can't be read in), and leaves the question open.

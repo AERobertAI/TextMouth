@@ -619,6 +619,8 @@ extension LibraryViewModel {
                 let record = chosen ?? TextEncodingRecord(identifier: updated.textEncoding, source: .automatic)
                 updated.textEncodingRecord = record
                 decidedEncoding = record
+                // The text holds the page as the row has it read, which Replace Existing may have just set.
+                decidedReading = updated.htmlReading
                 decidedCode = nil
                 decidedTable = nil
             case .brailleFileCode(let code):
