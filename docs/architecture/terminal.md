@@ -156,7 +156,7 @@ It removes nothing for a command that has ended meanwhile.
 The question goes to standard error, which keeps it out of the results, and only what is typed after it counts.
 
 ## Checking a build
-<!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments; src: TextMouthProductionTests/TMouthTests.swift, TextMouthProductionTests/AppChannelTests.swift, TextMouthProductionTests/AppRequestTests.swift, TextMouthProductionTests/TMouthDeleteTests.swift, Scripts/l10n/tests/test_pack.py -->
+<!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments; src: TextMouthProductionTests/TMouthTests.swift, TextMouthProductionTests/AppChannelTests.swift, TextMouthProductionTests/AppRequestTests.swift, TextMouthProductionTests/TMouthDeleteTests.swift, Scripts/agents/probes/tmouth-delete/run.py, Scripts/l10n/tests/test_pack.py -->
 
 `TMouthTests` keeps two attachments in the hosted test results.
 `tmouth TestData output` holds the command output for the sample EPUB, its library copy and a local feed.
@@ -170,3 +170,5 @@ Another test saves two later outputs during the first password prompt and checks
 
 `AppChannelTests` has both ends of the channel in a temporary folder, `AppRequestTests` the app's answers and removals, and `TMouthDeleteTests` the command as it is typed.
 A folder stands in for the Trash, and no test looks for the app that runs.
+`Scripts/agents/probes/tmouth-delete/run.py`, a [program of a shared list](../developer/testing-github-list.md#time-limits-and-logs-of-a-part), runs the built command and app on GitHub's Macs.
+Only it shows that the command finds or opens the app, once and in the background, and that files reach the real Trash.
