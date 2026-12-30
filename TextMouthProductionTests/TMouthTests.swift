@@ -4,6 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
 @testable import TextMouthBase
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// Exercise the same dispatcher and streams as Terminal, entirely in process.
@@ -520,6 +521,52 @@ final class TMouthTests: XCTestCase {
         try data.write(to: LibraryFileAwaited.index.url(in: root))
     }
 
+    /// A copied library might still have the old text and notes beside a
+    /// newly protected source. Only a direct request for that file may ask.
+    func testProtectedSourceWinsOverStaleTextAndNotes() throws {
+        let data = try libraryFixture()
+        let source = data.package.appendingPathComponent(data.row.bookFileURL.lastPathComponent)
+        try FileManager.default.copyItem(at: data.file, to: source)
+        var local = data.row
+        local.filePath = source.path
+        let plan = try SealedBook(local, inventory: SealedBook.inventory(in: data.package))
+        let wrapped = data.root.appendingPathComponent("page-list.epub")
+        _ = try plan.seal(data.package, to: wrapped, password: Secret("receipt"))
+        _ = try FileManager.default.replaceItemAt(source, withItemAt: wrapped)
+        let prefix = ["--data-dir", data.root.path]
+        // Every ordering of the record and source must give only
+        // public information, even when the previous reading remains.
+        func checkSavedWordsAreHidden() {
+            XCTAssertEqual(call(prefix + ["search", "coil of cable", "--json"]).text, "[]\n")
+            let info = call(prefix + ["info", data.row.id.uuidString, "--json"])
+            XCTAssertEqual(info.status, 0, info.error)
+            XCTAssertTrue(info.text.contains(data.row.title))
+            XCTAssertFalse(info.text.contains("Check the invoice"))
+            XCTAssertFalse(info.text.contains("coil of cable"))
+        }
+        checkSavedWordsAreHidden()
+        refused(call(["read", source.path]))
+        refused(call(["read", source.path]) { Secret("wrong") })
+        let read = call(["read", source.path]) { Secret("receipt") }
+        XCTAssertEqual(read.status, 0, read.error)
+        XCTAssertTrue(read.text.contains("coil of cable"))
+        XCTAssertFalse(UnlockedSources.isUnlocked(source))
+        XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: source))
+
+        // A copy of the package can be ahead of the record or missing
+        // the large file. In both cases the earlier text is still here.
+        let name = SealedFile.libraryName(for: local.id, format: local.format)
+        let current = data.package.appendingPathComponent(name)
+        try FileManager.default.moveItem(at: source, to: current)
+        checkSavedWordsAreHidden()
+        var record = try StoredBookRecord.read(from: data.package).info
+        record.metadata.originalFileName = name
+        record.metadata.format = .comic
+        try record.saveRecord(to: data.package)
+        try FileManager.default.moveItem(at: current, to: data.root.appendingPathComponent("Offline.cbz"))
+        checkSavedWordsAreHidden()
+    }
+
     /// Inspect the saved record and reading text using either title or ID.
     /// The source path in this copied index is deliberately unusable.
     func testSavedLibrarySearchAndBookDetails() throws {
@@ -552,6 +599,22 @@ final class TMouthTests: XCTestCase {
         refused(call(prefix + ["info", data.row.title]))
         XCTAssertEqual(call(prefix + ["info", data.row.id.uuidString]).text, title.text)
         refused(call(prefix + ["info", "An absent book"]))
+    }
+
+    /// A shell's keyboard types straight marks, and a typeset title has curly ones: search and info find the book by either.
+    func testATitleIsFoundWhicheverMarksWereTyped() throws {
+        let data = try libraryFixture()
+        let prefix = ["--data-dir", data.root.path]
+        let typeset = Book(title: "The Cooper\u{2019}s \u{201C}Yard\u{201D}", author: "Ada O\u{2019}Dell",
+                           format: .txt, filePath: "Yard.txt", md5Hash: "yard")
+        try writeIndex([data.row, typeset], in: data.root)
+        let row = "The Cooper\u{2019}s \u{201C}Yard\u{201D}, Ada O\u{2019}Dell\n\(typeset.id.uuidString)\n"
+        for words in ["cooper's \"yard", "COOPER\u{2019}S", "o'dell"] {
+            let found = call(prefix + ["search", words])
+            XCTAssertEqual(found.text, row, words + found.error)
+        }
+        let info = call(prefix + ["info", "the cooper's \"yard\""])
+        XCTAssertEqual(info.status, 0, info.error)
     }
 
     /// A script can explicitly request a file even if a library book has
@@ -797,6 +860,28 @@ final class TMouthTests: XCTestCase {
         XCTAssertTrue(subscriptions.text.contains("Night Trams\nhttps://trams.example/atom\n"))
         XCTAssertFalse(subscriptions.text.contains("file:"))
         XCTAssertFalse(subscriptions.text.contains("again"))
+    }
+
+    /// A label and its value have the colon of the interface's language,
+    /// and nothing invisible follows an address, which a listener copies
+    /// from Terminal (FU145).
+    func testALabelAndItsValueHaveTheColonOfTheInterfacesLanguage() throws {
+        let book = try copyOfFormatSample("epub3-pages/page-list.epub")
+        let feed = try requireFile("feeds/prefixes-unusual.xml")
+        for (language, colon) in [("en", ": "), ("fr", "\u{a0}: "), ("ja", "："), ("ar", ": ")] {
+            InterfaceLanguage.$scopedLanguage.withValue(language) {
+                let info = call(["info", book.path]).text
+                XCTAssertTrue(info.contains("\n" + BookExportWording.pagesHeading + colon + "7\n"), "\(language): \(info)")
+                let lines = call(["feed", feed.path]).text
+                for (label, value) in [
+                    (MetadataEditorWording.formatRow, "RSS"), (MetadataEditorWording.authorField, "Lucinda Ferraro"),
+                    (AudioEditorWording.fileLabel, "https://cdn.example/odd/1.m4a")
+                ] {
+                    XCTAssertTrue(lines.contains("\n" + label + colon + value + "\n"), "\(language): \(lines)")
+                }
+                XCTAssertEqual(TMouth.labelled(ProtectionWording.passwordLabel, ""), ProtectionWording.passwordLabel + colon)
+            }
+        }
     }
 
     /// No network branch, entity resolution, truncated output or partial

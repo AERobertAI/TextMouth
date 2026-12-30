@@ -120,7 +120,7 @@ extension LibraryViewModel {
         // import carries on from the answer. Others are asked about once the
         // import has ended (FU10).
         if passwords == .whenNeeded,
-           askForPasswordsBeforeImporting(urls, proceed: { [weak self] in
+           askForPasswordsBeforeImporting(urls, from: origin, proceed: { [weak self] in
                self?.importAndOpenFiles(urls: urls, from: origin, passwords: .never)
            }) {
             return
@@ -854,7 +854,7 @@ extension LibraryViewModel {
                 // too large for one (FR66); a protected archive asks for its
                 // password once and is read plain (FR65). Each is then
                 // imported as a plain ZIP archive is.
-                let questions = LibraryCollectionQuestions(library: self, cancellation: cancellation)
+                let questions = LibraryCollectionQuestions(library: self, request: request)
                 let collection = try CollectionArchive(of: url, questions: questions, isCancelled: cancellation.check)
                 defer { collection.remove() }
                 // An archive holding one book, a DAISY book or an audiobook's
@@ -1047,7 +1047,7 @@ extension LibraryViewModel {
             var everything = !found.unpacked.isEmpty
             let singles = found.singleFileCount
             if everything, singles > 0 {
-                let questions = LibraryCollectionQuestions(library: self, cancellation: cancellation)
+                let questions = LibraryCollectionQuestions(library: self, request: request)
                 guard let choice = questions.folder(url.lastPathComponent, books: found.unpacked.count, files: singles) else {
                     // Cancelled as an archive's question is.
                     ImportCancellation.log(url.lastPathComponent, stopped: "at its question")
@@ -1604,7 +1604,7 @@ extension LibraryViewModel {
         // import carries on from the answer. Others are asked about once the
         // import has ended (FU10).
         if passwords == .whenNeeded,
-           askForPasswordsBeforeImporting(urls, proceed: { [weak self] in
+           askForPasswordsBeforeImporting(urls, from: origin, proceed: { [weak self] in
                self?.importFiles(
                    urls: urls, toFolder: folderPath, from: origin,
                    addingToReadingList: addingToReadingList, passwords: .never,

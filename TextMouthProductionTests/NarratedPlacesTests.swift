@@ -471,6 +471,7 @@ final class NarratedPlacesTests: XCTestCase {
         wrapped.setSkippedHeadings(existing.skippedHeadings?.map {
             var skip = $0
             skip.label = skip.label.replacingOccurrences(of: " ", with: "\u{a0}\r\n")
+            skip.length = 900
             return skip
         })
         let moved = try NarratedPlaces.moved(
@@ -488,6 +489,7 @@ final class NarratedPlacesTests: XCTestCase {
             "TextMouth will play any recorded parts of “A Note on Bells”. It couldn't find where to skip them."
         )
         XCTAssertEqual(moved.places.skippedHeadings.map(\.id), [crossing.id])
+        XCTAssertEqual(moved.places.skippedHeadings.map(\.length), [nil], "the text's length counted as the recording's (FU143)")
         XCTAssertEqual(moved.places.waitingSkippedHeadings.map(\.label), ["A\u{a0}\r\nNote\u{a0}\r\non\u{a0}\r\nBells"])
         XCTAssertEqual(moved.putNear.sentence, preparation.putNear.sentence)
         XCTAssertEqual(SyncSkippedHeadingsValue(wrapped).labels, SyncSkippedHeadingsValue(replaced).labels)

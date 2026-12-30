@@ -8,6 +8,8 @@ Part of [TextMouth's documentation](../../README.md).
 
 Logs: the diagnostic logs, which TextMouth writes here unless Storage settings put them on this Mac, so they sit beside your books, move with the library, and sync with it when it is in the cloud.
 They never hold your substitution rules, and they name files by their place inside the data directory or this Mac's TextMouth folder.
+While TextMouth reads a [protected book](book-passwords.md#what-a-password-covers), its diagnostic lines give the book's identifier and the kind of event.
+Protecting a book leaves earlier logs as they were.
 They hold none of your books' text either: a CONTENT_INDEX_REJECTED line, written when a book's saved index is set aside and rebuilt, names a heading that changed by where it changed, never by its words.
 A transcript is a book's text too:
 

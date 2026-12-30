@@ -160,6 +160,8 @@ enum TextRereadWork: Equatable, Sendable {
     /// A book's file being rewritten without its password (FU09,
     /// `LibraryViewModel.removePassword(of:)`).
     case passwordRemoval
+    /// A new password or a different password for the library copy.
+    case passwordChange
 
     /// The work a re-read of `choice` is.
     init(_ choice: TextRereadChoice) {
@@ -186,6 +188,7 @@ enum TextRereadWork: Equatable, Sendable {
         case .tableReading, .marginReading, .scannedPages: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
         case .travelingEdit: return SyncWording.takingEditedTextRefusal(bookTitle: bookTitle)
         case .passwordRemoval: return ProtectionWording.removingRefusal(bookTitle: bookTitle)
+        case .passwordChange: return ProtectionWording.changing
         }
     }
 }
@@ -1051,6 +1054,7 @@ final class TextRereads {
             kind: "text re-reads",
             finishing: {
                 if self.works.values.contains(.passwordRemoval) { return ProtectionWording.removingQuitWork }
+                if self.works.values.contains(.passwordChange) { return ProtectionWording.changingQuitWork }
                 // One whole phrase for each count, as a plural string, that is
                 // true of every other kind of re-read (`TextRereadWork`).
                 let count = self.bookIDs.count

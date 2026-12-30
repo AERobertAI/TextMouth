@@ -158,7 +158,7 @@ extension FeedCenter {
             throw .indexNotWritten
         }
         guard removal.failures.isEmpty else {
-            let stayed = removal.failures.map { "\($0.row.title): \($0.error.localizedDescription)" }
+            let stayed = removal.failures.map { SentenceWording.labelled($0.row.title, $0.error.localizedDescription) }
             DiagnosticLog.event(
                 .feeds,
                 "FEED_DELETE_STOPPED: \(feed.title): \(CountWording.phrase(stayed.count, singular: "package", plural: "packages")) " // l10n: no (debug log text, which stays English)

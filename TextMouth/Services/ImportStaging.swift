@@ -79,6 +79,17 @@ final class ImportStaging {
         }
     }
 
+    /// Re-reading a sealed book always uses private device storage. A
+    /// replacement must instead sit beside its original for an atomic swap.
+    static func forProtection(of package: URL, reading: Bool) throws -> ImportStaging {
+        let folder = reading ? MachineLocalPaths.importStaging : package.deletingLastPathComponent()
+        return try reserve(publishingTo: package, in: folder) { staged in
+            try FileManager.default.createDirectory(
+                at: staged, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700]
+            )
+        }
+    }
+
     /// Copies every item the package at `source` holds, hidden ones
     /// included, into this staged package, as made by `makeEmpty`, so the
     /// staged package holds what a copy of the whole package would. The
@@ -105,10 +116,11 @@ final class ImportStaging {
     /// is removed.
     private static func reserve(
         publishingTo destination: URL,
+        in chosen: URL? = nil,
         create: (URL) throws -> Void
     ) throws -> ImportStaging {
         let destinationFolder = destination.deletingLastPathComponent()
-        let folder = ImportScratchSpace.stagingFolder(publishingTo: destination)
+        let folder = chosen ?? ImportScratchSpace.stagingFolder(publishingTo: destination)
         if folder.standardizedFileURL.path != destinationFolder.standardizedFileURL.path {
             try ImportScratchSpace.prepareFolder(folder)
             DatalessFiles.withoutDownloading {
@@ -171,6 +183,13 @@ final class ImportStaging {
         Self.inUse.remove(name)
     }
 
+    /// A failed return swap can leave the only copy of a late save
+    /// here. The password journal takes over the stage and its cleanup.
+    func leaveForRecovery() {
+        isPublished = true
+        Self.inUse.remove(name)
+    }
+
     // MARK: - Abandoned Packages
 
     /// Whether `name` is one an import gives its staged package:
@@ -197,7 +216,8 @@ final class ImportStaging {
             let leftover = folder.appendingPathComponent(name, isDirectory: true)
             let values = try? leftover.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             guard values?.isDirectory == true, values?.isSymbolicLink != true,
-                  ImportScratchSpace.isAbandoned(leftover, now: now) else { continue }
+                  ImportScratchSpace.isAbandoned(leftover, now: now),
+                  !PasswordChangeJournal.awaitsCheck(name) else { continue }
             if removeStagedPackage(at: leftover) {
                 removed += 1
                 DiagnosticLog.event(

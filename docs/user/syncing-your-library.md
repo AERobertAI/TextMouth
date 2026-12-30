@@ -16,10 +16,10 @@ Nothing exists until you choose a folder: with sync off, TextMouth makes no file
 <!-- id: sync-what-carries; keys: places, bookmarks, skipped headings, folders, reading list, removals, added books, episodes; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncFeedValues.swift -->
 
 Both ways, each device keeping the latest change of each thing:
-- the books you add, and the books you remove;
+- the books you add, [protected ones](book-passwords.md) too, and those you remove;
 - each book's place, bookmarks, and skipped headings;
 - each book's details, such as title, author, series, and narrator, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
-- how each book is read, including its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names before the cells of its tables (0.6.17 or older leaves them out of any book but a spreadsheet);
+- how each book is read: its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names before the cells of its tables (0.6.17 or older: only in a spreadsheet);
 - whether you hear a document's headers, footers, and comments, and a presentation's slide numbers;
 - [how much of a book's formatted text shows at once](reader-pages.md#one-page-at-a-time-in-formatted-text);
 - the web address of a book added from the web, its path inside an archive if it came in one, and how often it reloads;
@@ -187,7 +187,7 @@ The status line says the first of these that is true, in this order:
 8. "3 changes are waiting for iCloud Drive to upload them."
 9. "Files in the sync folder stayed busy too long, so TextMouth stopped waiting for them."
    The system, iCloud Drive, or another app held them; the next sync tries again.
-10. "Some changes from iPhone haven't downloaded yet.
+10. "Some changes from another device haven't downloaded yet.
     TextMouth will try again."
 11. "Up to date.
     Last synced at 9:41 AM."
@@ -346,13 +346,12 @@ Edit Text needs no file: it changes the saved text, and your edit stays when the
 
 Keep on All Devices asks every device that syncs to keep a book's files and to download them when it can.
 While sync is on it replaces Keep on This Mac, in
-- a book's context menu and VoiceOver actions, as Keep on All Devices or Stop Keeping on All Devices, and with several books selected "Keep 3 Books on All Devices";
-- the Library menu, for the books selected;
+- a book's context menu and VoiceOver actions, as Keep or Stop Keeping on All Devices, with several books selected "Keep 3 Books on All Devices";
+- the Library menu, for the books selected, which says "Kept on all devices" or "Not kept on all devices" if nothing changes;
 - Book Settings, where a checkbox says "Kept on all devices", with the hint "Every device that syncs keeps this book's files, and downloads them when it can."
 
 VoiceOver hears "Keeping Moby-Dick on all devices." or "No longer keeping Moby-Dick on all devices."
-A kept book's row says "Kept on this Mac", as any kept book's does.
-The choice syncs, so it holds on the iPhone as well.
+Its row says "Kept on this Mac", as any kept book's does.
 Stopping removes nothing.
 
 The reading list's books are kept as well, on a device that keeps them: the Reading List's checkbox "Keep these books on this Mac" shows while sync is on, and each device chooses for itself.
@@ -374,9 +373,10 @@ Kept books download quietly, their rows saying "Downloading 40%"; the reading li
 <!-- id: sync-reader-place; keys: Moved to the place saved, open book, playing, paused, episodes; src: TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/Models/Book+ReadingState.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
 
 When another device saved a later place in a book that is open and at rest here, the reader moves there, and VoiceOver hears "Moved to the place saved on iPhone."
+Go Back returns to where it was.
 The same goes for an open episode or article.
-The two devices can hold different versions of the book's text, so the reader goes to the words at that place, not to its number.
-When those words aren't in the text shown here, it stays where it is and says nothing, and the next opening of the book looks for them.
+The devices can hold different versions of the text, so the reader goes to the words at that place, not to its number.
+When those words aren't in the text shown here, it stays and says nothing, and the book's next opening looks for them.
 A book that is playing, or paused in the middle of its speech, is never moved.
 If you play it on, its next saved place wins.
 If you close it without playing on, the later place from the other device stays.
@@ -385,7 +385,7 @@ If another device deletes a bookmark while you edit its note here, Save keeps th
 
 Only reading, a jump, a skip, or Start Over gives your place a new time.
 When TextMouth reads a book's text again, or you edit its text or its audio, your place moves with its words and keeps its time, so later reading on another device still wins.
-TextMouth 0.6.10 and earlier gave such a place a new time, so a device that still has one of them can bring an earlier place back.
+TextMouth 0.6.10 and earlier gave such a place a new time, so a device still on one can bring an earlier place back.
 
 ## A large removal is held
 <!-- id: sync-held-removals; keys: mass removal, held back, looked like a mistake, 20 books, Sync Now confirms; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncWording.swift -->

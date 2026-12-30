@@ -91,6 +91,10 @@ final class RecordingWindowTests: XCTestCase {
         XCTAssertEqual(CloseQuestion(need: .stopOrDiscard)?.title, "Stop and save the recording?")
         XCTAssertEqual(CloseQuestion(need: .stopOrDiscard)?.saveButton, "Stop and Save")
         XCTAssertEqual(CloseQuestion(need: .saveOrDiscard)?.title, "Save the recording?")
+        XCTAssertEqual(
+            CloseQuestion(need: .saveOrDiscard)?.explanation,
+            "This recording isn't saved. Save tries again, Discard deletes it, and Cancel goes back to it."
+        )
         XCTAssertEqual(CloseQuestion(need: .saveOrDiscard)?.saveButton, "Save")
     }
 

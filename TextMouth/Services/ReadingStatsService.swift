@@ -30,6 +30,34 @@ final class ReadingStatsService: ObservableObject {
 
     @Published var stats = ReadingStats()
 
+    /// A protected book is counted by ID alone. Keep the rule while the
+    /// statistics file waits in the cloud, including across a late merge.
+    private var titlesToOmit: Set<UUID> = []
+
+    /// Protection also applies to finishes recorded before the book was
+    /// protected. An empty title keeps the entry readable by older apps.
+    func omitTitles(of books: Set<UUID>) {
+        guard !books.isEmpty else { return }
+        titlesToOmit.formUnion(books)
+        if stripProtectedTitles() { save() }
+    }
+
+    /// Preserve each finish's ID, date, kind, and any unknown fields.
+    @discardableResult
+    private func stripProtectedTitles() -> Bool {
+        guard !titlesToOmit.isEmpty else { return false }
+        var finishes = stats.finishedBooks
+        var changed = false
+        for index in finishes.indices where !finishes[index].title.isEmpty {
+            if let id = UUID(uuidString: finishes[index].bookID), titlesToOmit.contains(id) {
+                finishes[index].title = ""
+                changed = true
+            }
+        }
+        if changed { stats.finishedBooks = finishes }
+        return changed
+    }
+
     /// Tells what kind of book the book with an ID is, for Books Finished
     /// by kind (FR03): a text book, an audiobook, or a podcast episode, or
     /// nil when it can't tell, as for a book no longer in the library. The
@@ -273,6 +301,7 @@ final class ReadingStatsService: ObservableObject {
         guard statsAwaitDataDirectory, !TextMouthPaths.isDataDirectoryUnavailable else { return }
         statsAwaitDataDirectory = false
         loadStatsFile()
+        if stripProtectedTitles() { save() }
         migrateDayKeysIfNeeded(at: Date())
         PersistenceFailureCenter.shared.withdraw(.statistics)
         DiagnosticLog.event(.statistics, "READING_STATS_FILE: read the statistics now that the library is available")
@@ -442,6 +471,7 @@ final class ReadingStatsService: ObservableObject {
         stats = saved.adding(standIn)
         statsAwaitFileInCloud = false
         statsReadFromFile = readFromFile
+        if stripProtectedTitles(), !forSave { save() }
         let seconds = Int(standIn.totalListeningSeconds.rounded())
         if case .missing = read {
             DiagnosticLog.event(
@@ -580,7 +610,7 @@ final class ReadingStatsService: ObservableObject {
         if !isCountedAlready {
             let entry = FinishedBookEntry(
                 bookID: bookID.uuidString,
-                title: title,
+                title: titlesToOmit.contains(bookID) ? "" : title,
                 dateFinished: Date(),
                 kind: finishedBookKind?(bookID)
             )

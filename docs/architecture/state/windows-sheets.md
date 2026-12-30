@@ -17,6 +17,7 @@ New Folder and Move Folder check that the index still lists the chosen parent at
     - and when the read passes the limit, or an earlier read of the same file did, shows Book.storedAudioMetadata with isCloudOnly false,
     - so the sheet says nothing of a download;
   - OperationFailureNotice, whose run(_:isWorking:failureMessage:) clears the sheet's failure as an edit that moves books starts, keeps the sheet working until the edit answers, then shows any failure, which message(after:) announces once;
+    - an edit still running after workDelay (1 second) has VoiceOver say what the sheet shows beside its spinner, after the words it is speaking (noticeOfWork(saying:), which the iPhone's PhoneFolderSheetModel uses too);
   - and LibraryFolderPicker, the folder chooser the Move sheet, Add Feed, Feed Settings, and Import OPML share.
 
   MoveToFolderSheetPresentation uses .sheet(item:) with a MoveToFolderRequest naming the books.

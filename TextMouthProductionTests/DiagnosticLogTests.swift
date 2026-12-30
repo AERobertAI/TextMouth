@@ -152,6 +152,29 @@ final class DiagnosticLogTests: XCTestCase {
         XCTAssertEqual(harness.echoes, ["IMPORT_FAILED: Notes.txt: Reading its text failed", "START kind=minutes"])
     }
 
+    /// A title or parser error never enters the pending log in this
+    /// scope, even with tracing on. The following task can log normally.
+    func testProtectedReadingLogsOnlyItsIdentifier() {
+        let harness = GateHarness()
+        harness.isTracing = true
+        let bookID = UUID()
+        var built = 0
+        /// Stand in for a parser formatting an error with private content.
+        func message(_ text: String) -> String {
+            built += 1
+            return text
+        }
+        DiagnosticLog.$protectedBookID.withValue(bookID) {
+            harness.gate.record(.event, .storage, message("Folder/Diary.tmb/Diary.txt"), in: .debug)
+            harness.gate.record(.trace, .playback, message("Words from the chapter"), in: .speechTransitions)
+        }
+        XCTAssertEqual(built, 0)
+        XCTAssertEqual(harness.lines, [Line("PROTECTED_BOOK: book \(bookID.logTag) storage", .debug)])
+        XCTAssertTrue(harness.echoes.isEmpty)
+        harness.gate.record(.event, .storage, "Finished", in: .debug)
+        XCTAssertEqual(harness.lines.last, Line("Finished", .debug))
+    }
+
     /// The rate limit applies to trace lines only: events are never dropped.
     func testEventsAreNeverRateLimited() {
         let harness = GateHarness(linesPerSecond: 2)

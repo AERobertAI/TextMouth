@@ -684,6 +684,7 @@ struct BookCommands: Commands {
     @FocusedValue(\.describingBookPictures) var describingBookPictures
     @FocusedValue(\.canReloadBookFromWeb) var canReloadBookFromWeb
     @FocusedValue(\.canRemoveBookPassword) var canRemoveBookPassword
+    @FocusedValue(\.setBookPasswordTitle) var setBookPasswordTitle
 
     var body: some Commands {
         let keys = menu.keys(in: .reader)
@@ -766,6 +767,9 @@ struct BookCommands: Commands {
 
             Divider()
 
+            // The reader's book or the single selection in the library.
+            Button(setBookPasswordTitle ?? RemovalText.withEllipsis(ProtectionWording.protect), posting: .setBookPassword)
+                .disabled(setBookPasswordTitle == nil)
             // The password off the key reader's book, once it is unlocked
             // (FU09): a remembered password opens a book without the panel
             // that offers it.
@@ -781,11 +785,15 @@ extension FocusedValues {
     /// unlocked, so the Book menu's Remove Password can take it off (FU09). The
     /// reader publishes it as a scene value (`ReaderBookCommandsSupport`).
     @Entry var canRemoveBookPassword: Bool?
+    /// Protect with Password or Change Password for the active window.
+    @Entry var setBookPasswordTitle: String?
 }
 
 extension Notification.Name {
     /// The Book menu's Remove Password (FU09).
     static let removeBookPassword = Notification.Name("removeBookPassword") // l10n: no (a notification's name)
+    /// The Book menu's Protect with Password or Change Password.
+    static let setBookPassword = Notification.Name("setBookPassword") // l10n: no (a notification's name)
 }
 
 extension FocusedValues {

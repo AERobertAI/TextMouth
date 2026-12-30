@@ -245,6 +245,15 @@ final class LibraryViewModel: ObservableObject {
             }
         }
     }
+    /// The Library windows the alert came up in, the question of Remove, the options of the index recovery, and the password
+    /// sheet (`placePasswordSheet(chosenIn:)`). With two windows open, only that one shows it
+    /// (`LibraryWindowRouter.shows(_:whatCameUpIn:)`): both did until 0.6.21 (FU145).
+    private(set) weak var alertWindow: PlatformWindow?
+    weak var removalWindow: PlatformWindow?
+    weak var recoveryWindow: PlatformWindow?
+    weak var passwordWindow: PlatformWindow?
+    /// Knows the open Library windows. A test gives its own.
+    var windowRouter = LibraryWindowRouter.shared
     /// Runs work once the alert, or a question's sheet, has closed: a moment
     /// after its binding fell. A test of the order things come in gives a
     /// shorter wait.
@@ -395,7 +404,8 @@ final class LibraryViewModel: ObservableObject {
     var lockedArrivals: [UUID] = []
 
     /// The question about protected books being added, while one waits for
-    /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
+    /// its answer (FR41, `ImportPasswordRequest`): a sheet, on the Mac of one
+    /// Library window (`passwordWindow`).
     @Published var importPasswordRequest: ImportPasswordRequest? {
         didSet { importQuestionsChanged() }
     }
@@ -558,6 +568,8 @@ final class LibraryViewModel: ObservableObject {
     /// Hears of each change of "Say column names before cells" (FR58, FR25,
     /// `observeColumnNamesSwitch()`).
     var columnNamesObserver: PreferenceObserver?
+    /// A global opt-out also retires readings made before the change.
+    private var sealedTextObserver: PreferenceObserver?
     /// The library's books with tables being read again as the switch says,
     /// while they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
     var columnNamesPass: Task<Void, Never>?
@@ -576,7 +588,8 @@ final class LibraryViewModel: ObservableObject {
     /// then provisional and index writes are suspended. Only the recovery
     /// actions in LibraryViewModel+IndexRecovery change it.
     @Published var indexRecovery: LibraryIndexRecovery?
-    /// Presents the index recovery options (a sheet in the library window).
+    /// Presents the index recovery options (a sheet, on the Mac of one
+    /// Library window, `recoveryWindow`).
     @Published var showIndexRecoveryOptions = false
 
     /// Why the data directory can't be used, while it can't (FR02): at
@@ -816,6 +829,10 @@ final class LibraryViewModel: ObservableObject {
         // The library's tables follow "Say column names before cells"
         // (FR58, FR25), and its documents the Documents switches (DR15, DR16).
         observeReadingSwitches()
+        let preferences = TextMouthRuntime.current.preferences
+        sealedTextObserver = PreferenceObserver(keys: [SealedText.preference.key], in: preferences) { [weak self] _ in
+            if !SealedText.preference.read(from: preferences) { self?.lookForProtectedBooks() }
+        }
         // Once the rows are measured, the books Books Finished counts at
         // 100 percent are put at their ends, once (TODO P07), and then
         // Search Library's texts are prepared in the background.
@@ -1100,6 +1117,7 @@ final class LibraryViewModel: ObservableObject {
         errorTitle = notices.count > 1 ? ImportProgressWording.booksImportedTitle : oldest.title
         errorMessage = lines.joined(separator: "\n")
         errorFiles = together.flatMap(\.keeping)
+        alertWindow = windowRouter.libraryWindowInFront
         showError = true
         for alert in together { alert.shown?() }
     }

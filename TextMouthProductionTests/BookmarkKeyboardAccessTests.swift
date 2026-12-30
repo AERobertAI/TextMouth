@@ -135,6 +135,27 @@ final class BookmarkKeyboardAccessTests: XCTestCase {
         XCTAssertFalse(messages.contains { $0.contains("removed") && $0.hasPrefix("Bookmark") })
     }
 
+    /// Sync removed the book while its note was open. The draft stays
+    /// up and each refusal is heard once, without a success focus move.
+    func testNoteAndRemovalExplainThatTheBookLeftTheLibrary() {
+        let mark = Bookmark(number: 3, chapterIndex: 0, characterOffset: 0)
+        let reader = makeReader(bookmarks: [mark], isInLibrary: false)
+        defer { reader.close() }
+        var messages: [String] = []
+        let poster = VoiceOverAnnouncer.poster
+        VoiceOverAnnouncer.poster = { announcement, _ in messages.append(announcement.message) }
+        defer { VoiceOverAnnouncer.poster = poster }
+
+        XCTAssertNil(BookmarkPanelView.saveNote("Keep this draft", for: mark, in: reader))
+        XCTAssertNil(BookmarkPanelView.delete(mark, from: reader))
+        let gone = LibrarySearchWording.bookGone(title: reader.book.title)
+        XCTAssertEqual(messages, [gone])
+        let settled = expectation(description: "The deletion refusal follows the focus move")
+        VoiceOverAnnouncer.afterSheetCloses { settled.fulfill() }
+        wait(for: [settled], timeout: 5)
+        XCTAssertEqual(messages, [gone, ReaderViewModel.bookmarkNotRemovedAnnouncement(bookTitle: reader.book.title)])
+    }
+
     // MARK: - Where focus goes
 
     /// The panel lists bookmarks by number, the order they were added in.

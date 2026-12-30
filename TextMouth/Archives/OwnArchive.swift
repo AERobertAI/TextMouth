@@ -33,7 +33,7 @@ package struct ArchiveKeyBudget: Sendable {
     package var refused: Bool { state.withLock { $0.refused } }
 
     /// Reserve the work before starting it. Cache hits spend nothing.
-    func spend(_ rounds: Int64) -> Bool {
+    package func spend(_ rounds: Int64) -> Bool {
         state.withLock { remaining in
             guard rounds >= 0, rounds <= remaining.left else {
                 remaining.refused = true

@@ -70,7 +70,9 @@ The library list:
 - When TextMouth rebuilds the text of many books at once, as at the first launch after an update that reads a format better, the finished books reach the list together, in batches, instead of one at a time.
 - A playing reader's Headings, Voice, Bookmarks, and Sleep Timer sheets are drawn again only when what they show changes, such as the heading being read.
 - Moving books to another folder, and renaming, moving, or deleting a folder while keeping its contents, move the books' packages in the background.
-  The sheet says what it is doing, as in "Moving 3 books...", and keeps its buttons unavailable until it is done, and a change that moved 25 books or more ends with an announcement, as in "Done.
+  The sheet shows what it is doing, as in "Moving 3 books...", and keeps its buttons unavailable until it is done.
+  VoiceOver says it once when that takes longer than a second.
+  A change that moved 25 books or more ends with an announcement, as in "Done.
   Moved 30 books."
   Such a change first waits for an import, text extraction, or analysis under way, and VoiceOver hears what it waits for.
   It is refused while the data directory moves, while Rebuild Directory runs, or while another such change moves books, and the refusal says which, as in "TextMouth is moving books between folders.

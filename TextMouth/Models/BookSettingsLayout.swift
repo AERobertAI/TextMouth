@@ -52,6 +52,8 @@ struct BookSettingsLayout: Equatable, Sendable {
         case pictures
         /// Kept on all devices, and Remove Download.
         case keptOnAllDevices
+        /// Whether to keep the reading encrypted alongside the original.
+        case sealedText
         /// Opens the book's kept copies, while there are any.
         case keptCopies
     }
@@ -187,7 +189,8 @@ struct BookSettingsLayout: Equatable, Sendable {
 
     /// The file's format, its dates, its length, and where it is kept.
     private static func file(of book: Book, info: LibraryBookInfo, syncIsOn: Bool) -> [Row] {
-        var format = book.format.displayName
+        var format = book.originalReadingFormat.displayName
+        let protected = book.isProtectedForDisplay
         // A recording's own kind of file says more than "Audio".
         if case .audio(let metadata, _) = info, !metadata.fileFormat.isEmpty { format = metadata.fileFormat }
         var facts = [
@@ -201,9 +204,10 @@ struct BookSettingsLayout: Equatable, Sendable {
             facts.append(BookInfoDetail(label: LibrarySheetWording.wordCountRow, value: words.interfaceFormatted()))
         }
         return facts.map(Row.fact)
-            + (BookPictureCount.formats.contains(book.format) ? [.pictures] : [])
+            + (!protected && BookPictureCount.formats.contains(book.format) ? [.pictures] : [])
+            + (protected && !info.isCloudOnly ? [.sealedText] : [])
             + (syncIsOn && !book.hasReadOnlyBookInfo ? [.keptOnAllDevices] : [])
-            + [.keptCopies]
+            + (protected ? [] : [.keptCopies])
     }
 }
 

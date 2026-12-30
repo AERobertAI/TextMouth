@@ -44,9 +44,12 @@ Import questions.
   The words say what Replace Existing does (replacing a duplicate, below).
 
 ### Import questions on the Mac
-<!-- id: import-questions-mac; keys: ImportDecisionPresenter, importPasswordSheet, sheets take turns, New from Text, readerOpener; src: TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Views/ContentView.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
+<!-- id: import-questions-mac; keys: ImportDecisionPresenter, importPasswordSheet, passwordWindow, two Library windows, sheets take turns, New from Text, readerOpener; src: TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Views/ContentView.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/ViewModels/LibraryViewModel+CollectionQuestions.swift -->
 
 - A question in another window waits without taking focus or being announced.
+- The password sheet, which also asks an archive's questions, comes up in the Library window where the import started, or else in the one in front (`placePasswordSheet(chosenIn:)`).
+  It stays there, with what is typed in it, until its last question is answered.
+  Only a listener who starts another import in another window, and is still there, has it come along.
 - A Library window's three sheets, New from Text, a password, and an import question, wait for each other, since SwiftUI would take down the one that is up to show another.
   The one that is up stays until it closes, and of those that wait New from Text goes first, then the password.
 - A book opened from Finder opens through `LibraryViewModel.readerOpener` once it is in the library and its questions are answered.

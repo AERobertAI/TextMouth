@@ -67,13 +67,16 @@ Searching only withholds times until then.
 `BookSearchTiming` supplies the same times as Search in Book.
 
 ## Texts from the cloud, on request
-<!-- id: search-library-cloud; keys: FR44, DR06, LibrarySearchCloud, includeCloudText, cloudAction, Offer, StorePointer; src: TextMouth/Services/LibrarySearchBook+Book.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Search/LibrarySearchFileAccess.swift, TextMouthProductionTests/LibrarySearchModelTests.swift -->
+<!-- id: search-library-cloud; keys: FR44, DR06, LibrarySearchCloud, includeCloudText, cloudAction, Offer, StorePointer; src: TextMouth/Services/LibrarySearchBook+Book.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Search/LibrarySearchFileAccess.swift, TextMouthProductionTests/LibrarySearchModelTests.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Parsers/SealedFile.swift -->
 
 - `LibrarySearchCloud.offer(for:skipped:files:stopped:)` makes the offer from the books the engine itself skipped (`LibrarySearchTally.cloudOrders`), and `cloudAction` is the button's words in both apps.
 - `includeCloudText()` checks the sizes, or fetches: `width` (3) books at a time, each text at most `maximumBytes` (32 MB), one parse at a time.
   Only the manifest and the content.md blob are read, checked against the pointer before and after, and no package, pointer or reading date is written.
 - `stopSearch()` cancels a batch too, and `stopTitle` is then Cancel, in the window, on the iPhone's screen, and for its Command-Period (`MagicTapWindow`).
-- A book is counted once: a locked book whose package is here as locked, one in the cloud as in the cloud.
+- A known lock counts as locked even in the cloud, so the offer never includes that book.
+  `LibrarySearchTextStore.lookUp` drops an earlier search copy when the book is known to be protected, including by its own [wrapper name](protected-books.md#the-file-an-older-textmouth-sees).
+  It checks the source itself only for a local reading or a pointer to a downloaded search copy.
+  With neither, the tally uses only the lock already known.
 - `LibrarySearchCloud.expire(_:days:now:store:)` removes the texts with the sweep of unopened downloads, by the date they arrived.
 
 ## Search Library's search texts
@@ -86,7 +89,8 @@ Search Library's search texts (libsearch): this Mac's copy of each book's readin
   Under hosted tests the folder is in the test sandbox.
 - What it is made from: the reader's own parse of content.md, never the raw file (MarkdownCacheService.parseMultiChapterMarkdown, which splits the chapters and takes each one's plain text).
   That is because the reader shows neither the Markdown marks nor our own markers, and an offset into content.md is not an offset into the reader's text.
-- Who may write it: LibrarySearchPreparing (Search/LibrarySearchEngine.swift), whose lookUp(_:fileAccess:) answers for a book from the store (a look for the cloud, a stat, a header read) and whose prepare(...) parses and stores one.
+- `LibrarySearchTextStore.prepare` parses and stores one search text.
+  It checks protection again after writing, in case the book changed meanwhile.
   It stores through store(_:for:key:), which writes a partial file, synchronizes it to the disk, and renames it into place.
   Two callers: a search (LibrarySearchEngine.search, from LibrarySearchModel) for a book it finds missing or unusable, in parallel with DispatchQueue.concurrentPerform and never in Swift's concurrency pool, and the background preparer (below).
   A book whose package or content.md is only in the cloud is counted and not read (MaintenanceFileAccess.isInCloud, reads with dataless files left in the cloud), so nothing is downloaded without the listener's word (below).

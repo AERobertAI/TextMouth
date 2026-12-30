@@ -48,6 +48,9 @@ Transcribe Audio…, in an audiobook's context menu, its actions in VoiceOver's 
 Once the book has a transcript, the command reads Retranscribe Audio… in all three places, in place of Transcribe Audio…, and the sheet is headed "Retranscribe Moby-Dick" (see Retranscribe Audio…, below).
 Transcription works on one audiobook at a time, and chosen for several books, with a transcribed one among them or not, the command reads Transcribe Audio… and the sheet only says so.
 On macOS 14 and 15 it only says that transcription needs macOS 26 or later, and on a Mac that can't run the speech model, that it can't.
+In a book's window, the transcription commands, Export… and Move to Library… open in place of Headings, Bookmarks, Search in Book or the Sleep Timer.
+While Book Settings or another of these dialogs is open, they say "Close this first."
+
 ## The Transcribe Audio sheet
 <!-- id: transcribe-audio-sheet; keys: language model, model download, time estimate, progress; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptionSheetModel.swift, TextMouth/Views/Transcription/TranscriptionSheet.swift -->
 

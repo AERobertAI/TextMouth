@@ -5,6 +5,7 @@ import XCTest
 import ZIPFoundation
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Books unlocked for now (FR41): a protected book's plain form is held in
@@ -208,6 +209,29 @@ final class UnlockedSourcesTests: XCTestCase {
         XCTAssertEqual(try folderListing(), before, "a plain copy was left")
     }
 
+    /// Sync can replace an archive without changing its length or date.
+    /// Its directory still names a valid entry, but it now has a new name.
+    func testRemovalRefusesAnArchiveReplacedWithTheSameSizeAndDate() throws {
+        let url = try lockedZIP()
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        try UnlockedSources.unlock(fileAt: url, format: .epub, password: Secret("secret"))
+        defer { UnlockedSources.release(url) }
+        let old = try Data(contentsOf: url)
+        var arrived = old
+        let name = Data("notes.txt".utf8)
+        for _ in 0..<2 {
+            let range = try XCTUnwrap(arrived.range(of: name))
+            arrived.replaceSubrange(range, with: Data("parts.txt".utf8))
+        }
+        XCTAssertEqual(arrived.count, old.count)
+        try arrived.write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        XCTAssertNil(UnlockedSources.plainArchiveData(for: url))
+        XCTAssertThrowsError(try ProtectionRemoval.removePassword(fromFileAt: url, format: .epub))
+        XCTAssertEqual(try Data(contentsOf: url), arrived)
+    }
+
     /// The checksum a removal gives the book is its new file's.
     func testARemovalReturnsTheNewFilesChecksum() throws {
         let url = try lockedZIP()
@@ -224,6 +248,25 @@ final class UnlockedSourcesTests: XCTestCase {
     func testAFormatWithNoSchemeIsNeverProtected() throws {
         let url = try lockedZIP()
         XCTAssertNil(ProtectionDetector.scheme(ofFileAt: url, format: .txt))
+        // A signature-only look under a guessed format must not prevent
+        // the importer from asking again with the actual format.
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: url, format: .epub), .zip)
+    }
+
+    /// A file provider can replace a source without changing the size
+    /// or date supplied to the library.
+    func testDetectorRechecksAnotherFileOfTheSameSizeAndDate() throws {
+        let url = try lockedZIP()
+        let length = try Data(contentsOf: url).count
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        let manager = FileManager.default
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        XCTAssertEqual(ProtectionDetector.scheme(ofFileAt: url, format: .epub), .zip)
+        let prior = try XCTUnwrap(FileIdentity(of: url))
+        try SavedFile.write(Data(repeating: 0, count: length), to: url)
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+        XCTAssertNotEqual(FileIdentity(of: url), prior)
+        XCTAssertNil(ProtectionDetector.scheme(ofFileAt: url, format: .epub))
     }
 
     /// The detector sees a file that was rewritten: what it kept goes with the old size and date.

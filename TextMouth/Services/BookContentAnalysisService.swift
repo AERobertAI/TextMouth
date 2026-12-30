@@ -106,13 +106,19 @@ enum BookContentAnalysisService {
 
         // A book whose file has a password keeps no plain copy of its text
         // on disk (FR41): no content.md, no index, no reading text. Locked,
-        // it is not read at all; unlocked for now, it is read straight from
-        // its file, whose plain form the parsers take from memory
-        // (`UnlockedSources`), and its index is never saved.
+        // it is not read at all. Once unlocked it can use its sealed text
+        // and index. The original remains the authority for every rebuild.
         if book.isPasswordProtected {
             guard UnlockedSources.isUnlocked(book.bookFileURL) else { throw BookLockedError() }
-            let content = try readingAsRecorded(book) {
-                try BookParser.parse(url: book.bookFileURL, format: book.format)
+            let content = try DiagnosticLog.$protectedBookID.withValue(book.id) {
+                try SealedText.load(book, regenerate: regenerateTextCache) {
+                    if let file = UnlockedSources.sealedFile(for: book.bookFileURL) {
+                        return try SealedBook.read(book, from: file)
+                    }
+                    return try readingAsRecorded(book) {
+                        try BookParser.parse(url: book.bookFileURL, format: book.format)
+                    }
+                }
             }
             let index = content.contentIndex.replacingFormat(book.format)
             return Result(
@@ -193,7 +199,10 @@ enum BookContentAnalysisService {
         isDataless: (URL) -> Bool = DatalessFiles.isDataless,
         readingTexts: ReadingTextCache? = nil
     ) throws -> Result {
-        try loadExistingCache(
+        // A previous device's plain cache must never stand in for the
+        // password when the protected source itself is in the cloud.
+        guard !book.isProtectedForDisplay && !book.isPasswordProtected else { throw BookLockedError() }
+        return try loadExistingCache(
             of: book,
             cacheIsCurrent: book.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
             verifying: true,
@@ -445,7 +454,7 @@ enum BookContentAnalysisService {
         // content.md. It is kept in the background: this open never waits
         // for the write.
         if verified, let readingTexts, let readingTextKey {
-            readingTexts.storeInBackground(content.chapters, for: book.id, key: readingTextKey)
+            readingTexts.storeInBackground(content.chapters, for: book.id, key: readingTextKey, contentAt: cacheURL)
         }
         return result(content, readFromReadingTextCache: false)
     }

@@ -351,6 +351,10 @@ struct PhoneSettingsView: View {
                 // With the files not imported above its heading, while there are any.
                 PhoneLibraryMaintenance(library: library)
             }
+            switchRow(
+                PhoneSettingsSwitch(title: ProtectionWording.keepText, hint: ProtectionWording.keepTextHint, showsHintAsCaption: true),
+                isOn: noted($settings.keepsSealedText)
+            )
             // The import reads this same config setting. Changing it never visits old books.
             switchRow(.keepConvertedOriginals, isOn: $settings.keepsOriginalOfConvertedAudio)
             readableCaption(ConvertedOriginalWording.caption(keeping: settings.keepsOriginalOfConvertedAudio))

@@ -56,7 +56,8 @@ enum InterfaceLanguagePickerWording {
     /// right-to-left text. The picker's labels are names alone, which show in the right order in both directions without
     /// them, and a label that began with an invisible mark would defeat a pop-up's type-select (how someone who switched
     /// to a language they cannot read finds their own by its first letter) and could show as a mark on a braille display.
-    /// Every other interface text keeps Foundation's isolates, as before: this is the one place the picker removes them.
+    /// `tmouth` leaves them out too, since its lines are copied (`TMouth.labelled(_:_:)`). Every other interface text
+    /// keeps Foundation's isolates.
     static func withoutIsolates(_ text: String) -> String {
         String(String.UnicodeScalarView(text.unicodeScalars.filter { !(0x2066...0x2069).contains($0.value) }))
     }

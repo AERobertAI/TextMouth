@@ -304,6 +304,8 @@ enum NarratedPlaces {
         moved.chapterIndex = spot.place.chapterIndex
         moved.characterOffset = heading.characterOffset
         moved.anchor = nil
+        // The text's length says nothing of the recording's.
+        moved.length = nil
         return moved
     }
 

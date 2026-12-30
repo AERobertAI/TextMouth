@@ -18,6 +18,17 @@ final class LogContentPolicyTests: XCTestCase {
         XCTAssertEqual(error.logSummary, "reader -17")
     }
 
+    /// A download can fail before a device can inspect the book. A
+    /// provider's own explanation can include the title or a quotation.
+    func testCloudFailuresNeverRepeatTheProvidersWordsInALog() {
+        let words = "Instructions from the fourth page"
+        let failures: [BookCloudError] = [
+            .provider(words), .removalFailed(words), .webAddress(words),
+            .cloudCopyNotProven(.uploadFailed(words)), .sharedFiles(with: words, .provider(words))
+        ]
+        for failure in failures { XCTAssertFalse(failure.logReason.contains(words)) }
+    }
+
     /// A trace names an owner by its first eight characters, preserving
     /// leading zeroes and the UUID's capitalization. No owner has its own word.
     func testLogTagForAPresentOrMissingOwner() throws {
@@ -224,6 +235,7 @@ final class LogContentPolicyTests: XCTestCase {
     /// search the logs for them, so each is part of the logs' interface:
     /// rename one only together with everything that reads it.
     private static let eventTags = [
+        "PROTECTED_BOOK", "PROTECTED_READING_RETAINED",
         // The tags TODO Q07 names.
         "AUDIO_SEGMENT_CLAMPED", "BOOK_METADATA_DROPPED", "CONTENT_ANALYSIS_DROPPED",
         "CONTENT_INDEX_REJECTED", "EPUB_INCOMPLETE_CONTENT", "FOLDER_REPAIR", "IMPORT_FAILED",

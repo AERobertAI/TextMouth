@@ -679,17 +679,19 @@ final class LongListElementsView: NSView, @preconcurrency NSAccessibilityCustomR
         return elements[index].element(at: point)
     }
 
-    /// The next row in the direction the rotor goes whose name holds what the listener has typed, if anything.
+    /// The next row in the direction the rotor goes whose name holds what the listener has typed, if anything, whichever
+    /// kind of apostrophe, double quotation mark or space either has.
     func rotor(
         _ rotor: NSAccessibilityCustomRotor, resultFor parameters: NSAccessibilityCustomRotor.SearchParameters
     ) -> NSAccessibilityCustomRotor.ItemResult? {
         guard let contents else { return nil }
+        let typed = parameters.filterString.foldingApostrophesAndSpaces()
         let step = parameters.searchDirection == .next ? 1 : -1
         let current = (parameters.currentItem?.targetElement as? LongListElement)?.index
         var index = current.map { $0 + step } ?? (step > 0 ? 0 : elements.count - 1)
         while elements.indices.contains(index) {
             let label = contents.rotorLabel(index)
-            if parameters.filterString.isEmpty || label.localizedStandardContains(parameters.filterString) {
+            if typed.isEmpty || label.foldingApostrophesAndSpaces().localizedStandardContains(typed) {
                 let result = NSAccessibilityCustomRotor.ItemResult(targetElement: elements[index].mainButton)
                 result.customLabel = label
                 return result
