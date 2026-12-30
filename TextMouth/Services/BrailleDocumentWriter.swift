@@ -97,8 +97,7 @@ enum BrailleDocumentWriter {
     ) throws -> [[String]] {
         let table = BrailleTableCatalog.table(withID: options.table)
         var equations: [Int: [Splice]] = [:]
-        var texts = blocks.indices.map { i -> EmphasizedText in
-            let block = blocks[i]
+        var texts = blocks.enumerated().map { i, block -> EmphasizedText in
             guard !block.equations.isEmpty, table?.englishCode == .unified else { return printForBraille(block.print) }
             return prepare(block, contracted: table?.contraction != .no, equations: &equations[i, default: []])
         }
@@ -169,16 +168,16 @@ enum BrailleDocumentWriter {
             result.append(printForBraille(source.slice(start..<range.lowerBound, scalars: scalars)))
             start = range.upperBound
             let style = source.hasEmphasis ? source.emphasis[range.lowerBound] : []
-            let trailing = math.passage ? scalars[start...].prefix { !$0.properties.isWhitespace } : []
             // Liblouis chooses emphasis by word count (RUEB 9.3–4). A single
             // marker for "x = 2" would leave only the x in bold.
-            for (index, word) in math.words.enumerated() {
+            for (index, word) in math.enumerated() {
                 if index > 0 { result.append(" ", style) }
                 if let text = word.printWord { result.append(contentsOf: text, style); continue }
                 result.append(contentsOf: "o⣿ok", style)
                 // GTM 1.7.3(b). Put the terminator after closing punctuation,
                 // without extending the passage into a following word.
-                let punctuation = index == math.words.count - 1 && !trailing.isEmpty && trailing.allSatisfy { Character($0).isPunctuation }
+                let trailing = word.terminator.isEmpty ? [] : scalars[start...].prefix { !$0.properties.isWhitespace }
+                let punctuation = !trailing.isEmpty && trailing.allSatisfy { Character($0).isPunctuation }
                 equations.append((word, punctuation))
             }
         }
@@ -195,13 +194,11 @@ enum BrailleDocumentWriter {
         for (span, tail) in zip(spans, prose.dropFirst()) {
             let offset = cells.utf8.count / 3 // all braille cells occupy three bytes
             for (i, cut) in span.math.breaks { block.breaks[offset + i] = cut }
-            if span.punctuation {
-                let end = tail.firstIndex { $0 == "⠀" || $0.isWhitespace } ?? tail.endIndex
-                cells += span.math.cells.dropLast(2)
-                cells += tail[..<end]
-                cells += "⠰⠄"
-                cells += tail[end...]
-            } else { cells += span.math.cells + tail }
+            cells += span.math.cells
+            let end = span.punctuation ? (tail.firstIndex { $0 == "⠀" || $0.isWhitespace } ?? tail.endIndex) : tail.startIndex
+            cells += tail[..<end]
+            cells += span.math.terminator
+            cells += tail[end...]
         }
         block.block = original.block.withText(cells)
         return BrailleLayout.canWrapMath(block, width: width) ? block : nil

@@ -14,16 +14,15 @@ package struct UEBMathTranslator {
         case division(rank: Int, continuation: Bool)
     }
     package typealias Breaks = [Int: Break]
-    package typealias Word = (cells: String, breaks: Breaks, printWord: String?)
-    package typealias Translation = (words: [Word], passage: Bool)
+    package typealias Word = (cells: String, breaks: Breaks, printWord: String?, terminator: String)
 
     /// Just the cells, for checking a transcription against a printed example.
     package static func braille(_ mathML: Data, contracted: Bool) -> String? {
-        translation(mathML, contracted: contracted)?.words.map(\.cells).joined(separator: "⠀")
+        translation(mathML, contracted: contracted)?.map { $0.cells + $0.terminator }.joined(separator: "⠀")
     }
 
     /// Keep the ordinary reading if any part cannot be transcribed.
-    package static func translation(_ mathML: Data, contracted: Bool) -> Translation? {
+    package static func translation(_ mathML: Data, contracted: Bool) -> [Word]? {
         guard let root = EquationXML.parsed(mathML, forSpeech: true)?.reader.root else { return nil }
         var writer = Self()
         guard (try? writer.emit(root)) != nil else { return nil }
@@ -412,7 +411,7 @@ package struct UEBMathTranslator {
 
     /// GTM 1.7.3. Choose a passage for three or more sequences needing
     /// indicators, a word for two or more signs, otherwise a single symbol.
-    private func render(contracted: Bool) -> Translation? {
+    private func render(contracted: Bool) -> [Word]? {
         let words = parts.split { $0.kind == .blank }
         guard !words.isEmpty else { return nil }
         let marks = words.map { contracted ? indicator($0) : nil }
@@ -427,7 +426,7 @@ package struct UEBMathTranslator {
             // RUEB 10.5.3–4. Let liblouis see the word beside any
             // punctuation outside the equation before choosing its form.
             if !grade1, word.count == 1, word.first?.kind == .text, word.first?.value == "in" {
-                result.append(("⠔", breaks, "in"))
+                result.append(("⠔", breaks, "in", ""))
                 continue
             }
             var numeric = false, beginning = true
@@ -456,10 +455,10 @@ package struct UEBMathTranslator {
                 numeric = part.kind == .number || (numeric && value == "⠲")
                 if part.kind != .open { beginning = false }
             }
-            if passage && result.count + 1 == words.count { cells += "⠰⠄" }
-            result.append((cells, breaks, nil))
+            let terminator = passage && result.count + 1 == words.count ? "⠰⠄" : ""
+            result.append((cells, breaks, nil, terminator))
         }
-        return (result, passage)
+        return result
     }
 
     /// GTM 1.4.2. Start before a relation, operation, or new unit. A
