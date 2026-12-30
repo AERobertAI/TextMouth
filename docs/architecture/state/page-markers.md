@@ -169,7 +169,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   WebArchiveReader.MainPage.markdown() asks PlainTextParser for no pages, since a web archive has no page reader version to bring older books up to date.
 
 ### Checking a printed PDF
-<!-- id: checking-printed-pdf; keys: T10, PDF, running heads, 1.1.1, revisedPrint, checksPrintedPDF, scan offer; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouthProductionTests/PagesUpgradeTests.swift -->
+<!-- id: checking-printed-pdf; keys: T10, PDF, running heads, 1.1.1, revisedPrint, checksPrintedPDF, scan offer; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/RereadJournal.swift, TextMouth/Services/PlaceSnapshots.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouthProductionTests/PlaceRelocatorTests.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouthProductionTests/PagesUpgradeTests.swift -->
 
 PDF reader 1.1.1 changes [the order of the print](../shared-helpers-parsers.md#printed-pdf-pages).
 Only a successful 1.1.0 reading due for this change alone gets the comparison (`PageReaderVersions.checksPrintedPDF`).
@@ -182,6 +182,12 @@ The comparison runs without text recognition.
 Only changed text goes to the writer, which checks both digests again and [moves the saved places](package-records-places-and-files.md#moving-places-when-a-rebuild-writes-the-text) before replacing the file.
 When the batch keeps the old reading, `BookTextEditSessions.settleKeptText` checks the recorded digests before stamping it.
 A save to either file during the comparison leaves the check for a later launch.
+
+`PlaceSnapshot.movingPrintedPDFPlaces` keeps the old reading for a guess, a lost word, a move to another page or a change of skipped sections.
+An unchanged word needs a neighbour in common unless it stands alone in both readings.
+Either half of a joined word can carry a mark.
+If the word moved too, `PlaceRelocator.rejoinedPDFLetter` keeps the marked letter when the marked fragment and just one of its neighbours spell the replacement exactly on that page.
+If a place changed while the PDF waited, the save queue refuses the write and the batch restores the old text.
 
 The batch gives open books priority (`openBooksFirst`) and `TextCacheUpdateQueue` reads PDFs one at a time.
 An open reader takes the new text and the moves together, after loading if necessary (`showEditedText`).
