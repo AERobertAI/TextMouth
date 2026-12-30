@@ -116,6 +116,37 @@ final class LibraryTransitionOffMainTests: XCTestCase {
         XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).metadata.folderPath, destination)
     }
 
+    /// A book's file can get another name from the very work its move waits
+    /// for: a password, a conversion or an edit of its audio. The row, and
+    /// the record after it, took the name the move had planned with, of a
+    /// file that was gone, and the book could not be opened again.
+    @MainActor
+    func testABookKeepsTheFileItGotWhileItsMoveWaited() async throws {
+        let (model, _) = try makeShelf(bookCount: 1)
+        let book = try XCTUnwrap(model.library.books.first)
+        let destination = uniqueFolder("Destination")
+        let finish = DispatchSemaphore(value: 0)
+        await beginMove(of: book, toFolder: destination, in: model, waitingFor: finish)
+
+        let file = book.tmbDirectory.appendingPathComponent("sealed.md")
+        try FileManager.default.moveItem(at: book.bookFileURL, to: file)
+        model.updateBook(id: book.id) { $0.filePath = file.path }
+        finish.signal()
+        let deadline = Date().addingTimeInterval(10)
+        while model.bookByID(book.id)?.folderPath != destination, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        LibraryPersistenceService.flushPendingSave()
+
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertEqual(row.folderPath, destination, "the book never moved")
+        XCTAssertEqual(row.filePath, row.tmbDirectory.appendingPathComponent("sealed.md").path)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: row.filePath), "the row names a file that is gone")
+        let record = try BookInfo.load(from: row.tmbDirectory).metadata
+        XCTAssertEqual(record.originalFileName, "sealed.md")
+        XCTAssertEqual(record.folderPath, destination)
+    }
+
     /// A book whose deletion is confirmed while its package moves stays, and
     /// the report says why: its row still names the old place, where a
     /// deletion would find nothing, and the package left at the new place

@@ -685,7 +685,10 @@ extension LibraryViewModel {
     /// main actor allows. Then it is the library as it is now, with the
     /// transition's own changes made to it: each moved book's place (its
     /// folder, package, and file paths), and the folders and folder sort
-    /// settings the transition added, changed, or removed. A book removed
+    /// settings the transition added, changed, or removed. A book's file
+    /// keeps the name it has by now, which it can have got from the very
+    /// work the move waited for: a password, a conversion or an edit of its
+    /// audio. The name in the plan is then of a file that is gone. A book removed
     /// meanwhile stays removed, and one added meanwhile stays; so does any
     /// other change, such as a book added to the reading list in another
     /// window or a feed's rows on the feed shelf.
@@ -700,10 +703,13 @@ extension LibraryViewModel {
         guard current != original else { return plan.proposed }
 
         var merged = current
-        let places = plan.moves.dictionaryKeepingFirst { ($0.original.id, $0.updated.fileLocation) }
+        let moves = plan.moves.dictionaryKeepingFirst { ($0.original.id, $0) }
         for index in merged.books.indices {
-            if let place = places[merged.books[index].id] {
-                merged.books[index].fileLocation = place
+            guard let move = moves[merged.books[index].id] else { continue }
+            let path = merged.books[index].filePath
+            merged.books[index].fileLocation = move.updated.fileLocation
+            if path != move.original.filePath {
+                merged.books[index].filePath = move.destination.appendingPathComponent((path as NSString).lastPathComponent).path
             }
         }
         merged.folders = mergedChanges(
