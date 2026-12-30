@@ -857,6 +857,7 @@ enum LibraryPersistenceService {
         index: BookContentIndex,
         cacheFormatVersion: String?,
         movedPlaces: MovedPlaces? = nil,
+        checkingPrintedPlaces: PlaceRelocator.Places? = nil,
         editedText: EditedText? = nil,
         addingPictures: Bool = false,
         pageReaderVersion: String?? = nil,
@@ -884,6 +885,13 @@ enum LibraryPersistenceService {
             if let change = contentChange(from: state.book, to: state.latest) {
                 logDroppedAnalysis(of: state.book, because: change)
                 return nil
+            }
+            // Only an automatic print update promises to leave the old
+            // text in place for *every* mark it cannot move. A bookmark
+            // added since queuing was never checked, even if the queued
+            // book had no places. Let the batch undo its write and retry.
+            if let checkingPrintedPlaces {
+                guard Book.isAsStored(state.latest.relocatablePlaces, checkingPrintedPlaces) else { return nil }
             }
             // Check on the same queue as the write. A waiting checkpoint
             // alone has no index and its place will be merged below.

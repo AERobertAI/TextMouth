@@ -568,6 +568,34 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertTrue(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live).isEmpty)
     }
 
+    /// The book was queued without a bookmark. While a previous PDF was
+    /// being read the listener marked the second page in the old text.
+    /// Keeping the bookmark's old offset under the new text would lose it.
+    func testPrintedPDFUpgradeWaitsForABookmarkSavedAfterQueuing() async throws {
+        let world = try makeIntegrationWorld("PDF marked during the batch")
+        let fixture = try catalogue(in: world)
+        var queued = fixture.book
+        queued.bookmarks = []
+
+        let update = LibraryViewModel.updateTextCache(
+            of: queued, force: false, reading: .all, access: .live, skips: CloudSkips(.textCacheUpdate),
+            held: BookTally(), unread: BookTally(), isOpenInReader: { _ in false }
+        )
+        XCTAssertNil(update.summary)
+        let book = fixture.book
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(record.state.pageReaderVersion, "1.1.0")
+        XCTAssertTrue(Book.isAsStored(record.bookmarks, book.bookmarks))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), fixture.bytes)
+
+        // A later pass has the bookmark and can move both places together.
+        await runBatch(in: world)
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+        XCTAssertNotEqual(row.bookmarks.first?.characterOffset, book.bookmarks.first?.characterOffset)
+        assertPlaces(of: row, areAt: Self.cataloguePlaces, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
     /// Within a divided word, keep a position on the second half and a
     /// bookmark on the last letter of the first half. The same letter
     /// begins the sentence, too little context for a word diff alone.

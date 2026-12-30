@@ -1603,6 +1603,7 @@ extension LibraryViewModel {
             index: generated.content.contentIndex,
             cacheFormatVersion: currentVersion,
             movedPlaces: generated.movedPlaces,
+            checkingPrintedPlaces: checksPDFPlaces ? book.relocatablePlaces : nil,
             editedText: edit,
             addingPictures: source.isAddingPictures,
             // The content.md just written has its format's pages (PG09).
