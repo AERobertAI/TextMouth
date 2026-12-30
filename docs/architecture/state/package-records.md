@@ -44,6 +44,31 @@ Beside it, contentIndex.json holds the content index alone, compact with sorted 
   Each leaves out the feed link its record may hold (Book.placedInLibraryFolder(), FR11), since a package in the Library folder is a book of the library's own.
   A feed's index rebuilds its rows the same way, keeping the link (see [Feed records](feeds.md)).
 
+## A separate home for one book
+<!-- id: temporary-library-home; keys: FR131, temporary book, library.json, checkpoints, backup, cache; src: TextMouth/Services/LibraryHome.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Bookmarks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouthProductionTests/TemporaryLibraryTests.swift -->
+
+On Mac and iPhone, a `LibraryHome` tells the model and its books where their changes belong.
+The default, `LibraryHome.shared`, follows the listener's data folder when it moves.
+The home travels with a copy of a book or library in memory.
+It adds no field to the listener's index or package records.
+
+For a temporary book, pass the same result of `try LibraryHome.temporary()` to `LibraryViewModel(home:)` and the book's initializer.
+The new home is a folder named with a UUID under `MachineLocalPaths.temporaryBooks` in Application Support.
+Creation fails if the folder overlaps the data folder, leads elsewhere, allows other users access or cannot be kept local and excluded from backups.
+The source goes in `Book.tmb` inside that folder.
+The book's pictures and audio follow the package.
+Working copies and caches named by book ID go beside it, so even two books with the same ID have separate files.
+
+The private model starts no library maintenance or sync.
+Its serial queue saves bookmarks and the reading place in the package record, with no separate index or checkpoint journal.
+A queued save holds the book after the model has gone away.
+Before taking the package away, the caller waits for `LibraryHome.waitForSaves()`, which throws if the latest save failed.
+
+`LibraryPersistenceService` checks ownership before replacing any waiting work.
+It refuses even an empty private library or a single private row among the listener's books.
+`SyncEngine.record` checks before comparing with the baseline, since an empty library could otherwise mean removing every book.
+`TemporaryLibraryTests` compares both index and journal, the sync baseline and the listener's package files byte for byte.
+
 ## Revisions
 <!-- id: revisions; keys: revision counter, revisionFloor, record version, monotonic; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/LibraryPersistenceService.swift -->
 
