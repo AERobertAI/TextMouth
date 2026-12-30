@@ -1476,7 +1476,11 @@ package enum PDFTextParser {
         package var pageIndex: Int // zero-based page index
 
         /// The literal words of the bookmark, with or without a match.
-        var printedTitle: String { MarkdownLiteral.minimallyEscaped(title) }
+        var printedTitle: String {
+            // A line break in the label must not start another Markdown block.
+            let line = title.contains(where: \.isNewline) ? title.whitespaceCollapsed : title
+            return MarkdownLiteral.minimallyEscaped(line)
+        }
 
         /// An entry with no corresponding printed title.
         var heading: String {

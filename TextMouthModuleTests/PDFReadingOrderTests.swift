@@ -255,6 +255,21 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(text.split(separator: "\n"), ["C", "# C++ en français", "Keep the manual."])
     }
 
+    /// A line break in the bookmark is a space within one title.
+    /// The second line must not turn into a numbered list item.
+    func testLineBreaksInAnOutlineTitleDoNotChangeTheWords() throws {
+        let outline = PDFFixtures.outline([("Return form\n2. Check the label", 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { context, _ in
+            for (index, words) in ["Return form", "2. Check the label", "Write clearly."].enumerated() {
+                PDFFixtures.drawText(words, size: 12, at: CGPoint(x: 65, y: 720 - index * 18), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertTrue(text.hasPrefix("# Return form 2. Check the label"))
+        let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+        XCTAssertEqual(chapter.text, "Return form 2. Check the label\n\nWrite clearly.")
+    }
+
     /// A section number can occupy its own line. Match the whole title
     /// despite the missing space, a typeset apostrophe or a fourth line.
     func testPrintedOutlineTitlesAcrossSeveralLines() throws {
