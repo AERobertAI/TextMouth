@@ -90,7 +90,13 @@ extension TMouth {
     /// Choose a writer and check the destination folder before opening
     /// any book. A batch must never turn a missing folder into a file.
     @MainActor func convert(_ request: Request, _ files: [Input]) throws -> Int32 {
-        guard let format = request.options["--to"] else { throw Failure.usage }
+        // An explicit format still wins over any filename. A directory's
+        // extension can never choose a format for a batch.
+        let format: String
+        if let chosen = request.options["--to"] { format = chosen }
+        else if files.count == 1, let path = request.options["--out"], !path.hasSuffix("/") {
+            format = (path as NSString).pathExtension
+        } else { throw Failure.usage }
         let writer = try Self.conversion(format.lowercased())
         var folder: URL?
         var reserved = Set<String>()

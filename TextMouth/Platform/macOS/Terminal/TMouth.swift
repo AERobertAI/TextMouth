@@ -109,8 +109,8 @@ struct TMouth {
         try entry("read", TMouthWording.read, "\(file) [--chapter N] [--headings]") // l10n: no (shell syntax)
         let book = all ? "FILE|BOOK" : "FILE|- ... | BOOK" // l10n: no (shell syntax)
         try entry("info", TMouthWording.info, "\(book) [--json] [--data-dir DIR]") // l10n: no (shell syntax)
-        let out = all ? "FILE" : "FILE|DIR" // l10n: no (shell syntax)
-        try entry("convert", TMouthWording.convert, "\(file) --to FORMAT [--out \(out)] [--force]") // l10n: no (shell syntax)
+        let out = all ? "--to FORMAT [--out FILE]" : "(-t FORMAT [-o FILE|DIR] | -o FILE.FORMAT)" // l10n: no (shell syntax)
+        try entry("convert", TMouthWording.convert, "\(file) \(out) [--force]") // l10n: no (shell syntax)
         if all || request.command == "convert" { try line(Self.formats.joined(separator: ", ")) }
         try entry("list", TMouthWording.list, "[--json] [--data-dir DIR]") // l10n: no (shell syntax)
         try entry("search", TMouthWording.search, "WORDS [--json] [--data-dir DIR]") // l10n: no (shell syntax)

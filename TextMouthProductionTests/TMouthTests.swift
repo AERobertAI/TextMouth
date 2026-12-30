@@ -788,6 +788,32 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: result), before)
     }
 
+    /// Infer a single writer exactly as --to does, including case folding,
+    /// while keeping explicit formats and refusing a folder as a hint.
+    func testConvertInfersFormatOnlyForSingleOutput() throws {
+        let file = try TextPipelineFixtures.writeText("Unpaid orders.", named: "Orders.md", for: self)
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self).resolvingSymlinksInPath()
+        let word = folder.appendingPathComponent("Orders.DOCX")
+        assertOutput(["convert", file.path, "-o", word.path], word.path + "\n")
+        XCTAssertTrue(call(["archive", "list", word.path]).text.contains("word/document.xml"))
+        let copy = folder.appendingPathComponent("Copy.docx")
+        assertOutput(["convert", file.path, "--out=" + copy.path, "-ttxt"], copy.path + "\n")
+        XCTAssertTrue(try String(contentsOf: copy, encoding: .utf8).contains("Unpaid orders."))
+        let pipedCopy = folder.appendingPathComponent("Piped.txt")
+        let pipedResult = try piped(["convert", "-", "-o" + pipedCopy.path], Data("Item six.".utf8))
+        XCTAssertEqual(pipedResult.status, 0, pipedResult.error)
+        XCTAssertTrue(try String(contentsOf: pipedCopy, encoding: .utf8).contains("Item six."))
+        for name in ["No suffix", "Unknown.xyz"] {
+            let path = folder.appendingPathComponent(name).path
+            XCTAssertEqual(call(["convert", file.path, "-o", path]).status, 2)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: path))
+        }
+        let directory = folder.appendingPathComponent("Exports.txt", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        XCTAssertEqual(call(["convert", file.path, file.path, "-o", directory.path]).status, 2)
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: directory.path).isEmpty)
+    }
+
     /// A force request never replaces the source through another name,
     /// follows a link, or touches a package. A separate output is replaceable.
     func testConvertNeedsForceAndNeverReplacesItsInputOrALink() throws {
