@@ -120,6 +120,7 @@ A file that reaches the iPhone by AirDrop or from another app stays there when i
   After Remove or Try Again, VoiceOver goes to the next file, or after the last one to the heading Library Maintenance.
   The heading is there only while there are such files.
 - A ZIP archive stays too when a book in it failed or it held no book, and any file whose book came in without its sound, its transcript, or its Kindle page numbers.
+- If one file couldn't be copied, a track shared by two playlists stays on the iPhone so you can try the other list again.
 - Of a [RAR archive in several volumes](reads-text-files.md#rar-archives), all volumes stay when the import fails.
   When it succeeds, the volumes it was read from go, and a file that only looks like one of them stays.
 - A transcript sent with audio that the library already has stays when you choose Cancel in the question about the copy, with the audio, and when Replace Existing keeps the older copy's transcript.
