@@ -93,7 +93,8 @@ final class TMouthTests: XCTestCase {
     }
 
     /// Keep the 0.6.20 command overview byte for byte, including the
-    /// order of the writers and the line ending after the final example.
+    /// order of the writers and the line ending after each example. What
+    /// came later follows it.
     func testOriginalCommandOverviewBytes() {
         let overview = """
         TextMouth commands for Terminal
@@ -113,6 +114,8 @@ final class TMouthTests: XCTestCase {
         tmouth archive extract FILE [--out DIR]
         List items in a saved feed or subscriptions in an OPML file.
         tmouth feed FILE [--json]
+        Move books to the Trash, asking about each. --force deletes them permanently, --keep-files only removes them from the library, --yes asks nothing.
+        tmouth delete BOOK ... [--force | --keep-files] [--yes] [--json]
 
         """
         for arguments in [[], ["help"], ["--help"], ["--help", "convert"], ["--help", "--", "read"]] {
@@ -270,7 +273,7 @@ final class TMouthTests: XCTestCase {
     func testCommandHelpIsLocalAndVersionIncludesTheAppVersion() {
         assertOutput(["-h"], call(["--help"]).text)
         assertOutput(["--version"], "TextMouth \(BuildIdentity.current.version)\n")
-        for command in ["read", "info", "convert", "list", "search", "archive", "feed"] {
+        for command in ["read", "info", "convert", "list", "search", "archive", "feed", "delete"] {
             let result = call([command, "--help"])
             XCTAssertEqual(result.status, 0, result.error)
             assertOutput([command, "-h"], result.text)
