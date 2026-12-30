@@ -135,6 +135,31 @@ final class PhoneLongListTests: XCTestCase {
         XCTAssertEqual(model.pendingRowFocus, .book(book.id))
     }
 
+    /// Another device can delete the book whose Book Settings is open. The sheet stays, with its rows and Done: it stood empty,
+    /// with nothing for VoiceOver to read and no button to close it.
+    func testBookSettingsKeepsItsRowsWhenItsBookIsDeletedElsewhere() throws {
+        let library = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Pilot"), PhoneLibraryFixture.book("Tides")])
+        let model = try makeModel(over: library)
+        let location = LibraryLocation(category: .allItems, folderPath: "")
+        let window = try keyWindow(showing: UIHostingController(rootView: NavigationStack {
+            PhoneLibraryView(model: model, location: location)
+        }))
+        XCTAssertTrue(eventually(within: Self.patience) { window.shortcutHosts.anyObject?.acceptsKeys == true }, "The Library took no keys")
+        let keys = try XCTUnwrap(window.shortcutHosts.anyObject)
+        XCTAssertEqual(keys.shortcuts?.typeTitle?("p"), true, "The Library found no title")
+        XCTAssertTrue(keys.press(KeyBinding(key: "i", command: true), at: 1), "Pilot has no Book Settings")
+        /// The rows of the sheet in front, or nil while it has no list.
+        func rows() -> Int? {
+            guard let sheet = window.rootViewController?.presentedViewController?.viewIfLoaded else { return nil }
+            return collection(in: sheet).map { list in (0..<list.numberOfSections).reduce(0) { $0 + list.numberOfItems(inSection: $1) } }
+        }
+        XCTAssertTrue(eventually(within: Self.patience) { (rows() ?? 0) > 0 }, "Book Settings never opened")
+
+        library.library.books.removeFirst()
+        settle(window, passes: 5, of: 0.2)
+        XCTAssertGreaterThan(rows() ?? 0, 0, "Book Settings stood empty")
+    }
+
     /// The app's model over `library`, with settings, sounds and a session of the test's own.
     private func makeModel(over library: LibraryViewModel) throws -> PhoneAppModel {
         let preferences = makeSandboxedPreferences("long-list-model")

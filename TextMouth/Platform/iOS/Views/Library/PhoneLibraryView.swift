@@ -729,13 +729,11 @@ struct PhoneLibraryView: View {
         case .readingListOptions:
             // Each choice is saved as it is made; Done closes the sheet.
             PhoneReadingListOptionsSheet(library: library)
-        case .bookInfo(let bookID):
-            if let book = library.bookByID(bookID) {
-                BookSettingsSheet(BookSettingsModel(
-                    book: book, library: library, settings: model.settings, info: bookInfo,
-                    fromReadingList: rows.location.keepsItsOwnOrder, pauseBook: { [session = model.session] in session.pauseBookForPreview() }
-                ))
-            }
+        case .bookInfo(let book):
+            BookSettingsSheet(BookSettingsModel(
+                book: book, library: library, settings: model.settings, info: bookInfo,
+                fromReadingList: rows.location.keepsItsOwnOrder, pauseBook: { [session = model.session] in session.pauseBookForPreview() }
+            ))
         case .folder(let request):
             folderSheet(request)
         case .moveSelection(let move):
@@ -744,12 +742,9 @@ struct PhoneLibraryView: View {
         case .exportSelection(let books):
             exportSheet(books, checkSelection: rows.checkedFiles(_:))
                 .environment(\.systemFocusOnArrival, true)
-        case .export(let bookID):
-            // A book gone meanwhile has no sheet. What keeps the app running
-            // while an export does is the life cycle's.
-            if let book = library.bookByID(bookID) {
-                exportSheet([book])
-            }
+        case .export(let book):
+            // What keeps the app running while an export does is the life cycle's.
+            exportSheet([book])
         case .exportFolder(let selection):
             exportSheet(selection.books, checkSelection: selection.check(in: library))
         }
@@ -770,7 +765,7 @@ struct PhoneLibraryView: View {
     /// Slice 2b's folder sheet for `request`, one initializer for each. Each
     /// holds its own navigation stack and title, closes itself, and says its
     /// own words; focus returns in `sheetClosed()`, to the row in the place
-    /// of one that left. A book gone meanwhile has no sheet.
+    /// of one that left.
     @ViewBuilder
     private func folderSheet(_ request: PhoneLibraryFolderSheet) -> some View {
         switch request {
@@ -788,10 +783,8 @@ struct PhoneLibraryView: View {
             PhoneFolderSheet(library: library, moving: folder) { _ in }
         case .delete(let folder):
             PhoneFolderSheet(library: library, deleting: folder) { _ in }
-        case .moveBook(let bookID):
-            if let book = library.bookByID(bookID) {
-                PhoneFolderSheet(library: library, movingBooks: [book]) { _ in }
-            }
+        case .moveBook(let book):
+            PhoneFolderSheet(library: library, movingBooks: [book]) { _ in }
         }
     }
 
@@ -1470,9 +1463,9 @@ struct PhoneLibraryView: View {
             PhoneKeepOnAllDevices.set(action == .keepOnAllDevices, book)
             rows.rebuild()
         case .moveToFolder:
-            open(.folder(.moveBook(bookID)), from: .row(.book(bookID)))
+            open(.folder(.moveBook(book)), from: .row(.book(bookID)))
         case .export:
-            open(.export(bookID), from: .row(.book(bookID)))
+            open(.export(book), from: .row(.book(bookID)))
         case .editAudio:
             // The editor's screen covers everything, presented by the root (`PhoneAudioEditorHub`); focus returns to
             // this row as it closes.
@@ -1571,7 +1564,7 @@ struct PhoneLibraryView: View {
             guard bookInfoRequest == request else { return }
             bookInfoRequest = nil
             bookInfo = info
-            open(.bookInfo(book.id), from: .row(.book(book.id)))
+            open(.bookInfo(book), from: .row(.book(book.id)))
         }
     }
 
