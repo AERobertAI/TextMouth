@@ -164,6 +164,10 @@ final class AudioEditorModel: ObservableObject {
     /// (`targetOfMoveBack(before:)`). Nil once a small step or an edit
     /// follows it.
     var lastLanding: TimeInterval?
+    /// Where the cursor was as the sheet's question was asked: the audio
+    /// plays on behind the sheet and takes the cursor along, while the
+    /// silence or the chapter marker asked for goes here.
+    var promptPlace: TimeInterval = 0
 
     // MARK: Collaborators
 

@@ -324,19 +324,20 @@ extension AudioEditorModel {
         clearSelectionQuietly()
     }
 
-    /// Inserts `seconds` of silence at the cursor; the cursor goes past it.
-    func insertSilence(_ seconds: TimeInterval) async {
-        let place = cursor
+    /// Inserts `seconds` of silence at `place`, or at the cursor; the cursor
+    /// goes past it.
+    func insertSilence(_ seconds: TimeInterval, at place: TimeInterval? = nil) async {
+        let place = place ?? cursor
         await applyEdit({ try await session.perform(.insertSilence(at: place, duration: seconds)) }) { outcome in
             cursor = place + seconds
             return AudioEditorWording.insertedSilence(seconds, now: outcome.after)
         }
     }
 
-    /// Sets a chapter marker titled `title` at the cursor, or renames the
-    /// one there.
-    func insertChapter(titled title: String) async {
-        let place = cursor
+    /// Sets a chapter marker titled `title` at `place`, or at the cursor, or
+    /// renames the one there.
+    func insertChapter(titled title: String, at place: TimeInterval? = nil) async {
+        let place = place ?? cursor
         let renaming = chapters.contains { abs($0.start - place) < Self.timeTolerance }
         await applyEdit({ try await session.perform(.setChapter(at: place, title: title)) }) { _ in
             renaming ? AudioEditorWording.chapterRenamed(title) : AudioEditorWording.chapterSet(title, at: place)
