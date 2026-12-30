@@ -21,11 +21,11 @@ struct TMouth {
     /// Only a complete, checked request reaches a reader or writer.
     @MainActor private func dispatch(_ arguments: [String]) -> Int32 {
         do {
-            if arguments == ["--version"] {
+            let request = try Request(arguments)
+            if request.options["--version"] != nil {
                 try line("TextMouth " + BuildIdentity.current.version) // l10n: no (product name and version)
                 return 0
             }
-            let request = try Request(arguments)
             if request.help {
                 try help(request)
                 return 0
@@ -209,15 +209,18 @@ struct TMouth {
             }.joined(separator: ", ")
         }
 
-        typealias Flag = (name: String, typed: String, attached: Substring?)
+        typealias Flag = (name: String, typed: String, attached: String?)
 
         /// A short option taking a value ends its group. Keep the spelling
         /// apart from the value even for an unrecognized --name=value.
         static func flags(in word: String) -> [Flag] {
             if word.hasPrefix("--") {
-                guard let equal = word.unicodeScalars.firstIndex(of: "=") else { return [(word, word, nil)] }
-                let name = String(word[..<equal])
-                return [(name, name, word[word.unicodeScalars.index(after: equal)...])]
+                // A leading combining mark in the value can join the '='
+                // into one Character. Split at the scalar in either case.
+                let scalars = word.unicodeScalars
+                guard let equal = scalars.firstIndex(of: "=") else { return [(word, word, nil)] }
+                let name = String(scalars[..<equal])
+                return [(name, name, String(scalars[scalars.index(after: equal)...]))]
             }
             var group = word.dropFirst()
             var result: [Flag] = []
@@ -225,7 +228,7 @@ struct TMouth {
                 let typed = "-" + String(letter)
                 guard let name = short[letter] else { result.append((typed, typed, nil)); break }
                 let endsGroup = takesValue.contains(name)
-                result.append((name, typed, endsGroup && !group.isEmpty ? group : nil))
+                result.append((name, typed, endsGroup && !group.isEmpty ? String(group) : nil))
                 if endsGroup { break }
             }
             return result
@@ -239,6 +242,7 @@ struct TMouth {
             var flags: [Flag] = []
             var rest = arguments[...]
             var malformed = false
+            var overview = false
             while let word = rest.popFirst() {
                 if word == "--" { words.append(contentsOf: rest); break }
                 guard word.hasPrefix("-") else { words.append(word); continue }
@@ -250,7 +254,9 @@ struct TMouth {
                 }
                 for flag in Self.flags(in: word) {
                     flags.append(flag)
-                    var value = flag.attached.map(String.init)
+                    // Keep the old overview for --help before the verb.
+                    if flag.name == "--help", words.isEmpty { overview = true }
+                    var value = flag.attached
                     if Self.takesValue.contains(flag.name) {
                         // Only an attached value may start with a hyphen.
                         if value == nil, rest.first?.hasPrefix("-") == false { value = rest.popFirst() }
@@ -260,14 +266,15 @@ struct TMouth {
                 }
             }
             let verb = words.first ?? "help"
-            command = options["--help"] != nil && Self.commands[verb] == nil ? "help" : verb
+            command = overview || (options["--help"] != nil && Self.commands[verb] == nil) ? "help" : verb
             help = command == "help" || options["--help"] != nil
             self.words = Array(words.dropFirst())
             self.options = options
             let topic = command == "archive" ? "archive " + (self.words.first ?? "") : command // l10n: no (shell syntax)
-            allowed = (Self.commands[topic] ?? Self.commands[command] ?? []) + ["--data-dir", "--help"]
+            let local = Self.commands[topic] ?? Self.commands[command] ?? []
+            allowed = local + ["--data-dir", "--help"] + (words.isEmpty ? ["--version"] : [])
             if let bad = flags.first(where: { !allowed.contains($0.name) }) {
-                let flag = String(bad.typed.prefix { !$0.isWhitespace })
+                let flag = String(TMouth.field(bad.typed).prefix { !$0.isWhitespace })
                 throw Failure(message: TMouthWording.unknownOption(flag, choices: flagNames), status: 2)
             }
             if pipeIndex != nil, command != "feed", !allowed.contains("--from") { throw Failure.usage }

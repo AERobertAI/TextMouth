@@ -114,7 +114,7 @@ final class TMouthTests: XCTestCase {
         tmouth feed FILE [--json]
 
         """
-        for arguments in [[], ["help"], ["--help"]] {
+        for arguments in [[], ["help"], ["--help"], ["--help", "convert"], ["--help", "--", "read"]] {
             assertOutput(arguments, overview)
         }
     }
@@ -218,8 +218,9 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try TMouth.Request(["read", "-c2", "Book"]).options, ["--chapter": "2"])
         XCTAssertEqual(try TMouth.Request(["convert", "-ofj", "--to=txt"]).options["--out"], "fj")
         XCTAssertEqual(try TMouth.Request(["--data-dir=a=b", "list"]).options["--data-dir"], "a=b")
+        XCTAssertEqual(try TMouth.Request(["convert", "--out=\u{301}file.txt"]).options["--out"], "\u{301}file.txt")
         XCTAssertEqual(TMouth.Request.flags(in: "-fy").map(\.name), ["--force", "--yes"])
-        refused(call(["delete", "-fy", "Book"]))
+        XCTAssertThrowsError(try TMouth.Request(["convert", "-fy", "Book", "-ttxt"]))
         for flags in [["-ff"], ["-f", "--force"], ["--to="], ["--force=yes"], ["-t"], ["-o", "--force"]] {
             XCTAssertEqual(call(["convert", "Book"] + flags).status, 2, "\(flags)")
         }
@@ -231,7 +232,8 @@ final class TMouthTests: XCTestCase {
         for (arguments, flag) in [
             (["--password", "keep private"], "--password"), (["help", "--json"], "--json"),
             (["convert", "-fzprivate", "keep private"], "-z"), (["--invalid=private", "convert"], "--invalid"),
-            (["convert", "--invalid=\u{301}private"], "--invalid"), (["convert", "-j", "private"], "-j")
+            (["convert", "--invalid=\u{301}private"], "--invalid"), (["convert", "-j", "private"], "-j"),
+            (["convert", "--invalid\u{1b}private"], "--invalid"), (["convert", "--invalid private"], "--invalid")
         ] {
             let result = call(arguments)
             refused(result)
@@ -244,6 +246,7 @@ final class TMouthTests: XCTestCase {
         XCTAssertTrue(archive.error.contains("-j --json"))
         XCTAssertFalse(archive.error.contains("--out"))
         XCTAssertFalse(archive.error.contains("private"))
+        XCTAssertTrue(call(["--versoin"]).error.contains("--version"))
     }
 
     /// Help and version can be requested without a book or a library.
