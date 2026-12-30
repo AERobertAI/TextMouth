@@ -238,6 +238,13 @@ final class AppRequestTests: XCTestCase {
              { self.model.unsavedEditsReview = { _ in nil } }),
             ("transcription", .busy, transcribed, { TranscribedBooks.shared.setTranscribing(book.id) },
              { TranscribedBooks.shared.setTranscribing(nil) }),
+            ("text read again", .busy, TextRereadWork.encoding.refusal(bookTitle: "Crates"),
+             { self.model.booksBeingReadAgain = [book.id] }, { self.model.booksBeingReadAgain = [] }),
+            ("web reload", .busy, busy, { self.model.reloadingWebBooks = [book.id] }, { self.model.reloadingWebBooks = [] }),
+            // Also while it waits its turn in the pass at launch, which nobody asked for.
+            ("conversion", .busy, "Crates: " + ReaderOggWording.beingConverted,
+             { self.model.oggConversion.enqueue(bookID: book.id, asked: false) { .cancelled } },
+             { _ = self.model.oggConversion.cancel(book.id) }),
         ]
         for use in uses {
             use.begin()
@@ -248,6 +255,22 @@ final class AppRequestTests: XCTestCase {
             assertStays(book)
         }
         XCTAssertEqual(try offered(book, .moveToTrash), agreed, "every use has ended")
+    }
+
+    /// So does one whose pictures are being described, until the last of the
+    /// descriptions is saved: they go into its package.
+    func testABookWhosePicturesAreDescribedStays() async throws {
+        let book = try packagedBook("Crates")
+        let agreed = try offered(book, .moveToTrash)
+        let refused = AppAnswer.refused(AppRefusal(code: .busy, words: "Crates: " + PictureWording.waitForDescriptions))
+        let ended = await PictureDescriptionJobs.shared.run(book.id) { [self] in
+            XCTAssertEqual(reply(to: .offerRemoval(of: agreed.book, agreed.way)), refused)
+            XCTAssertEqual(reply(to: .removeBook(agreed)), refused)
+            return "saved"
+        }
+        XCTAssertEqual(ended, "saved")
+        assertStays(book)
+        XCTAssertEqual(try offered(book, .moveToTrash), agreed)
     }
 
     /// An episode or article belongs to its feed.

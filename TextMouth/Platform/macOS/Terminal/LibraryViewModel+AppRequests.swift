@@ -83,7 +83,8 @@ extension LibraryViewModel {
     }
 
     /// Why `row` stays: it belongs to a feed, or something has it open or
-    /// works on it.
+    /// works on it. Work that ends by itself is named, so that the listener
+    /// knows what to wait for.
     private func refusal(of row: Book) -> AppRefusal? {
         let id = row.id
         if row.isFeedItem {
@@ -92,9 +93,11 @@ extension LibraryViewModel {
         if isBookOpenNow(id) || playingBookID() == id {
             return Self.refusal(.open, row.title, FeedDownloadInUseError(title: row.title, use: .openInReader).localizedDescription)
         }
-        if let words = packageRemovalRefusal(row) { return AppRefusal(code: .busy, words: words) }
-        guard !isBookAtWork(id), !isBookBusyForSync(id), !BookManifestEditSessions.shared.isEditing(id),
-              !booksBeingReadAgain.contains(id), !oggConversion.holds(id), unsavedEditsReview([id]) == nil else {
+        if let words = packageRemovalRefusal(row) ?? readingAgainRefusal(of: id) { return AppRefusal(code: .busy, words: words) }
+        if PictureDescriptionJobs.shared.isRunning(id) { return Self.refusal(.busy, row.title, PictureWording.waitForDescriptions) }
+        if oggConversion.pendingBookIDs.contains(id) { return Self.refusal(.busy, row.title, ReaderOggWording.beingConverted) }
+        guard !isBookBusyForSync(id), !reloadingWebBooks.contains(id), !BookManifestEditSessions.shared.isEditing(id),
+              unsavedEditsReview([id]) == nil else {
             return Self.refusal(.busy, row.title, RecentlyDeletedWording.busy)
         }
         return nil
