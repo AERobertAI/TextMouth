@@ -14,7 +14,7 @@ import XCTest
 /// saying why, before it launches anything. The book is the public-domain
 /// Alice's Adventures in Wonderland, an EPUB, or two texts made by the test
 /// that needs two books, so nothing is played through Apple's players but
-/// the app's own speech.
+/// the app's own speech, and an audiobook's silent tracks.
 final class PlaybackUITests: TextMouthUITestCase {
     /// The Play control's value, as a string: empty when it has none.
     private func value(of control: XCUIElement) -> String {
@@ -455,6 +455,32 @@ final class PlaybackUITests: TextMouthUITestCase {
         }
         let whatNamesIt = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", Self.bookTitle)).firstMatch
         XCTAssertTrue(whatNamesIt.waitForNonExistence(timeout: Self.patience), "The book is still there:\n\(app.debugDescription)")
+    }
+
+    // MARK: - An Audiobook at a Pitch (FU47)
+
+    /// An audiobook of two silent tracks, given an Audio pitch of its own, plays from the first track into the second by itself
+    /// and stops at its end. At such a pitch no track gives way to the next before the last of it has been heard, and it is the
+    /// app, not the player, that moves on.
+    func testAnAudiobookAtAPitchPlaysFromTrackToTrackToItsEnd() throws {
+        try requireSound("Pressing Play")
+        let app = try launchIntoTheReader(sendingBookAt: writeBookOfSilentTracks(lasting: [8, 12]))
+        try openBookSettings(in: app)
+        // The recording's own pitch, 1, stands a third of the way from 0.5 to 2.
+        let pitch = try drag(slider: app.otherElements["Audio pitch"], from: 0.35, to: 0.6, in: app)
+        closeSheet(titled: Self.bookSettings, with: "Done", in: app)
+        let headings = app.buttons["Headings"]
+        XCTAssertTrue(value(of: headings).hasSuffix("1 of 2"), "The book opened at \"\(value(of: headings))\"")
+
+        try pressPlay(in: app)
+        let second = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value ENDSWITH '2 of 2'"), object: headings)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [second], timeout: Self.patience), .completed,
+            "The second track never came at \(pitch):\n\(app.debugDescription)"
+        )
+        XCTAssertTrue(app.buttons["Pause"].exists, "The second track doesn't play at \(pitch):\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The book never came to its end at \(pitch):\n\(app.debugDescription)")
+        XCTAssertTrue(value(of: headings).hasSuffix("2 of 2"), "The book stopped at \"\(value(of: headings))\"")
     }
 
     // MARK: - The Conversion Play Waits For (FR118)

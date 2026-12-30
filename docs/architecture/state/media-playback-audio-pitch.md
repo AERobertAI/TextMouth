@@ -154,6 +154,7 @@ Not checked:
   Two pin the ends: a file's play and each clip end only once the last of them has been heard, and the queue moves on no earlier, a pause in a file's last moments too.
   They run on GitHub too; none can catch a wrong pitch.
 - `testTheLastToneComesOutWholeAndNothingFromBeyondAClip` runs on GitHub alone, muted, with the Debug tap's counts: the tone a file or a clip ends with comes out of the tap whole, and a loud one right behind the clip never goes in.
+- `PlaybackUITests.testAnAudiobookAtAPitchPlaysFromTrackToTrackToItsEnd` presses Play on GitHub's iPhone simulator, where the unit tests may play nothing.
 - Taps let go with their items: `testAFileTakenOffTheQueueBeforeItsTapJoinsLetsGoOfTheTap`, `testAFileTakenOffTheQueueAfterItsTapJoinedLetsGoOfTheTap`, `testAStopLetsGoOfTheTaps`, and `testAPlayerLetGoOfAsStuckEndsItsTapsRendering`.
   The half where items go after the queue moves on has no test, nor has the `AUDIO_PITCH_FAULTS` line being written (`testAnyOneFaultCountIsAFaultForTheLog` pins the decision and the words).
 - Two guard B63's case.
