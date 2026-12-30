@@ -923,16 +923,20 @@ func playAll(in folder: URL, listening way: String) throws {
             wait(0.5)
         }
     }
-    for speed in [1.0, 2] {
-        play("pause, seek back by the delay, play, unit, speed \(speed)", [one], tap: .unitHoldingEnd, speed: Float(speed), from: 0.6) { stage in
+    for (speed, again) in [(1.0, false), (1.0, true), (2.0, false)] {
+        play("pause, seek back by the delay\(again ? ", seek there again" : ""), play, unit, speed \(speed)", [one], tap: .unitHoldingEnd, speed: Float(speed), from: 0.6) { stage in
             stage.waitForClock(1.4)
             stage.player.pause()
-            let place = stage.player.currentTime().seconds
-            stage.seek(to: place - tail * speed)
+            let place = stage.player.currentTime().seconds - tail * speed
+            stage.seek(to: place)
             wait(0.6)
+            // A player that plays on from a pause leaves out its first moments; does one that seeks as it starts?
+            if again { stage.seek(to: place) }
             stage.note("played on from \(s3(stage.player.currentTime().seconds))")
             stage.player.rate = Float(speed)
         }
+    }
+    for speed in [1.0, 2] {
         // The marks keep their frequencies at this pitch, so those before the tap joined are known as well.
         play("a tap joins while it plays, unit, speed \(speed)", [one], tap: TapKind(pitch: 1.0001, holdsEnd: -1), joinsAt: 1.4, speed: Float(speed), from: 0.6)
     }
