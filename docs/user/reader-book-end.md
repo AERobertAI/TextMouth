@@ -235,6 +235,7 @@ Nothing is spoken or shown; an audiobook's places count time and need none.
 Your places follow their words when a book's text changes.
 When TextMouth reads a book's text again, after an update changes how it reads books, your reading position, bookmarks, and skipped sections stay with their words.
 When an update checks the print in a [PDF](reads-text-files.md#pdf-files), TextMouth keeps the reading you have if it cannot find a marked word on the same page or would change which sections you skip.
+When the reader joins a word split across two lines, a bookmark in the second half can stay on the letter you marked.
 An update that gives books pages makes it read them again at the next launch (see [A book's package](book-packages.md)).
 They stay with their words after Redo Text Extraction too.
 When a book's text changes in any other way, they still do: each time you open a book, TextMouth checks every saved place, and finds one whose words have moved.
