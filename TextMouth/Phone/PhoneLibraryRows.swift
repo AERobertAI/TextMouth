@@ -923,7 +923,7 @@ final class PhoneLibraryRows: ObservableObject {
             title: shownTitle ?? book.title,
             // What the label says of the cloud and, for a book from a web address, of its loading (FR69), shown too.
             detail: SentenceWording.commaJoined(
-                [book.author, book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
+                [Book.displayAuthor(book.author), book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
                  macRow.cloudNoteState?.visibleNote, lockedNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
                     .compactMap { $0 }
             ),

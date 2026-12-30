@@ -146,7 +146,7 @@ extension RecentlyDeletedWording {
     static func row(_ entry: RecentlyDeleted.Entry, at date: Date) -> String {
         var fields: [String] = []
         if let record = entry.record {
-            fields += [record.book.title, record.book.author, timeLeft(record.daysLeft(at: date))]
+            fields += [record.book.title, Book.displayAuthor(record.book.author), timeLeft(record.daysLeft(at: date))]
         } else {
             fields.append(damaged)
         }
