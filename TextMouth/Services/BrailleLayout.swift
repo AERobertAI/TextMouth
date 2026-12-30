@@ -413,13 +413,17 @@ enum BrailleLayout {
             while !isAtEnd {
                 if next >= wordEnd {
                     wordEnd = cells[next...].firstIndex(of: BrailleCells.blank) ?? cells.count
+                    // Keep the comparison with its right operand, even if
+                    // only part of a long sum fits beside it (GTM 1.4.2).
+                    if !breaks.isEmpty, breaks[next] == .comparison, wordEnd + 1 < cells.count, breaks[wordEnd + 1] == .sequence {
+                        let end = cells[(wordEnd + 1)...].firstIndex(of: BrailleCells.blank) ?? cells.count
+                        let full = width - max(indent, runIndent)
+                        if end - next <= full || BrailleLayout.mathCutLength(from: next, room: full, breaks: breaks) != nil {
+                            wordEnd = end
+                        }
+                    }
                 }
                 let word = cells[next..<wordEnd]
-                // Move a spaced comparison with its right operand (GTM 1.4.2).
-                if hasWord, !breaks.isEmpty, breaks[next] == .comparison, wordEnd + 1 < cells.count {
-                    let end = cells[(wordEnd + 1)...].firstIndex(of: BrailleCells.blank) ?? cells.count
-                    if line.count + 1 + end - next > room { break }
-                }
                 // The word follows on the line, with a blank cell before it
                 // when the line already has a word.
                 guard line.count + (hasWord ? 1 : 0) + word.count > room else {

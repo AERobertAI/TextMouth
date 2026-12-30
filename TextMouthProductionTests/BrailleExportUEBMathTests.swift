@@ -336,6 +336,11 @@ final class BrailleExportUEBMathTests: XCTestCase {
         let pages = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: folder)
         XCTAssertEqual(pages.flatMap { $0 }.filter { !$0.isEmpty }, ["⠀⠀⠁⠀⠼⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚", "⠐⠶⠀⠼⠁⠃⠉⠙⠑"])
 
+        // A long operand should not strand the equals sign on a line of
+        // its own when a division before plus would fit beside it.
+        let long = try wrap("<mi>x</mi><mo>=</mo>" + sum("123456789", tag: "mn"), width: 18)
+        XCTAssertEqual(Array(long.prefix(2)), ["⠰⠭", "⠐⠶⠀⠼⠁⠐⠖⠼⠃⠐⠖⠼⠉⠐⠖⠼⠙"])
+
         // No grade 1, superscript or numeric indicator loses its operand.
         let powers = zip("abcde", "23456").map { "<msup><mi>\($0)</mi><mn>\($1)</mn></msup>" }.joined()
         XCTAssertEqual(try wrap(powers, width: 18), [
