@@ -62,6 +62,14 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A line ended with Shift-Return stays a line of its own.
 - A Word [equation](#equations) stays in its sentence or on a line of its own, with any number beside it.
 
+## Soft hyphens
+<!-- id: reading-soft-hyphens; keys: soft hyphen, word break, discretionary hyphen, B382; src: TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift -->
+
+A soft hyphen tells a printer where a word can break at the end of a line.
+Even if the book puts one between "time" and "table", the voice reads "timetable" as one word.
+This works in every format on the Mac and iPhone, including books already in your library.
+Your place and bookmarks stay where they were.
+
 ## Equations
 <!-- id: reads-equations; keys: fractions, powers, indices, square root, MathML, Office Math, OMML, LibreOffice Math; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/EquationSource.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/EquationSpeech.swift -->
 
