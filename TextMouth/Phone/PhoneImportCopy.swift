@@ -235,13 +235,11 @@ enum PhoneImportCopyPlan {
     /// just as the shared importer will. Leave malformed lists to that importer
     /// for its precise error. Only the tracks actually used lose a separate row.
     static func bookCopies(_ copies: [URL], cancellation: ImportCancellation) -> [URL] {
-        // The resolver uses realpath, while the picker may omit /private.
-        func key(_ url: URL) -> String { url.resolvingSymlinksInPath().standardizedFileURL.path }
         var used = Set<String>()
         for copy in copies {
             if cancellation.isCancelled { return [] }
             guard !copy.hasDirectoryPath, let list = listedFiles(at: copy) else { continue }
-            for track in list.tracks { used.insert(key(track.url)) }
+            for track in list.tracks { used.insert(oneSpelling(of: track.url)) }
         }
         // Match before removing tracks, so a listed WavPack track takes
         // its correction too. A lone correction stays for its own refusal.
@@ -252,8 +250,15 @@ enum PhoneImportCopyPlan {
         // Keep the caption beside its track for publishTracks, without also
         // handing it to the library as a standalone text book.
         return TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(books).filter {
-            !used.contains(key($0))
+            !used.contains(oneSpelling(of: $0))
         }
+    }
+
+    /// `url`'s path in one spelling. A list's tracks are resolved with
+    /// realpath, while the picker and the temporary folder may leave out
+    /// the "/private" of an iPhone's "/private/var".
+    static func oneSpelling(of url: URL) -> String {
+        url.resolvingSymlinksInPath().standardizedFileURL.path
     }
 
     /// `tmp/PhoneImport` in the temporary directory `temporary`.
@@ -758,7 +763,7 @@ final class PhoneImportCopyRun {
                 let failed = Set(group.filter { staged[$0] == nil }.map { folders[$0].owner })
                 var held = failed, needed = Set<Int>()
                 let positions = Dictionary(group.compactMap { place in
-                    staged[place].map { ($0.resolvingSymlinksInPath().path, place) }
+                    staged[place].map { (PhoneImportCopyPlan.oneSpelling(of: $0), place) }
                 }, uniquingKeysWith: min)
                 for place in group {
                     if cancellation.isCancelled { break }
@@ -769,7 +774,7 @@ final class PhoneImportCopyRun {
                         held.formUnion(group)
                         continue
                     }
-                    var members = list.tracks.compactMap { positions[$0.url.path] }
+                    var members = list.tracks.compactMap { positions[PhoneImportCopyPlan.oneSpelling(of: $0.url)] }
                     let missing = members.count != list.tracks.count || (try? PhoneImportRefusal.requireTracks(list.skipped)) == nil
                     members.append(place)
                     if missing || !failed.isDisjoint(with: members) { held.formUnion(members) }
