@@ -305,6 +305,19 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(languages, "en,en,de,en")
     }
 
+    /// A web page saved with a dialog open kept VoiceOver and the keyboard from the text behind it, which is read aloud.
+    @MainActor
+    func testADialogInASavedPageShutsNothingOff() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body><main inert><p>The ferry leaves at nine.</p></main>
+            <div role="dialog" aria-modal="true"><p>Take our cookies?</p></div></body></html>
+            """, reading: "The ferry leaves at nine.\n\nTake our cookies?", in: page)
+        let found = await page.script("return [textmouth.focusBlock(0), document.querySelector('[aria-modal]') === null]") as? [Bool]
+        XCTAssertEqual(found, [true, true])
+    }
+
     /// What the reading text leaves out is no copy for its words: a title that the book hides before the one that shows, or an
     /// entry of its landmarks. The words lined up with the first copy, which was then shown and highlighted.
     @MainActor

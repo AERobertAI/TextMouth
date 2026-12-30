@@ -540,6 +540,11 @@ enum FormattedTextScript {
           const language = body.getAttribute('xml:lang') || root.getAttribute('xml:lang') || options.language;
           if (language) { body.setAttribute('lang', language); }
         }
+        // A web page saved with a dialog open shuts off the text behind it,
+        // or holds VoiceOver in the dialog, which nothing here could close.
+        for (const name of ['inert', 'aria-modal']) {
+          document.querySelectorAll('[' + name + ']').forEach((element) => element.removeAttribute(name));
+        }
 
         // Every picture has a name: its own description, or "Picture",
         // never its file's name. One the book marks as decoration keeps
