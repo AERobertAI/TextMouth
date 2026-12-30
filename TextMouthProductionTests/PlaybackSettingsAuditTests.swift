@@ -646,6 +646,24 @@ final class PlaybackSettingsAuditTests: XCTestCase {
         }
     }
 
+    /// Reset to Default empties the instructions for descriptions of
+    /// pictures and says their count. It said nothing until December 29, 2026.
+    func testResettingTheDescriptionInstructionsSaysTheirCount() throws {
+        let settings = try makeIsolatedSettings()
+        settings.pictureDescriptionInstructions = "Name the harbour first."
+        let sounds = SoundEffectService(preferences: makeSandboxedPreferences("picture-settings-sounds"), player: SilentSoundEffectPlayer())
+        // Held to its window's size (`withHostedView`'s note on forms that outgrow it).
+        let view = Form { PictureSettingsSection() }.environmentObject(settings).environmentObject(sounds)
+            .frame(width: 450, height: 600)
+
+        try withHostedControls(view) { controls in
+            let reset = try XCTUnwrap(controls.first { $0.label == PictureWording.resetInstructions }, "\(controls.map(\.label))")
+            let heard = recordingAnnouncementsAsHeard { _ in XCTAssertTrue(reset.element.accessibilityPerformPress()) }
+            XCTAssertEqual(heard.announcements.map(\.message), ["Characters: 0 of 500"])
+        }
+        XCTAssertEqual(settings.pictureDescriptionInstructions, "")
+    }
+
     /// The pop-up buttons VoiceOver finds in `view`, in the order it reads
     /// them.
     private func popUpButtons(in view: NSView) -> [AccessibleControl] {
