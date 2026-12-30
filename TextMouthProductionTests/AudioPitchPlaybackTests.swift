@@ -436,10 +436,10 @@ final class AudioPitchPlaybackTests: XCTestCase {
             spinMainRunLoop(for: 0.5)
             XCTAssertEqual(try playerClock(of: playback), pausedAt, accuracy: 0.002)
             XCTAssertEqual(playback.currentTime, pausedAt, "the place moved during the pause")
-            // A device may stop sound immediately. Play starts the
-            // settled seek afresh at the very same place in that case too.
+            // The pause has brought the player there. Another seek would only
+            // add silence (docs/architecture/state/media-playback-audio-pitch.md).
             let targets = seekTargets(of: playback) { XCTAssertTrue(playback.resume()) }
-            XCTAssertEqual(targets, [pausedAt])
+            XCTAssertEqual(targets, [])
             try assertTheRecordingGoesOn(from: pausedAt, through: tap, of: playback)
         }
     }
