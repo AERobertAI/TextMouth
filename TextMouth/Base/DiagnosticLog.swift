@@ -61,6 +61,10 @@ extension Optional where Wrapped == UUID {
 ///   `TRACE_SUPPRESSED:` line in the debug log reports them, at most once a
 ///   minute for each category.
 package enum DiagnosticLog {
+    /// A parser or record writer can report a title, a path, or an error
+    /// quoting a line of the book. During protected work keep only the
+    /// category and book ID. Other tasks continue logging normally.
+    @TaskLocal package static var protectedBookID: UUID? = nil
 
     // MARK: - Levels, Categories, and Files
 
@@ -489,6 +493,14 @@ extension DiagnosticLog {
         /// through. A trace line's message is built only when it will be
         /// written.
         package func record(_ level: Level, _ category: Category, _ message: @autoclosure () -> String, in file: File) {
+            // Decide before evaluating the caller's autoclosure. Building
+            // the message alone can ask a parser for the book's words.
+            if let id = DiagnosticLog.protectedBookID {
+                guard case .event = level else { return }
+                let summary = "PROTECTED_BOOK: book \(id.logTag) \(category.rawValue)" // l10n: no (diagnostic, no text)
+                deliver(PendingLine(mark: "", text: summary, file: file, echoes: false))
+                return
+            }
             switch level {
             case .event:
                 deliver(PendingLine(mark: "", text: message(), file: file, echoes: true))

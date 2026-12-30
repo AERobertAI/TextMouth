@@ -390,7 +390,7 @@ extension LibraryViewModel: SyncLibraryHost {
     func isPackageBeingWritten(_ id: UUID) -> Bool {
         audioEditActivity.isBeingEdited(id) || TranscribedBooks.shared.transcribingBookID == id
             || booksBeingFreed.contains(id) || oggConversion.isConverting(id)
-            || textRereads.works[id] == .passwordRemoval
+            || textRereads.works[id] == .passwordRemoval || textRereads.works[id] == .passwordChange
             || BookCloudStates.shared.state(of: id)?.isDownloading == true
     }
 
@@ -701,7 +701,10 @@ extension LibraryViewModel: SyncLibraryHost {
         }
         noteArrivedManifest(of: bookID)
         // An edit made on another device comes before the first reading here (FU26).
-        if let fetched = bookByID(bookID) { takeTravelingEditBeforeFirstReading(of: fetched) }
+        if let fetched = bookByID(bookID) {
+            lookForProtectedBooks(among: [fetched])
+            takeTravelingEditBeforeFirstReading(of: fetched)
+        }
     }
 
     /// Tells the looks at the audiobooks' manifests that files of the book `bookID` came from another device: those at

@@ -5,6 +5,7 @@ import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// A reader of a password-protected book (FR41): it asks for the password in
@@ -33,7 +34,7 @@ final class ProtectedBookReaderTests: XCTestCase {
     /// with it (a main-actor setUp is not available to a main-actor class).
     /// - Parameter hasPackage: Whether the book has a package in the test's
     ///   library, for its records: only then may its file be rewritten.
-    private func prepare(hasPackage: Bool = false) throws {
+    private func prepare(hasPackage: Bool = false, initiallyLocked: Bool = true) throws {
         restoreStore = CredentialStores.use(store)
         addTeardownBlock { @MainActor [weak self] in self?.restoreStore?() }
         folder = try makeSandboxDirectory("ProtectedBookReaderTests")
@@ -42,7 +43,11 @@ final class ProtectedBookReaderTests: XCTestCase {
         }
         let url = folder.appendingPathComponent("Sluice Notes.pdf")
         let document = try XCTUnwrap(PDFDocument(url: open))
-        XCTAssertTrue(document.write(to: url, withOptions: [.userPasswordOption: "secret", .ownerPasswordOption: "owner"]))
+        if initiallyLocked {
+            XCTAssertTrue(document.write(to: url, withOptions: [.userPasswordOption: "secret", .ownerPasswordOption: "owner"]))
+        } else {
+            try FileManager.default.copyItem(at: open, to: url)
+        }
         let package = hasPackage ? "Sluice Notes-\(UUID().uuidString).tmb" : ""
         book = Book(title: "Sluice Notes", format: .pdf, filePath: url.path, md5Hash: "hash-\(UUID().uuidString)", tmbDirectoryName: package)
         if hasPackage {
@@ -50,6 +55,17 @@ final class ProtectedBookReaderTests: XCTestCase {
             let directory = book.tmbDirectory
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
             addTeardownBlock { try? FileManager.default.removeItem(at: directory) }
+            // Removal must be authorized by a real package. Keep these
+            // memory-only tests independent of the optional text copy.
+            folder = directory
+            let file = directory.appendingPathComponent(url.lastPathComponent)
+            try FileManager.default.copyItem(at: url, to: file)
+            book.filePath = file.path
+            try book.makeBookInfo().save(to: directory)
+            let preferences = TextMouthRuntime.current.preferences
+            let before = preferences.object(forKey: SealedText.preference.key)
+            SealedText.preference.write(false, to: preferences)
+            addTeardownBlock { @MainActor in preferences.set(before, forKey: SealedText.preference.key) }
         }
         listingAtStart = try listing()
         announcementsBefore = VoiceOverAnnouncer.recordedAnnouncements.count
@@ -113,6 +129,76 @@ final class ProtectedBookReaderTests: XCTestCase {
 
     // MARK: - The Prompt
 
+    /// Both editors keep a refused draft open. Neither the toggle nor a
+    /// phone confirmation may announce that the existing note was removed.
+    func testChangingAPasswordRefusesNoteEditsWithoutReportingSuccess() throws {
+        try prepare(hasPackage: true, initiallyLocked: false)
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 0, label: "Keep this")
+        book.bookmarks = [mark]
+        let library = makeLibrary()
+        let reader = makeReader(in: library)
+        reader.bookmarks = [mark]
+        library.textRereads.begin(book.id, for: .passwordChange)
+        defer { library.textRereads.end(book.id) }
+        let question = PhoneBookmarkRemoval(bookID: book.id, bookmark: mark)
+        let said = VoiceOverAnnouncer.collectingAnnouncements {
+            XCTAssertNil(BookmarkPanelView.add(note: "New note", to: reader))
+            XCTAssertNil(BookmarkPanelView.saveNote("Edited", for: mark, in: reader))
+            XCTAssertNil(reader.addBookmark(at: PhoneBookmarkPlace(readingIn: reader), note: "From phone"))
+            reader.toggleBookmarkAtCurrentPosition()
+            XCTAssertEqual(question.remove(from: reader), ProtectionWording.changing)
+        }
+        // Only the four direct commands speak now. The fifth returns
+        // the same answer to deliver after the confirmation closes.
+        XCTAssertEqual(said.map(\.message), Array(repeating: ProtectionWording.changing, count: 4))
+        XCTAssertEqual(reader.bookmarks, [mark])
+        XCTAssertEqual(library.bookByID(book.id)?.bookmarks, [mark])
+    }
+
+    /// A native PDF can already have notes made by an older TextMouth.
+    /// The key is available on first unlock even with text copies off.
+    func testAnOldNoteAndAnEditRemainReadableOnlyWhileOpen() throws {
+        try prepare(hasPackage: true)
+        let initial = "Mind the trip lever"
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 3, label: initial)]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        let library = makeLibrary()
+        let reader = openWithRememberedPassword(in: library)
+        let old = try XCTUnwrap(reader.bookmarks.first)
+        XCTAssertEqual(old.label, initial)
+        XCTAssertTrue(try XCTUnwrap(library.bookByID(book.id)?.bookmarks.first).hasSealedWords)
+        let replacement = "Mind the release lever"
+        reader.updateBookmarkLabel(old, label: replacement)
+        XCTAssertEqual(reader.bookmarks.first?.label, replacement)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+        let info = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertTrue(try XCTUnwrap(info.bookmarks.first).hasSealedWords)
+        reader.close()
+        XCTAssertEqual(library.bookmarksForBook(book.id).first?.label, "")
+        let another = openWithRememberedPassword(in: library)
+        XCTAssertEqual(another.bookmarks.first?.label, replacement)
+    }
+
+    /// A Reading List handoff goes through the same password panel as
+    /// opening the book itself, without starting playback or reading text.
+    func testReadingListCannotReadThroughThePassword() throws {
+        try prepare()
+        let library = makeLibrary()
+        _ = library.addToReadingList([book.id])
+        let requests = ReadingListOpenRequests()
+        requests.request(for: book.id)
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: library,
+            settingsViewModel: SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false),
+            readingListRequests: requests
+        )
+        defer { reader.close() }
+        wait(for: reader, "the password on a reading list book") { $0.unlockPrompt != nil }
+        XCTAssertTrue(reader.isOpenedFromReadingList)
+        XCTAssertNil(reader.content)
+        XCTAssertFalse(reader.speechService.isSpeaking)
+    }
+
     /// A locked book shows the password panel, not the book, and reads nothing.
     func testALockedBookAsksForItsPassword() {
         XCTAssertNoThrow(try prepare())
@@ -155,6 +241,96 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertTrue(spoken.contains(ProtectionWording.wrongPassword), "\(spoken)")
     }
 
+    /// Ask the field editor, so clearing the field cannot pass for
+    /// selecting the previous attempt for replacement.
+    func testWrongPasswordSelectsWhatWasTyped() throws {
+        try TestMachine.skipUnlessGitHubRunner("The password field needs a key window")
+        struct Retry: View {
+            @State private var prompt = UnlockPromptState()
+
+            /// Deliver the same change the reader sends on refusal.
+            var body: some View {
+                UnlockBookPanel(title: "Sluice Notes", state: prompt, onUnlock: { _ in
+                    prompt.failure = ProtectionWording.wrongPassword
+                    prompt.wrongAttempts += 1
+                }, onCancel: {})
+            }
+        }
+        try withHostedView(Retry(), until: { !self.editableTextFields(in: $0).isEmpty }) { hosting in
+            let window = try XCTUnwrap(hosting.window)
+            window.makeKeyAndOrderFront(nil)
+            let field = try XCTUnwrap(editableTextFields(in: hosting).first)
+            let attempt = "rigolé"
+            try typeReplacingText(attempt, in: field, of: hosting)
+            XCTAssertTrue(pressKeyEquivalent(.return, in: hosting))
+            let whole = NSRange(location: 0, length: attempt.utf16.count)
+            XCTAssertTrue(waitUntil(timeout: 5) { field.currentEditor()?.selectedRange == whole })
+        }
+    }
+
+    /// Route the actual Book command into the reader's sheet. Escape
+    /// before typing must close it without changing the file or its key.
+    func testProtectCommandShowsTheWarningAndEscapeLeavesTheBookAlone() throws {
+        try TestMachine.skipUnlessGitHubRunner("The password sheet opens on screen")
+        try prepare(hasPackage: true, initiallyLocked: false)
+        let reader = makeReader()
+        wait(for: reader, "a plain book") { $0.content != nil }
+        let source = book.bookFileURL
+        let before = try Data(contentsOf: source)
+        let commands = Text("The book")
+            .modifier(ReaderBookCommandsSupport(viewModel: reader, exportModel: .constant(nil), transcription: TranscriptionPresenter()))
+        try withHostedView(commands, until: { _ in true }) { hosting in
+            let window = try XCTUnwrap(hosting.window)
+            reader.hostWindow = window
+            window.orderFrontRegardless()
+            NotificationCenter.default.post(name: .setBookPassword, object: nil, userInfo: ["sourceWindow": window])
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "No password sheet")
+            let sheet = try XCTUnwrap(window.attachedSheet?.contentView)
+            XCTAssertTrue(waitUntil(timeout: 10) { !self.accessibilityElements(identified: "protect.new", in: sheet).isEmpty })
+            let controls = clientElements(in: sheet)
+            let ids = controls.map { $0.accessibilityIdentifier() }
+            self.assertSaid("TextMouth cannot recover a forgotten password.")
+            XCTAssertLessThan(try XCTUnwrap(ids.firstIndex(of: "protect.warning")), try XCTUnwrap(ids.firstIndex(of: "protect.new")))
+            for name in ["protect.repeat", "protect.show", "protect.remember", "protect.cancel", "protect.save"] {
+                XCTAssertTrue(ids.contains(name), name)
+            }
+            XCTAssertFalse(ids.contains("protect.current"))
+            XCTAssertTrue(pressKeyEquivalent(.escape, in: sheet))
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Escape left the sheet open")
+        }
+        XCTAssertEqual(try Data(contentsOf: source), before)
+        XCTAssertFalse(book.isPasswordProtected)
+        XCTAssertNil(store.password(forBook: book.md5Hash))
+    }
+
+    /// A password supplied in the library belongs to that command. An
+    /// unanswered prompt must not inherit its key or reveal the notes.
+    func testChangingInTheLibraryLeavesAWaitingReaderLocked() async throws {
+        try prepare(hasPackage: true, initiallyLocked: false)
+        book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 0, label: "Gauge setting")]
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        let library = makeLibrary()
+        let first = Secret("pressure dial")
+        let result = await library.setPassword(of: book.id, changing: false, current: nil, password: first, remember: false)
+        guard result.succeeded else { return XCTFail(result.message ?? "Protection failed") }
+        book = try XCTUnwrap(library.bookByID(book.id))
+        let reader = makeReader(in: library)
+        let waiting = await eventually(timeout: 30) { reader.unlockPrompt != nil }
+        guard waiting else { return XCTFail("The reader never asked for the password") }
+        let second = Secret("regulator")
+        let changed = await library.setPassword(of: book.id, changing: true, current: first, password: second, remember: false)
+        XCTAssertTrue(changed.succeeded, changed.message ?? "")
+        XCTAssertNotNil(reader.unlockPrompt)
+        XCTAssertNil(reader.content)
+        XCTAssertEqual(reader.bookmarks.first?.label, "")
+        XCTAssertFalse(reader.canRemovePassword)
+        XCTAssertTrue(reader.book.isLocked)
+        reader.submitUnlock(UnlockChoice(password: second, remember: false, removePassword: false))
+        let ready = await eventually(timeout: 30) { reader.content != nil }
+        XCTAssertTrue(ready)
+        XCTAssertEqual(reader.bookmarks.first?.label, "Gauge setting")
+    }
+
     /// While the panel shows, Return is Unlock's and Escape is Cancel's wherever the keyboard is, whatever shortcut has
     /// them elsewhere (B143).
     func testThePasswordPanelKeepsReturnAndEscapeForItsButtons() throws {
@@ -191,6 +367,58 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertEqual(try listing(), listingAtStart, "nothing was written beside the book")
         let spoken = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(announcementsBefore).map(\.message)
         XCTAssertTrue(spoken.contains(ProtectionWording.unlocked), "\(spoken)")
+    }
+
+    /// The reader's ordinary cache version is empty for a protected
+    /// book. It must still use the reading sealed by the current parser.
+    func testReaderUsesTheCurrentSealedReadingWithoutMarkdown() throws {
+        try prepare(hasPackage: true)
+        SealedText.preference.write(true, to: TextMouthRuntime.current.preferences)
+        let source = book.bookFileURL
+        try UnlockedSources.unlock(fileAt: source, format: .pdf, password: Secret("secret"))
+        do {
+            defer { UnlockedSources.release(source) }
+            let chapter = Chapter(title: "Paddle", text: "The lift rod is on the left.")
+            _ = SealedText.load(book, regenerate: false) {
+                DocumentContent(title: book.title, author: book.author, chapters: [chapter])
+            }
+        }
+        let url = folder.appendingPathComponent(SealedText.name)
+        let sealed = try Data(contentsOf: url)
+        XCTAssertNil(book.cacheFormatVersion)
+        let reader = openWithRememberedPassword()
+        XCTAssertTrue(reader.content?.chapters.first?.text.contains("lift rod") == true)
+        XCTAssertEqual(try Data(contentsOf: url), sealed)
+        XCTAssertFalse(MarkdownCacheService.cacheExists(for: book))
+    }
+
+    /// Both open windows follow a password set in the Library. Closing
+    /// one cannot release the other's hold or start a second unlock.
+    func testProtectingAnOpenBookKeepsBothReadersUnlocked() async throws {
+        try prepare(hasPackage: true, initiallyLocked: false)
+        let library = makeLibrary()
+        let first = makeReader(in: library)
+        let firstLoaded = await eventually(timeout: 30) { first.content != nil }
+        guard firstLoaded else { return XCTFail("The first reader did not open") }
+        let second = makeReader(in: library)
+        let secondLoaded = await eventually(timeout: 30) { second.content != nil }
+        guard secondLoaded else { return XCTFail("The second reader did not open") }
+        LibraryPersistenceService.flushPendingSave()
+        let result = await library.setPassword(
+            of: book.id, changing: false, current: nil, password: Secret("pressure dial"), remember: false
+        )
+        XCTAssertTrue(result.succeeded, result.message ?? "")
+        let current = try XCTUnwrap(library.bookByID(book.id))
+        for reader in [first, second] {
+            XCTAssertTrue(reader.canRemovePassword)
+            XCTAssertEqual(reader.book.md5Hash, current.md5Hash)
+            XCTAssertNil(reader.unlockPrompt)
+            XCTAssertNotNil(reader.content)
+        }
+        first.close()
+        XCTAssertFalse(current.isLocked)
+        second.close()
+        XCTAssertTrue(current.isLocked)
     }
 
     /// With Remember off, the password is not kept.
@@ -250,7 +478,10 @@ final class ProtectedBookReaderTests: XCTestCase {
         wait(for: reader, "the prompt") { $0.unlockPrompt != nil }
         reader.submitUnlock(UnlockChoice(password: Secret("secret"), remember: true, removePassword: true))
         wait(for: reader, "the book") { $0.content != nil }
-        XCTAssertEqual(try listing(), listingAtStart, "the same one file, and no copy")
+        // An ordinary PDF may already have its reading cache after it
+        // loads. The package must contain no other unprotected copy.
+        let caches = [PackageFileNames.contentMarkdownFileName, PackageFileNames.contentIndexFileName]
+        XCTAssertEqual(try listing().filter { !caches.contains($0) }, listingAtStart)
         XCTAssertNil(ProtectionDetector.scheme(ofFileAt: book.bookFileURL, format: .pdf))
         XCTAssertFalse(book.isPasswordProtected)
         CredentialStores.waitForWrites()
@@ -374,9 +605,7 @@ final class ProtectedBookReaderTests: XCTestCase {
     /// new, and the row never said it.
     func testARowStopsSayingLockedWhenAnotherDeviceTookThePasswordOff() throws {
         try prepare(hasPackage: true)
-        let file = book.tmbDirectory.appendingPathComponent("Sluice Notes.pdf")
-        try FileManager.default.moveItem(at: book.bookFileURL, to: file)
-        book.filePath = file.path
+        let file = book.bookFileURL
         let library = makeLibrary()
         let phone = PhoneLibraryFixture.rows(of: library)
         /// Whether the iPhone's row of the book says "Locked".

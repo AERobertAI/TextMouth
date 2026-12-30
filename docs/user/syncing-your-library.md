@@ -16,7 +16,7 @@ Nothing exists until you choose a folder: with sync off, TextMouth makes no file
 <!-- id: sync-what-carries; keys: places, bookmarks, skipped headings, folders, reading list, removals, added books, episodes; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncFeedValues.swift -->
 
 Both ways, each device keeping the latest change of each thing:
-- the books you add, and the books you remove;
+- the books you add, [protected ones](book-passwords.md) too, and the books you remove;
 - each book's place, bookmarks, and skipped headings;
 - each book's details, such as title, author, series, and narrator, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
 - how each book is read, including its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names before the cells of its tables (0.6.17 or older leaves them out of any book but a spreadsheet);

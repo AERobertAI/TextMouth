@@ -1040,7 +1040,7 @@ final class ReaderViewModel: ObservableObject {
         self.loadQueue = loadQueue ?? .global(qos: .userInitiated)
         self.nextBookDelay = nextBookDelay
         self.libraryJumpRequests = libraryJumpRequests ?? .shared
-        self.bookmarks = book.bookmarks
+        self.bookmarks = book.readerBookmarks
 
         // A timer held for this book is this reader's to take, or to release
         // on every way it can fail, for as long as it is open: the library's
@@ -1894,7 +1894,9 @@ final class ReaderViewModel: ObservableObject {
             }
             manifestLook = found
         }
-        let cacheOutdated = !format.isAudio
+        // A protected book deliberately has no plain cache version.
+        // SealedText authenticates its own reader and format versions.
+        let cacheOutdated = !format.isAudio && !book.isPasswordProtected
             && MarkdownCacheService.isCacheOutdated(stored: book.cacheFormatVersion)
         let analysis = try fromSavedText
             ? BookContentAnalysisService.loadSavedText(of: book, readingTexts: readingTexts)

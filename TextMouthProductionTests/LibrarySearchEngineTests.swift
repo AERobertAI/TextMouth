@@ -3,6 +3,7 @@ import os
 @testable import TextMouth
 @testable import TextMouthSearch
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 // MARK: - Fixtures
 
@@ -283,6 +284,7 @@ final class LibrarySearchEngineTests: XCTestCase {
         sealed.ownFileURL = LibrarySearchBook(row).ownFileURL
         let library = Library(books: made.books.dropLast() + [sealed], store: made.store)
         XCTAssertEqual(search("fox", TextSearchOptions(), in: library).tally?.booksLocked, 0, "the search read the file itself")
+        XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: row.bookFileURL))
 
         XCTAssertNotNil(row.protectionScheme, "the launch's look found no password")
         let tally = try XCTUnwrap(search("fox", TextSearchOptions(), in: library).tally)
@@ -290,6 +292,43 @@ final class LibrarySearchEngineTests: XCTestCase {
         XCTAssertEqual(tally.booksWithoutText, 1, "\(tally)")
         XCTAssertEqual(tally.booksSearched, 1, "\(tally)")
         XCTAssertEqual(tally.booksDone, 3, "\(tally)")
+    }
+
+    /// Only a local reading or a stored download warrants opening the
+    /// source. A cloud-only reading must leave an unseen file unseen.
+    func testCloudOnlyTextDoesNotProbeTheSource() throws {
+        let made = try makeLibrary([("Saved", "a fox")])
+        var book = try made.book(0)
+        let source = try makeLockedPDF()
+        book.ownFileURL = source
+        book.ownFormat = .pdf
+        let library = Library(books: [book], store: made.store)
+        let text = book.contentURL
+        let cloud = MaintenanceFileAccess(isDataless: { $0 == text })
+        let skipped = search("fox", TextSearchOptions(), in: library, fileAccess: cloud)
+        XCTAssertEqual(skipped.tally?.booksInCloud, 1)
+        XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: source))
+        let here = search("fox", TextSearchOptions(), in: library)
+        XCTAssertEqual(here.tally?.booksLocked, 1)
+        XCTAssertTrue(here.results.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: made.store.url(for: book.id).path))
+    }
+
+    /// Offline copies have no header to check. A double extension alone
+    /// is not enough to withhold an ordinary comic's saved reading.
+    func testAnOfflineWrapperKeepsEarlierWordsOutOfSearch() throws {
+        let made = try makeLibrary([("Wrapped", "a fox"), ("Comic", "a fox")])
+        var protected = try made.book(0)
+        var ordinary = try made.book(1)
+        let name = SealedFile.libraryName(for: protected.id, format: .txt)
+        protected.ownFileURL = try XCTUnwrap(protected.packageURL).appendingPathComponent(name)
+        protected.ownFormat = .comic
+        ordinary.ownFileURL = try XCTUnwrap(ordinary.packageURL).appendingPathComponent(name)
+        ordinary.ownFormat = .comic
+        let library = Library(books: [protected, ordinary], store: made.store)
+        let found = search("fox", TextSearchOptions(), in: library)
+        XCTAssertEqual(found.tally?.booksLocked, 1)
+        XCTAssertEqual(Set(found.results.keys), [ordinary.id])
     }
 
     /// A book whose content.md, or whose package, is only in the cloud is

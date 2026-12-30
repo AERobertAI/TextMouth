@@ -420,7 +420,8 @@ private struct BookComparison {
 
     /// `bookmark` as the sentences say it.
     private static func bookmarkName(_ bookmark: Bookmark) -> LibraryBookmarkName {
-        LibraryBookmarkName(number: bookmark.number, chapter: bookmark.chapterIndex.clampedPlus(1), note: bookmark.label)
+        LibraryBookmarkName(number: bookmark.number, chapter: bookmark.chapterIndex.clampedPlus(1),
+                            note: bookmark.hasSealedWords ? "" : bookmark.label)
     }
 }
 

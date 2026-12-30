@@ -87,11 +87,14 @@ tmouth --data-dir "Library copy" list --json
 `search` looks for the phrase in titles, authors and saved reading text on this Mac.
 It gives the first matching passage per book when it finds one in the text.
 A book whose reading text is in the cloud can still match by title or author.
+A [book with a password](book-passwords.md) can match by title or author alone.
 
 An existing file takes precedence over a title.
 Start a path with `./`, `../` or `/` to ask for a file even if it has gone missing.
 Use the ID from `list` or `search` if a title looks like a path, matches a file or belongs to several books.
 For a library book, `info` includes saved bookmarks and headings when available.
+For a protected library book it omits them, even if the book is open in TextMouth.
+To read the book, give `tmouth read` the path to the protected file and enter the password in Terminal.
 For an audiobook, `search` can find words in a saved transcript, while `info` gives the recording's chapters.
 The commands read the last saved library and never add a book, change a bookmark or download missing reading text.
 `--data-dir` takes the folder that contains `library.json`.

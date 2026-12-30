@@ -63,7 +63,7 @@ Part of [TextMouth's documentation](../../README.md).
 - A book whose text is only in the cloud is not searched until you ask for it (see [Books in the cloud](#books-in-the-cloud)).
   The status says how many were left out.
 - A book whose text cannot be read is left out too, and the status says so.
-- A book with a password is not searched, even while it is unlocked, since TextMouth keeps no copy of its text.
+- Search Library leaves out [protected books](book-passwords.md), even while unlocked or with their text saved encrypted.
   The status says how many were left out for that.
 
 ## Books in the cloud
@@ -81,7 +81,7 @@ Part of [TextMouth's documentation](../../README.md).
   So does closing the window, or leaving the iPhone's screen.
   The button then offers the books still missing, and a text that has arrived is not downloaded again.
 - A text of more than 32 MB is not downloaded.
-  Some books have no text of their own in the cloud, such as a book with a password or a web page not read yet.
+  Some books have no searchable text in the cloud, such as a book with a password or a web page not read yet.
   The status line says so, and why a download stopped, as with no connection or a full disk.
 - On a device set to remove unopened downloads, a text fetched for a search goes after the same number of days, counted from its arrival.
 

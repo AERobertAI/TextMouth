@@ -629,6 +629,7 @@ enum MarkdownCacheService {
         // Digest and journal only what goes to disk. An edit may even
         // have a leading byte-order mark that the reader dropped.
         let bytes = editedBytes ?? Data(extracted.storedMarkdown.utf8)
+        try refuseTextOfBookProtectedMeanwhile(book)
         // A book being edited in the user's editor keeps what the user saved
         // there: copied aside before it is replaced, and an edit not taken
         // never replaced (FR05). Asked only now, after extraction, so a save
@@ -660,6 +661,7 @@ enum MarkdownCacheService {
             } else {
                 try SavedFile.write(bytes, to: cachePath)
                 written = FileStamp(of: cachePath)
+                try refuseTextOfBookProtectedMeanwhile(book, written: written)
             }
         } catch {
             snapshot?.discard()
@@ -1203,6 +1205,22 @@ enum MarkdownCacheService {
             book.tableReading = nil
         }
         return generated
+    }
+
+    /// Refuses the plain text of a book that was given a password while its
+    /// file was read (FR41). Reading a scan takes minutes, and the exchange
+    /// that protects a book is one rename, so the write that follows would
+    /// land in the protected package by its path, and nothing would take
+    /// it out again. Asked before the write, and once more after it with
+    /// the stamp of the text just written, which then goes again: an
+    /// exchange can fall between the first look and the write.
+    /// - Throws: `BookLockedError` for a book that is protected now.
+    static func refuseTextOfBookProtectedMeanwhile(_ book: Book, written: FileStamp? = nil) throws {
+        guard book.isPasswordProtected else { return }
+        let text = cacheURL(for: book)
+        // Only the bytes of this write: a draft from another device is the listener's.
+        if let written, FileStamp(of: text) == written { try? FileManager.default.removeItem(at: text) }
+        throw BookLockedError()
     }
 
     // MARK: - Test Seam

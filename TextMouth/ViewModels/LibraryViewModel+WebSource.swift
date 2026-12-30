@@ -249,6 +249,10 @@ extension LibraryViewModel {
         /// The library's own work stands in the way, not the address: TextMouth's own reload waits for a later turn,
         /// rather than a whole interval as after a failure.
         func waiting(_ reason: String) -> WebReloadOutcome { .kept(origin == .scheduled ? "" : reason) }
+
+        // An action can predate the first protection check after sync.
+        // Never exchange a protected book for an unattended download.
+        if await OffMainWork.run({ listed.isPasswordProtected }) { return waiting(ProtectionWording.explanation) }
         // Reserve the book before looking for its package. The network
         // task alone ends too soon, before weighing and importing the copy.
         guard !webReloadQuestions.allObjects.contains(where: { $0.bookID == bookID }),

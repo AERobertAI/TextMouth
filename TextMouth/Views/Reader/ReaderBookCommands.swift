@@ -394,11 +394,21 @@ struct ReaderBookCommandsSupport: ViewModifier {
 /// there is none to remove.
 private struct ReaderPasswordCommand: ViewModifier {
     @ObservedObject var viewModel: ReaderViewModel
+    /// The book this window was showing when the listener chose the command.
+    @State private var passwordRequest: BookPasswordRequest?
     /// Whether the question is up.
     @State private var isAsking = false
 
+    /// Only the window taking the command may ask for the password.
     func body(content: Content) -> some View {
         content
+            .focusedSceneValue(\.setBookPasswordTitle, BookPasswordRequest(viewModel.book)?.title)
+            .onWindowCommand(.setBookPassword, hostWindow: viewModel.hostWindow) {
+                passwordRequest = BookPasswordRequest(viewModel.book)
+            }
+            .sheet(item: $passwordRequest) { request in
+                BookPasswordPanel(request: request, library: viewModel.libraryViewModel, window: viewModel.hostWindow)
+            }
             .removePasswordQuestion(of: viewModel, isAsked: $isAsking)
             .onWindowCommand(.removeBookPassword, hostWindow: viewModel.hostWindow) {
                 guard viewModel.canRemovePassword else { return }
