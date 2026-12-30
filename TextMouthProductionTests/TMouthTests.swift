@@ -788,6 +788,35 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: result), before)
     }
 
+    /// A lost output stream is not a bad input. A later --force must
+    /// never replace a file whose success could not be reported.
+    func testBrokenOutputStopsTheWholeBatch() throws {
+        let first = try TextPipelineFixtures.writeText("First receipt.", named: "Receipt.md", for: self)
+        let second = try TextPipelineFixtures.writeText("Next receipt.", named: "Receipt.md", for: self)
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+        var writes = 0
+        var errors = ""
+        let command = TMouth(output: { bytes in
+            writes += 1
+            if bytes == Data("[".utf8) { return }
+            throw CocoaError(.fileWriteOutOfSpace)
+        }, diagnostic: { errors += $0 }, input: nil)
+        let status = command.run(["convert", first.path, second.path, "-fttxt", "-o", folder.path])
+        XCTAssertEqual(status, 1)
+        XCTAssertEqual(writes, 1)
+        XCTAssertEqual(errors, TMouthWording.failed + "\n")
+        let saved = try String(contentsOf: folder.appendingPathComponent("Receipt.txt"), encoding: .utf8)
+        XCTAssertTrue(saved.contains("First receipt."))
+        XCTAssertFalse(saved.contains("Next receipt."))
+        // Fail the first element after the opening bracket. No later
+        // record or closing bracket can repair a partial JSON stream.
+        writes = 0
+        errors = ""
+        XCTAssertEqual(command.run(["info", "-j", first.path, second.path]), 1)
+        XCTAssertEqual(writes, 2)
+        XCTAssertEqual(errors, TMouthWording.failed + "\n")
+    }
+
     /// Infer a single writer exactly as --to does, including case folding,
     /// while keeping explicit formats and refusing a folder as a hint.
     func testConvertInfersFormatOnlyForSingleOutput() throws {

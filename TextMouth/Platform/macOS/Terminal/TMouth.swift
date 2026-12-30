@@ -10,7 +10,7 @@ struct TMouth {
     var diagnostic: (String) -> Void = { try? FileHandle.standardError.write(contentsOf: Data($0.utf8)) }
     var password: () -> Secret? = { terminalPassword() }
     var input: FileHandle? = .standardInput
-    var jsonElement: ((Data) throws -> Void)?
+    var jsonInArray = false
 
     /// Keep every command read-only towards preferences, the saved
     /// library and import caches, including calls made by file readers.
@@ -68,19 +68,24 @@ struct TMouth {
             try run(self, first)
             return 0
         }
+        // A broken stream affects every file. In particular, stop before
+        // --force can replace a result we could not tell the listener about.
+        struct OutputFailure: Error {}
         var command = self
-        if json {
-            try output(Data("[".utf8))
-            var started = false
-            command.jsonElement = { bytes in
-                if started { try output(Data(",".utf8)) }
+        command.jsonInArray = json
+        if json { try output(Data("[".utf8)) }
+        var started = false
+        command.output = { bytes in
+            do {
+                if json && started { try output(Data(",".utf8)) }
                 try output(bytes)
                 started = true
-            }
+            } catch { throw OutputFailure() }
         }
         var status: Int32 = 0
         for file in files {
             do { try autoreleasepool { try run(command, file) } }
+            catch is OutputFailure { throw Failure.failed }
             catch {
                 _ = report(error, file: file.pipedAs == nil ? file.url.lastPathComponent : "-")
                 status = 1
@@ -345,8 +350,7 @@ struct TMouth {
     /// One well-formed UTF-8 document per invocation, even for many rows.
     func json(_ object: Any) throws {
         var bytes = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
-        if let jsonElement { return try jsonElement(bytes) }
-        bytes.append(10)
+        if !jsonInArray { bytes.append(10) }
         try output(bytes)
     }
 
