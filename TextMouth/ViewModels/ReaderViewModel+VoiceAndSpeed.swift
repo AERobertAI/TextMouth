@@ -344,6 +344,20 @@ struct SkippedSections: Sendable {
         ranges[chapter, default: []].append(range)
         measured[owner].take(range, in: chapter)
     }
+
+    /// Look up a piece by its end. A page command may ask about thousands
+    /// of successive pages in one chapter before it finds one to read.
+    func section(holding place: TextPlace) -> Range<Int>? {
+        guard let pieces = ranges[place.chapter] else { return nil }
+        var low = 0, high = pieces.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            if pieces[middle].upperBound <= place.offset { low = middle + 1 }
+            else { high = middle }
+        }
+        guard low < pieces.count, pieces[low].contains(place.offset) else { return nil }
+        return pieces[low]
+    }
 }
 
 /// Removes excluded heading ranges while preserving the source/filtered

@@ -367,8 +367,8 @@ final class PageNavigationTests: XCTestCase {
         XCTAssertEqual(pagedPlace(of: reader), "0:30")
     }
 
-    /// Next Page and Previous Page pass over a page that begins inside a
-    /// skipped section, as speech passes over the section.
+    /// A skip saved by an older version passes over page 2 but ends at the
+    /// file boundary, even though page 3 starts without a heading.
     func testPagesInASkippedSectionArePassedOver() throws {
         let headings = [
             Heading(level: 1, text: "One", chapterIndex: 0, characterOffset: 0),
@@ -382,7 +382,7 @@ final class PageNavigationTests: XCTestCase {
         let reader = makePagedReader(pages: pages, chapterZeroHeadings: headings)
         defer { reader.close() }
         let two = try XCTUnwrap(reader.headings.first { $0.text == "Two" })
-        reader.toggleHeadingSkip(two)
+        reader.book.skippedHeadingIDs = [two.id]
 
         reader.currentChapterIndex = 0
         reader.currentCharacterOffset = 0
@@ -395,6 +395,48 @@ final class PageNavigationTests: XCTestCase {
         reader.previousPage()
         XCTAssertEqual(pagedPlace(of: reader), "0:0")
         XCTAssertEqual(reader.lastAnnouncement, "Page 1")
+    }
+
+    /// Speech, pages and a paragraph back pass over the same continuation,
+    /// including a whole file and a lower heading in the next (FU144).
+    /// The heading commands can still visit the skipped text deliberately.
+    func testPagesAndParagraphsAcrossASkippedSectionInThreeFiles() throws {
+        let reader = makePagedReader(pages: [], substitutions: [])
+        defer { reader.close() }
+        reader.content = DocumentContent(title: reader.book.title, author: "", chapters: [
+            Chapter(title: "", text: "Start\n\nNotes", headings: [
+                Heading(level: 1, text: "Notes", characterOffset: 7),
+            ], pages: [PageBreak(label: "1", characterOffset: 0), PageBreak(label: "2", characterOffset: 7)]),
+            Chapter(title: "", text: "Names", pages: [PageBreak(label: "3", characterOffset: 0)]),
+            Chapter(title: "", text: "More\n\nMap\n\nEnd", headings: [
+                Heading(level: 3, text: "Map", characterOffset: 6),
+                Heading(level: 1, text: "End", characterOffset: 11),
+            ], pages: [
+                PageBreak(label: "4", characterOffset: 0), PageBreak(label: "5", characterOffset: 6),
+                PageBreak(label: "6", characterOffset: 11),
+            ]),
+        ])
+        let notes = try XCTUnwrap(reader.headings.first)
+        reader.book.skippedHeadingIDs = [notes.id]
+        XCTAssertEqual(reader.preparedSpeech(forChapterAt: 1)?.text, "Names")
+        reader.book.setSkippedHeadings([SkippedHeading(notes, includesSubheadings: true)])
+        XCTAssertEqual(reader.preparedSpeech(forChapterAt: 1)?.text, "")
+        XCTAssertEqual(reader.preparedSpeech(forChapterAt: 2)?.text, "End")
+
+        reader.nextPage()
+        XCTAssertEqual(pagedPlace(of: reader), "2:11")
+        XCTAssertEqual(reader.lastAnnouncement, "Page 6")
+        reader.previousParagraph()
+        XCTAssertEqual(pagedPlace(of: reader), "0:0")
+        reader.nextPage()
+        reader.previousPage()
+        XCTAssertEqual(pagedPlace(of: reader), "0:0")
+        reader.nextHeading()
+        XCTAssertEqual(pagedPlace(of: reader), "0:7")
+        reader.nextHeading()
+        XCTAssertEqual(pagedPlace(of: reader), "2:6")
+        XCTAssertNil(reader.skippedSection(holding: TextPlace(chapter: 2, offset: 8)))
+        XCTAssertEqual(reader.skippedSection(holding: TextPlace(chapter: 2, offset: 4)), 0..<6)
     }
 
     /// With nothing skipped the same pages are not passed over.

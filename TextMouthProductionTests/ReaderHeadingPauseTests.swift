@@ -445,6 +445,36 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertEqual(reader.audioPlaybackService.stopsAfterLastClip?(), false, "included again, it follows")
     }
 
+    /// A DAISY part can start with its first chapter, without any recording
+    /// of its own. Its new skip covers both chapters before the next part.
+    func testASkippedDAISYPartCoversTheRecordingsUnderIt() throws {
+        let names = [("Opening", 1), ("Fares", 2), ("Tickets", 3), ("Timetable", 1)]
+        let sections = try names.enumerated().map { index, entry in
+            let clip = AudioClip(file: "a.wav", startTime: Double(index), endTime: Double(index + 1))
+            var segment = try XCTUnwrap(AudioSegment(title: entry.0, clips: [clip], level: entry.1))
+            if index == 1 { segment.headingsBefore = [AudioSectionHeading(title: "Prices", level: 1)] }
+            return segment
+        }
+        let chapters = sections.enumerated().map { index, segment in
+            Chapter(title: segment.title, text: String(repeating: " ", count: 10),
+                    headings: AudioBookParser.headings(of: segment, chapterIndex: index))
+        }
+        let reader = try reader(chapters: chapters, initialPause: 0)
+        reader.audioSegments = sections
+        let part = try XCTUnwrap(reader.headings.first { $0.text == "Prices" })
+        reader.book.skippedHeadingIDs = [part.id]
+        XCTAssertFalse(reader.skipsAudioChapter(1), "The old choice ended where Fares started.")
+        reader.book.setSkippedHeadings([SkippedHeading(part, includesSubheadings: true)])
+        reader.measureSkippedSections()
+        XCTAssertEqual(reader.book.skippedHeadings?.first?.length, 20)
+        XCTAssertEqual(chapters.indices.map(reader.skipsAudioChapter), [false, true, true, false])
+        XCTAssertEqual(reader.headingAfterPlaybackStart?.text, "Timetable")
+        reader.nextHeading()
+        XCTAssertEqual(reader.currentChapterIndex, 3)
+        reader.previousHeading()
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+    }
+
     /// A skip by seconds lands beyond a chapter the listener skips, or at
     /// the book's own end or start. Inside such a chapter it moves within it.
     func testASkipBySecondsPassesOverASkippedChapter() throws {

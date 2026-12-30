@@ -179,7 +179,7 @@ extension ReaderViewModel {
     /// place does (`placesInShownText(_:)`); one whose words aren't found for
     /// certain stays as it was saved.
     private func takeSyncedMarks(of state: Book.ReadingState) {
-        let skippedBefore = skippedHeadingIDs
+        let skippedBefore = skippedSections
         var standing = book.readingState
         standing.bookmarks = state.bookmarks
         if let pause = state.localHeadingPause { standing.localHeadingPause = pause }
@@ -191,7 +191,9 @@ extension ReaderViewModel {
         var marks = book.relocatablePlaces
         marks.position = nil
         takeMoves(MovedPlaces(bookID: book.id, original: marks, moved: placesInShownText(marks) ?? marks, snapshot: nil))
-        if skippedHeadingIDs != skippedBefore { followSkipsAhead() }
+        // A reach change can affect only a later file's unheaded opening.
+        let now = skippedSections
+        if now.headingIDs != skippedBefore.headingIDs || now.ranges != skippedBefore.ranges { followSkipsAhead() }
     }
 
     /// Moves the reader to the place of `synced` when the reader is at rest
