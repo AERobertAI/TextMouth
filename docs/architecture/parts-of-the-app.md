@@ -154,6 +154,7 @@ Each change of a book's edit history is made under one lock (AudioEditHistorySto
 The editor window's model runs on the main actor, measuring the edited audio's levels off it, and plays through an AVPlayer.
 On the iPhone, the in-app engines of braille and FFmpeg count their time by RunningClock.app, which counts only the time TextMouth runs (B18).
 It does so because iOS keeps the system's clocks counting while it holds the app suspended (see [Imports: audio only FFmpeg reads](state/imports-audio-ffmpeg.md#the-in-app-run)).
+The import overlay times its books by RunningClock.work, which is that clock on the iPhone and the uptime on the Mac.
 
 ### Swift 6 mode and unchecked declarations
 <!-- id: swift6-mode-unchecked-declarations; keys: Swift 6, strict concurrency, unchecked Sendable, nonisolated(unsafe), isolation checks, source_rules; src: project.yml, Scripts/test/source_rules.py, TextMouth/Services/SpeechService.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/Services/SpeechEngineHardware.swift, TextMouth/Services/SpeechExport/SpeechBufferSynthesizer.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/LibraryPersistenceService.swift -->
