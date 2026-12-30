@@ -301,7 +301,7 @@ enum PhoneReaderControls {
             pieces.append(PhoneReaderVocabulary.percent(parts.percentComplete))
             pieces.append(PhoneReaderVocabulary.remaining(parts.timeRemaining, speed: parts.speed))
         }
-        return pieces.filter { !$0.isEmpty }.joined(separator: ", ")
+        return SentenceWording.commaJoined(pieces.filter { !$0.isEmpty })
     }
 
     // MARK: - Book Content

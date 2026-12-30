@@ -10,6 +10,7 @@ The reader window itself and its menus are in [Reader windows](reader-windows.md
 
 Search in Book, in the Playback menu (Command-F) and as the toolbar's Search button, which VoiceOver calls "Search in book", opens a sheet with VoiceOver in the field "Search text".
 After it come the search's status and two checkboxes, Match Case and "Use regular expression", both unchecked unless you check them.
+Neither the kind of apostrophe nor the kind of space in what you type matters, except in a regular expression.
 The matches are listed as you type, and VoiceOver says how many there are, as in "12 matches".
 It lists the first 500, saying so when it finds more, in a list that keeps every row, so VoiceOver's cursor stays put in a long list.
 For a text book each result gives its words in context, the heading it is under, and where it is, as a percentage, a time or, in a book with several pages, a page, as the picker VoiceOver calls "Position display mode" chooses, as in "a drowned harbour, The Battle, at 12.5 percent of book".

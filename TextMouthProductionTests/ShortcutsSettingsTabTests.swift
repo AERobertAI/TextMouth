@@ -563,6 +563,23 @@ final class ShortcutsSettingsTabTests: XCTestCase {
             XCTAssertEqual(unedited.accessibilityCustomActions().map(\.name), [])
         }
     }
+
+    /// The button that removes a key goes away with it, so VoiceOver hears the action and the keys left, or that it has none.
+    /// The Mac said nothing until December 29, 2026.
+    func testRemovingAKeySaysTheKeysLeft() throws {
+        let manager = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("shortcut-tab-remove"), installsEventMonitor: false)
+        let keys = [KeyBinding(key: "r", shift: true), KeyBinding(key: "y", shift: true)]
+        for (number, left) in ["Release Media Controls: Shift + Y", "Release Media Controls: No shortcut"].enumerated() {
+            manager.updateBindings(for: .releaseMediaControls, to: Array(keys.dropFirst(number)))
+            let view = ShortcutBindingRow(action: .releaseMediaControls).environmentObject(manager)
+            try withHostedControls(view) { controls in
+                let label = ShortcutsSettingsWording.removeShortcutLabel(keys[number], from: .releaseMediaControls)
+                let remove = try XCTUnwrap(controls.first { $0.label == label }, "\(controls.map(\.label))")
+                let heard = recordingAnnouncementsAsHeard { _ in _ = remove.element.accessibilityPerformPress() }
+                XCTAssertEqual(heard.announcements.map(\.message), [left])
+            }
+        }
+    }
 }
 
 /// A recording of the Shortcuts tab's recorder with a clock the test sets

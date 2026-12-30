@@ -586,8 +586,8 @@ extension LibraryViewModel {
             let listed = self.books(listedAt: location, context: context, articles: articles)
             return location.keepsItsOwnOrder ? listed : sortedBooks(listed, by: sort, articles: articles)
         }
-        guard !search.isEmpty else { return books }
-        let query = search.lowercased()
+        let query = Self.searchQuery(in: search)
+        guard !query.isEmpty else { return books }
         let searched = LibraryListCache.Key(
             location: location, sort: sort, search: query, feedID: feedID, context: context, articles: articles
         )
@@ -596,14 +596,24 @@ extension LibraryViewModel {
         }
     }
 
-    /// Whether a search for `query`, lowercased already, finds `book`: its
-    /// title holds the query, ignoring case, as it is written or, while the
-    /// list shows titles with their articles after them, as its row shows
-    /// it (`shownTitle`, "hobbit, the", nil while titles show as written);
-    /// or its author, its series, or its narrator does (FU100).
+    /// What a search of titles and names looks for when `text` is typed: its
+    /// words folded (`foldingCaseApostrophesAndSpaces()`), without the spaces around
+    /// them. An iPhone's keyboard adds one after a word it suggested, and a
+    /// contracted braille word is finished with one, while a title that ends
+    /// with the word has none.
+    nonisolated static func searchQuery(in text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines).foldingCaseApostrophesAndSpaces()
+    }
+
+    /// Whether a search for `query` (`searchQuery(in:)`) finds `book`: its
+    /// title holds the query, ignoring case and the kind of apostrophe, as it
+    /// is written or, while the list shows titles with their articles after
+    /// them, as its row shows it (`shownTitle`, "hobbit, the", nil while
+    /// titles show as written); or its author, its series, or its narrator
+    /// does (FU100).
     nonisolated static func book(_ book: Book, isFoundBy query: String, shownTitle: String?) -> Bool {
         [book.title, book.author, shownTitle, book.details[.series], book.details[.narrator]]
-            .contains { $0?.lowercased().contains(query) ?? false }
+            .contains { $0?.foldingCaseApostrophesAndSpaces().contains(query) ?? false }
     }
 
     /// How many books are in the folder `path` and every folder below it,

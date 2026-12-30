@@ -237,7 +237,7 @@ Leave the field, with Tab, to use those keys as shortcuts.
 <!-- id: shortcuts-iphone; keys: hardware keyboard, Command-Slash, help sheet, Try a Double Press, reserved keys, Quick Nav, Full Keyboard Access, FR92; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Models/KeyboardShortcut.swift -->
 
 - With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
-  A key that does what a button on the screen does works only while that button is there and not dimmed.
+  A key that does what a button on the screen does works only while that button is there and not dimmed; a command that can't act now says why, such as Sync Now with sync off.
   A sheet over the reader or the Library takes the keys a Mac sheet takes (never playback or navigation keys, and no key while typing in a field); a sheet's own key closes it, and another sheet's replaces it, except while Book Settings or Export is open.
   In Headings, Control-C is Current Heading.
   Go Back, Command-Left Bracket, does what "Return to previous reading position" does in the reader, and leaves a folder in the Library.

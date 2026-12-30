@@ -1,5 +1,6 @@
 import Foundation
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// How closely a transcript follows the text that was read aloud (FR05): the

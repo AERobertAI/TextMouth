@@ -1,6 +1,11 @@
 import Foundation
 import TextMouthBase
 
+/// How a key takes a Library window from one folder to another.
+enum FolderStep {
+    case back, forward, up
+}
+
 /// Tracks folder navigation history for a library window, providing
 /// Finder-style back/forward navigation (Cmd+[ / Cmd+]).
 /// The history records every folder the user visits. "Back" returns to
@@ -51,26 +56,48 @@ class FolderNavigationHistory: ObservableObject {
         index = history.count - 1
     }
 
-    /// Navigate back in history. Returns the folder path to navigate to,
-    /// or nil if already at the beginning.
+    /// Navigate back in history. Returns the folder path to navigate to, the
+    /// nearest that `isThere` accepts, or nil if there is none before.
     /// Sets isNavigating so the subsequent onChange → recordVisit is suppressed.
     @discardableResult
-    func goBack() -> String? {
-        guard canGoBack else { return nil }
-        isNavigating = true
-        index -= 1
-        return history[index]
+    func goBack(to isThere: (String) -> Bool = { _ in true }) -> String? {
+        go(to: history[..<index].lastIndex(where: isThere))
     }
 
     /// Navigate forward in history. Returns the folder path to navigate to,
-    /// or nil if already at the end.
+    /// the nearest that `isThere` accepts, or nil if there is none after.
     /// Sets isNavigating so the subsequent onChange → recordVisit is suppressed.
     @discardableResult
-    func goForward() -> String? {
-        guard canGoForward else { return nil }
+    func goForward(to isThere: (String) -> Bool = { _ in true }) -> String? {
+        go(to: history[(index + 1)...].firstIndex(where: isThere))
+    }
+
+    /// Moves to the visit at `visit` and returns its path; with nil, stays.
+    private func go(to visit: Int?) -> String? {
+        guard let visit else { return nil }
         isNavigating = true
-        index += 1
+        index = visit
         return history[index]
+    }
+
+    /// The folder that `step` takes a Library window at `location` to, or nil
+    /// where there is none. Only Folders shows a folder: in any other view a
+    /// step changed the folder kept behind it, and VoiceOver said that
+    /// folder's name and books over a list that hadn't changed. A folder
+    /// deleted, renamed or moved since it was visited is passed over: the
+    /// window went to an empty folder of its old name. Both until December
+    /// 29, 2026.
+    func path(after step: FolderStep, at location: LibraryLocation, in library: Library) -> String? {
+        guard location.view.kind == .folders else { return nil }
+        /// Whether `path` isn't the folder shown already, and is still there.
+        func isThere(_ path: String) -> Bool {
+            path != location.folderPath && (path.isEmpty || library.folders.contains { $0.fullPath == path })
+        }
+        switch step {
+        case .back: return goBack(to: isThere)
+        case .forward: return goForward(to: isThere)
+        case .up: return Self.parentPath(of: location.folderPath)
+        }
     }
 
     /// Compute the parent path for a given folder path (used by "Up One Level").

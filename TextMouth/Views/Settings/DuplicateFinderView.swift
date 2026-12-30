@@ -167,8 +167,10 @@ enum DuplicateFinderEngine {
         }
     }
 
+    /// Neither case nor the kind of apostrophe makes a value another: a file's name has the straight one, an EPUB's title
+    /// the curly one.
     private static func normalize(_ value: String) -> String {
-        value.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        value.foldingCaseApostrophesAndSpaces().trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The group's heading: what its books share, one value for each
@@ -463,7 +465,7 @@ enum DuplicateFinderWording {
     /// (`ownWork(in:isTranscribed:)`).
     static func bookLabel(_ book: Book, isTranscribed: Bool) -> String {
         // Translators: Duplicate book row label in Find Duplicate Books. %1$@: title. %2$@: author. %3$@: format. %4$@: folder. %5$@: date added.
-        let row = InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(book.author), \(book.format.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
+        let row = InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(Book.displayAuthor(book.author)), \(book.format.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
         return SentenceWording.commaJoined([row] + ownWork(in: book, isTranscribed: isTranscribed))
     }
 
@@ -942,7 +944,7 @@ struct DuplicateBookLabel: View {
                     .fontWeight(.medium)
 
                 HStack(spacing: 8) {
-                    Text(book.author).secondaryCaption()
+                    Text(Book.displayAuthor(book.author)).secondaryCaption()
 
                     Text(book.format.displayName)
                         .font(.caption2)

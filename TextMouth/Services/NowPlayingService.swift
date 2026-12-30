@@ -1309,7 +1309,8 @@ final class NowPlayingService {
         }
         var info = [String: Any]()
         info[MPMediaItemPropertyTitle] = item.title
-        info[MPMediaItemPropertyArtist] = item.author
+        // The library's English placeholder for a book without an author names nobody.
+        info[MPMediaItemPropertyArtist] = Book.isUnknownAuthor(item.author) ? nil : item.author
         info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.audio.rawValue
         info[MPNowPlayingInfoPropertyPlaybackRate] = item.isPlaying ? 1.0 : 0.0
         #if os(iOS)

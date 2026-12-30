@@ -289,8 +289,8 @@ Its rotors reach every row.
 ### Show Headings
 <!-- id: reader-show-headings; keys: heading list, Actions menu, Skip Section, Include Section, Show levels, level filter; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift -->
 
-VoiceOver starts on the current heading, or the first if none is current.
-Each row offers Go To and Skip Section or Include Section in its context menu and VoiceOver's Actions menu (VO-Command-Space).
+VoiceOver starts on the current heading, or the first.
+Each row offers Go To and [Skip Section](reader-book-end.md#sections-you-skip) or Include Section in its context menu and VoiceOver's Actions menu (VO-Command-Space).
 Its hint says "Goes to this heading and closes the list."
 Show levels appears for two or more levels and offers only those in the book.
 With levels 1, 2 and 3 it offers Level 1, Levels 1 to 2, and All levels.

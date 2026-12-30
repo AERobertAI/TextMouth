@@ -43,6 +43,8 @@ Part of [TextMouth's documentation](../../README.md).
   Unchecked, capital and small letters match each other, with the full folding of Unicode: "STRASSE" finds "Straße".
   Checked, a match must have the same capital and small letters.
   Either way, a letter with an accent written as one character matches the same letter written as a base letter and a combining mark.
+- Neither the kind of apostrophe nor the kind of space in what you type matters, except in a regular expression.
+  So "don't" finds the word with a curly apostrophe, and "Mr. Darcy" finds the two words joined by a no-break space.
 - A search matches whole characters: "e" does not find the e inside "é" written as e and a combining mark, and a word with a soft hyphen or a zero-width space inside it is not found by its plain spelling.
 - Regular Expression, unchecked unless you check it, makes the search text an ICU regular expression, the kind Search in Book takes.
   Matches may cross line ends.

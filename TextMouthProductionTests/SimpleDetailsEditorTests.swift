@@ -62,6 +62,38 @@ final class SimpleDetailsEditorTests: XCTestCase {
         XCTAssertEqual(model.bookByID(book.id)?.handEdits, Book.HandEdits(fields: [.title, .author], sinceImport: false))
     }
 
+    /// VoiceOver hears that the details were saved, as it does for an EPUB, or that the book is gone and nothing was. Both the
+    /// sheet of a plain text and an audiobook's in the Library said nothing until December 29, 2026.
+    func testWhatBecameOfTheDetailsIsSaid() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        addTeardownBlock { sandbox.restore() }
+        let text = Book(title: "Harbour Soundings", format: .txt, filePath: "/nowhere/harbour.txt", md5Hash: "said-text")
+        let audio = Book(title: "Slipway Hours", format: .audio, filePath: "/nowhere/slipway.m4a", md5Hash: "said-audio")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library.books = [text, audio]
+        let opened = AudioMetadata(title: audio.title)
+        var typed = opened
+        typed.artist = "Port Authority"
+        let settings = SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false)
+        let audioSettings = BookSettingsModel(book: audio, library: model, settings: settings)
+
+        try withHostedControls(SimpleDetailsEditor(book: text, library: model)) { controls in
+            let save = try XCTUnwrap(controls.first { $0.label == CommonWording.save })
+            let heard = recordingAnnouncementsAsHeard { recorder in
+                XCTAssertTrue(save.element.accessibilityPerformPress())
+                XCTAssertTrue(waitUntil { !recorder.recorded.isEmpty }, "Save said nothing")
+                audioSettings.save(typed, openedAs: opened)
+                XCTAssertEqual(model.bookByID(audio.id)?.author, "Port Authority")
+                model.library.books = []
+                audioSettings.save(typed, openedAs: opened)
+            }
+            XCTAssertEqual(heard.announcements.map(\.message), [
+                ReaderViewModel.metadataUpdatedAnnouncement, ReaderViewModel.metadataUpdatedAnnouncement,
+                MetadataEditorWording.notInLibrary(title: audio.title),
+            ])
+        }
+    }
+
     /// The sheet's title field is labeled "Book title, edited by hand" for
     /// a book whose title the user typed, and its author field "Book
     /// author" alone, as VoiceOver reads them from the hosted sheet.

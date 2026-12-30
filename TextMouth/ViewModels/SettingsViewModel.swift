@@ -906,6 +906,18 @@ final class SettingsViewModel: ObservableObject {
         return voiceLookup.answeredVoice(.identifier(selectedVoiceID))
     }
 
+    /// What the Voice control calls the voice chosen when the voices offered
+    /// leave it out, so that it never stands on nothing: its name and
+    /// quality, since another language is chosen, or that it isn't installed
+    /// here, as after it was deleted in the system's settings, when speech
+    /// uses another. Nil while it is offered, and until the voices are listed.
+    var unofferedVoiceLabel: String? {
+        guard voiceCatalog.isLoaded, !selectedVoiceID.isEmpty,
+              !availableVoices.contains(where: { $0.identifier == selectedVoiceID }) else { return nil }
+        let voice = voiceCatalog.voices.first { $0.identifier == selectedVoiceID }
+        return voice.map { VoiceOption($0).choiceLabel } ?? PlaybackScopeWording.missingVoice
+    }
+
     func voiceQualityLabel(_ voice: AVSpeechSynthesisVoice) -> String {
         voice.qualityLabel
     }

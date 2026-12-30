@@ -193,6 +193,8 @@ NAMES_ONLY = {
     "PhoneSheetFarewellTests.swift": ("_whereAmIUtteranceRecorderForTesting",),
     # The Play or Pause command, a case of ShortcutAction: the test reads the words for its keys and runs no command.
     "PhoneShortcutKeysTests.swift": ("togglePlayback",),
+    # The type of LongBookSupport.swift's two stopped readers, which a stand-in for the reader's screen hands to its sheets.
+    "PhoneSyncedMarksTests.swift": ("ReaderViewModel",),
     # `PictureReading.speaks(_:)`, which says whether a description is among a book's words.
     "RTFDAttachmentTests.swift": ("speaks",),
     # What keeps a test silent (B53): extensions of the two types that hand their speech to nothing, by the hooks that take it.

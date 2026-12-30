@@ -48,6 +48,7 @@ Listening and moving:
 - Command-Up Arrow and Command-Down Arrow go to the start and the end; G goes to a time you type, such as 12:04.3, 1:02:03, or 75.5.
 - Option-Command-Up Arrow and Option-Command-Down Arrow go to the previous and the next chapter marker.
 - N and Shift-N go to where the sound after the next or the previous pause begins, saying how long the pause was; W says where the cursor is.
+  Pressed again within five seconds while the audio plays, a move back to a marker or a pause goes one further.
 - While the audio plays, a move carries it on from the new place; otherwise a move plays half a second there, when "Play half a second after each move", in the Audio Editing group and on by default, says so.
   The small steps say nothing, since Position and the half second tell where they went; every jump says where it landed.
 
@@ -82,9 +83,11 @@ Editing:
 - T trims to the selection, as one edit.
   Shift-S inserts silence of a length you type.
   Shift-C sets a chapter marker at the cursor with a title you type, renaming one already there.
+  Both go where the cursor was as you pressed the key, though the audio plays on while you type.
   In Go to Time, Insert Silence, Insert Chapter Marker, and a rename row, one press of Return runs the command once.
 - F applies a filter preset to the selection or the whole file.
   Its Preview plays up to 20 seconds of it filtered without applying anything, and while "Preview filters before applying", on by default, says so, the first Apply previews and the second applies.
+  With the cursor at the very end, a preview of the whole file begins at its start.
   Apply's hint says what a press does now: that it plays the filtered audio first, until that preset has been previewed on that target, through Apply or Preview, since the sheet opened; or that it applies the filter.
   With every preset deleted in Settings, Apply Filter starts VoiceOver on Cancel, since there is no preset to start on.
 - R punches in: it says what it will record and from which microphone, beeps, and records over the selection, or, with nothing selected, inserts at the cursor.

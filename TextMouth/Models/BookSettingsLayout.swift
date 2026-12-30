@@ -130,7 +130,7 @@ struct BookSettingsLayout: Equatable, Sendable {
         func common(author: BookInfoDetail, _ details: NamedDetails) -> [BookInfoDetail] {
             [
                 BookInfoDetail(label: Words.titleField, value: book.title),
-                author,
+                BookInfoDetail(label: author.label, value: Book.displayAuthor(author.value)),
                 BookInfoDetail(label: BookSettingsWording.feedLabel, value: feedTitle ?? ""),
                 BookInfoDetail(label: BookDetailsWording.seriesField, value: details.series),
                 BookInfoDetail(label: BookDetailsWording.seriesNumberField, value: details.seriesNumber),

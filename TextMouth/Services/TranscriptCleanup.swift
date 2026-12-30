@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 /// The experimental transcript cleanup (FR05): a transcript's sentences
@@ -159,7 +160,7 @@ struct TranscriptCleanup: Sendable {
 
         /// What the core is matched by: lower case, every apostrophe straight.
         var key: String {
-            core.foldingApostrophes().lowercased()
+            core.foldingCaseApostrophesAndSpaces()
         }
 
         /// The core's possessive ending, "'s" as written, when the core is a

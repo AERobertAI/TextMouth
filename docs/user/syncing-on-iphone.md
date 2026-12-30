@@ -52,7 +52,7 @@ Sync Now is the Sync section's button, and a VoiceOver action on the library's s
 The action exists only while sync is on.
 While reading, you can also choose Sync Now in Book Actions.
 If TextMouth has [held back a large removal](#a-large-removal-is-held), Book Actions leaves out Sync Now so you can check the Library before you decide.
-The Sync Now keyboard shortcut still confirms held removals, even from the reader.
+The Sync Now keyboard shortcut still confirms held removals, even from the reader, and says "Sync is off." when it is.
 VoiceOver hears "Syncing.", then "Synced.
 4 changes from" and the name the other device gives itself, "Synced.
 Nothing new.", or the status line.
