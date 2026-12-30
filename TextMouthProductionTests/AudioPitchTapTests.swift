@@ -254,6 +254,22 @@ final class AudioPitchTapTests: XCTestCase {
         XCTAssertTrue(AudioPitchTapStretch(start: 2.4, end: 2.4).isEmpty)
     }
 
+    /// A 30 ms break at triple speed spans 90 ms of the recording. The
+    /// faster call can be on either side when the listener changes speed.
+    /// A real seek still clears the unit, even at the highest speed.
+    func testTheTapMeasuresAForwardGapAtTheSpeedOfTheAudio() {
+        for speed in [2.0, 3, 4] {
+            for (before, after) in [(speed, speed), (speed, 1), (1, speed)] {
+                let previous = AudioPitchTapStretch(start: 0, end: 0.02 * before, listeningTime: 0.02)
+                for (gap, jumps) in [(0.03, false), (0.06, true)] {
+                    let start = previous.end + gap * speed
+                    let next = AudioPitchTapStretch(start: start, end: start + 0.02 * after, listeningTime: 0.02)
+                    XCTAssertEqual(previous.jumps(to: next), jumps, "\(before) to \(after), gap \(gap)")
+                }
+            }
+        }
+    }
+
     /// A tap let go of is finalized: its unit and state are freed, and its
     /// report says so last.
     func testATapLetGoOfIsFinalized() throws {

@@ -363,18 +363,33 @@ private struct AudioPitchTapState {
 struct AudioPitchTapStretch {
     var start = Double.nan
     var end = Double.nan
+    /// The fetched frames' duration after the player's change of speed.
+    var listeningTime = 0.0
 
     /// Whether it covers no time. The player makes such calls as it pauses,
     /// seeks, or stops; they name a place ahead of the audio and are passed
     /// over.
     var isEmpty: Bool { end <= start }
 
-    /// Whether the call after this one, which covers `next`, jumped there.
-    /// A change of speed or a pause leaves up to 30 ms between two calls that
-    /// follow on, and in an offline read at speed 2 the next call starts
-    /// within this one's stretch (measured December 29, 2026).
+    /// Seconds of recording per second of listening. An untimed fetch
+    /// cannot justify widening the gap, nor can a rate the player lacks.
+    private var speed: Double {
+        guard listeningTime > 0 else { return 1 }
+        return min((end - start) / listeningTime, AudioSpeed.range.upperBound)
+    }
+
+    /// A pause or speed change can leave 30 ms between calls that follow
+    /// on. Allow 50 ms, scaled up at the faster of the two rates because
+    /// the item's clock covers more recording then. Wall time between
+    /// callbacks says nothing about a jump. An offline read at speed 2
+    /// can overlap the previous stretch, but a step back past its start
+    /// is a jump (measured December 29, 2026).
     func jumps(to next: AudioPitchTapStretch) -> Bool {
-        next.start < start || next.start > end + 0.05
+        guard start.isFinite, end.isFinite, next.start.isFinite, next.end.isFinite else { return false }
+        if next.start < start { return true }
+        let allowance = 0.05
+        guard next.start > end + allowance else { return false }
+        return next.start > end + allowance * max(speed, next.speed)
     }
 }
 
@@ -519,7 +534,10 @@ private func processPitchTap(
     state.pointee.fetchedFrames = frames
     state.pointee.pulledFrames = 0
 
-    let covered = AudioPitchTapStretch(start: timeRange.start.seconds, end: timeRange.end.seconds)
+    let covered = AudioPitchTapStretch(
+        start: timeRange.start.seconds, end: timeRange.end.seconds,
+        listeningTime: Double(fetchedFrames) / state.pointee.counts.sampleRate
+    )
     if !covered.isEmpty {
         let jumped = state.pointee.covered.jumps(to: covered)
         if jumped {
