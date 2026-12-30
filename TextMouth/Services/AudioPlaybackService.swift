@@ -619,12 +619,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     private var ranAt: TimeInterval = 0
     /// Whether a speed chosen meanwhile waits to be taken (`takeSpeed()`).
     private var speedWaits = false
-    /// The shortest time from one run of the player to a change of its speed.
-    /// Five changes 30 ms apart, as a held key makes them, left AVPlayer
-    /// standing in 17 of 28 plays through a pitch tap and in 1 of 40 without
-    /// one, although it said that it was playing, until it was paused and
-    /// played again. 90 ms apart they did so in none of 80 (GitHub's Mac).
+    /// The shortest and the longest time from one run of the player to a
+    /// change of its speed (`isTakingSpeed`), and how often to look between.
     private static let speedSettles: TimeInterval = 0.1
+    private static let speedTakenAtLatest: TimeInterval = 1
+    private static let speedLook: TimeInterval = 0.03
     /// Why the file most recently loaded could not be played, or stopped
     /// playing. Nil until a failure, and cleared again when a file loads
     /// successfully.
@@ -1620,13 +1619,27 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         takeSpeed()
     }
 
-    /// Runs the playing player at the speed chosen last, once `speedSettles`
-    /// has passed since its last run. With a pitch tap it plays on from the
-    /// place heard at the old speed (`placeToPlayOnFrom`).
+    /// Whether the player may still be taking the speed it was last run at.
+    /// Its clock stands meanwhile, for up to half a second with a pitch tap,
+    /// and a second speed given then can leave it standing for good, although
+    /// the player says that it plays, until a pause and a play. Five speeds
+    /// 30 ms apart, as a held key gives them, did so in 17 of 28 plays through
+    /// a tap and in 1 of 40 without; 0.1 s between them still in 1 of 60
+    /// (GitHub's Mac, B386). So the next speed waits for the clock.
+    private var isTakingSpeed: Bool {
+        let sinceRun = Self.uptime() - ranAt
+        guard sinceRun >= Self.speedSettles else { return true }
+        guard sinceRun < Self.speedTakenAtLatest, let player, let clock = player.currentItem?.timebase else { return false }
+        return abs(CMTimebaseGetRate(clock) - Double(player.rate)) > 0.001
+    }
+
+    /// Runs the playing player at the speed chosen last, once it has taken
+    /// the one before (`isTakingSpeed`). With a pitch tap it plays on from
+    /// the place heard at the old speed (`placeToPlayOnFrom`).
     private func takeSpeed() {
         guard isPlaying, !isPaused, !speedWaits, playbackSpeed != runningSpeed else { return }
-        let wait = ranAt + Self.speedSettles - Self.uptime()
-        if wait > 0 {
+        if isTakingSpeed {
+            let wait = max(ranAt + Self.speedSettles - Self.uptime(), Self.speedLook)
             speedWaits = true
             DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
                 self?.speedWaits = false
