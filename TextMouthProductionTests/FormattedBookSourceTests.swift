@@ -393,6 +393,21 @@ final class FormattedBookSourceTests: XCTestCase {
         }
     }
 
+    /// A web page read as several chapters shows only the words of the one shown, also where they stand right in the body or only
+    /// line breaks part them. Text in no element of its own can't be hidden, so the other chapters' words showed as well.
+    @MainActor
+    func testAChapterShowsOnlyItsOwnWordsOfAnOldWebPage() async throws {
+        for body in ["<h1>One</h1>By the rowers.<h1>Two</h1>Up the road.",
+                     "<div><b>One</b><br><br>By the rowers.<br><br><b>Two</b><br><br>Up the road.</div>"] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("<html><body>\(body)</body></html>", reading: "One\n\nBy the rowers.", in: page,
+                           following: ["Two\n\nUp the road."])
+            let shown = await page.script("return document.body.innerText.trim().split(/\\s+/).join(' ')") as? String
+            XCTAssertEqual(shown, "One By the rowers.", body)
+        }
+    }
+
     /// Old web pages have words right in the body, beside other blocks. A link to a place among them goes to the block that begins
     /// there: it used to go to the body, whose beginning is the page's.
     @MainActor
