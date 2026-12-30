@@ -61,7 +61,7 @@ Loading reads library.json and every feed's own index, the feeds' rows onto the 
 - a package found after an interrupted folder move can supply its row's new location (`PACKAGE_FOLLOWED`);
 - misplaced packages move into their folders;
 - packages missing from the index are adopted;
-  - one in the cloud stays out, and so does one whose record is there and can't be read, with one ORPHAN_RECORD_UNREADABLE line; while the index can't be read, the Rebuild choice says how many stayed out (`LibraryIndexRecovery.booksLeftOut`);
+  - one in the cloud stays out, and so does one whose record is there and can't be read, with one ORPHAN_RECORD_UNREADABLE line; while the index can't be read, the Rebuild choice says how many stayed out, a folder that can't be listed counted as one (`LibraryIndexRecovery.leftOut`);
   - one whose record names the ID of a book the library lists is left as it is, unadopted and unwritten, as the old copy Replace Existing sent to the Trash is once Finder puts it back, with one ORPHAN_ID_LISTED line (ST04, in [Imports: duplicates](state/imports-duplicates.md));
   - a copy of a book that the library listed before the walk stays out, by its checksum (ORPHAN_COPY_LISTED), and two copies that the walk itself finds are both listed;
 - the feed items whose files are here join the books (joinFeedItems);

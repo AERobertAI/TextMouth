@@ -5517,7 +5517,8 @@ enum FileImportService {
     /// question. `access` is how the repair reaches the packages' files.
     ///
     /// `onLeftOut` is called for each book the walk leaves out because its
-    /// package is in the cloud, or its record is there and can't be read.
+    /// package is in the cloud, or its record is there and can't be read, and
+    /// for each folder it can't look into, whose books stay unseen.
     @discardableResult
     static func adoptOrphanedTMBPackages(
         library: inout Library,
@@ -5525,7 +5526,7 @@ enum FileImportService {
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil,
         unanswered: UnansweredDuplicates? = nil,
-        onLeftOut: () -> Void = {}
+        onLeftOut: @escaping () -> Void = {}
     ) -> Int {
         let fm = FileManager.default
         let libraryDir = libraryDirectory
@@ -5561,7 +5562,12 @@ enum FileImportService {
             guard let enumerator = fm.enumerator(
                 at: libraryDir,
                 includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
+                options: [.skipsHiddenFiles],
+                errorHandler: { folder, _ in
+                    // A new library has no folder yet, and leaves out nothing.
+                    if !access.isGone(folder) { onLeftOut() }
+                    return true
+                }
             ) else { return 0 }
 
             while let url = enumerator.nextObject() as? URL {
@@ -5598,6 +5604,9 @@ enum FileImportService {
                 // never chose to keep. The launch's repair sets it aside once
                 // no question waits for it. One in the cloud decides nothing.
                 if passesOverUnansweredDuplicate(at: url, of: missing, access: access, skips: skips, unanswered: unanswered) {
+                    // A package that is itself in the cloud, as Remove
+                    // Download leaves it, can be any book.
+                    if access.isInCloud(url) { onLeftOut() }
                     continue
                 }
 

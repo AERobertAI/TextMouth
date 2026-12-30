@@ -114,8 +114,8 @@ enum LibraryIndexRecoveryText {
     /// stays: it keeps the reading list and the sort settings the temporary
     /// library began with (FR09), and names those of them, `notKept`, that
     /// could not be read in the unreadable index, or came back from the sync
-    /// without their episodes and articles. `leftOut` books are not in the
-    /// temporary library.
+    /// without their episodes and articles. `leftOut` books and folders are
+    /// not in the temporary library.
     static func rebuild(savedCopy: URL?, notKept: LibraryIndexArrangement = [], leftOut: Int = 0) -> String {
         var sentences = [
             // Translators: Rebuild Library Index description, first sentence.
@@ -125,8 +125,8 @@ enum LibraryIndexRecoveryText {
         ]
         sentences += [notKept.notReadSentence(in: .unreadable), notKept.restoredFromSyncSentence].compactMap { $0 }
         if leftOut > 0 {
-            // Translators: Rebuild Library Index description: books not in it. %lld: count.
-            sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.leftOut", "Books left out, because their files are only in the cloud or can't be read: \(number: leftOut). Once a book is downloaded, it is added the next time TextMouth opens."))
+            // Translators: Rebuild Library Index description: what is not in it. %lld: count of books and folders.
+            sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.leftOut", "Books and folders left out, because their files are only in the cloud or can't be read: \(number: leftOut). Once a book is downloaded, it is added the next time TextMouth opens."))
         }
         if let savedCopy {
             // Translators: Rebuild Library Index description, last sentence. %@: copy path (Mac) or name (iPhone).
@@ -240,7 +240,7 @@ struct LibraryIndexRecoverySheet: View {
         LibraryIndexRecoveryText.rebuild(
             savedCopy: recovery.failure.quarantineURL,
             notKept: recovery.arrangementNotKept,
-            leftOut: recovery.booksLeftOut
+            leftOut: recovery.leftOut
         )
     }
 

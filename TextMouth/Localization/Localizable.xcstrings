@@ -472298,157 +472298,157 @@
       }
     },
     "libraryIndexRecovery.rebuild.leftOut" : {
-      "comment" : "Rebuild Library Index description: books not in it. %lld: count.",
+      "comment" : "Rebuild Library Index description: what is not in it. %lld: count of books and folders.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "كتب تُركت خارج القائمة لأن ملفاتها موجودة في السحابة فقط أو لا يمكن قراءتها: %lld. بعد تنزيل أي كتاب منها، يُضاف في المرة التالية التي يُفتح فيها TextMouth."
+            "value" : "كتب ومجلدات تُركت خارج القائمة لأن ملفاتها موجودة في السحابة فقط أو لا يمكن قراءتها: %lld. بعد تنزيل أي كتاب منها، يُضاف في المرة التالية التي يُفتح فيها TextMouth."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "বাদ পড়া বই, কারণ সেগুলোর ফাইল শুধু ক্লাউডে আছে বা পড়া যাচ্ছে না: %lldটি। কোনো বই ডাউনলোড হলে পরের বার TextMouth খোলার সময় সেটি যোগ হয়।"
+            "value" : "বাদ পড়া বই ও ফোল্ডার, কারণ সেগুলোর ফাইল শুধু ক্লাউডে আছে বা পড়া যাচ্ছে না: %lldটি। কোনো বই ডাউনলোড হলে পরের বার TextMouth খোলার সময় সেটি যোগ হয়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ausgelassene Bücher, deren Dateien nur in der Cloud sind oder nicht gelesen werden können: %lld. Sobald ein Buch heruntergeladen ist, wird es beim nächsten Öffnen von TextMouth hinzugefügt."
+            "value" : "Ausgelassene Bücher und Ordner, deren Dateien nur in der Cloud sind oder nicht gelesen werden können: %lld. Sobald ein Buch heruntergeladen ist, wird es beim nächsten Öffnen von TextMouth hinzugefügt."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Books left out, because their files are only in the cloud or can't be read: %lld. Once a book is downloaded, it is added the next time TextMouth opens."
+            "value" : "Books and folders left out, because their files are only in the cloud or can't be read: %lld. Once a book is downloaded, it is added the next time TextMouth opens."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Libros omitidos porque sus archivos están solo en la nube o no se pueden leer: %lld. Una vez descargado un libro, se agrega la próxima vez que se abra TextMouth."
+            "value" : "Libros y carpetas omitidos porque sus archivos están solo en la nube o no se pueden leer: %lld. Una vez descargado un libro, se agrega la próxima vez que se abra TextMouth."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "کتاب‌هایی که کنار گذاشته شدند، چون فایل‌هایشان فقط در فضای ابری است یا خوانده نمی‌شود: %lld. پس از بارگیری هر کتاب، دفعهٔ بعد که TextMouth باز شود افزوده می‌شود."
+            "value" : "کتاب‌ها و پوشه‌هایی که کنار گذاشته شدند، چون فایل‌هایشان فقط در فضای ابری است یا خوانده نمی‌شود: %lld. پس از بارگیری هر کتاب، دفعهٔ بعد که TextMouth باز شود افزوده می‌شود."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Livres écartés, car leurs fichiers sont seulement dans le cloud ou ne peuvent pas être lus : %lld. Une fois téléchargé, un livre est ajouté à la prochaine ouverture de TextMouth."
+            "value" : "Livres et dossiers écartés, car leurs fichiers sont seulement dans le cloud ou ne peuvent pas être lus : %lld. Une fois téléchargé, un livre est ajouté à la prochaine ouverture de TextMouth."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ספרים שהושמטו, כי הקבצים שלהם נמצאים רק בענן או שלא ניתן לקרוא אותם: %lld. לאחר הורדת ספר, הוא יתווסף בפעם הבאה ש-TextMouth ייפתח."
+            "value" : "ספרים ותיקיות שהושמטו, כי הקבצים שלהם נמצאים רק בענן או שלא ניתן לקרוא אותם: %lld. לאחר הורדת ספר, הוא יתווסף בפעם הבאה ש-TextMouth ייפתח."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "छोड़ी गई पुस्तकें, क्योंकि उनकी फ़ाइलें केवल क्लाउड में हैं या पढ़ी नहीं जा सकतीं: %lld। पुस्तक डाउनलोड हो जाने पर वह अगली बार TextMouth खुलने पर जोड़ी जाती है।"
+            "value" : "छोड़ी गई पुस्तकें और फ़ोल्डर, क्योंकि उनकी फ़ाइलें केवल क्लाउड में हैं या पढ़ी नहीं जा सकतीं: %lld। पुस्तक डाउनलोड हो जाने पर वह अगली बार TextMouth खुलने पर जोड़ी जाती है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Buku yang dilewatkan karena filenya hanya ada di cloud atau tidak dapat dibaca: %lld. Setelah diunduh, buku ditambahkan saat TextMouth dibuka lagi."
+            "value" : "Buku dan folder yang dilewatkan karena filenya hanya ada di cloud atau tidak dapat dibaca: %lld. Setelah diunduh, buku ditambahkan saat TextMouth dibuka lagi."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Libri esclusi perché i loro file sono solo nel cloud o non possono essere letti: %lld. Una volta scaricato, un libro viene aggiunto alla prossima apertura di TextMouth."
+            "value" : "Libri e cartelle esclusi perché i loro file sono solo nel cloud o non possono essere letti: %lld. Una volta scaricato, un libro viene aggiunto alla prossima apertura di TextMouth."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ファイルがクラウドにしかないか、読み取れないために除外されたブック: %lld冊。ダウンロードしたブックは、次に TextMouth を開いたときに追加されます。"
+            "value" : "ファイルがクラウドにしかないか、読み取れないために除外されたブックとフォルダ: %lld件。ダウンロードしたブックは、次に TextMouth を開いたときに追加されます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "파일이 클라우드에만 있거나 읽을 수 없어 제외된 책: %lld권. 책을 다운로드하면 다음에 TextMouth를 열 때 추가됩니다."
+            "value" : "파일이 클라우드에만 있거나 읽을 수 없어 제외된 책과 폴더: %lld개. 책을 다운로드하면 다음에 TextMouth를 열 때 추가됩니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Weggelaten boeken, omdat hun bestanden alleen in de cloud staan of niet kunnen worden gelezen: %lld. Zodra een boek is gedownload, wordt het bij de volgende start van TextMouth toegevoegd."
+            "value" : "Weggelaten boeken en mappen, omdat hun bestanden alleen in de cloud staan of niet kunnen worden gelezen: %lld. Zodra een boek is gedownload, wordt het bij de volgende start van TextMouth toegevoegd."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Książki pominięte, bo ich pliki są tylko w chmurze lub nie można ich odczytać: %lld. Pobrana książka zostanie dodana przy następnym otwarciu TextMouth."
+            "value" : "Książki i foldery pominięte, bo ich pliki są tylko w chmurze lub nie można ich odczytać: %lld. Pobrana książka zostanie dodana przy następnym otwarciu TextMouth."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Livros deixados de fora porque seus arquivos estão só na nuvem ou não podem ser lidos: %lld. Depois de baixado, um livro é adicionado na próxima vez que o TextMouth abrir."
+            "value" : "Livros e pastas deixados de fora porque seus arquivos estão só na nuvem ou não podem ser lidos: %lld. Depois de baixado, um livro é adicionado na próxima vez que o TextMouth abrir."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Пропущено книг, потому что их файлы есть только в облаке или не читаются: %lld. Загруженная книга добавится при следующем открытии TextMouth."
+            "value" : "Пропущено книг и папок, потому что их файлы есть только в облаке или не читаются: %lld. Загруженная книга добавится при следующем открытии TextMouth."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Böcker som utelämnats eftersom deras filer bara finns i molnet eller inte kan läsas: %lld. När en bok har hämtats läggs den till nästa gång TextMouth öppnas."
+            "value" : "Böcker och mappar som utelämnats eftersom deras filer bara finns i molnet eller inte kan läsas: %lld. När en bok har hämtats läggs den till nästa gång TextMouth öppnas."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "หนังสือที่ถูกข้ามเพราะไฟล์อยู่ในคลาวด์เท่านั้นหรืออ่านไม่ได้: %lld เล่ม เมื่อดาวน์โหลดหนังสือแล้ว หนังสือจะถูกเพิ่มเมื่อเปิด TextMouth ครั้งถัดไป"
+            "value" : "หนังสือและโฟลเดอร์ที่ถูกข้ามเพราะไฟล์อยู่ในคลาวด์เท่านั้นหรืออ่านไม่ได้: %lld รายการ เมื่อดาวน์โหลดหนังสือแล้ว หนังสือจะถูกเพิ่มเมื่อเปิด TextMouth ครั้งถัดไป"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Dosyaları yalnızca bulutta olduğu veya okunamadığı için dışarıda bırakılan kitaplar: %lld. İndirilen bir kitap, TextMouth'un bir sonraki açılışında eklenir."
+            "value" : "Dosyaları yalnızca bulutta olduğu veya okunamadığı için dışarıda bırakılan kitaplar ve klasörler: %lld. İndirilen bir kitap, TextMouth'un bir sonraki açılışında eklenir."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Пропущено книг, бо їхні файли є лише в хмарі або їх не вдається прочитати: %lld. Завантажена книга додасться під час наступного відкриття TextMouth."
+            "value" : "Пропущено книг і папок, бо їхні файли є лише в хмарі або їх не вдається прочитати: %lld. Завантажена книга додасться під час наступного відкриття TextMouth."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "چھوڑی گئی کتابیں، کیونکہ ان کی فائلیں صرف کلاؤڈ میں ہیں یا پڑھی نہیں جا سکتیں: %lld۔ کتاب ڈاؤن لوڈ ہونے کے بعد، وہ اگلی بار TextMouth کھلنے پر شامل ہو جاتی ہے۔"
+            "value" : "چھوڑی گئی کتابیں اور فولڈرز، کیونکہ ان کی فائلیں صرف کلاؤڈ میں ہیں یا پڑھی نہیں جا سکتیں: %lld۔ کتاب ڈاؤن لوڈ ہونے کے بعد، وہ اگلی بار TextMouth کھلنے پر شامل ہو جاتی ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sách bị bỏ qua vì tệp chỉ có trên đám mây hoặc không đọc được: %lld. Sau khi tải về, sách được thêm vào lần mở TextMouth tiếp theo."
+            "value" : "Sách và thư mục bị bỏ qua vì tệp chỉ có trên đám mây hoặc không đọc được: %lld. Sau khi tải về, sách được thêm vào lần mở TextMouth tiếp theo."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "因文件仅在云端或无法读取而略去的图书：%lld 本。图书下载后，会在下次打开 TextMouth 时添加。"
+            "value" : "因文件仅在云端或无法读取而略去的图书和文件夹：%lld 个。图书下载后，会在下次打开 TextMouth 时添加。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "因檔案只在雲端或無法讀取而略過的書籍：%lld 本。書籍下載後，會在下次打開 TextMouth 時加入。"
+            "value" : "因檔案只在雲端或無法讀取而略過的書籍和檔案夾：%lld 個。書籍下載後，會在下次打開 TextMouth 時加入。"
           }
         }
       }

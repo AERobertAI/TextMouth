@@ -101,7 +101,7 @@ The [books that a newer TextMouth added](#rows-this-textmouth-cannot-read) are k
 With sync on, TextMouth can also match folders by name and path to the ones this device last synced.
 If it needs to restore the Reading List from sync, it gets the books back without the episodes and articles.
 The Rebuild choice and the result tell you when this happens, or when the list or sort settings could not be read.
-The Rebuild choice also says how many books are left out, because their files are only in the cloud or can't be read.
+The Rebuild choice also says how many books and folders are left out, because their files are only in the cloud or can't be read.
 Once such a book is downloaded, TextMouth adds it the next time it opens.
 If a feed says "Folder missing", choose its folder again in Feed Settings so downloads can resume.
 
