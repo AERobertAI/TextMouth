@@ -56,7 +56,7 @@ It reached arrays and values such as `Boxed` and `Book`, which copy their storag
 - To measure a build with the step, name it: `size_settings.py --list --without compute-escape-effects`.
 
 ### Code that functions share
-<!-- id: shared-code-settings; keys: LLVM_OPTIONS, enable-linkonceodr-outlining, LEFT_OUT_FOR_SIZE, closure-specialization, MODULES_WITH_EVERY_STEP, LINKER_OPTIONS, objc_stubs_small, TL125; src: Scripts/size_settings.py, Scripts/agents/tests/test_size_settings.py -->
+<!-- id: shared-code-settings; keys: LLVM_OPTIONS, enable-linkonceodr-outlining, LEFT_OUT_FOR_SIZE, closure-specialization, LINKER_OPTIONS, objc_stubs_small, TL125; src: Scripts/size_settings.py, Scripts/agents/tests/test_size_settings.py -->
 
 Three more settings have functions share their code (TL125).
 The comments beside them in the script hold what each saved and cost.
@@ -66,8 +66,7 @@ Together with shorter code in the libraries they took the light iPhone app from 
   Clang passes it to every link by itself, so a full build has had it all along, and only a light build changes.
   LLVM refuses an option that it is given twice, so never add it to the linker's flags.
 - **Without `closure-specialization`** (`LEFT_OUT_FOR_SIZE`) functions share one copy of a sort or a search in place of one for each closure.
-  Every module goes without it but those in `MODULES_WITH_EVERY_STEP`, which gives each one's reason: the app's own module, because of its sorts and audio callbacks.
-  Build settings named after each module carry that choice to it (`SIZE_STEPS_OF_MODULE` in the script).
+  In the app's own module that saved about 0.15 MB more, and none of its copies was in a callback that fills sound for playback.
 - **`-objc_stubs_small`** (`LINKER_OPTIONS`) makes the piece of code behind each Objective-C message 12 bytes instead of 32.
 - **What a setting may cost.**
   One that costs time stays only if it saves 0.5 % or more and no reader needs over 3 % more processor time.

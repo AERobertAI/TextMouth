@@ -57,15 +57,10 @@ def on_github(yes):
         yield
 
 
-def swift_words(found, module):
-    """The words that the settings `found` pass the compiler of `module`. As Xcode does, it replaces each $(NAME) and
-    $(NAME:default=VALUE) by the setting of that name, the innermost first; one that nothing sets stands for nothing."""
-    values = dict(item.split("=", 1) for item in found)
-    values["PRODUCT_MODULE_NAME"] = module
-    text, count = values["OTHER_SWIFT_FLAGS"], 1
-    while count:
-        text, count = re.subn(r"\$\((\w+)(?::default=([^()]*))?\)", lambda macro: values.get(macro[1]) or macro[2] or "", text)
-    return shlex.split(text)
+def swift_words(found):
+    """The words that the settings `found` pass Swift's compiler for every module, but for those it inherits."""
+    flags, = (item.partition("=")[2] for item in found if item.startswith("OTHER_SWIFT_FLAGS="))
+    return shlex.split(flags.replace("$(inherited)", ""))
 
 
 class OptimizerTests(unittest.TestCase):
@@ -77,9 +72,9 @@ class OptimizerTests(unittest.TestCase):
 print(wrong.isEmpty ? "right" : "wrong: " + wrong.joined(separator: ", "))
 """
 
-    def said(self, profile, module, without=()):
-        """What the program prints, built with the Swift flags that `profile` has for `module`, less those named in `without`."""
-        flags = swift_words(size_settings.settings(without, profile), module)
+    def said(self, profile, without=()):
+        """What the program prints, built with the Swift flags of `profile`, less those named in `without`."""
+        flags = swift_words(size_settings.settings(without, profile))
         with tempfile.TemporaryDirectory() as folder:
             main, program = Path(folder) / "main.swift", Path(folder) / "ways"
             main.write_text(self.MAIN, encoding="utf-8")
@@ -92,9 +87,8 @@ print(wrong.isEmpty ? "right" : "wrong: " + wrong.joined(separator: ", "))
     @unittest.skipUnless(shutil.which("xcrun"), "needs Xcode's Swift compiler")
     def test_a_copy_changed_in_a_closure_leaves_the_original_as_it_was(self):
         for profile in (FULL, LIGHT):
-            for module in ("TextMouth", "TextMouthParsers"):
-                self.assertEqual(self.said(profile, module), "right", (profile, module))
-        if self.said(FULL, "TextMouth", without=size_settings.LEFT_OUT_STEPS) == "right":
+            self.assertEqual(self.said(profile), "right", profile)
+        if self.said(FULL, without=size_settings.LEFT_OUT_STEPS) == "right":
             self.skipTest("this Xcode's optimizer is right by itself: LEFT_OUT_STEPS may no longer be needed (B374)")
 
 
@@ -188,8 +182,8 @@ class SizeSettingsTests(unittest.TestCase):
     def test_leaving_out_every_flag_and_step_leaves_no_other_swift_flags(self):
         named = (*size_settings.FRONTEND_FLAGS, *size_settings.LEFT_OUT_STEPS, *size_settings.LLVM_OPTIONS,
                  *size_settings.LEFT_OUT_FOR_SIZE)
-        self.assertFalse(any("SWIFT_FLAGS" in item or "TEXTMOUTH" in item for item in size_settings.settings(without=named, profile=FULL)))
-        self.assertIsNone(size_settings.swift_flags((), (), (), ()))
+        self.assertFalse(any("SWIFT_FLAGS" in item for item in size_settings.settings(without=named, profile=FULL)))
+        self.assertIsNone(size_settings.swift_flags((), (), ()))
         self.assertTrue(set(named) <= size_settings.known_names(), "each can be named on the command line")
 
     def test_every_release_build_and_its_tests_leave_the_optimizers_step_out(self):
@@ -209,19 +203,14 @@ class SizeSettingsTests(unittest.TestCase):
                     self.assertIn(f"-Xllvm {option}", flags, profile)
                 self.assertNotIn(option, " ".join(size_settings.settings(without=(option,), profile=profile)), profile)
 
-    def test_every_module_but_the_apps_own_goes_without_the_step_that_copies_functions_for_closures(self):
+    def test_every_module_goes_without_the_step_that_copies_functions_for_closures(self):
         step = "-sil-disable-pass=closure-specialization"
         for profile in (FULL, LIGHT):
-            for found in (size_settings.settings(profile=profile), size_settings.testable(profile)[2:]):
-                for library in ("TextMouthBase", "TextMouthParsers", "SwiftSoup", "ZIPFoundation"):
-                    words = swift_words(found, library)
-                    self.assertEqual(words.count(step), 1, (profile, library))
-                    self.assertEqual(words[words.index(step) - 1], "-Xllvm", (profile, library))
-                app = swift_words(found, "TextMouth")
-                self.assertNotIn(step, app, profile)
-                # What every module gets reaches the app's own too, and nothing of the choice itself is left in the words.
-                self.assertIn("-sil-disable-pass=compute-escape-effects", app, profile)
-                self.assertFalse([word for word in app if "$" in word or "TEXTMOUTH" in word], profile)
+            for found in (size_settings.settings(profile=profile), size_settings.testable(profile)):
+                words = swift_words(found)
+                self.assertEqual(words.count(step), 1, profile)
+                self.assertEqual(words[words.index(step) - 1], "-Xllvm", profile)
+                self.assertFalse([word for word in words if "$" in word], "a word that would differ from module to module")
             self.assertNotIn(step, " ".join(size_settings.settings(without=("closure-specialization",), profile=profile)), profile)
 
     def test_every_release_build_asks_the_linker_for_small_message_stubs(self):
@@ -246,8 +235,7 @@ class SizeSettingsTests(unittest.TestCase):
         found = size_settings.settings(profile=LIGHT)
         self.assertEqual(found[0], "GCC_OPTIMIZATION_LEVEL=z")
         self.assertEqual([item.partition("=")[0] for item in found],
-                         ["GCC_OPTIMIZATION_LEVEL", "OTHER_SWIFT_FLAGS", "TEXTMOUTH_SIZE_STEPS_NO", "TEXTMOUTH_WITH_EVERY_STEP_TextMouth",
-                          "OTHER_LDFLAGS"])
+                         ["GCC_OPTIMIZATION_LEVEL", "OTHER_SWIFT_FLAGS", "OTHER_LDFLAGS"])
         self.assertNotIn("LTO", " ".join(found))
         self.assertEqual(size_settings.settings(profile=AUTO, environ={}), found)
         self.assertEqual(size_settings.settings(profile=AUTO, environ={"GITHUB_ACTIONS": "true"}),
