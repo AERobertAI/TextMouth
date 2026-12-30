@@ -416,6 +416,16 @@ final class TMouthTests: XCTestCase {
         for n in ["0", "-1", "3", "1.2", "999999999999999999999"] {
             refused(call(["read", url.path, "--chapter", n]))
         }
+        // An invalid number is one command error. Only a valid chapter
+        // that a particular book lacks should identify that book.
+        let invalid = call(["read", "-c0", "private", "other"])
+        refused(invalid)
+        XCTAssertEqual(invalid.error, TMouthWording.chapter + "\n")
+        let short = try TextPipelineFixtures.writeText("One.", named: "Short.md", for: self)
+        let batch = call(["read", "-c2", short.path, url.path])
+        XCTAssertEqual(batch.status, 1)
+        XCTAssertEqual(batch.error, "Short.md: \(TMouthWording.chapter)\n")
+        XCTAssertEqual(batch.bytes, second.bytes)
     }
 
     /// Ordinary Markdown uses more image forms than the converter emits.

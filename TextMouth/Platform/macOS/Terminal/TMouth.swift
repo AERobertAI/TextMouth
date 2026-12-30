@@ -175,7 +175,8 @@ struct TMouth {
         let words: [String]
         let options: [String: String]
         let help: Bool
-        var pipeIndex: Int?
+        private(set) var pipeIndex: Int?
+        private(set) var chapterIndex: Int?
         var json: Bool { options["--json"] != nil }
 
         // A dash after -- is an ordinary file name, including when a
@@ -280,6 +281,12 @@ struct TMouth {
             if pipeIndex != nil, command != "feed", !allowed.contains("--from") { throw Failure.usage }
             if options["--from"] != nil, pipedFormat == nil { throw Failure.usage }
             guard !malformed else { throw Failure.usage }
+            // Reject an invalid number once, without echoing any words.
+            // Only the upper bound depends on the individual book.
+            chapterIndex = try options["--chapter"].map { value in
+                guard let number = Int(value), number > 0 else { throw Failure(message: TMouthWording.chapter) }
+                return number - 1
+            }
         }
 
         /// Check arity before opening anything.
