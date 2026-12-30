@@ -398,7 +398,7 @@ package enum PDFTextParser {
                 }
                 // A single unchanged line can still have an item number
                 // or a label that the Markdown reader would have dropped.
-                if text.contains("\n") || text != saved[index] || MarkdownLiteral.guardingLineStart(printedText(text)) != text {
+                if text.contains("\n") || text != saved[index] || literalLine(text) != text {
                     mayChange = true
                 }
                 return true
@@ -496,10 +496,9 @@ package enum PDFTextParser {
         }
     }
 
-    /// A label such as <return> is print. Protect the run before adding
-    /// emphasis, or the Markdown reader can hide it as an HTML tag.
-    private static func printedText(_ text: String) -> String {
-        text.utf8.contains(UInt8(ascii: "<")) ? MarkdownLiteral.minimallyEscaped(text) : text
+    /// How a line of plain print would read as a paragraph on its own.
+    private static func literalLine(_ text: String) -> String {
+        MarkdownLiteral.guardingLineStart(MarkdownLiteral.minimallyEscaped(text))
     }
 
     /// The lines of plain text, each trimmed of spaces and tabs, as body
@@ -509,7 +508,7 @@ package enum PDFTextParser {
         let bodySize = mostCommonFontSize(in: [:])
         return nonBlankLineRanges(in: text as NSString).map { range in
             TextLine(
-                text: printedText((text as NSString).substring(with: range)),
+                text: MarkdownLiteral.minimallyEscaped((text as NSString).substring(with: range)),
                 isHeading: false, headingLevel: 0, fontSize: bodySize
             )
         }
@@ -622,8 +621,9 @@ package enum PDFTextParser {
             var words: [(text: String, box: CGRect)] = []
             for index in lines.indices {
                 let range = ranges[index]
+                guard range.length <= 4096 else { return nil }
                 let raw = source.substring(with: range)
-                guard raw.whitespaceCollapsed == lines[index].text, range.length <= 4096 else { return nil }
+                guard MarkdownLiteral.minimallyEscaped(raw.whitespaceCollapsed) == lines[index].text else { return nil }
                 for word in raw.split(whereSeparator: \.isWhitespace) {
                     let at = range.location + word.startIndex.utf16Offset(in: raw)
                     let span = NSRange(location: at, length: word.utf16.count)
@@ -646,7 +646,7 @@ package enum PDFTextParser {
                       let last = cells.last, Int(last) != nil, let dot = cells.firstIndex(of: "."),
                       cells[..<dot].contains(where: { $0.contains(where: \.isLetter) }),
                       cells.count - dot >= 5, cells[dot...].dropLast().allSatisfy({ $0 == "." }) else { return nil }
-                let text = cells.joined(separator: " ")
+                let text = MarkdownLiteral.minimallyEscaped(cells.joined(separator: " "))
                 rows.append(TextLine(text: text, isHeading: false, headingLevel: 0, fontSize: size, startsParagraph: true))
                 rest = rest.dropFirst(row.count)
             }
@@ -697,8 +697,7 @@ package enum PDFTextParser {
             guard (0.7...1.8).contains((a.box.midY - b.box.midY) / height),
                   aligned(a.box, b.box, within: height * 0.5) else { return }
         }
-        let title = lines[first.index...last.index].map(\.text).joined(separator: " ")
-            .trimmingCharacters(in: CharacterSet(charactersIn: "*"))
+        let title = lines[first.index...last.index].map(\.withoutEmphasis).joined(separator: " ")
         guard (5...150).contains(title.count), title.first?.isLetter == true, !title.hasSuffix(".") else { return }
         lines[first.index].text = title
         lines[first.index].isHeading = true
@@ -782,7 +781,7 @@ package enum PDFTextParser {
                   (3...60).contains(line.text.utf8.count) else { continue }
             let bold = line.text.hasPrefix("**") && line.text.hasSuffix("**")
             guard opening || line.fontSize > next.fontSize * 1.05 || (bold && line.fontSize == next.fontSize) else { continue }
-            let title = line.text.trimmingCharacters(in: CharacterSet(charactersIn: "*"))
+            let title = line.withoutEmphasis
             let parts = title.split(separator: " ", maxSplits: 1)
             guard let first = parts.first, let words = parts.last, words.first?.isUppercase == true,
                   words.allSatisfy({ $0.isLetter || $0 == " " }) else { continue }
@@ -819,7 +818,7 @@ package enum PDFTextParser {
         for index in lines.indices.dropLast(3).prefix(8) {
             let line = lines[index]
             guard line.fontSize > lines[index + 1].fontSize * 1.15, line.text.utf8.count <= 96 else { continue }
-            let title = line.text.trimmingCharacters(in: CharacterSet(charactersIn: "*"))
+            let title = line.withoutEmphasis
             guard title.first?.isLetter == true, title.last?.isLetter == true else { continue }
             let entries = lines[(index + 1)...].prefix(6).prefix {
                 $0.text.utf8.count <= 512 && $0.text.last(where: { $0 != "*" })?.isNumber == true
@@ -1031,7 +1030,7 @@ package enum PDFTextParser {
             // a numbered footer may override a title inferred from type.
             if line.isHeading && (bottom >= top || distance >= 0.06) { continue }
 
-            let text = line.text.trimmingCharacters(in: CharacterSet(charactersIn: "*"))
+            let text = line.withoutEmphasis
             let ordinal = Int(text) ?? MarkdownPageMarker.romanNumeralValue(text.uppercased())
             let pattern: String
             if let ordinal, (1...999_999).contains(ordinal) {
@@ -1125,6 +1124,17 @@ package enum PDFTextParser {
         /// A moved note or figure and the text after it stand apart.
         var startsParagraph = false
 
+        /// A heading has its own emphasis. Keep a star preceded by a
+        /// backslash, unless that backslash is itself part of the print.
+        var withoutEmphasis: String {
+            guard text.utf8.contains(UInt8(ascii: "*")) else { return text }
+            var escaped = false
+            return String(text.unicodeScalars.filter { scalar in
+                defer { escaped = scalar == "\\" && !escaped }
+                return scalar != "*" || escaped
+            })
+        }
+
         /// The Markdown written when the printed line starts a heading.
         var heading: String {
             String(repeating: "#", count: max(1, min(headingLevel, 6))) + " " + text + followingHeadings
@@ -1146,6 +1156,7 @@ package enum PDFTextParser {
         let offset = NSAttributedString.Key(kCTBaselineOffsetAttributeName as String)
         var lastBaseline: CGFloat = 0
         var previousRunHasSpace = false
+        var escapes = 0
 
         /// End the line even when the newline has a run of its own. Outlined
         /// pages have always used the size at the break to decide paragraphs.
@@ -1155,13 +1166,14 @@ package enum PDFTextParser {
                 if !detectsHeadings { line.fontSize = size }
                 // Long lines tend to be body text. A large ornament, quote
                 // mark or attachment is no heading either, but a number can be.
-                if line.isHeading && (line.text.count > 80 || line.text.rangeOfCharacter(from: .alphanumerics) == nil) {
+                if line.isHeading && (line.text.count - escapes > 80 || line.text.rangeOfCharacter(from: .alphanumerics) == nil) {
                     line.isHeading = false
                     line.headingLevel = 0
                 }
                 lines.append(line)
             }
             line = empty
+            escapes = 0
             emphasis = ""
             space = false
             lastFont = nil
@@ -1228,7 +1240,11 @@ package enum PDFTextParser {
                     line.text += mark
                     emphasis = mark
                 }
-                line.text += printedText(words)
+                // Preserve printed operators and labels before adding
+                // emphasis. Escapes must not count against a title's length.
+                let literal = MarkdownLiteral.minimallyEscaped(words)
+                if literal.utf8.count != words.utf8.count { escapes += literal.count - words.count }
+                line.text += literal
                 space = part.last?.isWhitespace == true
                 line.fontSize = size
                 if large {
@@ -1460,7 +1476,7 @@ package enum PDFTextParser {
         package var pageIndex: Int // zero-based page index
 
         /// The literal words of the bookmark, with or without a match.
-        var printedTitle: String { printedText(title) }
+        var printedTitle: String { MarkdownLiteral.minimallyEscaped(title) }
 
         /// An entry with no corresponding printed title.
         var heading: String {
@@ -1742,7 +1758,7 @@ package enum PDFTextParser {
         let key = outlineKey(heading)
         // Scans supply plain words. A printed line has already been
         // protected from the Markdown reader, including its leading sign.
-        let printed = outlineKey(MarkdownLiteral.guardingLineStart(printedText(heading)))
+        let printed = outlineKey(literalLine(heading))
         let label = key.prefix(while: { $0 != ":" })
         let words = label.split(separator: " ")
         let numbered = label.count < key.count && words.count >= 2 && words.last.map {

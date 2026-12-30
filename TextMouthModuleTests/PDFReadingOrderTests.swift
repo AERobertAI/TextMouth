@@ -386,6 +386,31 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(chapter.text.split(whereSeparator: \.isWhitespace).joined(separator: " "), "1.25 Last name 1. 25 Name Last")
     }
 
+    /// A star printed at the end of a title can refer to a note.
+    /// Stripping the Markdown for emphasis must leave that star alone.
+    func testAnAsteriskOnTheCoverIsStillPrint() throws {
+        let outline = PDFFixtures.outline([("Returns", 1)])
+        let url = try PDFFixtures.makePDF(for: self, pages: 2, outline: outline) { context, page in
+            if page == 0 {
+                PDFFixtures.drawText("Service terms*", size: 22, at: CGPoint(x: 70, y: 700), in: context)
+                PDFFixtures.drawText("Applies to new orders.", size: 11, at: CGPoint(x: 70, y: 640), in: context)
+            } else {
+                PDFFixtures.drawText("Returns", size: 16, at: CGPoint(x: 70, y: 700), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertTrue(text.hasPrefix("# Service terms\\*"))
+        let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+        XCTAssertTrue(chapter.text.hasPrefix("Service terms*"))
+
+        // A pair of backslashes prints one backslash. The stars
+        // following the pair close the bold run, unlike the first star.
+        let line = PDFTextParser.TextLine(
+            text: #"**Read \* and \\**"#, isHeading: false, headingLevel: 0, fontSize: 12
+        )
+        XCTAssertEqual(line.withoutEmphasis, #"Read \* and \\"#)
+    }
+
     /// The outline starts on page two. A cover printed across two lines
     /// is a single stop. A pair of labels set well apart is not a title.
     func testOutlinedPDFCanHaveACoverBeforeItsFirstBookmark() throws {
@@ -670,6 +695,14 @@ final class PDFReadingOrderTests: XCTestCase {
         ])
     }
 
+    /// Protected brackets and tildes do not change a contents row's
+    /// position. Keep the marks and the destination in the same row.
+    func testLiteralMarksDoNotDetachAContentsPageNumber() throws {
+        let text = try contentsList(missingPage: nil, second: "Enter [A] and B~C~D")
+        let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+        XCTAssertTrue(chapter.text.contains("3.2 Enter [A] and B~C~D . . . . . . . . . . . . . . . 13"))
+    }
+
     /// A missing number is no reason to move the remaining ones up a row.
     func testContentsWithAMissingNumberKeepAllTheirWords() throws {
         let text = try contentsList(missingPage: 14)
@@ -680,8 +713,8 @@ final class PDFReadingOrderTests: XCTestCase {
     }
 
     /// The same rows and leader positions with or without a page number.
-    private func contentsList(missingPage: Int?) throws -> String {
-        let entries = ["Preparing the hall", "Checking the seats", "Arranging the stage", "Opening the doors"]
+    private func contentsList(missingPage: Int?, second: String = "Checking the seats") throws -> String {
+        let entries = ["Preparing the hall", second, "Arranging the stage", "Opening the doors"]
         var pdf = RawPDF()
         let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
         var commands: [String] = []
@@ -742,6 +775,40 @@ final class PDFReadingOrderTests: XCTestCase {
             XCTAssertNotEqual(now, old)
             XCTAssertNil(try PDFTextParser.revisedPrint(at: url, replacing: old))
         }
+    }
+
+    /// Literal operators in source code, formulae and TeX examples
+    /// can look like an emphasis, code or strikeout delimiter.
+    func testPrintedOperatorsStayBetweenTheWordsTheySeparate() throws {
+        let samples = ["Compute x*y*z.", "Volume~9 and Issue~1", "Read the `x` key.", "Enter [tag](value)."]
+        for sample in samples {
+            let url = try PDFFixtures.makePDF(for: self) { context, _ in
+                PDFFixtures.drawText(sample, size: 12, at: CGPoint(x: 60, y: 700), in: context)
+            }
+            let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+            let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+            XCTAssertEqual(chapter.text, sample)
+        }
+    }
+
+    /// The heading length limit counts the print. The backslashes
+    /// protecting square brackets add nothing to the printed title.
+    func testEscapesDoNotTurnAnEightyCharacterHeadingIntoProse() throws {
+        let title = "Closing the account [including deductions, rebates and other manual adjustments]"
+        XCTAssertEqual(title.count, 80)
+        let url = try PDFFixtures.makePDF(for: self) { context, _ in
+            PDFFixtures.drawText(title, size: 13, at: CGPoint(x: 40, y: 720), in: context)
+            for (index, text) in [
+                "Check the invoice before signing the form and keep your receipt.",
+                "Enter the amount shown after the adjustment on the second line."
+            ].enumerated() {
+                PDFFixtures.drawText(text, size: 10, at: CGPoint(x: 40, y: 680 - index * 15), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+        XCTAssertEqual(chapter.headings.count, 1)
+        XCTAssertTrue(chapter.text.hasPrefix(title))
     }
 
     /// The angle brackets in a manual are print, even if the line has
