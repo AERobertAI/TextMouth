@@ -74,36 +74,44 @@ struct SpeechExportPower: Sendable {
     }
 }
 
-#if os(macOS)
-/// Keeps an idle Mac awake while its library does long work the listener
-/// asked for, as the iPhone keeps its screen on for an import. An import of
-/// hundreds of books or a redo of every text otherwise stood still from the
-/// moment the Mac fell asleep until somebody came back to it.
+/// Keeps the device awake while its library does long work the listener asked
+/// for. An import of hundreds of books otherwise stood still from the moment
+/// an idle Mac fell asleep until somebody came back to it, and an iPhone that
+/// locked by itself stopped Describe Pictures and the naming of chapters.
 ///
 /// Work TextMouth begins by itself, such as the update of the books' texts
-/// after a new version, still lets the Mac sleep.
+/// after a new version, still lets the device sleep.
 @MainActor
 final class LibraryWorkPower {
-    /// The app's own.
-    static let shared = LibraryWorkPower()
+    /// Begins a hold named for its work, and returns what ends it.
+    typealias Hold = @MainActor (_ name: String) -> (@MainActor () -> Void)
 
-    /// What holds the assertions: the system, unless a test gives another.
-    private let power: SpeechExportPower
+    /// The app's own: a power assertion on the Mac, and on the iPhone a hold
+    /// on the screen's sleep, since iOS stops an app soon after the lock.
+    #if os(macOS)
+    static let shared = LibraryWorkPower(begin: SpeechExportPower.live.begin)
+    #else
+    static let shared = LibraryWorkPower { _ in PhoneScreenSleep.hold() }
+    #endif
+
+    /// Begins what keeps the device awake.
+    private let begin: Hold
     /// What follows the library's work, from the first `attach(to:)` on.
     private var subscriptions: Set<AnyCancellable> = []
 
-    /// A keeper whose assertions `power` holds.
-    init(power: SpeechExportPower = .live) {
-        self.power = power
+    /// A keeper that keeps the device awake by `begin`.
+    init(begin: @escaping Hold) {
+        self.begin = begin
     }
 
-    /// Keeps the Mac awake for the long work of `library` from now on. Every
-    /// Library window attaches the app's one library as it appears.
+    /// Keeps the device awake for the long work of `library` from now on.
+    /// Each of the Mac's Library windows attaches the app's one library as it
+    /// appears.
     func attach(to library: LibraryViewModel, pictures: PictureDescriptionJobs = .shared) {
         guard subscriptions.isEmpty else { return }
-        library.beginHold = power.begin
-        library.textExtraction.beginHold = power.begin
-        library.textRereads.beginHold = power.begin
+        library.beginHold = awake(during: library.beginHold)
+        library.textExtraction.beginHold = awake(during: library.textExtraction.beginHold)
+        library.textRereads.beginHold = awake(during: library.textRereads.beginHold)
         // An archive's password or a folder's question can wait all night
         // for its answer, and its import does nothing meanwhile.
         let importing = library.$isImporting.combineLatest(library.$collectionQuestion) { $0 && $1 == nil }
@@ -114,14 +122,22 @@ final class LibraryWorkPower {
         hold("Describing pictures", while: describing) // l10n: no (in the system's list of assertions only)
     }
 
-    /// Holds an assertion named `reason` whenever `isWorking` says so.
+    /// `hold`, which on the iPhone lets work finish in the background, with
+    /// the device kept awake as well.
+    private func awake(during hold: @escaping Hold) -> Hold {
+        { [begin] name in
+            let ends = [hold(name), begin(name)]
+            return { for end in ends { end() } }
+        }
+    }
+
+    /// Keeps the device awake, for `reason`, whenever `isWorking` says so.
     private func hold(_ reason: String, while isWorking: some Publisher<Bool, Never>) {
         var end: (@MainActor () -> Void)?
-        isWorking.removeDuplicates().sink { [power] works in
+        isWorking.removeDuplicates().sink { [begin] works in
             end?()
-            end = works ? power.begin(reason) : nil
+            end = works ? begin(reason) : nil
         }
         .store(in: &subscriptions)
     }
 }
-#endif

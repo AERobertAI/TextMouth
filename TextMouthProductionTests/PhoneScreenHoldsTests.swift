@@ -59,4 +59,63 @@ final class PhoneScreenHoldsTests: XCTestCase {
         again()
         XCTAssertEqual(told, [true, false, true, false])
     }
+
+    // MARK: - The Library's Long Work
+
+    /// The device stays awake while its library imports, moves, or has a
+    /// book's pictures described, and during each hold its other long work
+    /// takes, which goes on giving that work its time in the background. It
+    /// may sleep while an import waits for an answer, which nobody may be
+    /// there to give.
+    func testTheDeviceStaysAwakeForTheLibrarysLongWork() async {
+        let library = LibraryViewModel(initializeServices: false), pictures = PictureDescriptionJobs()
+        library.textRereads = TextRereads()
+        var background: [String] = [], awake: [String] = []
+        library.beginHold = { name in
+            background.append(name)
+            return { background.removeAll { $0 == name } }
+        }
+        let keeper = LibraryWorkPower { name in
+            awake.append(name)
+            return { awake.removeAll { $0 == name } }
+        }
+        // Its subscriptions end with it.
+        defer { withExtendedLifetime(keeper) {} }
+        keeper.attach(to: library, pictures: pictures)
+        // Each of the Mac's Library windows attaches the one library.
+        keeper.attach(to: library, pictures: pictures)
+        XCTAssertEqual(awake, [], "An idle library kept the device awake")
+
+        library.isImporting = true
+        XCTAssertEqual(awake, ["Importing books"])
+        library.collectionQuestion = CollectionQuestion(
+            id: UUID(), name: "Harbor Dramas", kind: .folder(books: 2, files: 3, CollectionAnswer())
+        )
+        XCTAssertEqual(awake, [], "A question nobody answered kept the device awake")
+        library.collectionQuestion = nil
+        XCTAssertEqual(awake, ["Importing books"])
+        library.isImporting = false
+        XCTAssertEqual(awake, [])
+
+        library.dataDirectoryMove = DataDirectoryMoveProgress(destination: URL(fileURLWithPath: "/Volumes/Ferry"))
+        XCTAssertEqual(awake, ["Moving the library"])
+        library.dataDirectoryMove = nil
+
+        _ = await pictures.run(UUID()) {
+            XCTAssertEqual(awake, ["Describing pictures"])
+            return "Described"
+        }
+        XCTAssertEqual(awake, [])
+
+        for begin in [library.beginHold, library.textExtraction.beginHold, library.textRereads.beginHold] {
+            let end = begin("Reading again")
+            XCTAssertEqual(awake, ["Reading again"])
+            end()
+            XCTAssertEqual(awake, [])
+        }
+        let end = library.beginHold("Moving books")
+        XCTAssertEqual(background, ["Moving books"])
+        end()
+        XCTAssertEqual(background, [])
+    }
 }

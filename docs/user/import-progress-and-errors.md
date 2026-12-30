@@ -37,6 +37,8 @@ How books are added is in [Adding books](adding-books.md).
 - A Mac you leave alone stays awake until the import is done, and so does one that runs Redo Text Extraction or Describe Pictures, or moves the library to another folder.
   The display can still turn off, and a MacBook sleeps when you close it: the work then goes on once it wakes.
   While an import waits for your answer, such as an archive's password, the Mac may sleep.
+- An iPhone keeps its screen on for such work instead, so it doesn't lock by itself.
+  Lock it yourself, or go to another app, and most of the work pauses until you are back.
 
 ### What VoiceOver hears
 <!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift -->

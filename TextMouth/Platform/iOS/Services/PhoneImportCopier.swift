@@ -631,8 +631,8 @@ final class PhoneImportCopier: ObservableObject {
     }
 
     /// Works out whether anything imports, and follows it: the background
-    /// task and the screen kept awake while it does, and the sweep once
-    /// nothing does and no question waits.
+    /// task while it does, the screen kept awake while files are copied, and
+    /// the sweep once nothing imports and no question waits.
     private func updateUnderWay() {
         let copying = run != nil || !waiting.isEmpty
         let underWay = copying || library.isImporting
@@ -641,16 +641,16 @@ final class PhoneImportCopier: ObservableObject {
             // A background task while anything imports, ended by its
             // expiry too (the app delegate's `beginBackgroundTask(named:)`).
             if endHold == nil { endHold = model.lifeCycle.beginHold("Importing books") } // l10n: no (a background task's name, in the system's diagnostics only)
-            setScreenKeptAwake(true)
         } else {
             endHold?()
             endHold = nil
-            setScreenKeptAwake(false)
         }
+        // For the library's own imports `LibraryWorkPower` does this.
+        setScreenKeptAwake(copying)
         considerSweeping()
     }
 
-    /// Keeps the screen from locking while an import runs and the app is in
+    /// Keeps the screen from locking while files are copied and the app is in
     /// front, so Auto-Lock doesn't stop it; puts back only what this copier
     /// changed. It holds the screen through `PhoneScreenSleep`, the one keeper
     /// that Book content shares, so neither lets the screen lock under the

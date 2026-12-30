@@ -62,8 +62,8 @@ final class TextExtractionProgress: ObservableObject {
 
     /// Begins work the system must let finish should the app leave the
     /// screen, and returns what ends it (`PhoneLifeCycle.beginHold`): iOS
-    /// then lets a redo go on for a moment once the iPhone is locked. On the
-    /// Mac it keeps an idle Mac awake (`LibraryWorkPower`).
+    /// then lets a redo go on for a moment once the iPhone is locked. The
+    /// device doesn't sleep by itself meanwhile (`LibraryWorkPower`).
     var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
 
     /// Reads the text of every book of `library` again, as Storage settings'

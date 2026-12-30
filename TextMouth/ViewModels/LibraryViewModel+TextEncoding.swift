@@ -977,7 +977,7 @@ final class TextRereads {
     /// suspend an app that leaves the screen and then end it without a word.
     /// A re-read holds the app from its first book to its last, so leaving
     /// TextMouth mid-read lets the book's text and its record both be
-    /// written. On the Mac it keeps an idle Mac awake (`LibraryWorkPower`).
+    /// written. The device stays awake meanwhile (`LibraryWorkPower`).
     var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
 
     /// What ends the hold of the re-reads under way, or nil when none runs.
