@@ -11,9 +11,14 @@ struct TMouth {
     var password: () -> Secret? = { terminalPassword() }
     var input: FileHandle? = .standardInput
     var jsonInArray = false
+    /// Asks a question and returns the line typed. Nil: nobody can answer.
+    var ask: ((String) -> String?)? = TMouth.terminalQuestion()
+    /// What reaches the TextMouth that runs.
+    var caller: @MainActor () -> AppCaller = { AppCaller() }
 
     /// Keep every command read-only towards preferences, the saved
     /// library and import caches, including calls made by file readers.
+    /// Only the app changes the library, when a command asks it to.
     @MainActor func run(_ arguments: [String]) -> Int32 {
         TextMouthRuntime.$isTerminalCommand.withValue(true) { dispatch(arguments) }
     }
@@ -34,6 +39,7 @@ struct TMouth {
                 try library(request)
                 return 0
             }
+            if request.command == "delete" { return try delete(request) }
             let files = try request.files()
             let run: (TMouth, Input) throws -> Void
             switch request.command {
@@ -129,6 +135,7 @@ struct TMouth {
             if request.words.first != "list" { try line("tmouth archive extract FILE [--out DIR]") } // l10n: no (shell syntax)
         }
         try entry("feed", TMouthWording.feed, "\(file) [--json]") // l10n: no (shell syntax)
+        try entry("delete", TMouthWording.delete, "BOOK ... [--force | --keep-files] [--yes] [--json]") // l10n: no (shell syntax)
         if ["read", "info", "convert"].contains(request.command) { try line("- [--from txt|md|html]") } // l10n: no (shell syntax)
         if !all { try line(request.flagNames) }
     }
@@ -194,10 +201,10 @@ struct TMouth {
             pipeIndex == nil ? nil : Self.textFormats[options["--from"]?.lowercased() ?? "txt"]
         }
 
-        // Parsing a group is independent of dispatch. In particular the
-        // future delete command can check --force and --yes separately.
+        // Parsing a group is independent of dispatch: delete checks
+        // --force, --keep-files and --yes separately.
         private static let short: [Unicode.Scalar: String] = [
-            "h": "--help", "j": "--json", "o": "--out", "t": "--to", "f": "--force", "c": "--chapter", "y": "--yes"
+            "h": "--help", "j": "--json", "o": "--out", "t": "--to", "f": "--force", "c": "--chapter", "y": "--yes", "k": "--keep-files"
         ]
         private static let takesValue: Set<String> = ["--chapter", "--to", "--out", "--data-dir", "--from", "--folder", "--limit"]
         private static let libraryFlags = ["--json", "--folder", "--limit"]
@@ -206,7 +213,8 @@ struct TMouth {
         private static let commands = [
             "read": ["--chapter", "--headings", "--from"], "info": ["--json", "--from"], "feed": ["--json"],
             "list": libraryFlags, "search": libraryFlags, "convert": ["--to", "--out", "--force", "--from"],
-            "archive": ["--json", "--out"], "archive list": ["--json"], "archive extract": ["--out"] // l10n: no (shell syntax)
+            "archive": ["--json", "--out"], "archive list": ["--json"], "archive extract": ["--out"], // l10n: no (shell syntax)
+            "delete": ["--force", "--keep-files", "--yes", "--json"]
         ]
         private let allowed: [String]
 
@@ -281,7 +289,8 @@ struct TMouth {
             self.options = options
             let topic = command == "archive" ? "archive " + (self.words.first ?? "") : command // l10n: no (shell syntax)
             let local = Self.commands[topic] ?? Self.commands[command] ?? []
-            allowed = local + ["--data-dir", "--help"] + (words.isEmpty ? ["--version"] : [])
+            // A removal is the running app's, in its own library alone.
+            allowed = local + (command == "delete" ? [] : ["--data-dir"]) + ["--help"] + (words.isEmpty ? ["--version"] : [])
             if let bad = flags.first(where: { !allowed.contains($0.name) }) {
                 let flag = String(TMouth.field(bad.typed).prefix { !$0.isWhitespace })
                 throw Failure(message: TMouthWording.unknownOption(flag, choices: flagNames), status: 2)

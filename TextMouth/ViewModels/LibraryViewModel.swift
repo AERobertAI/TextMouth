@@ -1677,6 +1677,13 @@ enum LibraryViewModelWording {
         InterfaceText.line("libraryViewModel.stillNotAvailable", "The library is still not available. \(explanation)")
     }
 
+    /// What to do when TextMouth can't go on as it is: it couldn't open again
+    /// on another library, or an update has replaced it while it ran.
+    static var openAgain: String {
+        // Translators: Last sentence of Use This Library relaunch failure. Also alone in Terminal.
+        InterfaceText.line("libraryViewModel.quitOpenAgain", "Quit TextMouth and open it again.")
+    }
+
     /// What VoiceOver hears when the library is found again.
     static var available: String {
         // Translators: Announced when a previously missing library is found again.
