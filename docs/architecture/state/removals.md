@@ -6,11 +6,11 @@ What comes between a listener's removal of books and the books' going.
 Which files then go is in [Books that share a package](shared-packages.md).
 
 ## Before the books go
-<!-- id: removal-preparation; keys: deletionMessage, whenReadyForRemoval, readyForRemoval, stopConversions, refusesRemoval, RemovalTerms, workRefusal; src: TextMouth/ViewModels/LibraryViewModel+RemovalPreparation.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/Models/RemovalWording.swift -->
+<!-- id: removal-preparation; keys: deletionMessage, whenReadyForRemoval, removalWaits, readyForRemoval, stopConversions, refusesRemoval, RemovalTerms, workRefusal; src: TextMouth/ViewModels/LibraryViewModel+RemovalPreparation.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/Models/RemovalWording.swift -->
 
 Every removal that a listener asks for comes this way, a folder's and a feed's too.
 One that a sync brings doesn't: it closes nothing, and waits while a book is in use (`isBookBusyForSync(_:)`).
-One [from Terminal](../terminal.md#removing-a-book-from-terminal) begins at step 3, and is refused where this would close or stop something.
+One [from Terminal](../terminal.md#removing-a-book-from-terminal) is refused where this would ask, close or stop something (`removalWaits(for:)`).
 
 1. For the Library's Remove, `refusesRemoval(of:)` refuses before any question when there is work on every one of the books.
 2. `deletionMessage(_:deleting:sharing:syncIsOn:folderName:)` adds to the question what the removal stops: the book that plays, the books open in a reader or an audio editor, and conversions.

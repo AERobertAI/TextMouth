@@ -246,12 +246,14 @@ For example, two archives give two lists of names inside one list.
 
 `tmouth delete` needs `--yes` where nobody can answer its question.
 With `--json` it lists a row for each book, also for those that stayed.
+A book you named twice has one row.
 `input` is the number of the name you gave, `title` and `id` are the book's, and `action` is `trash`, `delete` or `keep-files`.
 Where `success` is false, `error` takes the place of `action`:
 
 - `not-found`, or `several-books` with their IDs as `candidates`;
 - `open`, `busy` or `feed-item` for a book that has to stay, `declined` for one you kept, and `changed` for one that is no longer what the question said;
-- `failed` if its files couldn't go, and `not-saved` if they did but the library couldn't be saved;
+- `failed` if its files couldn't go, so that the book stays;
+- `not-saved` if they did but the library couldn't be saved, so that the book can be listed again, without its files, the next time TextMouth opens;
 - `unavailable` if the library can't be changed now, and `no-answer` if TextMouth didn't answer; the books after it are `not-tried`.
 
 The status is 0 on success, including a search with no matches.

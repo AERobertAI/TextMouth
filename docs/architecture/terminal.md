@@ -135,23 +135,27 @@ If it can't listen, `TERMINAL_CHANNEL` in the debug log says why, and the next L
 
 `AppCaller.ask` opens the app in the background if none runs, and asks again for a minute while there is no answer or `notYet`.
 It sends a removal only once, since a lost answer doesn't tell whether the book has gone.
-An app that has long been open without listening, or that answers in another version, is from before an update.
+An app that has long been open without listening, unless the command opened it, or that answers in another version, is from before an update.
 
 ## Removing a book from Terminal
-<!-- id: terminal-delete-code; keys: tmouth delete, RemovalOffer, offerRemoval, removeBook, RemovalMode, takeOutOfLibraryOnly, --yes; src: TextMouth/Platform/macOS/Terminal/TMouthDelete.swift, TextMouth/Platform/macOS/Terminal/LibraryViewModel+AppRequests.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/RemovalWording.swift -->
+<!-- id: terminal-delete-code; keys: tmouth delete, RemovalOffer, offerRemoval, removeBook, removalWaits, RemovalMode, takeOutOfLibraryOnly, --yes; src: TextMouth/Platform/macOS/Terminal/TMouthDelete.swift, TextMouth/Platform/macOS/Terminal/LibraryViewModel+AppRequests.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/RemovalWording.swift -->
 
 `TMouth.delete` first asks for all the names, holds what the app found against them, and goes on only if each fits one book.
 For each book the app then makes a `RemovalOffer`: the book, the way its files go, and the app's own question about it.
 The command asks that question and sends the offer back unchanged.
 `LibraryViewModel.answer(_:trash:isWanted:)` makes the offer again from its own row and removes the book only if the two are equal.
 So a book whose title, package or consequences have changed since the question stays.
+Private books are never found, nor removed by their ID, and an ID that two rows have removes neither.
 
 The answer is one uninterrupted step on the main actor.
-It joins [the Library's own removal](state/removals.md) at `whenReadyForRemoval`, but the way comes from the offer and never from the preference.
-What the Library would close, stop or ask about first refuses the removal instead, so a command changes nothing the listener has open.
-The library's list is saved before the removal too, since one that can't be saved would bring the book back without its files.
-The app reports a removal only when the list is saved without the book and the package is where it should be.
-It removes nothing for a command that has ended meanwhile.
+It removes with the functions of [the Library's own removal](state/removals.md), but the way comes from the offer and never from the preference.
+What the Library would close, stop or ask about first refuses the removal instead (`removalWaits(for:)`), so a command changes nothing the listener has open.
+A list whose last save failed is saved again before the question, since the old one would bring the book back without its files.
+
+The book keeps its row, with the listener's place, until the disk shows its package gone, and in the Trash if it was to go there.
+Then the list is saved, once for each book, and only then does the app report the removal.
+If that save fails, the answer is `notSaved` and says where the files are, while the Library window offers to save again.
+The app removes nothing for a command that has ended meanwhile.
 
 The question goes to standard error, which keeps it out of the results, and only what is typed after it counts.
 
