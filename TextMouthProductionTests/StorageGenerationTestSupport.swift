@@ -82,7 +82,7 @@ func beginMove(of book: Book, toFolder folder: String, in library: LibraryViewMo
         DispatchQueue.global().async {
             StorageBoundary.shared.perform(.importing) { _ in
                 begun.resume()
-                finish.wait()
+                _ = finish.wait(timeout: .now() + 60)
             }
         }
     }
