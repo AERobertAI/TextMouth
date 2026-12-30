@@ -76,9 +76,10 @@ final class ProtectedBookReaderTests: XCTestCase {
         try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
     }
 
-    /// A library that holds `book`, with busy marks of its own.
+    /// A library that holds `book`, with busy marks of its own. The launch's work is left out: on a slower Mac it adopts the
+    /// book's package once more while a test changes the password.
     private func makeLibrary() -> LibraryViewModel {
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         library.textRereads = TextRereads()
         return library

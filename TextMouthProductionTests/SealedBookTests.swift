@@ -263,7 +263,7 @@ final class SealedBookTests: XCTestCase {
         source.lastProblem = "A passage copied from a reply."
         book.webSource = source
         try book.makeBookInfo().save(to: book.tmbDirectory)
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         XCTAssertTrue(book.staysOffSyncBackup)
         library.reloadingWebBooks.insert(book.id)
@@ -1223,7 +1223,7 @@ final class SealedBookTests: XCTestCase {
     @MainActor
     func testProtectionRefusals() async throws {
         let book = try makeBook()
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         var audio = book
         audio.format = .audio
@@ -1262,7 +1262,7 @@ final class SealedBookTests: XCTestCase {
         let restore = CredentialStores.use(InMemoryCredentialStore())
         defer { restore() }
         let book = try makeBook()
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.textRereads = TextRereads()
         library.library = Library(books: [book])
         let gate = WorkGate()
@@ -1302,7 +1302,7 @@ final class SealedBookTests: XCTestCase {
         let restore = CredentialStores.use(store)
         defer { restore() }
         let book = try makeBook()
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.textRereads = TextRereads()
         library.library = Library(books: [book])
         let first = await library.setPassword(of: book.id, changing: false, current: nil, password: password, remember: true)
@@ -1340,7 +1340,7 @@ final class SealedBookTests: XCTestCase {
     func testNotesStaySealedAcrossEditsClosingAndRemoval() throws {
         let original = try makeBook()
         let book = try BookProtection.apply(.protect(password), to: original).book
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         library.textRereads = TextRereads()
         try UnlockedSources.unlock(fileAt: book.bookFileURL, format: book.format, password: password)
@@ -1615,7 +1615,7 @@ final class SealedBookTests: XCTestCase {
         try FileManager.default.createDirectory(at: pending.deletingLastPathComponent(), withIntermediateDirectories: true)
         try SavedFile.write(words, to: pending)
         defer { try? FileManager.default.removeItem(at: pending) }
-        let library = LibraryViewModel()
+        let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         let refusal = await library.protectionRefusal(for: book, changing: false)
         XCTAssertEqual(refusal, ProtectionWording.pendingScan)
