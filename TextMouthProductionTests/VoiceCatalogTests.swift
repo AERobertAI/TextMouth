@@ -242,6 +242,26 @@ final class VoiceCatalogTests: XCTestCase {
         XCTAssertEqual(lister.calls, 1, "Settings listed the voices")
     }
 
+    /// A language narrows the voices offered, and the voice in use stays. The Mac's Voice pop-up lists that one too: until
+    /// December 29, 2026, it stood on nothing then, and VoiceOver read no voice.
+    func testTheVoicePopUpAlwaysListsTheVoiceInUse() async throws {
+        let voices = Self.sampleVoices
+        let catalog = VoiceCatalog(notificationCenter: NotificationCenter(), listVoices: { voices })
+        catalog.loadIfNeeded()
+        await catalog.waitUntilListed()
+        let settings = try makeSettings(catalog: catalog)
+        let inUse = try XCTUnwrap(catalog.voices.last)
+        settings.selectedVoiceID = inUse.identifier
+
+        settings.selectedLanguage = "zz"
+        settings.refreshVoices()
+        XCTAssertEqual(settings.availableVoices, [])
+        XCTAssertEqual(settings.voicesWithTheOneInUse, [inUse])
+        settings.selectedLanguage = ""
+        settings.refreshVoices()
+        XCTAssertEqual(settings.voicesWithTheOneInUse, catalog.voices, "the voice in use is listed twice")
+    }
+
     /// When the catalog's list arrives after Settings started, as it does at
     /// launch, Settings offers it, and chooses its first voice when no voice
     /// is chosen yet.

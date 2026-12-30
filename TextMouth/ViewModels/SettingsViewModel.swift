@@ -880,6 +880,15 @@ final class SettingsViewModel: ObservableObject {
         }
     }
 
+    /// What the Mac's Voice pop-up lists: the voices offered, and always the
+    /// voice in use, which stays when another language is chosen, so that
+    /// the pop-up never stands on nothing, as Book Settings' never does.
+    var voicesWithTheOneInUse: [AVSpeechSynthesisVoice] {
+        guard !availableVoices.contains(where: { $0.identifier == selectedVoiceID }),
+              let voice = voiceCatalog.voices.first(where: { $0.identifier == selectedVoiceID }) else { return availableVoices }
+        return [voice] + availableVoices
+    }
+
     /// Offers the catalog's list each time it lists the voices: when its
     /// first list arrives after launch, and when the installed voices
     /// change.

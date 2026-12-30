@@ -186,7 +186,7 @@ struct VoiceSettingsView: View {
             .accessibilityLabel(SettingsWording.voiceLanguageLabel)
 
             Picker(SettingsWording.voiceTitle, selection: $settingsViewModel.selectedVoiceID) {
-                ForEach(settingsViewModel.availableVoices, id: \.identifier) { voice in
+                ForEach(settingsViewModel.voicesWithTheOneInUse, id: \.identifier) { voice in
                     HStack {
                         Text(voice.name)
                         Text(SettingsWording.qualityInParentheses(settingsViewModel.voiceQualityLabel(voice)))
