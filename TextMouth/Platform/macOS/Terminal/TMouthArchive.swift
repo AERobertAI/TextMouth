@@ -7,12 +7,8 @@ import ZIPFoundation
 extension TMouth {
     /// List only complete archives. Extraction always publishes a new
     /// directory, never merging a tree into one the listener already has.
-    func archive(_ request: Request) throws {
+    func archive(_ request: Request, at file: URL) throws {
         let listing = request.words.first == "list"
-        guard listing || request.words.first == "extract" else { throw Failure.usage }
-        try request.check(2, listing ? ["--json"] : ["--out"])
-        guard let path = request.words.last else { throw Failure.usage }
-        let file = URL(fileURLWithPath: path)
         try Self.regularFile(file)
         do {
             try withArchive(at: file) { source in
@@ -22,7 +18,7 @@ extension TMouth {
                     else { for name in names { try line(Self.field(name)) } }
                 } else {
                     let folder = file.deletingLastPathComponent().appendingPathComponent(ArchiveInspection.baseName(ofArchive: file))
-                    let target = try request.destination(default: folder)
+                    let target = try request.destination(default: folder, outside: request.protectedLibraries())
                     try publish(target, source: file) { scratch, _ in
                         _ = try source.checkedNames(verifyContents: false)
                         try source.extract(to: scratch)

@@ -7,18 +7,20 @@ import TextMouthParsers
 extension TMouth {
     /// Inspect saved bytes only. With no base URL a relative link cannot
     /// resolve to a file on this Mac. Never start a fetch or a subscription.
-    func feed(_ request: Request) throws {
-        let path = try request.single(["--json"])
-        let file = URL(fileURLWithPath: path)
-        try Self.regularFile(file)
-        let isOutline = file.pathExtension.lowercased() == "opml"
+    func feed(_ request: Request, _ source: Input) throws {
+        let file = source.url
+        let piped = source.pipedAs != nil
+        if !piped { try Self.regularFile(file) }
+        let isOutline = !piped && file.pathExtension.lowercased() == "opml"
         let limit = Int64(isOutline ? FeedOPML.maximumBytes : FeedParser.maximumBytes)
         let bytes = try DocumentByteLimit.$current.withValue(min(limit, DocumentByteLimit.current)) {
-            try DocumentByteLimit.contents(of: file)
+            if !piped { return try DocumentByteLimit.contents(of: file) }
+            return try pipedData(smallerLimit: FeedOPML.maximumBytes, applies: FeedOPML.hasOPMLRoot(in:))
         }
         let damaged = Failure(message: TMouthWording.unreadable)
-        if isOutline {
-            guard let rows = FeedOPML.completeSubscriptions(in: bytes) else { throw damaged }
+        // A pipe has no extension. The strict OPML reader checks the root
+        // element and its smaller byte limit before accepting an outline.
+        if (isOutline || piped), let rows = FeedOPML.completeSubscriptions(in: bytes) {
             if request.json {
                 let links = rows.map { ["title": $0.title, "url": $0.feedURL.absoluteString] }
                 try json(["format": "opml", "subscriptions": links] as [String: Any])
@@ -32,7 +34,7 @@ extension TMouth {
         }
 
         // A partial result would look like a complete feed to a script.
-        guard JSONFeedParser.looksLikeJSON(bytes) || XMLInputGuard.problem(with: bytes) == nil,
+        guard !isOutline, JSONFeedParser.looksLikeJSON(bytes) || XMLInputGuard.problem(with: bytes) == nil,
               let feed = try? FeedParser.parse(bytes, baseURL: nil), feed.repair == nil, !feed.reachedItemLimit
         else { throw damaged }
         if request.json {

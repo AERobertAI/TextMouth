@@ -8,12 +8,16 @@ extension TMouth {
     /// which can repair records, move old files and schedule another save.
     func library(_ request: Request, name: String? = nil) throws {
         let searching = request.command == "search"
-        if name == nil { try request.check(searching ? request.words.count : 0, ["--json"]) }
+        if name == nil { try request.check(searching ? request.words.count : 0) }
         let query = request.words.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         if searching, query.isEmpty { throw Failure.usage }
+        let limit = try request.options["--limit"].map { value in
+            guard let count = Int(value), count > 0 else { throw Failure.usage }
+            return count
+        }
         try DatalessFiles.withoutDownloading {
             let shelf = Shelf(root: request.libraryRoot.resolvingSymlinksInPath())
-            let books = try shelf.books()
+            let books = try shelf.books(in: request.options["--folder"])
             // A shell's keyboard types a straight apostrophe, and a title has any kind.
             let typed = (name ?? query).foldingApostrophesAndSpaces()
             if let name {
@@ -33,6 +37,9 @@ extension TMouth {
                 let names = Book.isUnknownAuthor(book.author) ? [book.title] : [book.title, book.author]
                 if !searching || hit != nil || names.contains(where: { $0.foldingApostrophesAndSpaces().localizedStandardContains(typed) }) {
                     rows.append((book, hit))
+                    // Count matches, not books examined. Do not open
+                    // another package once the listener has enough.
+                    if rows.count == limit { break }
                 }
             }
             try list(rows, json: request.json)
@@ -85,13 +92,19 @@ extension TMouth {
         }
 
         /// Decode only the bytes seen at open, even during an atomic save.
-        func books() throws -> [Book] {
+        func books(in folder: String?) throws -> [Book] {
             let limit = min(DocumentByteLimit.current, Int64(LibraryPersistenceService.indexInspectionLimit))
             return try DocumentByteLimit.$current.withValue(limit) {
                 guard let data = try bytes(LibraryFileAwaited.index.url(in: root)) else {
                     throw Failure(message: TMouthWording.noLibrary)
                 }
-                return try LibraryPersistenceService.decodeIndex(from: data).books
+                let library = try LibraryPersistenceService.decodeIndex(from: data)
+                guard let folder else { return library.books }
+                // Like booksInFolderTree, leave feed items to their feeds.
+                // Split on the slash even if a leading mark joins it into
+                // one Character. No library name becomes a URL to open.
+                let parts = (folder as NSString).pathComponents
+                return library.books.filter { !$0.isFeedItem && ($0.folderPath as NSString).pathComponents.starts(with: parts) }
             }
         }
 

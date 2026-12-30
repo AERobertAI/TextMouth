@@ -1379,20 +1379,26 @@ enum MarkdownCacheService {
     ///   the whole page.
     /// - Parameter earlierRecognizedText: For a PDF or a book of pictures that
     ///   is read again, the content.md it has (`earlierRecognizedText(of:readFrom:)`).
+    /// - Parameter suppliedText: Already decoded Terminal input. Keep it in
+    ///   memory while applying the file reader's usual text and table rules.
     private static func extractCache(
         from url: URL, format: BookFormat, brailleTable: String?, brailleTableVersion: String?,
         brailleFileCode: String?, encodingPolicy: TextFileDecoder.EncodingPolicy, includesPages: Bool,
         kindleHalf: MOBIBook.HybridChoice? = nil, pictureDescriptions: PictureDescriptionRecord? = nil,
         htmlArticle: HTMLArticleRequest? = nil, earlierRecognizedText: String? = nil,
-        gradedBraille: EBrailleReader.Structure? = nil
+        gradedBraille: EBrailleReader.Structure? = nil, suppliedText: DecodedText? = nil
     ) throws -> ExtractedCache {
+        /// A pipe has a name for the writer, but no file to open.
+        func decodedText() throws -> DecodedText {
+            try suppliedText ?? TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+        }
         let markdown: String
         var guessedEncoding: String?
         switch format {
         case .epub:
             return try extractFromEPUB(url: url, includesPages: includesPages, pictureDescriptions: pictureDescriptions)
         case .html:
-            let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            let decoded = try decodedText()
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = try HTMLToMarkdownConverter.convert(
                 HTMLReaderMode.reading(of: decoded.text, as: htmlArticle), stripDuplicateNavigation: true,
@@ -1406,7 +1412,7 @@ enum MarkdownCacheService {
             // Already Markdown — use the decoded text as-is. Only a marker of
             // ours that it begins with, as a copy of a content.md does, is left
             // out: how the tables are read is the book's to say (B92).
-            var decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            var decoded = try decodedText()
             decoded.text = ContentMarkdown.withoutTableMarker(decoded.text)
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = decoded.text
@@ -1417,7 +1423,7 @@ enum MarkdownCacheService {
             // The same line analysis as the direct parser, written as literal
             // Markdown, so a cached book reads exactly as
             // PlainTextParser.parse(text:) reads it.
-            let decoded = try TextFileDecoder.readDecodedText(at: url, format: format, policy: encodingPolicy)
+            let decoded = try decodedText()
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = PlainTextParser.markdown(text: decoded.text, includesPages: includesPages)
         case .docx:
@@ -1507,7 +1513,8 @@ enum MarkdownCacheService {
     /// The import's first reading of a standalone file. Start at the file
     /// reader, below the part that consults a package and writes a cache.
     /// Never offer a partial extraction as a successful conversion.
-    static func standaloneText(at url: URL, format: BookFormat) throws -> (markdown: String, names: ImportedFileMetadata) {
+    static func standaloneText(at url: URL, format: BookFormat, suppliedText: DecodedText? = nil) throws
+        -> (markdown: String, names: ImportedFileMetadata) {
         let braille = format == .braille ? FileImportService.brailleReading(ofImported: url) : nil
         var names = try ImportedFileMetadata.readForImport(
             from: url, format: format, fallbackTitle: nil, brailleReading: braille.map { ($0.table, $0.fileCode) }
@@ -1518,7 +1525,8 @@ enum MarkdownCacheService {
         let read = try MarginReading.$current.withValue(margins) {
             try TableExtraction.$current.withValue(tables) {
                 try extractCache(from: url, format: format, brailleTable: braille?.table, brailleTableVersion: nil,
-                                 brailleFileCode: braille?.fileCode, encodingPolicy: .guess, includesPages: true)
+                                 brailleFileCode: braille?.fileCode, encodingPolicy: .guess, includesPages: true,
+                                 suppliedText: suppliedText)
             }
         }
         guard read.report.isComplete else { throw CocoaError(.fileReadCorruptFile) }
