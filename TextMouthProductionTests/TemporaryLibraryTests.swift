@@ -242,6 +242,87 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
     }
 
+    /// The shared walk starts elsewhere. Even a caller that passes the private
+    /// directory itself or an alias for it cannot adopt or move it.
+    @MainActor
+    func testRepairRebuildAndMoveLeaveThePrivatePackageAlone() async throws {
+        let book = try privateBook()
+        try book.saveBookInfoThrowing()
+        let directory = try XCTUnwrap(book.home.directory)
+        let record = TextMouthPaths.bookInfoPath(in: book.tmbDirectory)
+        let kept = try Data(contentsOf: record)
+        let before = try snapshot()
+        let model = LibraryViewModel(home: book.home)
+        model.library.books.append(book)
+        model.migrateOldBooksIfNeeded()
+        XCTAssertEqual(model.library.books, [book])
+        let rebuild = await model.rebuildDirectoryReturningOutcome()
+        XCTAssertFalse(rebuild.succeeded)
+        let elsewhere = try makeSandboxDirectory("TemporaryMove")
+        let target = elsewhere.appendingPathComponent("Moved", isDirectory: true)
+        let move = await model.moveDataDirectoryReturningOutcome(to: target)
+        XCTAssertFalse(move.succeeded)
+        var value = model.library
+        XCTAssertThrowsError(try FileImportService.rebuildDirectoryStructure(library: &value))
+        XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &value), 0)
+        XCTAssertEqual(FileImportService.relocateMisplacedTMBPackages(library: &value), 0)
+        XCTAssertEqual(value.books, [book])
+        let root = TextMouthPaths.root
+        XCTAssertThrowsError(try DataDirectoryMigrator.prepareMigration(from: root, to: target, library: value))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+        let alias = elsewhere.appendingPathComponent("Alias", isDirectory: true)
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: directory)
+        var other = Library()
+        XCTAssertEqual(FileImportService.adoptOrphanedTMBPackages(library: &other, libraryDirectory: alias), 0)
+        let inside = alias.appendingPathComponent("Empty", isDirectory: true)
+        XCTAssertThrowsError(try DataDirectoryMigrator.prepareMigration(from: root, to: inside, library: listener))
+        let copy = try DataDirectoryCopyPlan(of: root)
+        XCTAssertFalse(copy.items.contains { $0.relativePath.contains(directory.lastPathComponent) })
+        XCTAssertTrue(copy.items.contains { $0.relativePath.contains(TextMouthPaths.libraryIndexFile.lastPathComponent) })
+        Writer.flushPendingSave()
+        XCTAssertEqual(try Data(contentsOf: record), kept)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
+    /// Neither deleting everything in the baseline nor uploading a private
+    /// package can be the effect of a misdirected call.
+    @MainActor
+    func testSyncRejectsPrivateSnapshotsBeforeComparisonAndBackup() async throws {
+        let book = try privateBook()
+        try book.saveBookInfoThrowing()
+        let model = LibraryViewModel(home: book.home)
+        model.library.books.append(book)
+        XCTAssertFalse(model.maySyncNow)
+        XCTAssertTrue(book.staysOffSyncBackup)
+        XCTAssertTrue(model.library.libraryBooks.isEmpty)
+        XCTAssertTrue(SyncProjection.of(model.library, contents: [:]).values.isEmpty)
+        var mixed = listener
+        mixed.books.append(book)
+        XCTAssertEqual(mixed.libraryBooks, listener.books)
+        XCTAssertEqual(SyncProjection.of(mixed, contents: [:]), SyncProjection.of(listener, contents: [:]))
+        let identity = SyncDeviceIdentity(name: "Test", platform: "macos", appVersion: "0.6.21", installID: "private-test")
+        let engine = try SyncEngine(local: sync, identity: identity)
+        try await engine.record(library: listener)
+        let before = try snapshot()
+        for value in [Library(home: book.home), model.library, mixed] {
+            do {
+                try await engine.record(library: value, readAgain: true)
+                XCTFail("Recorded a private snapshot")
+            } catch let error as CocoaError { XCTAssertEqual(error.code, .fileWriteNoPermission) }
+            do {
+                try await engine.settleLaunch(library: value)
+                XCTFail("Settled a private snapshot")
+            } catch let error as CocoaError { XCTAssertEqual(error.code, .fileWriteNoPermission) }
+        }
+        let drive = SyncTestDrive(root: try makeSandboxDirectory("TemporaryBackup"))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let backup = StoreBackup(folder: folder, storeID: UUID(), staging: sync.stagingFolder)
+        XCTAssertThrowsError(try StoreBackup.files(of: book.tmbDirectory))
+        XCTAssertThrowsError(try backup.back(up: book.tmbDirectory, bookID: book.id))
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: drive.root.path).isEmpty)
+        XCTAssertEqual(try snapshot(), before)
+    }
+
     /// Exercise the writer directly, without a model to route calls correctly.
     func testSharedWriterRejectsEmptyPrivateAndMixedSnapshots() throws {
         let before = try snapshot()

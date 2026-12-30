@@ -32,6 +32,7 @@ extension LibraryViewModel {
     /// - Parameter access: How the repair reaches the books' files: `live`
     ///   in the app; tests pass one that pretends files are in the cloud.
     func migrateOldBooksIfNeeded(access: MaintenanceFileAccess = .live) {
+        guard library.belongsToSharedLibrary else { return }
         // Take interrupted phone moves into account before any adoption,
         // but don't save until repair has taken every newer checkpoint.
         // An earlier save would clear the journal for unrelated readers.
@@ -744,6 +745,7 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
+        guard library.belongsToSharedLibrary else { completion?(); return }
         // A re-read a stop left half-way is settled first, here and now,
         // before any pass or reader looks at its book's text (FR33's review).
         settleStoppedRereads(access: access)
@@ -2060,6 +2062,7 @@ extension LibraryViewModel {
     private func runDirectoryRebuild(
         waiting: (StorageWork?) async -> Void
     ) async -> Result<LegacyMigrationReport?, Error> {
+        guard library.belongsToSharedLibrary else { return .failure(DataDirectoryMigrationError.invalidLibrary) }
         do {
             try ensureLibraryIndexIsReadable()
             let migration = try await withStorageWorkHeld(moving: nil, waiting: waiting) { () throws -> LegacyMigrationReport? in
@@ -2109,6 +2112,7 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess,
         waiting: (StorageWork?) async -> Void
     ) async -> Result<LegacyMigrationReport?, Error> {
+        guard library.belongsToSharedLibrary else { return .failure(DataDirectoryMigrationError.invalidLibrary) }
         do {
             try ensureLibraryIndexIsReadable()
             let defaultRoot = TextMouthPaths.defaultRoot
@@ -2189,6 +2193,7 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess,
         waiting: (StorageWork?) async -> Void
     ) async -> Result<LegacyMigrationReport?, Error> {
+        guard library.belongsToSharedLibrary else { return .failure(DataDirectoryMigrationError.invalidLibrary) }
         do {
             try ensureLibraryIndexIsReadable()
             let move = DataDirectoryMoveRequest(destination: newURL, access: access)

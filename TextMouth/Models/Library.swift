@@ -581,12 +581,12 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// library's lists, counts, and maintenance read these; library.json
     /// holds exactly these.
     var libraryBooks: [Book] {
-        books.filter { !$0.isFeedItem }
+        home == .shared ? books.filter { $0.home == .shared && !$0.isFeedItem } : []
     }
 
     /// How many books the library counts: its own, never a feed's items.
     var libraryBookCount: Int {
-        books.reduce(0) { $1.isFeedItem ? $0 : $0 + 1 }
+        home == .shared ? books.reduce(0) { $1.isFeedItem || $1.home != .shared ? $0 : $0 + 1 } : 0
     }
 
     /// Each book's place in `books`. A repeated ID keeps its first place,

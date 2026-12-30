@@ -225,7 +225,8 @@ struct StoreBackup: Sendable {
     /// Every file of the package at `package` that the manifest holds, by path. Throws
     /// `SyncProblem.damaged` when it holds a symbolic link, so such a book isn't backed up.
     static func files(of package: URL, source: String? = nil) throws -> [PackageFile] {
-        withoutDerivedText(ofProtectedBookIn: try listedFiles(of: package, source: source)).sortedStably { $0.path < $1.path }
+        guard !DataDirectoryLocation(package).overlapsTemporaryBooks else { throw CocoaError(.fileReadNoPermission) }
+        return withoutDerivedText(ofProtectedBookIn: try listedFiles(of: package, source: source)).sortedStably { $0.path < $1.path }
     }
 
     /// Every regular file of the package at `package` but the ones left out, found without reading any of
@@ -350,6 +351,7 @@ struct StoreBackup: Sendable {
     func back(
         up package: URL, bookID: UUID, source: String? = nil, changesKind: Bool = false, budget: Int64 = .max
     ) throws -> StoreBackupResult {
+        guard !DataDirectoryLocation(package).overlapsTemporaryBooks else { throw CocoaError(.fileReadNoPermission) }
         // Every file listed below is copied, or the copy isn't made. What TextMouth deletes from here on, this copy may
         // list all the same, so its pointer has to say so (B38), and only that.
         StoreFetch.forgetUndoneDeletions(in: package)

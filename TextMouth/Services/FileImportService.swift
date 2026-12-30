@@ -4874,6 +4874,7 @@ enum FileImportService {
     /// to show. This throws only when the data directory itself cannot be made.
     @discardableResult
     static func rebuildDirectoryStructure(library: inout Library) throws -> LegacyMigrationReport {
+        guard library.belongsToSharedLibrary else { throw DataDirectoryMigrationError.invalidLibrary }
         try TextMouthPaths.ensureDirectoryStructure()
 
         // Books taken out with Remove from Library Only stay out, as at
@@ -4932,6 +4933,7 @@ enum FileImportService {
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil
     ) -> Int {
+        guard library.belongsToSharedLibrary else { return 0 }
         let fm = FileManager.default
         /// Forgets what was made from `book`'s file, so that startup analysis makes it again.
         func forgetDerivedContent(of book: inout Book) {
@@ -5199,6 +5201,7 @@ enum FileImportService {
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil
     ) -> Int {
+        guard library.belongsToSharedLibrary else { return 0 }
         let fm = FileManager.default
         var relocated = 0
 
@@ -5409,6 +5412,7 @@ enum FileImportService {
         equivalence: FolderPathEquivalence? = nil,
         removeIfEmpty: (URL) -> Bool = FolderContents.removeIfEmpty
     ) {
+        guard library.belongsToSharedLibrary else { return }
         let rule = equivalence ?? .forVolume(containing: libraryDirectory)
         let knownFolderKeys = Set(library.folders.map { rule.comparisonKey(for: $0.fullPath) })
         let resolvedLibrary = libraryDirectory.resolvingSymlinksInPath().path
@@ -5517,6 +5521,7 @@ enum FileImportService {
         skips: CloudSkips? = nil,
         unanswered: UnansweredDuplicates? = nil
     ) -> Int {
+        guard library.belongsToSharedLibrary, !DataDirectoryLocation(libraryDirectory).overlapsTemporaryBooks else { return 0 }
         let fm = FileManager.default
         let libraryDir = libraryDirectory
 
@@ -5881,6 +5886,7 @@ enum FileImportService {
         libraryDirectory: URL = TextMouthPaths.libraryDir,
         includingFoldersOnDisk: Bool = true
     ) -> Int {
+        guard library.belongsToSharedLibrary else { return 0 }
         var paths = includingFoldersOnDisk ? folderDirectoryPaths(in: libraryDirectory) : []
         for book in library.books where !book.folderPath.isEmpty {
             let components = book.folderPath.components(separatedBy: "/")

@@ -301,7 +301,7 @@ extension LibraryViewModel: SyncLibraryHost {
     /// holds the storage work, the library is unavailable, its index is
     /// being recovered, or its data directory is moving.
     var maySyncNow: Bool {
-        StorageBoundary.shared.heldFor == nil
+        home == .shared && StorageBoundary.shared.heldFor == nil
             && dataDirectoryUnavailability == nil
             && indexRecovery == nil
             && dataDirectoryMove == nil
