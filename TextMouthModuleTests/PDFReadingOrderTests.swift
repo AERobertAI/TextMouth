@@ -381,7 +381,9 @@ final class PDFReadingOrderTests: XCTestCase {
             PDFFixtures.drawText("Last", size: 12, at: CGPoint(x: 60, y: 595), in: context)
         }
         let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
-        XCTAssertEqual(text.split(whereSeparator: \.isWhitespace).joined(separator: " "), "# 1.25 # Last name 1. 25 Name Last")
+        XCTAssertEqual(text.split(whereSeparator: \.isWhitespace).joined(separator: " "), "# 1.25 # Last name 1\\. 25 Name Last")
+        let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+        XCTAssertEqual(chapter.text.split(whereSeparator: \.isWhitespace).joined(separator: " "), "1.25 Last name 1. 25 Name Last")
     }
 
     /// The outline starts on page two. A cover printed across two lines
@@ -466,6 +468,23 @@ final class PDFReadingOrderTests: XCTestCase {
         let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
         let headings = text.split(separator: "\n").filter { $0.hasPrefix("#") }.map(String.init)
         XCTAssertEqual(headings, titles.map { "# " + $0 })
+    }
+
+    /// A folio between dashes looks like a Markdown list item. The
+    /// separate subtraction sign in the body must survive.
+    func testDashesAroundAFolioDoNotBringItBack() throws {
+        let url = try PDFFixtures.makePDF(for: self, pages: 3) { context, page in
+            PDFFixtures.drawText("Balance before payment.", size: 12, at: CGPoint(x: 60, y: 610), in: context)
+            PDFFixtures.drawText("- 12 pounds", size: 12, at: CGPoint(x: 60, y: 590), in: context)
+            PDFFixtures.drawText("- \(page + 1) -", size: 10, at: CGPoint(x: 295, y: 22), in: context)
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let pages = PageImageText.pageTexts(in: text)
+        XCTAssertEqual(pages.count, 3)
+        for page in pages {
+            let chapter = try MarkdownDocParser.parseChapter(markdown: page)
+            XCTAssertEqual(chapter.text, "Balance before payment.\n\n- 12 pounds")
+        }
     }
 
     /// The first and last lines recur at the same height on four pages.
@@ -725,6 +744,33 @@ final class PDFReadingOrderTests: XCTestCase {
         }
     }
 
+    /// A number in a procedure and a number sign on an axis are printed
+    /// text. Check what survives the Markdown reader as well as the cache.
+    func testPrintedListNumbersAndChartLabelsSurviveMarkdown() throws {
+        for label in ["12. Take a sample.", "2) Save the reading.", "# Samples per batch", "+ 12 degrees", "12.5 cm"] {
+            let url = try PDFFixtures.makePDF(for: self) { context, _ in
+                PDFFixtures.drawText(label, size: 12, at: CGPoint(x: 60, y: 700), in: context)
+            }
+            let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+            let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+            XCTAssertEqual(chapter.text, label)
+            XCTAssertTrue(chapter.headings.isEmpty)
+        }
+    }
+
+    /// A single printed instruction could look unchanged in content.md
+    /// while Markdown dropped its number. Offer that line a fresh reading.
+    func testAOneLineProcedureCanRecoverItsNumber() throws {
+        let url = try PDFFixtures.makePDF(for: self) { context, _ in
+            PDFFixtures.drawText("3. Post the totals.", size: 12, at: CGPoint(x: 60, y: 700), in: context)
+        }
+        let now = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let old = now.replacingOccurrences(of: "3\\.", with: "3.")
+        let replacement = try PDFTextParser.revisedPrint(at: url, replacing: old)
+        XCTAssertEqual(replacement?.markdown, now)
+        XCTAssertNotEqual(old, now)
+    }
+
     /// Checking the start of a line can be enough to keep the whole
     /// paragraph together. An amount is prose, a numbered item is a break.
     func testAmountsStayInParagraphsAndNumberedItemsStartANewOne() throws {
@@ -737,7 +783,10 @@ final class PDFReadingOrderTests: XCTestCase {
             }
         }
         let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
-        XCTAssertEqual(text, "We packed 125 cases. Each case holds four trays.\n\nReturn the slips.\n\n12. Sort the slips by date.\n\n13. Post the totals.")
+        let start = "We packed 125 cases. Each case holds four trays.\n\nReturn the slips."
+        XCTAssertEqual(text, start + "\n\n12\\. Sort the slips by date.\n\n13\\. Post the totals.")
+        let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+        XCTAssertEqual(chapter.text, start + "\n\n12. Sort the slips by date.\n\n13. Post the totals.")
     }
 
     /// A PDF may have bookmarks for every section except the contents

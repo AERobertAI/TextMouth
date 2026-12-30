@@ -119,10 +119,12 @@ final class LegacyPDFParserTests: XCTestCase {
         XCTAssertTrue(result.contains("- Second item"))
     }
 
-    func testLineJoiningBreaksAtNumberedListItems() {
+    /// The breaks and the printed numbers must both reach the reader.
+    func testLineJoiningBreaksAtNumberedListItems() throws {
         let result = join([line("Steps:"), line("1. Do this first"), line("2. Then do that")])
-        XCTAssertTrue(result.contains("1. Do this first"))
-        XCTAssertFalse(result.contains("Steps: 1."))
+        XCTAssertEqual(result, "Steps:\n\n1\\. Do this first\n\n2\\. Then do that")
+        let chapter = try MarkdownDocParser.parseChapter(markdown: result)
+        XCTAssertEqual(chapter.text, "Steps:\n\n1. Do this first\n\n2. Then do that")
     }
 
     func testLineJoiningBreaksAtLikelyNewParagraph() {

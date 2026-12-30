@@ -396,9 +396,11 @@ package enum PDFTextParser {
                         remaining = remaining[remaining.index(after: found)...]
                     }
                 }
-                // A page of one plain line that is already exactly as
-                // printed has no boundary, layout or heading to repair.
-                if text.contains("\n") || text != saved[index] { mayChange = true }
+                // A single unchanged line can still begin with an item
+                // number that the Markdown reader would have dropped.
+                if text.contains("\n") || text != saved[index] || MarkdownLiteral.guardingLineStart(text) != text {
+                    mayChange = true
+                }
                 return true
             }
             if !printed { return nil }
@@ -1052,7 +1054,10 @@ package enum PDFTextParser {
                 }
             }
             let key = MarginLine.Key(height: (bottom < top ? bottom : -top).rounded(), pattern: pattern)
-            var item = MarginLine(key: key, text: line.isHeading ? line.heading : line.text, atStart: index < count)
+            // Compare the spelling used in the paragraph, including the
+            // escape before a folio between dashes.
+            let printed = line.isHeading ? line.heading : MarkdownLiteral.guardingLineStart(line.text)
+            var item = MarginLine(key: key, text: printed, atStart: index < count)
             if !item.atStart, Int(text) != nil, index + 1 < lines.count, bottom < top, distance < 0.1 {
                 let tail = lines[(index + 1)...]
                 if tail.indices.allSatisfy({ i in
@@ -1393,7 +1398,10 @@ package enum PDFTextParser {
                 i += 1
             }
 
-            blocks.append(ParagraphBlock(markdown: "\n\(paragraph)\n", firstLine: firstLine))
+            // A printed list number or a chart's leading number sign
+            // belongs in the reading, even at a paragraph boundary.
+            let literal = MarkdownLiteral.guardingLineStart(paragraph)
+            blocks.append(ParagraphBlock(markdown: "\n\(literal)\n", firstLine: firstLine))
             i += 1
         }
 
