@@ -125,7 +125,7 @@ The v1 forms in `SyncKey.text` include `book/<id>/<field>`, `bookValue/<book id>
   A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
 - A bookmark merges one by one, keeping both devices' additions; its `number` is not synced, since removals renumber.
 - Two positions or bookmarks with words that differ only in chapter and offset are one value (`SyncValueCoding.isSame`, B197): each device counts in its own version of the text, and would otherwise answer the other for ever.
-  Skipped headings compare by their words (`SyncSkippedHeadingsValue.skipsTheSame(as:)`, B211), and a bookmark moved by a text or audio edit keeps the age of the listener's last change (B212).
+  Skipped headings compare by their words, never by length (`SyncSkippedHeadingsValue.skipsTheSame(as:)`, B211), and a bookmark moved by a text or audio edit keeps the age of the listener's last change (B212).
 - A folder has `presence`, `name`, and `parent` by ID, where the library's paths name folders.
 - A feed has `presence`, `address`, `subscribed`, `folder` (the library folder's ID), `unsubscribed`, and its own `itemPolicy`, `deleteAfterPlayed`, and `listening` choices (`SyncFeedField`, `SyncFeedValues`).
   Each device reads the listing and keeps its own downloads.
