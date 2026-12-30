@@ -618,6 +618,34 @@ final class PlaybackSettingsAuditTests: XCTestCase {
         }
     }
 
+    /// Add step and a step's Remove say the pattern as it is then, as the
+    /// iPhone's do. The Mac's said nothing until December 29, 2026.
+    func testAChangedGestureStepSaysThePattern() throws {
+        let settings = try makeIsolatedSettings()
+        settings.restartTimerGestureEnabled = true
+        settings.restartTimerGesturePattern = "previousTrack,nextTrack"
+        let presses: [(button: String, steps: Int, said: String)] = [
+            (MiscellaneousSettingsWording.addStepLabel, 3, "Current pattern: Previous track, then Next track, then Previous track"),
+            (MiscellaneousSettingsWording.removeStepLabel(1), 2, "Current pattern: Next track, then Previous track"),
+        ]
+
+        let size = NSSize(width: 600, height: 1200)
+        try withHostedView(
+            MiscellaneousSettingsView().environmentObject(settings).frame(width: size.width, height: size.height),
+            size: size,
+            until: { popUpButtons(in: $0).count == 3 }
+        ) { hostingView in
+            for (label, steps, said) in presses {
+                let controls = accessibleControls(in: hostingView)
+                let button = try XCTUnwrap(controls.first { $0.label == label }, "\(controls.map(\.label))")
+                let heard = recordingAnnouncementsAsHeard { _ in XCTAssertTrue(button.element.accessibilityPerformPress()) }
+                XCTAssertEqual(heard.announcements.map(\.message), [said])
+                // The Interface Language pop-up stands before the steps'.
+                XCTAssertTrue(waitUntil { popUpButtons(in: hostingView).count == steps + 1 }, "\(label) left the steps as they were")
+            }
+        }
+    }
+
     /// The pop-up buttons VoiceOver finds in `view`, in the order it reads
     /// them.
     private func popUpButtons(in view: NSView) -> [AccessibleControl] {
