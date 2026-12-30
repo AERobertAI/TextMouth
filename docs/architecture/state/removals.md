@@ -10,6 +10,7 @@ Which files then go is in [Books that share a package](shared-packages.md).
 
 Every removal that a listener asks for comes this way, a folder's and a feed's too.
 One that a sync brings doesn't: it closes nothing, and waits while a book is in use (`isBookBusyForSync(_:)`).
+One [from Terminal](../terminal.md#removing-a-book-from-terminal) begins at step 3, and is refused where this would close or stop something.
 
 1. For the Library's Remove, `refusesRemoval(of:)` refuses before any question when there is work on every one of the books.
 2. `deletionMessage(_:deleting:sharing:syncIsOn:folderName:)` adds to the question what the removal stops: the book that plays, the books open in a reader or an audio editor, and conversions.
