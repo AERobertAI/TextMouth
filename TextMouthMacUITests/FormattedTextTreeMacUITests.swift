@@ -82,6 +82,36 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertFalse(reader.waitForExistence(timeout: 3), "The reader came back")
     }
 
+    /// The Library and a book's window open where and as large as they were left (B385). SwiftUI forgets that for windows that
+    /// don't come back by themselves, as these don't (B384), and it centers a new window, so the place is looked at too.
+    func testWindowsOpenAsTheyWereLeft() throws {
+        let samples = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("format-samples")
+        var left: [String: CGRect] = [:]
+        // Each launch has a book of its own: opened again, one would bring up the question about a duplicate.
+        for sample in ["fb2/harbour-utf8.fb2", "fb2/tariff-office.fb2"] {
+            let app = try launch()
+            for title in ["Library", "Book: "] {
+                if title != "Library" { app.open(samples.appendingPathComponent(sample)) }
+                let window = app.windows.matching(NSPredicate(format: "title BEGINSWITH %@", title)).firstMatch
+                XCTAssertTrue(window.waitForExistence(timeout: Self.launchPatience), "No window \(title):\n\(app.debugDescription)")
+                // A window that has just come may still move.
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 3))
+                if let frame = left[title] {
+                    XCTAssertEqual(window.frame, frame, title)
+                    continue
+                }
+                let opened = window.frame
+                let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -2, dy: -2))
+                corner.click(forDuration: 0.4, thenDragTo: corner.withOffset(CGVector(dx: -90, dy: 60)))
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+                left[title] = window.frame
+                XCTAssertNotEqual(window.frame.size, opened.size, "\(title) kept its size, so nothing is proven")
+            }
+            app.typeKey("q", modifierFlags: .command)
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 20), "TextMouth didn't quit")
+        }
+    }
+
     /// View > Show Text As chooses how the text shows, by the menu's own keys, as a VoiceOver user goes through it, and by the
     /// pointer. Each way chooses Formatted Text from Plain Text. One that fails doesn't stop the other, and its line in the log
     /// says what came of it.

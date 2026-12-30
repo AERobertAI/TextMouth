@@ -77,7 +77,7 @@ struct TextMouthApp: App {
 
     var body: some Scene {
         // Library window — only one opens on launch; Cmd+N can still create additional ones.
-        WindowGroup {
+        WindowGroup(id: LibraryWindowView.windowID) {
             LibraryWindowView()
                 .environmentObject(libraryViewModel)
                 .environmentObject(settingsViewModel)
@@ -103,6 +103,7 @@ struct TextMouthApp: App {
                     // its menu command is chosen in.
                     LibrarySearchWindowController.shared.attach(libraryViewModel)
                 }
+                .keepsWindowFrame()
         }
         .withoutRestoredWindows()
         .commands {
@@ -138,6 +139,7 @@ struct TextMouthApp: App {
             .environmentObject(soundEffectService)
             .namesShortcutKeys(of: shortcutManager, in: .reader)
             .followsInterfaceLanguage()
+            .keepsWindowFrame()
         }
         .withoutRestoredWindows()
         // Without this, SwiftUI adds File > New > New Book Reader Window,
@@ -153,6 +155,7 @@ struct TextMouthApp: App {
                 .environmentObject(shortcutManager)
                 .environmentObject(soundEffectService)
                 .followsInterfaceLanguage()
+                .keepsWindowFrame()
         }
         .withoutRestoredWindows()
     }
@@ -161,6 +164,7 @@ struct TextMouthApp: App {
 private extension Scene {
     /// This scene, whose windows don't come back at a launch. After TextMouth was ended by force, macOS opens them again
     /// whatever `AppDelegate.disableWindowRestoration` set (B384); macOS 14 lets no scene say that it shouldn't.
+    /// SwiftUI forgets the size and place of such windows, which `keepsWindowFrame()` makes up for.
     func withoutRestoredWindows() -> some Scene {
         if #available(macOS 15.0, *) { return restorationBehavior(.disabled) }
         return self

@@ -313,10 +313,8 @@ final class MenuVisibilityManager {
         //   if identifier.contains("my-window-id") { return .myType }
 
         // --- Library windows (fallback) ---
-        // The library WindowGroup is the default (no explicit id), so its
-        // identifier is a long SwiftUI-generated string. Any titled,
-        // non-utility window that wasn't caught above is assumed to be a
-        // library window.
+        // Any titled, non-utility window that wasn't caught above is assumed
+        // to be a library window.
         if window.styleMask.contains(.titled) && !window.styleMask.contains(.utilityWindow) {
             return .library
         }
