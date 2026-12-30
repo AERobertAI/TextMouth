@@ -243,11 +243,10 @@ extension ReaderViewModel {
     /// and says which bookmark it made, or, a moment later, that it made
     /// none. It returns the bookmark added, for focus to land on.
     ///
-    /// It takes the steps of the Mac's own add (`addBookmark(atOffset:label:)`
-    /// in `ReaderViewModel+Bookmarks.swift`), which is private and adds in
-    /// the chapter being read now: a note written while the book plays may
-    /// outlast the chapter its place is in, and the phone's bookmark must
-    /// stay where Add Bookmark opened. The Mac never calls this.
+    /// It takes the steps of the Mac's own add (`addBookmark(at:label:)` in
+    /// `ReaderViewModel+Bookmarks.swift`), which takes a place in the text
+    /// the reader holds now, not one kept from before. The Mac never calls
+    /// this.
     @discardableResult
     func addBookmark(at place: PhoneBookmarkPlace, note: String) -> Bookmark? {
         let existingIDs = Set(libraryViewModel.bookmarksForBook(book.id).map(\.id))

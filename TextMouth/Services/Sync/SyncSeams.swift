@@ -233,6 +233,8 @@ enum SyncActivity {
     var syncFeeds: [Feed]? { get }
     /// The episode marks in those same records, before the recorder yields.
     var syncFeedRecords: [UUID: FeedRecord] { get }
+    /// What of the library and the feeds can't be saved now, as on a full disk: the next start won't find it.
+    var syncUnsavedRecords: SyncUnsavedRecords { get }
     /// Release the items a short list kept for this recording. Nil ends sync.
     func syncDidRecordFeeds(_ records: [UUID: FeedRecord]?)
     /// Restore the registers' view before the first online sync and clear it at Stop Syncing.
@@ -286,6 +288,9 @@ extension SyncLibraryHost {
 
     /// A host without episode records publishes no played or deleted dates.
     var syncFeedRecords: [UUID: FeedRecord] { [:] }
+
+    /// A host that keeps its rows in memory has nothing to save.
+    var syncUnsavedRecords: SyncUnsavedRecords { SyncUnsavedRecords() }
 
     /// A host without feed rows has none to release.
     func syncDidRecordFeeds(_ records: [UUID: FeedRecord]?) {}

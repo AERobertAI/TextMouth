@@ -110,10 +110,7 @@ extension ReaderViewModel {
         let waiting = chapterSpeechCache.lookAheadSpeech?.inputs
         let needsLanguage = spokenEquations.present || waiting?.equations.isEmpty == false
         let language = needsLanguage ? equationLanguage : nil
-        if speechService.isActive, spokenEquations.present, spokenEquations.language != language {
-            if speechService.isPaused { restartPlaybackBackendOnNextResume = true }
-            else { restartPlaybackAtCursor() }
-        }
+        if spokenEquations.present, spokenEquations.language != language { speakChangedChapter() }
         // Speed and pitch are applied as the audio plays, so only a voice
         // other than the one the next chapter renders in makes the look-ahead
         // stale. Each speed or pitch step in Settings, which every playing
@@ -195,6 +192,14 @@ extension ReaderViewModel {
         }
     }
 
+    /// Speaks the chapter under way afresh, now that it says other words:
+    /// from the cursor, or, paused, once it resumes.
+    private func speakChangedChapter() {
+        guard speechService.isActive else { return }
+        if speechService.isPaused { restartPlaybackBackendOnNextResume = true }
+        else { restartPlaybackAtCursor() }
+    }
+
     // MARK: - Skip Sections
 
     /// Set of heading IDs marked as "skip" for this book
@@ -210,6 +215,11 @@ extension ReaderViewModel {
     /// Toggle the skip state for a heading section. A next chapter already
     /// rendered ahead is rendered again when the change alters what it says,
     /// or which chapter comes next.
+    ///
+    /// The chapter being spoken was prepared as it began, so for a section
+    /// ahead in it speech starts afresh from the cursor: it once read the
+    /// section VoiceOver had just called skipped. The section under way is
+    /// read on, so that no place is lost.
     ///
     /// The skips are saved as the headings themselves (`SkippedHeading`,
     /// T06's branch B), each with the words at its start as the text reads
@@ -234,7 +244,18 @@ extension ReaderViewModel {
         }
         book.setSkippedHeadings(skipped)
         libraryViewModel.updateSkippedHeadings(bookID: book.id, headings: skipped)
+        followSkipsAhead()
+        if !isAudioBook, heading.chapterIndex == currentChapterIndex,
+           !heading.startsAtOrBefore(chapterIndex: currentChapterIndex, characterOffset: currentCharacterOffset) {
+            speakChangedChapter()
+        }
+    }
+
+    /// Has what plays after this chapter follow the skips as they now are: a
+    /// text book's audio rendered ahead, or an audiobook's file named ahead.
+    func followSkipsAhead() {
         refreshLookAhead()
+        nameFileAfterCurrentChapter()
     }
 }
 

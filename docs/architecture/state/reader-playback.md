@@ -26,6 +26,7 @@ Prepared speech: what the reader will say for each chapter.
   Only a chapter with equations adds their marks and the effective voice's language to the key.
   With no voice or an unsupported language, the signs stand as written.
   When the language changes, `prepareCurrentVoice()` restarts speech containing equations at the cursor, waiting for Resume if paused.
+  `toggleHeadingSkip(_:)` does so for a section ahead in the chapter being read (`speakChangedChapter()`), and the look-ahead of an audiobook names no file of a chapter that the listener skips (`skipsAudioChapter(_:)`).
   The cache also holds the look-ahead's speech, carried until its chapter begins.
 - Who may write it: preparedSpeech(for:), through which the reader asks for a chapter's speech: speech kept for exactly the current inputs is used again, and anything else is prepared and kept, replacing the chapter's older speech.
   ChapterSpeechInputs.prepare() is pure, so the look-ahead prepares a chapter longer than SpeechRenderCoordinator.maximumTextLength off the main actor instead (prepareInBackground), never twice at once, and chooses again once it is ready; speech whose inputs changed meanwhile is not kept.

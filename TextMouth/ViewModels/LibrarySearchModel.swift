@@ -1091,6 +1091,13 @@ final class LibrarySearchModel: ObservableObject {
         }
     }
 
+    /// The match that Return in the Mac's search field goes to: the first of what the field asks for. Nil while the list still
+    /// shows the last search's matches, as it does until the next search has begun.
+    var firstRow: LibrarySearchMatchRow? {
+        guard query == foundQuery, options == foundOptions else { return nil }
+        return sections.firstResult { $0.rows.first }
+    }
+
     // MARK: Opening a Match
 
     /// Opens the book of `row` at its match, as found by the search that

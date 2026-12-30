@@ -344,12 +344,12 @@ final class EquationSpeechTests: XCTestCase {
     /// Use the chapter's own offsets. This helper starts no voice or audio service.
     private func inputs(
         _ chapter: Chapter, language: String? = "en-US", skipping: Set<String> = [], pictures: PictureReading = .all,
-        pauses: Double = 0, substitutions: SubstitutionPass = .none
+        repeated: RepeatedSymbolRule = .standard, pauses: Double = 0, substitutions: SubstitutionPass = .none
     ) -> ChapterSpeechInputs {
         ChapterSpeechInputs(
             chapterIndex: 0, text: chapter.text, equations: chapter.equations, language: language,
             chapterHeadings: chapter.headings, bookSkippedHeadingIDs: skipping, pictures: chapter.pictures,
-            pictureReading: pictures, notesPictures: true, repeatedSymbolRule: .standard,
+            pictureReading: pictures, notesPictures: true, repeatedSymbolRule: repeated,
             punctuationPauseLevel: pauses, substitutions: substitutions
         )
     }
@@ -489,6 +489,78 @@ final class EquationSpeechTests: XCTestCase {
         XCTAssertEqual(speech.offsetMap.toOriginal(end), 6)
         XCTAssertEqual(speech.offsetMap.toModified(6), end)
         XCTAssertEqual(speech.offsetMap.toModified(7), end + 1)
+    }
+
+    /// A shrinking substitution across either edge of an equation must clamp
+    /// the anchor span rather than inverting it or pinning following prose.
+    func testShrinkingSubstitutionAcrossAnEquationKeepsLaterProseAligned() throws {
+        let square = Equation.token("x", "mi").scripts(lower: nil, upper: .token("2", "mn"))
+
+        let acrossStart = try MarkdownDocParser.parseChapter(markdown: "abc \(square.markdown) then.")
+        let startRules = TextSubstitutionService(rules: [SubstitutionRule(pattern: "abc x squared", replacement: "Z")])
+        let startSpeech = inputs(acrossStart, substitutions: startRules.substitutionPass).prepare()
+        XCTAssertEqual(startSpeech.text, "Z then.")
+        let startThen = try XCTUnwrap(startSpeech.text.range(of: "then")?.lowerBound.utf16Offset(in: startSpeech.text))
+        let originalStartThen = try XCTUnwrap(acrossStart.text.range(of: "then")?.lowerBound.utf16Offset(in: acrossStart.text))
+        XCTAssertEqual(startSpeech.offsetMap.toOriginal(startThen), originalStartThen)
+        XCTAssertEqual(startSpeech.offsetMap.toModified(originalStartThen), startThen)
+
+        let acrossEnd = try MarkdownDocParser.parseChapter(markdown: "See \(square.markdown) and more.")
+        let endRules = TextSubstitutionService(rules: [SubstitutionRule(pattern: "squared and", replacement: "Z")])
+        let endSpeech = inputs(acrossEnd, substitutions: endRules.substitutionPass).prepare()
+        XCTAssertEqual(endSpeech.text, "See x Z more.")
+        for offset in 4..<7 {
+            XCTAssertEqual(endSpeech.offsetMap.toOriginal(offset), 4)
+        }
+        let endMore = try XCTUnwrap(endSpeech.text.range(of: "more")?.lowerBound.utf16Offset(in: endSpeech.text))
+        let originalEndMore = try XCTUnwrap(acrossEnd.text.range(of: "more")?.lowerBound.utf16Offset(in: acrossEnd.text))
+        XCTAssertEqual(endSpeech.offsetMap.toOriginal(endMore), originalEndMore)
+        XCTAssertEqual(endSpeech.offsetMap.toModified(originalEndMore), endMore)
+    }
+
+    /// Equations at the start, middle, and end of sentences stay aligned with
+    /// skipped sections, repeated symbols (counted or omitted), and pauses.
+    func testEquationsAtSentenceEdgesAlignWithSkipsRepeatedSymbolsAndPauses() throws {
+        let square = Equation.token("x", "mi").scripts(lower: nil, upper: .token("2", "mn"))
+        let markdown = """
+        # Skip
+
+        Ignored \(square.markdown).
+
+        # Keep
+
+        \(square.markdown)==== Alpha. Beta, \(square.markdown)==== gamma. Delta ==== \(square.markdown).
+        """
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
+        let skipped = try XCTUnwrap(chapter.headings.first { $0.text == "Skip" })
+        let leaveOut = RepeatedSymbolRule(style: .leaveOut, threshold: 4, symbols: "=")
+        let sayCount = RepeatedSymbolRule(style: .sayCount, threshold: 4, symbols: "=")
+
+        for rule in [sayCount, leaveOut] {
+            let speech = inputs(chapter, skipping: [skipped.id], repeated: rule, pauses: 2).prepare()
+            XCTAssertFalse(speech.text.contains("Ignored"))
+            for word in ["Alpha", "Beta", "gamma", "Delta"] {
+                let originalOffset = try XCTUnwrap(chapter.text.range(of: word)?.lowerBound.utf16Offset(in: chapter.text))
+                let spokenOffset = try XCTUnwrap(speech.text.range(of: word)?.lowerBound.utf16Offset(in: speech.text))
+                XCTAssertEqual(speech.offsetMap.toModified(originalOffset), spokenOffset, word)
+                XCTAssertEqual(speech.offsetMap.toOriginal(spokenOffset), originalOffset, word)
+            }
+            var searchStart = try XCTUnwrap(chapter.text.range(of: "Keep")).upperBound
+            var spokenSearch = speech.text.startIndex
+            for _ in 0..<3 {
+                let origRange = try XCTUnwrap(chapter.text.range(of: "x²", range: searchStart..<chapter.text.endIndex))
+                let spokenRange = try XCTUnwrap(speech.text.range(of: "x squared", range: spokenSearch..<speech.text.endIndex))
+                let origStart = origRange.lowerBound.utf16Offset(in: chapter.text)
+                let spokenStart = spokenRange.lowerBound.utf16Offset(in: speech.text)
+                let spokenEnd = spokenRange.upperBound.utf16Offset(in: speech.text)
+                XCTAssertEqual(speech.offsetMap.toModified(origStart), spokenStart)
+                for offset in spokenStart..<spokenEnd {
+                    XCTAssertEqual(speech.offsetMap.toOriginal(offset), origStart)
+                }
+                searchStart = origRange.upperBound
+                spokenSearch = spokenRange.upperBound
+            }
+        }
     }
 
     /// A voice change in an ordinary book cannot change even the number

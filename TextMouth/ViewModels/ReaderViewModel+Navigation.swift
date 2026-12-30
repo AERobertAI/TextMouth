@@ -380,7 +380,7 @@ extension ReaderViewModel {
     /// left out of a place they share; one alone is said as before.
     nonisolated static func headingAnnouncement(arrivingAt heading: Heading, in headings: [Heading]) -> String {
         let words = headingsSharingPlace(with: heading, in: headings).compactMap(\.text.nonBlank)
-        let shown = words.isEmpty ? heading.text : words.joined(separator: ", ")
+        let shown = words.isEmpty ? heading.text : SentenceWording.commaJoined(words)
         // Translators: Announced on reaching a heading. %@: heading text (comma-joined if several).
         return InterfaceText.line("readerViewModel.headingAnnouncement", "Heading: \(shown)")
     }
@@ -544,10 +544,16 @@ extension ReaderViewModel {
     /// and say `announcement`, or the section when the jump leaves the
     /// chapter. At the book's start it does nothing. A second one soon after
     /// goes on from where the first landed (`targetOfMoveBack(within:before:)`).
+    /// It passes over a skipped section: speech would go from there to where
+    /// the move began.
     private func moveBack(by startOf: (String, Int) -> Int, saying announcement: String) {
         let chapter = currentChapterIndex
         let target = targetOfMoveBack(within: Self.sentenceMoveBackWindow) { place, _ in
-            previousPlace(before: place, by: startOf)
+            var target = previousPlace(before: place, by: startOf)
+            while let landing = target, let section = skippedSection(holding: landing) {
+                target = previousPlace(before: TextPlace(chapter: landing.chapter, offset: section.lowerBound), by: startOf)
+            }
+            return target
         }
         guard let target else { return }
         navigateTo(chapterIndex: target.chapter, characterOffset: target.offset)
@@ -745,6 +751,21 @@ extension ReaderViewModel {
         return TextPlace(chapter: target.chapterIndex, offset: target.localOffset)
     }
 
+    /// Where a skip by time to `place` lands when the listener skips the
+    /// section there: at its end, or, going back, as far before its start as
+    /// `place` is before its end.
+    private func placePastSkippedSections(_ place: TextPlace, forward: Bool, in content: DocumentContent) -> TextPlace {
+        var place = place
+        while let section = skippedSection(holding: place) {
+            let offset = forward ? section.upperBound : section.lowerBound - (section.upperBound - place.offset)
+            let beyond = Self.normalizedPlace(chapterIndex: place.chapter, offset: offset, in: content)
+            // Nothing lies beyond a skipped start or end of the book.
+            guard beyond != place else { break }
+            place = beyond
+        }
+        return place
+    }
+
     /// Skip forward or backward by a number of seconds for TTS text books.
     /// Calculates the character delta using the same formula as the time-remaining display
     /// (deltaChars = deltaSeconds * totalChars / totalTime) so the displayed time change
@@ -768,9 +789,11 @@ extension ReaderViewModel {
 
         let wasPlaying = speechService.isSpeaking && !speechService.isPaused
 
-        let place = Self.normalizedPlace(
+        var place = Self.normalizedPlace(
             chapterIndex: currentChapterIndex, offset: currentCharacterOffset.clampedPlus(charDelta), in: content
         )
+        // From inside a skipped section speech goes on at its end, which is where a skip back came from.
+        if seconds < 0 { place = placePastSkippedSections(place, forward: false, in: content) }
         // Only speech snaps to the word at this place. Audio keeps the exact tick.
         let charOffset = Self.snappedWordStart(in: content.chapters[place.chapter].text, at: place.offset)
         defer { savePosition() }
@@ -813,9 +836,9 @@ extension ReaderViewModel {
         // sleep timer waits for ends, ends the timer (finding #787).
         defer { endSleepTimerIfMoveReachedHeadingEnd() }
 
-        moveAudioCursor(to: Self.place(
+        moveAudioCursor(to: placePastSkippedSections(Self.place(
             skipping: count, from: cursorPlace, in: content, ticksPerCharacter: narrationTicksPerCharacter
-        ))
+        ), forward: count > 0, in: content))
         savePosition()
     }
 

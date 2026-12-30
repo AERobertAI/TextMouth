@@ -417,6 +417,41 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertEqual(tasks.task.finishes, [false, true])
     }
 
+    // MARK: - Keys
+
+    /// A key for a command that can't act now says why, as on the Mac: the iPhone's did nothing, so Command-S with nothing to
+    /// save sounded like a save that never ended. While a punch-in records it stays silent, since the microphone would hear it.
+    func testTheKeyOfACommandThatCannotActSaysWhy() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let world = try World(for: self)
+        world.hub.present(harness.model)
+        let reasons: [(ShortcutAction, String)] = [
+            (.editorStop, AudioEditorWording.notPlaying),
+            (.editorPlaySelection, AudioEditorWording.noSelection),
+            (.editorCut, AudioEditorWording.noSelection),
+            (.editorPaste, AudioEditorWording.nothingToPaste),
+            (.editorSave, AudioEditorWording.nothingToSave),
+            (.editorRevert, AudioEditorWording.nothingToRevert)
+        ]
+        for (command, reason) in reasons {
+            let press = try XCTUnwrap(world.hub.handler(for: command), "\(command.rawValue) does nothing")
+            let before = harness.announcements.sentences.count
+            press()
+            let spoke = await eventually { harness.announcements.sentences.count > before }
+            XCTAssertTrue(spoke, "\(command.rawValue) said nothing")
+            XCTAssertEqual(harness.announcements.sentences.last, reason, command.rawValue)
+        }
+
+        world.hub.perform(.editorPunchIn)
+        let recording = await eventually { harness.model.punchIn?.isRecording == true }
+        XCTAssertTrue(recording, "the punch-in never began recording")
+        XCTAssertNil(world.hub.handler(for: .editorSave), "Save's key would speak into the take")
+        XCTAssertNotNil(world.hub.handler(for: .editorPunchIn), "the take's own key must end it")
+        world.hub.perform(.editorClearSelection)
+        let ended = await eventually { harness.model.punchIn == nil && !harness.model.isWorking }
+        XCTAssertTrue(ended, "the take was not discarded")
+    }
+
     // MARK: - Punch In (Phase E3)
 
     /// Punch In from the screen holds the audio session for recording from

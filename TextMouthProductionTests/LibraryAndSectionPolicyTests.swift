@@ -53,6 +53,88 @@ final class LibraryAndSectionPolicyTests: XCTestCase {
         XCTAssertEqual(LibrarySelectionPolicy.selected(in: [], native: [folderRow], edit: [unlisted]), [])
     }
 
+    /// Go Back, Go Forward and Up One Level move among the folders in Folders
+    /// alone. Every other view keeps the folder last shown there: until
+    /// December 29, 2026 the keys changed that one, unseen, and VoiceOver said
+    /// its name and books over All Items.
+    func testTheFolderKeysDoNothingInAViewThatShowsNoFolder() {
+        let library = Library(folders: [BookFolder(name: "Fiction")])
+        for category in LibraryCategory.allCases {
+            let history = FolderNavigationHistory()
+            history.recordVisit(to: "Fiction")
+            let isFolders = category == .folders
+            /// Where `step` leads from `path` in the view of `category`.
+            func path(after step: FolderStep, from path: String) -> String? {
+                history.path(after: step, at: LibraryLocation(category: category, folderPath: path), in: library)
+            }
+            XCTAssertEqual(path(after: .up, from: "Fiction"), isFolders ? "" : nil, "\(category)")
+            XCTAssertEqual(path(after: .back, from: "Fiction"), isFolders ? "" : nil, "\(category)")
+            XCTAssertEqual(history.currentPath, isFolders ? "" : "Fiction", "\(category)")
+            XCTAssertEqual(path(after: .forward, from: ""), isFolders ? "Fiction" : nil, "\(category)")
+        }
+    }
+
+    /// A folder deleted, renamed or moved since it was visited is passed over
+    /// both ways. Until December 29, 2026 Go Back went to an empty folder of
+    /// its old name. Where no other folder is left nothing moves, and the next
+    /// visit is recorded as always.
+    func testBackAndForwardPassOverAFolderThatIsGone() {
+        let history = FolderNavigationHistory()
+        var library = Library(folders: ["Essays", "Fiction", "Plays"].map { BookFolder(name: $0) })
+        var shown = ""
+        /// Shows `path`, as a window does, and records the visit.
+        func show(_ path: String) {
+            shown = path
+            history.recordVisit(to: path)
+        }
+        /// Takes `step`; returns the folder it led to, or nil.
+        func take(_ step: FolderStep) -> String? {
+            let path = history.path(after: step, at: LibraryLocation(category: .folders, folderPath: shown), in: library)
+            if let path { show(path) }
+            return path
+        }
+        ["Essays", "Fiction", "Plays"].forEach(show)
+        library.folders.removeAll { $0.name == "Fiction" }
+
+        XCTAssertEqual(take(.back), "Essays")
+        XCTAssertEqual(take(.forward), "Plays")
+        XCTAssertNil(take(.forward))
+
+        // The folder shown goes too, and the window to the top, as ShownFolderFollowing takes it.
+        library.folders = []
+        show("")
+        XCTAssertNil(take(.back), "There is nothing but the top, which shows already")
+        library.folders = [BookFolder(name: "Essays")]
+        show("Essays")
+        XCTAssertEqual(take(.back), "", "The visit after a key that led nowhere wasn't recorded")
+    }
+
+    /// Remove's question can be canceled, the removal refused, and a book's
+    /// files may not go: the checks and Edit Mode stay until every book asked
+    /// about has left the library. Until December 29, 2026 the Mac's Library
+    /// let go of them as it asked, so Cancel lost every check.
+    func testARemovalEndsTheSelectionOnlyOnceItsBooksAreGone() {
+        let books = ["Atlas", "Bridges", "Canals"].map {
+            Book(title: $0, format: .txt, filePath: "/nowhere/\($0).txt", md5Hash: $0)
+        }
+        let asked: Set<UUID> = [books[0].id, books[1].id]
+        /// Whether the selection ends while the library holds `left`, with `checked` checked in Edit Mode.
+        func ends(checked: Set<UUID>, left: [Book]) -> Bool {
+            LibrarySelectionPolicy.removalEndsSelection(
+                asked: asked, selected: LibrarySelectionPolicy.selected(in: left, native: [], edit: checked), in: left
+            )
+        }
+
+        XCTAssertFalse(ends(checked: asked, left: books), "Canceled, or refused: both books are still there.")
+        XCTAssertFalse(ends(checked: asked, left: Array(books[1...])), "One book's files couldn't be deleted.")
+        XCTAssertTrue(ends(checked: asked, left: [books[2]]), "Both books are gone.")
+        XCTAssertFalse(ends(checked: [books[2].id], left: [books[2]]), "Another book is checked, and stays so.")
+        XCTAssertFalse(
+            LibrarySelectionPolicy.removalEndsSelection(asked: [], selected: [], in: books),
+            "Books that come or go by themselves end no selection."
+        )
+    }
+
     /// The edit bar offers Deselect All only once every listed book is
     /// selected, and never while no book is listed, when it offers Select
     /// All, dimmed, where it offered Deselect All (REV13).

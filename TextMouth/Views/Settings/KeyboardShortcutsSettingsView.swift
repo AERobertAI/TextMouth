@@ -188,7 +188,6 @@ struct ShortcutBindingRow: View {
                     }
                     Button(ShortcutsSettingsWording.removeShortcutLabel(binding, from: action), role: .destructive) {
                         removeBinding(at: index)
-                        VoiceOverAnnouncer.announce(KeyBinding.accessibleDisplayString(for: currentBindings))
                     }
                     .disabled(isRecording)
                 }
@@ -416,12 +415,16 @@ struct ShortcutBindingRow: View {
         replaceBinding(at: index, with: binding.asDoublePress(!binding.isDoublePress))
     }
 
-    /// Removes the key at `index`, which makes the keys left the user's.
+    /// Removes the key at `index`, which makes the keys left the user's, and
+    /// says those, since the button that did it goes away with its key.
     private func removeBinding(at index: Int) {
         var bindings = currentBindings
         guard bindings.indices.contains(index) else { return }
         bindings.remove(at: index)
         shortcutManager.updateBindings(for: action, to: bindings)
+        VoiceOverAnnouncer.announce(ShortcutsSettingsWording.labeled(
+            action.fullTitle, KeyBinding.accessibleDisplayString(for: currentBindings)
+        ))
     }
 
     /// Adds `binding` to the action's keys, as the user's, taking it from

@@ -148,6 +148,31 @@ struct StoreUpdatePlan: Equatable, Sendable {
         return record.pictures.contains { $0.isEdited && others[$0.digest]?.text != $0.text }
     }
 
+    /// Whether the recording of a talking book stays the one of this device; nil where the two devices' changes go together
+    /// file by file. Its manifest.json gives each section's times in the tracks (DR30), and those are of no use with the other
+    /// device's sound. So where both changed a file of it, one has it whole: whoever changed the sound, before one that only
+    /// changed names, or else this device, while its change `isUnsent`.
+    /// - Parameters:
+    ///   - here: the paths of the book's own files that this device changed.
+    ///   - there: those that the other one did.
+    static func keepsRecording(here: Set<String>, there: Set<String>, isUnsent: Bool) -> Bool? {
+        /// Whether the file at `path` holds the names and times, and no sound.
+        func isManifest(_ path: String) -> Bool { (path as NSString).lastPathComponent == AudioManifest.fileName }
+        let sound = (here: !here.allSatisfy(isManifest), there: !there.allSatisfy(isManifest))
+        guard !here.isDisjoint(with: there), here.union(there).contains(where: isManifest), sound.here || sound.there else { return nil }
+        return sound.here == sound.there ? isUnsent : sound.here
+    }
+
+    /// The paths of the book's own files that differ between two versions.
+    static func bookFiles(changedFrom before: StoreManifest, to after: StoreManifest) -> Set<String> {
+        /// The digest of each of the book's own files in `version`, by path.
+        func digests(_ version: StoreManifest) -> [String: String] {
+            version.files.filter(\.isBookFile).dictionaryKeepingFirst { ($0.path, $0.sha256) }
+        }
+        let old = digests(before), new = digests(after)
+        return Set(old.keys).union(new.keys).filter { old[$0] != new[$0] }
+    }
+
     /// The plan that takes the package `pointer` describes to `manifest`.
     /// - Parameters:
     ///   - takesDerivedText: true for an audiobook, false for a text book, whose content.md stays.
@@ -165,6 +190,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
     ///   - apart: those of the `correctableFiles` whose words here the maker of a version made at the same time never saw
     ///     (`StoreFetch.countCorrectionsAsUnsent`, B369).
     ///   - unclear: those whose words here an older TextMouth can have passed over (`StoreFetch.wordsPassedOver`).
+    ///   - sectionsChanged: of a talking book, the paths of its own files that were changed here since `pointer`.
     ///   - added: the book's own files here that `pointer` doesn't list, as Replace Existing leaves the new one. Asked only
     ///     where one it lists is gone.
     ///   - local: what the file at a path is on this device.
@@ -177,6 +203,7 @@ struct StoreUpdatePlan: Equatable, Sendable {
         told: Set<String> = [],
         apart: Set<String> = [],
         unclear: Set<String> = [],
+        sectionsChanged: Set<String> = [],
         added: () throws -> [String],
         local: (String) throws -> StoreLocalFile
     ) rethrows -> StoreUpdatePlan {
@@ -185,8 +212,15 @@ struct StoreUpdatePlan: Equatable, Sendable {
         // Every rule below knows such a file by its new name, which leads to it as well.
         let pointer = pointer.renaming(plan.respelled)
         let respelled = plan.respelled
+        // The very files that come are no change against them: Replace Existing can have given both devices the same ones.
+        let new = manifest.files.dictionaryKeepingFirst { ($0.path, StoreLocalFile.holding(sha256: $0.sha256)) }
+        let keepsRecording = Self.keepsRecording(
+            here: try sectionsChanged.filter { try local($0) != new[$0] }, there: bookFiles(changedFrom: pointer.contents, to: manifest),
+            isUnsent: true
+        )
         let (manifest, rivals) = try withoutRivals(
-            of: pointer, in: manifest, seen: told.union(shared ?? []), added: { try added().map { respelled[$0] ?? $0 } }, local: local
+            of: pointer, in: manifest, seen: told.union(shared ?? []), keepsRecording: keepsRecording == true,
+            added: { try added().map { respelled[$0] ?? $0 } }, local: local
         )
         if let rivals {
             plan.keepIncoming = rivals
@@ -266,6 +300,14 @@ struct StoreUpdatePlan: Equatable, Sendable {
             case .holding(let sha256) where sha256 == file.sha256:
                 // Already the new version: an update that stopped part way goes on from here.
                 plan.present.append(file)
+            case .holding(let sha256) where keepsRecording == false && file.isBookFile && sha256 != known?.sha256:
+                // Names alone changed here, and the other device's sound comes with times of its own. These come first, so
+                // that no stop leaves the ones here beside that sound.
+                plan.keepLocal[file.path] = sha256
+                plan.keepsBothFiles = true
+                plan.setsOwnFileAside = true
+                plan.fetch.insert(file, at: 0)
+                plan.changedContent = true
             case .holding(let sha256) where sha256 != known?.sha256 && !mayBeOlderDownload:
                 // Changed here and not uploaded: kept, under the new version's entry, whose digest it does not
                 // match, so the backup finds it and uploads it.
@@ -387,13 +429,20 @@ struct StoreUpdatePlan: Equatable, Sendable {
     /// as in `make`), or kept already (`told`). The files that went for them stay listed, as they were made to go for a
     /// file that isn't taken. The next backup sends what is in use here to every device.
     ///
-    /// An audiobook of which both still have some track takes the other's new tracks as before: all of them play.
+    /// An audiobook of which both still have some track takes the other's new tracks as before: all of them play. Of a
+    /// talking book that `keepsRecording`, it takes none.
     /// - Returns: `manifest` as it is, and nil, where the two versions don't meet so.
     private static func withoutRivals(
-        of pointer: StorePointer, in manifest: StoreManifest, seen: Set<String>,
+        of pointer: StorePointer, in manifest: StoreManifest, seen: Set<String>, keepsRecording: Bool,
         added: () throws -> [String], local: (String) throws -> StoreLocalFile
     ) rethrows -> (manifest: StoreManifest, rivals: [StoreManifest.File]?) {
         let own = pointer.files.filter { $0.role == "content" }
+        if keepsRecording {
+            var taken = manifest
+            taken.files = manifest.files.filter { !$0.isBookFile } + own.map(\.manifestEntry)
+            let digests = seen.union(own.map(\.sha256))
+            return (taken, manifest.files.filter { $0.isBookFile && !digests.contains($0.sha256) })
+        }
         let incoming = Dictionary(manifest.files.lazy.filter(\.isBookFile).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         // The files both devices changed: replaced here, or changed here and replaced there. A content.md.* file has
         // rules of its own (`retireSource`).
@@ -488,15 +537,23 @@ extension StorePointer {
     /// hold two books. A file that is away has nothing here to send, and says nothing of the others. Only where it is a new
     /// one of the book's own does the whole version give way, since the book it went on from comes back with what belongs
     /// to that, and this one as a copy. Nothing comes back for a track that the later version dropped, which an update that
-    /// was stopped can have taken out already. A book with a content.md.* source is left to the other rules.
-    func countingAsUnsent(since base: StoreManifest, wonBy manifest: StoreManifest) -> StorePointer {
+    /// was stopped can have taken out already. A book with a content.md.* source is left to the other rules. The files of a
+    /// talking book, which `hasSections`, count as one where `StoreUpdatePlan.keepsRecording` says so.
+    func countingAsUnsent(since base: StoreManifest, wonBy manifest: StoreManifest, hasSections: Bool) -> StorePointer {
         func byPath(_ files: [StoreManifest.File]) -> [String: StoreManifest.File] {
             files.filter(\.travels).dictionaryKeepingFirst { ($0.path, $0) }
         }
         let before = byPath(base.files), theirs = byPath(manifest.files), here = Set(files.map(\.path))
         guard !here.union(before.keys).union(theirs.keys).contains(where: StoreBackup.couldBeCacheNamedSource) else { return self }
+        let keepsRecording = !hasSections ? nil : StoreUpdatePlan.keepsRecording(
+            here: StoreUpdatePlan.bookFiles(changedFrom: base, to: contents),
+            there: StoreUpdatePlan.bookFiles(changedFrom: base, to: manifest), isUnsent: false
+        )
         /// Whether the other device left the file at `path` as it was, or without one.
-        func isLeftAlone(_ path: String) -> Bool { theirs[path]?.sha256 == before[path]?.sha256 }
+        func isLeftAlone(_ path: String) -> Bool {
+            if let keepsRecording, StoreBackup.role(of: path) == "content" { return keepsRecording }
+            return theirs[path]?.sha256 == before[path]?.sha256
+        }
         let leftBook = theirs.values.allSatisfy { !$0.isBookFile || isLeftAlone($0.path) }
         guard !leftBook || files.allSatisfy({
             $0.onThisDevice || $0.role != "content" || $0.sha256 == before[$0.path]?.sha256 || !isLeftAlone($0.path)
@@ -1409,6 +1466,10 @@ extension StoreFetch {
         // What counts as unsent does so for this version alone. If the update is put off or stopped, another version can
         // come first, made with all of it seen. So the package's own pointer says what was sent until the last write.
         let stored = pointer
+        /// Whether this is a talking book, whose manifest.json gives each section's times in the tracks (DR30).
+        let hasSections = DatalessFiles.withoutDownloading {
+            original.flatMap { AudioManifest.read(inAudioFolder: package.appendingPathComponent($0)) }?.manifest.segments?.isEmpty == false
+        }
         /// The new version's file of the book, where the one here went on from it (B370).
         var earlier: StoreManifest.File?
         if let fork, var base = fork.base {
@@ -1416,7 +1477,7 @@ extension StoreFetch {
             // Where one of the two files went on from the other, both devices began with that other one, not with `base`'s.
             let began = earlier != nil ? manifest : manifest.bookLine.contains(stored.manifest) ? stored.contents : base
             base.files = base.files.filter { !$0.isBookFile } + began.files.filter(\.isBookFile)
-            pointer = stored.countingAsUnsent(since: base, wonBy: manifest)
+            pointer = stored.countingAsUnsent(since: base, wonBy: manifest, hasSections: hasSections)
         }
         let apart = try await countCorrectionsAsUnsent(in: &pointer, from: stored, at: package, since: fork, wonBy: manifest)
 
@@ -1435,7 +1496,9 @@ extension StoreFetch {
                     try mayBeOlderDownload(package.appendingPathComponent(path), digest: digest, in: bookFolder)
                 },
                 fileNumber: { Self.fileNumber($0, in: package) },
-                shared: shared, told: told, apart: apart, unclear: unclear, added: { try Self.contentPaths(of: package, source: original) }
+                shared: shared, told: told, apart: apart, unclear: unclear,
+                sectionsChanged: hasSections ? Set(try Self.changedBookFiles(pointer, in: package).map(\.path)) : [],
+                added: { try Self.contentPaths(of: package, source: original) }
             ) { path in
                 if let found = looked[path] { return found }
                 let url = package.appendingPathComponent(path)

@@ -187,7 +187,8 @@ final class SpeechPreparationSubstitutionTests: XCTestCase {
         var stages: [OffsetMap] = []
 
         for rule in pass.rules {
-            let replacements = pass.replacements(of: rule, in: current).filter {
+            var searched = SubstitutionPass.SearchedText(current)
+            let replacements = pass.replacements(of: rule, in: &searched).filter {
                 Range($0.range, in: current) != nil
             }
             guard !replacements.isEmpty else { continue }

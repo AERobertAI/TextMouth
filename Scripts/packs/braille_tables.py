@@ -28,7 +28,7 @@ is not listed, since on the Mac every other language is VoiceOver's own table.
 The catalog reads its tables from the index and unpacks nothing, so the index also holds, for each file with a `type` field,
 the header fields the catalog reads (`CATALOG_KEYS`), read by the rules `BrailleTableCatalog.headerFields` uses, and, for a
 file that only includes other tables, the files it includes (`include_only_targets`, which `includeOnlyTargets(ofTableAt:)`
-mirrors). BrailleTableCatalogIndexTests compares both with what Swift reads from the unpacked files.
+mirrors). BrailleTablePackCatalogTests compares both with what Swift reads from the unpacked files.
 
 Determinism. The same folder gives the same bytes with the same Python. A stamp beside the output records the inputs' hashes
 and the output's, so a build with nothing changed does nothing.

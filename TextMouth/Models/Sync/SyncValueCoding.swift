@@ -151,6 +151,14 @@ extension SyncKey {
         return .bookValue(id, name: member + book.uuidString.replacingOccurrences(of: "-", with: "").lowercased())
     }
 
+    /// The book whose bookmark this key stands beside (`companion(_:)`), for its own ID is the bookmark's.
+    var companionBook: UUID? {
+        guard case .bookValue(_, let name) = self, name.count > 32 else { return nil }
+        var digits = String(name.suffix(32))
+        for place in [20, 16, 12, 8] { digits.insert("-", at: digits.index(digits.startIndex, offsetBy: place)) }
+        return UUID(uuidString: digits)
+    }
+
     /// An older version projects content through the fields it knows, so
     /// any extra field there would be lost and sent back as a new backup.
     static func audioChecksums(_ id: UUID) -> SyncKey {

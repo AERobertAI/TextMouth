@@ -544,7 +544,7 @@ final class PreRenderedSpeechInvalidationTests: XCTestCase {
     }
 
     /// Changes that leave the next chapter's audio as it was keep its render
-    /// running: a section skipped in the chapter being spoken, a substitution
+    /// running: a skip of the section being spoken, a substitution
     /// rule that matches only that chapter, and new speed and pitch, chosen
     /// for the book or in Settings.
     func testChangesThatLeaveTheNextChaptersAudioAloneKeepTheLookAhead() throws {
@@ -552,7 +552,9 @@ final class PreRenderedSpeechInvalidationTests: XCTestCase {
             startSpeakingSilently(reader)
             let render = try XCTUnwrap(renders.startNext())
 
-            reader.toggleHeadingSkip(try XCTUnwrap(reader.headings.first { $0.text == "Crossing" }))
+            let crossing = try XCTUnwrap(reader.headings.first { $0.text == "Crossing" })
+            reader.currentCharacterOffset = crossing.characterOffset
+            reader.toggleHeadingSkip(crossing)
             reader.substitutionService.rules.append(Self.pierForQuay)
             reader.adjustSpeed(delta: reader.speechService.wordsPerMinute < 600 ? 25 : -25)
             reader.adjustPitch(to: reader.speechService.pitchMultiplier < 1.5 ? 1.8 : 0.8)

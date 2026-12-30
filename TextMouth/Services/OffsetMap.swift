@@ -59,10 +59,15 @@ struct OffsetMap: Equatable {
 
     /// Pin whole spans again after later replacements. A longer final word
     /// could otherwise map past its equation before we undo the substitution.
-    /// These stages record nonoverlapping edits in source order.
+    /// These stages record nonoverlapping edits in source order. A span that
+    /// a shorter replacement took whole has no words left to pin.
     func anchors(through ordered: [OffsetMap]) -> Self {
-        let edges = points.map { point in
-            (ordered.reduce(point.targetPos) { $1.mapped($0, fromSource: true) }, 0)
+        var edges: [(targetPos: Int, cumulativeDelta: Int)] = []
+        edges.reserveCapacity(points.count)
+        for index in stride(from: 0, to: points.count - 1, by: 2) {
+            let start = ordered.reduce(points[index].targetPos) { $1.mapped($0, fromSource: true) }
+            let end = ordered.reduce(points[index + 1].targetPos) { $1.mapped($0, fromSource: true) }
+            if start < end { edges += [(start, 0), (end, 0)] }
         }
         return OffsetMap(points: edges, mapsWholeSpans: true)
     }
@@ -84,12 +89,13 @@ struct OffsetMap: Equatable {
             }
         }
 
-        guard low > 0 else { return offset }
-        let point = points[low - 1]
+        let point = low > 0 ? points[low - 1] : (targetPos: 0, cumulativeDelta: 0)
         if mapsWholeSpans, low % 2 == 1 {
             return point.targetPos + (fromSource ? 0 : point.cumulativeDelta)
         }
-        return fromSource ? offset - point.cumulativeDelta : offset + point.cumulativeDelta
+        guard fromSource else { return offset + point.cumulativeDelta }
+        // A shorter replacement has its one boundary at its end: no place inside it may land behind that.
+        return min(offset - point.cumulativeDelta, low < points.count ? points[low].targetPos : .max)
     }
 
     /// Two maps with the same points can still disagree at an insertion

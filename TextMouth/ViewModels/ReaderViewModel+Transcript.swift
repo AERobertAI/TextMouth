@@ -159,9 +159,12 @@ extension ReaderViewModel {
         narratedTranscript?.passageRanges(inChapter: chapter).isEmpty == false
     }
 
-    /// A cut can leave a heading with no recording. Keep its place in
-    /// playback when the voice will read a passage or the book's text.
+    /// A chapter that playback, the heading commands and the timer pass
+    /// over: one the listener skips, or one a cut left with no recording.
+    /// Keep the latter's place in playback when the voice will read a
+    /// passage or the book's text.
     func isSilentSection(_ chapter: Int) -> Bool {
+        if skipsAudioChapter(chapter) { return true }
         guard audioSegments.indices.contains(chapter),
               audioSegments[chapter].clips.allSatisfy({ $0.empty == true }),
               !takesPassageTurns(inChapter: chapter) else { return false }

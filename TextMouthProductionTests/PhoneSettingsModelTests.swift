@@ -564,6 +564,19 @@ final class PhoneSettingsModelTests: XCTestCase {
         XCTAssertEqual(offer.choices.map(\.id), ["samantha"])
     }
 
+    /// A voice deleted in iOS's own settings leaves words in the row, not nothing, and the others are offered.
+    func testTheRowSaysThatTheVoiceChosenIsNotInstalled() {
+        let offer = PhoneSettingsVoiceOffer(
+            current: nil,
+            unoffered: PlaybackScopeWording.missingVoice,
+            forLanguage: [Self.samantha],
+            installed: [Self.samantha],
+            hasListed: true
+        )
+        XCTAssertEqual(offer.rowValue, "A voice that isn't installed here")
+        XCTAssertTrue(offer.canOpen)
+    }
+
     /// With no voices at all, the row says so, and doesn't open an empty sheet.
     func testWithNoVoicesTheRowSaysSoAndDoesntOpen() {
         let offer = PhoneSettingsVoiceOffer(current: nil, forLanguage: [], installed: [], hasListed: true)

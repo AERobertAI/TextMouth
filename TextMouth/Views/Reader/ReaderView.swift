@@ -1,5 +1,6 @@
 import SwiftUI
 import TextMouthBase
+import TextMouthExport
 
 /// A reader window's content: the book, its toolbar, and its panels, each a
 /// sheet over the reader that a toolbar button or a menu command opens.
@@ -39,7 +40,7 @@ struct ReaderView: View {
             .modifier(ReaderErrorAlert(viewModel: viewModel))
             .modifier(ReaderScanQuestionAlert(viewModel: viewModel))
             .modifier(ReaderPanelSheets(viewModel: viewModel, panels: $panels))
-            .modifier(ReaderPanelCommands(viewModel: viewModel, panels: $panels))
+            .modifier(ReaderPanelCommands(viewModel: viewModel, panels: $panels, isCovered: { transcription.isShowingAny }))
             // The report of a speech refusal, once nothing else shows over
             // the reader (B05).
             .modifier(SpeechRefusalReportPresenter(viewModel: viewModel, panels: panels, transcription: transcription))
@@ -143,20 +144,20 @@ struct ReaderView: View {
             }
 
             toolbarButton(ReaderViewWording.headingsTitle, systemImage: "list.bullet", spokenLabel: ReaderViewWording.headingsSpoken) {
-                panels.headings.toggle()
+                panels.toggle(\.headings)
             }
 
             toolbarButton(ReaderViewWording.bookmarksTitle, systemImage: "bookmark", spokenLabel: ReaderViewWording.bookmarksSpoken) {
-                panels.bookmarks.toggle()
+                panels.toggle(\.bookmarks)
             }
 
             toolbarButton(ReaderViewWording.sleepTimerTitle, systemImage: "moon", spokenLabel: ReaderViewWording.sleepTimerSpoken) {
-                panels.sleepTimer.toggle()
+                panels.toggle(\.sleepTimer)
             }
 
             if viewModel.canSearchText {
                 toolbarButton(ReaderViewWording.searchTitle, systemImage: "magnifyingglass", spokenLabel: ReaderViewWording.searchSpoken) {
-                    panels.search.toggle()
+                    panels.toggle(\.search)
                 }
             }
 
@@ -230,11 +231,31 @@ struct ReaderPanels {
     /// The Export dialog (`BookExportSheet`) for the book as a whole
     /// (FR05), which File > Export… and the toolbar's Export button open
     /// (`ReaderBookCommandsSupport`): the export it shows, or nil.
-    var export: BookExportModel?
+    var export: BookExportModel? { didSet { if export != nil { closeLists() } } }
     /// Move to Library…'s sheet (`MoveToLibrarySheet`) for an episode or
     /// article in its feed (FR11, branch D), which Book > Move to Library…
     /// opens (`ReaderBookCommandsSupport`): what it moves, or nil.
-    var moveToLibrary: MoveToLibraryRequest?
+    var moveToLibrary: MoveToLibraryRequest? { didSet { if moveToLibrary != nil { closeLists() } } }
+
+    /// What a panel's key, its menu command and its button do: close `panel`
+    /// if it shows, and otherwise open it in place of the headings, the
+    /// bookmarks, the sleep timer or the search. A window shows one sheet at
+    /// a time, so until December 29, 2026 Bookmarks' key in Headings opened
+    /// nothing and said nothing, and Bookmarks came up once Headings was
+    /// closed. Book Settings, Export and Move to Library… may hold what the
+    /// listener hasn't finished: nothing opens while one shows, as on the
+    /// iPhone.
+    mutating func toggle(_ panel: WritableKeyPath<ReaderPanels, Bool>) {
+        guard !bookSettings, export == nil, moveToLibrary == nil else { return }
+        let opens = !self[keyPath: panel]
+        closeLists()
+        self[keyPath: panel] = opens
+    }
+
+    /// Closes the panels that hold nothing to be lost.
+    private mutating func closeLists() {
+        (headings, bookmarks, sleepTimer, search) = (false, false, false, false)
+    }
 }
 
 /// The reader toolbar's Where Am I? button (FR12). Pressed, it speaks the
@@ -673,13 +694,36 @@ struct ReaderTextArea: View {
         #endif
     }
 
+    /// The reading direction of `viewModel`'s currently displayed chapter:
+    /// right-to-left when the book's declared language is RTL, or when an
+    /// untagged chapter opens with an RTL letter; left-to-right otherwise,
+    /// independent of the interface language and of where the visible text
+    /// window currently sits inside the chapter.
+    static func bookLayoutDirection(for viewModel: ReaderViewModel) -> LayoutDirection {
+        let chapterText: String
+        if let content = viewModel.content, content.chapters.indices.contains(viewModel.displayChapterIndex) {
+            chapterText = content.transcript?.chapterText(viewModel.displayChapterIndex)
+                ?? content.chapters[viewModel.displayChapterIndex].text
+        } else {
+            chapterText = viewModel.displayVisibleTextWindow
+        }
+        return bookLayoutDirection(language: ExportBookDetails(viewModel.book).knownLanguage, chapterText: chapterText)
+    }
+
+    /// The reading direction of a chapter in `language` (nil when untagged)
+    /// whose whole text is `chapterText`.
+    static func bookLayoutDirection(language: String?, chapterText: String) -> LayoutDirection {
+        ExportTextDirection.isRightToLeft(language: language, chapterText: chapterText) ? .rightToLeft : .leftToRight
+    }
+
     /// The window of text around the current position, laid out across the
-    /// area's width.
+    /// area's width in the book's own reading direction.
     private var visibleText: some View {
         Text(viewModel.displayVisibleTextWindow)
             .font(.body)
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
+            .environment(\.layoutDirection, Self.bookLayoutDirection(for: viewModel))
     }
 }
 
@@ -826,15 +870,17 @@ struct ReaderPanelCommands: ViewModifier {
     /// The reader the panels belong to.
     let viewModel: ReaderViewModel
     @Binding var panels: ReaderPanels
+    /// Whether a sheet that is none of the panels covers the reader, asked as a command arrives.
+    var isCovered: () -> Bool = { false }
 
     func body(content: Content) -> some View {
         content
-            .onWindowCommand(.showHeadingList, hostWindow: viewModel.hostWindow) { panels.headings.toggle() }
-            .onWindowCommand(.showBookmarkList, hostWindow: viewModel.hostWindow) { panels.bookmarks.toggle() }
-            .onWindowCommand(.showSleepTimer, hostWindow: viewModel.hostWindow) { panels.sleepTimer.toggle() }
+            .onWindowCommand(.showHeadingList, hostWindow: viewModel.hostWindow) { toggle(\.headings) }
+            .onWindowCommand(.showBookmarkList, hostWindow: viewModel.hostWindow) { toggle(\.bookmarks) }
+            .onWindowCommand(.showSleepTimer, hostWindow: viewModel.hostWindow) { toggle(\.sleepTimer) }
             .onWindowCommand(.searchInBook, hostWindow: viewModel.hostWindow) {
                 if viewModel.canSearchText {
-                    panels.search.toggle()
+                    toggle(\.search)
                 } else if viewModel.isAudioBook, viewModel.content != nil {
                     // A loaded audiobook with no transcript text has only
                     // spacing that counts time, which the toolbar offers no
@@ -850,6 +896,14 @@ struct ReaderPanelCommands: ViewModifier {
             .onWindowCommand(.goBack, hostWindow: viewModel.hostWindow) { viewModel.goBack() }
             // Asking for Book Settings again must never close an editor with unsaved changes.
             .onWindowCommand(.showBookInfo, hostWindow: viewModel.hostWindow) { panels.bookSettings = true }
+    }
+
+    /// Closes `panel` or opens it (`ReaderPanels.toggle`), unless one of the
+    /// transcription dialogs covers the reader: the panel would come up only
+    /// once that had closed.
+    private func toggle(_ panel: WritableKeyPath<ReaderPanels, Bool>) {
+        guard !isCovered() else { return }
+        panels.toggle(panel)
     }
 }
 

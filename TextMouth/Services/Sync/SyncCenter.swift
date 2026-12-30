@@ -834,7 +834,7 @@ struct SyncCenterEnvironment {
             wasReadAgain = false
             result = try await engine.record(
                 library: library, feeds: feeds, rules: rules, readAgain: readAgain, removalIDs: requests, confirming: keys,
-                feedRecords: records
+                feedRecords: records, unsaved: host?.syncUnsavedRecords ?? SyncUnsavedRecords()
             )
         } catch {
             // The change may not even be in the outbox yet. Give the next sync or quit another chance
@@ -1088,6 +1088,12 @@ struct SyncCenterEnvironment {
             // rows that landed before allowing such a send, so it cannot echo what another device just wrote.
             try await engine.didApply(application, keys: applied)
             try requireCurrent(engine)
+            // What the library has of a merge that couldn't be saved is noted before the downloads, which can last minutes:
+            // when the listener takes some of it back meanwhile, that is their change (B379).
+            if !application.appliedKeys.isSubset(of: applied), host.maySyncNow, !wasReadAgain {
+                try? await record(host.library, feeds: host.syncFeeds, rules: host.syncRules, with: engine)
+                try requireCurrent(engine)
+            }
             let hasDownloads = !application.contentUpdates.isEmpty
             if hasDownloads {
                 // A send already waiting goes next. The files are still due at the next full sync.

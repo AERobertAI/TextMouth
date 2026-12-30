@@ -490,6 +490,57 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertEqual(rows.sections.map(\.header), ["Folders", "Books (1)"])
     }
 
+    /// An iPhone's keyboard types a curly apostrophe and a Mac's a straight one, and a title or a folder's name has
+    /// either: a search finds it under each kind.
+    func testASearchFindsANameWhicheverApostropheItHas() {
+        let folder = BookFolder(name: "Children\u{2019}s Shelf")
+        let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(
+            books: [
+                PhoneLibraryFixture.book("Cooper's Yard"),
+                PhoneLibraryFixture.book("Coopers and Smiths"),
+                PhoneLibraryFixture.book("Pilot\u{2019}s Almanac"),
+            ],
+            folders: [folder]
+        ))
+        for mark in ["'", "\u{2018}", "\u{2019}", "\u{02BC}"] {
+            rows.search(for: "COOPER\(mark)S")
+            XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["Cooper's Yard"], mark)
+            rows.search(for: "pilot\(mark)s")
+            XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["Pilot\u{2019}s Almanac"], mark)
+            rows.search(for: "children\(mark)s")
+            XCTAssertEqual(rows.rowIDs, [.folder(folder.id)], mark)
+        }
+    }
+
+    /// A French title has a no-break space before its question mark, and an EPUB keeps it: a search finds the title by the
+    /// plain space that a keyboard types.
+    func testASearchFindsATitleAcrossItsNoBreakSpaces() {
+        let title = "O\u{F9} es-tu\u{A0}?"
+        let books = [PhoneLibraryFixture.book(title), PhoneLibraryFixture.book("Dr.\u{202F}Vance"), PhoneLibraryFixture.book("Tuesday?")]
+        let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: books))
+        rows.search(for: "es-tu ?")
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), [title])
+        rows.search(for: "dr. v")
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["Dr.\u{202F}Vance"])
+    }
+
+    /// An iPhone's keyboard adds a space after a word it suggested, and a contracted braille word is finished with one:
+    /// the title that ends with the word is found all the same, and a space alone searches for nothing.
+    func testTheSpacesAroundASearchDoNotCount() {
+        let folder = BookFolder(name: "Dune")
+        let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(
+            books: [PhoneLibraryFixture.book("Children of Dune"), PhoneLibraryFixture.book("Orchard")], folders: [folder]
+        ))
+        rows.search(for: "dune ")
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["Dune", "Children of Dune"])
+        let builds = rows.buildCount
+        rows.search(for: " dune")
+        XCTAssertEqual(rows.buildCount, builds, "the same search builds nothing again")
+
+        rows.search(for: "  ")
+        XCTAssertFalse(rows.isSearching)
+    }
+
     /// A search that matches nothing has its one sentence.
     func testASearchThatFindsNothingSaysSo() {
         let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Orchard")]))

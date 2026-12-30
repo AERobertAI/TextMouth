@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - What a Search Looks For
 
@@ -34,7 +36,10 @@ package struct TextSearchOptions: Equatable, Hashable, Sendable, Codable {
 /// - Literal text is found by `NSString.range(of:options:range:)`, with
 ///   `.caseInsensitive` unless case must match, and never `.literal`: a
 ///   precomposed letter and the same letter written with a combining mark
-///   match each other, as they always did in Search in Book.
+///   match each other, as they always did in Search in Book. The apostrophe
+///   of a word is any of its kinds, and a space between words any that a
+///   typesetter puts there, since a keyboard types one and a book has
+///   another; a mark or a space on its own is looked for as typed.
 /// - A regular expression is an `NSRegularExpression`, with
 ///   `.caseInsensitive` unless case must match.
 package enum BookTextSearch {
@@ -62,9 +67,11 @@ package enum BookTextSearch {
     package struct Matcher: Sendable {
         /// The compiled form of a non-empty query.
         private enum Pattern: Sendable {
-            /// Text to find with NSString's search, and the compare options
-            /// that search takes.
-            case literal(String, NSString.CompareOptions)
+            /// Text to find with NSString's search, the compare options that
+            /// search takes, and whether it looks in a text whose apostrophes
+            /// are all straight and whose spaces are all plain, as those of
+            /// the text to find then are.
+            case literal(String, NSString.CompareOptions, folds: Bool)
             /// A compiled regular expression.
             case regex(NSRegularExpression)
         }
@@ -93,7 +100,12 @@ package enum BookTextSearch {
                 let regexOptions: NSRegularExpression.Options = options.matchCase ? [] : [.caseInsensitive]
                 pattern = .regex(try NSRegularExpression(pattern: query, options: regexOptions))
             } else {
-                pattern = .literal(query, Self.compareOptions(matchCase: options.matchCase))
+                let folds = query.hasApostropheOrSpaceInWords
+                pattern = .literal(
+                    folds ? query.foldingApostrophesAndSpaces() : query,
+                    Self.compareOptions(matchCase: options.matchCase),
+                    folds: folds
+                )
             }
         }
 
@@ -194,12 +206,16 @@ package enum BookTextSearch {
             shouldStop: () -> Bool = { false },
             visit: (NSRange) -> Bool
         ) {
-            guard case .literal(let query, let compareOptions) = pattern else { return }
-            let end = NSMaxRange(range)
-            var remaining = range
+            guard case .literal(let query, let compareOptions, let folds) = pattern else { return }
+            // Only the range is folded, so a look at one place of a long chapter stays short. A fold keeps its offsets.
+            let text = folds ? text.substring(with: range).foldingApostrophesAndSpaces() as NSString : text
+            let foldStart = folds ? range.location : 0
+            let end = NSMaxRange(range) - foldStart
+            var remaining = NSRange(location: range.location - foldStart, length: range.length)
             while remaining.length > 0, !shouldStop() {
                 let match = text.range(of: query, options: compareOptions, range: remaining)
-                guard match.location != NSNotFound, visit(match) else { return }
+                guard match.location != NSNotFound,
+                      visit(NSRange(location: foldStart + match.location, length: match.length)) else { return }
                 // Resume after the match, always moving forward so the loop
                 // ends even if a lookup ever returned an empty range.
                 let nextLocation = max(NSMaxRange(match), match.location + 1)
@@ -219,5 +235,16 @@ package enum BookTextSearch {
         let prefix = beforeStart > text.startIndex ? "..." : ""
         let suffix = afterEnd < text.endIndex ? "..." : ""
         return prefix + String(text[beforeStart..<afterEnd]) + suffix
+    }
+
+    /// Wraps `snippet` in First Strong Isolate (U+2068...U+2069) when its
+    /// opening script's direction differs from the interface direction so
+    /// leading or trailing ellipses ("...") stay at the logical start and end
+    /// of an Arabic/Hebrew snippet in an English UI or an English snippet in
+    /// an Arabic UI, leaving same-direction snippets unchanged.
+    package static func displayedSnippet(_ snippet: String) -> String {
+        let snippetIsRTL = snippet.unicodeScalars.first(where: \.properties.isAlphabetic)?.isWrittenFromTheRight ?? false
+        guard snippetIsRTL != InterfaceLanguage.current.isRightToLeft else { return snippet }
+        return SentenceWording.isolated(snippet)
     }
 }

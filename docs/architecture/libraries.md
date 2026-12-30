@@ -120,6 +120,7 @@ The apps and the test bundles keep the metadata, since SwiftUI and the tests rea
 
 - Every library is made from the TextMouthModuleLibrary template in project.yml: a static library, Release compiled whole-module at `-Osize`, `-ObjC` not asked for, and the bzip2, braille-protocol, and cmark-gfm Clang modules on the Swift include path.
   Its Debug build adds the guard's flag.
+  In Release the libraries also go without the optimizer's copies of functions for closures ([Code that functions share](../developer/building-release.md#code-that-functions-share)).
 - The apps link a library and not what the library imports: SwiftSoup, ZIPFoundation, and cmark-gfm are linked once, by the apps and the test bundles, so no object is loaded twice.
 - A library's sources are its folders; both apps' targets leave those folders out (their `excludes`), so no file is in two targets.
 - `TEXTMOUTH_MODULES_LOAD` loads every object of every library whole.

@@ -11,8 +11,11 @@ import SwiftUI
 /// are built when the sheet opens, and again after each change, the
 /// listener's or one that a sync brings from another device (B214).
 struct PhoneBookmarksSheet: View {
-    /// The reader whose bookmarks the sheet lists.
-    let reader: ReaderViewModel
+    /// The reader on screen, another one once the next book has taken it.
+    private let readerOnScreen: ReaderViewModel
+    /// The reader whose bookmarks the sheet lists: the one it was opened over, so that a note typed as the next book
+    /// starts goes to its own book.
+    @State private var reader: ReaderViewModel
     /// What the sheet leaves to say once it has closed.
     let farewell: PhoneSheetFarewell
     /// Tells the session the book was moved here, so it counts as opened
@@ -41,7 +44,8 @@ struct PhoneBookmarksSheet: View {
 
     /// A sheet over `reader`, farewell words kept in `farewell`.
     init(reader: ReaderViewModel, farewell: PhoneSheetFarewell, noteJumped: @escaping @MainActor () -> Void) {
-        self.reader = reader
+        readerOnScreen = reader
+        _reader = State(initialValue: reader)
         self.farewell = farewell
         self.noteJumped = noteJumped
         let model = PhoneBookmarksModel(reader: reader)
@@ -143,6 +147,8 @@ struct PhoneBookmarksSheet: View {
             }
         }
         .phoneSheetEscape { dismiss() }
+        // A bookmark chosen now would be gone to in the next book. A note being typed is finished first (`settle(proxy:)`).
+        .onChange(of: ObjectIdentifier(readerOnScreen)) { if noteSheet == nil { dismiss() } }
         // A change made in this sheet has its rows already. One from another device moves no focus: each row keeps its
         // identity, and VoiceOver stays on its own.
         .onChange(of: listed.value) { _, _ in
@@ -308,12 +314,14 @@ struct PhoneBookmarksSheet: View {
     private func settle(proxy: ScrollViewProxy) {
         let target = focusAfterNoteSheet
         focusAfterNoteSheet = nil
-        if let target { returnFocus(to: target, proxy: proxy) }
+        let isInItsBook = readerOnScreen === reader
+        if let target, isInItsBook { returnFocus(to: target, proxy: proxy) }
         // A removed bookmark can no longer be announced as newly added.
-        noteFarewell.sheetDidClose { [weak reader] in
-            guard let reader, !reader.hasClosed, case .bookmark(let id) = target else { return false }
-            return reader.bookmarks.contains { $0.id == id }
+        noteFarewell.sheetDidClose { [library = reader.libraryViewModel, bookID = reader.book.id] in
+            guard case .bookmark(let id) = target else { return false }
+            return library.bookmarksForBook(bookID).contains { $0.id == id }
         }
+        if !isInItsBook { dismiss() }
     }
 }
 

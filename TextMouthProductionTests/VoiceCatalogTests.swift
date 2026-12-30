@@ -242,6 +242,28 @@ final class VoiceCatalogTests: XCTestCase {
         XCTAssertEqual(lister.calls, 1, "Settings listed the voices")
     }
 
+    /// The Voice control names the voice chosen while the language offers
+    /// others, and says so when it was deleted in the system's settings. It
+    /// stood there without a value. Nothing is said before the voices are
+    /// listed.
+    func testTheVoiceControlNamesAVoiceThatTheListLeavesOut() throws {
+        let voices = Self.sampleVoices
+        let catalog = VoiceCatalog(notificationCenter: NotificationCenter(), listVoices: { voices })
+        let settings = try makeSettings(catalog: catalog)
+        settings.selectedVoiceID = "com.example.voice.deleted"
+        XCTAssertNil(settings.unofferedVoiceLabel)
+        catalog.listNow()
+        XCTAssertEqual(settings.unofferedVoiceLabel, "A voice that isn't installed here")
+
+        let voice = try XCTUnwrap(voices.first)
+        settings.selectedVoiceID = voice.identifier
+        for (language, label) in [("zz", VoiceOption(voice).choiceLabel), ("", nil)] {
+            settings.selectedLanguage = language
+            settings.refreshVoices()
+            XCTAssertEqual(settings.unofferedVoiceLabel, label, language)
+        }
+    }
+
     /// When the catalog's list arrives after Settings started, as it does at
     /// launch, Settings offers it, and chooses its first voice when no voice
     /// is chosen yet.

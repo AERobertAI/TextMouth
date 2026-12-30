@@ -71,8 +71,9 @@ final class PhoneLibraryRows: ObservableObject {
     @Published private(set) var location: LibraryLocation {
         didSet { if oldValue != location { addressVisit &+= 1 } }
     }
-    /// What the search field holds; empty when not searching. Published, so
-    /// the rows that step aside while searching follow it.
+    /// What the search field holds, without the spaces around it; empty when
+    /// not searching. Published, so the rows that step aside while searching
+    /// follow it.
     @Published private(set) var searchText = ""
 
     /// Nil outside Edit Mode. The checks belong to this screen, never to
@@ -380,6 +381,7 @@ final class PhoneLibraryRows: ObservableObject {
     /// Lists what `text` finds across the whole library, or, when it is
     /// empty, the screen's own list again.
     func search(for text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text != searchText else { return }
         searchText = text
         rebuild()
@@ -681,11 +683,12 @@ final class PhoneLibraryRows: ObservableObject {
 
     /// The search's results: every folder whose name holds the text, by
     /// path, and every book whose title or author does, in All Items' sort,
-    /// as the Mac's search compares them (ignoring case).
+    /// as the Mac's search compares them (ignoring case and the kind of
+    /// apostrophe).
     private func gatherSearch(into contents: inout Contents) {
-        let query = searchText.lowercased()
+        let query = LibraryViewModel.searchQuery(in: searchText)
         contents.folders = library.library.folders
-            .filter { $0.name.lowercased().contains(query) }
+            .filter { $0.name.foldingCaseApostrophesAndSpaces().contains(query) }
             .sortedStably { $0.fullPath.localizedStandardCompare($1.fullPath) == .orderedAscending }
         // A feed's folder found by name still says it is a feed's (FR53).
         for folder in contents.folders {
@@ -919,9 +922,11 @@ final class PhoneLibraryRows: ObservableObject {
                 : macRow.rowAccessibilityLabel,
             title: shownTitle ?? book.title,
             // What the label says of the cloud and, for a book from a web address, of its loading (FR69), shown too.
-            detail: [book.author, book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
-                     macRow.cloudNoteState?.visibleNote, lockedNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
-                .compactMap { $0 }.joined(separator: ", "),
+            detail: SentenceWording.commaJoined(
+                [Book.displayAuthor(book.author), book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
+                 macRow.cloudNoteState?.visibleNote, lockedNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
+                    .compactMap { $0 }
+            ),
             formatSymbol: macRow.formatSymbol,
             commands: PhoneLibraryOffer.bookCommands(
                 for: book,

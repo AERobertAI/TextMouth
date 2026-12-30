@@ -957,6 +957,30 @@ final class LibrarySearchModelTests: XCTestCase {
         await model.searchTask?.value
     }
 
+    /// Return in the Mac's field goes to the first match of what is typed there. Pressed right after typing, while the last
+    /// search's rows are still listed, it goes to none of them. Until December 29, 2026, it went to the first, a match of other
+    /// words, which a second Return opened.
+    func testReturnGoesOnlyToAMatchOfWhatIsTyped() async {
+        let book = makeBook(1)
+        let model = makeModel(BookList([book]), AnnouncementLog()) { query, _, books, _, _, report in
+            reportEach([makeResult(book, order: 0, kept: 1, query: query)], given: books.count, report: report)
+        }
+        XCTAssertNil(model.firstRow)
+        await searchAndWait(model, "harbor")
+        XCTAssertEqual(model.firstRow?.match.matchedText, "harbor")
+
+        model.query = "canal"
+        XCTAssertFalse(model.sections.isEmpty, "The last search's rows stand until the next search has begun")
+        XCTAssertNil(model.firstRow)
+        await model.searchTask?.value
+        XCTAssertEqual(model.firstRow?.match.matchedText, "canal")
+
+        model.matchCase = true
+        XCTAssertNil(model.firstRow, "The rows were found without Match Case")
+        await model.searchTask?.value
+        XCTAssertNotNil(model.firstRow)
+    }
+
     /// The two checkboxes restart the search and reach the runner as its
     /// options.
     func testTheCheckboxesRestartTheSearchWithTheirOptions() async {

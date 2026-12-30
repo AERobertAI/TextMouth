@@ -1659,7 +1659,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         let merge = await world.mac.engine.application(for: saved, voices: nil)
         XCTAssertEqual(merge.library.books.first?.bookmarks.count, 1)
         try await world.mac.engine.didApply(merge, keys: [])
-        let unsaved = try await world.mac.engine.record(library: merge.library, feeds: [])
+        let unsaved = try await world.mac.engine.record(library: merge.library, feeds: [], unsaved: .init(index: true, books: [book.id]))
         XCTAssertEqual(unsaved.recorded, 0)
 
         try world.restart(\.mac)
@@ -1740,6 +1740,91 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         XCTAssertEqual(restarted.recorded, 0)
         let again = await world.phone.engine.application(for: landing.library, feeds: [], voices: nil)
         XCTAssertEqual(again.feeds.feedsToAdd.map(\.id), [show.id])
+    }
+
+    /// The record of a feed can't be saved after two merges in a row, or the library neither. What they brought is in an
+    /// episode all the same, and stays the iPhone's: the bookmark removed there goes here too, and the place follows
+    /// (B379). What the listener takes back here is gone on both, though no file ever had it.
+    func testWhatUnsavedMergesBroughtToAnEpisodeIsNotSentAsMadeHere() async throws {
+        /// An episode as one device has it.
+        struct Episode {
+            var row: Book
+            var item: FeedItem
+        }
+        let folder = BookFolder(name: "Show")
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/unsaved")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        let quote = Bookmark(number: 1, chapterIndex: 0, characterOffset: 100)
+        let name = Bookmark(number: 2, chapterIndex: 0, characterOffset: 200)
+        for savesRows in [true, false] {
+            let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("episode-unsaved-\(savesRows)"))
+            /// One sync of `engine`. The merge is then in `episode`, whether it can be saved or not.
+            func sync(_ engine: SyncEngine, _ episode: inout Episode, saves: Bool = true) async throws {
+                let library = SyncTestFixtures.library(books: [episode.row], folders: [folder])
+                let records = [show.id: FeedRecord(feed: show, items: [episode.item])]
+                try await engine.record(library: library, feeds: [show], feedRecords: records)
+                _ = try await engine.exchange(in: world.folder)
+                try await engine.record(library: library, feeds: [show], feedRecords: records)
+                let merge = await engine.application(for: library, feeds: [show], voices: nil, feedRecords: records)
+                episode.row = try XCTUnwrap(merge.library.books.first)
+                if case .setPlayedDate(let date)? = merge.feeds.edits[show.id]?.first?.mark { episode.item.playedDate = date }
+                try await engine.didApply(merge, keys: merge.appliedKeys.filter { saves || (savesRows && $0.subscription == nil) })
+            }
+            var mac = Episode(row: SyncTestFixtures.book(format: .audio),
+                              item: FeedItem(id: "guid:one", title: "Test", firstSeen: show.subscribedDate))
+            mac.row.feedLink = FeedBookLink(feedID: show.id, itemID: mac.item.id)
+            var phone = mac
+            try await sync(world.mac.engine, &mac)
+            for (offset, bookmarks) in [(300, [quote, name]), (900, [name])] {
+                phone.row.readingPosition = ReadingPosition(characterOffset: offset)
+                phone.row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: TimeInterval(offset))
+                phone.row.bookmarks = bookmarks
+                phone.item.playedDate = Date(timeIntervalSince1970: 350)
+                try await sync(world.phone.engine, &phone)
+                try await sync(world.mac.engine, &mac, saves: false)
+                XCTAssertEqual(mac.row.readingPosition?.characterOffset, offset)
+                XCTAssertEqual(Set(mac.row.bookmarks.map(\.id)), Set(bookmarks.map(\.id)))
+                XCTAssertNotNil(mac.item.playedDate)
+            }
+            mac.row.bookmarks = []
+            mac.item.playedDate = nil
+            try await sync(world.mac.engine, &mac)
+            try await sync(world.phone.engine, &phone)
+            for episode in [mac, phone] {
+                XCTAssertEqual(episode.row.readingPosition?.characterOffset, 900)
+                XCTAssertEqual(episode.row.bookmarks, [])
+                XCTAssertNil(episode.item.playedDate)
+            }
+        }
+    }
+
+    /// The iPhone unsubscribes from a feed. After two merges in a row the Mac can save its library, but not the feed's
+    /// record. A start from the record as it was subscribes nobody again (B379).
+    func testAnUnsubscribingThatCouldNotBeSavedIsNotUndone() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-unsaved-unsubscribing"))
+        let folder = BookFolder(name: "Show"), library = SyncTestFixtures.library(folders: [folder])
+        let saved = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/left")), folderID: folder.id,
+                         subscribedDate: Date(timeIntervalSince1970: 1))
+        for device in [world.mac, world.phone, world.mac] {
+            try await device.engine.record(library: library, feeds: [saved])
+            _ = try await device.engine.exchange(in: world.folder)
+        }
+        var left = saved
+        left.unsubscribedDate = Date(timeIntervalSince1970: 5_000)
+        try await world.phone.engine.record(library: library, feeds: [left])
+        _ = try await world.phone.engine.exchange(in: world.folder)
+        _ = try await world.mac.engine.exchange(in: world.folder)
+        for feed in [saved, left] {
+            let merge = await world.mac.engine.application(for: library, feeds: [feed], voices: nil)
+            try await world.mac.engine.didApply(merge, keys: merge.appliedKeys.filter { $0.subscription == nil })
+            let unsaved = try await world.mac.engine.record(library: library, feeds: [left], unsaved: .init(feeds: [left.id]))
+            XCTAssertEqual(unsaved.recorded, 0)
+        }
+        try world.restart(\.mac)
+        let start = try await world.mac.engine.record(library: library, feeds: [saved])
+        XCTAssertEqual(start.recorded, 0)
+        let again = await world.mac.engine.application(for: library, feeds: [saved], voices: nil)
+        XCTAssertEqual(again.feeds.feedsToChange.map(\.unsubscribedDate), [left.unsubscribedDate])
     }
 
     /// One show subscribed apart on both devices is one feed on each; Delete Feed… on the Mac

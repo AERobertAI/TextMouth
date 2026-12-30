@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Kind of a Book's Row
 
@@ -235,12 +236,12 @@ enum LibraryViewFilterEvaluator {
     // MARK: Matching
 
     /// The conditions of `filter` that test rows of `kind`, in its order,
-    /// with the text of each condition that looks for one lowercased here once,
+    /// with the text of each condition that looks for one folded here once,
     /// rather than at every row it is looked for in.
     private static func conditions(of filter: LibraryViewFilter, testing kind: LibraryViewItemKind) -> [LibraryViewCondition] {
         filter.conditions.compactMap { condition -> LibraryViewCondition? in
             guard condition.tests(kind) else { return nil }
-            return LibraryViewCondition(test: condition.test.lowercased, isNegated: condition.isNegated)
+            return LibraryViewCondition(test: condition.test.folded, isNegated: condition.isNegated)
         }
     }
 
@@ -263,7 +264,7 @@ enum LibraryViewFilterEvaluator {
     }
 
     /// Whether `test` passes for `row`, a book, an episode, or an article,
-    /// whose text to look for `conditions(of:testing:)` lowercased.
+    /// whose text to look for `conditions(of:testing:)` folded.
     private static func passes(_ test: LibraryViewCondition.Test, item row: Book, context: LibraryViewFilterContext) -> Bool {
         switch test {
         case .format(let format):
@@ -298,7 +299,7 @@ enum LibraryViewFilterEvaluator {
     }
 
     /// Whether `test` passes for `feed`, whose text to look for
-    /// `conditions(of:testing:)` lowercased.
+    /// `conditions(of:testing:)` folded.
     private static func passes(
         _ test: LibraryViewCondition.Test,
         feed: Feed,
@@ -362,7 +363,7 @@ enum LibraryViewFilterEvaluator {
         return includingSubfolders ? Library.isPath(path, inTreeAt: target) : path == target
     }
 
-    /// Whether `query`, lowercased already, is in `title` or `author`,
+    /// Whether `query`, folded already, is in `title` or `author`,
     /// ignoring case as the Library window's search matches
     /// (`LibraryViewModel.displayedBooks(at:matching:)`), which looks in the
     /// series and the narrator too.
@@ -370,10 +371,11 @@ enum LibraryViewFilterEvaluator {
         contains(query, in: title) || contains(query, in: author)
     }
 
-    /// Whether `query`, lowercased already, is in `text`, ignoring case. An
-    /// empty query is in every one, as an empty search narrows nothing.
+    /// Whether `query`, folded already, is in `text`, ignoring case and the
+    /// kind of apostrophe. An empty query is in every one, as an empty search
+    /// narrows nothing.
     private static func contains(_ query: String, in text: String) -> Bool {
-        query.isEmpty || text.lowercased().contains(query)
+        query.isEmpty || text.foldingCaseApostrophesAndSpaces().contains(query)
     }
 
     // MARK: After the Conditions

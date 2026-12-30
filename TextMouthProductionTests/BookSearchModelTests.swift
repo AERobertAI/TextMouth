@@ -192,6 +192,37 @@ final class BookTextSearchMatcherTests: XCTestCase {
         }
     }
 
+    /// The apostrophe of a word is any of its kinds, which a keyboard and a book seldom share, and each match stands
+    /// where the text has it. A mark alone, and a regular expression, find just what was typed.
+    func testALiteralQueryFindsItsWordUnderEachKindOfApostrophe() throws {
+        let marks = ["'", "\u{2018}", "\u{2019}", "\u{02BC}"]
+        let text = "🙂 " + marks.map { "don\($0)t" }.joined(separator: " ")
+        let every = marks.indices.map { NSRange(location: 3 + $0 * 6, length: 5) }
+        for (index, mark) in marks.enumerated() {
+            XCTAssertEqual(try BookTextSearch.ranges(in: text, query: "DON\(mark)T", useRegex: false), every, mark)
+            XCTAssertEqual(try BookTextSearch.ranges(in: text, query: "don\(mark)t", useRegex: true), [every[index]], mark)
+            XCTAssertEqual(
+                try BookTextSearch.ranges(in: text, query: mark, useRegex: false),
+                [NSRange(location: every[index].location + 3, length: 1)], mark
+            )
+        }
+    }
+
+    /// A space between words is any that a typesetter puts there, such as the no-break one of "Mr. Darcy", and each match
+    /// stands where the text has it. A space alone, and a regular expression, find just what was typed.
+    func testALiteralQueryFindsItsWordsAcrossEachKindOfSpace() throws {
+        let spaces = [" ", "\u{A0}", "\u{2009}", "\u{202F}"]
+        let text = "🙂 " + spaces.map { "Mr.\($0)Darcy" }.joined(separator: "; ")
+        let every = spaces.indices.map { NSRange(location: 3 + $0 * 11, length: 9) }
+        for (index, space) in spaces.enumerated() {
+            let name = space.debugDescription
+            XCTAssertEqual(try BookTextSearch.ranges(in: text, query: "mr.\(space)darcy", useRegex: false), every, name)
+            XCTAssertEqual(try BookTextSearch.ranges(in: text, query: "Mr\\.\(space)D", useRegex: true).map(\.location), [every[index].location], name)
+        }
+        XCTAssertEqual(try BookTextSearch.ranges(in: text, query: "\u{A0}", useRegex: false), [NSRange(location: 17, length: 1)])
+        XCTAssertEqual(try BookTextSearch.ranges(in: "10\u{202F}000", query: "10 0", useRegex: false).count, 1, "Numbers are words too")
+    }
+
     /// An empty query compiles to nothing, even as a regular expression (an
     /// empty pattern would otherwise match everywhere). An invalid pattern
     /// throws, while the same text is an ordinary literal query.

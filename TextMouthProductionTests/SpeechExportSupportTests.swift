@@ -248,9 +248,9 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertFalse(SpeechExportVoiceInfo.isInstalled(""))
     }
 
-    /// An installed voice that is not a Personal Voice gives its identifier
-    /// and name, and says it is not a Personal Voice. It is only read, never
-    /// heard.
+    /// An installed voice that is not a Personal Voice gives its identifier,
+    /// name, and language, and says it is not a Personal Voice. It is only
+    /// read, never heard.
     func testAnInstalledVoiceGivesItsName() throws {
         guard let voice = VoiceCatalog.installedVoices().first(where: { !$0.voiceTraits.contains(.isPersonalVoice) }) else {
             throw XCTSkip("No voice but a Personal Voice is installed on this Mac.")
@@ -258,7 +258,7 @@ final class SpeechExportSupportTests: XCTestCase {
 
         XCTAssertEqual(
             SpeechExportVoiceInfo.installed(voice.identifier),
-            SpeechExportVoiceInfo(identifier: voice.identifier, name: voice.name, isPersonalVoice: false)
+            SpeechExportVoiceInfo(identifier: voice.identifier, name: voice.name, isPersonalVoice: false, language: voice.language)
         )
         XCTAssertTrue(SpeechExportVoiceInfo.isInstalled(voice.identifier))
     }

@@ -553,9 +553,12 @@ extension PhoneShortcuts {
             }
         case .speakDownloadProgress: return { library.speakDownloadProgress() }
         case .syncNow:
-            let center = SyncCenter.shared
-            guard PhoneSyncSettingsModel.offersSyncNowOnSummary(center.status) else { return nil }
-            return { PhoneSyncSettingsModel.syncNow(in: library) { center.syncNow() } }
+            return {
+                let center = SyncCenter.shared
+                // The key is on every list of keys. With sync off, its silence would pass for a sync.
+                guard PhoneSyncSettingsModel.offersSyncNowOnSummary(center.status) else { return PhoneAnnouncer.say(SyncWording.statusOff) }
+                PhoneSyncSettingsModel.syncNow(in: library) { center.syncNow() }
+            }
         default: return nil
         }
     }

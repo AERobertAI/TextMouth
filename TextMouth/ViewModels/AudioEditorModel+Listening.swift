@@ -111,6 +111,8 @@ extension AudioEditorModel {
     func move(to time: TimeInterval, saying sentence: String? = nil) {
         let target = clamped(time)
         cursor = target
+        // Only a jump says where it landed.
+        lastLanding = sentence == nil ? nil : target
         if playing == .previewing {
             // The edited audio comes back, at the new place.
             endFilterPreview()
@@ -138,6 +140,20 @@ extension AudioEditorModel {
 
     /// How long a scrub plays, in seconds.
     static let scrubLength: TimeInterval = 0.5
+
+    /// Where a move back goes, by whatever `find` looks for before a time:
+    /// to the one before the last jump's landing, while the audio has played
+    /// only a few seconds on from it; otherwise, or with none before the
+    /// landing, to the one before the cursor. Counted from the cursor, a
+    /// second press would only go back over the sound played since, to where
+    /// the first landed (the reader's `targetOfMoveBack(within:before:)`).
+    func targetOfMoveBack<Target>(before find: (TimeInterval) -> Target?) -> Target? {
+        if isPlaying, let lastLanding, (0..<ReaderViewModel.headingMoveBackWindow).contains(cursor - lastLanding),
+           let target = find(lastLanding) {
+            return target
+        }
+        return find(cursor)
+    }
 
     /// Moves the cursor `seconds` on, or back for a negative number; at the
     /// start or the end, says it can go no further.
@@ -192,12 +208,12 @@ extension AudioEditorModel {
     }
 
     /// Moves the cursor to the previous chapter marker, saying which: the
-    /// start of the chapter the cursor is in, unless it is at that start.
+    /// start of the chapter the cursor is in, unless it is at that start, or
+    /// has just been brought there while the audio plays.
     func previousChapter() {
         guard !chapters.isEmpty else { return announce(AudioEditorWording.noChapters) }
-        guard let index = chapters.lastIndex(where: { $0.start < cursor - Self.timeTolerance }) else {
-            return announce(AudioEditorWording.noChapterBefore)
-        }
+        let previous = targetOfMoveBack { place in chapters.lastIndex { $0.start < place - Self.timeTolerance } }
+        guard let index = previous else { return announce(AudioEditorWording.noChapterBefore) }
         goToChapter(index)
     }
 
@@ -228,9 +244,8 @@ extension AudioEditorModel {
     /// saying how long the pause was.
     func previousPause() {
         guard let pauses = pausesFound() else { return }
-        guard let pause = pauses.last(where: { $0.end < cursor - Self.timeTolerance }) else {
-            return announce(AudioEditorWording.noPauseBefore)
-        }
+        let previous = targetOfMoveBack { place in pauses.last { $0.end < place - Self.timeTolerance } }
+        guard let pause = previous else { return announce(AudioEditorWording.noPauseBefore) }
         move(to: pause.end, saying: AudioEditorWording.afterPause(pause))
     }
 

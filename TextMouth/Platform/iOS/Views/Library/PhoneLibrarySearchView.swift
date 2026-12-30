@@ -223,7 +223,7 @@ struct PhoneLibrarySearchView: View {
             open(row)
         } label: {
             VStack(alignment: .leading, spacing: 2) {
-                Text(row.match.contextSnippet).phonePrimaryText()
+                Text(BookTextSearch.displayedSnippet(row.match.contextSnippet)).phonePrimaryText()
                 if let location = row.placeLine {
                     Text(location).phoneSecondaryText().phoneWholeWords()
                 }

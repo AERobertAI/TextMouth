@@ -240,6 +240,60 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertFalse(cross(), "No mark after the final chapter")
     }
 
+    /// The index of a book of tracks, each a file of its own.
+    private func trackIndex(_ titles: [String]) -> BookContentIndex {
+        BookContentIndex.build(
+            fromChapters: titles.enumerated().map { number, title in
+                Chapter(title: title, text: String(repeating: " ", count: 100),
+                        headings: [Heading(level: 1, text: title, chapterIndex: number)])
+            },
+            format: .audio, audioFilePaths: titles.map { "/nowhere/\($0).wav" },
+            audioBaseURL: URL(fileURLWithPath: "/nowhere", isDirectory: true)
+        )
+    }
+
+    /// Tracks put in a new order during the pause (FR17): the same pause ends
+    /// with the track that follows there, or with the book. The number of the
+    /// old order once played the track that had just ended again.
+    func testANewOrderDuringTheWaitDecidesWhatFollows() throws {
+        for (order, next) in [(["Fares", "Opening", "Timetable"], 2), (["Timetable", "Fares", "Opening"], nil as Int?)] {
+            let reader = try reader()
+            reader.content = trackIndex(["Opening", "Fares", "Timetable"]).makeAudioDocumentContent(title: reader.book.title, author: "")
+            let updates = reader.libraryViewModel.bookUpdates
+            updates.packagesWillMove([reader.book.id])
+            defer {
+                reader.stop()
+                updates.packagesDidMove([reader.book.id])
+            }
+            reader.audioPlaybackService.onPlaybackFinished?()
+            let wait = try XCTUnwrap(reader.chapterStartAfterPause)
+            reader.showRearrangedTracks(BookManifestEdit(
+                committed: reader.book, index: trackIndex(order), pauses: reader.chapterPauses, title: nil, author: nil
+            ))
+            XCTAssertEqual(reader.currentChapterIndex, order.firstIndex(of: "Opening"))
+            XCTAssertEqual(wait.isCancelled, next == nil)
+            XCTAssertEqual(reader.hasFinishedBook, next == nil)
+            guard let next else { continue }
+            wait.perform()
+            XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: next, offset: 0))
+            XCTAssertNotNil(reader.audioPausedForMove)
+        }
+    }
+
+    /// Go Back returns to the track the listener jumped from, also once the tracks are in a new order.
+    func testGoBackFollowsItsTrackIntoANewOrder() throws {
+        let reader = try reader()
+        reader.content = trackIndex(["Opening", "Fares", "Timetable"]).makeAudioDocumentContent(title: reader.book.title, author: "")
+        reader.cursorPlace = TextPlace(chapter: 1, offset: 40)
+        reader.savePositionForReturn()
+        reader.cursorPlace = TextPlace(chapter: 0, offset: 0)
+        reader.showRearrangedTracks(BookManifestEdit(
+            committed: reader.book, index: trackIndex(["Timetable", "Opening", "Fares"]), pauses: reader.chapterPauses, title: nil, author: nil
+        ))
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: 0))
+        XCTAssertEqual([reader.savedChapterIndex, reader.savedCharacterOffset], [2, 40])
+    }
+
     /// A track with one or more silent sections after its opening.
     /// The recording need never be loaded to test what follows its end.
     private func readerWithCutSection(
@@ -354,6 +408,79 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertTrue(reader.hasFinishedBook)
         XCTAssertFalse(reader.isWaitingOutChapterPause)
         XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: 1))
+        XCTAssertNil(reader.audioPlaybackService.loadedURL)
+    }
+
+    /// An audiobook passes over the chapters its listener skips, at Play,
+    /// as it plays on, and by the heading commands, as speech does. It read
+    /// them all, though Skip Section had said "Section skipped".
+    func testAnAudiobookPassesOverTheChaptersItsListenerSkips() throws {
+        let reader = try reader(skipping: ["Fares"], initialPause: 0)
+        // Held as for a package move, so that no sound can start.
+        let updates = reader.libraryViewModel.bookUpdates
+        updates.packagesWillMove([reader.book.id])
+        defer {
+            reader.stop()
+            updates.packagesDidMove([reader.book.id])
+        }
+        let next = TextPlace(chapter: 2, offset: 0)
+        XCTAssertEqual(reader.audioPlaybackService.stopsAfterLastClip?(), true, "its recording could be heard")
+        reader.audioPlaybackService.onPlaybackFinished?()
+        XCTAssertEqual(reader.cursorPlace, next)
+        reader.cursorPlace = TextPlace(chapter: 1, offset: 0)
+        reader.playAudioChapter()
+        XCTAssertEqual(reader.cursorPlace, next)
+        // A listener inside it stays there.
+        let inside = TextPlace(chapter: 1, offset: 50)
+        reader.cursorPlace = inside
+        reader.playAudioChapter()
+        XCTAssertEqual(reader.cursorPlace, inside)
+
+        reader.cursorPlace = TextPlace(chapter: 0, offset: 0)
+        reader.nextHeading()
+        XCTAssertEqual(reader.cursorPlace, next)
+        reader.previousHeading()
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        reader.toggleHeadingSkip(try XCTUnwrap(reader.headings.first { $0.text == "Fares" }))
+        XCTAssertEqual(reader.audioPlaybackService.stopsAfterLastClip?(), false, "included again, it follows")
+    }
+
+    /// A skip by seconds lands beyond a chapter the listener skips, or at
+    /// the book's own end or start. Inside such a chapter it moves within it.
+    func testASkipBySecondsPassesOverASkippedChapter() throws {
+        let reader = try reader(initialPause: 0)
+        let skips: [(skipped: Int, from: TextPlace, ticks: Int, to: TextPlace)] = [
+            (1, TextPlace(chapter: 0, offset: 80), 50, TextPlace(chapter: 2, offset: 0)),
+            (1, TextPlace(chapter: 2, offset: 20), -50, TextPlace(chapter: 0, offset: 70)),
+            (1, TextPlace(chapter: 1, offset: 20), 50, TextPlace(chapter: 1, offset: 70)),
+            (2, TextPlace(chapter: 1, offset: 80), 50, TextPlace(chapter: 2, offset: 99)),
+            (0, TextPlace(chapter: 1, offset: 20), -50, TextPlace(chapter: 0, offset: 0)),
+        ]
+        for (skipped, from, ticks, to) in skips {
+            reader.book.skippedHeadingIDs = [reader.headings[skipped].id]
+            reader.cursorPlace = from
+            reader.skipCharacters(count: ticks)
+            XCTAssertEqual(reader.cursorPlace, to)
+        }
+    }
+
+    /// A timer for the end of the heading stops where the chapter playing ends, and Play goes on with the next one not skipped.
+    func testEndOfHeadingStopsBeforeASkippedChapter() throws {
+        let reader = try reader(skipping: ["Fares"], initialPause: 0)
+        reader.startSleepTimer(duration: .endOfHeading)
+        XCTAssertEqual(reader.sleepTimerNextHeading?.text, "Timetable")
+        reader.audioPlaybackService.onPlaybackFinished?()
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 2, offset: 0))
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement)
+    }
+
+    /// With every later chapter skipped, the book ends where it stands.
+    func testAnAudiobookEndsBeforeItsSkippedLastChapters() throws {
+        let reader = try reader(skipping: ["Fares", "Timetable"], initialPause: 0)
+        reader.book.localEndOfBookBehavior = EndOfBookBehavior.stop.rawValue
+        reader.audioPlaybackService.onPlaybackFinished?()
+        XCTAssertTrue(reader.hasFinishedBook)
         XCTAssertNil(reader.audioPlaybackService.loadedURL)
     }
 

@@ -177,6 +177,18 @@ final class PhoneShortcutKeysTests: XCTestCase {
 
     // MARK: - Which Key Runs a Command
 
+    /// Sync Now's key answers with sync off, where it can do nothing: its silence would pass for a sync.
+    func testTheKeyForSyncNowSaysThatSyncIsOff() throws {
+        XCTAssertFalse(SyncCenter.shared.status.isOn, "No test syncs the app's own library")
+        let press = try XCTUnwrap(
+            PhoneShortcuts.commonHandler(.syncNow, library: LibraryViewModel(initializeServices: false)), "The key does nothing"
+        )
+        let schedule = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = schedule }
+        XCTAssertEqual(VoiceOverAnnouncer.collectingAnnouncements { press() }.map(\.message), [SyncWording.statusOff])
+    }
+
     /// On every kind of row, each key the row takes is named by the command
     /// it runs there: Book Settings', by Feed Settings on a feed and by Speak Full
     /// Info on a folder. So no name promises what its key does not do.
@@ -570,7 +582,7 @@ final class PhoneShortcutKeysTests: XCTestCase {
 
     /// The list a screen shows at Command-Slash names the keys that can't be
     /// changed: its own, and those of the screens it opens, which have no list
-    /// (FR123). Each is a key a button can have.
+    /// (FR123). Each is a key a button can have, but for Paste, which UIKit answers.
     func testTheListNamesTheKeysThatCannotBeChanged() {
         var library = screen(.library, PhoneShortcuts.library)
         library.openSettings = {}
@@ -582,7 +594,7 @@ final class PhoneShortcutKeysTests: XCTestCase {
             "Cancel Import: Command + Period", "Cancel Audio Conversion: Command + Period",
             "Search Library: Stop: Command + Period", "Edit Details: Save: Command + Return",
         ])
-        XCTAssertTrue(library.fixedKeys.allSatisfy { $0.key.keyboardShortcut != nil })
+        XCTAssertEqual(library.fixedKeys.filter { $0.key.keyboardShortcut == nil }.map(\.name), ["Paste Web Address"])
 
         XCTAssertEqual(screen(.reader, PhoneShortcuts.reader).fixedKeys.map(\.name), ["Search Library: Stop", "Edit Details: Save"])
         XCTAssertEqual(screen(.recording, PhoneShortcuts.recording).fixedKeys.map(\.name), [])

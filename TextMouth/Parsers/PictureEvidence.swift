@@ -313,7 +313,7 @@ package struct PictureEvidence: Equatable, Sendable, Codable {
         let kept = classifications
             .filter { $0.confidence.isFinite && $0.confidence >= rules.labelThreshold }
             .filter { !KindIdentifier.all.contains($0.identifier) && !$0.identifier.isEmpty }
-            .sorted { first, second in
+            .sortedStably { first, second in
                 first.confidence != second.confidence
                     ? first.confidence > second.confidence
                     : first.identifier < second.identifier

@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 What puts a synced book's files on a device or takes them off: a package deleted in Finder, Replace Existing over a book that is away, a kept book, and Remove Download.
-Then an older library.json put back from a backup.
+Then an older library.json put back from a backup, and a merge that can't be saved.
 Last, how the iPhone stays awake for the sync that sends its changes.
 A book whose files are away is a placeholder ([Library sync: books and rules](library-sync-store.md#placeholders-and-the-pointer)).
 
@@ -76,6 +76,7 @@ A folder left empty, or with nothing but the book's record and Finder's own hidd
 A library.json put back from a backup differs from the baseline, so the next recording would send its values as the listener's newest.
 `SyncEngine.saveBaseline` therefore notes the `indexNumber` that this process last read, wrote or tried to write.
 A write that failed counts too, since what is recorded after it is newer than the file.
+So does a save that a feed's own index ended before library.json was tried (`countUntriedLibraryFile`).
 
 `LibraryPersistenceService.load` takes an index with a smaller number, or with none, for older (`.older`) and makes the library again:
 - the rows from the packages' records, as for an index that is gone; a package whose record can't be read keeps the copy's row;
@@ -86,6 +87,19 @@ An index taken for older by mistake costs that rebuild, and what was changed in 
 No book, place or bookmark is lost.
 `load` doesn't save it: a save before launch's repair would clear the [checkpoint journal](library-index.md#who-may-write-the-library), so `loadLibraryIndex` saves after it.
 Neither a baseline without a number, from before 0.6.19, nor sync that is off, nor a library in a cloud folder makes an index older.
+
+## A merge that can't be saved
+<!-- id: library-sync-unsaved; keys: B379, didApply, noteUnsaved, absorbUnsaved, noteSaved, unsavedFeedIDs, full disk, failed save; src: TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
+
+When the library or a feed's record can't be saved after a merge, as on a full disk, the merged rows stay in memory and their keys wait for the next sync.
+From then on the baseline in memory goes with the library in memory, and `baseline.json` with what the next start finds (`SyncProjection.saved`).
+That start makes the library again from the packages' records, since its library.json is behind.
+So `baseline.json` keeps an old value only where a file that couldn't be written has it: `syncUnsavedRecords` names those files, and `SyncUnsavedRecords.holds(_:)` says it for each key.
+`SyncEngine.didApply` notes what the merge brought, and the next recording takes into the baseline what the library has of it (`absorbUnsaved(in:removed:unsaved:)`).
+So none of it goes out as a change made here, whatever the other devices say by then, but a change the listener makes of it does.
+A sync that goes on to download changed books makes that recording first, since the downloads can take minutes.
+Only a change back to what the file has, made in the seconds before that recording, is not seen: the next sync brings the merged value again.
+Once a merge lands, all of the library is saved, and the two baselines are one again (`noteSaved(besides:)`), but for a feed whose record still waits.
 
 ## A book replaced before its download
 <!-- id: library-sync-replaced-away; keys: B255, unheld, replacementVersion, learningFiles, listingFilesThatWaited, sync off; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/DuplicateReplacement.swift, TextMouth/Models/Sync/SyncFormats.swift -->
@@ -161,8 +175,7 @@ The pointer keeps the list of the version it names, and `madeHere` where this de
 - its list reaches back past it: both name an earlier version, or the list goes to `beginning`.
 
 `StoreUpdatePlan.make` then keeps each of the book's own files that would go, as a kept download, unless the version both were made from had it: that one was replaced knowingly.
-Where that version is damaged or not in the folder, each file that goes is kept.
-Every device that holds such a file keeps it.
+Where that version is damaged or not in the folder, each file that goes is kept, on every device that holds it.
 Of a file that Remove Download freed, only the device that made the version (`madeHere`) fetches a copy, since no device may have the file any more.
 
 A change not uploaded yet needs no list, since the pointer already tells it from the version held.
@@ -170,13 +183,15 @@ The file here stays the book, the incoming one becomes the kept download, and th
 Under two names the package would hold two books, so `withoutRivals` leaves the incoming file out and the row keeps its own.
 
 Uploaded or not, what only this device's version changed stays, too (FU20).
-`StorePointer.countingAsUnsent(since:wonBy:)` compares three lists: the version both were made from, the one here, and the later one.
+`StorePointer.countingAsUnsent(since:wonBy:hasSections:)` compares three lists: the version both were made from, the one here, and the later one.
 A file the later version left as it was, and this one changed, added or deleted, counts as a change yet to go up, so the next version has both devices' work.
 The package's pointer says so only once the update has ended: if it is put off or stopped, the next to come can be a version made with this one seen.
 A file both changed goes to the later version, and the other is kept as above, unless [one of the two went on from the other](#an-earlier-file-of-the-book-that-comes-back).
 A file that is away says nothing of the others, unless it is a new one of the book's own that the later version didn't drop: then that version wins whole.
 Without the version both were made from, the later one wins unless the device can still identify [an earlier draft](#a-draft-that-returns-with-another-devices-book).
 Where both versions still share a track of an audiobook, each side's new tracks join as before.
+A talking book's manifest.json has each section's times in the tracks, so where both changed a file of one, `StoreUpdatePlan.keepsRecording(here:there:isUnsent:)` gives it whole to one device (DR30).
+That is the one that changed the sound, before one that only changed names; its manifest moves in first, so that no stop leaves old times beside new sound.
 
 `StoreUpdateOutcome.keptBothFiles` has `syncDidUpdateContent` announce once where the other file is (`SyncWording.keptBothFiles`), with `StoreUpdateOutcome.usesOwnFile` saying which words are said.
 What [a pointer of an older TextMouth leaves unclear](library-sync-store.md#a-book-whose-own-file-has-such-a-name) is kept without that announcement, since there may have been only one change.

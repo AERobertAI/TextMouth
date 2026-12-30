@@ -276,6 +276,9 @@ struct PhoneLibraryView: View {
             placement: .navigationBarDrawer(displayMode: .always),
             prompt: Text(PhoneLibraryVocabulary.searchPrompt)
         )
+        // As in the other search fields, a name is looked for as it is written: the keyboard's correction made another of an
+        // author it doesn't know.
+        .autocorrectionDisabled()
         .searchFocused($searchFieldFocused)
         // While Settings covers the list, leave its announcements alone.
         // On return, arrive() reads the latest definition and sort together.
@@ -729,13 +732,11 @@ struct PhoneLibraryView: View {
         case .readingListOptions:
             // Each choice is saved as it is made; Done closes the sheet.
             PhoneReadingListOptionsSheet(library: library)
-        case .bookInfo(let bookID):
-            if let book = library.bookByID(bookID) {
-                BookSettingsSheet(BookSettingsModel(
-                    book: book, library: library, settings: model.settings, info: bookInfo,
-                    fromReadingList: rows.location.keepsItsOwnOrder, pauseBook: { [session = model.session] in session.pauseBookForPreview() }
-                ))
-            }
+        case .bookInfo(let book):
+            BookSettingsSheet(BookSettingsModel(
+                book: book, library: library, settings: model.settings, info: bookInfo,
+                fromReadingList: rows.location.keepsItsOwnOrder, pauseBook: { [session = model.session] in session.pauseBookForPreview() }
+            ))
         case .folder(let request):
             folderSheet(request)
         case .moveSelection(let move):
@@ -744,12 +745,9 @@ struct PhoneLibraryView: View {
         case .exportSelection(let books):
             exportSheet(books, checkSelection: rows.checkedFiles(_:))
                 .environment(\.systemFocusOnArrival, true)
-        case .export(let bookID):
-            // A book gone meanwhile has no sheet. What keeps the app running
-            // while an export does is the life cycle's.
-            if let book = library.bookByID(bookID) {
-                exportSheet([book])
-            }
+        case .export(let book):
+            // What keeps the app running while an export does is the life cycle's.
+            exportSheet([book])
         case .exportFolder(let selection):
             exportSheet(selection.books, checkSelection: selection.check(in: library))
         }
@@ -770,7 +768,7 @@ struct PhoneLibraryView: View {
     /// Slice 2b's folder sheet for `request`, one initializer for each. Each
     /// holds its own navigation stack and title, closes itself, and says its
     /// own words; focus returns in `sheetClosed()`, to the row in the place
-    /// of one that left. A book gone meanwhile has no sheet.
+    /// of one that left.
     @ViewBuilder
     private func folderSheet(_ request: PhoneLibraryFolderSheet) -> some View {
         switch request {
@@ -788,10 +786,8 @@ struct PhoneLibraryView: View {
             PhoneFolderSheet(library: library, moving: folder) { _ in }
         case .delete(let folder):
             PhoneFolderSheet(library: library, deleting: folder) { _ in }
-        case .moveBook(let bookID):
-            if let book = library.bookByID(bookID) {
-                PhoneFolderSheet(library: library, movingBooks: [book]) { _ in }
-            }
+        case .moveBook(let book):
+            PhoneFolderSheet(library: library, movingBooks: [book]) { _ in }
         }
     }
 
@@ -1184,7 +1180,7 @@ struct PhoneLibraryView: View {
     private func searched(_ text: String) {
         rows.search(for: text)
         searchCountTask?.cancel()
-        guard !text.isEmpty else {
+        guard rows.isSearching else {
             saidNoMatches = false
             return
         }
@@ -1392,10 +1388,10 @@ struct PhoneLibraryView: View {
             case .note: return nil
             }
         }
-        guard let row = rows.row(id),
-              let choice = PhoneShortcuts.rowCommand(
-                  action, on: row, editing: bar != nil, feedInFolder: { LibraryFeedFolders.shared.feedID(inFolder: $0) }
-              ) else { return nil }
+        guard let row = rows.row(id) else { return nil }
+        guard let choice = PhoneShortcuts.rowCommand(
+            action, on: row, editing: bar != nil, feedInFolder: { LibraryFeedFolders.shared.feedID(inFolder: $0) }
+        ) else { return bar == nil ? refusal(of: action, on: id) : nil }
         return {
             performing(on: row) { command in
                 switch id {
@@ -1409,6 +1405,34 @@ struct PhoneLibraryView: View {
         }
     }
 
+    /// What `action`'s key does on the row `id`, which doesn't offer the command: it says why, in the Mac's words, for a book that
+    /// can't move that way, is on the Reading List already or not at all, stays in its feed, or is in none or not from the web. Nil
+    /// for any other.
+    private func refusal(of action: ShortcutAction, on id: PhoneRowID) -> PhoneShortcuts.Handler? {
+        var books: [Book] = []
+        if case .book(let bookID) = id, let book = library.bookByID(bookID) { books = [book] }
+        switch action {
+        case .moveBookUp, .moveBookDown:
+            return {
+                PhoneAnnouncer.say(library.moveSelection(
+                    Set(books.map(\.id)), direction: action == .moveBookUp ? -1 : 1, at: rows.location,
+                    sortedBy: library.sortState(at: rows.location)
+                ))
+            }
+        case .addToReadingList:
+            return { library.addToReadingList(books, announcingFrom: nil) { words, _ in PhoneAnnouncer.say(words) } }
+        case .removeFromReadingList:
+            return { library.removeFromReadingList(books, announcingFrom: nil) { words, _ in PhoneAnnouncer.say(words) } }
+        case .moveToFolder:
+            // Only a feed's item is a book that Move to Folder leaves out.
+            guard let left = LibraryTransitionWording.feedItemsLeft(titles: books.map(\.title)) else { return nil }
+            return { PhoneAnnouncer.say(left) }
+        case .moveToLibrary:
+            return { PhoneFeedsHub.shared.presenter.requestMoveToLibrary(books, in: PhoneFeedsHub.shared.context(in: library)) }
+        case .reloadFromWeb: return { PhoneAnnouncer.say(WebSourceWording.notFromWeb) }
+        default: return nil
+        }
+    }
 
     /// The shared runner speaks immediately. Let the menu close first,
     /// then verify sync itself as the row notes can lag a change by a turn.
@@ -1470,9 +1494,9 @@ struct PhoneLibraryView: View {
             PhoneKeepOnAllDevices.set(action == .keepOnAllDevices, book)
             rows.rebuild()
         case .moveToFolder:
-            open(.folder(.moveBook(bookID)), from: .row(.book(bookID)))
+            open(.folder(.moveBook(book)), from: .row(.book(bookID)))
         case .export:
-            open(.export(bookID), from: .row(.book(bookID)))
+            open(.export(book), from: .row(.book(bookID)))
         case .editAudio:
             // The editor's screen covers everything, presented by the root (`PhoneAudioEditorHub`); focus returns to
             // this row as it closes.
@@ -1571,7 +1595,7 @@ struct PhoneLibraryView: View {
             guard bookInfoRequest == request else { return }
             bookInfoRequest = nil
             bookInfo = info
-            open(.bookInfo(book.id), from: .row(.book(book.id)))
+            open(.bookInfo(book), from: .row(.book(book.id)))
         }
     }
 

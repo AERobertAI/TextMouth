@@ -173,7 +173,7 @@ private struct PrintBlockMaker {
             }
             var rest = cell[...]
             var written = 0
-            for page in pages.filter({ $0.column == column }).sorted(by: { $0.offset < $1.offset }) {
+            for page in pages.filter({ $0.column == column }).sortedStably(by: { $0.offset < $1.offset }) {
                 runs.append(ExportRun(String(rest.prefix(page.offset - written))))
                 runs.append(ExportRun("", pageBreak: page.page))
                 rest = rest.dropFirst(page.offset - written)

@@ -234,7 +234,9 @@ struct GesturePattern {
 }
 
 /// Lets the user build the event sequence on the Mac: a list of pickers, one
-/// per pattern step, plus + / – buttons to grow or shrink the sequence.
+/// per pattern step, plus + / – buttons to grow or shrink the sequence. Each
+/// button says the pattern as it is then, as on the iPhone: a new step comes
+/// above the button pressed, and nothing else tells of one that has gone.
 private struct GesturePatternEditor: View {
     @Binding var patternString: String
 
@@ -262,6 +264,7 @@ private struct GesturePatternEditor: View {
 
                     Button(role: .destructive) {
                         editor.removeStep(index)
+                        VoiceOverAnnouncer.announce(editor.summary)
                     } label: {
                         Image(systemName: "minus.circle")
                     }
@@ -272,6 +275,7 @@ private struct GesturePatternEditor: View {
 
             Button {
                 editor.addStep()
+                VoiceOverAnnouncer.announce(editor.summary)
             } label: {
                 Label(MiscellaneousSettingsWording.addStepTitle, systemImage: "plus.circle")
             }
