@@ -266,9 +266,12 @@ Other languages have [rules and signs of our own](#braille-rules-of-our-own).
 - Contracted Hungarian alone has rules for reading: two short words in one cell each aren't read inside a word, and `mend_hungarian_endings` gives an ending the vowel that its word asks for (B317).
 
 ### Braille layout and options
-<!-- id: braille-layout-options; keys: BrailleLayout, BraillePageFormat, BraillePrintPageNumber, showsPrintPages, BrailleLineEnd, BrailleFileCode, replacedTable, BrailleTablePicker; src: TextMouth/Services/BrailleLayout.swift, TextMouth/Services/BraillePrintPageNumber.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->
+<!-- id: braille-layout-options; keys: BrailleLayout, BraillePageFormat, BraillePrintPageNumber, showsPrintPages, stanza, BrailleFileCode, replacedTable, BrailleTablePicker; src: TextMouth/Services/BrailleLayout.swift, TextMouth/Export/BraillePrintBlock.swift, TextMouth/Services/BraillePrintPageNumber.swift, TextMouth/Services/BrailleDocumentWriter.swift, TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Views/Export/BookExportSheet.swift -->
 
 - Layout: BrailleLayout is pure Swift over translated cells: BANA's margins, each list set apart by blank lines (setListsApart), pagination (Paginator), and the cuts of a word too long for a line (cutLength(of:room:)).
+- Line breaks: a block's print keeps them as line feeds, and BrailleDocumentWriter makes a block of each line before it translates (BraillePrintBlock.linesApart(in:)).
+  A paragraph's lines are list items of depth 1 with the number of their stanza, by which setListsApart parts one stanza from the next (Braille Formats 2016, §13.3.1 and §13.4.1a).
+  A list item's later lines go on with it (isContinuation).
 - Print pages (PG15): BrailleLayoutBlock carries the pages that begin with a block, and Paginator shows them by Braille Formats 2016, §1.11, whose sections the code cites.
   The number ends line 1, which LineFiller fills that much shorter; a page that begins further down has a line of dots 3-6; and a page that goes on has a letter before its number, up to "zz", the last the rule names.
   BraillePrintPageNumber turns a label into cells, all labels of a book at once, since "6-12" beside "6-11" is page 12 of chapter 6 and "44-45" beside "46" is two pages.
