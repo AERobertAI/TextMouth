@@ -23,16 +23,15 @@ An audiobook's speed and its pitch are set apart.
 - At pitch 1, the recording is played as it was before audiobooks had a pitch.
 - A pitch never reaches the voice: Where Am I? and the other words TextMouth speaks in a voice keep the voice's own pitch.
 
-What a pitch other than 1 costs (FU47):
-- What is heard runs 93 milliseconds behind the player's clock, 85 at 48 kHz.
-  The place saved, Where Am I?, bookmarks, the chapter shown, and the transcript following are 93 milliseconds ahead of what you heard.
-- Each jump, such as a skip or a chosen chapter, starts with 93 milliseconds of silence, and a resume can skip up to 93 milliseconds.
-- The last 93 milliseconds of each file are never heard.
-  A DAISY clip that does not run on into the next within 5 milliseconds loses its last 93 milliseconds too.
-- TextMouth does not make up for this delay.
-- The pause between two files of a book is about a quarter of a second longer.
+At a pitch other than 1 you hear all of the recording, though the sound comes 93 milliseconds after the player's clock, 85 at 48 kHz (FU47):
+- The last word of each file, and of each DAISY clip, is heard whole.
+- After a pause or a change of speed the book goes on from where you last heard it.
+- The place saved, Where Am I?, bookmarks, the chapter shown, and the transcript following are those of what you hear, within about two hundredths of a second.
+
+What such a pitch costs:
+- Each start, by Play, a skip, a chosen chapter, or a change of speed, takes about a third of a second to sound, where pitch 1 takes less than a tenth.
+- The pause between two files of a book, or between two clips of a DAISY chapter that do not run on, is about a third of a second longer.
   If the next file takes time to load, the pause can be longer still, and its first words may play at their original pitch.
-- A change of speed leaves about a tenth of a second of silence.
 - If the Mac has no unit to shift pitch with, or one that can't take the recording's format, the book plays at its own pitch and the debug log says AUDIO_PITCH_BYPASSED (see [The diagnostic logs](library-logs.md)), and AUDIO_PITCH_FAULTS when part of its audio could not be shifted.
 - When you change the pitch from 1 just as a file starts, TextMouth waits until it can play at the new pitch.
   If the player says it is playing but its clock stops moving, TextMouth stops playback after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
@@ -40,6 +39,7 @@ What a pitch other than 1 costs (FU47):
 
 Not yet checked:
 - Pitch over AirPlay, and across a switch between AirPods and the Mac, which may skip up to 93 milliseconds and add 93 of silence.
+- Whether a moment is left out as you first change the pitch from 1 while a file plays.
 
 ## Audio that TextMouth converts as it is imported
 <!-- id: audio-that-textmouth-converts-as; keys: afconvert, afinfo, Ogg, AC-3, AMR, MP2, CAF, Wave64; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/ImportAudioConverter+Tags.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift -->
