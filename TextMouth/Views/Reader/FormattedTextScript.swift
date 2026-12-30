@@ -1148,15 +1148,20 @@ enum FormattedTextScript {
       // What stays an item, a line, or a voice of its own to VoiceOver.
       const apart = 'a,br,button,input,select,textarea,img,svg,math,audio,video,canvas,object,iframe,details,table,'
         + 'ul,ol,dl,[role],[lang],[tabindex],[aria-label],[aria-labelledby],[aria-hidden]';
-      // The paragraphs this script gave their role.
-      const telling = new Set();
+      // The paragraphs this script gave their role, with the one each had:
+      // `paragraph` where `prepare` made the element, or none.
+      const telling = new Map();
       function tellOfSwipes(tells) {
-        telling.forEach((element) => element.removeAttribute('role'));
+        telling.forEach((role, element) => {
+          if (role) { element.setAttribute('role', role); } else { element.removeAttribute('role'); }
+        });
         telling.clear();
         for (const {element} of tells ? blocks : []) {
-          if (element.localName !== 'p' || element.hasAttribute('role') || element.querySelector(apart)) { continue; }
+          const role = element.getAttribute('role');
+          const isParagraph = role === 'paragraph' || (role === null && element.localName === 'p');
+          if (!isParagraph || element.querySelector(apart)) { continue; }
           element.setAttribute('role', 'text');
-          telling.add(element);
+          telling.set(element, role);
         }
         return telling.size;
       }

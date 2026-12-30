@@ -416,6 +416,23 @@ final class FormattedBookSourceTests: XCTestCase {
         }
     }
 
+    /// On the iPhone a paragraph that only line breaks part tells of VoiceOver's swipe onto it, as a `p` does, and is a paragraph
+    /// again once it needn't. One with a link stays as it is.
+    @MainActor
+    func testAParagraphPartedByLineBreaksTellsOfSwipes() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("<html><body><div>One.<br><br><a href='#x'>Two</a>.</div><p>Three.</p></body></html>",
+                       reading: "One.\n\nTwo.\n\nThree.", in: page)
+        let roles = await page.script("""
+            return [true, false].map((tells) => {
+              textmouth.tellOfSwipes(tells);
+              return Array.from(document.querySelectorAll('span, p'), (element) => element.getAttribute('role') ?? 'none').join();
+            });
+            """) as? [String]
+        XCTAssertEqual(roles, ["text,paragraph,text", "paragraph,paragraph,none"])
+    }
+
     /// A web page read as several chapters shows only the words of the one shown, also where they stand right in the body or only
     /// line breaks part them. Text in no element of its own can't be hidden, so the other chapters' words showed as well.
     @MainActor
