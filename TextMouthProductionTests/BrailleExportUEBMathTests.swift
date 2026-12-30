@@ -152,6 +152,29 @@ final class BrailleExportUEBMathTests: XCTestCase {
         XCTAssertEqual(joined.last?.equations.first?.range.lowerBound, 1)
     }
 
+    /// A literal marker in the book loses its two high dots before the
+    /// writer inserts its own. Its emphasis must survive the cleanup.
+    func testLiteralMarkerBesideAnEquationStaysPrint() throws {
+        let hidden = String(try XCTUnwrap(Unicode.Scalar(0xFDEF)))
+        let eq = try equation("<msup><mi>x</mi><mn>2</mn></msup>")
+        var run = ExportRun(eq.reading)
+        run.equation = eq
+        let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: [
+            .paragraph([ExportRun("o⣿o" + hidden + " ", isStrong: true), run]),
+            .paragraph([ExportRun("o⠿o ", isStrong: true), run]),
+        ])
+        let blocks = BrailleExportBlocks.printBlocks(of: document)
+        let folder = try makeSandboxDirectory("UEBLiteral")
+        let options = BrailleExportOptions(page: BraillePageFormat(numbersPages: false), table: "en-ueb-g2.ctb")
+        let pages = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: folder)
+        let rows = pages.flatMap { $0 }.filter { !$0.isEmpty }
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows.first, rows.last)
+        let text = try XCTUnwrap(rows.first)
+        XCTAssertTrue(text.contains("⠿"))
+        XCTAssertTrue(text.hasSuffix("⠭⠰⠔⠼⠃"))
+    }
+
     /// The table should see a word on either side of punctuation (RUEB 7.5–6).
     /// Only the equation itself should differ from the same text with "oak".
     func testEquationPunctuationAndEmphasisInEveryUEBTable() throws {

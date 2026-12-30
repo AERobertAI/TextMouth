@@ -259,6 +259,9 @@ enum BrailleDocumentWriter {
     /// `printForBraille(_:)` of a text with its emphasis: each scalar kept
     /// keeps its emphasis, and a scalar removed takes its emphasis with it.
     static func printForBraille(_ text: EmphasizedText) -> EmphasizedText {
+        // Most print can go to the translator unchanged, with its existing
+        // scalar count and emphasis. Only rebuild when a cell needs cleaning.
+        if text.text.unicodeScalars.allSatisfy({ printScalar($0) == $0 }) { return text }
         guard text.hasEmphasis else { return EmphasizedText(printForBraille(text.text)) }
         var result = EmphasizedText()
         for (scalar, flags) in zip(text.text.unicodeScalars, text.emphasis) {
