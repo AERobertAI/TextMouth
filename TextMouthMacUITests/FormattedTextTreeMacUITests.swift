@@ -56,28 +56,30 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(windowless.isEmpty, "No window for \(windowless.count) of 5 launches:\n\(windowless.joined(separator: "\n"))")
     }
 
-    /// After TextMouth was ended by force, the next launch shows no reader but that of the book it was opened for, and none
-    /// when it is started by itself. macOS opens an app's windows again then, and until 0.6.21 it brought the readers back (B384).
+    /// After TextMouth was ended by force, macOS opens its windows again at the next launch, whatever the app asks for at an
+    /// ordinary quit: a reader that had been open for 20 s or longer came back alone, without the Library (B384). After 3 and
+    /// 10 s none did, so the reader stays open for 30 here.
     func testNoReaderComesBackAfterTextMouthWasEndedByForce() throws {
-        let anyReader = NSPredicate(format: "title BEGINSWITH 'Book: '")
-        let samples = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("format-samples/fb2")
-        for (file, title) in [("harbour-utf8.fb2", "Harbour Notes"), ("tariff-office.fb2", "The Tariff Office")] {
-            let app = try launch(opening: samples.appendingPathComponent(file))
-            let reader = app.windows.matching(NSPredicate(format: "title BEGINSWITH %@", "Book: \(title)")).firstMatch
-            XCTAssertTrue(reader.waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
-            let readers = app.windows.matching(anyReader).allElementsBoundByIndex
-            // Each reader leaves its title and its words in the log.
-            let described = readers.map { "\($0.title): \($0.staticTexts.allElementsBoundByIndex.map { "\($0.value ?? "")" })" }
-            print("READERS with \(title) opened: \(described)")
-            XCTAssertEqual(readers.count, 1, "Readers beside that of \(title): \(described)")
-            // XCTest ends the app by force. An ordinary quit would have macOS forget its windows.
-            app.terminate()
-        }
+        // An ordinary quit first, so that no window of an earlier test is running or remembered.
+        let earlier = try launch()
+        XCTAssertTrue(earlier.windows.firstMatch.waitForExistence(timeout: Self.patience), "No window:\n\(earlier.debugDescription)")
+        earlier.typeKey("q", modifierFlags: .command)
+        XCTAssertTrue(earlier.wait(for: .notRunning, timeout: Self.patience), "TextMouth didn't quit")
+
+        // A book of its own: opened again, another test's would bring up the question about a duplicate.
+        let folder = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent()
+        let read = try launch(opening: folder.appendingPathComponent("format-samples/fb2/harbour-utf8.fb2"))
+        waitForReader(of: "Harbour Notes by A. Sample", in: read)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 30))
+        // XCTest ends the app by force.
+        read.terminate()
+        XCTAssertTrue(read.wait(for: .notRunning, timeout: Self.patience), "TextMouth didn't end")
+
         let app = try launch()
-        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: Self.patience), "No window:\n\(app.debugDescription)")
-        let reader = app.windows.matching(anyReader).firstMatch
-        XCTAssertFalse(reader.waitForExistence(timeout: 3), "A reader came back: \(reader.title)")
-        print("WINDOWS of TextMouth started by itself: \(app.windows.allElementsBoundByIndex.map(\.title))")
+        let library = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Library'")).firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: Self.patience), "No Library:\n\(app.debugDescription)")
+        let reader = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Book: '")).firstMatch
+        XCTAssertFalse(reader.waitForExistence(timeout: 3), "The reader came back")
     }
 
     /// View > Show Text As chooses how the text shows, by the menu's own keys, as a VoiceOver user goes through it, and by the
