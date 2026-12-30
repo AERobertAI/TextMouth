@@ -15,6 +15,14 @@ extension TMouth.Request {
         selectedRoot ?? TextMouthPaths.root(for: .current)
     }
 
+    /// Resolve the parent separately so a missing input under a folder
+    /// link still reserves its name. Lowercase alone misses e.g. Σ and ς.
+    static func reservedPath(_ url: URL) -> String {
+        let parent = url.deletingLastPathComponent().resolvingSymlinksInPath()
+        let item = parent.appendingPathComponent(url.lastPathComponent, isDirectory: false)
+        return CompanionFiles.caseFolded(item.resolvingSymlinksInPath().path)
+    }
+
     /// Resolve the parent even if the leaf does not exist. Never write
     /// through a link into a library or a standalone book package.
     func destination(default name: URL, in folder: URL? = nil, protecting source: URL? = nil) throws -> TMouth.Destination {
@@ -25,9 +33,10 @@ extension TMouth.Request {
         var roots = [TextMouthPaths.root(for: .current), TextMouthPaths.defaultRoot]
         if let selectedRoot { roots.append(selectedRoot) }
         if let source, source.isFolder { roots.append(source) }
+        let path = CompanionFiles.caseFolded(target.path)
         guard parent.isFolder, !["", ".", "..", "/"].contains(named.lastPathComponent),
               roots.allSatisfy({
-                  target.path.lowercased() != $0.resolvingSymlinksInPath().path.lowercased()
+                  !Library.isPath(path, inTreeAt: Self.reservedPath($0))
                       && FileImportService.reasonToKeepOriginal(at: target, dataDirectory: $0) == nil
               })
         else { throw TMouth.Failure(message: TMouthWording.destination) }
@@ -127,7 +136,7 @@ extension TMouth {
             // Protect every input, including hard links, the inside of
             // unpacked books and names that are missing at the outset.
             for file in files where file.pipedAs == nil {
-                reserved.insert(file.url.resolvingSymlinksInPath().path.lowercased())
+                reserved.insert(Request.reservedPath(file.url))
                 if let id = FileIdentity(of: file.url) { inputs.insert(id) }
             }
         }
@@ -152,14 +161,14 @@ extension TMouth {
                 // every destination with every book in a large batch.
                 var path = ""
                 for component in target.url.pathComponents.dropFirst() {
-                    path += "/" + component.lowercased()
+                    path += "/" + CompanionFiles.caseFolded(component)
                     guard !reserved.contains(path) else { throw Failure(message: TMouthWording.destination) }
                 }
             }
             try command.write(plan.file, to: target, writer: writer, force: request.options["--force"] != nil, inputs: inputs)
             // Two originals can have the same stem. Even --force must
             // not discard a result just written by this command.
-            if files.count > 1 { reserved.insert(target.url.path.lowercased()) }
+            if files.count > 1 { reserved.insert(CompanionFiles.caseFolded(target.url.path)) }
         }
     }
 

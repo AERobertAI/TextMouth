@@ -811,6 +811,28 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: result), before)
     }
 
+    /// On a case-insensitive Mac these spellings can name the same item
+    /// even though their lowercase strings differ. An absent input or
+    /// library has no file number with which to notice the collision.
+    func testConversionReservesCaseFoldedNamesBeforeFilesExist() throws {
+        let source = try TextPipelineFixtures.writeText("Keep this.", named: "Σ.md", for: self)
+        let folder = source.deletingLastPathComponent()
+        let output = folder.appendingPathComponent("Σ.txt")
+        let alias = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent("Alias")
+        try FileManager.default.createSymbolicLink(at: alias, withDestinationURL: folder)
+        let otherName = alias.appendingPathComponent("ς.txt")
+        let args = ["convert", "-fttxt", source.path]
+        let batch = call(args + [otherName.path])
+        XCTAssertEqual(batch.status, 1)
+        XCTAssertTrue(batch.bytes.isEmpty)
+        XCTAssertTrue(batch.error.contains("Σ.md: \(TMouthWording.destination)"))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+        let single = call(args + ["--data-dir", otherName.path])
+        refused(single)
+        XCTAssertEqual(single.error, TMouthWording.destination + "\n")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+    }
+
     /// A lost output stream is not a bad input. A later --force must
     /// never replace a file whose success could not be reported.
     func testBrokenOutputStopsTheWholeBatch() throws {
