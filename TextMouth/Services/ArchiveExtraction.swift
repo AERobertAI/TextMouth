@@ -468,9 +468,10 @@ final class ArchiveExtractionDirectory {
     static let namePrefix = "extract-"
 
     /// The folder extraction directories are made in: this Mac's, or the
-    /// data directory's when that is on another volume.
+    /// data directory's when that is on another volume. A private home has
+    /// its own, which goes with it.
     static var defaultParent: URL {
-        ImportScratchSpace.archiveExtractionFolder()
+        ImportRun.home.localFolder(ImportScratchSpace.archiveExtractionFolder())
     }
 
     /// The extraction directory.
@@ -511,6 +512,13 @@ final class ArchiveExtractionDirectory {
             throw error
         }
         return made
+    }
+
+    /// Makes one for the import under way. The listener's data directory has to be there for it; a private book needs
+    /// nothing of it.
+    static func makeForImport() throws -> ArchiveExtractionDirectory {
+        if ImportRun.home == .shared { try TextMouthPaths.ensureDirectoryStructure() }
+        return try make()
     }
 
     /// Removes the directory with everything extracted into it. Running it

@@ -244,6 +244,11 @@ struct ImportRun {
     /// A batch and a single book share the import queue's observer.
     @TaskLocal static var recognizedFormat: (@Sendable (BookFormat) -> Void)?
 
+    /// Whose the imported book is: the listener's, or a private home's that it has to itself (FR131). It decides where the
+    /// package is built and published and where an archive is unpacked, all of which an import does on the thread it began
+    /// on. `TemporaryBook` checks the home of the finished book too.
+    @TaskLocal static var home: LibraryHome = .shared
+
     /// The name of the file being imported.
     let fileName: String
     /// The step under way, which a failure is attributed to.

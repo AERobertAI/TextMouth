@@ -1550,8 +1550,7 @@ enum FileImportService {
             try run.begin(.extractingArchive)
             let archive = try run.reading(source) { try TarArchive(fileAt: source) }
             guard archive.layout == .singleFile, let file = archive.members.first else { throw TarError.damaged(.header) }
-            try TextMouthPaths.ensureDirectoryStructure()
-            let directory = try ArchiveExtractionDirectory.make()
+            let directory = try ArchiveExtractionDirectory.makeForImport()
             extraction = directory
             try ArchiveExtractor.extract(ownArchive: archive, into: directory.archiveDirectory, budget: ArchiveBudget())
             try run.checkSources()
@@ -1585,8 +1584,7 @@ enum FileImportService {
         defer { scratch?.remove() }
         let link: URL = try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
             try run.begin(.readingSource)
-            try TextMouthPaths.ensureDirectoryStructure()
-            let directory = try ArchiveExtractionDirectory.make()
+            let directory = try ArchiveExtractionDirectory.makeForImport()
             scratch = directory
             try FileManager.default.createDirectory(at: directory.archiveDirectory, withIntermediateDirectories: true)
             return try mailboxLink(to: messages, in: directory.archiveDirectory)
@@ -1905,8 +1903,7 @@ enum FileImportService {
             // Packing writes the book's file, which a failure names as copying
             // it into the library.
             try run.begin(.copying)
-            try TextMouthPaths.ensureDirectoryStructure()
-            let directory = try ArchiveExtractionDirectory.make()
+            let directory = try ArchiveExtractionDirectory.makeForImport()
             extraction = directory
             let packed = try packPublication(publication, at: folder, checksum: checksum, into: directory.directory)
             return (packed, checksum)
@@ -2695,13 +2692,13 @@ enum FileImportService {
         let destination = try destinationPackageURL(
             title: title, author: author, dateAdded: identity.dateAdded, bookID: identity.id, folderPath: folderPath
         )
-        return (try ImportStaging.makeEmpty(publishingTo: destination), identity.id, identity.dateAdded)
+        return (try ImportStaging.makeEmpty(publishingTo: destination, in: ImportRun.home), identity.id, identity.dateAdded)
     }
 
     /// Where an import publishes a book's package: in the library folder
     /// `folderPath`, whose directory is created first if needed, under the
     /// name the book's title, author, date added, and ID give it, which no
-    /// other book's package shares.
+    /// other book's package shares. A private home has one package.
     static func destinationPackageURL(
         title: String,
         author: String,
@@ -2709,6 +2706,7 @@ enum FileImportService {
         bookID: UUID,
         folderPath: String
     ) throws -> URL {
+        if let package = ImportRun.home.package { return package }
         try TextMouthPaths.ensureDirectoryStructure()
         if !folderPath.isEmpty {
             try TextMouthPaths.ensureLibrarySubfolder(folderPath)
@@ -2766,7 +2764,8 @@ enum FileImportService {
         attachingTranscript: (Book, BookContentIndex) throws -> Void = { _, _ in },
         publish: (ImportStaging) throws -> Void = { try $0.publish() }
     ) throws -> ImportedBook {
-        var staged = staged
+        // Every import passes here before it reads a word, so what is kept of the text goes to the book's own home.
+        var staged = staged.inHome(staging.home)
         let leftOutNotice = try convertImportedAudio(
             of: &staged,
             in: staging,
@@ -2816,10 +2815,11 @@ enum FileImportService {
     /// library folder in place. An empty folder that was renamed, moved or
     /// deleted since the import began took its directory along at once. The
     /// book still goes to the old place, and the library brings it to where
-    /// the folder is by now (`LibraryViewModel.followFolder(of:)`).
+    /// the folder is by now (`LibraryViewModel.followFolder(of:)`). A
+    /// private book is in no folder of the library.
     static func beginPublishing(_ book: Book, from staging: ImportStaging, run: inout ImportRun) throws {
         try run.begin(.publishing, in: staging.directory)
-        try TextMouthPaths.ensureLibrarySubfolder(book.folderPath)
+        if book.home == .shared { try TextMouthPaths.ensureLibrarySubfolder(book.folderPath) }
     }
 
     /// What reading a book's content as the reader will produced: the index
@@ -3165,8 +3165,7 @@ enum FileImportService {
         // imports, or fails, on its own.
         let search: ArchiveSearch = try ImportRun.perform(importing: shown.lastPathComponent) { run in
             try run.begin(.extractingArchive)
-            try TextMouthPaths.ensureDirectoryStructure()
-            let directory = try ArchiveExtractionDirectory.make()
+            let directory = try ArchiveExtractionDirectory.makeForImport()
             extraction = directory
             let budget = ArchiveBudget()
             budget.leftOutNames = []
