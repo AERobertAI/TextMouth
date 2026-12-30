@@ -1653,6 +1653,44 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path), "Something was written where the book was")
     }
 
+    /// Replace Existing keeps the descriptions, the listener's own words among them, and writes the new copy's text with
+    /// them, so a bookmark behind one stays at its words. Undone, it leaves the new copy as its import made it.
+    func testANewCopyTakesOverTheDescriptions() throws {
+        let epub = try makeEPUB()
+        let own = PictureDescription(
+            digest: BookPicture.digest(of: epub.chart), source: .edited, text: "My own words for the chart", createdAt: PictureFixtures.date
+        )
+        let record = PictureDescriptionRecord(pictures: [own])
+        var existing = try makeBook(holding: epub.url)
+        try PictureDescriptionStore.write(record, into: existing.tmbDirectory)
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &existing))
+        let text = try XCTUnwrap(MarkdownCacheService.parseMultiChapterMarkdownRefusing(
+            cachedMarkdown(of: existing), bookTitle: existing.title, bookAuthor: existing.author
+        ).chapters.last).text
+        let end = try XCTUnwrap(text.range(of: "The end of the reach"))
+        existing.bookmarks = [Bookmark(
+            number: 1, chapterIndex: 1, characterOffset: text.distance(from: text.startIndex, to: end.lowerBound),
+            label: "End", dateCreated: PictureFixtures.date
+        )]
+        try existing.saveBookInfoThrowing()
+        var copy = try makeBook(holding: epub.url)
+        XCTAssertNotNil(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &copy))
+        try copy.saveBookInfoThrowing()
+        let imported = try cachedMarkdown(of: copy)
+        XCTAssertFalse(imported.contains(own.text))
+
+        let replacement = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+
+        XCTAssertEqual(PictureDescriptionStore.read(from: replacement.book.tmbDirectory).record, record)
+        XCTAssertTrue(try cachedMarkdown(of: replacement.book).contains(own.text), "The new text lacks the listener's words")
+        XCTAssertEqual(replacement.book.bookmarks.map(\.characterOffset), existing.bookmarks.map(\.characterOffset))
+
+        replacement.undo()
+
+        XCTAssertEqual(PictureDescriptionStore.read(from: copy.tmbDirectory), .missing)
+        XCTAssertEqual(try cachedMarkdown(of: copy), imported)
+    }
+
     /// Run the command a listener chooses on a book with descriptions
     /// already on disk. Its repeated chart is captioned once, read in
     /// both chapters and announced with the previous copy's location.

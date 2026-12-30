@@ -163,6 +163,7 @@ DuplicateReplacement.prepare(replacing:with:) then reads everything carried over
   - an edit on record (Book.editedText) or a content.md whose digest is not the one written (DuplicateReplacement.holdsUnwrittenText(_:of:hasher:), which a re-read in another encoding asks too), or
   - for an audiobook, a save its transcript's layer does not account for or the text of an edited transcript that stays behind;
 - the transcript, with the one kept before its cleanup;
+- the picture descriptions, first of all, so that the new text is written with them before the places are moved to it (`copyWithDescriptions`);
 - the kept originals (B125, below);
 - the places; and
 - while sync is on, the sync's pointer (`.storeCopy.json`, `StoreFetch.carryPointer`), so the new copy is uploaded as the book's next version and an undo removes it with the rest.

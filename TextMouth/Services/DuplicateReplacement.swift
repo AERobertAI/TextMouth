@@ -32,6 +32,8 @@ import TextMouthParsers
 ///   text it was made in (B12);
 /// - the original files kept at audio conversion or before editing,
 ///   independently of the edit history, which belongs to the old audio;
+/// - pictures' descriptions, the computer's and the listener's own, which the
+///   new text reads at every picture the new file holds too;
 /// - transcript, when the new copy's audio is the audio transcribed
 ///   (`TranscriptTextLoader.audioCheck`).
 ///
@@ -685,6 +687,10 @@ enum DuplicateReplacement {
     /// copy that cannot be read so is refused, never taken as its import
     /// read it.
     ///
+    /// The old copy's picture descriptions go into the new package before
+    /// that, so any reading of its file takes them in; a copy that needs none
+    /// has its text written with them (`copyWithDescriptions(_:access:)`).
+    ///
     /// Everything carried over is read next, without downloading anything
     /// (`access`): the copies Edit Text kept, the old text when it holds text
     /// TextMouth did not write, the transcript when the new copy's audio is
@@ -714,25 +720,36 @@ enum DuplicateReplacement {
         // to carry over, and its package could not be deleted after.
         _ = try FileImportService.managedPackageURLForDeletion(existing)
         let publishedAt = copy.tmbDirectory
+        let descriptions = try pictureDescriptions(of: existing, for: copy, access: access)
+        // Whatever fails from here puts the copy's files back as its import
+        // wrote them, after the catch below has undone what was carried in.
+        var readAgain: CopyReadAgain?
+        var isPrepared = false
+        defer {
+            if !isPrepared {
+                readAgain?.putBack()
+                descriptions.keys.forEach { remove($0, from: publishedAt) }
+            }
+        }
+        // First of all, so that whatever reads the copy's file again weaves them into its text.
+        for (name, bytes) in descriptions {
+            try SavedFile.write(bytes, to: publishedAt.appendingPathComponent(name))
+        }
         // The copy in the old copy's braille file characters or text
         // encoding, before its text is read for the places; from here on,
         // the copy is this one.
-        let readAgain = try readingToCarry(replacing: existing, with: copy).map {
-            try readCopyAgain(copy, as: $0, access: access)
+        if let reading = readingToCarry(replacing: existing, with: copy) {
+            readAgain = try readCopyAgain(copy, as: reading, access: access)
+        } else if !descriptions.isEmpty {
+            readAgain = copyWithDescriptions(copy, access: access)
         }
         let newCopy = readAgain?.copy ?? copy
         let originalRecord = readAgain?.record ?? PackageFileBeforeInstall(TextMouthPaths.bookInfoPath(in: publishedAt))
-        // Whatever fails from here puts the copy's files back as its import
-        // wrote them, after the catch below has undone what was carried in.
-        var isPrepared = false
-        defer {
-            if !isPrepared { readAgain?.putBack() }
-        }
         let carried = try readCarried(from: existing, for: newCopy, access: access, now: now)
         // What the import published, listed before anything is carried in,
         // which an undo leaves: a package that cannot be listed fails here,
         // with nothing written, rather than give an undo nothing to keep.
-        let namesBefore = Set(try FeedItemPackage.listedEntryNames(of: publishedAt))
+        let namesBefore = Set(try FeedItemPackage.listedEntryNames(of: publishedAt)).subtracting(descriptions.keys)
         let destination = TextMouthPaths.tmbPath(folderPath: existing.folderPath, tmbName: newCopy.tmbDirectoryName)
         var originalAdditions: [String] = []
         var movedTo = publishedAt
@@ -804,6 +821,25 @@ enum DuplicateReplacement {
         )
     }
 
+    /// The files in which `existing`'s package keeps its pictures' descriptions, the computer's and the listener's own,
+    /// by name, for the new copy `copy` to take over. A description is found by its picture's bytes, so one whose
+    /// picture the new file lacks is never read. None when `copy` came with descriptions of its own or may hold
+    /// none: a recording, or a document with a password, whose words no other file may tell.
+    /// - Throws: `Refusal.filesInCloud` when one of them is only in the cloud.
+    private static func pictureDescriptions(of existing: Book, for copy: Book, access: MaintenanceFileAccess) throws -> [String: Data] {
+        guard copy.supportsPictureDescriptions, !copy.isPasswordProtected,
+              !MaintenanceFileAccess.hasItem(at: TextMouthPaths.pictureDescriptionsPath(in: copy.tmbDirectory)) else { return [:] }
+        let old = OldPackage(book: existing, access: access)
+        let names = Set(try old.entryNames()).intersection([
+            PackageFileNames.pictureDescriptionsFileName, PackageFileNames.pictureDescriptionsBeforeDescribingFileName,
+        ])
+        return try names.reduce(into: [:]) { files, name in
+            let url = old.package.appendingPathComponent(name)
+            try old.requireOnThisMac(url)
+            files[name] = try old.bytes(at: url)
+        }
+    }
+
     /// Reads what the replacement of `existing` by `copy` carries over from
     /// the old package, without downloading anything and without writing.
     /// - Throws: `Refusal.filesInCloud` when the old package, or a file
@@ -815,8 +851,7 @@ enum DuplicateReplacement {
         now: Date
     ) throws -> Carried {
         let old = OldPackage(book: existing, access: access)
-        try old.requireOnThisMac(old.package)
-        let names = try old.read(old.package) { try FeedItemPackage.listedEntryNames(of: old.package) }
+        let names = try old.entryNames()
         var carried = Carried(pointer: try old.pointerForReplacement())
 
         // The copies kept beside a save, each of which may be the only copy of an edit.
@@ -973,6 +1008,12 @@ enum DuplicateReplacement {
         /// Throws the refusal when the item at `url` is only in the cloud.
         func requireOnThisMac(_ url: URL) throws {
             if access.isInCloud(url) { throw refusal }
+        }
+
+        /// The names at the top of the package.
+        func entryNames() throws -> [String] {
+            try requireOnThisMac(package)
+            return try read(package) { try FeedItemPackage.listedEntryNames(of: package) }
         }
 
         /// The pointer the new package takes over, or nil for a book that was never synced.
@@ -1423,7 +1464,6 @@ enum DuplicateReplacement {
     /// only the names it held before (`namesBefore`), each other entry
     /// removed. What cannot be put back is logged, and left.
     private static func undo(publishedAt: URL, movedTo: URL, book: Book, namesBefore: Set<String>, originalAdditions: [String]) {
-        let fileManager = FileManager.default
         var package = movedTo
         if movedTo.standardizedFileURL.path != publishedAt.standardizedFileURL.path {
             do {
@@ -1448,16 +1488,22 @@ enum DuplicateReplacement {
                 && MaintenanceFileAccess.hasItem(at: package.appendingPathComponent($0))
         }
         let added = FeedItemPackage.entryNames(of: package).filter { !namesBefore.contains($0) }
-        for name in nested + added {
-            do {
-                try fileManager.removeItem(at: package.appendingPathComponent(name))
-            } catch {
-                DiagnosticLog.event(
-                    .storage,
-                    "\(undoneLogTag): \(name) could not be removed from the new copy's package "
-                        + "\(package.lastPathComponent): \(error.localizedDescription)"
-                )
-            }
+        for name in nested + added { remove(name, from: package) }
+    }
+
+    /// Takes `name`, which a replacement carried into the new copy's package `package`, out of it again, when it is
+    /// there. What cannot go is logged, and left.
+    private static func remove(_ name: String, from package: URL) {
+        let url = package.appendingPathComponent(name)
+        guard MaintenanceFileAccess.hasItem(at: url) else { return }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            DiagnosticLog.event(
+                .storage,
+                "\(undoneLogTag): \(name) could not be removed from the new copy's package "
+                    + "\(package.lastPathComponent): \(error.localizedDescription)"
+            )
         }
     }
 
@@ -1657,7 +1703,7 @@ enum DuplicateReplacement {
     ///   before anything is read, as every reading of a book refuses it
     ///   (`BrailleFileError.unknownFileCode`), in the words the re-read gives
     ///   a reading that failed.
-    private static func readCopyAgain(_ copy: Book, as reading: CopyReading, access: MaintenanceFileAccess) throws -> CopyReadAgain {
+    private static func readCopyAgain(_ copy: Book, as reading: CopyReading, access: MaintenanceFileAccess) throws -> CopyReadAgain? {
         let choice: TextRereadChoice
         switch reading {
         case .brailleFileCode(let id):
@@ -1671,32 +1717,55 @@ enum DuplicateReplacement {
         case .textEncoding(let option):
             choice = .textEncoding(option)
         }
+        return try writingAnew(copy, access: access) {
+            let reread = LibraryViewModel.rereadText(
+                of: copy, as: choice, access: access, isOpenInReader: { _ in false }
+            )
+            switch reread {
+            case .refused(let sentence, _, _):
+                throw Refusal.copyNotReadAgain(sentence)
+            case let .readAgain(update, _, keptCopy):
+                for line in LibraryViewModel.rereadLogLines(title: copy.title, choice: choice, update: update, keptCopy: keptCopy) {
+                    DiagnosticLog.event(.storage, line)
+                }
+                return update.summary
+            }
+        }
+    }
+
+    /// The new copy `copy` with the descriptions just put into its package in its text, which is written as Describe
+    /// Pictures writes a book's. Nil when it can't be written now, as the debug log says: the copy then keeps the text
+    /// its import wrote, and the next writing of it takes the descriptions in.
+    private static func copyWithDescriptions(_ copy: Book, access: MaintenanceFileAccess) -> CopyReadAgain? {
+        writingAnew(copy, access: access) {
+            LibraryViewModel.updateTextCache(
+                of: copy, force: true, from: .pictureFile, reading: .all, access: access,
+                skips: CloudSkips(.textReextraction), held: BookTally(), unread: BookTally(), isOpenInReader: { _ in false }
+            ).summary
+        }
+    }
+
+    /// The new copy `copy` once `write` has written its text anew and returned what its record now holds, with its
+    /// files as they were before; nil when `write` wrote nothing.
+    private static func writingAnew(
+        _ copy: Book, access: MaintenanceFileAccess, _ write: () throws -> ContentAnalysisSummary?
+    ) rethrows -> CopyReadAgain? {
         // The files the re-read writes, as the import wrote them.
         let text = PackageFileBeforeInstall(MarkdownCacheService.cacheURL(for: copy))
         let index = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: copy.tmbDirectory))
         let record = PackageFileBeforeInstall(TextMouthPaths.bookInfoPath(in: copy.tmbDirectory))
-        let reread = LibraryViewModel.rereadText(
-            of: copy, as: choice, access: access, isOpenInReader: { _ in false }
+        guard let summary = try write() else { return nil }
+        // The row takes what the record now holds, as a library row takes
+        // a re-read's commit: the new text's analysis, and the choice.
+        var readCopy = copy
+        summary.apply(to: &readCopy)
+        // Capture the metadata writes now, before preparation can fail
+        // or move the package. The text digest comes from the writer.
+        return CopyReadAgain(
+            copy: readCopy, text: text, index: index, record: record,
+            indexDigest: try? access.hasher.digestOfFile(index.url),
+            recordDigest: try? access.hasher.digestOfFile(record.url)
         )
-        switch reread {
-        case .refused(let sentence, _, _):
-            throw Refusal.copyNotReadAgain(sentence)
-        case let .readAgain(update, _, keptCopy):
-            for line in LibraryViewModel.rereadLogLines(title: copy.title, choice: choice, update: update, keptCopy: keptCopy) {
-                DiagnosticLog.event(.storage, line)
-            }
-            // The row takes what the record now holds, as a library row takes
-            // a re-read's commit: the new text's analysis, and the choice.
-            var readCopy = copy
-            update.summary?.apply(to: &readCopy)
-            // Capture the metadata writes now, before preparation can fail
-            // or move the package. The text digest comes from the writer.
-            return CopyReadAgain(
-                copy: readCopy, text: text, index: index, record: record,
-                indexDigest: try? access.hasher.digestOfFile(index.url),
-                recordDigest: try? access.hasher.digestOfFile(record.url)
-            )
-        }
     }
 
     /// The braille file characters with the id `id`, for the re-read of
