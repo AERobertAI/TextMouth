@@ -106,7 +106,8 @@ Only a replaceable regular file distinct from the input can take the replacement
 The check includes every other input's file identity and the open descriptor of redirected input.
 A batch reserves source paths, their contents and each successful output so equal stems cannot replace one another.
 `Request.reservedPath` resolves the parent separately and uses `CompanionFiles.caseFolded` so a missing file has the same reservation through a folder link or a change of case.
-The configured, default and selected library folders and the insides of book packages are excluded.
+`Request.protectedLibraries` looks up the configured, default and selected library folders once per command.
+Outputs stay outside all three and outside book packages.
 
 Archive listing streams the bytes to a counting sink before printing the names.
 Extraction uses `ArchiveExtractor` on the same open archive that supplied the names.

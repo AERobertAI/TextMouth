@@ -1054,6 +1054,29 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: target), before)
     }
 
+    /// One conversion can name a copy while the listener keeps another
+    /// library elsewhere. None of the three locations is an output folder.
+    func testConversionProtectsTheConfiguredDefaultAndSelectedLibrariesTogether() throws {
+        let home = try makeSandboxDirectory("Terminal locations")
+        let preferences = makeSandboxedPreferences("Terminal output folders")
+        let runtime = TextMouthRuntime(isHostedTest: false, homeDirectory: home, preferences: preferences)
+        let standard = TextMouthPaths.defaultRoot(in: home)
+        let custom = home.appendingPathComponent("Moved", isDirectory: true)
+        let selected = home.appendingPathComponent("Copy", isDirectory: true)
+        let folders = [standard, custom, selected]
+        for folder in folders { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
+        TextMouthPaths.setCustomRoot(custom, in: preferences)
+        let request = try TMouth.Request(["convert", "First.md", "Next.md", "-ttxt", "--data-dir", selected.path])
+        let libraries = TextMouthRuntime.$isTerminalCommand.withValue(true) { request.protectedLibraries(in: runtime) }
+        for folder in folders {
+            let target = folder.appendingPathComponent("Copy.txt")
+            XCTAssertThrowsError(try request.destination(default: target, outside: libraries))
+        }
+        let other = home.appendingPathComponent("Copy.txt")
+        XCTAssertNoThrow(try request.destination(default: other, outside: libraries))
+        XCTAssertEqual(DataDirectoryPreferences.customPath.read(from: preferences), custom.path)
+    }
+
     /// Look up a renamed library in the command's actual scope using a
     /// private preferences domain. The normal app can record the move later.
     func testCommandFollowsAMovedLibraryWithoutRecordingTheNewLocation() throws {

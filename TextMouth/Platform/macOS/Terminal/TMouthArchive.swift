@@ -18,7 +18,7 @@ extension TMouth {
                     else { for name in names { try line(Self.field(name)) } }
                 } else {
                     let folder = file.deletingLastPathComponent().appendingPathComponent(ArchiveInspection.baseName(ofArchive: file))
-                    let target = try request.destination(default: folder)
+                    let target = try request.destination(default: folder, outside: request.protectedLibraries())
                     try publish(target, source: file) { scratch, _ in
                         _ = try source.checkedNames(verifyContents: false)
                         try source.extract(to: scratch)

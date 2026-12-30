@@ -23,16 +23,24 @@ extension TMouth.Request {
         return CompanionFiles.caseFolded(item.resolvingSymlinksInPath().path)
     }
 
+    /// Resolve the configured folder and its bookmark once per writing
+    /// command. A selected copy adds to the locations we must leave alone.
+    func protectedLibraries(in runtime: TextMouthRuntime = .current) -> Set<URL> {
+        var roots: Set<URL> = [TextMouthPaths.root(for: runtime), TextMouthPaths.defaultRoot(in: runtime.homeDirectory)]
+        if let selectedRoot { roots.insert(selectedRoot) }
+        return roots
+    }
+
     /// Resolve the parent even if the leaf does not exist. Never write
     /// through a link into a library or a standalone book package.
-    func destination(default name: URL, in folder: URL? = nil, protecting source: URL? = nil) throws -> TMouth.Destination {
+    func destination(default name: URL, in folder: URL? = nil, outside libraries: Set<URL>,
+                     protecting source: URL? = nil) throws -> TMouth.Destination {
         let named = folder?.appendingPathComponent(name.lastPathComponent, isDirectory: false)
             ?? options["--out"].map { URL(fileURLWithPath: $0) } ?? name
         let parent = named.deletingLastPathComponent().resolvingSymlinksInPath()
         let target = parent.appendingPathComponent(named.lastPathComponent, isDirectory: false)
-        var roots = [TextMouthPaths.root(for: .current), TextMouthPaths.defaultRoot]
-        if let selectedRoot { roots.append(selectedRoot) }
-        if let source, source.isFolder { roots.append(source) }
+        var roots = libraries
+        if let source, source.isFolder { roots.insert(source) }
         // Compare components even when a combining mark joins a slash.
         let path = target.pathComponents.map(CompanionFiles.caseFolded)
         guard parent.isFolder, !["", ".", "..", "/"].contains(named.lastPathComponent),
@@ -143,6 +151,7 @@ extension TMouth {
         }
         // Resolve every destination before any read can pause for a
         // password. Keep a refusal with its file so the others still run.
+        let libraries = request.protectedLibraries()
         let plans = files.map { file in
             let sibling = file.url.deletingPathExtension().appendingPathExtension(writer?.fileExtension ?? "txt")
             let target = Result {
@@ -153,7 +162,8 @@ extension TMouth {
                     else { throw Failure(message: TMouthWording.noInput) }
                     inputs.insert(id.file)
                 }
-                return try request.destination(default: sibling, in: folder, protecting: file.pipedAs == nil ? file.url : nil)
+                return try request.destination(default: sibling, in: folder, outside: libraries,
+                                               protecting: file.pipedAs == nil ? file.url : nil)
             }
             return (file: file, target: target)
         }
