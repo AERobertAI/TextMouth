@@ -628,6 +628,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// A listener's pause or sleep timer may end a chapter inside a clip's file.
     var stopsAfterLastClip: (() -> Bool)?
     var onPositionUpdate: ((TimeInterval) -> Void)?
+    /// Once after a tapped start, seek or resume, after the first moving
+    /// position has reached the reader. The phone can set its running
+    /// lock-screen clock here, without counting the silence at the start.
+    var onFirstHeardProgress: (() -> Void)?
+    private var awaitingHeardProgress = false
     /// Called on the main queue once for each failure, after `failure` is
     /// set and playback has halted. A file that fails never also reports
     /// `onPlaybackFinished`.
@@ -1753,6 +1758,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             held = true
         }
         if !held {
+            awaitingHeardProgress = onFirstHeardProgress != nil && loadedPitchTap != nil
             runningSpeed = playbackSpeed
             player.rate = Float(playbackSpeed)
         }
@@ -2300,8 +2306,12 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             if chained != nil || passageEnd != nil || onChapterMark?() != true { reachedEnd() }
         case .publish(let position):
             let queuedPlay = followingFile != nil && loadedPitchTap != nil ? playGeneration.current : nil
+            let firstProgress = awaitingHeardProgress && isPlaying && !isPaused
+                && position > recordedFileTime && soundDelay > 0
+            if firstProgress { awaitingHeardProgress = false }
             recordPosition(atFileTime: position)
             onPositionUpdate?(currentTime)
+            if firstProgress { onFirstHeardProgress?() }
             // Only a tapped queue runs past the end. If no notice came,
             // its own clock can prove the tail has played. Use the clock
             // directly: a seek's target may already be the file's end.

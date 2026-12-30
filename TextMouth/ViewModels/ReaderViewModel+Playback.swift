@@ -2474,6 +2474,15 @@ extension ReaderViewModel {
     /// Wire up audio playback service callbacks for position tracking and chapter advancement.
     func setupAudioCallbacks() {
         audioPlaybackService.stopsAfterLastClip = { [weak self] in self?.stopsAtChapterEnd == true }
+        #if os(iOS)
+        // Now Playing counts on from the time and speed it was last
+        // given. A pitch tap starts with silence, including after a
+        // speed key. Set the clock again once the reader has moved.
+        audioPlaybackService.onFirstHeardProgress = { [weak self] in
+            guard let self, self.usesAudioPlayer, self.headingAfterPause == nil, !self.hasClosed else { return }
+            self.showSavedMetadataInNowPlaying()
+        }
+        #endif
         // Pass a mark in one continuous file without pausing or seeking.
         audioPlaybackService.onChapterMark = { [weak self] in
             guard let self, !self.hasClosed, self.audioLayout == .chaptersInOneFile else { return false }
