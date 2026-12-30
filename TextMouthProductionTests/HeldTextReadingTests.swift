@@ -70,7 +70,7 @@ final class HeldTextReadingTests: ScanReadingTestCase {
             XCTAssertEqual(contents(of: MarkdownCacheService.cacheURL(for: book)), before)
             XCTAssertEqual(model.bookByID(book.id)?.relocatablePlaces, book.relocatablePlaces)
             let question = try await question(in: model)
-            XCTAssertEqual(question, PoorerPagesQuestion(scans: [.init(bookID: book.id, title: book.title, pagesWithLess: 2)]))
+            XCTAssertEqual(question, PoorerPagesQuestion(scans: [.init(bookID: book.id, title: book.title, pagesWithLess: 2, home: .shared)]))
 
             let answered = await model.settle(question, with: choice.text)
 

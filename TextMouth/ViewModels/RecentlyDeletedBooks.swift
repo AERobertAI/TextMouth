@@ -322,7 +322,7 @@ extension LibraryViewModel {
             library.books[row].filePath = path
             if let editedHash {
                 library.books[row].takeEditedAudioHash(editedHash)
-                ReadingTextCache.shared.remove(bookID: library.books[row].id)
+                library.books[row].home.readingTexts().remove(bookID: library.books[row].id)
             }
             library.books[row].applyContentAnalysis(index, cacheFormatVersion: nil)
         }

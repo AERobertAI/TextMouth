@@ -25,6 +25,20 @@ package enum MachineLocalPaths {
     /// Where `logs` is inside the home directory.
     private static let logsInHome = "Library/Logs/TextMouth"
 
+    /// Private readers stay on this device, outside the movable data directory.
+    package static var temporaryBooks: URL {
+        root.appendingPathComponent("Temporary Books", isDirectory: true)
+    }
+
+    /// The spelling used by imports and the one used by the protection cache.
+    private static let temporaryPrefixes = Set([temporaryBooks.path + "/", temporaryBooks.standardizedFileURL.path + "/"])
+
+    /// A last check for callers with just a source path, including a row
+    /// reconstructed from a package without passing its home.
+    package static func isTemporarySource(_ path: String) -> Bool {
+        !path.isEmpty && temporaryPrefixes.contains { path.hasPrefix($0) }
+    }
+
     /// Copies of the books open in readers, so an open audiobook keeps
     /// playing when the sync service removes its download or the network
     /// goes away.

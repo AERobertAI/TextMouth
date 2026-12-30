@@ -32,6 +32,7 @@ extension LibraryViewModel {
     /// - Parameter access: How the repair reaches the books' files: `live`
     ///   in the app; tests pass one that pretends files are in the cloud.
     func migrateOldBooksIfNeeded(access: MaintenanceFileAccess = .live) {
+        guard library.belongsToSharedLibrary else { return }
         // Take interrupted phone moves into account before any adoption,
         // but don't save until repair has taken every newer checkpoint.
         // An earlier save would clear the journal for unrelated readers.
@@ -744,6 +745,7 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
+        guard library.belongsToSharedLibrary else { completion?(); return }
         // A re-read a stop left half-way is settled first, here and now,
         // before any pass or reader looks at its book's text (FR33's review).
         settleStoppedRereads(access: access)
@@ -891,7 +893,7 @@ extension LibraryViewModel {
         // a fortieth of a second at launch for the user's library, so it
         // runs off the main thread (PERF13), and the batch starts once it is
         // done, after another one that has started meanwhile.
-        let books = library.books
+        let books = library.books, home = home
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let booksNeedingCache = Self.booksNeedingCacheUpdate(books, access: access)
             // The hop back takes its own weak reference, rather than sharing
@@ -920,7 +922,7 @@ extension LibraryViewModel {
                     // still checks with. A new reading of a book that has left
                     // the library is no use either. `completion` hears of it
                     // only once the others are gone.
-                    Self.sweepLeftoverTexts(of: books, access: access) {
+                    Self.sweepLeftoverTexts(of: books, in: home, access: access) {
                         completion?()
                     }
                 }
@@ -1394,13 +1396,13 @@ extension LibraryViewModel {
             var error = error
             if let poorer = error as? MarkdownCacheService.PagesCameBackWithLess {
                 do {
-                    try HeldTextReadings.keep(poorer.reading)
+                    try HeldTextReadings.keep(poorer.reading, home: book.home)
                     return .summaryOnly(nil)
                 } catch let unkept {
                     error = unkept
                 }
             } else if error is HeldTextReading.Outdated {
-                HeldTextReadings.remove(book.id)
+                HeldTextReadings.remove(book.id, home: book.home)
             }
             let failure = RereadFailure(error, reading: book, stampedBefore: stamp, access: access)
             guard failure != .inCloud else {
@@ -1515,7 +1517,8 @@ extension LibraryViewModel {
                     record: saved.record,
                     filePath: book.filePath,
                     folderPath: book.folderPath,
-                    tmbDirectoryName: book.tmbDirectoryName
+                    tmbDirectoryName: book.tmbDirectoryName,
+                    home: book.home
                 )
                 return .summaryOnly(ContentAnalysisSummary(recovered: recovered, record: record))
             }
@@ -1636,7 +1639,7 @@ extension LibraryViewModel {
         }
         saved = true
         // A reading that waited was made beside the text just replaced.
-        HeldTextReadings.remove(book.id)
+        HeldTextReadings.remove(book.id, home: book.home)
         if let replacedTextCopy {
             // The text read over is beside the new one, under this name.
             DiagnosticLog.event(.storage, "PAGES_REPLACED_TEXT: \(book.title); kept as \(replacedTextCopy.lastPathComponent)")
@@ -1989,17 +1992,20 @@ extension LibraryViewModel {
     ///
     /// - Parameters:
     ///   - books: The rows the pass began with.
+    ///   - home: Whose they are. A private model lists none of the
+    ///     listener's books, whose readings wait all the same.
     ///   - access: How the pass reaches the books' files.
     nonisolated private static func sweepLeftoverTexts(
         of books: [Book],
+        in home: LibraryHome,
         access: MaintenanceFileAccess,
         then completion: @escaping @MainActor @Sendable () -> Void
     ) {
         DispatchQueue.global(qos: .utility).async {
-            HeldTextReadings.removeAll(but: books)
+            if home == .shared { HeldTextReadings.removeAll(but: books) }
             let boundary = StorageBoundary.shared
             let rows = books.firstByID
-            for copy in PlaceSnapshot.leftovers(in: MachineLocalPaths.editTextSnapshots) {
+            for copy in PlaceSnapshot.leftovers(in: home.localFolder(MachineLocalPaths.editTextSnapshots)) {
                 // The book as listed, with its paths in the data directory in
                 // use now, as the place recovery reads it.
                 if let listed = rows[copy.record.bookID],
@@ -2105,6 +2111,7 @@ extension LibraryViewModel {
     private func runDirectoryRebuild(
         waiting: (StorageWork?) async -> Void
     ) async -> Result<LegacyMigrationReport?, Error> {
+        guard library.belongsToSharedLibrary else { return .failure(DataDirectoryMigrationError.invalidLibrary) }
         do {
             try ensureLibraryIndexIsReadable()
             let migration = try await withStorageWorkHeld(moving: nil, waiting: waiting) { () throws -> LegacyMigrationReport? in
@@ -2154,6 +2161,7 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess,
         waiting: (StorageWork?) async -> Void
     ) async -> Result<LegacyMigrationReport?, Error> {
+        guard library.belongsToSharedLibrary else { return .failure(DataDirectoryMigrationError.invalidLibrary) }
         do {
             try ensureLibraryIndexIsReadable()
             let defaultRoot = TextMouthPaths.defaultRoot
@@ -2234,6 +2242,7 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess,
         waiting: (StorageWork?) async -> Void
     ) async -> Result<LegacyMigrationReport?, Error> {
+        guard library.belongsToSharedLibrary else { return .failure(DataDirectoryMigrationError.invalidLibrary) }
         do {
             try ensureLibraryIndexIsReadable()
             let move = DataDirectoryMoveRequest(destination: newURL, access: access)

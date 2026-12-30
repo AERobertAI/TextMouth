@@ -277,7 +277,8 @@ extension LibraryViewModel {
     ///   again: what a launch had to leave, as while its files were in the
     ///   cloud, would else stay for good beside what is converted now.
     func settleStoppedConversions(ofBook bookID: UUID? = nil, access: MaintenanceFileAccess = .live) {
-        for journal in AudioConversionJournal.leftovers() where bookID == nil || journal.record.bookID == bookID {
+        let folder = home.localFolder(MachineLocalPaths.conversionJournals)
+        for journal in AudioConversionJournal.leftovers(in: folder) where bookID == nil || journal.record.bookID == bookID {
             guard let row = bookByID(journal.record.bookID) else { continue }
             let boundary = StorageBoundary.shared
             do {

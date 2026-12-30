@@ -99,8 +99,8 @@ enum PhoneFileEditorWiring {
             guard let library else { return }
             Task { await TrackFolderBooks.shared.refresh(library.library.books) }
         }
-        // `$library` publishes before the library changes, so the books are read a turn of the main queue later.
-        library.$library
+        // The library sends the new value before storing it. Read the books a turn of the main queue later.
+        library.libraryPublisher
             .map(\.books.count)
             .removeDuplicates()
             .receive(on: DispatchQueue.main)

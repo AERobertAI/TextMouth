@@ -206,7 +206,7 @@ struct BookSettingsLayout: Equatable, Sendable {
         return facts.map(Row.fact)
             + (!protected && BookPictureCount.formats.contains(book.format) ? [.pictures] : [])
             + (protected && !info.isCloudOnly ? [.sealedText] : [])
-            + (syncIsOn && !book.hasReadOnlyBookInfo ? [.keptOnAllDevices] : [])
+            + (syncIsOn && book.belongsToSharedLibrary && !book.hasReadOnlyBookInfo ? [.keptOnAllDevices] : [])
             + (protected ? [] : [.keptCopies])
     }
 }

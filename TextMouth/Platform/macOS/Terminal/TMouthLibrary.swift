@@ -191,7 +191,9 @@ extension TMouth {
             let folder = try package(book)
             let saved = try folder.flatMap { try record(for: row, in: $0) }
             if let record = saved {
-                book = Book(record: record, filePath: row.filePath, folderPath: row.folderPath, tmbDirectoryName: row.tmbDirectoryName)
+                book = Book(
+                    record: record, filePath: row.filePath, folderPath: row.folderPath, tmbDirectoryName: row.tmbDirectoryName, home: row.home
+                )
                 index = record.contentIndex
             }
             var info = Info(title: book.title, author: book.author, format: book.format, language: book.epubLanguage, headings: [])

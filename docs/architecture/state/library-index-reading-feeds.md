@@ -75,7 +75,7 @@ Feed items (FR11): the episodes and articles a feed downloaded, their packages, 
 Owner: the library model, with each feed's index on disk.
 A feed item's row is a Book whose feedLink (Models/FeedBookLink.swift: the feed's ID and the item's) names the feed and item it came from.
 The link travels with the row's file location (Book.FileLocation, so a reader following a moved row finds the package).
-It also travels with the package record (BookMetadata.feedLink, which makeBookInfo() and Book(record:filePath:folderPath:tmbDirectoryName:) carry both ways, a save writing the row's link or else keeping the record's).
+It also travels with the package record (BookMetadata.feedLink, which makeBookInfo() and Book(record:filePath:folderPath:tmbDirectoryName:home:) carry both ways, a save writing the row's link or else keeping the record's).
 And it makes tmbDirectory place the package in the feed's own folder, `Feeds/<feed ID>/`, beside the feed's record (Book.packageDirectory(inDataDirectory:)).
 Services/Feeds/FeedPaths+Items.swift holds itemsFolder(of:in:), indexFile(of:in:), packageDirectory(named:of:in:), and feedID(ofItemsFolderNamed:), which takes a folder named by a feed's ID alone, so FeedStore never takes the folder for a record.
 Each feed's index is `Feeds/<feed ID>/library.json` (FeedIndex, Services/Feeds/FeedIndex.swift: its layout version, 1, the feed's ID, and a row for each package, as library.json would hold the row, its link included).

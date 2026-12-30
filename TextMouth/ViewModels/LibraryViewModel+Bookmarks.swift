@@ -71,8 +71,7 @@ extension LibraryViewModel {
                 updateBook(id: id) { $0.bookmarks = $0.bookmarks.map { (try? $0.opened(using: last, or: keys)) ?? $0 } }
             }
             edit(&library)
-            save()
-            if let changed = bookByID(id) { LibraryPersistenceService.saveBookInfo(for: changed) }
+            home.save(library, updating: bookByID(id))
             return true
         }
         guard let key = UnlockedSources.readingKey(for: book.bookFileURL) else {

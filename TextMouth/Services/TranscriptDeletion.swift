@@ -40,7 +40,7 @@ extension TranscriptStore {
                 StoreFetch.noteDeleted([transcript.lastPathComponent], in: book.tmbDirectory)
             }
             try removeIfPresent(TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory))
-            ReadingTextCache.shared.remove(bookID: book.id)
+            book.home.readingTexts().remove(bookID: book.id)
             var index = try BookContentAnalysisService.load(book: book).index
             index.transcript = nil
             let recorded = try LibraryPersistenceService.saveContentAnalysis(for: book, index: index, cacheFormatVersion: nil)

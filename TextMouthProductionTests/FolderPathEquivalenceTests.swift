@@ -59,6 +59,22 @@ final class FolderPathEquivalenceTests: XCTestCase {
         XCTAssertFalse(FolderPathEquivalence.caseSensitive.isPath("", inSubtreeOf: "Any"))
     }
 
+    /// A name can begin with a combining mark, which Swift takes together with the slash before it. Such a folder is still
+    /// inside the one that holds it, or its books would be missing from what Delete Folder counts.
+    func testAFolderWhoseNameBeginsWithAMarkIsInsideItsFolder() {
+        let marked = "Orders/\u{301}New"
+        XCTAssertTrue(Library.isPath(marked, inTreeAt: "Orders"))
+        XCTAssertFalse(Library.isPath(marked, inTreeAt: "Order"))
+        XCTAssertFalse(Library.isPath("Orders", inTreeAt: marked))
+        for rule in [FolderPathEquivalence.caseSensitive, .caseInsensitive] {
+            XCTAssertTrue(rule.isPath(marked, inSubtreeOf: "Orders"))
+            let subtree = FolderSubtree(rootPath: "Orders", equivalence: rule)
+            XCTAssertEqual(subtree.relativeComponents(of: marked), ["\u{301}New"])
+            XCTAssertEqual(subtree.relocating(marked, to: "Archive"), "Archive/\u{301}New")
+        }
+        XCTAssertEqual(FolderSubtree.components(of: "Work//Late"), ["Work", "", "Late"])
+    }
+
     /// When the volume cannot report its behavior, assume case-insensitive:
     /// that can only refuse a name, never let two rows share one directory.
     func testUnknownVolumeCapabilityDefaultsToCaseInsensitive() {

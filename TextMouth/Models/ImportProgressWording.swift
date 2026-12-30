@@ -382,6 +382,15 @@ enum ImportProgressWording {
             return Array(entries.prefix(max(0, remaining)))
         }
 
+        /// How many of its `count` names a sentence may still give. It
+        /// counts its others itself, right beside them ("…, and 2 more").
+        /// With 0 there is no such sentence, and `remainder` counts them.
+        mutating func allowance(for count: Int) -> Int {
+            let given = max(0, min(count, remaining))
+            remaining -= given == 0 ? count : given
+            return given
+        }
+
         /// Say the count only once, after all the names.
         var remainder: [String] {
             guard remaining < 0 else { return [] }

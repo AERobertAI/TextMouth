@@ -18,7 +18,7 @@ enum SealedText {
         guard !book.tmbDirectoryName.isEmpty, !book.tmbDirectoryName.contains("/") else { return nil }
         let package = book.tmbDirectory
         let source = book.bookFileURL
-        let root = TextMouthPaths.root.resolvingSymlinksInPath()
+        let root = (book.home.directory ?? TextMouthPaths.root).resolvingSymlinksInPath()
         let resolved = package.resolvingSymlinksInPath().path
         guard package.pathExtension.lowercased() == "tmb", package.lastPathComponent == book.tmbDirectoryName,
               resolved.hasPrefix(root.path + "/"),

@@ -369,6 +369,7 @@ extension FileImportService {
         removingOriginalWith removeOriginal: ((URL) throws -> Void)? = FileImportService.removeMigratedOriginal(at:),
         copyingWith copyItem: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
     ) throws -> LegacyBookMigration {
+        guard book.belongsToSharedLibrary else { throw DataDirectoryMigrationError.invalidLibrary }
         try TextMouthPaths.ensureDirectoryStructure()
         if !book.folderPath.isEmpty {
             try TextMouthPaths.ensureLibrarySubfolder(book.folderPath)

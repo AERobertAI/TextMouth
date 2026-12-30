@@ -52,7 +52,7 @@ final class MetadataEditorBaselineTests: XCTestCase {
     func testASaveThatChangesNothingWritesNothing() throws {
         let (model, book) = try makeLibrary()
         var changes = 0
-        let subscription = model.$library.dropFirst().sink { _ in changes += 1 }
+        let subscription = model.libraryPublisher.dropFirst().sink { _ in changes += 1 }
         defer { subscription.cancel() }
         let opened = Self.epubMetadata(of: book)
 

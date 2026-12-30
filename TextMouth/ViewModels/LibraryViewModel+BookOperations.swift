@@ -162,7 +162,7 @@ extension LibraryViewModel {
             library.removeBook(id: book.id)
             if isShared { handOverPackage(of: book, packages: shared) }
             // The pending choices live outside the package, which the listener asked to keep.
-            HeldTextReadings.remove(book.id)
+            HeldTextReadings.remove(book.id, home: book.home)
             removed.insert(book.id)
         }
         if !removed.isEmpty { saveRemoval([], handedOver: !shared.sharedKeys.isEmpty) }
@@ -385,8 +385,8 @@ extension LibraryViewModel {
     func removeDeletedBook(_ book: Book) {
         library.removeBook(id: book.id)
         LibraryPersistenceService.forgetDeletedBook(book)
-        ReadingTextCache.shared.remove(bookID: book.id)
-        HeldTextReadings.remove(book.id)
+        book.home.readingTexts().remove(bookID: book.id)
+        HeldTextReadings.remove(book.id, home: book.home)
         forgetPassword(ofFile: book.md5Hash)
     }
 
@@ -396,8 +396,10 @@ extension LibraryViewModel {
     /// Asked for a book of any format: an audiobook has no password of its
     /// own, but one made of a large protected archive has the archive's
     /// checksum, under which that password is kept (FR66).
+    ///
+    /// A private library can't tell whether the listener has the same file, and forgets nothing.
     func forgetPassword(ofFile hash: String) {
-        guard !library.books.contains(where: { $0.md5Hash == hash }) else { return }
+        guard home == .shared, !library.books.contains(where: { $0.md5Hash == hash }) else { return }
         CredentialStores.forgetLater(forBook: hash)
     }
 
@@ -586,12 +588,14 @@ extension LibraryViewModel {
     /// Plans the transition to `proposedLibrary`: checks the paths it
     /// introduces, and works out where each affected book's package goes and
     /// whether it moves on disk, without changing anything. Throws for a
-    /// destination folder path the library refuses.
+    /// destination folder path the library refuses, and in a private library, whose
+    /// package would go into the listener's Library folder.
     private func planLibraryTransition(
         _ proposedLibrary: Library,
         affectedBookIDs: Set<UUID>,
         equivalence: FolderPathEquivalence
     ) throws -> LibraryTransitionPlan {
+        guard home == .shared else { throw MoveToLibraryError.libraryUnavailable }
         var proposed = proposedLibrary
         let existingPaths = Set(library.folders.map(\.fullPath))
         let changedFolders = proposed.folders.filter { !existingPaths.contains($0.fullPath) }
@@ -874,8 +878,7 @@ extension LibraryViewModel {
             save()
             return
         }
-        LibraryPersistenceService.saveReadingCheckpoint(library, of: bookID)
-        LibraryPersistenceService.saveBookInfo(for: book)
+        home.save(library, updating: book, checkpoint: true)
     }
 
     /// Gives the row of the book `bookID` the reading state that stands
@@ -1133,8 +1136,7 @@ extension LibraryViewModel {
         guard !library.books[bookIndex].isPasswordProtected else { return }
         library.books[bookIndex].applyContentAnalysis(index, cacheFormatVersion: cacheFormatVersion)
         let updatedBook = library.books[bookIndex]
-        save()
-        LibraryPersistenceService.saveBookInfo(for: updatedBook, contentIndex: index)
+        home.save(library, updating: updatedBook, index: index)
     }
 
     // MARK: - Queries
@@ -1166,6 +1168,7 @@ extension LibraryViewModel {
     func registerOpenBook(_ id: UUID, config: ConfigService = .shared) {
         openReaderCounts[id, default: 0] += 1
         noteOpenBookChanged(id)
+        guard home == .shared else { return }
         // Track last opened book for quick-resume. config.json takes it once
         // changes pause (PERF17), not as the reader window opens. Opening a
         // book changes no setting the listener chose, so its save never makes
@@ -1192,7 +1195,7 @@ extension LibraryViewModel {
             openReaderCounts[id] = nil
             noteOpenBookChanged(id)
         }
-        LibraryPersistenceService.writePendingIndexSoon()
+        if home == .shared { LibraryPersistenceService.writePendingIndexSoon() }
     }
 
     /// Whether a reader has the book `id` open, true from the moment its

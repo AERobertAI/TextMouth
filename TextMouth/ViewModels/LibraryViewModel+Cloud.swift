@@ -263,7 +263,7 @@ final class LibraryCloudRefresher {
         // such as a new reading position, that leaves every package where
         // it was. The library publishes its new value before storing it; the
         // refresh reads the library later, once it is stored.
-        library.$library
+        library.libraryPublisher
             .map { $0.books.map(BookPackagePlace.init) }
             .removeDuplicates()
             .dropFirst()
@@ -715,8 +715,10 @@ final class LibraryCloudCommands {
     /// Keeps `books` on all devices that sync, or stops: the choice is
     /// stamped in the sync (`SyncCenter.setKeep`), which every device reads,
     /// and VoiceOver hears which books. The downloads follow the next sync
-    /// (`LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)`).
+    /// (`LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)`). A private
+    /// book is left out: no other device has it.
     func setKeptOnAllDevices(_ keeping: Bool, _ books: [Book], from window: PlatformWindow?, announcing: Bool = true) {
+        let books = books.filter(\.belongsToSharedLibrary)
         guard !books.isEmpty else { return }
         // The books whose keep this changes: not kept yet to keep, kept to
         // stop. VoiceOver hears only those, so a stop that removed no keep

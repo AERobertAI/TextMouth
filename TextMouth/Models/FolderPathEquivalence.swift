@@ -221,9 +221,11 @@ struct FolderSubtree: Sendable {
         return Self.path(from: Self.components(of: newRootPath) + tail)
     }
 
-    /// Splits a library path into its folder names; the root has none.
+    /// Splits a library path into its folder names; the root has none. It
+    /// goes by scalars, since a combining mark that begins a name joins the
+    /// slash before it to one character.
     static func components(of path: String) -> [String] {
-        path.isEmpty ? [] : path.components(separatedBy: "/")
+        path.isEmpty ? [] : path.unicodeScalars.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
     }
 
     /// Joins folder names back into a library path.

@@ -350,6 +350,23 @@ struct LibraryPackageKey: Hashable {
 /// `library(afterMoving:from:current:)`) asks this whether anything changed
 /// meanwhile, so no change to any part is undone.
 struct Library: Codable, Equatable, KeepsUnknownKeys {
+    /// An empty private model must still be unable to replace the listener's index.
+    private(set) var home: LibraryHome = .shared
+
+    /// Whether the shared writer may have this library: not a private one, nor private rows alone, which would empty
+    /// the listener's index. A private row that strayed among the listener's own never holds their save back, which they
+    /// would not hear of. Every writer leaves such a row out (`libraryBooks`, `feedIndexRows`).
+    var belongsToSharedLibrary: Bool {
+        home == .shared && (books.isEmpty || books.contains { $0.belongsToSharedLibrary })
+    }
+
+    /// This library in the home of the model that takes it, whose reset to an empty one must not leave it.
+    func inHome(_ owner: LibraryHome) -> Library {
+        var library = self
+        library.home = owner
+        return library
+    }
+
     /// The rows of the library model's books: every book of the library's
     /// own, and, while TextMouth runs, the rows of feed items whose files
     /// are here (FR11), which the library's lists and counts leave out
@@ -422,8 +439,11 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         folderSortSettings: [String: FolderSortSetting] = [:],
         readingList: ReadingList = ReadingList(),
         feedShelf: FeedShelf = FeedShelf(),
-        unreadableRows: [UnreadableLibraryRow] = []
+        unreadableRows: [UnreadableLibraryRow] = [],
+        home: LibraryHome = .shared
     ) {
+        // Private rows alone make a private library, which stays one without its last row. A stray one takes nobody along.
+        self.home = home == .shared && books.allSatisfy { $0.home != .shared } ? books.first?.home ?? home : home
         self.books = books
         self.folders = folders
         self.folderSortSettings = folderSortSettings
@@ -541,6 +561,9 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// Rebuild Library Index, and the data-directory move) encodes a library
     /// this way, so none can.
     func encode(to encoder: Encoder) throws {
+        guard LibraryHome.acceptsSharedWrite(belongsToSharedLibrary) else { throw CocoaError(.fileWriteNoPermission) }
+        // A private row that strayed here is left out below. The log says that one came.
+        _ = LibraryHome.acceptsSharedWrite(books.allSatisfy { $0.belongsToSharedLibrary })
         // The sections this version does not know first, so one of its own
         // always wins (V04); nothing at all for a library without any.
         try unknownKeys.write(to: encoder)
@@ -565,12 +588,12 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// library's lists, counts, and maintenance read these; library.json
     /// holds exactly these.
     var libraryBooks: [Book] {
-        books.filter { !$0.isFeedItem }
+        home == .shared ? books.filter { $0.belongsToSharedLibrary && !$0.isFeedItem } : []
     }
 
     /// How many books the library counts: its own, never a feed's items.
     var libraryBookCount: Int {
-        books.reduce(0) { $1.isFeedItem ? $0 : $0 + 1 }
+        home == .shared ? books.reduce(0) { $1.isFeedItem || !$1.belongsToSharedLibrary ? $0 : $0 + 1 } : 0
     }
 
     /// Each book's place in `books`. A repeated ID keeps its first place,
@@ -627,7 +650,7 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// left out: its rows here stand in for an index this Mac did not read.
     var feedIndexRows: [UUID: [Book]] {
         var rows = Dictionary(uniqueKeysWithValues: feedShelf.indexedFeedIDs.map { ($0, [Book]()) })
-        for book in books + feedShelf.rows {
+        for book in books + feedShelf.rows where book.belongsToSharedLibrary {
             if let feedID = book.feedLink?.feedID {
                 rows[feedID, default: []].append(book)
             }
@@ -1273,7 +1296,9 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// "Essays". The one spelling of this rule, for folders, sort settings,
     /// and books alike.
     static func isPath(_ path: String, inTreeAt root: String) -> Bool {
-        path == root || path.hasPrefix(root + "/")
+        // By bytes too: a combining mark that begins a folder's name joins the
+        // slash before it to one character, which `hasPrefix` doesn't split.
+        path == root || path.hasPrefix(root + "/") || path.utf8.starts(with: (root + "/").utf8)
     }
 
     /// The rule `booksInFolderTree(_:)` states for one book: a library book

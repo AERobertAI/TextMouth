@@ -957,14 +957,12 @@ struct ZipImportResult {
         // Each folder can hold a cover of one name, which is said once.
         var seen: Set<String> = []
         let names = failures.filter(\.isCompanion).map(\.fileName).filter { seen.insert($0).inserted }
-        if !names.isEmpty {
-            let shown = batch.take(names)
-            if !shown.isEmpty { lines.append(ArchiveLeftoversWording.notImported(shown)) }
-            if names.contains(where: { TimedTextFormat.cueFileFormat(forExtension: ($0 as NSString).pathExtension) != nil }) {
-                lines.append(TranscriptionWording.howToAttach())
-            }
-        }
+        let given = batch.allowance(for: names.count)
         lines += batch.remainder
+        if given > 0 { lines.append(ArchiveLeftoversWording.notImported(names, atMost: given)) }
+        if names.contains(where: { TimedTextFormat.cueFileFormat(forExtension: ($0 as NSString).pathExtension) != nil }) {
+            lines.append(TranscriptionWording.howToAttach())
+        }
         // The original's notice is a paragraph of its own.
         if isFolder {
             // A folder is never deleted: there is nothing to say of it.
@@ -1353,7 +1351,7 @@ enum FileImportService {
 
     /// Builds a Book from validated package metadata and a trusted package
     /// location: every field the record keeps, its text cache's
-    /// fingerprints included, as `Book(record:filePath:folderPath:tmbDirectoryName:)`
+    /// fingerprints included, as `Book(record:filePath:folderPath:tmbDirectoryName:home:)`
     /// builds it, with the book's file where the record names it in the
     /// package. Callers must validate the package before using this helper.
     /// Every caller places the book in the Library folder, so the book is a
@@ -1362,13 +1360,15 @@ enum FileImportService {
         _ info: BookInfo,
         packageURL: URL,
         folderPath: String,
-        tmbName: String
+        tmbName: String,
+        home: LibraryHome
     ) -> Book {
         Book(
             record: info,
             filePath: packageURL.appendingPathComponent(info.metadata.originalFileName).path,
             folderPath: folderPath,
-            tmbDirectoryName: tmbName
+            tmbDirectoryName: tmbName,
+            home: home
         ).placedInLibraryFolder()
     }
 
@@ -1387,7 +1387,8 @@ enum FileImportService {
             inspection.info,
             packageURL: packageURL,
             folderPath: folderPath,
-            tmbName: packageURL.lastPathComponent
+            tmbName: packageURL.lastPathComponent,
+            home: .shared
         )
     }
 
@@ -3744,8 +3745,7 @@ enum FileImportService {
         try removeItemRespectingTrashSetting(at: tmbDir, movesToTrash: movesToTrash, trashItem: trashItem)
     }
 
-    /// Whether `book`'s row names a package the library manages, by its
-    /// spelling alone, before anything on disk is looked at: a package name
+    /// Whether `book` belongs to the listener's library and has a package name
     /// that is a single path component ending in ".tmb", in a library folder
     /// path without traversal (`BookFolder.isValidLibraryPath(_:)`).
     ///
@@ -3758,7 +3758,7 @@ enum FileImportService {
     /// (FR11, `LibraryViewModel.downloadsToMoveIntoTheirFeeds(records:)`)
     /// both refuse such a row.
     static func namesManagedPackage(_ book: Book) -> Bool {
-        isManagedPackageName(book.tmbDirectoryName) && BookFolder.isValidLibraryPath(book.folderPath)
+        book.belongsToSharedLibrary && isManagedPackageName(book.tmbDirectoryName) && BookFolder.isValidLibraryPath(book.folderPath)
     }
 
     /// Whether `name` names a package as the library manages one, by its
@@ -4924,14 +4924,22 @@ enum FileImportService {
         return offered
     }
 
+    /// A repair takes its directory separately. Reject a link into a private home. It also goes by the names of packages,
+    /// so unlike a save it takes no library with a private row among its own.
+    private static func canRepair(_ library: Library, in directory: URL) -> Bool {
+        library.home == .shared && library.books.allSatisfy { $0.belongsToSharedLibrary }
+            && !DataDirectoryLocation(directory).overlapsTemporaryBooks
+    }
+
     /// Rebuild the .TextMouth directory structure, keeping books removed with Remove
     /// from Library Only out, migrating any books from old storage, moving misplaced
     /// .tmb packages to their correct folders, and adopting orphans.
     /// Returns what the legacy migration did: a book that could not move keeps
     /// its record and original and is listed with the reason, for the caller
-    /// to show. This throws only when the data directory itself cannot be made.
+    /// to show. The library must be the listener's and its data directory usable.
     @discardableResult
     static func rebuildDirectoryStructure(library: inout Library) throws -> LegacyMigrationReport {
+        guard canRepair(library, in: TextMouthPaths.libraryDir) else { throw DataDirectoryMigrationError.invalidLibrary }
         try TextMouthPaths.ensureDirectoryStructure()
 
         // Books taken out with Remove from Library Only stay out, as at
@@ -4990,6 +4998,7 @@ enum FileImportService {
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil
     ) -> Int {
+        guard canRepair(library, in: libraryDirectory) else { return 0 }
         let fm = FileManager.default
         /// Forgets what was made from `book`'s file, so that startup analysis makes it again.
         func forgetDerivedContent(of book: inout Book) {
@@ -5257,6 +5266,7 @@ enum FileImportService {
         access: MaintenanceFileAccess = .live,
         skips: CloudSkips? = nil
     ) -> Int {
+        guard canRepair(library, in: libraryDirectory) else { return 0 }
         let fm = FileManager.default
         var relocated = 0
 
@@ -5467,6 +5477,7 @@ enum FileImportService {
         equivalence: FolderPathEquivalence? = nil,
         removeIfEmpty: (URL) -> Bool = FolderContents.removeIfEmpty
     ) {
+        guard canRepair(library, in: libraryDirectory) else { return }
         let rule = equivalence ?? .forVolume(containing: libraryDirectory)
         let knownFolderKeys = Set(library.folders.map { rule.comparisonKey(for: $0.fullPath) })
         let resolvedLibrary = libraryDirectory.resolvingSymlinksInPath().path
@@ -5580,6 +5591,7 @@ enum FileImportService {
         unanswered: UnansweredDuplicates? = nil,
         onLeftOut: @escaping () -> Void = {}
     ) -> Int {
+        guard canRepair(library, in: libraryDirectory) else { return 0 }
         let fm = FileManager.default
         let libraryDir = libraryDirectory
 
@@ -5923,7 +5935,8 @@ enum FileImportService {
             record: info,
             filePath: bookFile.path,
             folderPath: folderPath,
-            tmbDirectoryName: url.lastPathComponent
+            tmbDirectoryName: url.lastPathComponent,
+            home: .shared
         ).placedInLibraryFolder()
         // The walk can spell the way to the library otherwise than every other
         // row does, past a link or as /private/var for /var.
@@ -5960,6 +5973,7 @@ enum FileImportService {
         libraryDirectory: URL = TextMouthPaths.libraryDir,
         includingFoldersOnDisk: Bool = true
     ) -> Int {
+        guard library.belongsToSharedLibrary else { return 0 }
         var paths = includingFoldersOnDisk ? folderDirectoryPaths(in: libraryDirectory) : []
         for book in library.books where !book.folderPath.isEmpty {
             let components = book.folderPath.components(separatedBy: "/")
@@ -5995,6 +6009,7 @@ enum FileImportService {
     /// listing, and only the folders inside it wait until it is on this Mac.
     private static func folderDirectoryPaths(in libraryDirectory: URL) -> Set<String> {
         DatalessFiles.withoutDownloading {
+            guard !DataDirectoryLocation(libraryDirectory).overlapsTemporaryBooks else { return [] }
             guard let enumerator = FileManager.default.enumerator(atPath: libraryDirectory.path) else {
                 return []
             }

@@ -329,6 +329,8 @@ actor SyncEngine {
         removalIDs: Set<UUID>? = nil, confirming: Set<SyncKey> = [], feedRecords: [UUID: FeedRecord] = [:],
         unsaved: SyncUnsavedRecords = SyncUnsavedRecords()
     ) throws -> SyncRecordResult {
+        // An empty private snapshot would otherwise look like removing every book.
+        guard library.belongsToSharedLibrary else { throw CocoaError(.fileWriteNoPermission) }
         if readAgain {
             launchHold = SyncLaunchHold()
             // What was in memory alone went with the library that had it.
@@ -646,6 +648,7 @@ actor SyncEngine {
     /// reported as removed (R7).
     /// The feeds' hold ends at the first settle given the feeds (FR56).
     func settleLaunch(library: Library, feeds: [Feed]? = nil) throws {
+        guard library.belongsToSharedLibrary else { throw CocoaError(.fileWriteNoPermission) }
         launchHold.settle(
             baseline: &baseline, now: SyncProjection.of(library, contents: heldContents(), feeds: feeds),
             preserving: heldBookIDs

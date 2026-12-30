@@ -257,6 +257,7 @@ struct SyncCenterEnvironment {
     /// this data directory's `Sync/` holds this store's files, so a library opened later, which has none,
     /// never joins the store another library did. A join under way goes on for the library now in hand (B279).
     func install(host: any SyncLibraryHost, dataDirectory: URL) {
+        guard host.library.belongsToSharedLibrary else { return }
         installs += 1
         for join in joinsWaitingForMove { join.resume() }
         joinsWaitingForMove = []

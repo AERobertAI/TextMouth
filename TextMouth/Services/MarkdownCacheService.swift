@@ -289,7 +289,7 @@ enum MarkdownCacheService {
         guard BookTextEditSessions.canEditText(of: book, isTranscribed: false), book.editedText == nil,
               !sessions.isEditing(book.id), access.fileInCloud(of: book, reading: [.record, .textCache]) == nil,
               // A scan waiting for a decision is tied to the present digest.
-              !MaintenanceFileAccess.hasItem(at: HeldTextReadings.file(of: book.id)) else { return nil }
+              !MaintenanceFileAccess.hasItem(at: HeldTextReadings.file(of: book.id, home: book.home)) else { return nil }
         do {
             let record = try access.read(TextMouthPaths.bookInfoPath(in: book.tmbDirectory)) {
                 try StoredBookRecord.read(from: book.tmbDirectory).info
@@ -677,7 +677,7 @@ enum MarkdownCacheService {
         // The reading text this Mac kept for the book was read from the
         // content.md just replaced, so it goes now rather than at the next
         // open, which would find it no longer matches (PERF22).
-        ReadingTextCache.shared.remove(bookID: book.id)
+        book.home.readingTexts().remove(bookID: book.id)
         var index = parsed.contentIndex
         index.textCacheFingerprint = fingerprint(source: sourceFingerprint, digest: digest, stamp: written)
         // The user's next save is checked against the text just written, from now on: a check
@@ -1055,7 +1055,7 @@ enum MarkdownCacheService {
                 bookID: book.id, title: book.title, author: book.author, tableReading: book.tableReadingOfPresentText(),
                 places: book.relocatablePlaces, takenAt: Date()
             )
-            return try PlaceSnapshot.keep(textAt: cacheURL, record: record)
+            return try PlaceSnapshot.keep(textAt: cacheURL, record: record, in: book.home.localFolder(MachineLocalPaths.placeSnapshots))
         } catch {
             DiagnosticLog.event(.storage, "PLACES_NOT_KEPT: \(book.diagnosticTitle): \(book.isFeedItem ? error.logSummary : error.localizedDescription)")
             return nil

@@ -122,7 +122,8 @@ final class FeedItemIndexRowTests: CloudMaintenanceTestCase {
             book.makeBookInfo(),
             packageURL: URL(fileURLWithPath: "/library/Imported.tmb"),
             folderPath: "",
-            tmbName: "Imported.tmb"
+            tmbName: "Imported.tmb",
+            home: .shared
         )
 
         XCTAssertNil(placed.feedLink)

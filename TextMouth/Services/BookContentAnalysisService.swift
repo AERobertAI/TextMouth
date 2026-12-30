@@ -291,6 +291,7 @@ enum BookContentAnalysisService {
         isDataless: (URL) -> Bool,
         readingTexts: ReadingTextCache?
     ) throws -> Result {
+        let readingTexts = readingTexts.map(book.home.readingTexts)
         let sourceURL = book.bookFileURL
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let record = book.storedBookInfo()

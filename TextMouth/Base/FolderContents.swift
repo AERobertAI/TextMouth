@@ -98,6 +98,16 @@ package enum FolderContents {
         return paths
     }
 
+    // MARK: - Backups
+
+    /// Keeps the folder at `folder` out of Time Machine's and iCloud's backups, with all that is ever made inside it.
+    package static func excludeFromBackup(_ folder: URL) throws {
+        var folder = folder
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try folder.setResourceValues(values)
+    }
+
     // MARK: - Removing an empty folder
 
     /// Removes the folder at `folder` if it is certainly empty (B253).
