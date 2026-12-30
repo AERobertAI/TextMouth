@@ -195,7 +195,14 @@ extension FileImportService {
         // library would pass it over while the index cannot be read, and the
         // next launch would discard it.
         try DuplicateQuestionMarker.remove(from: staging.directory)
-        if home != .shared { staged = independent(staged, of: source.packageURL) }
+        if home != .shared {
+            staged = independent(staged, of: source.packageURL)
+            // Its text is read next, and a reading asks the record in the package only where that is the book's own.
+            if var record = try? StoredBookRecord.read(from: staging.directory).info {
+                record.metadata.bookID = staged.id
+                try record.saveRecord(to: staging.directory)
+            }
+        }
         // Publication renames this directory. If the volume cannot give
         // us its identity, err on the side of keeping the copy.
         let identity = FileIdentity(of: staging.directory)

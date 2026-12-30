@@ -490,9 +490,16 @@ final class TemporaryBookImportTests: TemporaryBookTestCase {
         let left = [StorePointer.fileName, DuplicateQuestionMarker.fileName, marker]
         XCTAssertTrue(Set(left).isSubset(of: namesOfFiles(in: source)), "the package has what must stay behind")
         let original = try BookInfo.load(from: source)
-        let owner = try TemporaryBook.make(from: source)
+        // The record beside the text while it is read, by which the listener's choices of how to read it are found.
+        var readUnder: [UUID] = []
+        let owner = try TemporaryBook.make(from: source, observers: CollectionImportObservers(book: {
+            { step, package in
+                if step == .readingText { try readUnder.append(BookInfo.load(from: package).metadata.bookID) }
+            }
+        }))
         defer { owner.end() }
         let book = owner.imported.book
+        XCTAssertEqual(readUnder, [book.id])
         let record = try BookInfo.load(from: book.tmbDirectory)
 
         XCTAssertNotEqual(book.id, original.metadata.bookID)
