@@ -490,6 +490,28 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertEqual(rows.sections.map(\.header), ["Folders", "Books (1)"])
     }
 
+    /// An iPhone's keyboard types a curly apostrophe and a Mac's a straight one, and a title or a folder's name has
+    /// either: a search finds it under each kind.
+    func testASearchFindsANameWhicheverApostropheItHas() {
+        let folder = BookFolder(name: "Children\u{2019}s Shelf")
+        let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(
+            books: [
+                PhoneLibraryFixture.book("Cooper's Yard"),
+                PhoneLibraryFixture.book("Coopers and Smiths"),
+                PhoneLibraryFixture.book("Pilot\u{2019}s Almanac"),
+            ],
+            folders: [folder]
+        ))
+        for mark in ["'", "\u{2018}", "\u{2019}", "\u{02BC}"] {
+            rows.search(for: "COOPER\(mark)S")
+            XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["Cooper's Yard"], mark)
+            rows.search(for: "pilot\(mark)s")
+            XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["Pilot\u{2019}s Almanac"], mark)
+            rows.search(for: "children\(mark)s")
+            XCTAssertEqual(rows.rowIDs, [.folder(folder.id)], mark)
+        }
+    }
+
     /// A search that matches nothing has its one sentence.
     func testASearchThatFindsNothingSaysSo() {
         let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Orchard")]))

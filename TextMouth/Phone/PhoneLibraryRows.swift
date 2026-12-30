@@ -681,11 +681,12 @@ final class PhoneLibraryRows: ObservableObject {
 
     /// The search's results: every folder whose name holds the text, by
     /// path, and every book whose title or author does, in All Items' sort,
-    /// as the Mac's search compares them (ignoring case).
+    /// as the Mac's search compares them (ignoring case and the kind of
+    /// apostrophe).
     private func gatherSearch(into contents: inout Contents) {
-        let query = searchText.lowercased()
+        let query = searchText.foldingCaseAndApostrophes()
         contents.folders = library.library.folders
-            .filter { $0.name.lowercased().contains(query) }
+            .filter { $0.name.foldingCaseAndApostrophes().contains(query) }
             .sortedStably { $0.fullPath.localizedStandardCompare($1.fullPath) == .orderedAscending }
         // A feed's folder found by name still says it is a feed's (FR53).
         for folder in contents.folders {

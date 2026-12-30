@@ -552,11 +552,12 @@ extension LibraryViewCondition.Test {
         }
     }
 
-    /// This test with the text it looks for, if it has one, in lowercase.
-    var lowercased: Self {
+    /// This test with the text it looks for, if it has one, folded
+    /// (`foldingCaseAndApostrophes()`).
+    var folded: Self {
         switch self {
         case .titleOrAuthorContains(let text), .seriesContains(let text), .narratorContains(let text):
-            return Self(textKind: kind, text: text.lowercased()) ?? self
+            return Self(textKind: kind, text: text.foldingCaseAndApostrophes()) ?? self
         case .format, .folder, .readingState, .inReadingList, .addedWithin, .openedWithin, .hasNewItems, .subscribed:
             return self
         }

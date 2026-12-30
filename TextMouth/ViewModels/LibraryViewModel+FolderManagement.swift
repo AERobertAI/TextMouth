@@ -587,7 +587,7 @@ extension LibraryViewModel {
             return location.keepsItsOwnOrder ? listed : sortedBooks(listed, by: sort, articles: articles)
         }
         guard !search.isEmpty else { return books }
-        let query = search.lowercased()
+        let query = search.foldingCaseAndApostrophes()
         let searched = LibraryListCache.Key(
             location: location, sort: sort, search: query, feedID: feedID, context: context, articles: articles
         )
@@ -596,14 +596,15 @@ extension LibraryViewModel {
         }
     }
 
-    /// Whether a search for `query`, lowercased already, finds `book`: its
-    /// title holds the query, ignoring case, as it is written or, while the
-    /// list shows titles with their articles after them, as its row shows
-    /// it (`shownTitle`, "hobbit, the", nil while titles show as written);
-    /// or its author, its series, or its narrator does (FU100).
+    /// Whether a search for `query`, folded already
+    /// (`foldingCaseAndApostrophes()`), finds `book`: its title holds the
+    /// query, ignoring case and the kind of apostrophe, as it is written or,
+    /// while the list shows titles with their articles after them, as its row
+    /// shows it (`shownTitle`, "hobbit, the", nil while titles show as
+    /// written); or its author, its series, or its narrator does (FU100).
     nonisolated static func book(_ book: Book, isFoundBy query: String, shownTitle: String?) -> Bool {
         [book.title, book.author, shownTitle, book.details[.series], book.details[.narrator]]
-            .contains { $0?.lowercased().contains(query) ?? false }
+            .contains { $0?.foldingCaseAndApostrophes().contains(query) ?? false }
     }
 
     /// How many books are in the folder `path` and every folder below it,

@@ -159,7 +159,7 @@ struct TranscriptCleanup: Sendable {
 
         /// What the core is matched by: lower case, every apostrophe straight.
         var key: String {
-            core.foldingApostrophes().lowercased()
+            core.foldingCaseAndApostrophes()
         }
 
         /// The core's possessive ending, "'s" as written, when the core is a

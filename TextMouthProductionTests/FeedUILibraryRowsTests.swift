@@ -335,7 +335,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
         let feed = try await subscribe(world, title: "The Tactile Atlas", path: "/atlas.xml", into: world.folder.path, items: [
             FeedXML.Item(guid: "ep-3", title: "A map you can touch", published: world.day(1)),
             FeedXML.Item(guid: "ep-2", title: "Braille street signs", published: world.day(0.5)),
-            FeedXML.Item(guid: "ep-1", title: "The first visit", published: world.day(-3)),
+            FeedXML.Item(guid: "ep-1", title: "A visitor\u{2019}s first day", published: world.day(-3)),
         ])
         let folderPath = try XCTUnwrap(world.library.feedFolderPath(forFolderID: feed.folderID))
         let episode = addBook(titled: "Braille street signs", to: world, feed: feed, item: "guid:ep-2")
@@ -352,13 +352,15 @@ final class FeedUILibraryRowsTests: XCTestCase {
         XCTAssertEqual(FeedWording.sectionTitle(all.noun, count: all.entries.count, total: all.total), "Episodes (3)")
         XCTAssertEqual(FeedWording.otherBooksTitle(count: 1), "Books (1)")
 
-        // The search narrows items and books alike.
-        let searched = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [episode, other], search: "MAP", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
-        )
-        XCTAssertEqual(searched.entries.map(\.id), ["item:guid:ep-3"])
-        XCTAssertEqual(searched.otherBooks, [])
-        XCTAssertNil(searched.total, "a search's rows are not the entries listed")
+        // The search narrows items and books alike, whichever apostrophe is typed.
+        for (search, item) in [("MAP", "ep-3"), ("visitor's", "ep-1")] {
+            let searched = FeedFolderListing.make(
+                feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [episode, other], search: search, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
+            )
+            XCTAssertEqual(searched.entries.map(\.id), ["item:guid:\(item)"], search)
+            XCTAssertEqual(searched.otherBooks, [], search)
+            XCTAssertNil(searched.total, "a search's rows are not the entries listed")
+        }
 
         // An episode whose book lives in another folder stays an item,
         // downloaded.

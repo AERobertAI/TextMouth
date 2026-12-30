@@ -546,7 +546,7 @@ struct FeedFolderListing: Equatable {
         var listing = FeedFolderListing(noun: .of(items), total: search.isEmpty ? record.feed.entryTotal : nil)
         let shownByID = shownBooks.firstByID
         let folderBookIDs = Set(folderBooks.map(\.id))
-        let query = search.lowercased()
+        let query = search.foldingCaseAndApostrophes()
         var itemBookIDs = Set<UUID>()
         for item in items {
             let state = center.state(of: item, in: feedID)
@@ -588,13 +588,11 @@ struct FeedFolderListing: Equatable {
         return listing
     }
 
-    /// Whether `item`'s title or author contains `query`, already lower
-    /// case, or, while `articles` shows titles inverted, its title as its
-    /// row shows it does ("one about x, the").
+    /// Whether `item`'s title or author contains `query`, folded already
+    /// (`foldingCaseAndApostrophes()`), or, while `articles` shows titles
+    /// inverted, its title as its row shows it does ("one about x, the").
     private static func matches(_ item: FeedItem, query: String, articles: LeadingArticles) -> Bool {
-        if item.title.lowercased().contains(query) || (item.author?.lowercased().contains(query) ?? false) {
-            return true
-        }
-        return articles.sortsWithoutArticles && articles.shownTitle(item.title, language: nil).lowercased().contains(query)
+        let shownTitle = articles.sortsWithoutArticles ? articles.shownTitle(item.title, language: nil) : nil
+        return [item.title, item.author, shownTitle].contains { $0?.foldingCaseAndApostrophes().contains(query) ?? false }
     }
 }
