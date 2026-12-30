@@ -192,7 +192,7 @@ struct PictureDescriber: Sendable {
             }
             reached += 1
             // A cancellation, a recognition stop and the last picture
-            // all go through the command's final save just below instead.
+            // all go through the command's final save instead.
             if let checkpoint, described > savedCount, reached < batch.count,
                !Task.isCancelled, !stops.isSettled, now().timeIntervalSince(lastSave) >= 180 {
                 try await checkpoint(record)
@@ -453,6 +453,9 @@ extension PictureDescriptionStore {
         var total = 0
         /// Nil until a write, then whether a record was there to keep.
         fileprivate var copied: Bool?
+        /// This run's words at its last save, before merging other devices'
+        /// changes. Only descriptions made since then are new next time.
+        fileprivate var checkpoint: PictureDescriptionRecord?
     }
 
     /// Writes `record`, which a run of Describe Pictures made from
@@ -496,11 +499,12 @@ extension PictureDescriptionStore {
                 case .missing, .inCloud, .unusable: break
                 }
             }
-            let merged = record.takingChanges(in: current ?? PictureDescriptionRecord(), since: existing)
+            let merged = record.takingChanges(in: current ?? PictureDescriptionRecord(), since: previous.checkpoint ?? existing)
             // If an edit or a caption arrived for every picture we
             // worked on, a redundant exchange would replace the only
             // previous copy with a duplicate of the current file.
             var saved = previous
+            saved.checkpoint = record
             saved.total = merged.record.pictures.count
             if merged.record.pictures == current?.pictures { return saved }
             // Two valid records can together exceed the reader's limit.

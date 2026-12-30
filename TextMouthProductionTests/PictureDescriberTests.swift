@@ -1326,6 +1326,28 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(initial.takingChanges(in: incoming, since: initial).record, initial)
     }
 
+    /// Once a checkpoint installs a machine description, a later save
+    /// must treat it as an existing one. Replaying that first change would
+    /// replace a newer arrival and report three results for two pictures.
+    func testASyncBetweenCheckpointsDoesNotInstallTheFirstPictureTwice() throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let first = PictureFixtures.machine("a1", "A chart.")
+        let newer = PictureFixtures.machine("a1", "A chart of wages by year.")
+        let second = PictureFixtures.machine("b2", "A table.")
+        let partial = PictureDescriptionRecord(pictures: [first])
+        let checkpoint = try PictureDescriptionStore.writeDescribed(partial, since: nil, for: book)
+        XCTAssertEqual(checkpoint.describedCount, 1)
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [newer]), into: book.tmbDirectory)
+        let final = try PictureDescriptionStore.writeDescribed(
+            PictureDescriptionRecord(pictures: [first, second]), since: nil, for: book, after: checkpoint
+        )
+        XCTAssertEqual(final.describedCount, 2)
+        XCTAssertFalse(final.keptPrevious)
+        XCTAssertEqual(PictureDescriptionStore.read(from: book.tmbDirectory).record?.pictures, [newer, second])
+        let backup = TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: book.tmbDirectory)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
+    }
+
     /// Another device's descriptions come by sync while a run goes on, some
     /// of them of pictures that this run didn't reach. The run's record
     /// takes them in, a person's words before all, and new ones for what
