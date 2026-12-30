@@ -752,6 +752,14 @@ final class BookTextEditSessions: Sendable {
             let edit = recordingEdit
                 ? Self.record(ofEditWith: cache.digest, in: current, from: nil, access: access)
                 : Self.recordedEdit(of: current, access: access).flatMap { $0.cacheDigest == cache.digest ? $0 : nil }
+            // A print comparison can take seconds. Do not stamp an editor's
+            // intervening save as our own, or pair old text with a new PDF.
+            // Leave either change for the next launch's ordinary checks.
+            if edit == nil, refusedSource == nil, PageReaderVersions.checksPrintedPDF(current),
+               let recorded = Self.recordedTextCacheFingerprint(of: current, access: access),
+               cache.digest != recorded.cache.digest || source?.digest != recorded.source.digest {
+                return nil
+            }
             return try? LibraryPersistenceService.saveContentAnalysis(
                 for: current,
                 index: index,

@@ -926,6 +926,52 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
+    /// The scan was going to keep its text. A save after that decision
+    /// belongs to the editor and must reach the usual edit check.
+    func testPrintedPDFUpgradeLeavesALateSaveForTheEditCheck() async throws {
+        let world = try makeIntegrationWorld("Last-minute PDF edit")
+        let fixture = try catalogue(in: world, scannedPage: true)
+        let book = fixture.book
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), .writtenWithPages)
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let edited = Data(String(decoding: fixture.bytes, as: UTF8.self).replacingOccurrences(of: "March", with: "June").utf8)
+        XCTAssertNotEqual(edited, fixture.bytes)
+        try edited.write(to: url, options: .atomic)
+
+        let summary = LibraryViewModel.settledText(
+            of: book, pageReaderVersion: .some(PageReaderVersions.current(for: .pdf)), access: .live
+        )
+        XCTAssertNil(summary)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.pageReaderVersion, "1.1.0")
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertEqual(try Data(contentsOf: url), edited)
+        try assertRecordedAsEdited(row, holding: edited)
+        assertPlaces(of: row, areAt: Self.cataloguePlaces, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
+    /// The PDF itself may also have changed while its print was checked.
+    /// Recording the new fingerprint here would leave the old text in use.
+    func testPrintedPDFUpgradeDoesNotStampAReplacementSource() throws {
+        let world = try makeIntegrationWorld("Replacement PDF")
+        let fixture = try catalogue(in: world, scannedPage: true)
+        let book = fixture.book
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), .writtenWithPages)
+        let replacement = try PDFFixtures.makePDF(for: self) { context, _ in
+            PDFFixtures.drawText("The form has moved.", size: 12, at: CGPoint(x: 60, y: 710), in: context)
+        }
+        try Data(contentsOf: replacement).write(to: book.bookFileURL, options: .atomic)
+
+        XCTAssertNil(LibraryViewModel.settledText(
+            of: book, pageReaderVersion: .some(PageReaderVersions.current(for: .pdf)), access: .live
+        ))
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(record.state.textCacheFingerprint?.source.digest, book.textCacheFingerprint?.source.digest)
+        XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), .stale)
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), fixture.bytes)
+    }
+
     /// An edit can keep the file size and date. Once a comparison finds
     /// different bytes, the edit check must see them too.
     func testPrintedPDFUpgradeTakesAnEditWithTheSameSizeAndDate() async throws {
