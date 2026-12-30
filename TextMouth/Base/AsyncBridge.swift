@@ -20,7 +20,9 @@ package enum AsyncBridge {
     /// it finishes, and returns its value or throws its error unchanged.
     ///
     /// The task is detached, so it inherits neither the caller's actor nor
-    /// its task-local values, as each copy of the bridge did before. It runs
+    /// its task-local values, as each copy of the bridge did before, but for
+    /// one: the log's private scope (`DiagnosticLog.protectedBookID`), or a
+    /// line written there could name what the caller keeps out of it. It runs
     /// at the waiting thread's priority (`Task.currentPriority`, which
     /// outside a task is the thread's own), and never below the default it
     /// ran at before (`waitPriority(for:)`): a thread blocked on it, the
@@ -69,9 +71,10 @@ package enum AsyncBridge {
     ) throws -> Value {
         let outcome = Outcome<Value>()
         let finished = DispatchSemaphore(value: 0)
+        let privateBook = DiagnosticLog.protectedBookID
         let task = Task.detached(priority: waitPriority(for: Task.currentPriority)) {
             do {
-                outcome.store(.success(try await operation()))
+                outcome.store(.success(try await DiagnosticLog.$protectedBookID.withValue(privateBook, operation: operation)))
             } catch {
                 outcome.store(.failure(error))
             }
