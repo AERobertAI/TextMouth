@@ -142,6 +142,40 @@ final class LibraryReturnKeyTests: XCTestCase {
         XCTAssertEqual(window.opened, [onThisMac.id, inCloud.id], "Return on the book only in the cloud opened another")
     }
 
+    // MARK: - Remove, Move to Folder, and Book Settings
+
+    /// With nothing selected, the keys of Remove, Move to Folder and Book Settings say so, as Return does. They said nothing until
+    /// December 29, 2026. Remove asks about the book selected, and Cancel leaves it selected, so Return opens it then: the
+    /// Library let go of it as it asked.
+    func testTheKeysForASelectedBookSayThatNoneIsAndCancelKeepsIt() throws {
+        let model = LibraryViewModel(initializeServices: false)
+        let shelf = BookFolder(name: "Shelf")
+        let book = Book(
+            title: "Canal Survey", format: .epub, filePath: "/nonexistent/canal.epub", md5Hash: "canal", folderPath: shelf.fullPath
+        )
+        model.library = Library(books: [book], folders: [shelf])
+        let window = try ReturnKeyWindow(self, library: model, showing: shelf.fullPath)
+
+        let actions: [ShortcutAction] = [.removeFromLibrary, .moveToFolder, .showBookInfo]
+        let heardBefore = window.heard.count
+        for action in actions { try window.press(action) }
+        XCTAssertEqual(
+            window.heard(since: heardBefore),
+            [LibraryCloudWording.noBooksSelected, LibraryCloudWording.noBooksSelected, LibraryInfoWording.nothingSelected]
+        )
+        XCTAssertFalse(model.showRemoveBookDialog)
+
+        guard window.moveDown(toRowBeginning: book.title) else { return }
+        try window.press(.removeFromLibrary)
+        XCTAssertTrue(model.showRemoveBookDialog, "Remove asked nothing")
+        XCTAssertEqual(model.pendingRemoveBooks.map(\.id), [book.id])
+        // Cancel, as the question's button does it.
+        model.pendingRemoveBooks = []
+        model.showRemoveBookDialog = false
+        try window.pressReturn()
+        XCTAssertEqual(window.opened, [book.id], "Cancel let go of the book selected")
+    }
+
     // MARK: - Helpers
 
     /// Subscribes `world` to The Tactile Atlas, a feed of two episodes a
@@ -303,14 +337,19 @@ private final class ReturnKeyWindow {
         Array(record.heard.dropFirst(count))
     }
 
-    /// Presses Return with the list having the keyboard, as the event
-    /// monitor hands the press to the shortcut manager, and lets the window
-    /// act on it.
+    /// Presses Return, Open Selected Book's key, in the list.
     func pressReturn(file: StaticString = #filePath, line: UInt = #line) throws {
-        let press = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "return"))
+        try press(.openSelectedBook, file: file, line: line)
+    }
+
+    /// Presses the first key of `action` with the list having the keyboard,
+    /// as the event monitor hands the press to the shortcut manager, and lets
+    /// the window act on it.
+    func press(_ action: ShortcutAction, file: StaticString = #filePath, line: UInt = #line) throws {
+        let press = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(manager.bindingsFor(action).first, file: file, line: line))
         XCTAssertTrue(
             manager.handleKeyEvent(press, keyWindow: hosted.window, firstResponder: list),
-            "Return was not taken as Open Selected Book",
+            "The key of \(action.rawValue) was not taken",
             file: file,
             line: line
         )

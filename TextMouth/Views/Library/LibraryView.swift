@@ -821,7 +821,7 @@ struct LibraryView: View {
             case .speakFullInfo:
                 speakSelectedInfo(.full)
             case nil:
-                break
+                announceToVoiceOver(LibraryInfoWording.nothingSelected)
             }
         }
         .onReceive(
@@ -1790,9 +1790,9 @@ struct LibraryView: View {
     /// one is a feed item, which Move to Folder never moves (FR11):
     /// VoiceOver then hears at once that they stay where they are, and no
     /// request is made. A mixed selection opens the sheet, and its move says
-    /// which items it left.
+    /// which items it left. With no book selected, VoiceOver hears so.
     private func moveToFolder(_ books: [Book]) {
-        guard !books.isEmpty else { return }
+        guard !books.isEmpty else { return announceToVoiceOver(LibraryCloudWording.noBooksSelected) }
         guard books.contains(where: { !$0.isFeedItem }) else {
             if let left = LibraryTransitionWording.feedItemsLeft(titles: books.map(\.title)) {
                 VoiceOverAnnouncer.announce(left, from: hostWindow)
@@ -1869,7 +1869,7 @@ struct LibraryView: View {
     /// (`endSelectionAfterRemoval`): they ended here at once until December
     /// 29, 2026, so Cancel in the question lost every check.
     private func remove(_ books: [Book]) {
-        guard !books.isEmpty else { return }
+        guard !books.isEmpty else { return announceToVoiceOver(LibraryCloudWording.noBooksSelected) }
         booksAskedToRemove = Set(books.map(\.id))
         libraryViewModel.removeBooks(books)
     }
