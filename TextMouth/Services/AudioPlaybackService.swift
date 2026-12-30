@@ -735,6 +735,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// earlier playthrough arrives with the playhead still exactly there.
     private var playStartFileTime: TimeInterval = 0
 
+    /// The place `currentTime` was last recorded at, in seconds into the
+    /// loaded file (`recordPosition(atFileTime:)`): the heard time never
+    /// falls behind it (`heardTime(atClock:)`).
+    private var recordedFileTime: TimeInterval = 0
+
     /// The play start from which the play under way was started again on a
     /// new player, after AVFoundation posted the late end of an earlier
     /// playthrough as it began; nil when it was not.
@@ -1128,7 +1133,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         releasePlayer()
         isPlaying = false
         isPaused = false
-        currentTime = 0
+        recordPosition(atFileTime: 0)
         duration = 0
         currentVolume = 1.0
     }
@@ -1531,7 +1536,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         restartedAfterLateEndFrom = nil
         endHeldUntilResume = nil
         rolledOnIntoLoadedFile = true
-        currentTime = 0
+        recordPosition(atFileTime: 0)
         duration = 0
         loadDuration(of: following.item, asset: following.asset)
         setupItemObservers()
@@ -1618,7 +1623,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// of a tap that held the player runs it again, and arms that check
     /// again for the run.
     private func attachPitchTapIfShifted(to item: AVPlayerItem) {
-        guard AudioPitch.isShifted(pitch), !pitchTaps.contains(where: { $0.item === item }) else { return }
+        guard AudioPitch.isShifted(pitch), pitchTap(of: item) == nil else { return }
         guard let tap = AudioPitchTap(pitch: pitch) else {
             DiagnosticLog.event(.playback, "AUDIO_PITCH_BYPASSED: the audio plays at its own pitch: no time-pitch unit")
             return
@@ -1658,6 +1663,16 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 }
             }
         }
+    }
+
+    /// The pitch tap given `item`, or nil when it has none.
+    private func pitchTap(of item: AVPlayerItem) -> AudioPitchTap? {
+        pitchTaps.first { $0.item === item }?.tap
+    }
+
+    /// The pitch tap of the loaded file's item, or nil when it has none.
+    private var loadedPitchTap: AudioPitchTap? {
+        playerItem.flatMap(pitchTap(of:))
     }
 
     /// Whether `player` plays `item` as it runs: the loaded file's item, or
@@ -1815,7 +1830,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// The pitch tap given `item`, or nil when it has none. Hosted tests
     /// read its report and its unit's pitch.
     func _pitchTapForTesting(of item: AVPlayerItem) -> AudioPitchTap? {
-        pitchTaps.first { $0.item === item }?.tap
+        pitchTap(of: item)
     }
 
     /// Told, on the main queue, of every report from AVFoundation about the
@@ -1925,11 +1940,40 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// measured as the service reports times: within the chapter while a
     /// clip chain plays, within the file otherwise.
     private func recordPosition(atFileTime fileTime: TimeInterval) {
+        recordedFileTime = fileTime
         if let chained {
             currentTime = chained.chain.chapterTime(clipIndex: chained.clipIndex, fileTime: fileTime)
         } else {
             currentTime = fileTime
         }
+    }
+
+    // MARK: - What Is Heard
+
+    /// How far the sound runs behind the player's clock, in seconds of
+    /// listening: what the loaded file's pitch tap holds back
+    /// (`AudioPitchTap.delay`, FU47), and nothing without a tap.
+    private var soundDelay: TimeInterval {
+        loadedPitchTap?.delay ?? 0
+    }
+
+    /// Where the sound stands in the loaded file while the player's clock
+    /// stands at `clock`: the one place that turns the player's time into the
+    /// listener's (FU47). Everything the service reports or decides about the
+    /// place goes by it: `currentTime`, and with it the saved place, a clip's
+    /// end, a chapter's mark, and what is left to play. Only what concerns the
+    /// player itself goes by its own clock.
+    ///
+    /// The delay is time of listening, so it holds more of the recording the
+    /// faster that plays. A play or a seek starts with the delay in silence,
+    /// while nothing is heard and the place stays where it was put: were it to
+    /// fall behind the place recorded last, a book opened and closed again and
+    /// again would wander back. Past the end of a file that another follows
+    /// the clock runs on, and the place stays at the end.
+    private func heardTime(atClock clock: TimeInterval) -> TimeInterval {
+        let delay = soundDelay
+        guard delay > 0, clock.isFinite else { return clock }
+        return max(recordedFileTime, min(clock - delay * playbackSpeed, loadedFileDuration ?? .infinity))
     }
 
     // MARK: - Chapter/Marker Extraction
@@ -2147,13 +2191,14 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// time while a seek to the end landed).
     private func playerClockDidTick() {
         guard let player else { return }
-        let seconds = CMTimeGetSeconds(player.currentTime())
+        let clock = CMTimeGetSeconds(player.currentTime())
         // While the player plays another item than the loaded file's, as it
         // does for a moment when it rolls on from one file into the next,
         // its clock tells nothing of the loaded file's play.
         if player.currentItem === playerItem {
-            noteProgress(atFileTime: seconds)
+            noteProgress(atFileTime: clock)
         }
+        let seconds = heardTime(atClock: clock)
         let action: AudioPositionObserverPolicy.Action = player.currentItem !== playerItem
             ? .ignore
             : AudioPositionObserverPolicy.action(

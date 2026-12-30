@@ -368,6 +368,87 @@ final class AudioPitchPlaybackTests: XCTestCase {
         assertNothingFailed(counts)
     }
 
+    // MARK: - What Is Heard (FU47)
+
+    /// The place reported runs behind the player's clock by what the tap
+    /// holds back, which is where the sound stands. That is time of listening,
+    /// so at speed 2 it is twice as much of the recording.
+    func testThePlaceReportedIsWhereTheSoundStands() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "23.wav", lasting: 8)))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        // How far behind the player's clock each place reported lay.
+        var behind: [TimeInterval] = []
+        playback.onPositionUpdate = { behind.append(item.currentTime().seconds - $0) }
+        XCTAssertTrue(playback.play(fromTime: 1))
+        for speed in [1.0, 2] {
+            playback.setSpeed(speed)
+            // The place stands still while nothing is heard yet.
+            let start = playback.currentTime
+            XCTAssertTrue(eventually { playback.currentTime > start }, "the place never moved at speed \(speed)")
+            behind = []
+            spinMainRunLoop(for: 1)
+            XCTAssertGreaterThan(behind.count, 1, "speed \(speed)")
+            for lag in behind {
+                XCTAssertEqual(lag, tap.delay * speed, accuracy: 0.01, "speed \(speed)")
+            }
+        }
+        // At 8 kHz the unit holds 512 frames back.
+        XCTAssertEqual(tap.delay, 0.064, accuracy: 0.001)
+    }
+
+    /// No place reported after a play or a seek lies before where it began,
+    /// though the clock less what the tap holds back does at first; then the
+    /// place moves on.
+    func testThePlaceNeverFallsBehindWhereAPlayOrASeekBegan() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(0.5)
+        playback.setSpeed(2)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "24.wav", lasting: 6)))
+        var places: [TimeInterval] = []
+        playback.onPositionUpdate = { places.append($0) }
+
+        XCTAssertTrue(playback.play(fromTime: 3))
+        spinMainRunLoop(for: 0.8)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(places.min()), 3)
+        XCTAssertGreaterThan(try XCTUnwrap(places.last), 3.2)
+
+        places = []
+        playback.seek(to: 1)
+        spinMainRunLoop(for: 0.8)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(places.min()), 1)
+        XCTAssertGreaterThan(try XCTUnwrap(places.last), 1.2)
+    }
+
+    /// A book opened, played for a moment and closed ten times stands where
+    /// it stood, or later: its place is saved as the reader saves it, in
+    /// tenths of a second.
+    func testABookPlayedForAMomentTenTimesNeverWandersBack() throws {
+        let url = try silentFile(named: "25.wav", lasting: 6)
+        var saved = AudioBookParser.characterOffset(forTime: 2)
+        for _ in 1...10 {
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            playback.setPitch(1.5)
+            playback.setSpeed(3)
+            XCTAssertTrue(playback.load(url: url))
+            let place = AudioBookParser.time(forCharacterOffset: saved)
+            XCTAssertTrue(playback.play(fromTime: place))
+            let item = try XCTUnwrap(playback._playerItemForTesting)
+            XCTAssertTrue(eventually { item.currentTime().seconds > place }, "the player's clock never moved")
+            playback.pause()
+            spinMainRunLoop(for: 0.05)
+            let left = AudioBookParser.characterOffset(forTime: playback.currentTime)
+            XCTAssertGreaterThanOrEqual(left, saved)
+            saved = left
+        }
+        XCTAssertLessThan(AudioBookParser.time(forCharacterOffset: saved), 4)
+    }
+
     // MARK: - Changing the Pitch
 
     /// A pitch set while a file plays at the normal pitch reaches that file:
