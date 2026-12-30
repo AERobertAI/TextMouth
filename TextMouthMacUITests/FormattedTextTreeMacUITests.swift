@@ -83,8 +83,8 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     /// the Sleep Timer; its own key then closes it, and none of the others comes up. Until 0.6.20 the second waited, unseen and
     /// unsaid, for the first to be closed. Each press leaves its line in the log.
     func testAnotherPanelsKeyTakesTheFirstPanelsPlace() throws {
-        let title = "The Lighthouse Operator's Handbook"
-        // A book of its own, as above.
+        // A book of its own, as above; a reader's title names the author too.
+        let title = "The Lighthouse Operator's Handbook by Harriet Pemberton"
         let book = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("test_book.docx")
         let app = try launch(opening: book)
         waitForReader(of: title, in: app)
@@ -119,7 +119,7 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(page.waitForNonExistence(timeout: 20), "The page stays after \(way) and Option-Command-R:\n\(app.debugDescription)")
     }
 
-    /// Waits until the reader of the book called `title` shows.
+    /// Waits until the reader whose window is called "Book: " and `title` shows.
     private func waitForReader(of title: String, in app: XCUIApplication) {
         XCTAssertTrue(app.windows["Book: \(title)"].waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
     }
