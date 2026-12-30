@@ -161,6 +161,47 @@ final class SkippedTimeTests: XCTestCase {
         }
     }
 
+    /// A new edition can change the next heading's level while the chosen
+    /// one stays put. The Library needs the new extent before the next Play.
+    func testReplacingTextRemeasuresEvenWhenTheSkippedHeadingStands() throws {
+        let first = Heading(level: 1, text: "Fares")
+        // Change only the level, so no place has to move to another word.
+        func edition(_ level: Int) -> DocumentContent {
+            DocumentContent(title: "Fares", author: "", chapters: [
+                Chapter(text: "Fares\nZones\nEnd", headings: [
+                    first, Heading(level: level, text: "Zones", characterOffset: 6),
+                    Heading(level: 1, text: "End", characterOffset: 12)
+                ])
+            ])
+        }
+        for (from, to, length) in [(1, 2, 12), (2, 1, 6)] {
+            let old = edition(from), new = edition(to)
+            var existing = book(.txt, skipping: [SkippedHeading(first, includesSubheadings: true)])
+            XCTAssertTrue(existing.measureSkippedSections(in: old.contentIndex))
+            for missing in [false, true] {
+                // An unanchored bookmark requires a look at the old text.
+                // If that file is missing the listener still gets the new length.
+                if missing { existing.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 3)] }
+                var askedForOld = false
+                let moved = DuplicateReplacement.carriedPlaces(
+                    of: existing, copy: book(.txt, skipping: []),
+                    oldText: {
+                        askedForOld = true
+                        if missing { throw CocoaError(.fileReadNoSuchFile) }
+                        return old
+                    }, newText: { new }
+                )
+                XCTAssertEqual(askedForOld, missing)
+                XCTAssertEqual(moved.bookmarks, existing.bookmarks)
+                let saved = try XCTUnwrap(moved.skippedHeadings.first)
+                XCTAssertEqual(saved.id, first.id)
+                XCTAssertTrue(saved.includesSubheadings)
+                XCTAssertEqual(saved.length, length)
+                XCTAssertEqual(saved.lengthAhead(of: TextPlace(chapter: 0, offset: 3)), length - 6)
+            }
+        }
+    }
+
     /// A re-read can put a formerly independent choice inside another.
     /// Keep both choices until Include, but charge the covered words once,
     /// including a file with no heading and the opening of the next file.
