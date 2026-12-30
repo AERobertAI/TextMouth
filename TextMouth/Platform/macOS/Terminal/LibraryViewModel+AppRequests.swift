@@ -138,7 +138,7 @@ extension LibraryViewModel {
                     // Nothing is deleted in place of a Trash that fails. And
                     // the book keeps its row, with its place, unless the disk
                     // shows its files gone, and in the Trash if they went there.
-                    var hasArrived = true
+                    var hasArrived = asked == .deletePermanently || !hadFiles
                     try FileImportService.deleteBookPackage($0, movesToTrash: asked == .moveToTrash) { url in
                         hasArrived = try trash(url).map { !files.isGone($0) } ?? false
                     }
