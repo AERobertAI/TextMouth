@@ -969,7 +969,8 @@ final class PagesUpgradeTests: XCTestCase {
             return XCTFail("no new reading to check")
         }
         XCTAssertFalse(reading.whole.contains(mark))
-        XCTAssertTrue(reading.whole.contains("1) Check the till."))
+        // The stored text escapes the sign, or the number would begin a list.
+        XCTAssertTrue(reading.whole.contains("1\\) Check the till."), reading.whole)
         await runBatch(in: world)
 
         let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
@@ -1018,7 +1019,8 @@ final class PagesUpgradeTests: XCTestCase {
         let book = fixture.book
         XCTAssertEqual(try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), .writtenWithPages)
         let url = MarkdownCacheService.cacheURL(for: book)
-        let edited = Data(String(decoding: fixture.bytes, as: UTF8.self).replacingOccurrences(of: "March", with: "June").utf8)
+        // As long as the word it replaces: the places of another length move only as a reader opens the book.
+        let edited = Data(String(decoding: fixture.bytes, as: UTF8.self).replacingOccurrences(of: "March", with: "April").utf8)
         XCTAssertNotEqual(edited, fixture.bytes)
         try edited.write(to: url, options: .atomic)
 
