@@ -1193,9 +1193,6 @@ enum FormattedTextScript {
       // The number of the block that holds a node of the page, or -1.
       function blockOf(node) {
         if (aligned) {
-          // Previous page and Next page are in no block, even where the
-          // document's body is one.
-          if (node instanceof Element && partIDs.includes(node.id)) { return -1; }
           for (let element = node instanceof Element ? node : null; element; element = element.parentElement) {
             const index = blockNumber.get(element);
             if (index !== undefined) { return index; }
