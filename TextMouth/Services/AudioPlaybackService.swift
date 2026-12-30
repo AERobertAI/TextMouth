@@ -658,7 +658,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// start then plays on rather than setting it back.
     private var rolledOnIntoLoadedFile = false
     /// Watches the player arrive at the loaded file it is rolling on into,
-    /// to have it stop at that file's end in turn (`stopAtLoadedFileEnd()`).
+    /// to settle what it does at that file's end (`settleActionAtFileEnd()`).
     private var arrivalObservation: NSKeyValueObservation?
     private var timeObserver: Any?
     /// Counts the position observers installed, one for each player. Each
@@ -1108,7 +1108,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         if endHeldUntilResume == generation || pausedAtTheEnd {
             endHeldUntilResume = nil
             DispatchQueue.main.async { [weak self] in
-                self?.finishResumedPlayAtItsEnd(generation: generation)
+                self?.finishPlayAtItsEnd(generation: generation)
             }
             return true
         }
@@ -1117,13 +1117,13 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         return true
     }
 
-    /// Finish the play of `generation`, resumed at its end, unless that
-    /// play has given way to another since: a seek, a load, or a stop began
-    /// one. A pause made in the meantime holds the end until the next
+    /// Finish the play of `generation`, which has come to its end, unless
+    /// that play has given way to another since: a seek, a load, or a stop
+    /// began one. A pause made in the meantime holds the end until the next
     /// resume.
-    private func finishResumedPlayAtItsEnd(generation: Int) {
+    private func finishPlayAtItsEnd(generation: Int) {
         guard generation == playGeneration.current, isPlaying else {
-            DiagnosticLog.trace(.playback, "audio play resumed at its end gave way to another before it finished")
+            DiagnosticLog.trace(.playback, "audio play at its end gave way to another before it finished")
             return
         }
         guard !isPaused else {
@@ -1424,8 +1424,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         }
         guard player.canInsert(item, after: playerItem) else { return }
         player.insert(item, after: playerItem)
-        player.actionAtItemEnd = .advance
         followingFile = (url, item, asset)
+        settleActionAtFileEnd()
         attachPitchTapIfShifted(to: item)
         // Key-value observation can call back on any thread.
         followingItemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
@@ -1497,12 +1497,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         guard !isMovingOn, let player else { return }
         player.remove(following.item)
         forgetPitchTaps(of: following.item)
-        // A player still to arrive at the loaded file it is rolling on into
-        // is stopped at that file's end once it gets there, not before, lest
-        // it stop at the end of the file it is leaving.
-        if player.currentItem === playerItem {
-            player.actionAtItemEnd = .pause
-        }
+        settleActionAtFileEnd()
     }
 
     /// Start the loaded file again on a new player when the player's queue
@@ -1530,6 +1525,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     private func adoptFollowingFile() -> Bool {
         guard let player, let following = followingFile,
               player.items().contains(where: { $0 === following.item }) else { return false }
+        // A player that ran on past its file's end is moved on only now.
+        if player.actionAtItemEnd == .none, player.currentItem === playerItem {
+            player.advanceToNextItem()
+        }
         followingItemStatusObservation?.invalidate()
         followingItemStatusObservation = nil
         followingFile = nil
@@ -1546,25 +1545,28 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         duration = 0
         loadDuration(of: following.item, asset: following.asset)
         setupItemObservers()
-        stopAtLoadedFileEnd()
+        settleActionAtFileEnd()
         // The check that playback advances follows it into the new file.
         scheduleProgressCheck()
         return true
     }
 
-    /// Have the player stop at the loaded file's end, rather than move on
-    /// past it, once it plays that file and nothing is named to follow it: at
-    /// once when it already plays it, otherwise as soon as it arrives there.
-    /// Changing what the player does at an item's end before it has moved on
-    /// could stop it at the end of the file it is leaving.
-    private func stopAtLoadedFileEnd() {
+    /// Settle what the player does at the loaded file's end: it stops there,
+    /// or moves on into the file named to follow. With a pitch tap it does not
+    /// move on by itself, which would cut off the last of the file, still to
+    /// come out of the tap: it runs on, in silence, until the service moves it
+    /// (`adoptFollowingFile()`, FU47).
+    ///
+    /// That is settled at once when the player already plays the loaded file,
+    /// otherwise as soon as it arrives there. Changing what the player does at
+    /// an item's end before it has moved on could stop it at the end of the
+    /// file it is leaving.
+    private func settleActionAtFileEnd() {
         arrivalObservation?.invalidate()
         arrivalObservation = nil
         guard let player else { return }
         guard player.currentItem !== playerItem else {
-            if followingFile == nil {
-                player.actionAtItemEnd = .pause
-            }
+            player.actionAtItemEnd = followingFile == nil ? .pause : loadedPitchTap == nil ? .advance : .none
             return
         }
         // Key-value observation can call back on any thread. `.initial`
@@ -1572,7 +1574,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         arrivalObservation = player.observe(\.currentItem, options: [.initial, .new]) { [weak self] _, _ in
             DispatchQueue.main.async { [weak self] in
                 guard let self, let player = self.player, player.currentItem === self.playerItem else { return }
-                self.stopAtLoadedFileEnd()
+                self.settleActionAtFileEnd()
             }
         }
     }
@@ -1650,6 +1652,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             scheduleProgressCheck()
         }
         pitchTaps.append(entry)
+        if item === playerItem {
+            // From now on the last of a file or a clip is heard after its end.
+            settleActionAtFileEnd()
+            refreshClipBoundary()
+        }
         let delayForTesting = _pitchMixDelayForTesting
         Task { @MainActor [weak self] in
             let track = try? await item.asset.loadTracks(withMediaType: .audio).first
@@ -1883,11 +1890,14 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
 
     /// Only the final clip needs to stop for a heading. Recheck it if the
     /// listener changes the pause or the timer while the chapter plays.
+    /// With a pitch tap every clip stops at its end: the last of it is heard
+    /// after that, and what follows it in its file must not reach the tap
+    /// meanwhile (FU47).
     func refreshClipBoundary() {
         guard let chained else { return }
         let chain = chained.chain, index = chained.clipIndex
         let stop = index == chain.clips.count - 1 && (chain.isCut || stopsAfterLastClip?() == true)
-        setClipEndTime(chain.clips[index].end, beforePassage: stop)
+        setClipEndTime(chain.clips[index].end, beforePassage: stop || loadedPitchTap != nil)
     }
 
     /// Move a chain's playback to `chapterTime` seconds into the chapter.
@@ -2311,7 +2321,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         )
         switch outcome {
         case .endedPlay:
-            reachedEnd()
+            endOnceHeard()
         case .heldUntilResume:
             DiagnosticLog.trace(.playback, "audio end of file held: playback was paused when it came; resuming finishes the play")
             endHeldUntilResume = notice.generation
@@ -2367,6 +2377,21 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         restartedAfterLateEndFrom = start
         // The new player follows the file with whatever followed it before.
         setFileAfterCurrent(following)
+    }
+
+    /// Carry playback on from the end the player has come to once the sound
+    /// has come to it as well (`reachedEnd()`): at once, or with a pitch tap
+    /// when the last of what it holds back has been heard (FU47).
+    private func endOnceHeard() {
+        let delay = soundDelay
+        guard delay > 0 else {
+            reachedEnd()
+            return
+        }
+        let generation = playGeneration.current
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.finishPlayAtItsEnd(generation: generation)
+        }
     }
 
     /// Carry playback on from the end of the clip or file it has just
@@ -2606,7 +2631,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         if isPlaying, !isPaused, !seekGate.isSeeking, player.currentItem === item,
            passageEnd != nil || chained?.chain.isCut == true,
            reachedEndOfFile || isAtPassage(item) {
-            reachedEnd()
+            endOnceHeard()
             return
         }
         if judgingStart, AudioStallPolicy.isStalled(
