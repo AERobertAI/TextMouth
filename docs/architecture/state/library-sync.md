@@ -113,19 +113,22 @@ It goes no further, so that some minutes of listening on another device still br
 `latestStamp(answeredBy:)` puts a merge's repair just after what it answers so later choices can still win.
 
 ## Keys, registers, and merging
-<!-- id: library-sync-registers-merge; keys: SyncKey, SyncRegisters, SyncEntry, byHand, removal mark, SyncOrderKey, SyncFolderPlan, commutative; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncOrderKey.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
+<!-- id: library-sync-registers-merge; keys: SyncKey, SyncRegisters, SyncEntry, byHand, removal mark, SyncOrderKey, SyncFolderPlan, commutative; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncValueCoding.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncOrderKey.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
 
 A `SyncKey` names one register of the shared state.
 The v1 forms in `SyncKey.text` include `book/<id>/<field>`, `bookValue/<book id>/<name>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, `feed/<id>/<field>` and `feedSeen/<address>/<item>`.
-- A book has `presence`, `content` (the uploaded manifest, with what a device lacking the book makes its row from), its details, `folder`, its settings, `position`, `skippedHeadings`, `lastOpened`, `keep`, and, for a book added from a web address, `source`.
+- A book has `presence`, `content` (the uploaded manifest for making a new row), details, `folder`, settings, `position`, `skippedHeadings`, `lastOpened`, `keep` and, for web books, `source`.
 - `source` (`SyncSourceValue`) holds the address, the path within an archive (`WebSource.archiveMember`) and the reload hours (`WebSource.reloadHours`).
   A book added any other way records none (`SyncBookValues.projectedValue`), and a null never takes a record away.
   A device lacking a book whose `reload` is set makes its row from the registers (`scheduledSource`), marks it `awaitsFirstLoad`, and fetches the address itself, since such a book's files stay off the backup.
   Of two new books of one address and the same archive path the older, then the lower ID, is added (`SyncApplication.webBooksToAdd`).
   A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
-- A bookmark merges one by one, keeping both devices' additions; its `number` is not synced, since removals renumber.
-- Two positions or bookmarks with words that differ only in chapter and offset are one value (`SyncValueCoding.isSame`, B197): each device counts in its own version of the text, and would otherwise answer the other for ever.
-  Skipped headings compare by their words, never by length (`SyncSkippedHeadingsValue.skipsTheSame(as:)`, B211), and a bookmark moved by a text or audio edit keeps the age of the listener's last change (B212).
+- Bookmarks merge individually, keeping both devices' additions and omitting `number` since removals renumber.
+  A text or audio edit moving one keeps its stamp (B212).
+- Devices count in their own text, so positions or bookmarks at the same words with only chapter or offset changed compare equal (`SyncValueCoding.isSame`, B197).
+- `SyncSkippedHeadingsValue.skipsTheSame(as:)` compares the headings' words and `includesSubheadings` (B211, FU144).
+  Version 0.6.20 keeps the flag as an unknown key.
+  Neither `length` nor `atSavedPlace` changes the stamp.
 - A folder has `presence`, `name`, and `parent` by ID, where the library's paths name folders.
 - A feed has `presence`, `address`, `subscribed`, `folder` (the library folder's ID), `unsubscribed`, and its own `itemPolicy`, `deleteAfterPlayed`, and `listening` choices (`SyncFeedField`, `SyncFeedValues`).
   Each device reads the listing and keeps its own downloads.
