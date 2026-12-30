@@ -160,8 +160,8 @@ final class BrailleExportUEBMathTests: XCTestCase {
         var run = ExportRun(eq.reading)
         run.equation = eq
         let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: [
-            .paragraph([ExportRun("o⣿o" + hidden + " ", isStrong: true), run]),
-            .paragraph([ExportRun("o⠿o ", isStrong: true), run]),
+            .paragraph([ExportRun("o⣿ok" + hidden + " ", isStrong: true), run]),
+            .paragraph([ExportRun("o⠿ok ", isStrong: true), run]),
         ])
         let blocks = BrailleExportBlocks.printBlocks(of: document)
         let folder = try makeSandboxDirectory("UEBLiteral")
@@ -214,6 +214,37 @@ final class BrailleExportUEBMathTests: XCTestCase {
         }
     }
 
+    /// A single word indicator would leave the equals sign and right
+    /// operand outside the typeform (RUEB 9.3–4).
+    func testEmphasisCoversEveryWordOfAnEquation() throws {
+        let expression = try equation("<mi>x</mi><mo>=</mo><mn>2</mn>")
+        let pair = try equation("<mn>2</mn><mspace/><mn>2</mn>")
+        /// Only the equation itself is both bold and italic.
+        func styled(_ value: Equation) -> ExportBlock {
+            var run = ExportRun(value.reading, isEmphasis: true, isStrong: true)
+            run.equation = value
+            return .paragraph([run])
+        }
+        let book = ExportDocument(book: ExportBookDetails(title: ""), blocks: [
+            .paragraph([ExportRun("oak oak", isEmphasis: true, isStrong: true)]),
+            .paragraph([ExportRun("oak oak oak", isEmphasis: true, isStrong: true)]),
+            styled(pair), styled(expression),
+        ])
+        let folder = try makeSandboxDirectory("UEBTypeforms")
+        for table in BrailleTableCatalog.exportTables where table.englishCode == .unified {
+            let options = BrailleExportOptions(page: BraillePageFormat(numbersPages: false), table: table.id)
+            let pages = try BrailleDocumentWriter.pages(of: BrailleExportBlocks.printBlocks(of: book), options: options, workingIn: folder)
+            let rows = pages.flatMap { $0 }.filter { !$0.isEmpty }
+            XCTAssertEqual(rows.count, 4, table.id)
+            let two = try XCTUnwrap(rows.first), three = try XCTUnwrap(rows.dropFirst().first)
+            let x = table.contraction == .no ? "⠭" : "⠰⠭"
+            XCTAssertEqual(Array(rows.dropFirst(2)), [
+                two.replacingOccurrences(of: "⠕⠁⠅", with: "⠼⠃"),
+                three.replacingOccurrences(of: "⠕⠁⠅⠀⠕⠁⠅⠀⠕⠁⠅", with: x + "⠀⠐⠶⠀⠼⠃"),
+            ], table.id)
+        }
+    }
+
     /// A digit beside print a–j needs an indicator across the run boundary.
     /// Splitting the translation would turn 4cm into 43m (RUEB 6.5.2).
     func testUnspacedPrintAndEquationShareNumericMode() throws {
@@ -242,6 +273,7 @@ final class BrailleExportUEBMathTests: XCTestCase {
             .paragraph([ExportRun("“"), run, ExportRun("?” Next.")]),
             .paragraph([ExportRun("("), run, ExportRun(").")]),
             .paragraph([run, ExportRun(" ?")]),
+            .paragraph([ExportRun("‘"), run, ExportRun("’ Next.")]),
         ])
         let folder = try makeSandboxDirectory("UEBPassage")
         let options = BrailleExportOptions(page: BraillePageFormat(numbersPages: false), table: "en-ueb-g2.ctb")
@@ -250,6 +282,7 @@ final class BrailleExportUEBMathTests: XCTestCase {
         XCTAssertTrue(text.contains("⠉⠦⠴⠰⠄"))
         XCTAssertTrue(text.contains("⠉⠐⠜⠲⠰⠄"))
         XCTAssertTrue(text.contains("⠉⠰⠄⠀⠰⠦"))
+        XCTAssertTrue(text.contains("⠉⠠⠴⠰⠄"))
     }
 
     /// Non-UEB tables keep the plain reading even when equations are present.
@@ -341,12 +374,19 @@ final class BrailleExportUEBMathTests: XCTestCase {
     /// Run real MathML through the same wrapper that a page uses. The
     /// previous row can lose a cell to a continuation sign (GTM 1.4.3).
     func testLongEquationLineDivisionRules() throws {
+        let folder = try makeSandboxDirectory("UEBDivision")
         /// As a runover paragraph, so the whole line is available.
         func wrap(_ markup: String, width: Int) throws -> [String] {
-            let math = try XCTUnwrap(UEBMathTranslator.translation(Data("<math>\(markup)</math>".utf8), contracted: true))
-            let block = BrailleLayoutBlock(block: .paragraph(text: math.cells), isContinuation: true, breaks: math.breaks)
+            let value = try equation(markup)
+            var run = ExportRun(value.reading)
+            run.equation = value
+            let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: [.paragraph([run])])
+            var block = try XCTUnwrap(BrailleExportBlocks.printBlocks(of: document).first)
+            block.isContinuation = true
             let format = BraillePageFormat(cellsPerLine: width, numbersPages: false)
-            return BrailleLayout.pages(of: [block], format: format).flatMap { $0 }.filter { !$0.isEmpty }
+            let options = BrailleExportOptions(page: format, table: "en-ueb-g2.ctb")
+            let pages = try BrailleDocumentWriter.pages(of: [block], options: options, workingIn: folder)
+            return pages.flatMap { $0 }.filter { !$0.isEmpty }
         }
         /// Operands in a sum, inside either a parenthesis or a fraction.
         func sum(_ values: String, tag: String) -> String {
@@ -371,7 +411,6 @@ final class BrailleExportUEBMathTests: XCTestCase {
         var run = ExportRun(relation.reading)
         run.equation = relation
         let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: [.paragraph([ExportRun("a    "), run])])
-        let folder = try makeSandboxDirectory("UEBDivision")
         let options = BrailleExportOptions(page: BraillePageFormat(cellsPerLine: 18, numbersPages: false), table: "en-ueb-g2.ctb")
         let blocks = BrailleExportBlocks.printBlocks(of: document)
         let pages = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: folder)

@@ -7,17 +7,19 @@ package struct UEBMathTranslator {
     private typealias Frame = EquationReader.Frame
     private struct Unsupported: Error {}
 
-    /// Scalar positions in the finished cells, before any grade 1 indicators.
+    /// A word starts at offset zero. A division precedes any indicator
+    /// that has to travel with the first sign on the next line.
     package enum Break: Equatable, Sendable {
         case comparison, sequence
         case division(rank: Int, continuation: Bool)
     }
     package typealias Breaks = [Int: Break]
-    package typealias Translation = (cells: String, breaks: Breaks, passage: Bool)
+    package typealias Word = (cells: String, breaks: Breaks)
+    package typealias Translation = (words: [Word], passage: Bool)
 
     /// Just the cells, for checking a transcription against a printed example.
     package static func braille(_ mathML: Data, contracted: Bool) -> String? {
-        translation(mathML, contracted: contracted)?.cells
+        translation(mathML, contracted: contracted)?.words.map(\.cells).joined(separator: "⠀")
     }
 
     /// Keep the ordinary reading if any part cannot be transcribed.
@@ -381,15 +383,13 @@ package struct UEBMathTranslator {
         guard !words.isEmpty else { return nil }
         let marks = words.map { contracted ? needs($0) : [] }
         let passage = marks.filter { !$0.isEmpty }.count >= 3
-        var result = "", breaks: Breaks = [:], depth = 0
+        var result: [Word] = [], depth = 0
         for (word, indices) in zip(words, marks) {
-            if !result.isEmpty { result += "⠀" }
-            // Every braille cell, including the blank, takes three UTF-8 bytes.
-            breaks[result.utf8.count / 3] = word.first?.kind == .comparison ? .comparison : .sequence
-            if passage && result.isEmpty { result += "⠰⠰⠰" }
+            var cells = passage && result.isEmpty ? "⠰⠰⠰" : ""
+            var breaks: Breaks = [0: word.first?.kind == .comparison ? .comparison : .sequence]
             let arithmetic = word.allSatisfy { $0.kind == .number || $0.kind == .operation }
             var grade1 = !contracted || passage || indices.count > 1
-            if !passage && indices.count > 1 { result += "⠰⠰" }
+            if !passage && indices.count > 1 { cells += "⠰⠰" }
             var numeric = false, beginning = true
             for i in word.indices {
                 let part = parts[i], value = part.value
@@ -398,26 +398,28 @@ package struct UEBMathTranslator {
                 let kind = part.kind
                 if kind == .end || kind == .close { depth = max(depth - 1, 0) }
                 if i > word.startIndex, let rank = division(at: i, depth: depth) {
-                    breaks[result.utf8.count / 3] = .division(rank: rank, continuation: !arithmetic)
+                    breaks[cells.utf8.count / 3] = .division(rank: rank, continuation: !arithmetic)
                 }
                 if kind == .group || kind == .open { depth += 1 }
                 // An initial question mark needs the indicator even in
                 // uncontracted text (RUEB 5.11, 7.5). It precedes capitals.
-                if (!grade1 && indices.first == i) || (beginning && value == "⠦") { result += "⠰" }
+                if (!grade1 && indices.first == i) || (beginning && value == "⠦") { cells += "⠰" }
                 if part.kind == .number {
-                    result += "⠼" + value.compactMap { Self.digitCells[$0] }.joined()
+                    cells += "⠼" + value.compactMap { Self.digitCells[$0] }.joined()
                     grade1 = true
                 } else if part.kind.letters {
                     // Mandatory a–j after a digit never count towards word mode.
-                    if numeric, let first = value.first, ("a"..."j").contains(first) { result += "⠰" }
-                    if !grade1 && value == "in" && word.count == 1 { result += "⠔" } // RUEB 10.5
-                    else { result += letters(part, grade1: grade1) }
-                } else { result += value }
+                    if numeric, let first = value.first, ("a"..."j").contains(first) { cells += "⠰" }
+                    if !grade1 && value == "in" && word.count == 1 { cells += "⠔" } // RUEB 10.5
+                    else { cells += letters(part, grade1: grade1) }
+                } else { cells += value }
                 numeric = part.kind == .number || (numeric && value == "⠲")
                 if part.kind != .open { beginning = false }
             }
+            if passage && result.count + 1 == words.count { cells += "⠰⠄" }
+            result.append((cells, breaks))
         }
-        return (passage ? result + "⠰⠄" : result, breaks, passage)
+        return (result, passage)
     }
 
     /// GTM 1.4.2. Start before a relation, operation, or new unit. A

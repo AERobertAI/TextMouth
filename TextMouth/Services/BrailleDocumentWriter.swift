@@ -143,11 +143,12 @@ enum BrailleDocumentWriter {
         return BrailleLayout.pages(of: translated, format: options.page)
     }
 
-    private typealias Splice = (math: UEBMathTranslator.Translation, punctuation: Bool)
+    private typealias Splice = (math: UEBMathTranslator.Word, punctuation: Bool)
 
     /// Protect math from liblouis's second pass. Only our markers have eight
-    /// dots after printForBraille. The o's give quotes and ? ordinary word
-    /// context (RUEB 7.5–6) and let the table put emphasis around the marker.
+    /// dots after printForBraille. Letters give ? and quotes ordinary word
+    /// context (RUEB 7.5–6). A lone final o makes the table read a closing
+    /// single quote after five markers as an apostrophe.
     private static func prepare(_ block: BraillePrintBlock, contracted: Bool, equations: inout [Splice]) -> EmphasizedText {
         let source = block.print, scalars = Array(source.text.unicodeScalars)
         var result = EmphasizedText(), start = 0
@@ -160,23 +161,28 @@ enum BrailleDocumentWriter {
                   scalars[range.upperBound...].first.map(CharacterSet.alphanumerics.contains) != true,
                   let math = UEBMathTranslator.translation(Data(span.mathML.utf8), contracted: contracted) else { continue }
             result.append(printForBraille(source.slice(start..<range.lowerBound, scalars: scalars)))
-            result.append(contentsOf: "o⣿o", source.hasEmphasis ? source.emphasis[range.lowerBound] : [])
             start = range.upperBound
-            // GTM 1.7.3(b). Any closing punctuation stays inside the
-            // passage. Do not extend it into an unspaced following word.
-            let punctuation = math.passage && scalars[start...].prefix {
-                !$0.properties.isWhitespace
-            }.allSatisfy { Character($0).isPunctuation }
-            equations.append((math, punctuation))
+            let style = source.hasEmphasis ? source.emphasis[range.lowerBound] : []
+            let trailing = math.passage ? scalars[start...].prefix { !$0.properties.isWhitespace } : []
+            // Liblouis chooses emphasis by word count (RUEB 9.3–4). A single
+            // marker for "x = 2" would leave only the x in bold.
+            for (index, word) in math.words.enumerated() {
+                if index > 0 { result.append(" ", style) }
+                result.append(contentsOf: "o⣿ok", style)
+                // GTM 1.7.3(b). Put the terminator after closing punctuation,
+                // without extending the passage into a following word.
+                let punctuation = index == math.words.count - 1 && !trailing.isEmpty && trailing.allSatisfy { Character($0).isPunctuation }
+                equations.append((word, punctuation))
+            }
         }
         result.append(printForBraille(source.slice(start..<scalars.count, scalars: scalars)))
         return result
     }
 
-    /// Require one unchanged marker per expression, in order. Move each
+    /// Require one unchanged marker per word, in order. Move each
     /// equation's runover positions by the actual number of preceding cells.
     private static func restore(_ original: BrailleLayoutBlock, spans: [Splice], width: Int) -> BrailleLayoutBlock? {
-        let prose = original.block.text.components(separatedBy: "⠕⣿⠕")
+        let prose = original.block.text.components(separatedBy: "⠕⣿⠕⠅")
         guard prose.count == spans.count + 1, var cells = prose.first else { return nil }
         var block = original
         for (span, tail) in zip(spans, prose.dropFirst()) {
