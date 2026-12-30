@@ -1225,8 +1225,16 @@ extension PlaceRelocator {
             }
             if let old = saved.position, old.chapterIndex != 0 || old.characterOffset != 0,
                !kept(old, position) { return false }
-            return bookmarks.count == saved.bookmarks.count
-                && zip(saved.bookmarks, bookmarks).allSatisfy { kept($0, $1) }
+            guard bookmarks.count == saved.bookmarks.count,
+                  zip(saved.bookmarks, bookmarks).allSatisfy({ kept($0, $1) }) else { return false }
+            // An ordinary edit can retire a skip until its heading returns.
+            // An automatic update must neither start nor stop skipping a
+            // section, even if two former headings now form a single title.
+            return waitingSkippedHeadings == saved.waitingSkippedHeadings
+                && skippedHeadings.count == saved.skippedHeadings.count
+                && zip(saved.skippedHeadings, skippedHeadings).allSatisfy {
+                    $0.level == $1.level && $0.label == $1.label && kept($0, $1)
+                }
         }
     }
 
@@ -1916,6 +1924,8 @@ fileprivate extension MovablePlace {
 extension ReadingPosition: MovablePlace {}
 
 extension Bookmark: MovablePlace {}
+
+extension SkippedHeading: MovablePlace {}
 
 fileprivate extension TableCellMap {
     /// Where `place`, in the text the map comes from, is in the new one.

@@ -744,6 +744,39 @@ final class PagesUpgradeTests: XCTestCase {
         assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
     }
 
+    /// A prominent sentence in the old reading was a heading the listener
+    /// skipped. Turning it back into prose would make the section play.
+    func testPrintedPDFUpgradeKeepsASkippedSectionInTheHeadings() async throws {
+        let world = try makeIntegrationWorld("Skipped PDF instruction")
+        let instruction = "Put the receipt in the top drawer."
+        let file = try PDFFixtures.makePDF(for: self, named: "Parcels.pdf") { context, _ in
+            PDFFixtures.drawText("Checking parcels", size: 24, at: CGPoint(x: 68, y: 725), in: context)
+            PDFFixtures.drawText(instruction, size: 18, at: CGPoint(x: 68, y: 674), in: context)
+            for (row, label) in ["Number", "Weight", "Postage"].enumerated() {
+                PDFFixtures.drawText("\(label) appears on the receipt.", size: 12,
+                                     at: CGPoint(x: 68, y: 620 - row * 16), in: context)
+            }
+        }
+        let places = FixturePlaces(position: "Weight", bookmark: "Postage", skippedHeading: instruction)
+        let fixture = try makeBookBeforePages(
+            file: file, places: places, withPages: true,
+            changingText: { $0.replacingOccurrences(of: instruction, with: "## " + instruction) },
+            stamp: "1.1.0", in: world
+        )
+        guard case .printedPDF(let proposed, _) = try LibraryViewModel.pageUpgradeCheck(of: fixture.book, access: .live) else {
+            return XCTFail("The print should be eligible before checking the skip.")
+        }
+        XCTAssertFalse(proposed.whole.contains("## " + instruction))
+        await runBatch(in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+        XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .pdf))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes)
+        XCTAssertEqual(row.skippedHeadings, fixture.book.skippedHeadings)
+        XCTAssertNil(row.waitingSkippedHeadings)
+        assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
     /// The first folio and the first numbered instruction both say "1".
     /// Following the number onto the next page would mark another line.
     func testPrintedPDFUpgradeKeepsAMarkedFolioOnItsPage() async throws {
