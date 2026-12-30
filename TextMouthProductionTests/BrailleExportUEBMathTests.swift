@@ -275,6 +275,16 @@ final class BrailleExportUEBMathTests: XCTestCase {
             paragraphs.append(.paragraph([four, ExportRun(mark + "3")]))
             expected += ["⠀⠀⠼⠙" + cell + "⠰⠉⠍", "⠀⠀⠼⠙" + cell + "⠰⠉⠍", "⠀⠀⠼⠙" + cell + "⠉"]
         }
+        // An unpaired straight double quote after a number is the
+        // inch mark in RUEB 3.15.1, even after a numeric fraction.
+        var half = ExportRun("1/2")
+        half.equation = try equation("<mfrac><mn>1</mn><mn>2</mn></mfrac>")
+        for quantity in [four, half] {
+            paragraphs.append(.paragraph([quantity, ExportRun("\"")]))
+        }
+        // Paired quotes around the same number have known direction.
+        paragraphs.append(.paragraph([ExportRun("\""), four, ExportRun("\"")]))
+        expected += ["⠀⠀⠼⠙⠠⠶", "⠀⠀⠼⠁⠌⠃⠠⠶", "⠀⠀⠦⠼⠙⠴"]
         let book = ExportDocument(book: ExportBookDetails(title: ""), blocks: paragraphs)
         let blocks = BrailleExportBlocks.printBlocks(of: book)
         let folder = try makeSandboxDirectory("UEBMeasure")

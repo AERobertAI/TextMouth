@@ -142,7 +142,7 @@ enum BrailleDocumentWriter {
         return BrailleLayout.pages(of: translated, format: options.page)
     }
 
-    private typealias Splice = (math: UEBMathTranslator.Word, punctuation: Bool)
+    private typealias Splice = (math: UEBMathTranslator.Word, suffix: String, punctuation: Bool)
 
     /// Protect math from liblouis's second pass. Only our markers have eight
     /// dots after printForBraille. Letters give ? and quotes ordinary word
@@ -168,17 +168,22 @@ enum BrailleDocumentWriter {
             result.append(printForBraille(source.slice(start..<range.lowerBound, scalars: scalars)))
             start = range.upperBound
             let style = source.hasEmphasis ? source.emphasis[range.lowerBound] : []
+            // A straight quote in 12" can denote inches. Show the table
+            // the digit context unless quotes enclose the equation (RUEB 3.15, 7.6).
+            let inches = scalars[start...].first == "\"" && scalars[..<range.lowerBound].last != "\""
+                && scalars[range].last?.properties.numericType == .decimal
             // Liblouis chooses emphasis by word count (RUEB 9.3–4). A single
             // marker for "x = 2" would leave only the x in bold.
             for (index, word) in math.enumerated() {
                 if index > 0 { result.append(" ", style) }
                 if let text = word.printWord { result.append(contentsOf: text, style); continue }
-                result.append(contentsOf: "o⣿ok", style)
+                let (marker, suffix) = inches && index + 1 == math.count ? ("o⣿1", "⠼⠁") : ("o⣿ok", "⠕⠅")
+                result.append(contentsOf: marker, style)
                 // GTM 1.7.3(b). Put the terminator after closing punctuation,
                 // without extending the passage into a following word.
                 let trailing = word.terminator.isEmpty ? [] : scalars[start...].prefix { !$0.properties.isWhitespace }
                 let punctuation = !trailing.isEmpty && trailing.allSatisfy { Character($0).isPunctuation }
-                equations.append((word, punctuation))
+                equations.append((word, suffix, punctuation))
             }
         }
         result.append(printForBraille(source.slice(start..<scalars.count, scalars: scalars)))
@@ -188,10 +193,12 @@ enum BrailleDocumentWriter {
     /// Require one unchanged marker per word, in order. Move each
     /// equation's runover positions by the actual number of preceding cells.
     private static func restore(_ original: BrailleLayoutBlock, spans: [Splice], width: Int) -> BrailleLayoutBlock? {
-        let prose = original.block.text.components(separatedBy: "⠕⣿⠕⠅")
+        let prose = original.block.text.components(separatedBy: "⠕⣿")
         guard prose.count == spans.count + 1, var cells = prose.first else { return nil }
         var block = original
-        for (span, tail) in zip(spans, prose.dropFirst()) {
+        for (span, part) in zip(spans, prose.dropFirst()) {
+            guard part.hasPrefix(span.suffix) else { return nil }
+            let tail = part.dropFirst(span.suffix.count)
             let offset = cells.utf8.count / 3 // all braille cells occupy three bytes
             for (i, cut) in span.math.breaks { block.breaks[offset + i] = cut }
             cells += span.math.cells
