@@ -175,6 +175,9 @@ extension FileImportService {
         chapterNames: (any ChapterNameTranscriber)? = nil,
         web: WebImportOrigin? = nil
     ) throws -> CollectionImport {
+        // Check that the listing or stand-in still describes the files after any questions.
+        try collection.sourceStamp?.checkUnchanged(at: url)
+        try ArchiveExtractor.checkLaterVolumes(collection.laterFileStamps)
         switch collection.form {
         case .largeArchive(let archive, .oneAudiobook):
             return .book(try importLargeArchiveTracks(

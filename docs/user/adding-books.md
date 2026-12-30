@@ -226,11 +226,13 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - When an .apnx file can't be read, the book is imported without its page numbers, and an alert says so and names the file.
 
 ## Choosing a playlist or CUE sheet on the iPhone
-<!-- id: iphone-picking-playlist; keys: M3U, M3U8, PLS, XSPF, .cue, Open in; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift -->
+<!-- id: iphone-picking-playlist; keys: M3U, M3U8, PLS, XSPF, .cue, Open in, download; src: TextMouth/Phone/PhoneImportCopy.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift -->
 
 - In Open Book…, choose the playlist or CUE sheet and all the audio files it names in one selection.
   From another app, send them together.
   TextMouth makes one audiobook with headings and imports any extra tracks separately.
+- If a download fails, [one alert](import-progress-and-errors.md#the-nothing-imported-alert) names what stayed out.
+  TextMouth adds the other complete books in the order you chose them.
 - If TextMouth can't find a track in or below the list's folder, the iPhone refuses the list, counts the missing files and names the first.
   Choose the files together to keep the playlist's order and titles, or use Import Folder… to add the folder's tracks as one book.
 - On the Mac, choose the list alone.
@@ -283,36 +285,38 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - Adding from the share sheet (FR73) is not in this version yet.
 
 ## ZIP archives
-<!-- id: zip-archives; keys: archive, Create Folder, batch, braille helper, cancel; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Parsers/BookFormat.swift -->
+<!-- id: zip-archives; keys: archive, Create Folder, batch, braille helper, cancel, long file name; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/BookFormat.swift -->
 
-- A picture inside a ZIP of books, an audiobook's tracks, or a DAISY archive is not a book; a ZIP holding only pictures imports nothing (rename it to .cbz to read it as a comic), and a .cbz inside a ZIP of books imports as a comic.
-- Beside an audiobook's tracks, a picture, a comic, a spreadsheet, a caption file, or a FictionBook leaves the ZIP one audiobook.
-  Any other book there makes it a batch of books.
-- An audiobook's ZIP is kept when it also holds a comic, a FictionBook, a spreadsheet, another archive, or a transcript that TextMouth didn't attach.
-  Where After Importing a Book would have deleted the ZIP or asked, the alert "Book Imported" says "The original file was kept: TextMouth imported only the audiobook “Harbour Pilots” from the archive “pilots.zip”."
-  It also names what wasn't imported, such as “Extras.cbz”, and says to unpack the archive for the rest.
-  A spreadsheet that arranged the tracks is named as their [track list](audiobook-manifest.md#a-spreadsheet-as-a-track-list).
-  Pictures, playlists, cue sheets, and attached transcripts don't keep it.
-- A file name with accents in a ZIP is read right whichever program packed it, the Mac's own zip and ditto among them.
-  Version 0.6.10 and earlier misread some of these names, so a book they added can lack the files so named:
-  - An EPUB gains its missing chapters through Redo Text Extraction, in Storage settings.
-  - A rich text folder, a DAISY or a BARD book that came out of a ZIP of books stays without them.
-    Import the ZIP again to get it whole, as a second copy.
-- A ZIP of several books imports each of them (an .rtfd folder inside is one book, not its separate files), and TextMouth offers to create a folder for them.
-- If unpacking two files would give them the same name in the same folder, TextMouth stops and tells you the name.
-- When TextMouth adds books separately from a ZIP, 7z or RAR archive, it keeps the archive and names the companion files it left out.
-  This also applies to an archive sent to the iPhone, even if another copy of a book arrives during the import.
-- If TextMouth skips a recording already in your library, it keeps the archive for a new or retimed transcript.
-  A transcript that another track took, or one whose words and times TextMouth could match to the same recording in your library, doesn't keep the archive.
+- Pictures in a ZIP don't import as books.
+  Rename a ZIP of pictures to .cbz to read it as a comic, even inside a ZIP of books.
+- Tracks with pictures, comics, spreadsheets, captions or FictionBook files make one audiobook.
+  Any other book makes it a batch.
+- Comics, FictionBook files, spreadsheets, other archives and unattached transcripts keep an audiobook's ZIP.
+  With Delete After Import or Ask Each Time, Book Imported says "The original file was kept: TextMouth imported only the audiobook “Harbour Pilots” from the archive “pilots.zip”."
+  It names omissions such as “Extras.cbz” and says to unpack the archive for the rest.
+  It names a spreadsheet used to order tracks as the [track list](audiobook-manifest.md#a-spreadsheet-as-a-track-list).
+  Pictures, playlists, cue sheets and attached transcripts don't keep it.
+- TextMouth reads accented names, including those packed by the Mac's zip and ditto.
+  For files missed by 0.6.10 or earlier, use Redo Text Extraction in Storage settings for an EPUB.
+  For a rich text folder, DAISY or BARD book, import the ZIP again as a second copy.
+- For several books, TextMouth offers to create a folder, counting each .rtfd folder as one book.
+- If two files would unpack to the same name in one folder, TextMouth stops and tells you the name.
+- If a name is too long for the disk, TextMouth names the omitted file, adds the other books or tracks and keeps the archive.
+  Reload from Web leaves your existing audiobook in place if a file would be left out this way.
+- If the archive changes during import, let it finish downloading or saving, then add it again.
+- In a batch from a ZIP, 7z or RAR archive, TextMouth names omitted companions and keeps the archive.
+  This includes archives sent to the iPhone, even if another copy of a book arrives during import.
+- A new or retimed transcript keeps the archive when TextMouth skips a recording already in the library.
+  One attached to another track or matching the recording's saved words and times doesn't.
   A WavPack correction file (.wvc) or Kindle page file (.apnx) left behind does.
-- If you choose Replace Existing for a recording that came in an archive and TextMouth keeps your own transcript, the archive stays with the other one.
-- If you remove a book from the library while an archive that holds it too is being imported, the archive stays.
+- If Replace Existing keeps your own transcript, the archive stays with the other one.
+- Removing a book from the library while its archive imports keeps the archive.
 - A playlist, cue sheet (.cue) or cover picture left out of a batch also keeps the archive.
   To read the tracks in playlist order, unpack the archive and [open the playlist](adding-audio.md#m3u-m3u8-pls-and-xspf-playlists).
-  TextMouth counts a picture named cover, front or folder, or one named for a book in the same folder, such as Talk.jpg beside Talk.wav.
+  Covers are named cover, front, folder or for a book beside them, such as Talk.jpg beside Talk.wav.
   Other pictures and system files don't keep it.
-- A book in a format TextMouth can't read, such as a protected Audible file (.aax) or a DjVu document, keeps the archive too.
-- The alert names up to five of the files left out and counts the others.
+- An unreadable format such as protected Audible (.aax) or DjVu keeps the archive too.
+- The alert names up to five files and counts the rest.
 - With recordings in the batch, TextMouth also keeps the archive for manifest.json, podcastChapters.json, chapters.json, transcript.json, names ending in .chapters.json or .transcript.json, and a .json file named for a recording beside it.
   A .txt file comes in as a separate book.
 - In a ZIP of several books, files in a DAISY book's folder that don't belong to the book aren't imported.
@@ -328,11 +332,13 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - A package whose book the library lists is skipped as a duplicate, and one that cannot be identified is a failure, so the archive is kept.
 
 ## The original file after an import
-<!-- id: original-file-after-import; keys: After Importing a Book, Keep Original, Delete After Import, Ask Each Time, .rtfd, Show Package Contents; src: TextMouth/Models/OriginalFileDeletionWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+MediaOverlays.swift -->
+<!-- id: original-file-after-import; keys: After Importing a Book, Keep Original, Delete After Import, Ask Each Time, .rtfd, Show Package Contents, cloud; src: TextMouth/Models/OriginalFileDeletionWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Base/FileStamp.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
 
 - On the Mac, After Importing a Book in Storage settings can keep the original (the default), delete it or ask.
   The iPhone never deletes a file you choose, and lets go of [one another app sent](import-progress-and-errors.md#a-file-sent-to-the-iphone-that-wasnt-imported) once the library has all of it.
 - That setting skips TextMouth's own downloads from Add from URL…, including archives.
+- If the original was only in the cloud when you began the import, the Mac keeps it without asking.
+  For a RAR archive, one such volume keeps them all.
 - Import Folder… folders and .rtfd folders are always kept.
 - The volumes of a RAR archive go together: when one was renamed, moved, changed or is locked, all stay, and a banner says which and why.
 - With Delete After Import or Ask Each Time, an alert titled "Book Imported" says why a file was kept, and the book is added without opening, even if it came from Finder.

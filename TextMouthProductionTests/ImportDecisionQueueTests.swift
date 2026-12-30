@@ -478,6 +478,36 @@ final class ImportDecisionQueueTests: XCTestCase {
         )
     }
 
+    /// Downloading a placeholder can change its size and date without
+    /// anyone editing the file. Keep all volumes without offering a
+    /// deletion or blaming the listener for a change after import.
+    @MainActor
+    func testDownloadingAnOriginalDoesNotReportThatSomebodyChangedIt() throws {
+        let folder = try makeSandboxDirectory("CloudOriginal")
+        let cloud = folder.appendingPathComponent("Volume2.rar")
+        let local = folder.appendingPathComponent("Volume1.rar")
+        try Data().write(to: cloud)
+        try Data("first".utf8).write(to: local)
+        var placeholder = try XCTUnwrap(OriginalFileStamp(of: cloud))
+        placeholder.wasDataless = true
+        let selected = ImportRequest().importing(local)
+        let volumes = selected.reading(laterVolumes: [cloud], stamps: [cloud: placeholder])
+        let single = ImportRequest(originalStamp: placeholder)
+        try Data("download complete".utf8).write(to: cloud)
+        let model = LibraryViewModel(initializeServices: false)
+        useAfterImportingBehavior(.askEachTime)
+        XCTAssertNotNil(model.originalFileQuestion(for: local, of: nil, request: selected))
+        for (file, request) in [(cloud, single), (local, volumes)] {
+            XCTAssertNil(model.originalFileQuestion(for: file, of: nil, request: request))
+            model.deleteOriginalFile(at: file, unchangedSince: request.originalStamp, and: request.laterOriginals) { _ in
+                XCTFail("An original was offered for deletion")
+            }
+        }
+        XCTAssertFalse(model.failureCenter.outstandingFailures().contains { $0.key == .originalFile(cloud.path) })
+        XCTAssertEqual(try String(contentsOf: cloud, encoding: .utf8), "download complete")
+        XCTAssertEqual(try String(contentsOf: local, encoding: .utf8), "first")
+    }
+
     // MARK: - What Replacing Keeps, as VoiceOver Reads It
 
     /// What Replace Existing keeps of a text book, and what it does not.

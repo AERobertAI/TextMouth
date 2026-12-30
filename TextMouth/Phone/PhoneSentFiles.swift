@@ -66,6 +66,8 @@ struct PhoneSentFiles {
         var items: [Item]
         /// What Cancel Import cancels of them.
         let cancellation: ImportCancellation
+        /// A list left out before handoff can still need a shared track on retry.
+        let allCopied: Bool
     }
 
     /// The Inbox; nil without one, when nothing counts as sent.
@@ -123,13 +125,13 @@ struct PhoneSentFiles {
     /// order, which are now handed to the library: `books` of them as books of
     /// their own or as an archive's later volumes, each of which the library
     /// tells of. `cancellation` is what Cancel Import cancels of that import.
-    mutating func handOver(_ files: [URL], copiedTo copies: [URL], books: [URL], cancellation: ImportCancellation) {
+    mutating func handOver(_ files: [URL], copiedTo copies: [URL], books: [URL], cancellation: ImportCancellation, allCopied: Bool = true) {
         guard files.contains(where: isSent) else { return }
         let bookSet = Set(books)
         let items = files.mapPairs(with: copies) { file, copy in
             Item(file: file, copyPath: copy.standardizedFileURL.path, isBook: bookSet.contains(copy))
         }
-        batches.append(Batch(items: items, cancellation: cancellation))
+        batches.append(Batch(items: items, cancellation: cancellation, allCopied: allCopied))
     }
 
     /// Notes how the import of `source` ended, a scratch copy or a file in
@@ -211,7 +213,7 @@ struct PhoneSentFiles {
                 return true
             }
             let books = batch.items.filter(\.isBook)
-            let allCameIn = !isCancelled && !books.isEmpty && books.allSatisfy { howEnded($0) == true }
+            let allCameIn = batch.allCopied && !isCancelled && !books.isEmpty && books.allSatisfy { howEnded($0) == true }
             for item in batch.items where isSent(item.file) {
                 let end = howEnded(item)
                 let companion = !item.isBook && item.cameIn == nil

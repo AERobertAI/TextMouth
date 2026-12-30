@@ -162,9 +162,9 @@ final class PhoneImportBranchTests: XCTestCase {
             after: "private func presentImportFailure(_ message: String, importing sources: [URL], title: String? = nil) {", in: source
         )
         XCTAssertTrue(branch.contains(
-            "presentAlert(message, title: title ?? ImportProgressWording.nothingImportedTitle, keeping: kept)"
+            "presentAlert([message], title: title ?? ImportProgressWording.nothingImportedTitle, keeping: kept)"
         ))
-        XCTAssertTrue(source.contains("        #else\n        presentAlert(message, title: title, keeping: kept)\n        #endif"))
+        XCTAssertTrue(source.contains("        #else\n        presentAlert([message], title: title, keeping: kept)\n        #endif"))
     }
 
     /// When the system's picker itself fails, the phone's sheet closes and the
@@ -183,17 +183,22 @@ final class PhoneImportBranchTests: XCTestCase {
         ))
     }
 
-    /// A download given up after two minutes without progress is told of its file alone. Of several files chosen
-    /// together none came in with it, so the alert titled Nothing Imported tells of it. Read from the source, since no
-    /// test can keep a download waiting that long.
+    /// The shared run tests exercise a stalled download. Check which
+    /// alert the iPhone routes it to, including the single-file exception.
     func testAStalledDownloadAmongSeveralFilesIsToldByTheAlertOnThePhone() throws {
         let copier = try Self.source("Platform/iOS/Services/PhoneImportCopier.swift")
-        let ending = try XCTUnwrap(copier.components(separatedBy: "        case .stalled(let name):\n").last)
-        let told = try XCTUnwrap(ending.components(separatedBy: "        case .cancelled:\n").first)
-        XCTAssertTrue(told.contains("if request.urls.count == 1 {\n                library.tellOfImport(reason)\n"), told)
-        XCTAssertTrue(told.contains(
-            "library.presentAlert(reason, title: ImportProgressWording.nothingImportedTitle, keeping: kept)"
-        ), told)
+        let ending = try XCTUnwrap(copier.components(separatedBy: "        case .copied(let books):\n").dropFirst().first)
+        let some = try XCTUnwrap(ending.components(separatedBy: "        case .noRoom:\n").first)
+        XCTAssertTrue(some.contains("allCopied: leftOut.isEmpty"), "A missing list can still need a shared Inbox track.")
+        XCTAssertTrue(some.contains(#"leftOut.map(\.reason), title: ImportProgressWording.someFilesNotImportedTitle"#), some)
+        XCTAssertTrue(some.contains(#"keeping: sentFiles.stillHere(leftOut.map(\.source))"#), some)
+        // The no-room branch has the same title. Require the failed
+        // branch itself, with every remaining Inbox file for Try Again.
+        let none = try XCTUnwrap(ending.components(separatedBy: "        case .stalled, .failed:\n").dropFirst().first)
+        XCTAssertTrue(none.contains("reasons, title: ImportProgressWording.nothingImportedTitle, keeping: sentFiles.stillHere(request.urls)"), none)
+        XCTAssertTrue(ending.contains(
+            "case .stalled(let name) where request.urls.count == 1:\n            library.tellOfImport(PhoneImportWording.downloadFailed(name))"
+        ), ending)
     }
 
     /// What is chosen in Add to Library, a row or files, closes the sheet by the one function that keeps VoiceOver from

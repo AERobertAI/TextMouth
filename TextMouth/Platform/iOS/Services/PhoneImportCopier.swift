@@ -477,22 +477,27 @@ final class PhoneImportCopier: ObservableObject {
         }
     }
 
-    /// Takes how `request`'s copy ended: hands the copies to the library, or
-    /// says why nothing was imported, in the library's alert, titled as the
-    /// spec asks: "Nothing Imported"; then the next copy starts.
+    /// Only matching pairs reach Inbox settlement. Replace all provisional
+    /// entries, even those of failed downloads, and tell of those once.
     private func copied(_ request: Request, outcome: PhoneImportCopyRun.Outcome, protected: [ImportPasswordRequest.File]) {
         let copies = run?.copies ?? []
+        let origins = run?.copiedSources ?? []
+        let leftOut = run?.leftOut ?? []
         run = nil
-        // Whatever stopped the copy, a file another app sent is still here.
-        let kept = sentFiles.stillHere(request.urls)
         switch outcome {
         case .copied(let books):
             let sources = LibraryViewModel.bookSources(books)
             sentFiles.handOver(
-                request.urls, copiedTo: copies, books: sources.books + sources.laterVolumes.values.joined(),
-                cancellation: library.importOperationQueue.currentCancellation
+                origins, copiedTo: copies, books: sources.books + sources.laterVolumes.values.joined(),
+                cancellation: library.importOperationQueue.currentCancellation, allCopied: leftOut.isEmpty
             )
-            record(books: sources.books, among: copies, of: request.urls)
+            record(books: sources.books, among: copies, of: origins, replacing: request.urls.count)
+            if !leftOut.isEmpty {
+                library.presentAlert(
+                    leftOut.map(\.reason), title: ImportProgressWording.someFilesNotImportedTitle,
+                    keeping: sentFiles.stillHere(leftOut.map(\.source))
+                )
+            }
             Self.handOver(books, protected: protected, to: request.destination, into: library) { [weak self] in
                 // A long answer can outlast the sweep grace. Start it
                 // only now, before the import queue publishes activity.
@@ -504,27 +509,21 @@ final class PhoneImportCopier: ObservableObject {
                 ? ImportFailure(fileName: names[0], step: .copying, underlying: CocoaError(.fileWriteOutOfSpace)).errorDescription
                 : ImportFailure.outOfSpaceDescription
             library.presentAlert(
-                reason ?? ImportFailure.outOfSpaceDescription, title: ImportProgressWording.nothingImportedTitle, keeping: kept
+                reason ?? ImportFailure.outOfSpaceDescription, title: ImportProgressWording.nothingImportedTitle,
+                keeping: sentFiles.stillHere(request.urls)
             )
-        case .stalled(let name):
-            let reason = PhoneImportWording.downloadFailed(name)
-            if request.urls.count == 1 {
-                library.tellOfImport(reason)
-            } else {
-                // The sentence is about one file, but none of those chosen with it came in: the title says so.
-                library.presentAlert(reason, title: ImportProgressWording.nothingImportedTitle, keeping: kept)
-            }
+        case .stalled(let name) where request.urls.count == 1:
+            library.tellOfImport(PhoneImportWording.downloadFailed(name))
         case .cancelled:
             // The library says so as Cancel Import is pressed, or as the
             // import it stops with this copy ends.
             stoppedFiles += request.urls
-        case .failed(let name, let description):
-            let underlying = NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError, userInfo: [
-                NSLocalizedDescriptionKey: description,
-            ])
-            let failure = ImportFailure(fileName: name, step: .readingSource, underlying: underlying)
+        case .stalled, .failed:
+            // If joining archive volumes failed after copying, name that failure too.
+            var reasons = leftOut.map(\.reason)
+            if (reasons.isEmpty || !copies.isEmpty), let reason = outcome.reason { reasons.append(reason) }
             library.presentAlert(
-                failure.errorDescription ?? description, title: ImportProgressWording.nothingImportedTitle, keeping: kept
+                reasons, title: ImportProgressWording.nothingImportedTitle, keeping: sentFiles.stillHere(request.urls)
             )
         }
         startNextCopy()
@@ -768,11 +767,11 @@ final class PhoneImportCopier: ObservableObject {
     /// and identically named books keep their own paths. `books` are those
     /// of `copies`, the copies of `sources` in the same order, that are
     /// imported as books.
-    private func record(books: [URL], among copies: [URL], of sources: [URL]) {
+    private func record(books: [URL], among copies: [URL], of sources: [URL], replacing count: Int) {
         guard recordedCopy, let lastRun = holding.lastRun, var record = PhoneImportRecord.load(from: Self.recordFile),
-              record.entries.count >= lastRun.entries.count + sources.count, record.entries.starts(with: lastRun.entries) else { return }
+              record.entries.count >= lastRun.entries.count + count, record.entries.starts(with: lastRun.entries) else { return }
         let origins = Dictionary(zip(copies, sources)) { first, _ in first }
-        record.entries.removeLast(sources.count)
+        record.entries.removeLast(count)
         record.entries += books.map { book in
             PhoneImportRecord.Entry(
                 name: PhoneImportWording.displayName(of: book), copyPath: book.path, sentFile: origins[book].flatMap(sentName(of:))

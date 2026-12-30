@@ -30,10 +30,15 @@ package enum ContentChecksum {
     /// - Parameter beforeEachFile: run before each file is read; an error it
     ///   throws, such as an import's Cancel (`ImportCancellation`), ends the
     ///   reading there.
-    package static func folderHash(of paths: [String], in folder: URL, beforeEachFile: () throws -> Void = {}) throws -> String {
+    /// - Parameter digest: the importer also takes a stamp at this read,
+    ///   using the same URL without a second walk of the folder.
+    package static func folderHash(
+        of paths: [String], in folder: URL, digest: (URL) throws -> String = md5Hash(of:),
+        beforeEachFile: () throws -> Void = {}
+    ) throws -> String {
         folderHash(ofDigests: try paths.map { path in
             try beforeEachFile()
-            return (path: path, digest: try md5Hash(of: folder.appendingPathComponent(path)))
+            return (path: path, digest: try digest(folder.appendingPathComponent(path, isDirectory: false)))
         })
     }
 

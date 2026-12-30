@@ -286,8 +286,9 @@ final class PhoneImportCopyTests: XCTestCase {
         var waited: [TimeInterval] = []
         let minutes = OSAllocatedUnfairLock(initialState: 0)
         let outcome = try outcomeOfASlowDownload(
-            cloud: cloudSaying(isDownloading: true, counting: minutes), minute: { minutes.withLock { $0 } }, arrivingAt: 10
-        ) { waited.append($0) }
+            cloud: cloudSaying(isDownloading: true, counting: minutes), minute: { minutes.withLock { $0 } }, arrivingAt: 10,
+            stillDownloading: { waited.append($0) }
+        )
         // The listener hears of the wait, for the first time after the two minutes that once ended it.
         XCTAssertEqual(waited.first, PhoneImportStallWatch.limit)
         XCTAssertGreaterThan(waited.count, 1)
@@ -313,6 +314,21 @@ final class PhoneImportCopyTests: XCTestCase {
             cloud: cloudSaying(isDownloading: false, counting: minutes), minute: { minutes.withLock { $0 } }
         )
         XCTAssertEqual(outcome, .stalled(name: "The Long Crossing"))
+    }
+
+    /// A stalled download used to end the entire selection. The next cloud
+    /// file can arrive, and the books on either side retain their places.
+    func testAStalledDownloadLeavesOtherDownloadsAndLocalBooksInOrder() throws {
+        let minutes = OSAllocatedUnfairLock(initialState: 0)
+        var reasons: [String] = []
+        let outcome = try outcomeOfASlowDownload(
+            cloud: cloudSaying(isDownloading: false, counting: minutes), minute: { minutes.withLock { $0 } },
+            togetherWith: ["Start.txt", ".Second.epub.icloud", "End.txt"], ended: { reasons = $0.leftOut.map(\.reason) }
+        )
+        guard case .copied(let copies) = outcome else { return XCTFail("Expected three copies, got \(String(describing: outcome))") }
+        XCTAssertEqual(reasons, [PhoneImportWording.downloadFailed("The Long Crossing")])
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["Start.txt", "Second.epub", "End.txt"])
+        XCTAssertEqual(try Data(contentsOf: XCTUnwrap(copies.dropFirst().first)), Data("downloaded".utf8))
     }
 
     /// A file provider that never answers holds up neither the limit nor the
@@ -594,6 +610,132 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(name, "Gone.epub")
     }
 
+    /// Neither a listing failure nor a failed coordinated copy should take
+    /// the later book's place. Both originals survive, even with one name.
+    func testMissingAndUnreadableFilesKeepTheirPlacesOutOfTheInboxSettlement() throws {
+        let inbox = try makeSandboxDirectory("PhonePartialInbox")
+        let a = inbox.appendingPathComponent("A/Book.txt")
+        let b = inbox.appendingPathComponent("B/Book.txt")
+        let unreadable = inbox.appendingPathComponent("Moved.txt")
+        let elsewhere = inbox.appendingPathComponent("Elsewhere.txt")
+        let gone = inbox.appendingPathComponent("Gone.txt")
+        for file in [a, b] {
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(file.deletingLastPathComponent().lastPathComponent.utf8).write(to: file)
+        }
+        let original = Data("kept".utf8)
+        try original.write(to: unreadable)
+        let run = PhoneImportCopyRun(
+            sources: [a, unreadable, gone, b], temporaryDirectory: inbox, availableBytes: { _ in .max },
+            statusChanged: { status in
+                // The listing succeeded. Make the coordinated read fail
+                // without depending on the test host's permission checks.
+                guard status?.name == ImportProgressWording.displayName(ofFileNamed: unreadable.lastPathComponent) else { return }
+                do { try FileManager.default.moveItem(at: unreadable, to: elsewhere) }
+                catch { XCTFail("Could not move the fixture \(error)") }
+            })
+        guard case .copied(let books) = waitForOutcome(of: run) else { return XCTFail("Both books should have arrived") }
+        XCTAssertEqual(try books.map { try Data(contentsOf: $0) }, [Data("A".utf8), Data("B".utf8)])
+        XCTAssertEqual(run.copiedSources, [a, b])
+        XCTAssertEqual(run.leftOut.map(\.source), [unreadable, gone])
+        for (file, reason) in run.leftOut { XCTAssertTrue(reason.contains(file.lastPathComponent), reason) }
+        var sent = PhoneSentFiles(inbox: inbox)
+        sent.handOver(run.copiedSources, copiedTo: run.copies, books: books, cancellation: ImportCancellation())
+        XCTAssertEqual(sent.underWay, [a, b])
+        XCTAssertEqual(sent.ended(try XCTUnwrap(books.last), wholeIn: [UUID()]), b)
+        XCTAssertEqual(try Data(contentsOf: elsewhere), original)
+        XCTAssertEqual(try Data(contentsOf: a), Data("A".utf8))
+        XCTAssertEqual(try Data(contentsOf: b), Data("B".utf8))
+    }
+
+    /// A list with a missing selected member stays out as a unit. Its other
+    /// track cannot become a separate book. The unrelated audio beside
+    /// the list and the text can both come in, in their original order.
+    func testAnIncompleteSelectionDoesNotSplitTheListIntoTracks() throws {
+        let folder = try makeSandboxDirectory("PhonePartialList")
+        let list = folder.appendingPathComponent("Talk.m3u")
+        let track = folder.appendingPathComponent("First.mp3")
+        let extra = folder.appendingPathComponent("Other.mp3")
+        let text = folder.appendingPathComponent("Notes.txt")
+        let missing = folder.appendingPathComponent("Second.mp3")
+        try Data("First.mp3\nSecond.mp3".utf8).write(to: list)
+        try Data([1]).write(to: track)
+        try Data([2]).write(to: extra)
+        try Data("Notes".utf8).write(to: text)
+        let sources = [track, list, text, missing, extra]
+        let copies = try scratchCopies(sources, in: folder)
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["Notes.txt", "Other.mp3"])
+
+        // The missing selection need not belong to the list at all.
+        try Data("First.mp3".utf8).write(to: list)
+        let complete = try scratchCopies(sources, in: folder)
+        XCTAssertEqual(complete.map(\.lastPathComponent), ["Talk.m3u", "Notes.txt", "Other.mp3"])
+    }
+
+    /// A scratch tree may hold independent books, even when a complete
+    /// and an incomplete list use the same track. Keep that track once
+    /// for the complete lists and never hand off the orphaned one.
+    func testAFailedTrackLeavesOtherListsInTheirChosenOrder() throws {
+        let folder = try makeSandboxDirectory("PartialPlaylists")
+        let files = ["First.mp3", "Lost.m3u", "Gone.mp3", "Good.cue", "Good.m3u", "Extra.mp3", "Only.mp3"]
+            .map { folder.appendingPathComponent($0) }
+        for url in files {
+            let contents: String
+            switch url.lastPathComponent {
+            case "Gone.mp3": continue
+            case "Lost.m3u": contents = "First.mp3\nOnly.mp3\nGone.mp3"
+            case "Good.cue": contents = "FILE \"First.mp3\" MP3\n TRACK 01 AUDIO\n INDEX 01 00:00:00"
+            case "Good.m3u": contents = "First.mp3"
+            default: contents = url.lastPathComponent
+            }
+            try Data(contents.utf8).write(to: url)
+        }
+        let run = PhoneImportCopyRun(sources: files, temporaryDirectory: folder, availableBytes: { _ in .max })
+        guard case .copied(let books) = waitForOutcome(of: run) else { return XCTFail("Two lists and one track should arrive") }
+        XCTAssertEqual(books.map(\.lastPathComponent), ["Good.cue", "Good.m3u", "Extra.mp3"])
+        XCTAssertEqual(run.copiedSources.map(\.lastPathComponent), ["First.mp3", "Good.cue", "Good.m3u", "Extra.mp3"])
+        XCTAssertEqual(run.leftOut.map(\.source.lastPathComponent), ["Lost.m3u", "Gone.mp3", "Only.mp3"])
+        for (copy, source) in zip(run.copies, run.copiedSources) {
+            XCTAssertEqual(try Data(contentsOf: copy), try Data(contentsOf: source))
+        }
+
+        // In the Inbox, First.mp3 is needed again when Lost.m3u is
+        // retried. All three books handed to the queue did come in.
+        var sent = PhoneSentFiles(inbox: folder)
+        sent.handOver(
+            run.copiedSources, copiedTo: run.copies, books: books,
+            cancellation: ImportCancellation(), allCopied: run.leftOut.isEmpty
+        )
+        for book in books { XCTAssertNotNil(sent.ended(book, wholeIn: [UUID()])) }
+        let settled = try XCTUnwrap(sent.settle(stillListed: { _ in true }, importedPaths: [], saving: { true }))
+        XCTAssertEqual(Set(settled.whole.map(\.lastPathComponent)), Set(books.map(\.lastPathComponent)))
+        XCTAssertTrue(settled.untold.isEmpty)
+        let shared = folder.appendingPathComponent("First.mp3")
+        XCTAssertEqual(try Data(contentsOf: shared), Data("First.mp3".utf8))
+    }
+
+    /// Cancelling between files must not turn previous copies or pending
+    /// failures into a partial import. The copier sweeps its own scratch.
+    func testCancelAfterOneCopyAndOneFailureHandsNothingToTheLibrary() throws {
+        let folder = try makeSandboxDirectory("PhoneCancelPartial")
+        let first = folder.appendingPathComponent("First.txt")
+        let last = folder.appendingPathComponent("End.txt")
+        try Data("first".utf8).write(to: first)
+        try Data("end".utf8).write(to: last)
+        weak var active: PhoneImportCopyRun?
+        let run = PhoneImportCopyRun(
+            sources: [first, folder.appendingPathComponent("Missing.txt"), last], temporaryDirectory: folder,
+            availableBytes: { _ in .max }, statusChanged: { status in
+                if status?.name == "End" { active?.cancel() }
+            })
+        active = run
+        XCTAssertEqual(waitForOutcome(of: run), .cancelled)
+        XCTAssertTrue(run.copies.isEmpty)
+        XCTAssertTrue(run.copiedSources.isEmpty)
+        XCTAssertEqual(try Data(contentsOf: first), Data("first".utf8))
+        XCTAssertEqual(try Data(contentsOf: last), Data("end".utf8))
+    }
+
     // MARK: - Volumes (B281)
 
     /// The volumes of a RAR archive chosen together are copied into one folder under their own names, so the archive opens
@@ -765,9 +907,10 @@ final class PhoneImportCopyTests: XCTestCase {
     /// The outcome of a run over a file that is listed by an iCloud
     /// placeholder, whose read is held back by a coordinated write, as a
     /// download holds it. The run's clock says `minute`, and the write ends at
-    /// `arrival`. `stillDownloading` hears what the run tells of the wait.
+    /// `arrival`. Each further placeholder already has its file on disk.
     private func outcomeOfASlowDownload(
         cloud: UbiquitousItemStatusProvider, minute: @escaping @MainActor () -> Int, arrivingAt arrival: Int = .max,
+        togetherWith others: [String] = [], ended: (PhoneImportCopyRun) -> Void = { _ in },
         stillDownloading: @escaping @MainActor (TimeInterval) -> Void = { _ in }
     ) throws -> PhoneImportCopyRun.Outcome? {
         let sandbox = try makeSandboxDirectory("PhoneImportSlow")
@@ -775,6 +918,14 @@ final class PhoneImportCopyTests: XCTestCase {
         try Data("still coming".utf8).write(to: file)
         let placeholder = sandbox.appendingPathComponent(".The Long Crossing.epub.icloud")
         try Data().write(to: placeholder)
+        var chosen = others.map { sandbox.appendingPathComponent($0) }
+        for item in chosen {
+            try Data().write(to: item)
+            if let real = PhoneImportCopyPlan.realFileName(ofPlaceholder: item.lastPathComponent) {
+                try Data("downloaded".utf8).write(to: sandbox.appendingPathComponent(real))
+            }
+        }
+        chosen.insert(placeholder, at: min(1, chosen.count))
 
         let writing = DispatchSemaphore(value: 0)
         let arrived = DispatchSemaphore(value: 0)
@@ -790,7 +941,7 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(writing.wait(timeout: .now() + 10), .success)
 
         let run = PhoneImportCopyRun(
-            sources: [placeholder], temporaryDirectory: sandbox.appendingPathComponent("tmp", isDirectory: true),
+            sources: chosen, temporaryDirectory: sandbox.appendingPathComponent("tmp", isDirectory: true),
             availableBytes: { _ in .max },
             now: {
                 let now = minute()
@@ -798,6 +949,7 @@ final class PhoneImportCopyTests: XCTestCase {
                 return Date(timeIntervalSinceReferenceDate: Double(now) * 60)
             },
             stallCheckInterval: 0.01, cloud: cloud, reachability: .online, stillDownloading: stillDownloading)
+        defer { ended(run) }
         return waitForOutcome(of: run)
     }
 
@@ -932,8 +1084,11 @@ extension PhoneImportCopyTests {
             "#EXT-X-VERSION:3\nc.mp3", "a", "b", "c"
         ]
         for (file, content) in zip(files, contents) { try Data(content.utf8).write(to: file) }
-        let copies = try scratchCopies(files, in: sandbox)
-        XCTAssertEqual(copies.map(\.lastPathComponent), ["list.pls", "list.xspf", "live.m3u8", "c.mp3"])
+        // A stream still claims no local track if another selection fails.
+        for chosen in [files, files + [sandbox.appendingPathComponent("missing.mp3")]] {
+            let copies = try scratchCopies(chosen, in: sandbox)
+            XCTAssertEqual(copies.map(\.lastPathComponent), ["list.pls", "list.xspf", "live.m3u8", "c.mp3"])
+        }
     }
 }
 

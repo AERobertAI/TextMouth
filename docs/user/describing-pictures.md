@@ -35,7 +35,7 @@ It moves your reading place and bookmarks with the words.
 If an older scan has several pages and no page markers, it can't match the pictures to the text.
 
 ## Running Describe Pictures
-<!-- id: describe-pictures-run; keys: Book menu, Book Actions, Pictures described, Pictures left for another run, Describing pictures, Cancel Describing Pictures, describe again; src: TextMouth/App/MenuCommands.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Models/PictureWording.swift -->
+<!-- id: describe-pictures-run; keys: Book menu, Book Actions, Pictures described, Pictures left for another run, Describing pictures, Cancel Describing Pictures, describe again; src: TextMouth/App/MenuCommands.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/Models/PictureWording.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
 
 On the Mac, open the book and choose Describe Pictures… in the Book menu.
 On the iPhone, open the book and choose it in Book Actions.
@@ -55,6 +55,11 @@ TextMouth saves what it has described so far.
 On the Mac, quitting TextMouth stops it in the same way.
 On the iPhone, leaving TextMouth does too, and so does locking the iPhone.
 The iPhone doesn't lock by itself while the run goes on.
+
+About every three minutes, TextMouth saves new descriptions between pictures.
+It puts them into the book's text when the run ends.
+If TextMouth closes unexpectedly, choose Describe Pictures… again to use the saved descriptions and finish the rest.
+Wait for it to finish before you [give the book a password](book-passwords.md#giving-a-book-a-password) or [remove its download](cloud-library.md#remove-download).
 
 One run describes at most 1,000 pictures.
 If more are left, it adds "Pictures left for another run: 250."

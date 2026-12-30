@@ -209089,6 +209089,162 @@
         }
       }
     },
+    "describePictures.wait" : {
+      "comment" : "Password or download removal refused during captions.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "انتظر حتى ينتهي TextMouth من وصف صور هذا الكتاب، ثم حاول مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth এই বইয়ের ছবিগুলোর বর্ণনা দেওয়া শেষ করা পর্যন্ত অপেক্ষা করুন, তারপর আবার চেষ্টা করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Warte, bis TextMouth die Bilder in diesem Buch beschrieben hat, und versuche es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wait for TextMouth to finish describing this book’s pictures, then try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Espera a que TextMouth termine de describir las imágenes de este libro y vuelve a intentarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صبر کنید تا TextMouth توصیف تصاویر این کتاب را به پایان برساند، سپس دوباره تلاش کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Attendez que TextMouth ait fini de décrire les images de ce livre, puis réessayez."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "המתן עד שיישום TextMouth יסיים לתאר את התמונות בספר הזה ואז נסה שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "जब तक TextMouth इस पुस्तक के चित्रों का वर्णन पूरा नहीं कर लेता, तब तक प्रतीक्षा करें। फिर से प्रयास करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tunggu hingga TextMouth selesai mendeskripsikan gambar dalam buku ini, lalu coba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Attendi che TextMouth finisca di descrivere le immagini di questo libro, poi riprova."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth がこの本の画像の説明を終えてから、もう一度お試しください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 이 책의 이미지 설명을 마칠 때까지 기다린 다음 다시 시도하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wacht tot TextMouth klaar is met het beschrijven van de afbeeldingen in dit boek en probeer het dan opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Poczekaj, aż TextMouth skończy opisywać obrazy w tej książce, a następnie spróbuj ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aguarde até que o TextMouth termine de descrever as imagens deste livro e tente novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Дождитесь, пока TextMouth закончит описывать изображения в этой книге, и повторите попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vänta tills TextMouth har beskrivit bilderna i den här boken och försök sedan igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "รอให้ TextMouth บรรยายรูปภาพในหนังสือเล่มนี้เสร็จ แล้วลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bu kitaptaki resimleri betimlemeyi bitirene kadar bekleyin, ardından tekrar deneyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Зачекайте, доки TextMouth завершить опис зображень у цій книзі, і повторіть спробу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کو اس کتاب کی تصاویر بیان کرنے دیں، پھر دوبارہ کوشش کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hãy đợi TextMouth mô tả xong các hình ảnh trong sách này rồi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请等待 TextMouth 描述完这本书中的图片，然后重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請等 TextMouth 描述完這本書中的圖片後再試一次。"
+          }
+        }
+      }
+    },
     "documentReadFailure.olderWord" : {
       "comment" : "Import error for pre-1995 Word files. LibreOffice: app name. .docx: file extension, keep as is.",
       "extractionState" : "manual",

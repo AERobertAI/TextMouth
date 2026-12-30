@@ -14,7 +14,12 @@ package enum DatalessFiles {
             guard let path else { return false }
             return lstat(path, &status) == 0
         }
-        return examined && status.st_flags & UInt32(SF_DATALESS) != 0
+        return examined && isDataless(status)
+    }
+
+    /// Reuse a file stamp's own lookup when checking a whole folder.
+    static func isDataless(_ status: stat) -> Bool {
+        status.st_flags & UInt32(SF_DATALESS) != 0
     }
 
     /// Runs `body` on this thread with dataless files left in the cloud: a

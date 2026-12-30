@@ -372,6 +372,24 @@ enum ImportProgressWording {
 
     // MARK: - A Batch That Imported Nothing
 
+    /// Limit the whole alert without dropping any file from Try Again.
+    struct BatchNames {
+        private var remaining = CountWording.namesGivenAtMost
+
+        /// A negative balance counts all names left out, across sections.
+        mutating func take<Entry>(_ entries: [Entry]) -> [Entry] {
+            defer { remaining -= entries.count }
+            return Array(entries.prefix(max(0, remaining)))
+        }
+
+        /// Say the count only once, after all the names.
+        var remainder: [String] {
+            guard remaining < 0 else { return [] }
+            // Translators: Last item of a truncated list of file names, playlist entries, or names. %lld: remaining count.
+            return [InterfaceText.line("common.countMore", "\(number: -remaining) more")]
+        }
+    }
+
     /// The title of the library's alert as a ZIP batch that brought no new
     /// book ends: nothing failed, so it is no error.
     static var nothingImportedTitle: String {

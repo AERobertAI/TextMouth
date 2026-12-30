@@ -88,21 +88,26 @@ On OS 27 the device's model may take pictures (`SystemPictureSentenceWriter.canC
 In 18 trials with the real model a picture took 4.5 to 7.4 seconds, and the checks refused four of the captions.
 
 ## One run a book, and Cancel
-<!-- id: picture-jobs; keys: PictureDescriptionJobs, cancellable, nextPicture, enteredBackground, becameActive, whenActive, Cancel Describing Pictures; src: TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift -->
+<!-- id: picture-jobs; keys: PictureDescriptionJobs, cancellable, nextPicture, enteredBackground, becameActive, whenActive, Cancel Describing Pictures; src: TextMouth/ViewModels/LibraryViewModel+Pictures.swift, TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
 
 `PictureDescriptionJobs.shared` lets one run a book go on at a time, until its results are saved and the text is written.
-The menus show Cancel Describing Pictures while `cancellable` holds the book's task: as long as pictures are read, not during the save.
+The menus show Cancel Describing Pictures while `cancellable` holds the task, through the last picture.
+After three minutes with new descriptions, `PictureDescriber` calls `checkpoint` between pictures and starts the clock again.
+Each save goes through the same `StorageBoundary` operation at the book's current location.
+The command rewrites the reader's text at most once, when the run ends.
+Until the run ends, `protectionRefusal` stops Protect with Password before the fields appear and Remove Download refuses the book.
 A cancelled run saves what it has.
 On the Mac a quit cancels every run and waits for its save (`quitWork`, [step 4 of a quit](../launch.md#step-4-the-work-a-quit-must-not-cut-off)).
 On the iPhone every run is cancelled as the app leaves the screen (`enteredBackground`); background time is held until the save is done, and the result is said once the app is back (`whenActive`).
 `nextPicture` remembers until the app ends where a book's next run goes on; nothing of that is stored or synced.
 
 ## descriptions.json
-<!-- id: picture-descriptions-json; keys: PictureDescriptionRecord, PictureDescriptionStore, digest, source, mark, TranscriptStore; src: TextMouth/Parsers/PictureDescription.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/Services/TextMouthPaths.swift -->
+<!-- id: picture-descriptions-json; keys: PictureDescriptionRecord, PictureDescriptionStore, digest, source, mark, TranscriptStore, RunSave; src: TextMouth/Parsers/PictureDescription.swift, TextMouth/Services/Pictures/PictureDescriptionStore.swift, TextMouth/Services/Pictures/PictureDescriber.swift, TextMouth/Services/TextMouthPaths.swift, TextMouthProductionTests/PictureDescriberTests.swift -->
 
 `PictureDescriptionStore` reads and writes the package's descriptions.json, `PictureDescriptionRecord` (layout `currentVersion`, 1), as `TranscriptStore` does for transcript.json.
 It is a record, not a cache, written atomically; a damaged file is kept beside itself (log tag `DESCRIPTIONS_FILE`), a file of a newer layout is not read, and the book reads without descriptions until it is described again.
-The previous file is kept beside it when a run replaces it (`pictureDescriptionsBeforeDescribingPath`).
+Only the first write of a run keeps the file it replaces beside it (`pictureDescriptionsBeforeDescribingPath`).
+If the first checkpoint changes nothing, the next one that writes still makes the copy.
 One `PictureDescription` per picture holds its digest, chapter and order, and its `source` (`author`, `machine`, `edited`).
 Ordinarily the digest is the SHA-256 of the picture's bytes.
 For a rendered page or region it covers the document digest and the page and region key, so rendering differences between devices don't change the match.
@@ -114,7 +119,9 @@ A run that ends logs counts only, under `PICTURES_DESCRIBED`.
 
 A sync can bring another device's file while a run goes on, and the listener can edit one.
 So the run writes only over the file it has just read (`PictureDescriptionStore.writeDescribed`), and reads again if another came between.
-What changed in it since the run began stays (`PictureDescriptionRecord.takingChanges(in:since:)`): a person's words first, then a caption, then the run's own, and another device's descriptions of pictures that the run didn't describe.
+`RunSave` remembers the run's own record at the last checkpoint, before merging, and counts the descriptions actually saved so far.
+`PictureDescriptionRecord.takingChanges(in:since:)` compares against that record, or the initial one on the first save, so an earlier change can't displace a later arrival a second time.
+A person's words take precedence, then a caption, then the run's own words, with the other device's descriptions of pictures the run didn't describe.
 Of two edits or two captions, the one in the package stays.
 The command tells only of the descriptions that were really saved.
 Over a later TextMouth's file, or one still in the cloud, it writes nothing and says so.
