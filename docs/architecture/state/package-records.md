@@ -50,23 +50,28 @@ Beside it, contentIndex.json holds the content index alone, compact with sorted 
 On Mac and iPhone, a `LibraryHome` tells the model and its books where their changes belong.
 The default, `LibraryHome.shared`, follows the listener's data folder when it moves.
 The home travels with a copy of a book or library in memory.
-The model puts its home on an empty replacement before `libraryPublisher` sends it to readers.
+The model puts its home on an empty replacement before `libraryPublisher` sends it to readers, and never takes a private library in place of the listener's.
 It adds no field to the listener's index or package records.
+A function that takes only a book's ID also takes its home, without a default, so the compiler finds a caller that forgets it.
 
 For a temporary book, pass the same result of `try LibraryHome.temporary()` to `LibraryViewModel(home:)` and the book's initializer.
-The new home is a folder named with a UUID under `MachineLocalPaths.temporaryBooks` in Application Support.
+The new home is a folder named with a UUID under `MachineLocalPaths.temporaryBooks` in Application Support, which only the owner may enter.
 Creation fails if the folder overlaps the data folder, leads elsewhere, allows other users access or cannot be kept local and excluded from backups.
 The source goes in `Book.tmb` inside that folder.
 The book's pictures and audio follow the package.
 Working copies and caches named by book ID go beside it, so even two books with the same ID have separate files.
 
-The private model starts no library maintenance or sync.
+The private model starts no library maintenance or sync, makes no folder, moves no book, forgets no password and keeps no book on all devices.
 Its serial queue saves bookmarks and the reading place in the package record, with no separate index or checkpoint journal.
 A queued save holds the book after the model has gone away.
 Before taking the package away, the caller waits for `LibraryHome.waitForSaves()`, which throws if the latest save failed.
 
 `LibraryPersistenceService` checks ownership before replacing any waiting work.
-It refuses even an empty private library or a single private row among the listener's books.
+It refuses a private library, even an empty one, and private rows alone, which would empty the listener's index.
+One private row that strays among the listener's books is left out of the index, the feeds, the sync and the search.
+The rest is saved, since the listener would not hear of a refused save, and the debug log says that a row strayed.
+A repair goes by the names of packages, so it refuses such a library as a whole.
+`tmouth` writes into no private home.
 `SyncEngine.record` checks before comparing with the baseline, since an empty library could otherwise mean removing every book.
 `TemporaryLibraryTests` compares both index and journal, the sync baseline and the listener's package files byte for byte.
 
