@@ -568,6 +568,65 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertTrue(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live).isEmpty)
     }
 
+    /// A reader open during the check receives the new text and the
+    /// cursor together. Both the cursor and the bookmark follow the join.
+    func testOpenPrintedPDFKeepsItsWordsWhenTheUpdateArrives() async throws {
+        let world = try makeIntegrationWorld("Open printed PDF")
+        let fixture = try catalogue(in: world)
+        let reader = world.openReader(for: fixture.book)
+        await waitForReaderToLoadYielding(reader)
+        await waitForMainQueueTurnAsync()
+        XCTAssertTrue(world.library.openBookIDs.contains(fixture.book.id))
+        let oldOffset = reader.currentCharacterOffset
+        XCTAssertTrue(try XCTUnwrap(reader.content?.chapters.first).text.contains("cata- logue"))
+
+        await runBatch(in: world)
+
+        // The refresh reaches the main queue after the batch reports.
+        let current = PageReaderVersions.current(for: .pdf)
+        let deadline = Date().addingTimeInterval(10)
+        while Date() < deadline, reader.book.pageReaderVersion != current || reader.currentCharacterOffset == oldOffset {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let content = try XCTUnwrap(reader.content)
+        XCTAssertEqual(reader.book.pageReaderVersion, current)
+        XCTAssertTrue(try XCTUnwrap(content.chapters.first).text.contains("catalogue in March"))
+        XCTAssertNotEqual(reader.currentCharacterOffset, oldOffset)
+        assertText(
+            in: content, chapter: reader.currentChapterIndex, offset: reader.currentCharacterOffset,
+            begins: Self.cataloguePlaces.position, "cursor", file: #filePath, line: #line
+        )
+        assertPlaces(of: reader.book, areAt: Self.cataloguePlaces, in: content)
+    }
+
+    /// A quit between the text exchange and the record commit leaves
+    /// the old offsets on disk. Recovery must put their text back first.
+    func testStoppedPrintedPDFUpgradeRestoresTheTextUnderItsMarks() throws {
+        let world = try makeIntegrationWorld("Stopped printed PDF")
+        let fixture = try catalogue(in: world)
+        let book = fixture.book
+        guard case .printedPDF(let reading, let report) = try LibraryViewModel.pageUpgradeCheck(of: book, access: .live) else {
+            return XCTFail("no printed reading")
+        }
+        let batch = MarkdownCacheService.BatchWrite(access: .live, checksPDFPlaces: true)
+        defer { batch.finish(book, committed: false) }
+        let generated = try MarkdownCacheService.generateReportedCacheContent(
+            for: book, from: .reading(reading, .whole, report: report), batch: batch
+        )
+        defer { generated?.movedPlaces?.discardSnapshot() }
+        let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        XCTAssertNotNil(generated?.movedPlaces)
+        XCTAssertNotEqual(try Data(contentsOf: cacheURL), fixture.bytes)
+        RereadJournal.forgetJournalsInUse()
+
+        XCTAssertEqual(world.library.settleStoppedRereads(), [.putBack])
+        XCTAssertEqual(try Data(contentsOf: cacheURL), fixture.bytes)
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(record.state.pageReaderVersion, "1.1.0")
+        XCTAssertTrue(Book.isAsStored(record.bookmarks, book.bookmarks))
+        assertPlaces(of: book, areAt: Self.cataloguePlaces, in: try MarkdownCacheService.loadFromCache(for: book))
+    }
+
     /// The book was queued without a bookmark. While a previous PDF was
     /// being read the listener marked the second page in the old text.
     /// Keeping the bookmark's old offset under the new text would lose it.
