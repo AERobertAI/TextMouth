@@ -6963,13 +6963,60 @@ is_blank_beside_dash(const widechar *print, int i, int count) {
 	return (is_print_letter(print[next]) && !is_print_capital(print[next])) || (is_word_character(print[dash - 2]) && is_word_at(print, next, count));
 }
 
+/* Whether `c` of print is a mark that follows a word: a closing bracket, an ellipsis, or one of ".,;:!?". */
+static int
+is_mark_after_word(widechar c) {
+	return c == ELLIPSIS || (c <= '}' && c != '\0' && strchr(".,;:!?)]}", (int)c) != NULL);
+}
+
+/*
+ * Whether `print[i]` is at the beginning of a word in UEB, "the letters-sequence
+ * which follows a space, hyphen or dash and which may be preceded by the
+ * punctuation and indicator symbols listed in rule 2.6.2" (Rules of Unified
+ * English Braille, 2024, 10.4.3): opening brackets, quotation marks, and
+ * apostrophes.
+ */
+static int
+begins_ueb_word(const widechar *print, int i) {
+	while (i > 0 && (is_opening_mark(print[i - 1]) || is_apostrophe(print[i - 1]) || print[i - 1] == '"')) i--;
+	return i == 0 || is_print_gap(print[i - 1]);
+}
+
+/*
+ * What the typed " at `print[i]` is given to liblouis as in UEB: “ or ”, which it writes ⠦ and ⠴. They are the signs of
+ * every double quotation mark but one with "no way to infer directionality from context" (7.6.1, 7.6.5). liblouis looks for
+ * a blank beside a typed one: "But I--" she said" had ⠦ after the dash, a question mark there (7.6.7), and in uncontracted
+ * braille ""Yes", he said" had the two cells ⠠⠶. A mark alone, between two letters, or in an address, the inches of 6'2"
+ * (3.15), and the marks of code, type="text", stay as they are: ⠦ within a word is a question mark (7.6.7). `open` is 1
+ * after a mark that opened a quotation, -1 after one of code, and 0 after one that closed it.
+ */
+static widechar
+directed_quote(const widechar *print, int i, int count, int *open) {
+	widechar before = i > 0 ? print[i - 1] : ' ';
+	widechar after = i + 1 < count ? print[i + 1] : ' ';
+	int may_open = !is_print_blank(after) && (after == '.' || after == ELLIPSIS || !is_mark_after_word(after));
+	int may_close = !is_print_blank(before) && (!is_opening_mark(before) || (*open && !may_open));
+	int opens;
+	if ((!may_open && !may_close) || (is_word_character(before) && is_word_character(after)) || is_in_address(print, i, count)) return '"';
+	if (!may_open || !may_close) opens = may_open;
+	else if (begins_word(before) && is_word_at(print, i + 1, count)) opens = 1;
+	else if (is_word_character(before) || (is_mark_after_word(before) && !is_word_character(after) && !is_apostrophe(after))) opens = 0;
+	else opens = !*open;
+	if (opens ? !begins_ueb_word(print, i) : *open < 0 || (*open == 0 && is_numeral_character(before))) {
+		*open = -opens;
+		return '"';
+	}
+	*open = opens;
+	return opens ? 0x201C : CLOSING_DOUBLE_QUOTE;
+}
+
 /* Whether the typed " at `print[i]` closes a quotation after another mark, "(...)"", or before a dash after a number or a
    sign, ""5" -- a", where liblouis wrote ⠦, the opening one. */
 static int
 closes_after_mark(const widechar *print, int i, int count) {
 	int next = i + 1;
 	if (print[i] != '"' || i == 0 || is_word_at(print, i, count)) return 0;
-	if (print[i - 1] == ELLIPSIS || (print[i - 1] <= '}' && print[i - 1] != '\0' && strchr(".,;:!?)]}", (int)print[i - 1]) != NULL)) return 1;
+	if (is_mark_after_word(print[i - 1])) return 1;
 	while (next < count && (print[next] == ')' || print[next] == ']')) next++;
 	if (next < count && is_blank_beside_dash(print, next, count)) next++;
 	return dash_length(print, next, count) > 0 && !is_print_blank(print[i - 1]) && !is_opening_mark(print[i - 1]) && !is_typed_quote(print[i - 1]) &&
@@ -7243,21 +7290,23 @@ put_ligature(const widechar *print, int i, int count, settled_print *out) {
 
 /*
  * Settles the ellipses, the fractions, the ligatures, the dashes, and the raised and lowered figures of `print[0..count)` in
- * `out`, whose arrays have room for them, as the comments above say. In UEB only the figures are settled.
+ * `out`, whose arrays have room for them, as the comments above say. In UEB only the figures and the typed quotation marks
+ * are settled.
  */
 static void
 settle_print(int rules, const widechar *print, int count, settled_print *out) {
 	static const widechar hyphens[] = {'-', '-', '-', '-'};
 	int is_american = rules == RULES_AMERICAN;
 	int typed_dash = is_american ? 4 : 3;
+	int open_quotation = 0;
 	for (int i = 0; i < count; i++) {
 		const char *fraction = is_american ? fraction_of(print[i]) : NULL;
 		int is_blank_dropped = is_blank_in_mixed_number(rules, print, i, count);
 		int end = put_level(rules, print, i, count, out);
 		int dots = 0;
 		if (end > i || rules == RULES_UEB) {
-			if (end == i) put_print(out, print[end++], i);
-			i = end - 1;
+			if (end == i) put_print(out, print[i] == '"' ? directed_quote(print, i, count, &open_quotation) : print[i], i);
+			else i = end - 1;
 			continue;
 		}
 		if (is_american && (print[i] == '.' || print[i] == ELLIPSIS) && !is_in_address(print, i, count)) {
@@ -8202,19 +8251,6 @@ mend_stammers(const char *table, int is_contracted, const widechar *print, int c
 }
 
 /* MARK: - Writing UEB */
-
-/*
- * Whether `print[i]` is at the beginning of a word in UEB, "the letters-sequence
- * which follows a space, hyphen or dash and which may be preceded by the
- * punctuation and indicator symbols listed in rule 2.6.2" (Rules of Unified
- * English Braille, 2024, 10.4.3): opening brackets, quotation marks, and
- * apostrophes.
- */
-static int
-begins_ueb_word(const widechar *print, int i) {
-	while (i > 0 && (is_opening_mark(print[i - 1]) || is_apostrophe(print[i - 1]) || print[i - 1] == '"')) i--;
-	return i == 0 || is_print_gap(print[i - 1]);
-}
 
 /* Whether the cell `t->chars[k]` is the ⠄ that liblouis wrote for a closing mark after an s, both of which it takes
    together; not the ⠄ that ends capitals ⠠⠄, or emphasis ⠨⠄, ⠘⠄, or ⠸⠄ (8.6 and 9.4). */

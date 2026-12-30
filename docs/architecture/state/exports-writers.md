@@ -220,7 +220,7 @@ Liblouis misreads EBAE's italic and bold, so the helper writes them itself after
 
 `print_rules` tells the two codes apart by translating a short text.
 `mend_cells` corrects liblouis's cells (B169), including [dashes and apostrophes](braille-reading-passes.md#dashes-and-apostrophes-in-american-and-british-braille).
-`mend_ueb_cells` fixes "ing" and the closing single quote in UEB.
+`mend_ueb_cells` fixes "ing" and the closing single quote in UEB, and `directed_quote` opens or closes a typed ".
 Other languages have [rules and signs of our own](#braille-rules-of-our-own).
 
 - A letter sign keeps "5a" from reading as "51".
