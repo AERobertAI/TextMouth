@@ -364,13 +364,14 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// it stood would never give that again, so the pause puts it back.
     ///
     /// A player that plays on from a pause leaves out its first moments, 34 ms
-    /// on GitHub's Mac, and one that seeks as it starts doesn't, so for now
-    /// the test compares both ways, each named by a line in the log.
+    /// on GitHub's Mac at a book's rate, and one that seeks as it starts
+    /// doesn't, so for now the test compares both ways at that rate, each
+    /// named by a line in the log.
     func testThePlayAfterAPauseRendersOnThroughTheTap() throws {
-        for seeksAgain in [false, true] {
+        for (rate, seeksAgain) in [(8_000.0, false), (44_100.0, false), (44_100.0, true)] {
             let playback = AudioPlaybackService()
             defer { playback.stop() }
-            let tap = try loadQuietTone(named: "06.wav", lasting: 5, at: 0.5, into: playback)
+            let tap = try loadQuietTone(named: "06.wav", lasting: 5, sampleRate: rate, at: 0.5, into: playback)
             XCTAssertTrue(playback.play())
             spinMainRunLoop(for: 1)
 
@@ -394,21 +395,23 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// place heard as the speed changed, as the player would leave out the
     /// next moment (FU47). The speed it has, set again, moves nothing.
     func testASpeedChangeKeepsTheTapRenderingAtItsPitch() throws {
-        let playback = AudioPlaybackService()
-        defer { playback.stop() }
-        let tap = try loadQuietTone(named: "07.wav", lasting: 6, at: 1.5, into: playback)
-        XCTAssertTrue(playback.play())
-        spinMainRunLoop(for: 0.9)
+        for rate in [8_000.0, 44_100] {
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            let tap = try loadQuietTone(named: "07.wav", lasting: 6, sampleRate: rate, at: 1.5, into: playback)
+            XCTAssertTrue(playback.play())
+            spinMainRunLoop(for: 0.9)
 
-        let reported = playback.currentTime
-        playback.setSpeed(1)
-        XCTAssertEqual(playback.currentTime, reported, "the speed it has moved the place")
-        let clock = try playerClock(of: playback)
-        playback.setSpeed(2)
-        let changedAt = playback.currentTime
-        XCTAssertEqual(changedAt, clock - tap.delay, accuracy: 0.02)
-        try assertTheRecordingGoesOn(from: changedAt, through: tap, of: playback)
-        XCTAssertEqual(tap.pitchInCents, AudioEngineService.pitchCents(for: 1.5), accuracy: 0.01)
+            let reported = playback.currentTime
+            playback.setSpeed(1)
+            XCTAssertEqual(playback.currentTime, reported, "the speed it has moved the place")
+            let clock = try playerClock(of: playback)
+            playback.setSpeed(2)
+            let changedAt = playback.currentTime
+            XCTAssertEqual(changedAt, clock - tap.delay, accuracy: 0.02)
+            try assertTheRecordingGoesOn(from: changedAt, through: tap, of: playback)
+            XCTAssertEqual(tap.pitchInCents, AudioEngineService.pitchCents(for: 1.5), accuracy: 0.01)
+        }
     }
 
     // MARK: - What Is Heard (FU47)
@@ -1178,12 +1181,11 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// the tap got the recording from there on and nothing before it, so that
     /// nothing is lost or heard twice (FU47).
     ///
-    /// The player starts its clock and the tap's time before the place, the
-    /// further the longer the output's own delay, and gives the tap silence
-    /// until it is reached: at speed 1, 23 to 35 ms on GitHub's Mac. It tells
-    /// the tap's time in steps of 12 ms of listening. After a pause it left
-    /// out 34 ms of the recording there, which it had still played when it
-    /// was paused.
+    /// The player starts the tap's time before the place, 35 ms at a book's
+    /// rate and up to 0.14 s at 8 kHz, and gives the tap silence until it is
+    /// reached. It tells that time in steps of 12 ms of listening. After a
+    /// pause GitHub's Mac left out 34 ms of the recording, which it had still
+    /// played when it was paused.
     private func assertTheRecordingGoesOn(
         from place: TimeInterval,
         through tap: AudioPitchTap,
@@ -1212,7 +1214,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
         #if DEBUG
         let sound = try XCTUnwrap(counts.soundAfterJump, "\(counts)", file: file, line: line) - place
         XCTAssertTrue((-0.02 * speed...0.06 * speed).contains(sound), "the recording went on \(sound) s from \(place)", file: file, line: line)
-        // Where each began, for the log, as it differs from output to output.
+        // Where each began, for the log, as it differs from Mac to Mac.
         print("FU47 from \(place) at \(counts.sampleRate) Hz, speed \(speed): recordingMs=\(milliseconds(sound)) tapMs=\(milliseconds(jump)) lowestClockMs=\(milliseconds(lowestClock - place)) tapAheadOfClockMs=\(milliseconds(counts.furthestTime - clock)) \(counts)")
         #endif
     }
