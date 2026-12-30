@@ -126,17 +126,8 @@ final class BookSettingsUITests: TextMouthUITestCase {
         let app = try launchIntoTheReader()
         let row = openFromTheLibrary("\(Self.bookTitle), by \(Self.bookAuthor)", in: app)
         keepScreenshot(of: app, named: "Book Settings from the Library")
-        let speed = app.otherElements["Speed"]
-        try scrollToTheEndOf(speed, in: app)
-        let before = try XCTUnwrap(speed.value as? String, app.debugDescription)
         // The global speed, 200 words a minute, stands a quarter of the way from 50 to 650.
-        let hasMoved = try Self.repeatUntil(speed.value as? String != before, atMost: 3) {
-            let thumb = speed.coordinate(withNormalizedOffset: CGVector(dx: 0.27, dy: 0.5))
-            thumb.press(forDuration: 0.2, thenDragTo: speed.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
-            try waitUntilStill(app)
-        }
-        XCTAssertTrue(hasMoved, "The slider never moved from \(before):\n\(app.debugDescription)")
-        let chosen = try XCTUnwrap(speed.value as? String)
+        let chosen = try drag(slider: app.otherElements["Speed"], from: 0.27, to: 0.5, in: app)
         XCTAssertTrue(chosen.hasSuffix(" words per minute"), chosen)
         closeSheet(titled: Self.bookSettings, with: "Done", in: app)
 
@@ -276,18 +267,6 @@ final class BookSettingsUITests: TextMouthUITestCase {
         tap(app.buttons[Self.bookSettings], until: app.navigationBars[Self.bookSettings], in: app, what: "Book Settings in the row's menu")
         return row
     }
-
-    /// Moves the sheet on until `row` stands whole on the screen, by its frame:
-    /// XCUITest never counts a slider's row as one that can be touched, since
-    /// the slider inside it takes the touch (run 50968448763).
-    private func scrollToTheEndOf(_ row: XCUIElement, in app: XCUIApplication) throws {
-        let window = app.windows.firstMatch.frame
-        let shows = try Self.repeatUntil(row.exists && window.contains(row.frame), atMost: 10) {
-            dragTheList(in: app)
-            try waitUntilStill(app)
-        }
-        XCTAssertTrue(shows, "\(row) never showed whole:\n\(app.debugDescription)")
-    }
 }
 
 extension TextMouthUITestCase {
@@ -302,6 +281,28 @@ extension TextMouthUITestCase {
     @discardableResult
     func openBookSettings(in app: XCUIApplication) throws -> [Element] {
         try openReaderSheet(Self.bookSettings, titled: Self.bookSettings, waitingFor: "Done", in: app)
+    }
+
+    /// Drags the thumb of the slider whose row is `row` from `start`, where it must stand, to `end`, both as shares of the
+    /// row's width, and returns the value it then has.
+    ///
+    /// The list is moved on first until the row stands whole on the screen, by its frame: XCUITest never counts a slider's
+    /// row as one that can be touched, since the slider inside it takes the touch (run 50968448763).
+    func drag(slider row: XCUIElement, from start: Double, to end: Double, in app: XCUIApplication) throws -> String {
+        let window = app.windows.firstMatch.frame
+        let shows = try Self.repeatUntil(row.exists && window.contains(row.frame), atMost: 10) {
+            dragTheList(in: app)
+            try waitUntilStill(app)
+        }
+        XCTAssertTrue(shows, "\(row) never showed whole:\n\(app.debugDescription)")
+        let before = try XCTUnwrap(row.value as? String, app.debugDescription)
+        let hasMoved = try Self.repeatUntil(row.value as? String != before, atMost: 3) {
+            let thumb = row.coordinate(withNormalizedOffset: CGVector(dx: start, dy: 0.5))
+            thumb.press(forDuration: 0.2, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: end, dy: 0.5)))
+            try waitUntilStill(app)
+        }
+        XCTAssertTrue(hasMoved, "The slider never moved from \(before):\n\(app.debugDescription)")
+        return try XCTUnwrap(row.value as? String)
     }
 
     /// Every element of Book Settings, which is open at its top, in order to its

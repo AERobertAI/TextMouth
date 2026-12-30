@@ -64,7 +64,9 @@ final class PhoneBookTextViewTests: XCTestCase {
     }
 
     /// Book content over plain text or a stopped audiobook with a transcript.
-    private func makeView(plain: String? = nil) -> (view: PhoneBookTextView, reader: ReaderViewModel) {
+    private func makeView(
+        plain: String? = nil, systemNowPlaying: ((NowPlayingItem?) -> Void)? = nil
+    ) -> (view: PhoneBookTextView, reader: ReaderViewModel) {
         let book = Book(
             title: "Harbour Survey", format: plain == nil ? .audio : .txt,
             filePath: plain == nil ? "/Users/reader/Harbour Survey.wav" : "/Users/reader/Harbour Survey.txt", md5Hash: UUID().uuidString
@@ -73,7 +75,7 @@ final class PhoneBookTextViewTests: XCTestCase {
         library.library = Library(books: [book])
         let reader = ReaderViewModel(
             book: book, libraryViewModel: library, settingsViewModel: SettingsViewModel(initializeServices: false),
-            nowPlaying: NowPlayingService(installsSystemIntegrations: false),
+            nowPlaying: NowPlayingService(installsSystemIntegrations: false, systemNowPlaying: systemNowPlaying),
             sleepTimer: SleepTimerService(userDefaults: makeSandboxedPreferences("BookContent"), registry: SleepTimerRegistry())
         )
         reader.silenceSpeechForTesting()
@@ -199,6 +201,46 @@ final class PhoneBookTextViewTests: XCTestCase {
         let second = reader.currentCharacterOffset / Self.unitsPerSecond
         XCTAssertGreaterThan(second, 100, "the page turned moved the book by less than a page")
         assertBegins(view, with: sentence(second))
+    }
+
+    /// The first heard position after a speed key sets both the
+    /// transcript and the lock screen. Simulate the two callbacks in
+    /// their delivery order, without loading or playing any recording.
+    func testHeardProgressSetsTheLockScreenFromTheTranscriptsPlace() throws {
+        var shown: [NowPlayingItem] = []
+        let (view, reader) = makeView(systemNowPlaying: { item in
+            if let item { shown.append(item) }
+        })
+        let session = reader.nowPlayingService
+        session.installPhoneHandlers(.init(
+            onInterruptionPause: {},
+            nowPlayingDetails: { [weak reader] in reader?.phoneNowPlayingDetails ?? .none },
+            remoteCommandPolicy: { .noBook },
+            prepareForDeactivation: {}
+        ))
+        let firstProgress = try XCTUnwrap(reader.audioPlaybackService.onFirstHeardProgress)
+        reader.isCurrentlyPlaying = true
+        defer { reader.isCurrentlyPlaying = false }
+        session.updateNowPlayingInfo(title: reader.book.title, author: "", isPlaying: true)
+        XCTAssertTrue(session.holdsMediaControls)
+        shown.removeAll()
+        reader.audioSpeed = 1.5
+        reader.audioPlaybackService.onPositionUpdate?(7.5)
+        XCTAssertTrue(shown.isEmpty)
+        firstProgress()
+        XCTAssertEqual(shown.count, 1)
+        let item = try XCTUnwrap(shown.first)
+        XCTAssertTrue(item.isPlaying)
+        XCTAssertEqual(item.phoneDetails.speed, 1.5)
+        XCTAssertEqual(item.phoneDetails.chapterTime?.elapsed, 7.5)
+        view.passageEvent(.followAsked)
+        assertBegins(view, with: sentence(7))
+
+        // A delayed correction cannot reclaim someone else's controls.
+        session.releaseMediaControls()
+        firstProgress()
+        XCTAssertEqual(shown.count, 1)
+        XCTAssertFalse(session.holdsMediaControls)
     }
 
     /// Listen from Here plays from the time the sentence under VoiceOver's cursor was heard.

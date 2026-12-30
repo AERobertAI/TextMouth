@@ -65,6 +65,42 @@ final class PlaybackWatchdogTests: XCTestCase {
         }
     }
 
+    /// With no end notices, the clock alone can carry a tapped queue on
+    /// once the sound reaches the end (FU47). At the last file the clock
+    /// stops, so the watchdog gives the tap time to finish instead.
+    func testMissingNoticesStillFinishBothTappedFilesOnce() throws {
+        try withPlayingService(seconds: 2) { playback, events, url in
+            let next = url.deletingLastPathComponent().appendingPathComponent("next.wav")
+            try AudioTestFixtures.writeSilence(to: next, duration: 1)
+            playback._endNoticesAreLostForTesting = true
+            playback.setPitch(1.5)
+            playback.setFileAfterCurrent(next)
+            let player = try XCTUnwrap(playback._playerForTesting)
+            let first = try XCTUnwrap(playback._playerItemForTesting)
+            let tap = try XCTUnwrap(playback._pitchTapForTesting(of: first))
+            XCTAssertEqual(player.actionAtItemEnd, .none)
+            XCTAssertTrue(eventually { tap.delay > 0 && first.currentTime().seconds > 0 })
+            var clockAtEnd: TimeInterval?
+            playback.onPositionUpdate = { position in
+                if position == 2 { clockAtEnd = first.currentTime().seconds }
+            }
+            // The first check is too far away to move the queue. Adoption
+            // will arm the shorter check again for the second file.
+            playback.stallRecoveryTimeout = 30
+            playback.seek(to: 0)
+            playback.stallRecoveryTimeout = Self.startCheck
+            XCTAssertTrue(eventually { playback.loadedURL == next.standardizedFileURL }, "the clock never moved the queue")
+            XCTAssertEqual(events.finishedCount, 1)
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(clockAtEnd), 2 + tap.delay)
+            XCTAssertEqual(player.actionAtItemEnd, .pause)
+
+            XCTAssertTrue(eventually { !playback.isPlaying }, "the last file never finished")
+            spinMainRunLoop(for: Self.limit)
+            XCTAssertEqual(events.finishedCount, 2)
+            XCTAssertEqual(events.failures, [])
+        }
+    }
+
     /// The player that may be stuck is let go of on a queue of its own,
     /// never the main thread, and playing again builds a fresh player,
     /// which plays on.

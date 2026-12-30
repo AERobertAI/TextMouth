@@ -346,18 +346,10 @@ final class ExportUITests: TextMouthUITestCase {
     /// Press it and verify both the count VoiceOver reads and the actual two
     /// files. No playback or system folder picker is needed.
     func testTurningOffJoinExportsBothTracksSeparately() throws {
-        let files = FileManager.default
-        let first = URL(fileURLWithPath: try writeSilentWAV(named: "01.wav", seconds: 2))
-        let second = URL(fileURLWithPath: try writeSilentWAV(named: "02.wav", seconds: 3))
-        // The fixture's parent and everything under it are removed at teardown.
-        let parent = first.deletingLastPathComponent()
-        let book = parent.appendingPathComponent(Self.audiobookTitle, isDirectory: true)
-        try files.createDirectory(at: book, withIntermediateDirectories: false)
-        for track in [first, second] {
-            try files.moveItem(at: track, to: book.appendingPathComponent(track.lastPathComponent))
-        }
-        let folder = parent.appendingPathComponent("Converted", isDirectory: true)
-        let app = try openAudioExport(of: book.path, to: folder)
+        let book = try writeBookOfSilentTracks(lasting: [2, 3])
+        // Beside the book, where it's removed with it at teardown.
+        let folder = URL(fileURLWithPath: book).deletingLastPathComponent().appendingPathComponent("Converted", isDirectory: true)
+        let app = try openAudioExport(of: book, to: folder)
         let title = "Export \(Self.audiobookTitle)"
         let row = app.buttons["Convert audio to"]
         let join = "Join the tracks into one file"
@@ -381,7 +373,7 @@ final class ExportUITests: TextMouthUITestCase {
         let done = app.staticTexts["Exported 2 items to Converted."]
         XCTAssertTrue(done.waitForExistence(timeout: Self.patience), app.debugDescription)
         let exported = folder.appendingPathComponent(Self.audiobookTitle)
-        let names = try files.contentsOfDirectory(atPath: exported.path).sorted()
+        let names = try FileManager.default.contentsOfDirectory(atPath: exported.path).sorted()
         XCTAssertEqual(names.count, 2)
         XCTAssertTrue(names.allSatisfy { $0.hasSuffix(".flac") }, "\(names)")
         app.buttons["Close"].tap()
