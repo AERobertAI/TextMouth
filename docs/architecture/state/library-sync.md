@@ -123,9 +123,10 @@ The v1 forms in `SyncKey.text` include `book/<id>/<field>`, `bookValue/<book id>
   A device lacking a book whose `reload` is set makes its row from the registers (`scheduledSource`), marks it `awaitsFirstLoad`, and fetches the address itself, since such a book's files stay off the backup.
   Of two new books of one address and the same archive path the older, then the lower ID, is added (`SyncApplication.webBooksToAdd`).
   A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
-- Bookmarks merge individually, keeping both devices' additions and omitting `number` since removals renumber.
-  A text or audio edit moving one keeps its stamp (B212).
-- Devices count in their own text, so positions or bookmarks at the same words with only chapter or offset changed compare equal (`SyncValueCoding.isSame`, B197).
+- Bookmarks merge one by one, keeping both devices' additions.
+  Removals renumber, so `number` stays local.
+  One moved by a text or audio edit keeps the age of the listener's last change (B212).
+- Across texts, positions or bookmarks at the same words differing only in chapter or offset compare equal (`SyncValueCoding.isSame`, B197).
 - `SyncSkippedHeadingsValue.skipsTheSame(as:)` compares the headings' words and `includesSubheadings` (B211, FU144).
   Version 0.6.20 keeps the flag as an unknown key.
   Neither `length` nor `atSavedPlace` changes the stamp.

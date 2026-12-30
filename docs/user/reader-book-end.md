@@ -224,6 +224,7 @@ To skip its subheadings too, choose Include Section, then Skip Section.
 
 - The choice holds at once for what lies ahead.
   If you're already listening to the section, you hear out the heading or subheading you're in, up to the next heading of any level or the end of the file.
+  While you hear it out, Rewind on Resume goes back no further than its start.
   In an audiobook you hear out the chapter playing.
 - Skip Backward passes over a skipped section, and so does a skip by seconds in either direction in an audiobook.
 - Next Heading and Previous Heading pass over a skipped chapter of an audiobook, and stop at a skipped heading of a text book.

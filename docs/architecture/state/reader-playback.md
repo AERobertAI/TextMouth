@@ -46,7 +46,8 @@ Prepared speech: what the reader will say for each chapter.
   When the language changes, `prepareCurrentVoice()` restarts speech containing equations at the cursor, waiting for Resume if paused.
   `toggleHeadingSkip(_:)` restarts speech only if the pieces still ahead in the playing chapter change, even when the heading chosen lies behind the cursor.
   `finishingSkippedPiece` lets that play finish the heading or file opening under way.
-  On a jump, `canSeekLoadedSpeech` checks `currentSpeechSkips` from the destination onward before reusing speech.
+  On a jump or Rewind on Resume, `loadedSpeechMatchesSkips(from:)` checks `currentSpeechSkips` from the destination onward before reusing speech.
+  While finishing a skipped piece, automatic rewind goes back at most to its start.
   An audiobook's look-ahead names no file of a chapter the listener skips.
   The cache also holds the look-ahead's speech, carried until its chapter begins.
 - Who may write it: preparedSpeech(for:), through which the reader asks for a chapter's speech: speech kept for exactly the current inputs is used again, and anything else is prepared and kept, replacing the chapter's older speech.
