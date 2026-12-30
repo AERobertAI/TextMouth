@@ -232,6 +232,28 @@ final class LibrarySearchEngineTests: XCTestCase {
         XCTAssertGreaterThan(compared, 1_000, "the random rounds compared too few matches to mean anything")
     }
 
+    /// A word is found whichever apostrophe was typed and whichever the book has, and its match is the book's own text.
+    func testAWordIsFoundWhicheverApostropheWasTyped() throws {
+        let library = try makeLibrary([
+            ("Curly", "They don\u{2019}t row."), ("Straight", "They don\\'t row."), ("Without", "They do row, and I don row."),
+        ])
+        for query in ["don't", "DON\u{2019}T", "don\u{2018}t"] {
+            let found = search(query, TextSearchOptions(), in: library)
+            let matched = try (0..<3).map { found.results[(try library.book($0)).id]?.matches.map(\.matchedText) ?? [] }
+            XCTAssertEqual(matched, [["don\u{2019}t"], ["don't"], []], query)
+        }
+    }
+
+    /// A name is found whether the book sets it with a plain space or a no-break one, as typeset books do after "Mr.".
+    func testANameIsFoundAcrossANoBreakSpace() throws {
+        let library = try makeLibrary([("Typeset", "Then Mr.\u{A0}Darcy rose."), ("Plain", "Then Mr. Darcy rose."), ("Without", "Mr.\u{A0}Hurst")])
+        for query in ["mr. darcy", "Mr.\u{A0}Darcy"] {
+            let found = search(query, TextSearchOptions(), in: library)
+            let matched = try (0..<3).map { found.results[(try library.book($0)).id]?.matches.map(\.matchedText) ?? [] }
+            XCTAssertEqual(matched, [["Mr.\u{A0}Darcy"], ["Mr. Darcy"], []], query)
+        }
+    }
+
     // MARK: Books It Cannot Search
 
     /// An empty content.md is searched and holds nothing; one that is not

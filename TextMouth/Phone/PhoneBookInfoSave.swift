@@ -9,6 +9,19 @@ enum PhoneBookInfoSave {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Saves `edit` to `book`, whose editor has closed, and says that it did.
+    /// A book that has left the library, as one deleted on another device
+    /// does, takes no edit: that is said as an EPUB's save says it, whatever
+    /// screen the listener is on by then.
+    @MainActor
+    static func save(_ edit: Book.MetadataEdit, of book: Book, in library: LibraryViewModel, isCurrent: (@MainActor () -> Bool)?) {
+        if library.updateBookMetadata(edit, of: book.id) != nil {
+            say(PhoneLibraryVocabulary.metadataUpdated, isCurrent: isCurrent)
+        } else {
+            say(MetadataEditorWording.notInLibrary(title: book.title), isCurrent: nil)
+        }
+    }
+
     /// Keep both waits for VoiceOver to land, checking the originating
     /// screen again before each attempt to confirm the successful save.
     @MainActor

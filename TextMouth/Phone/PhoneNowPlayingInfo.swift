@@ -37,7 +37,8 @@ struct PhoneNowPlayingDetails: Equatable, Sendable {
 struct PhoneNowPlayingInfo: Equatable, Sendable {
     /// The book's title.
     let title: String
-    /// The book's author, or nil with none to say.
+    /// The book's author, or nil with none to say: the library keeps an
+    /// English "Unknown" for a book that names nobody (`Book.unknownAuthor`).
     let artist: String?
     /// The speed in use, or 0 when paused. A paused item has rate 0
     /// (`MPNowPlayingInfoCenter.h:88-101`), and on iOS the lock screen takes its
@@ -63,7 +64,7 @@ struct PhoneNowPlayingInfo: Equatable, Sendable {
     ///   - details: What the reader adds.
     init(title: String, author: String, isPlaying: Bool, details: PhoneNowPlayingDetails) {
         self.title = title
-        artist = author.isEmpty ? nil : author
+        artist = Book.isUnknownAuthor(author) ? nil : author
 
         // A speed that isn't a positive number can't be shown as one: the
         // system would take 0 for paused.

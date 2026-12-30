@@ -421,11 +421,19 @@ struct LibraryAddFromURLSupport: ViewModifier {
         content
             .onDrop(of: [.url], delegate: WebAddressDrop { open(with: $0) }) // lint-ok: the keyboard's ways are Edit > Paste here and Library > Add from URL…
             .onPasteCommand(of: [.url, .utf8PlainText, .plainText]) { providers in
-                WebAddressDrop.loadAddress(from: providers, then: { open(with: $0) })
+                Self.paste(providers, in: hostWindow) { open(with: $0) }
             }
         #else
         content
         #endif
+    }
+
+    /// Hands the web address among `providers`, what Edit > Paste brought, to `open`. Of anything else VoiceOver says in
+    /// `window` that it is none, as on the iPhone: the paste once ended without a word.
+    static func paste(_ providers: [NSItemProvider], in window: PlatformWindow?, opening open: @escaping @MainActor (URL) -> Void) {
+        WebAddressDrop.loadAddress(from: providers, onFailure: {
+            VoiceOverAnnouncer.announce(AddFromURLWording.noAddressPasted, from: window)
+        }, then: open)
     }
 }
 

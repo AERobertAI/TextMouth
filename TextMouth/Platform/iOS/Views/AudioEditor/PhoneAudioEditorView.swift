@@ -272,10 +272,7 @@ private struct PhoneAudioEditorSheets: ViewModifier {
         content
             .phoneShortcuts(PhoneShortcuts(kind: .audioEditor, actions: PhoneShortcuts.editor, available: {
                 screenIsInFront
-            }, presentingSheet: { model.sheet != nil }) { action in
-                guard model.canPerform(action) else { return nil }
-                return { hub.perform(action) }
-            })
+            }, presentingSheet: { model.sheet != nil }) { hub.handler(for: $0) })
             .sheet(item: $model.sheet, onDismiss: { sheetClosed() }) { sheet in
                 sheetView(sheet)
             }

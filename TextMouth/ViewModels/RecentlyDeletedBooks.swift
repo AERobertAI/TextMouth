@@ -67,8 +67,7 @@ final class RecentlyDeletedBooks: ObservableObject {
 
     /// The count and total include damaged entries.
     var summary: String {
-        [CountWording.books(entries.count), StorageWording.size(entries.reduce(0) { $0 + $1.bytes })]
-            .joined(separator: ", ")
+        SentenceWording.commaJoined([CountWording.books(entries.count), StorageWording.size(entries.reduce(0) { $0 + $1.bytes })])
     }
 
     /// A launch or foreground turn may sweep, but only outside the list,

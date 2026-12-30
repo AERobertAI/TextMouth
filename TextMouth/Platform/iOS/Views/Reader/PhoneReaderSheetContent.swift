@@ -34,9 +34,15 @@ struct PhoneReaderSheetContent: View {
 
     /// What the sheet leaves to say, and to start, once it has closed.
     @State private var farewell = PhoneSheetFarewell()
+    /// Closes the sheet.
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         panel
+            // The book ended under the sheet, and the next one has the screen. Bookmarks closes by itself, after a note.
+            .onChange(of: ObjectIdentifier(reader)) {
+                if sheet.closesWithItsBook, sheet != .bookmarks { dismiss() }
+            }
             // A sheet's content disappears as the sheet finishes closing,
             // when the reader's screen has been asked to put focus back.
             .onDisappear {
