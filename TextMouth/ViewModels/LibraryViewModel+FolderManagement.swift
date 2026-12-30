@@ -490,6 +490,12 @@ extension LibraryViewModel {
         return FolderSheetNavigation.folderPath(showing: path, folderID: id, in: library)
     }
 
+    /// Has `book`, which joined the library just now, follow its folder when that one was renamed, moved or deleted
+    /// while the book was on its way.
+    func followFolder(of book: Book) {
+        if formerFolders[book.folderPath] != nil { Task { await moveAstrayBooks() } }
+    }
+
     /// Moves the books that went to the old path of a folder to where it is now (`folderNow(at:)`): it was renamed,
     /// moved or deleted while their import was under way, or while its question waited. A book that can't be moved
     /// stays where it is, with its row, and the next launch lists that folder again.

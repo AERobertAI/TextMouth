@@ -256,6 +256,7 @@ extension LibraryViewModel {
             return false
         }
         completion(.success(book))
+        followFolder(of: book)
         return true
     }
 

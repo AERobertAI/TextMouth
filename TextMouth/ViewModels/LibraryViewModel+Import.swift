@@ -532,7 +532,7 @@ extension LibraryViewModel {
             return FileImportService.isSameItem(listed.tmbDirectory, book.tmbDirectory)
         }
         guard library.addBook(book) else { return false }
-        if formerFolders[book.folderPath] != nil { Task { await moveAstrayBooks() } }
+        followFolder(of: book)
         return true
     }
 

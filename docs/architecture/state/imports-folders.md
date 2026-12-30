@@ -92,4 +92,4 @@ An import holds the path of the library folder it was chosen for, and may wait f
 - `folderNow(at:)` gives the folder's path now, or that of the nearest folder above one that is gone.
   Each import asks as its turn comes, and so does an archive's question before it makes a folder.
 - An import under way as its folder changes still puts its book at the old path, which no list shows.
-  `moveAstrayBooks()` moves it after the folder: `listImportedBook(_:)` calls it for such a book, and `performLibraryTransition` once it has let the storage work go.
+  `moveAstrayBooks()` moves it after the folder: `followFolder(of:)` calls it as such a book joins the library, and `performLibraryTransition` once it has let the storage work go.

@@ -74,9 +74,23 @@ final class ImportFollowsFolderTests: XCTestCase {
         try await checkARenameDuringAnImport(after: ["Harbour Lights"])
     }
 
-    /// Imports the texts named `earlier`, and then one more, during whose
-    /// copying the folder is renamed. All of them end in the renamed folder.
-    private func checkARenameDuringAnImport(after earlier: [String], line: UInt = #line) async throws {
+    /// A typed text or a recording joins the library by a way of its own,
+    /// once the index that names it is on disk.
+    func testATypedTextOnItsWayFollowsItsFolder() async throws {
+        try await checkARenameDuringAnImport(after: []) {
+            self.model.createBookFromText(
+                title: "Tide Tables", author: "", text: "High water comes fifty minutes later each day.",
+                toFolder: self.inbox.fullPath
+            )
+        }
+    }
+
+    /// Imports the texts named `earlier`, and then the book "Tide Tables",
+    /// a text file unless `importing` adds it. The folder is renamed during
+    /// that one's copying. All of them end in the renamed folder.
+    private func checkARenameDuringAnImport(
+        after earlier: [String], line: UInt = #line, importing: (() -> Void)? = nil
+    ) async throws {
         model.importFiles(urls: try texts(earlier), toFolder: inbox.fullPath)
         await waitForQueuedImports(in: model)
         let begun = DispatchSemaphore(value: 0)
@@ -98,7 +112,11 @@ final class ImportFollowsFolderTests: XCTestCase {
         }
         addTeardownBlock { queue.stepObserver = nil }
 
-        model.importFiles(urls: try texts(["Tide Tables"]), toFolder: inbox.fullPath)
+        if let importing {
+            importing()
+        } else {
+            model.importFiles(urls: try texts(["Tide Tables"]), toFolder: inbox.fullPath)
+        }
         await waitForQueuedImports(in: model)
 
         // The move that brings the book along begins after the import.
