@@ -107,7 +107,9 @@ final class LibraryWorkPower {
     /// Keeps the device awake for the long work of `library` from now on.
     /// Each of the Mac's Library windows attaches the app's one library as it
     /// appears.
-    func attach(to library: LibraryViewModel, pictures: PictureDescriptionJobs = .shared) {
+    func attach(
+        to library: LibraryViewModel, pictures: PictureDescriptionJobs = .shared, transcriptions: TranscribedBooks = .shared
+    ) {
         guard subscriptions.isEmpty else { return }
         library.beginHold = awake(during: library.beginHold)
         library.textExtraction.beginHold = awake(during: library.textExtraction.beginHold)
@@ -120,6 +122,11 @@ final class LibraryWorkPower {
         hold("Moving the library", while: moving) // l10n: no (in the system's list of assertions only)
         let describing = pictures.$cancellable.map { !$0.isEmpty }
         hold("Describing pictures", while: describing) // l10n: no (in the system's list of assertions only)
+        #if os(macOS)
+        // An iPhone goes on transcribing behind its lock.
+        let transcribing = transcriptions.$transcribingBookID.map { $0 != nil }
+        hold("Transcribing audio", while: transcribing) // l10n: no (in the system's list of assertions only)
+        #endif
     }
 
     /// `hold`, which on the iPhone lets work finish in the background, with

@@ -66,9 +66,11 @@ final class PhoneScreenHoldsTests: XCTestCase {
     /// book's pictures described, and during each hold its other long work
     /// takes, which goes on giving that work its time in the background. It
     /// may sleep while an import waits for an answer, which nobody may be
-    /// there to give.
+    /// there to give. A Mac also stays awake for a transcription, which an
+    /// iPhone goes on with behind its lock.
     func testTheDeviceStaysAwakeForTheLibrarysLongWork() async {
         let library = LibraryViewModel(initializeServices: false), pictures = PictureDescriptionJobs()
+        let transcriptions = TranscribedBooks()
         library.textRereads = TextRereads()
         var background: [String] = [], awake: [String] = []
         library.beginHold = { name in
@@ -81,9 +83,9 @@ final class PhoneScreenHoldsTests: XCTestCase {
         }
         // Its subscriptions end with it.
         defer { withExtendedLifetime(keeper) {} }
-        keeper.attach(to: library, pictures: pictures)
+        keeper.attach(to: library, pictures: pictures, transcriptions: transcriptions)
         // Each of the Mac's Library windows attaches the one library.
-        keeper.attach(to: library, pictures: pictures)
+        keeper.attach(to: library, pictures: pictures, transcriptions: transcriptions)
         XCTAssertEqual(awake, [], "An idle library kept the device awake")
 
         library.isImporting = true
@@ -105,6 +107,15 @@ final class PhoneScreenHoldsTests: XCTestCase {
             XCTAssertEqual(awake, ["Describing pictures"])
             return "Described"
         }
+        XCTAssertEqual(awake, [])
+
+        transcriptions.setTranscribing(UUID())
+        #if os(macOS)
+        XCTAssertEqual(awake, ["Transcribing audio"])
+        #else
+        XCTAssertEqual(awake, [])
+        #endif
+        transcriptions.setTranscribing(nil)
         XCTAssertEqual(awake, [])
 
         for begin in [library.beginHold, library.textExtraction.beginHold, library.textRereads.beginHold] {
