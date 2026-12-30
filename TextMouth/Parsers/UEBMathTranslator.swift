@@ -246,7 +246,7 @@ package struct UEBMathTranslator {
         // so no other mathematical symbol is simplified (GTM 1.5, 11.6, 15.6).
         if let scalar = text.unicodeScalars.first, !scalar.isASCII, text.unicodeScalars.count == 1 {
             let bold = (0x1D400...0x1D433).contains(scalar.value)
-            if bold || "ℂℍℕℙℚℝℤ".contains(text) {
+            if bold || "ℂℍℕℙℚℝℤ".contains(text) { // l10n: no (double-struck set letters)
                 add(bold ? "⠘⠆" : "⠈⠆", .typeform)
                 add(text.decomposedStringWithCompatibilityMapping, .text)
                 return
