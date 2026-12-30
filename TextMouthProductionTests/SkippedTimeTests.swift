@@ -140,6 +140,27 @@ final class SkippedTimeTests: XCTestCase {
         }
     }
 
+    /// An index only requires a nonempty stored ID. The row the listener
+    /// actually chose uses the heading's words, level and place. Never let
+    /// a stale ID silence a different heading, even for a legacy choice.
+    func testAStoredIDCannotMoveASkipToAnotherHeading() throws {
+        let chapter = Chapter(text: "First\nNext", headings: [
+            Heading(level: 1, text: "First"), Heading(level: 1, text: "Next", characterOffset: 6)
+        ])
+        var index = BookContentIndex.build(fromChapters: [chapter], format: .txt)
+        let first = try XCTUnwrap(index.allHeadings.first)
+        let next = try XCTUnwrap(index.allHeadings.last)
+        guard index.chapters.count == 1, index.chapters[0].headings.count == 2 else { return XCTFail("Missing headings.") }
+        index.chapters[0].headings[0].id = next.id
+        index.chapters[0].headings[1].id = first.id
+        for includes in [false, true] {
+            let reach = SkippedSections([SkippedHeading(first, includesSubheadings: includes)], in: index)
+            XCTAssertEqual(reach.headingIDs, [first.id])
+            XCTAssertEqual(reach.ranges, [0: [0..<6]])
+            XCTAssertEqual(reach.measured.first?.length, 6)
+        }
+    }
+
     /// A re-read can put a formerly independent choice inside another.
     /// Keep both choices until Include, but charge the covered words once,
     /// including a file with no heading and the opening of the next file.

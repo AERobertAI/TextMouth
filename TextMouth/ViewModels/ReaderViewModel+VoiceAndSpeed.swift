@@ -323,19 +323,25 @@ struct SkippedSections: Sendable {
         measured = skips
         guard !skips.isEmpty, let index else { return }
 
-        var choices: [String: Int] = [:]
+        var choices: [String: Int] = [:], starts: Set<Int> = []
         for (i, id) in ids.enumerated() {
             // The first copy is the one SkippedHeading.inStep keeps on load.
             if choices[id] == nil { choices[id] = i }
+            starts.insert(skips[i].chapterIndex)
             measured[i].forgetMeasure()
         }
 
         var parent: Int?
         for (chapter, entry) in index.chapters.enumerated() {
+            guard parent != nil || starts.contains(chapter) else { continue }
             var owner = parent
             var start = 0
             let count = max(0, entry.characterCount)
-            for heading in entry.headings {
+            for stored in entry.headings {
+                // Match the row from allHeadings. A persisted ID can be
+                // stale even when the index's words and places are valid.
+                let heading = Heading(level: stored.level, text: stored.text, chapterIndex: chapter,
+                                      characterOffset: stored.characterOffset)
                 let end = min(max(start, heading.characterOffset), count)
                 if let owner { take(start..<end, in: chapter, for: owner) }
                 start = end
