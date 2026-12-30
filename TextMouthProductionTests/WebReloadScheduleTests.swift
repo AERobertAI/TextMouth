@@ -967,4 +967,29 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
             XCTAssertNil(WebAddressKind.address(inPastedText: text), text)
         }
     }
+
+    /// Edit > Paste in the Mac's Library opens the sheet with a web address, and says of anything else that it is none, as the
+    /// iPhone's paste does. It did nothing, without a word. The items are made here: no test reads a person's clipboard.
+    func testThePasteOfNoWebAddressSaysSo() {
+        let poster = VoiceOverAnnouncer.poster
+        defer { VoiceOverAnnouncer.poster = poster }
+        let examples: [(item: NSItemProvider, address: String?)] = [
+            (NSItemProvider(object: "news.example/harbour" as NSString), "https://news.example/harbour"),
+            (NSItemProvider(object: "The morning ferry sails at six." as NSString), nil),
+            (NSItemProvider(object: NSURL(fileURLWithPath: "/Books/Ferry.epub")), nil),
+        ]
+        for (item, address) in examples {
+            let answered = expectation(description: "The paste opened the sheet or was refused")
+            VoiceOverAnnouncer.poster = { line, _ in
+                XCTAssertNil(address, "A web address was refused")
+                XCTAssertEqual(line.message, "No web address was pasted.")
+                answered.fulfill()
+            }
+            LibraryAddFromURLSupport.paste([item], in: nil) { opened in
+                XCTAssertEqual(opened.absoluteString, address)
+                answered.fulfill()
+            }
+            wait(for: [answered], timeout: 5)
+        }
+    }
 }
