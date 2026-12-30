@@ -559,6 +559,7 @@ struct LibraryView: View {
                 }
             }
             .searchable(text: $searchText, prompt: LibraryListWording.searchPrompt)
+            .modifier(SpokenSearchCount(search: searchText, found: { searchCount }, say: { announceToVoiceOver($0) }))
             .modifier(LibraryRotors(
                 books: { libraryViewModel.booksRotorEntries(of: books, articles: articles) },
                 folders: { shownFolderRows(of: folders).rotorEntries }
@@ -2277,6 +2278,17 @@ struct LibraryView: View {
     /// contains it, ignoring case), kept by the model like `displayedBooks`.
     private var filteredBooks: [Book] {
         libraryViewModel.displayedBooks(at: location, matching: searchText)
+    }
+
+    /// How many books the search finds here, or, in a feed's folder, items,
+    /// for VoiceOver to say. Nil in a view that lists feeds alone, which a
+    /// search leaves as it is.
+    private var searchCount: String? {
+        guard listsItems else { return nil }
+        guard let feedID = shownFeedID else { return CountWording.books(filteredBooks.count) }
+        let articles = libraryViewModel.leadingArticles
+        let rows = booksSectionRows(filteredBooks, orderedBy: displayedBooks, feedID: feedID, articles: articles)
+        return FeedWording.count(rows.count, .item)
     }
 
     private func navigateUp() {

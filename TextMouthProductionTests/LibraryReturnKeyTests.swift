@@ -142,6 +142,30 @@ final class LibraryReturnKeyTests: XCTestCase {
         XCTAssertEqual(window.opened, [onThisMac.id, inCloud.id], "Return on the book only in the cloud opened another")
     }
 
+    // MARK: - The Search Field
+
+    /// What a search finds is said once typing stops, as the list has it by then, and nothing is said of an empty field.
+    func testTheSearchFieldsCountIsSaid() {
+        /// What is typed, for the field below to follow.
+        final class Typed: ObservableObject { @Published var text = "" }
+        struct Field: View {
+            @ObservedObject var typed: Typed
+            let say: (String) -> Void
+            var body: some View {
+                Color.clear.modifier(SpokenSearchCount(search: typed.text, found: { "\(typed.text) found" }, say: say))
+            }
+        }
+        let typed = Typed()
+        var said: [String] = []
+        withHostedView(Field(typed: typed) { said.append($0) }, until: { _ in true }) { _ in
+            XCTAssertFalse(waitUntil(timeout: 1.5) { !said.isEmpty }, "\(said)")
+            typed.text = "Can"
+            typed.text = "Canals"
+            XCTAssertTrue(waitUntil(timeout: 10) { !said.isEmpty }, "Nothing was said")
+            XCTAssertEqual(said, ["Canals found"])
+        }
+    }
+
     // MARK: - Remove, Move to Folder, and Book Settings
 
     /// With nothing selected, the keys of Remove, Move to Folder and Book Settings say so, as Return does. They said nothing until
