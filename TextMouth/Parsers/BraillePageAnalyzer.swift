@@ -137,6 +137,9 @@ package enum BraillePageAnalyzer {
     private static let ruleCells: Set<UInt8> = [0x02, 0x10, 0x12, 0x24, 0x38, 0x3F]
     /// The fewest pages a head's text must repeat on to be a running head.
     private static let minHeadRepeats = 3
+    /// The fewest page numbers in one column that say where a PEF's lines
+    /// end, when its page is said to be of another width.
+    private static let minNumbersOfColumn = 3
     /// The fewest dots-3-6 cells a print page change line starts with.
     private static let minChangeDashes = 3
     /// A front matter page's Roman numeral at the end of a first line is
@@ -559,7 +562,8 @@ package enum BraillePageAnalyzer {
         ///
         /// The line width is held to `widthRange`:
         ///
-        /// 1. a PEF's declared width (its volume's `cols`), when there is one;
+        /// 1. a PEF's declared width (its volume's `cols`), when there is one
+        ///    and no other column of page numbers;
         /// 2. else the most common length among the pages' last rows that end
         ///    in a number word after at least 3 blank cells (a braille page
         ///    number, as the layout writes it at the right margin), the longer
@@ -581,8 +585,10 @@ package enum BraillePageAnalyzer {
             for page in 0..<file.pageCount {
                 let rows = self.rows(ofPage: page)
                 if let longestRow = rows.map(\.count).max(), longestRow > 0 { longestOfPages.append(longestRow) }
-                if let last = rows.last(where: { !$0.isEmpty }), numberWordAtRight(of: last) != nil {
-                    numberedLengths[last.count, default: 0] += 1
+                // A PEF's first row counts too: its longest row need not tell the width (`lineWidth`).
+                let ends = [rows.last { !$0.isEmpty }, file.kind == .pef ? rows.first { !$0.isEmpty } : nil]
+                for row in ends.compactMap(\.self) where numberWordAtRight(of: row) != nil {
+                    numberedLengths[row.count, default: 0] += 1
                 }
                 noteImpliedWidths(ofRows: rows, in: &votes)
                 noteParagraphStarts(ofRows: rows, in: &starts)
@@ -606,14 +612,17 @@ package enum BraillePageAnalyzer {
 
         /// The line width of a book that has been measured (see `measure`).
         private func lineWidth(longest: Int, numberedLengths: [Int: Int], votes: WidthVotes) -> Int {
-            if let declared = file.lineWidth, widthRange.contains(declared) { return declared }
             // The most common length; the longer of two that are as common. A
             // book numbered on line 1 (NLS manual 2009, 17.7a) has such rows
             // only by chance, as the centered year that ends its title page.
-            if let (common, pages) = numberedLengths.max(by: { ($0.value, $0.key) < ($1.value, $1.key) }),
-               pages * 10 >= file.pageCount {
-                return min(max(common, widthRange.lowerBound), widthRange.upperBound)
-            }
+            let column = numberedLengths.max { ($0.value, $0.key) < ($1.value, $1.key) }
+                .flatMap { $0.value * 10 >= file.pageCount ? $0 : nil }
+            // A PEF's `cols` is "the page width" (PEF 1.0), and a layout may
+            // leave a margin at the right: the numbers then say where the
+            // lines end. A volume's width is the book's, whatever its own say.
+            if let declared = file.lineWidth, widthRange.contains(declared),
+               file.kind != .pef || (column?.value ?? 0) < minNumbersOfColumn { return declared }
+            if let column { return min(max(column.key, widthRange.lowerBound), widthRange.upperBound) }
             // Without a page number to measure, a short book's centered
             // heading would measure off center against its longest row, which
             // may be shorter than the line. TextMouth's own export centers its

@@ -226,8 +226,8 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
-    /// Reader 1.6.0 cut a sentence in two at a blank row at a page's foot, which its text shows. eBraille's paragraphs come
-    /// from its HTML.
+    /// Reader 1.6.0 cut a sentence in two at a blank row at a page's foot, which its text shows. A PEF's text doesn't show
+    /// whether a number in it was a page's, and eBraille's paragraphs come from its HTML.
     func testBrailleFromReader160ShowsWhereAPageCutASentence() throws {
         /// Whether a book in `file` that holds `text` is read again.
         func isReadAgain(_ text: String, in file: String = "Novel.brf") throws -> Bool {
@@ -238,6 +238,7 @@ final class PagesUpgradeTests: XCTestCase {
         let whole = "They rowed past the mill.\n\n<!-- page: 2 -->\n\nIt was\n<!-- page: 3 -->\nnoon."
         XCTAssertTrue(try isReadAgain(cut))
         XCTAssertFalse(try isReadAgain(whole))
+        XCTAssertTrue(try isReadAgain(whole, in: "Novel.pef"))
         XCTAssertFalse(try isReadAgain(cut, in: "Novel.ebrl"))
     }
 

@@ -10,6 +10,7 @@ What BraillePageAnalyzer finds in a braille file's rows; how the file is read be
 BraillePageAnalyzer.structure(of:), pure and bounded, finds the blocks.
 A BRL is unformatted: each row that is not blank is a paragraph.
 Otherwise it takes the line width from a PEF's cols, else from the pages' last rows that end in a page number, when one page in ten has them, else from the longest line, which leaves out the longest lines of up to one page in twenty (`longestLine(ofPages:)`), or the centered headings.
+A PEF's cols is the page's width, so three page numbers or more in another column count before it (`minNumbersOfColumn`).
 It takes each page's braille page number, print page number, and print-page change lines out of its rows (BraillePageNumbers, with where the page begins: its first block, and the cell of that block's braille its first row begins at, firstCellOffset, PG12).
 BraillePageNumbers.braillePageLabel reads the braille page number as print through BraillePageAnalyzer.printLabel(of:), cell by cell, and falls back to the number the page's place implies (see Braille page numbers and print page numbers, below).
 The cells are letters, then the number sign with its digits (a to j for 1 to 9 and 0), then letters, a capital sign or a letter sign standing where one is needed, as "⠼⠁⠃" reads 12 and "⠏⠼⠁" reads p1.

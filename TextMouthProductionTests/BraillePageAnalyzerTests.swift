@@ -1448,6 +1448,27 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(declared.blocks.first, .heading(level: 1, text: cells("THE TITLE")))
     }
 
+    /// A PEF's `cols` is the width of its page, and its lines may end before it: three page numbers or more in one column, on
+    /// the first line or the last, say where. Two are too few to say so.
+    func testPageNumbersInAnotherColumnShowWhereAPEFsLinesEnd() {
+        /// The structure of pages 40 cells wide whose lines hold 30, numbered `numbers` on the first line or the last.
+        func read(_ numbers: [String], onLastLine: Bool) -> BrailleStructure {
+            var file = BrailleFilePages(kind: .pef, pages: numbers.map { number in
+                let text = [centered("THE TITLE", width: 30), "", row(2, "TEXT")], line = rightAligned(number, width: 30)
+                return onLastLine ? text + [line] : [line, ""] + text
+            })
+            file.lineWidth = 40
+            return BraillePageAnalyzer.structure(of: file)
+        }
+        for onLastLine in [true, false] {
+            let structure = read(["#A", "#B", "#C"], onLastLine: onLastLine)
+            XCTAssertEqual(structure.pages.map(\.braillePageNumber), ["⠼⠁", "⠼⠃", "⠼⠉"], "\(onLastLine)")
+            XCTAssertEqual(structure.blocks.prefix(2), [.heading(level: 1, text: cells("THE TITLE")), paragraph("TEXT")], "\(onLastLine)")
+            XCTAssertEqual(structure.blocks.count, 6, "\(onLastLine)")
+            XCTAssertEqual(read(["#A", "#B"], onLastLine: onLastLine).pages.map(\.braillePageNumber), [nil, nil], "\(onLastLine)")
+        }
+    }
+
     /// A width outside 18 to 80 is ignored, so the rows measure it.
     func testADeclaredWidthOutsideTheRangeIsIgnored() {
         let rows = [centered("THE TITLE"), "", row(2, "TEXT"), rightAligned("#A")]

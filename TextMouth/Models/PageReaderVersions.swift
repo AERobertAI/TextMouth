@@ -332,7 +332,9 @@ enum PageReaderVersions {
             // for this (`tablesReadBetter`). At "1.6.0" both names of
             // a braille page are kept. A text without page markers needs
             // no new names (`changeToldByText(of:)`, FR68). At "1.6.1" a
-            // blank row at a page's foot doesn't cut a sentence.
+            // blank row at a page's foot doesn't cut a sentence, and a PEF
+            // whose lines end before its page does keeps its page numbers
+            // out of the text. A stored text tells the first by itself.
             return "1.6.1"
         case .markdown:
             // The first stamp distinguishes saved places that counted
@@ -694,7 +696,8 @@ enum PageReaderVersions {
         if book.format == .braille, previous == "1.5.1" || previous == reader.before {
             let file = book.bookFileURL
             if BrailleBookReader.isEBrailleSource(file) { return { _ in false } }
-            if previous == "1.5.1" { return { $0.contains(MarkdownPageMarker.prefix) } }
+            // Nor does a PEF's text say whether a number in it was a page's.
+            if previous == "1.5.1" || file.pathExtension.lowercased() == "pef" { return { $0.contains(MarkdownPageMarker.prefix) } }
             // A page that begins a paragraph, after one that stops within a sentence.
             return { $0.range(of: #"[^\s.!?:"”]\n\n<!-- page: "#, options: .regularExpression) != nil }
         }
