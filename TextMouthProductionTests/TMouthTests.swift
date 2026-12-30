@@ -918,6 +918,33 @@ final class TMouthTests: XCTestCase {
         }
     }
 
+    /// A password prompt on the first book leaves time to save a new
+    /// file or revise an existing one at a later output's name.
+    func testForceKeepsLaterFilesSavedWhileAnEarlierBookWaits() throws {
+        let locked = try copyOfFormatSample("protected/libreoffice-aes-sha256.odt")
+        let output = try TextPipelineFixtures.temporaryFolder(for: self).resolvingSymlinksInPath()
+        let names = ["New", "Revised", "Other"]
+        let inputs = try names.map { try TextPipelineFixtures.writeText("Source.", named: $0 + ".md", for: self) }
+        let newFile = output.appendingPathComponent("New.txt")
+        let revised = output.appendingPathComponent("Revised.txt")
+        try Data("Old".utf8).write(to: revised)
+        let note = Data("Saved during the question".utf8)
+        let command = ["convert", "-fttxt", "-o", output.path, locked.path] + inputs.map(\.path)
+        let result = call(command) {
+            do {
+                try note.write(to: newFile, options: .withoutOverwriting)
+                try note.write(to: revised, options: .atomic)
+            } catch { XCTFail("Could not save both notes: \(error)") }
+            return Secret("password")
+        }
+        XCTAssertEqual(result.status, 1)
+        XCTAssertEqual(result.error, ["New", "Revised"].map { "\($0).md: \(TMouthWording.destination)\n" }.joined())
+        XCTAssertEqual(result.text.split(separator: "\n").count, 2)
+        XCTAssertTrue(result.text.hasSuffix("/Other.txt\n"))
+        XCTAssertEqual(try Data(contentsOf: newFile), note)
+        XCTAssertEqual(try Data(contentsOf: revised), note)
+    }
+
     /// A new or changed file is someone else's, even if its name was
     /// free or --force referred to an earlier file at the same name.
     func testWriterFailureAndChangedDestinationKeepTheOtherFile() throws {
@@ -927,14 +954,14 @@ final class TMouthTests: XCTestCase {
         let other = Data("New document".utf8)
         for force in [false, true] {
             let replacement = other + Data([force ? 1 : 0])
-            XCTAssertThrowsError(try command.publish(target, replacing: force, source: input) { scratch, _ in
+            XCTAssertThrowsError(try command.publish(.init(target), replacing: force, source: input) { scratch, _ in
                 try Data("Finished".utf8).write(to: scratch)
                 try replacement.write(to: target, options: .atomic)
             })
             XCTAssertEqual(try Data(contentsOf: target), replacement)
         }
         let before = try Data(contentsOf: target)
-        XCTAssertThrowsError(try command.publish(target, replacing: true, source: input) { scratch, _ in
+        XCTAssertThrowsError(try command.publish(.init(target), replacing: true, source: input) { scratch, _ in
             try Data("Half".utf8).write(to: scratch)
             throw TMouth.Failure.failed
         })

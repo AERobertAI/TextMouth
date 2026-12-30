@@ -35,14 +35,16 @@ struct TMouth {
                 return 0
             }
             let files = try request.files()
+            let run: (TMouth, Input) throws -> Void
             switch request.command {
-            case "read": return try each(files) { try $0.read(request, $1) }
-            case "info": return try each(files, json: request.json) { try $0.info(request, $1) }
+            case "read": run = { try $0.read(request, $1) }
+            case "info": run = { try $0.info(request, $1) }
             case "convert": return try convert(request, files)
-            case "archive": return try each(files, json: request.json) { try $0.archive(request, at: $1.url) }
-            case "feed": return try each(files, json: request.json) { try $0.feed(request, $1) }
+            case "archive": run = { try $0.archive(request, at: $1.url) }
+            case "feed": run = { try $0.feed(request, $1) }
             default: throw Failure.usage
             }
+            return try each(files, json: request.json, name: \.diagnosticName, run: run)
         } catch {
             return report(error)
         }
@@ -62,7 +64,8 @@ struct TMouth {
 
     /// Only batches name failed files. Write each complete JSON value as
     /// it becomes available, keeping at most one book's results in memory.
-    @MainActor func each(_ files: [Input], json: Bool = false, run: (TMouth, Input) throws -> Void) throws -> Int32 {
+    @MainActor func each<Job>(_ files: [Job], json: Bool = false, name: (Job) -> String,
+                              run: (TMouth, Job) throws -> Void) throws -> Int32 {
         guard let first = files.first else { throw Failure.usage }
         if files.count == 1 {
             try run(self, first)
@@ -70,7 +73,6 @@ struct TMouth {
         }
         // A broken stream affects every file. In particular, stop before
         // --force can replace a result we could not tell the listener about.
-        struct OutputFailure: Error {}
         var command = self
         command.jsonInArray = json
         if json { try output(Data("[".utf8)) }
@@ -87,7 +89,7 @@ struct TMouth {
             do { try autoreleasepool { try run(command, file) } }
             catch is OutputFailure { throw Failure.failed }
             catch {
-                _ = report(error, file: file.pipedAs == nil ? file.url.lastPathComponent : "-")
+                _ = report(error, file: name(file))
                 status = 1
             }
         }
@@ -160,12 +162,18 @@ struct TMouth {
         static var failed: Self { Self(message: TMouthWording.failed) }
     }
 
+    /// A stream error ends the batch even when more files are readable.
+    private struct OutputFailure: Error {}
+
     /// The path the listener gave, with a synthetic name for stdin so
     /// conversion has a suggested file name even without a source file.
     struct Input {
         let name: String
         let url: URL
         let pipedAs: BookFormat?
+
+        /// A failed input needs only its last name, never a private path.
+        var diagnosticName: String { pipedAs == nil ? url.lastPathComponent : "-" }
     }
 
     /// A positional argument after -- may start with a hyphen. Reject

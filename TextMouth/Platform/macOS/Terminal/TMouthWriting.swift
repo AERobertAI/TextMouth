@@ -17,7 +17,7 @@ extension TMouth.Request {
 
     /// Resolve the parent even if the leaf does not exist. Never write
     /// through a link into a library or a standalone book package.
-    func destination(default name: URL, in folder: URL? = nil, protecting source: URL? = nil) throws -> URL {
+    func destination(default name: URL, in folder: URL? = nil, protecting source: URL? = nil) throws -> TMouth.Destination {
         let named = folder?.appendingPathComponent(name.lastPathComponent, isDirectory: false)
             ?? options["--out"].map { URL(fileURLWithPath: $0) } ?? name
         let parent = named.deletingLastPathComponent().resolvingSymlinksInPath()
@@ -31,28 +31,45 @@ extension TMouth.Request {
                       && FileImportService.reasonToKeepOriginal(at: target, dataDirectory: $0) == nil
               })
         else { throw TMouth.Failure(message: TMouthWording.destination) }
-        return target
+        return TMouth.Destination(target)
     }
 }
 
 extension TMouth {
+    /// What the listener agreed to replace. Capture even an unused name
+    /// before the first password prompt, including for later books.
+    struct Destination: Equatable, Sendable {
+        let url: URL
+        let old: BookExportService.ItemIdentity?
+        private let parent: FileIdentity?
+
+        /// Keep the directory's identity too, in case it is moved aside.
+        init(_ url: URL) {
+            self.url = url
+            parent = FileIdentity(of: url.deletingLastPathComponent())
+            old = BookExportService.ItemIdentity(ofItemAt: url)
+        }
+
+        /// Refuse a change during a previous book or this book's own read.
+        func verify() throws {
+            guard parent != nil, self == Self(url) else { throw Failure(message: TMouthWording.destination) }
+        }
+    }
+
     /// Write the complete file or directory in the exporter's private
     /// scratch folder. Even with --force, a new name is taken exclusively.
     /// Replacing is only for the same regular file seen at the outset.
-    func publish(_ target: URL, replacing: Bool = false, source: URL, alsoProtecting inputs: Set<FileIdentity> = [],
+    func publish(_ destination: Destination, replacing: Bool = false, source: URL, alsoProtecting inputs: Set<FileIdentity> = [],
                  write: (URL, BookExportCancellation) throws -> Void) throws {
-        typealias Item = BookExportService.ItemIdentity
-        let directory = target.deletingLastPathComponent()
-        let old = Item(ofItemAt: target)
-        let blocked = Failure(message: TMouthWording.destination)
-        guard let parent = FileIdentity(of: directory) else { throw blocked }
-        if let old {
+        try destination.verify()
+        let target = destination.url
+        if let old = destination.old {
             guard replacing, old.kind == S_IFREG, old.file != FileIdentity(of: source), !inputs.contains(old.file),
-                  FileManager.default.isWritableFile(atPath: target.path) else { throw blocked }
+                  FileManager.default.isWritableFile(atPath: target.path) else { throw Failure(message: TMouthWording.destination) }
         }
         let delivery = BookExportDelivery(makeScratchFolder: BookExportDelivery.moving.makeScratchFolder) { scratch, target, _ in
-            guard parent == FileIdentity(of: directory), old == Item(ofItemAt: target) else { throw blocked }
-            if old == nil {
+            try destination.verify()
+            if destination.old == nil {
                 try BookExportService.moveExclusively(scratch, to: target)
             } else {
                 try SavedFile.renameReplacing(scratch, target)
@@ -121,31 +138,35 @@ extension TMouth {
             guard fstat(input.fileDescriptor, &status) == 0 else { throw Failure(message: TMouthWording.noInput) }
             inputs.insert(FileIdentity(status))
         }
-        return try each(files) { command, file in
+        // Resolve every destination before any read can pause for a
+        // password. Keep a refusal with its file so the others still run.
+        let plans = files.map { file in
             let sibling = file.url.deletingPathExtension().appendingPathExtension(writer?.fileExtension ?? "txt")
-            let target = try request.destination(default: sibling, in: folder, protecting: file.pipedAs == nil ? file.url : nil)
+            let target = Result { try request.destination(default: sibling, in: folder, protecting: file.pipedAs == nil ? file.url : nil) }
+            return (file: file, target: target)
+        }
+        return try each(plans, name: { $0.file.diagnosticName }) { command, plan in
+            let target = try plan.target.get()
             if files.count > 1 {
                 // Walk ancestors once per output instead of comparing
                 // every destination with every book in a large batch.
                 var path = ""
-                for component in target.pathComponents.dropFirst() {
+                for component in target.url.pathComponents.dropFirst() {
                     path += "/" + component.lowercased()
                     guard !reserved.contains(path) else { throw Failure(message: TMouthWording.destination) }
                 }
             }
-            try command.write(file, to: target, writer: writer, force: request.options["--force"] != nil, inputs: inputs)
+            try command.write(plan.file, to: target, writer: writer, force: request.options["--force"] != nil, inputs: inputs)
             // Two originals can have the same stem. Even --force must
             // not discard a result just written by this command.
-            if files.count > 1 { reserved.insert(target.path.lowercased()) }
+            if files.count > 1 { reserved.insert(target.url.path.lowercased()) }
         }
     }
 
     /// Convert the same in-memory book as read, never adding it to the
     /// library. Binary output belongs in a file, never on the braille display.
-    @MainActor private func write(_ file: Input, to target: URL, writer: TextExportConversion?,
+    @MainActor private func write(_ file: Input, to target: Destination, writer: TextExportConversion?,
                                   force: Bool, inputs: Set<FileIdentity>) throws {
-        // Capture the folder and file before a potentially long read or
-        // password prompt. A save during either belongs to the listener.
         try publish(target, replacing: force, source: file.url, alsoProtecting: inputs) { scratch, token in
             let reading = try book(at: file.url, pipedAs: file.pipedAs)
             guard let markdown = reading.markdown else { throw FileImportError.noTextToRead }
