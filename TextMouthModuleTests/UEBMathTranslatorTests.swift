@@ -396,6 +396,8 @@ final class UEBMathTranslatorTests: XCTestCase {
             // also in a fraction. Publishers may split off digit groups.
             ("<mn>5 000 000</mn>", "⠼⠑⠐⠚⠚⠚⠐⠚⠚⠚", "⠼⠑⠐⠚⠚⠚⠐⠚⠚⠚"),
             ("<mn>2</mn><mspace/><mn>500</mn>", "⠼⠃⠐⠑⠚⠚", "⠼⠃⠐⠑⠚⠚"),
+            ("<mn>5</mn><mspace/><mrow><mn>345</mn><mspace/><mn>620</mn></mrow>",
+             "⠼⠑⠐⠉⠙⠑⠐⠋⠃⠚", "⠼⠑⠐⠉⠙⠑⠐⠋⠃⠚"),
             ("<mn>-12&#x202f;500!</mn>", "⠐⠤⠼⠁⠃⠐⠑⠚⠚⠖", "⠐⠤⠼⠁⠃⠐⠑⠚⠚⠖"),
             ("<mn>1.223</mn><mtext> </mtext><mn>991</mn><mtext> </mtext><mn>125</mn>",
              "⠼⠁⠲⠃⠃⠉⠐⠊⠊⠁⠐⠁⠃⠑", "⠼⠁⠲⠃⠃⠉⠐⠊⠊⠁⠐⠁⠃⠑"),

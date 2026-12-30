@@ -132,8 +132,8 @@ package struct UEBMathTranslator {
         return row.reduce(into: [Frame]()) { result, next in
             let i = result.count - 2
             guard i >= 0, next.name == "mn", result[i].name == "mn", unitSpace(result[i + 1]),
-                  next.text.wholeMatch(of: /[0-9]{3}/) != nil,
-                  result[i].text.wholeMatch(of: /(?:[0-9]{1,3}|[0-9]*[.,][0-9]{3})(?: [0-9]{3})*/) != nil
+                  next.text.wholeMatch(of: /[0-9]{3}(?:\s+[0-9]{3})*/) != nil,
+                  result[i].text.wholeMatch(of: /(?:[0-9]{1,3}|[0-9]*[.,][0-9]{3})(?:\s+[0-9]{3})*/) != nil
             else { result.append(next); return }
             result.removeLast()
             result[i].text += " " + next.text
