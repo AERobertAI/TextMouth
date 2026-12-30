@@ -43,8 +43,11 @@ extension ReaderViewModel {
 
         // Where the cursor goes, found before anything changes: the chapter
         // playing its track now, at the same time into it.
+        // The place that Go Back returns to goes with its own track.
         let map = TrackPlaces.chapterMap(from: shown, to: edit.index)
-        let chapter = map[currentChapterIndex] ?? min(currentChapterIndex, max(0, edit.index.chapters.count - 1))
+        func newChapter(of old: Int) -> Int { map[old] ?? min(old, max(0, edit.index.chapters.count - 1)) }
+        let chapter = newChapter(of: currentChapterIndex)
+        carryReturnPlace { TextPlace(chapter: newChapter(of: $0.chapter), offset: $0.offset, passage: $0.passage) }
         let playUnderWay = isCurrentlyPlaying || isCurrentlyPaused
 
         // Assigning content also publishes its headings.

@@ -522,6 +522,14 @@ extension ReaderViewModel {
         hasSavedPosition = true
     }
 
+    /// Brings the place that Go Back returns to along as the book's text, or the order of its tracks, changes: to where
+    /// `moved` says that its words, or its track, are now.
+    func carryReturnPlace(_ moved: (TextPlace) -> TextPlace) {
+        guard hasSavedPosition else { return }
+        let place = moved(TextPlace(chapter: savedChapterIndex, offset: savedCharacterOffset, passage: savedPassage))
+        (savedChapterIndex, savedCharacterOffset, savedPassage) = (place.chapter, place.offset, place.passage)
+    }
+
     /// Record the departure point and navigate through one shared path so every
     /// heading, bookmark, search, and explicit jump supports the Return button.
     /// Invalid unloaded-reader requests do not replace an existing return point.

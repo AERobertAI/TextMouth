@@ -280,6 +280,20 @@ final class ReaderHeadingPauseTests: XCTestCase {
         }
     }
 
+    /// Go Back returns to the track the listener jumped from, also once the tracks are in a new order.
+    func testGoBackFollowsItsTrackIntoANewOrder() throws {
+        let reader = try reader()
+        reader.content = trackIndex(["Opening", "Fares", "Timetable"]).makeAudioDocumentContent(title: reader.book.title, author: "")
+        reader.cursorPlace = TextPlace(chapter: 1, offset: 40)
+        reader.savePositionForReturn()
+        reader.cursorPlace = TextPlace(chapter: 0, offset: 0)
+        reader.showRearrangedTracks(BookManifestEdit(
+            committed: reader.book, index: trackIndex(["Timetable", "Opening", "Fares"]), pauses: reader.chapterPauses, title: nil, author: nil
+        ))
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 1, offset: 0))
+        XCTAssertEqual([reader.savedChapterIndex, reader.savedCharacterOffset], [2, 40])
+    }
+
     /// A track with one or more silent sections after its opening.
     /// The recording need never be loaded to test what follows its end.
     private func readerWithCutSection(
