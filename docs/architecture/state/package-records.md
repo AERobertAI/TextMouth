@@ -85,7 +85,7 @@ A repair goes by the names of packages, so it refuses such a library as a whole.
 `TemporaryBookHomeTests` tries the removal on homes with links in them and on exchanged folders.
 
 ## Importing into a separate home
-<!-- id: temporary-book-import; keys: FR131, SeveralBooksFound, claim, unclaimed book, private import, ImportRun.home, independent copy; src: TextMouth/Services/TemporaryBook.swift, TextMouth/Services/LibraryHome.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouthProductionTests/TemporaryBookImportTests.swift, TextMouthProductionTests/TemporaryBookHomeTests.swift, TextMouthProductionTests/TemporaryBookTestSupport.swift -->
+<!-- id: temporary-book-import; keys: FR131, SeveralBooksFound, claim, unclaimed book, private import, ImportRun.home, independent copy; src: TextMouth/Services/TemporaryBook.swift, TextMouth/Services/LibraryHome.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/Protection/SealedBook.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouthProductionTests/TemporaryBookImportTests.swift, TextMouthProductionTests/TemporaryBookHomeTests.swift, TextMouthProductionTests/TemporaryBookTestSupport.swift -->
 
 `LibraryViewModel.importTemporaryBook(from:)` is the one way in, on Mac and iPhone, for a command that opens a file or a folder without adding it to the library.
 It runs on the import queue with the import's progress and Cancel, and gives back a `TemporaryBook`, the owner of the finished book, or why there is none.
@@ -99,10 +99,13 @@ Code of the import that goes to a folder of the listener's has to ask `ImportRun
 - The book is always a new copy with an ID of its own, whatever the library holds, since much that the process keeps goes by the ID alone.
 - Nobody is asked anything: the import's guess of a braille code or a text encoding stands, and a protected archive is refused.
   A protected file becomes a locked book, and no remembered password is tried.
+  Once it is unlocked, a file that TextMouth protected is unpacked inside the home to be read (`SealedBook.read`).
 - Several books in an archive or a folder make none: `SeveralBooksFound` names them.
-- Twice the source's size has to be free on the home's volume.
+  `WebSource.archiveMember` chooses one of an archive's by its path there.
+- Twice the source's size, with a package's hidden files, has to be free on the home's volume.
 - Of a `.tmb` package only the plain files come along, with their places, bookmarks and edits (`ImportStaging.copyPlainFiles(of:)`).
   Links, the sync's `.storeCopy.json`, a removal marker, the feed and the web address stay behind.
+  The copy's record gets the new ID before the text is read, since a reading asks only the book's own record (`Book.ownStoredRecord`).
 - The import runs in the log's private scope (`DiagnosticLog.protectedBookID`), so no line names the file, the title or the folder.
 
 Until somebody claims the book, ending or losing its `TemporaryBook` removes the home.
