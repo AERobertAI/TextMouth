@@ -120,6 +120,9 @@ Not checked:
   A speed chosen while a file's last moments are heard belongs to the next file: the delay goes by the speed the player runs at (`runningSpeed`).
 - As it plays on after such a pause, the player left out 34 ms of the recording on GitHub's Mac, where the sound had played on for 44 ms after the pause, and about 3 ms over the headphones.
   So `resume()` doesn't seek once more: that left out nothing, and cost 0.05 s more of silence.
+- At a change of speed it leaves out about one round of the output device: 80 to 90 ms of listening on GitHub's Mac, which asks for 3,779 frames at a time at 44.1 kHz, and 10 to 18 ms over Bluetooth headphones on the development Mac, which asks for 898.
+  At speed 2 that is 174 ms of the recording there and 20 to 34 ms here.
+  Stopping the player before the seek changed nothing, in six tries each way on both Macs, so the tests' limit goes by the device's round.
 - At speed 2 and 44.1 kHz the tap's time puts the recording's first sound 21 ms after the place at a start on GitHub's Mac, and 33 ms after it at a change of speed over the headphones: it moves in steps of 23 ms of the recording there.
   By the marks in the probe's recording starts at that speed began 1 to 15 ms after their target, with a tap or without.
 - The player comes to the end of a file or a clip before the sound does.
