@@ -1320,8 +1320,7 @@ package enum PDFTextParser {
             var text = ""
             for (number, part) in pages[index].split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
                 if number > 0 {
-                    if let mark = text.last, isHyphen(mark),
-                       text.dropLast().last?.isLetter == true, part.first?.isLetter == true {
+                    if let mark = division(after: text, before: part) {
                         joinDivision(mark, between: &text, and: part, spellings: words)
                     } else {
                         text += "\n"
@@ -1339,6 +1338,15 @@ package enum PDFTextParser {
         return character == "‐" || character == "–" || character == "\u{AD}"
     }
 
+    /// The paragraph and the later spelling check must agree on the break.
+    /// Walk back from the end. Counting from the start of the growing text
+    /// at every hyphen costs most on long paragraphs with accented letters.
+    private static func division(after text: String, before next: some StringProtocol) -> Character? {
+        guard let mark = text.last, isHyphen(mark), next.first?.isLetter == true,
+              text.reversed().dropFirst().first?.isLetter == true else { return nil }
+        return mark
+    }
+
     /// Remove a soft hyphen. Otherwise require a complete spelling, keeping
     /// its hyphen if both spellings occur. Leave the space in a suspended
     /// compound ("short- and long-term") or before a separate table entry.
@@ -1349,8 +1357,13 @@ package enum PDFTextParser {
             text.removeLast()
             return
         }
-        let first = String(text.dropLast().suffix(spellingLimit + 1).reversed().prefix(while: \.isLetter).reversed()).lowercased()
-        let second = next.prefix(spellingLimit + 1).prefix(while: \.isLetter).lowercased()
+        /// A sequence stops at the first non-letter without walking to
+        /// the length limit first. Both halves use the same upper bound.
+        func letters(_ part: some Sequence<Character>) -> [Character] {
+            part.prefix(spellingLimit + 1).prefix(while: \.isLetter)
+        }
+        let first = String(letters(text.reversed().dropFirst()).reversed()).lowercased()
+        let second = String(letters(next)).lowercased()
         // A single letter can be a name's initial or a variable in a formula.
         guard first.count > 1, second.count > 1 else {
             text += " "
@@ -1408,12 +1421,8 @@ package enum PDFTextParser {
                 let item = next.drop(while: \.isWhitespace)
                 if item.first?.isNumber == true, item.drop(while: \.isNumber).first == "." { break }
 
-                if keepingDivisions, let mark = paragraph.last, isHyphen(mark),
-                   paragraph.dropLast().last?.isLetter == true, nextLine.text.first?.isLetter == true {
-                    paragraph += "\n" + nextLine.text
-                } else {
-                    paragraph += " " + nextLine.text
-                }
+                let divided = keepingDivisions && division(after: paragraph, before: next) != nil
+                paragraph += (divided ? "\n" : " ") + next
                 i += 1
             }
 
@@ -1766,6 +1775,13 @@ package enum PDFTextParser {
         } == true
         var lines = text.components(separatedBy: "\n")
         if let index = lines.firstIndex(where: {
+            // A bookmark can be shorter than every paragraph on its page.
+            // Reject an unlike initial before folding the whole paragraph.
+            // Use the full comparison for spaces, signs and accented letters.
+            if let first = $0.first?.asciiValue, Ascii.isLetter(first) {
+                let initial = Ascii.lowercased(first)
+                if initial != key.utf8.first && initial != printed.utf8.first { return false }
+            }
             let line = outlineKey($0)
             return line == key || line == printed
         }) {

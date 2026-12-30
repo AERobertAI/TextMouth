@@ -35,6 +35,33 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertTrue(text.contains("Au café, un catalogue de thé."), text)
     }
 
+    /// The left fragment grows out of a long paragraph with accented
+    /// letters. Each break has its own word, including the very last one.
+    func testManyDivisionsInOnePrintedParagraph() throws {
+        let url = try PDFFixtures.makePDF(for: self, pages: 2) { context, page in
+            let lines = page == 0
+                ? Array(repeating: ["au café le cata‐", "logue indique un ré-", "sumé"], count: 10).flatMap { $0 }
+                : ["Le catalogue et le résumé sont disponibles."]
+            for (index, line) in lines.enumerated() {
+                PDFFixtures.drawText(line, size: 12, at: CGPoint(x: 70, y: 710 - index * 16), in: context)
+            }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: nil).markdown
+        let phrase = "au café le catalogue indique un résumé"
+        XCTAssertTrue(text.contains(Array(repeating: phrase, count: 10).joined(separator: " ")), text)
+    }
+
+    /// A whole spelling at the vocabulary limit is evidence. The same
+    /// ending on a much longer word must not make that word look complete.
+    func testDivisionKeepsBothSidesOfTheSpellingLimit() {
+        let stem = String(repeating: "a", count: 126)
+        let longer = "prefix" + stem
+        let lines = ["Try \(stem)-", "bc and \(longer)-", "bc. Index \(stem)bc."].map {
+            PDFTextParser.TextLine(text: $0, fontSize: 12)
+        }
+        XCTAssertEqual(PDFTextParser.joinLinesIntoParagraphs(lines), "Try \(stem)bc and \(longer)- bc. Index \(stem)bc.")
+    }
+
     /// A digit ends a word, a combining accent belongs to its letter, and a
     /// compound in the vocabulary keeps its printed hyphen.
     func testSpellingEvidenceAfterADigitAndWithCombiningAccents() {
@@ -884,6 +911,21 @@ final class PDFReadingOrderTests: XCTestCase {
         let chapter = try MarkdownDocParser.parseChapter(markdown: text)
         XCTAssertEqual(chapter.text, title + "\n\nFinish the entry.")
         XCTAssertEqual(chapter.headings.count, 1)
+    }
+
+    /// A short title can come after a whole paragraph. Match both an
+    /// initial in a different case and one with a combining accent.
+    func testOutlineTitlesAfterALongParagraph() throws {
+        let outline = PDFFixtures.outline([("Summary", 0), ("Étude", 0)])
+        let url = try PDFFixtures.makePDF(for: self, outline: outline) { _, _ in }
+        let paragraph = String(repeating: "Each entry refers to a page. ", count: 40) + "End of list."
+        let script = ScriptedTextRecognizer { request in
+            [paragraph, "SUMMARY", "e\u{301}tude"].map { PDFRecognizedLine(text: $0, bounds: request.region) }
+        }
+        let text = try PDFTextParser.extract(from: url, recognizer: script, includesPages: false).markdown
+        let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+        XCTAssertEqual(chapter.headings.count, 2)
+        XCTAssertEqual(chapter.text, "Summary\n\nÉtude\n\n" + paragraph)
     }
 
     /// Even one line with an angle-bracketed name can have a hidden
