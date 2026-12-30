@@ -504,6 +504,7 @@ extension LibraryViewModel {
             endRefusedPackageImport(imported, request: request)
             return
         }
+        noteLockedArrival(imported, request: request)
         let end = importProgress.endHoldingAnnouncement(.book)
         save()
         guard !folderPath.isEmpty else {
@@ -515,6 +516,14 @@ extension LibraryViewModel {
             await move.value
             self?.finishPackageImport(imported, endingWith: end, openAfterImport: openAfterImport, request: request, keeping: kept)
         }
+    }
+
+    /// Has the library ask for the password of a book that came in locked,
+    /// once the imports have ended. Noted before the book can open a reader,
+    /// which waits for that question (FU10).
+    private func noteLockedArrival(_ imported: ImportedBook, request: ImportRequest) {
+        guard imported.isLocked, request.asksAboutLockedBooks, !request.isCancelled else { return }
+        lockedArrivals.append(imported.book.id)
     }
 
     /// Adds `book`, whose package an import has published, to the library.
@@ -1263,11 +1272,7 @@ extension LibraryViewModel {
         request: ImportRequest = ImportRequest()
     ) {
         let book = imported.book
-        // Noted before the book can open a reader, which waits for the
-        // question about it (FU10).
-        if imported.isLocked && request.asksAboutLockedBooks && !request.isCancelled {
-            lockedArrivals.append(book.id)
-        }
+        noteLockedArrival(imported, request: request)
         let kept = endImport(of: [originalURL] + request.laterVolumes, wholeIn: imported.holdsAllOfOriginal ? [book.id] : nil)
         // VoiceOver hears the end of the import (FR10), and how the naming
         // of a talking book's chapters went (FMT63), once the book is in the
