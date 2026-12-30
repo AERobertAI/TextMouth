@@ -142,7 +142,7 @@ final class ProtectedBookReaderTests: XCTestCase {
         defer { library.textRereads.end(book.id) }
         let question = PhoneBookmarkRemoval(bookID: book.id, bookmark: mark)
         let said = VoiceOverAnnouncer.collectingAnnouncements {
-            XCTAssertNil(BookmarkPanelView.add(note: "New note", to: reader))
+            XCTAssertNil(BookmarkPanelView.add(note: "New note", at: reader.cursorPlace, to: reader))
             XCTAssertNil(BookmarkPanelView.saveNote("Edited", for: mark, in: reader))
             XCTAssertNil(reader.addBookmark(at: PhoneBookmarkPlace(readingIn: reader), note: "From phone"))
             reader.toggleBookmarkAtCurrentPosition()
