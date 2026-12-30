@@ -58,6 +58,7 @@ final class PhoneFolderVocabularyTests: XCTestCase {
         XCTAssertTrue(mac.contains("Picker(contentsOnly ? Wording.moveContentsTo : Wording.newParentFolder, selection: $destination)"))
         XCTAssertTrue(mac.contains(".accessibilityLabel(contentsOnly ? Wording.destinationForContents : Wording.destinationParentFolder)"))
         XCTAssertTrue(mac.contains("SheetWorkIndicator(label: contentsOnly ? Wording.movingTheFoldersContents : Wording.movingTheFolder)"))
+        XCTAssertTrue(mac.contains("saying: contentsOnly ? Wording.movingTheFoldersContents : Wording.movingTheFolder"))
         XCTAssertTrue(mac.contains("Button(contentsOnly ? Wording.moveContentsAndDelete : Wording.move) {"))
     }
 

@@ -438,6 +438,47 @@ final class FolderOperationOutcomeTests: XCTestCase {
         XCTAssertEqual(told, ["Working..."], "told of an edit that was done at once")
     }
 
+    /// A folder sheet whose edit takes a while tells VoiceOver what stands beside its spinner (FU145), once what VoiceOver is
+    /// saying by then has ended, which can be what a move waits for. Move Folder is the sheet of Move Contents with a word of
+    /// its own (`PhoneFolderVocabularyTests`), and its Move needs a folder chosen from a menu first.
+    func testAFolderSheetSaysWhatItIsDoingWhenThatTakesAWhile() throws {
+        let book = Book(title: "Harbour Soundings", format: .txt, filePath: "/nowhere/book.txt", md5Hash: "slow-sheet")
+        let folder = BookFolder(name: "Reports")
+        var library = Library(books: [book])
+        library.folders = [folder]
+        /// Presses `button` in the sheet that `sheet` makes of an edit, which goes on until VoiceOver was told something.
+        func check<Sheet: View>(
+            _ button: String, says words: String, in sheet: (@escaping @MainActor () async -> OperationOutcome) -> Sheet
+        ) throws {
+            let recorder = try recordingAnnouncementsAsHeard { heard in
+                var isDone = false
+                let content = sheet {
+                    for _ in 0..<500 where heard.announcements.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+                    isDone = true
+                    return .success(nil)
+                }
+                try withHostedView(content, until: { !self.accessibilityElements(labelled: button, in: $0).isEmpty }) { hosted in
+                    try pressButton(named: button, in: hosted)
+                    XCTAssertTrue(waitUntil(timeout: 10) { isDone }, "\(button) never ended")
+                }
+            }
+            XCTAssertEqual(recorder.announcements, [VoiceOverAnnouncement(message: words, priority: .medium)], button)
+        }
+
+        try check("Move", says: "Moving 1 book...") { edit in
+            MoveFolderSheet(
+                books: [book], library: library, lastMovedFolderPath: "Reports",
+                onMove: { _ in await edit() }, onCreateFolder: { _, _ in .success(nil) }, onCancel: {}
+            )
+        }
+        try check("Rename", says: "Renaming the folder...") { edit in
+            RenameFolderSheet(currentName: folder.name, newName: .constant("Charts"), onRename: edit, onCancel: {})
+        }
+        try check("Move Contents & Delete Folder", says: "Moving the folder's contents...") { edit in
+            DeleteFolderMoveContentsSheet(folder: folder, library: library, onConfirm: { _ in await edit() }, onCancel: {})
+        }
+    }
+
     // MARK: - Fixtures
 
     /// A top-level folder name unique to this test. Whatever ends up at that

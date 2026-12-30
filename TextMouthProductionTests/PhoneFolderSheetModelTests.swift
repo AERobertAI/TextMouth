@@ -217,6 +217,24 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         XCTAssertEqual(model.workLabel, "Renaming the folder...")
     }
 
+    /// Work that takes longer than a second says what it is, once, as the Mac's sheets say it (FU145).
+    func testWorkThatTakesAWhileSaysWhatItIs() async {
+        let speech = Speech()
+        let library = Self.library(folders: ["Fiction"])
+        var operations = Self.unusedOperations()
+        // It ends once the sheet has spoken, or gives up.
+        operations.renameFolder = { _, _ in
+            for _ in 0..<500 where speech.atOnce.isEmpty { try? await Task.sleep(for: .milliseconds(10)) }
+            return .success(nil)
+        }
+        let model = speech.model(.renameFolder(Self.folder("Fiction", in: library)), library, operations)
+        model.name = "Novels"
+
+        _ = await model.confirm()
+
+        XCTAssertEqual(speech.atOnce, ["Renaming the folder..."])
+    }
+
     // MARK: - Move Folder
 
     /// B has one child, B2 has none and the other tree reaches the depth limit.
