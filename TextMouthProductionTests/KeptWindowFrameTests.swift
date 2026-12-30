@@ -79,7 +79,7 @@ final class KeptWindowFrameTests: XCTestCase {
 }
 
 /// A window that says it is on screen without ever being there.
-private final class StandInWindow: NSWindow {
+private final class StandInWindow: SilentTestWindow {
     private var isShown = false
     override var occlusionState: NSWindow.OcclusionState { isShown ? .visible : [] }
 
