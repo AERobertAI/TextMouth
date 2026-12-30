@@ -371,6 +371,22 @@ final class UEBMathTranslatorTests: XCTestCase {
             ("<mo>?</mo><mi>n</mi>", "⠰⠦⠝", "⠰⠦⠝"),
             ("<mi>x</mi><mo>?</mo>", "⠭⠦", "⠰⠭⠦"),
             ("<mi>x</mi><mo>.</mo>", "⠭⠲", "⠰⠭⠲"),
+            // RUEB 2.6.3 and 7.3. Final punctuation leaves x standing alone.
+            ("<mi>x</mi><mo>:</mo>", "⠭⠒", "⠰⠭⠒"),
+            ("<mi>x</mi><mo>⋯</mo>", "⠭⠲⠲⠲", "⠰⠭⠲⠲⠲"),
+            // GTM 13.2 and UKAAF B018. The encoded long shafts matter.
+            ("<mi>x</mi><mo>⟶</mo><mn>0</mn>", "⠭⠀⠳⠒⠒⠒⠕⠀⠼⠚", "⠰⠭⠀⠰⠳⠒⠒⠒⠕⠀⠼⠚"),
+            ("<mn>0</mn><mo>⟵</mo><mi>x</mi>", "⠼⠚⠀⠳⠒⠒⠒⠪⠀⠭", "⠼⠚⠀⠰⠳⠒⠒⠒⠪⠀⠰⠭"),
+            ("<mo>⟷</mo>", "⠳⠺⠒⠒⠒⠗⠕", "⠰⠳⠺⠒⠒⠒⠗⠕"),
+            ("<mo>⟹</mo>", "⠳⠶⠶⠶⠕", "⠰⠳⠶⠶⠶⠕"),
+            ("<mo>⟸</mo>", "⠳⠶⠶⠶⠪", "⠰⠳⠶⠶⠶⠪"),
+            ("<mo>⟺</mo>", "⠳⠺⠶⠶⠶⠗⠕", "⠰⠳⠺⠶⠶⠶⠗⠕"),
+            // APH Braille Brain, Advanced Unit 7. A cross product,
+            // a cancelled approximation and two distinct prime signs.
+            ("<mi>a</mi><mo>⨯</mo><mi>b</mi>", "⠁⠐⠦⠃", "⠁⠐⠦⠃"),
+            ("<mn>1</mn><mo>≉</mo><mn>2</mn>", "⠼⠁⠀⠘⠔⠈⠱⠀⠼⠃", "⠼⠁⠀⠘⠔⠈⠱⠀⠼⠃"),
+            ("<msup><mi>B</mi><mo>′</mo></msup><mo>≅</mo><msup><mi>B</mi><mo>″</mo></msup>",
+             "⠠⠃⠶⠀⠐⠸⠔⠀⠠⠃⠶⠶", "⠠⠃⠰⠶⠀⠐⠸⠔⠀⠠⠃⠰⠶⠶"),
         ]
         for (markup, uncontracted, contracted) in examples {
             let data = Data("<math>\(markup)</math>".utf8)

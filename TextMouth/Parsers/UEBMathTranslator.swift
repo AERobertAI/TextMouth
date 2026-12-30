@@ -65,16 +65,17 @@ package struct UEBMathTranslator {
 
     /// Signs of operation, unspaced by default (GTM 3 [2018], GTM 6.3, 10, 11).
     private static let operationSigns = signTable(
-        "+ ⠐⠖ - ⠐⠤ − ⠐⠤ × ⠐⠦ ⋅ ⠐⠲ · ⠐⠲ ∙ ⠐⠲ ÷ ⠐⠌ ± ⠸⠖ ∓ ⠸⠤ : ⠒ ∶ ⠒ ∘ ⠐⠴ ∗ ⠐⠔ * ⠐⠔ / ⠸⠌ ∪ ⠨⠖ ∩ ⠨⠦ ∨ ⠈⠖ ∧ ⠈⠦"
+        "+ ⠐⠖ - ⠐⠤ − ⠐⠤ × ⠐⠦ ⨯ ⠐⠦ ⋅ ⠐⠲ · ⠐⠲ ∙ ⠐⠲ ÷ ⠐⠌ ± ⠸⠖ ∓ ⠸⠤ : ⠒ ∶ ⠒ ∘ ⠐⠴ ∗ ⠐⠔ * ⠐⠔ / ⠸⠌ ∪ ⠨⠖ ∩ ⠨⠦ ∨ ⠈⠖ ∧ ⠈⠦"
     )
 
     /// Signs of comparison and arrows, spaced on baseline and unspaced in scripts (GTM 3 [2018], 10, 13, 16).
     private static let comparisonSigns = signTable(
         "= ⠐⠶ ≠ ⠐⠶⠈⠱ < ⠈⠣ > ⠈⠜ ≤ ⠸⠈⠣ ⩽ ⠸⠈⠣ ≥ ⠸⠈⠜ ⩾ ⠸⠈⠜ ≪ ⠨⠈⠣ ≫ ⠨⠈⠜ ≡ ⠸⠿ ⦀ ⠼⠸⠇ ⫴ ⠼⠸⠇ ⫼ ⠼⠸⠇ "
-        + "∼ ⠈⠔ ~ ⠈⠔ ≃ ⠸⠔ ≈ ⠘⠔ ≅ ⠐⠸⠔ ≑ ⠨⠐⠶ ≏ ⠘⠐⠶ ∝ ⠸⠐⠶ ∷ ⠒⠒ ∥ ⠼⠇ ⊥ ⠼⠤ ⟂ ⠼⠤ "
+        + "∼ ⠈⠔ ~ ⠈⠔ ≃ ⠸⠔ ≈ ⠘⠔ ≉ ⠘⠔⠈⠱ ≅ ⠐⠸⠔ ≑ ⠨⠐⠶ ≏ ⠘⠐⠶ ∝ ⠸⠐⠶ ∷ ⠒⠒ ∥ ⠼⠇ ⊥ ⠼⠤ ⟂ ⠼⠤ "
         + "∈ ⠘⠑ ∉ ⠘⠑⠈⠱ ∋ ⠈⠘⠑ ⊂ ⠘⠣ ⊃ ⠘⠜ ⊆ ⠸⠘⠣ ⊇ ⠸⠘⠜ ⊊ ⠨⠘⠣ ⊋ ⠨⠘⠜ ⊲ ⠈⠸⠣ ⊳ ⠈⠸⠜ ⊴ ⠸⠸⠣ ⊵ ⠸⠸⠜ "
         + "⊢ ⠸⠒ ⊣ ⠈⠸⠒ ⊨ ⠘⠸⠒ ⫤ ⠨⠸⠒ "
-        + "⇀ ⠳⠈⠗⠕! → ⠳⠕! ← ⠳⠪! ↑ ⠳⠬! ↓ ⠳⠩! ↗ ⠳⠎! ↘ ⠳⠣! ↖ ⠳⠱! ↙ ⠳⠜! ⇒ ⠳⠶⠶⠕! ⟹ ⠳⠶⠶⠕! ⇐ ⠳⠶⠶⠪! "
+        + "⟶ ⠳⠒⠒⠒⠕! ⟵ ⠳⠒⠒⠒⠪! ⟷ ⠳⠺⠒⠒⠒⠗⠕! ⟹ ⠳⠶⠶⠶⠕! ⟸ ⠳⠶⠶⠶⠪! ⟺ ⠳⠺⠶⠶⠶⠗⠕! "
+        + "⇀ ⠳⠈⠗⠕! → ⠳⠕! ← ⠳⠪! ↑ ⠳⠬! ↓ ⠳⠩! ↗ ⠳⠎! ↘ ⠳⠣! ↖ ⠳⠱! ↙ ⠳⠜! ⇒ ⠳⠶⠶⠕! ⇐ ⠳⠶⠶⠪! "
         + "↔ ⠳⠺⠗⠕! ⇔ ⠳⠺⠶⠶⠗⠕! ↦ ⠳⠳⠗⠕! ⇄ ⠳⠕⠻⠳⠪! ⇋ ⠳⠈⠗⠪⠻⠳⠠⠗⠕! ⇌ ⠘⠸⠶ ⥂ ⠐⠸⠶ ⥄ ⠈⠸⠶"
     )
 
@@ -86,7 +87,7 @@ package struct UEBMathTranslator {
 
     // An isolated letter before an exclamation mark can be read as a
     // wordsign, even when the mark means factorial (RUEB 2.6.3).
-    private static let punctuation = ["!": "⠖", "…": "⠲⠲⠲", ".": "⠲", "?": "⠦", ",": "⠂", ";": "⠆", "\u{2063}": "⠂"]
+    private static let punctuation = ["!": "⠖", "…": "⠲⠲⠲", "⋯": "⠲⠲⠲", ".": "⠲", "?": "⠦", ",": "⠂", ";": "⠆", "\u{2063}": "⠂"]
 
     /// Grouping fences (GTM 5).
     private static let openFences = ["(": "⠐⠣", "[": "⠨⠣", "{": "⠸⠣", "⟨": "⠈⠣", "〈": "⠈⠣"]
@@ -345,7 +346,7 @@ package struct UEBMathTranslator {
     /// 6.5). After a number the rest of this sequence is already in grade 1.
     private func needs(_ word: ArraySlice<Part>) -> [Int] {
         let first = word.firstIndex { $0.kind != .open }
-        let last = word.lastIndex { $0.kind != .close && $0.kind != .punctuation }
+        let last = word.lastIndex { $0.kind != .close && $0.kind != .punctuation && $0.value != "⠒" }
         return word.prefix { $0.kind != .number }.indices.filter { i in
             let part = parts[i]
             if part.needsGrade1 { return true }
