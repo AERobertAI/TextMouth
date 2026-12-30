@@ -107,12 +107,11 @@ enum HeldTextReadings {
     /// What to ask about those of `books` a reading waits for; nil when none
     /// does. A reading with nothing left to choose is removed.
     static func question(about books: [Book], access: MaintenanceFileAccess) -> PoorerPagesQuestion? {
-        guard let home = books.first?.home else { return nil }
-        let names = home == .shared ? Self.names : nil
-        guard names?.isEmpty != true else { return nil }
+        let names = names
         let asked = books.compactMap { book -> PoorerPagesQuestion.Scan? in
-            let url = file(of: book.id, home: book.home)
-            guard book.home == home, names?.contains(url.lastPathComponent) != false, let before = ContentFileIdentity(of: url),
+            let home = book.home, url = file(of: book.id, home: home)
+            // One listing tells for all of the listener's books. A private one has a folder of its own.
+            guard home != .shared || names.contains(url.lastPathComponent), let before = ContentFileIdentity(of: url),
                   let reading = reading(of: book.id, home: home), reading.bookID == book.id else { return nil }
             // A redo can replace the file while the question is being made, even with the same page count.
             let scan = PoorerPagesQuestion.Scan(bookID: book.id, title: book.title, pagesWithLess: reading.pagesWithLess, home: home)

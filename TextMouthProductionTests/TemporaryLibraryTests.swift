@@ -212,6 +212,10 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertFalse(files.fileExists(atPath: home.readingTexts().url(for: book.id).path))
         XCTAssertFalse(files.fileExists(atPath: home.documentMaps().url(for: book.id).path))
         for file in shared { XCTAssertEqual(try Data(contentsOf: file), marker) }
+        // Each book is asked about by its own file, whichever of them is listed first.
+        try HeldTextReadings.keep(held)
+        try HeldTextReadings.keep(held, home: home)
+        XCTAssertEqual(HeldTextReadings.question(about: [book, real], access: .live)?.scans.map(\.home), [home, .shared])
         let value = Library(books: [book], home: home)
         XCTAssertTrue(LibrarySearchSelection.books(in: value, request: .wholeLibrary).isEmpty)
     }
