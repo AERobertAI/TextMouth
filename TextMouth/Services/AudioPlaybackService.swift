@@ -612,6 +612,9 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     @Published var currentTime: TimeInterval = 0
     @Published var duration: TimeInterval = 0
     @Published var playbackSpeed: Double = 1.0
+    /// The rate the tap's buffered sound was played at. The listener can
+    /// choose another for the next file while the current one's tail plays.
+    private var runningSpeed = AudioSpeed.normal
     /// Why the file most recently loaded could not be played, or stopped
     /// playing. Nil until a failure, and cleared again when a file loads
     /// successfully.
@@ -1082,14 +1085,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         isPaused = true
         // A paused player is not expected to advance.
         cancelProgressCheck()
-        if let place {
-            seekLoadedFile(to: place)
-            // The reader saves in this same turn, before a seek's tick.
-            // A route change can start a fresh player from that save.
-            // As for a paused tick, leave an end to the play that owns it.
-            if isPaused, place < (clipEndTime ?? .infinity) {
-                onPositionUpdate?(currentTime)
-            }
+        if let place, place.heard < place.end {
+            returnToHeardPlace(place.heard)
         }
     }
 
@@ -1539,7 +1536,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         guard let player, let following = followingFile,
               player.items().contains(where: { $0 === following.item }) else { return false }
         // A player that ran on past its file's end is moved on only now.
-        if player.actionAtItemEnd == .none, player.currentItem === playerItem {
+        let advancesHere = player.actionAtItemEnd == .none && player.currentItem === playerItem
+        if advancesHere {
             player.advanceToNextItem()
         }
         followingItemStatusObservation?.invalidate()
@@ -1559,6 +1557,9 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         loadDuration(of: following.item, asset: following.asset)
         setupItemObservers()
         settleActionAtFileEnd()
+        // A speed chosen as the tail played was saved for this file.
+        // A resume at the very end also left the old item at rate zero.
+        if advancesHere, player.rate != Float(playbackSpeed) { runAtPlaybackSpeed() }
         // The check that playback advances follows it into the new file.
         scheduleProgressCheck()
         return true
@@ -1601,13 +1602,23 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// one (`placeToPlayOnFrom`).
     func setSpeed(_ speed: Double) {
         let newSpeed = AudioSpeed.normalized(speed)
-        let place = newSpeed == playbackSpeed ? nil : placeToPlayOnFrom
+        let changed = newSpeed != playbackSpeed
+        let place = placeToPlayOnFrom
         playbackSpeed = newSpeed
+        guard isPlaying, !isPaused else { return }
         if let place {
-            seekLoadedFile(to: place)
-        } else if isPlaying && !isPaused {
-            runAtPlaybackSpeed()
+            // Once the player has reached a hard stop, changing its
+            // rate or seeking would start the same ending all over.
+            guard changed, place.clock < place.end, place.heard < place.end,
+                  drainingGeneration != playGeneration.current else { return }
+            // A burst of keys can outlast the seek but still arrive
+            // before the clock starts. Allow for rounding to 1/600 s.
+            if place.clock > playStartFileTime + 0.001 {
+                returnToHeardPlace(place.heard)
+                return
+            }
         }
+        runAtPlaybackSpeed()
     }
 
     // MARK: Pitch
@@ -1742,6 +1753,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             held = true
         }
         if !held {
+            runningSpeed = playbackSpeed
             player.rate = Float(playbackSpeed)
         }
         return !held
@@ -2013,7 +2025,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     private func heardTime(atClock clock: TimeInterval) -> TimeInterval {
         let delay = soundDelay
         guard delay > 0, clock.isFinite else { return clock }
-        return max(recordedFileTime, min(clock - delay * playbackSpeed, loadedFileDuration ?? .infinity))
+        return max(recordedFileTime, min(clock - delay * runningSpeed, loadedFileDuration ?? .infinity))
     }
 
     /// Where playback must go on from after a pause or a change of speed for
@@ -2022,16 +2034,25 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// 0.2 seconds of the recording further on at speed 1 (measured December
     /// 29, 2026). Nil when the player may be left where it stands: without a
     /// tap, while nothing plays, and while a seek on its way decides the place.
-    private var placeToPlayOnFrom: TimeInterval? {
+    /// The hard end belongs to the player itself. An ordinary chapter mark
+    /// can pass without a stop and so doesn't count here.
+    private var placeToPlayOnFrom: (clock: TimeInterval, heard: TimeInterval, end: TimeInterval)? {
         guard isPlaying, !isPaused, soundDelay > 0, !seekGate.isSeeking,
               let item = playerItem, player?.currentItem === item else { return nil }
         let clock = item.currentTime()
         guard clock.isNumeric else { return nil }
-        let place = heardTime(atClock: clock.seconds)
-        // A seek to the end, or a clock already past all the sound, owes
-        // only completion. A new seek could cancel its one end notice.
-        guard place < (passageEnd?.seconds ?? loadedFileDuration ?? .infinity) else { return nil }
-        return place
+        let end = min(passageEnd?.seconds ?? .infinity, loadedFileDuration ?? .infinity)
+        return (clock.seconds, heardTime(atClock: clock.seconds), end)
+    }
+
+    /// A pause during or just after a change of speed saves in this same
+    /// turn, before a seek's tick. A new route can start from that save.
+    /// As for a paused tick, leave a clip's end to the play that owns it.
+    private func returnToHeardPlace(_ place: TimeInterval) {
+        seekLoadedFile(to: place)
+        if isPlaying, place < (clipEndTime ?? .infinity) {
+            onPositionUpdate?(currentTime)
+        }
     }
 
     // MARK: - Chapter/Marker Extraction
@@ -2285,7 +2306,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             // its own clock can prove the tail has played. Use the clock
             // directly: a seek's target may already be the file's end.
             if let queuedPlay, isPlaying, !isPaused, queuedPlay != drainingGeneration,
-               let end = loadedFileDuration, clock >= end, clock >= end + soundDelay * playbackSpeed {
+               let end = loadedFileDuration, clock >= end, clock >= end + soundDelay * runningSpeed {
                 finishPlayAtItsEnd(generation: queuedPlay)
             }
         }

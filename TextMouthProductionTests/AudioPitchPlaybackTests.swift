@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -438,12 +439,69 @@ final class AudioPitchPlaybackTests: XCTestCase {
             playback.setSpeed(1)
             XCTAssertEqual(playback.currentTime, reported, "the speed it has moved the place")
             let clock = try playerClock(of: playback)
+            var reportedAtChange: TimeInterval?
+            playback.onPositionUpdate = { reportedAtChange = $0 }
             playback.setSpeed(2)
             let changedAt = playback.currentTime
             XCTAssertEqual(changedAt, clock - tap.delay, accuracy: 0.02)
+            XCTAssertEqual(reportedAtChange, changedAt, "a pause before the seek lands would save the old tick")
             try assertTheRecordingGoesOn(from: changedAt, through: tap, of: playback)
             XCTAssertEqual(tap.pitchInCents, AudioEngineService.pitchCents(for: 1.5), accuracy: 0.01)
         }
+    }
+
+    /// Repeated keys during the player's start can change its rate without
+    /// asking for the same seek over and over. Hold it still just after
+    /// landing, so the first key cannot hide behind a pending seek.
+    func testFiveSpeedsAtASeekTargetDoNotSeekAgain() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "keys.wav", lasting: 6)))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let player = try XCTUnwrap(playback._playerForTesting)
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { item.currentTime().seconds > 0.3 })
+        playback.seek(to: 2)
+        playback._pausePlayerForTesting()
+        XCTAssertTrue(eventually { abs(item.currentTime().seconds - 2) < 0.001 })
+        spinMainRunLoop(for: 0.1)
+
+        // Each seek writes its target synchronously. A tick cannot run
+        // between the five presses in this turn of the main queue.
+        var writes: [TimeInterval] = []
+        let observer = playback.$currentTime.dropFirst().sink { writes.append($0) }
+        for speed in [1.1, 1.2, 1.3, 1.4, 1.5] { playback.setSpeed(speed) }
+        observer.cancel()
+        XCTAssertEqual(writes, [])
+        XCTAssertEqual(player.rate, 1.5)
+        XCTAssertTrue(eventually { playback.currentTime > 2.2 })
+    }
+
+    /// A speed key arriving with the end notice belongs to the next file.
+    /// Restarting the old one cancels that notice and repeats its ending.
+    func testASpeedChangeAtTheEndTakesEffectOnTheQueuedItem() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        let events = PlaybackEvents(observing: playback)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "before.wav", lasting: 1.5)))
+        let next = try silentFile(named: "after.wav", lasting: 6)
+        playback.setFileAfterCurrent(next)
+        let player = try XCTUnwrap(playback._playerForTesting)
+        var notices = 0
+        playback._endNoticeArrivedForTesting = { [weak playback] in
+            notices += 1
+            if notices == 1 { playback?.setSpeed(2) }
+        }
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { events.finishedCount > 0 }, "the speed key cancelled the end")
+        XCTAssertEqual(notices, 1, "the ending played twice")
+        XCTAssertEqual(playback.loadedURL, next.standardizedFileURL)
+        XCTAssertEqual(player.rate, 2)
+        XCTAssertTrue(eventually { playback.currentTime > 0.2 })
+        XCTAssertEqual(events.finishedCount, 1)
+        XCTAssertEqual(events.failures, [])
     }
 
     // MARK: - What Is Heard (FU47)
