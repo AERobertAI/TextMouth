@@ -492,10 +492,13 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// as much later than the player's end as the tap holds the sound back,
     /// and the player moves on into a file that follows no earlier, which
     /// would cut that last off. A pause made in between puts the player back
-    /// to the place heard, and the play finishes once, after the resume.
+    /// to the place heard, and the play finishes once, after the resume. A
+    /// seek past the end while the file plays finishes the play too.
     func testAFilesPlayFinishesOnceTheLastOfItIsHeard() throws {
-        for (isFollowed, pauses) in [(false, false), (true, false), (false, true), (true, true)] {
-            let label = "followed: \(isFollowed), paused: \(pauses)"
+        for (isFollowed, pauses, seeks) in [
+            (false, false, false), (true, false, false), (false, true, false), (true, true, false), (false, false, true), (true, false, true),
+        ] {
+            let label = "followed: \(isFollowed), paused: \(pauses), sought: \(seeks)"
             let playback = AudioPlaybackService()
             defer { playback.stop() }
             playback.setPitch(1.5)
@@ -514,6 +517,10 @@ final class AudioPitchPlaybackTests: XCTestCase {
                 pausedAt = playback.currentTime
             }
             XCTAssertTrue(playback.play())
+            if seeks {
+                XCTAssertTrue(eventually { item.currentTime().seconds > 0.2 }, "\(label): the player's clock never moved")
+                playback.seek(to: 10)
+            }
             XCTAssertTrue(eventually { pausedAt != nil }, "\(label): the file's end never came")
 
             if pauses {
@@ -539,7 +546,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
             spinMainRunLoop(for: 0.3)
             XCTAssertEqual(events.finishedCount, 1, label)
             let counts = finishedCounts(of: tap, stopping: playback)
-            if !pauses { XCTAssertGreaterThan(counts.furthestTime, 1.5 + tap.delay, "\(label): \(counts)") }
+            if !pauses, !seeks { XCTAssertGreaterThan(counts.furthestTime, 1.5 + tap.delay, "\(label): \(counts)") }
             assertNothingFailed(counts)
         }
     }
