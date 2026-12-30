@@ -414,14 +414,15 @@ struct LibraryAddFromURLSupport: ViewModifier {
     /// `content` taking a web address dragged onto the Library window or
     /// pasted into it (Edit > Paste, while its list has the keyboard), on
     /// the Mac (FR69): either opens the sheet with the address filled in.
-    /// A dragged file is not taken here, nor is text that names no address.
+    /// A dragged file is not taken here, nor is text that names no address,
+    /// and a paste of either says so.
     @ViewBuilder
     private func takingAddresses(_ content: Content) -> some View {
         #if os(macOS)
         content
             .onDrop(of: [.url], delegate: WebAddressDrop { open(with: $0) }) // lint-ok: the keyboard's ways are Edit > Paste here and Library > Add from URL…
             .onPasteCommand(of: [.url, .utf8PlainText, .plainText]) { providers in
-                WebAddressDrop.loadAddress(from: providers, then: { open(with: $0) })
+                WebAddressDrop.paste(providers) { open(with: $0) }
             }
         #else
         content
@@ -445,6 +446,16 @@ struct WebAddressDrop: DropDelegate {
     func performDrop(info: DropInfo) -> Bool {
         Self.loadAddress(from: info.itemProviders(for: [.url]), then: take)
     }
+
+    #if os(macOS)
+    /// Reads what Edit > Paste brought as `loadAddress` does, and says when
+    /// it names no web address, as the iPhone's Paste Web Address does:
+    /// nothing opens then, and Command-V would seem not to have worked.
+    @MainActor
+    static func paste(_ providers: [NSItemProvider], then take: @escaping @MainActor (URL) -> Void) {
+        loadAddress(from: providers, onFailure: { VoiceOverAnnouncer.announce(AddFromURLWording.noAddressPasted) }, then: take)
+    }
+    #endif
 
     /// Reads the first of `providers` that holds a URL or text, and calls
     /// `take` on the main actor when it names a web address

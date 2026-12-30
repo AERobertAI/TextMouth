@@ -967,4 +967,22 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
             XCTAssertNil(WebAddressKind.address(inPastedText: text), text)
         }
     }
+
+    /// Command-V in the Library's list hands a web address on in silence, since a sheet opens with it, and says that ordinary
+    /// text or a file is none: nothing opens for those, and nothing was said until December 29, 2026.
+    func testAPasteThatNamesNoWebAddressIsSaid() {
+        var taken: [String] = []
+        let recorder = recordingAnnouncementsAsHeard { recorder in
+            WebAddressDrop.paste([NSItemProvider(object: "news.example/harbour" as NSString)]) { taken.append($0.absoluteString) }
+            XCTAssertTrue(waitUntil { !taken.isEmpty }, "The address was not handed on")
+            XCTAssertEqual(recorder.recorded.count, 0)
+            for item in [NSItemProvider(object: "The morning ferry" as NSString), NSItemProvider(object: NSURL(fileURLWithPath: "/nowhere/a.epub"))] {
+                let before = recorder.recorded.count
+                WebAddressDrop.paste([item]) { taken.append($0.absoluteString) }
+                XCTAssertTrue(waitUntil { recorder.recorded.count > before }, "The paste said nothing")
+            }
+        }
+        XCTAssertEqual(taken, ["https://news.example/harbour"])
+        XCTAssertEqual(recorder.announcements.map(\.message), Array(repeating: AddFromURLWording.noAddressPasted, count: 2))
+    }
 }
