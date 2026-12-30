@@ -191,6 +191,16 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         try assertUnchanged([("EXPLA9$,-8", "explained—?")])
     }
 
+    /// ⠦ at the beginning of a word opens a quotation (7.6.7), also after a dash or a hyphen, which uncontracted UEB read as a
+    /// question mark: "He said—?But I am"". One that ends a word is a question mark still.
+    func testAQuotationMarkAfterADashInUncontractedBraille() throws {
+        try assertReads([
+            (",HE SAID,-8,BUT ,I AM0,-AND LEFT4", "He said—\"But I am\"—and left."), ("THE 8AUTO0-8SELF0 MODE", "the \"auto\"-\"self\" mode"),
+            ("SAID--\"<8,BUT ,I0\"> THEN", "said--(\"But I\") then"), ("LEFT,-,8,BUT ,I,0 SO", "left—'But I' so"),
+            (",WHAT,-8 SHE ASKED4", "What—? she asked."), ("8,WHAT--80", "\"What--?\""), ("WHO8-WHAT", "who?-what"),
+        ], "en-ueb-g1.ctb")
+    }
+
     /// A single quotation mark is an apostrophe in print, not a double one. One that
     /// stands alone has ⠰ (7.6.10), and read "His" or "Was" all the same.
     func testSingleQuotationMarksAreSingle() throws {

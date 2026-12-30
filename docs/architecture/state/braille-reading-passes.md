@@ -72,6 +72,7 @@ So "can" in "can't", which contracted EBAE reads as one rule from ⠉⠄⠞, is 
   - a gap before a bracket or a slash, between a mark and a note's sign or a number (`is_mark_before_sign`, "home,*"), or after a hyphen: a blank that `drop_gaps` takes out of the print again.
   Words in grade 1 stay as they are (`is_ueb_grade_1`), and so does a bracket alone in quotation marks, `type "(" first` (`is_quoted_ueb_bracket`).
   Of three novels' 223,713 words, 142 were wrong before and 60 are, and none that was right is wrong now.
+  In uncontracted UEB a word gets one gap alone, between a dash or a hyphen and a quotation that begins after it, "said—"But" (`put_uncontracted_ueb_word`).
 
 ## American computer braille
 <!-- id: american-computer-braille; keys: B220, FU125, Computer Braille Code, caps lock, key legend; src: TextMouthBraille/TextMouthBrailleLibrary.c, TextMouthProductionTests/BrailleEbaeFixesTests.swift -->

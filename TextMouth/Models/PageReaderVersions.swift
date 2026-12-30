@@ -335,8 +335,9 @@ enum PageReaderVersions {
             // blank row at a page's foot doesn't cut a sentence, and a PEF
             // whose lines end before its page does keeps its page numbers
             // out of the text; in contracted UEB a mark before a note's
-            // sign, a bracket or a number is no letters, "home,*". A stored
-            // text tells the first and the last by itself.
+            // sign, a bracket or a number is no letters, "home,*", and in
+            // uncontracted UEB a quotation can begin after a dash. A stored
+            // text tells all but the second by itself.
             return "1.6.1"
         case .markdown:
             // The first stamp distinguishes saved places that counted
@@ -697,8 +698,8 @@ enum PageReaderVersions {
         // paragraphs begin. Of any other, 1.5.1 kept no print names.
         if book.format == .braille, previous == "1.5.1" || previous == reader.before {
             let file = book.bookFileURL
-            // A mark read as letters, "homeea*" for "home,*" and "(oz)dis²" for "(oz).²".
-            var sign = #"(?:ea|bb|cc|ff|[)\]}](?:dis|be|con))\\?[\[({*†‡§¶\p{N}]"#
+            // A mark read as letters, "homeea*" for "home,*" and "(oz)dis²" for "(oz).²", or "—?But" for "—"But".
+            var sign = #"(?:ea|bb|cc|ff|[)\]}](?:dis|be|con))\\?[\[({*†‡§¶\p{N}]|[-—]\(?\?[\p{L}\p{N}]"#
             if !BrailleBookReader.isEBrailleSource(file) {
                 // Nor does a PEF's text say whether a number in it was a page's. In any other a page
                 // begins a paragraph after one that stops within a sentence.

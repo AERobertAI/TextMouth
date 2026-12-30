@@ -5088,8 +5088,36 @@ count_left_brackets(const widechar *cells, int count, closing_brackets *left) {
 	}
 }
 
-/* Writes the word `cells[start..end)` part by part (`fix_ueb_part`): between hyphens
-   ⠤, dashes ⠠⠤, and long dashes ⠐⠠⠤, beside which a word stands alone too (2.6.1). `*open` brackets are open
+/* The end of the part that begins at `cells[part]` in the word `cells[start..end)`: the word's, or before a hyphen ⠤, a
+   dash ⠠⠤, or a long dash ⠐⠠⠤, beside which a word stands alone too (2.6.1). Puts the place of its ⠤ in `*hyphen`. */
+static int
+ueb_part_end(const widechar *cells, int start, int part, int end, int *hyphen) {
+	int stop = part;
+	while (stop < end && !is_ueb_hyphen(cells, start, stop)) stop++;
+	*hyphen = stop;
+	if (stop < end && stop > part && cells[stop - 1] == CELL_6) stop--;
+	if (stop < *hyphen && stop > part && cells[stop - 1] == CELL_5) stop--;
+	return stop;
+}
+
+/* Writes the word `cells[start..end)` of uncontracted UEB as it is, but with a gap after a hyphen or a dash with a quotation
+   mark and a word after it, which begins there (7.6.7): liblouis read "said—“But I" as "said—?But I". */
+static void
+put_uncontracted_ueb_word(const widechar *cells, int start, int end, cell_list *out) {
+	for (int part = start, hyphen; part < end; part = hyphen + 1) {
+		int stop = ueb_part_end(cells, start, part, end, &hyphen);
+		int core = part;
+		int has_quote = 0;
+		int length;
+		widechar before = CELL_36;
+		for (; core < stop && (length = ueb_opening_at(cells, core, stop, &before)) > 0; core += length) has_quote |= before == CELL_236;
+		while (stop > core && (length = ueb_closing_before(cells, core, stop)) > 0) stop -= length;
+		if (has_quote && part > start && stop > core) put_gap(out);
+		put_cells(out, cells, part, hyphen < end ? hyphen + 1 : end);
+	}
+}
+
+/* Writes the word `cells[start..end)` part by part (`fix_ueb_part`, `ueb_part_end`). `*open` brackets are open
    before it, which this changes, and `left` close after it (`is_quoted_ueb_bracket`). */
 static void
 fix_ueb_word(const char *table, const widechar *cells, int start, int end, int *open, closing_brackets left, cell_list *out) {
@@ -5110,12 +5138,7 @@ fix_ueb_word(const char *table, const widechar *cells, int start, int end, int *
 	count_ueb_brackets(cells, start, end, 0, open);
 	for (int part = start; part < end; part = hyphen + 1) {
 		int written = out->count;
-		int stop;
-		hyphen = part;
-		while (hyphen < end && !is_ueb_hyphen(cells, start, hyphen)) hyphen++;
-		stop = hyphen;
-		if (hyphen < end && stop > part && cells[stop - 1] == CELL_6) stop--;
-		if (stop < hyphen && stop > part && cells[stop - 1] == CELL_5) stop--;
+		int stop = ueb_part_end(cells, start, part, end, &hyphen);
 		fix_ueb_part(table, cells, part, stop, part == start, hyphen == end, has_sign, out);
 		put_cells(out, cells, stop, hyphen < end ? hyphen + 1 : end);
 		for (; written < out->count; written++) has_sign |= out->cells[written] == CELL_56;
@@ -5578,7 +5601,7 @@ rewrite_ueb(const char *table, const table_emphasis *emphasis, const widechar *c
 		if (end == i)
 			put_cells(out, bare.cells, i, ++end);
 		else if (!emphasis->contracted || is_ueb_grade_1(bare.cells, i, end))
-			put_cells(out, bare.cells, i, end);
+			put_uncontracted_ueb_word(bare.cells, i, end, out);
 		else
 			fix_ueb_word(table, bare.cells, i, end, &open, left[i], out);
 		i = end;
