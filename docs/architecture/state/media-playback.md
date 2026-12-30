@@ -229,7 +229,7 @@ Now Playing and media keys.
 
 The watchdog (B07): AudioPlaybackService's progress check runs for the whole play, the start check at stallRecoveryTimeout, then every progressCheckInterval.
 A time unmoved for stallLimit with the rate above zero fails as .stoppedResponding, and the player is let go of on stuckPlayerQueue, never on the main thread.
-A player that runs on past its file's end, as one with a pitch tap and a file to follow does, counts as standing there, so a lost end notice is caught and logged; one that stops at the end, its rate 0, isn't judged there.
+With a pitch tap, or in a clip chain cut at a passage, the check finishes a play whose end came without a notice, as the notice would have, and doesn't report it as stalled.
 Once a stuck player answers its pause, each pitch tap is taken out of its item's mix on the main actor (`takePitchTaps(outOf:)`; see [An audiobook's pitch](media-playback-audio-pitch.md#the-tap-that-shifts-the-pitch)).
 
 ## Sound effect playback

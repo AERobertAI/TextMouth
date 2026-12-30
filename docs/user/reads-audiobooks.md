@@ -30,8 +30,9 @@ At a pitch other than 1 you hear all of the recording, though the sound comes 93
 
 What such a pitch costs:
 - Each start, by Play, a skip, a chosen chapter, or a change of speed, takes about a third of a second to sound, where pitch 1 takes less than a tenth.
+  Changing the speed again before the sound is back costs no more.
 - The pause between two files of a book, or between two clips of a DAISY chapter that do not run on, is about a third of a second longer.
-  If the next file takes time to load, the pause can be longer still, and its first words may play at their original pitch.
+  If the next file takes time to load, the pause can be longer still.
 - If the Mac has no unit to shift pitch with, or one that can't take the recording's format, the book plays at its own pitch and the debug log says AUDIO_PITCH_BYPASSED (see [The diagnostic logs](library-logs.md)), and AUDIO_PITCH_FAULTS when part of its audio could not be shifted.
 - When you change the pitch from 1 just as a file starts, TextMouth waits until it can play at the new pitch.
   If the player says it is playing but its clock stops moving, TextMouth stops playback after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.

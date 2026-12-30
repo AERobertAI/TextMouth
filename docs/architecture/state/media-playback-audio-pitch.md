@@ -60,9 +60,8 @@ The unit shifts the audio as it plays, at the player's speed, by the cents `Audi
   The join of a tap that held the player runs it at the speed set meanwhile, unless playback was paused or another tap still holds it (`holdsPlayer`), and arms the start check again for that run.
   A player's clock first moves a moment after it is run, so the hold's own check, left to judge a run its join made in that check's last moments, would take the player for one that had stopped responding.
   A file whose track never loads is held until the watchdog's start check stops it as stalled (see [Media playback](media-playback.md#audio-playback-watchdog)).
-  The following file's tap holds nothing: it joins as its track loads, 0.011 to 0.101 s after it is made (median 0.015 s, 1,080 plays on GitHub's runner, run 49016912905), normally while the file before it plays.
-  The queue reaches the file first only when its tap is made within the join's time of the end of the file before, as by a Play or a first pitch there, and the file then plays at its own pitch until the tap joins.
-  That join did not leave the tap out: in 755 plays on GitHub's runner whose tap joined from 0.59 s before the move into the file to 0.51 s after it (188 after), every tap was called and every clock ran on (run 49047071513), so no hold covers it.
+  The following file's tap holds nothing while the file before it plays: it joins as its track loads, 0.011 to 0.101 s after it is made (median 0.015 s, 1,080 plays on GitHub's runner, run 49016912905).
+  Should the file before end sooner, the service pauses the player, moves it on, and runs it once the tap has joined (`adoptFollowingFile()`), so none of the next file is heard at its own pitch.
 - The hold is there because a mix that joins a running player can leave its tap out: Apple's AudioQueue.h sets up a processing tap only on a stopped queue ("paused is not sufficient"), so AVFoundation stops and starts the player's audio again for it.
   A mix that joined 0.2 to 0.5 s after a play left the tap out of the file's start, and at 0.2 s out of all of it in 3 of 11 plays, the file playing at its own pitch (B62's harness on the Mac's own output).
   A first pitch set just after a play did the same on GitHub's runner before its hold (B63): in 4 of 13 train runs of B63's guard a tap was prepared and never called, 3 of them its play with the pitch set at once (the mix joining 0.021 to 0.038 s after the play).
@@ -73,7 +72,7 @@ The unit shifts the audio as it plays, at the player's speed, by the cents `Audi
 - The unit is set up in prepare for the audio's format, and every buffer is allocated there and freed in unprepare.
   Process runs on AVFoundation's real-time audio thread and touches only raw memory: no allocation, no lock, no Swift object, no actor.
   A new pitch reaches the unit as a parameter, which an audio unit lets another thread change while it renders.
-- A jump in the item's time empties the unit, so nothing from before it is heard after it: a call that starts before the last one did, or more than 50 ms after it ended (`AudioPitchTapStretch.jumps(to:)`).
+- A jump in the item's time empties the unit, so nothing from before it is heard after it: a call that starts before the last one did, or more than 50 ms of listening after it ended, at the faster of the two calls' speeds (`AudioPitchTapStretch.jumps(to:)`).
   A pause and a change of speed leave up to 30 ms between two calls that follow on (measured), where what the unit holds must be heard.
   The flags of a fetch are no guide: a live player marks neither a seek nor an end (measured), though an offline reader marks each jump.
 - Audio the unit cannot be set up for passes through unchanged, and `AUDIO_PITCH_BYPASSED` is logged; so is a system with no unit.
@@ -101,18 +100,6 @@ Each start, by a play, a jump, a resume, or a change of speed, has that much mor
   A seek at 44.1 kHz starts it 35 ms before, on GitHub's Mac and over Bluetooth headphones on the development Mac alike; in the tests' 8 kHz files it started up to 0.14 s before there.
 - Over those headphones the tap ran 0.23 to 0.25 s ahead of the clock, against 0.10 to 0.19 s on GitHub's Mac.
   So the clock seems to count a device's own delay, and the place to be the ear's there too, which only a recording could prove.
-- A pause and a change of speed cut the sound off, and a player left where it stands goes on 0.2 to 0.3 s of the recording later.
-  So both play on from the place heard (`placeToPlayOnFrom`): a pause sets the player back at once, and a change of speed seeks there.
-- As it plays on after such a pause, the player left out 34 ms of the recording on GitHub's Mac, where the sound had played on for 44 ms after the pause, and about 3 ms over the headphones.
-  So `resume()` doesn't seek once more: that left out nothing, and cost 0.05 s more of silence.
-- At speed 2 and 44.1 kHz the tap's time puts the recording's first sound 21 ms after the place at a start on GitHub's Mac, and 33 ms after it at a change of speed over the headphones: it moves in steps of 23 ms of the recording there.
-  By the marks in the probe's recording starts at that speed began 1 to 15 ms after their target, with a tap or without.
-- The player comes to the end of a file or a clip before the sound does.
-  It goes on calling the tap, with silence, which brings out what the unit holds, and the service acts on the end once the delay has passed (`endOnceHeard()`): it plays the next clip, moves the queue on, or finishes.
-- A player that moves on into the next file by itself cuts off the last 75 ms of the one it leaves.
-  With a tap it runs on past the end instead (`actionAtItemEnd` `.none`, `settleActionAtFileEnd()`), until the service moves it (`adoptFollowingFile()`) or, should the end notice be lost, the watchdog stops it.
-  The silence between two files is 0.07 s longer for that, 0.36 s against 0.30.
-- With a tap each clip of a chain ends in the player itself (`forwardPlaybackEndTime`), so what follows it in its file does not reach the tap.
 
 These were measured on GitHub's Mac by what was heard, at 44.1 kHz and speed 1 (`Scripts/agents/probes/player-tap/`).
 The sound ran 87 to 94 ms behind the clock there.
@@ -122,6 +109,26 @@ Not checked:
 - whether the sound plays on after a pause on every device for as long as the player then leaves out, which only a recording can tell;
 - a route change such as an AirPods switch (read as restarting the unit, which skips up to 93 ms and adds 93 ms of silence), and AirPlay (read as rendering on the Mac, so the tap runs);
 - how much of the recording is left out as a first pitch is set while a file plays, where the player is held and run on.
+
+### Where playing goes on, and how a file ends
+<!-- id: audio-pitch-goes-on; keys: returnToHeardPlace, runningSpeed, adoptFollowingFile, forwardPlaybackEndTime, settleActionAtFileEnd; issues: FU47; src: TextMouth/Services/AudioPlaybackService.swift -->
+
+- A pause and a change of speed cut the sound off, and a player left where it stands goes on 0.2 to 0.3 s of the recording later.
+  So both play on from the place heard (`placeToPlayOnFrom`): a pause sets the player back at once, and a change of speed seeks there.
+  Both save that place in the same turn, once past a chapter's mark that was heard since the last tick (`returnToHeardPlace(_:)`).
+  Until the player's clock has moved on from there, further changes of speed only set the rate, so a key pressed five times in a row adds its silence once.
+  A speed chosen while a file's last moments are heard belongs to the next file: the delay goes by the speed the player runs at (`runningSpeed`).
+- As it plays on after such a pause, the player left out 34 ms of the recording on GitHub's Mac, where the sound had played on for 44 ms after the pause, and about 3 ms over the headphones.
+  So `resume()` doesn't seek once more: that left out nothing, and cost 0.05 s more of silence.
+- At speed 2 and 44.1 kHz the tap's time puts the recording's first sound 21 ms after the place at a start on GitHub's Mac, and 33 ms after it at a change of speed over the headphones: it moves in steps of 23 ms of the recording there.
+  By the marks in the probe's recording starts at that speed began 1 to 15 ms after their target, with a tap or without.
+- The player comes to the end of a file or a clip before the sound does.
+  It goes on calling the tap, with silence, which brings out what the unit holds, and the service acts on the end once the delay has passed (`endOnceHeard()`): it plays the next clip, moves the queue on, or finishes.
+- A player that moves on into the next file by itself cuts off the last 75 ms of the one it leaves.
+  With a tap it runs on past the end instead (`actionAtItemEnd` `.none`, `settleActionAtFileEnd()`), until the service moves it (`adoptFollowingFile()`).
+  Should the end notice be lost, the clock finishes the file once it is past the end by the delay, and the progress check finishes a last file, whose clock stops.
+  The silence between two files is 0.07 s longer for that, 0.36 s against 0.30.
+- With a tap each clip of a chain ends in the player itself (`forwardPlaybackEndTime`), so what follows it in its file does not reach the tap.
 
 ## Between two files, and at a change of speed
 <!-- id: audio-pitch-gaps; keys: FU50, noteTones, clockGapMs, speedBreakMs, next file, speed change; src: TextMouthProductionTests/AudioPitchPlaybackTests.swift, TextMouthProductionTests/AudioPitchTapTests.swift, TextMouth/Services/AudioPitchTap.swift -->
@@ -137,8 +144,7 @@ Not checked:
   The test counts the longest break that ends at double speed separately, so an earlier pause cannot hide it.
 - What it measured (run 52087074811, MP3 and M4B alike), before a file's last moments were played out and a change of speed sought the place heard (FU47):
   - From one file to the next, the clock waited 0.25 s at 1.5, and up to 0.02 s at pitch 1; on the development Mac it now waits 0.40 s at 1.5.
-    With the mix 0.4 s late it waited 0.41 s.
-    The late tap then misses 5 ms of the next file at most, which play at the file's own pitch.
+    With the mix 0.4 s late it waited 0.41 s, and 5 ms of the next file at most played at the file's own pitch, where the player now waits.
   - A change of speed left 0.11 s of quiet in what the tap gives, where the recording has 0.02 s.
     A seek while playing, as it makes now, has 0.32 s of silence before it (the probe).
 
@@ -155,18 +161,24 @@ Not checked:
   The iPhone may unprepare the tap only after a read has returned, so both tests that read the counts the unprepare publishes, the rendering's and the seek's, wait for it.
   They pass on GitHub, on the Mac and the iPhone.
 - `testTheTapTellsAJumpInTheItemsTimeFromAudioThatFollowsOn` holds `AudioPitchTapStretch` to the steps a live player was seen to make: pauses, changes of speed, seeks, and a call whose time is not a number.
+  `testTheTapMeasuresAForwardGapAtTheSpeedOfTheAudio` goes through 18 gaps at speeds up to 3.
 - Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.
   Two pin the player's clock, which a tap before the player's effects held: it moves after a play, and runs on once a tap set while playing has joined.
   Those of a seek, a pause and speed 2 play a tone that nobody can hear, at 8 and 44.1 kHz, muted and no louder than 16-bit audio's smallest step.
   A Debug count, `soundAfterJump`, tells it from the player's silence: the tap gets the recording from the place of the sound on, and nothing before it (`assertTheRecordingGoesOn`).
   Three pin the place reported against that clock: it runs the delay behind it at speed 1 and 2, never falls behind a play's or a seek's target, and doesn't wander back in ten short plays.
   Two pin the ends: a file's play and each clip end only once the last of them has been heard, and the queue moves on no earlier, a pause in a file's last moments and a seek past its end too.
-  A test of `PlaybackWatchdogTests` loses the notice of such an end.
+  A test of `PlaybackWatchdogTests` loses the notices of two files' ends, and each file still finishes once.
+- Others do what a listener may do at an awkward moment: press the speed's key as a file ends or five times in a row, move the place while paused, pause right after a chapter's mark, or lose the headphones.
   They run on GitHub too; none can catch a wrong pitch.
 - `testTheLastToneComesOutWholeAndNothingFromBeyondAClip` runs on GitHub alone, muted, with the Debug tap's counts: the tone a file or a clip ends with comes out of the tap whole, and a loud one right behind the clip never goes in.
 - `PlaybackUITests.testAnAudiobookAtAPitchPlaysFromTrackToTrackToItsEnd` presses Play on GitHub's iPhone simulator, where the unit tests may play nothing.
 - Taps let go with their items: `testAFileTakenOffTheQueueBeforeItsTapJoinsLetsGoOfTheTap`, `testAFileTakenOffTheQueueAfterItsTapJoinedLetsGoOfTheTap`, `testAStopLetsGoOfTheTaps`, and `testAPlayerLetGoOfAsStuckEndsItsTapsRendering`.
   The half where items go after the queue moves on has no test, nor has the `AUDIO_PITCH_FAULTS` line being written (`testAnyOneFaultCountIsAFaultForTheLog` pins the decision and the words).
+
+### The tests of the hold
+<!-- id: audio-pitch-hold-tests; keys: B63, holdsPlayer, start check; src: TextMouthProductionTests/AudioPitchPlaybackTests.swift -->
+
 - Two guard B63's case.
   `testAFirstPitchSetWhileAFilePlaysHoldsThePlayerUntilItsTapJoins` has the tap join half a second late, and sees the player at rate 0 from the set to the join, then running, with the tap called.
   `testAPitchFirstSetJustAfterAPlayReachesTheFile` plays 29 times, each with the next file queued: it sets a first pitch at once and every 10 ms from 0.08 to 0.28 s after a play, then aims seven mixes at joins every 10 ms from 0.19 to 0.25 s, by the plays' own time from a set to its join.
