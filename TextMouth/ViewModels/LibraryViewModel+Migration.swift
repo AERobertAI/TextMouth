@@ -893,7 +893,7 @@ extension LibraryViewModel {
         // a fortieth of a second at launch for the user's library, so it
         // runs off the main thread (PERF13), and the batch starts once it is
         // done, after another one that has started meanwhile.
-        let books = library.books
+        let books = library.books, home = home
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let booksNeedingCache = Self.booksNeedingCacheUpdate(books, access: access)
             // The hop back takes its own weak reference, rather than sharing
@@ -922,7 +922,7 @@ extension LibraryViewModel {
                     // still checks with. A new reading of a book that has left
                     // the library is no use either. `completion` hears of it
                     // only once the others are gone.
-                    Self.sweepLeftoverTexts(of: books, access: access) {
+                    Self.sweepLeftoverTexts(of: books, in: home, access: access) {
                         completion?()
                     }
                 }
@@ -1992,17 +1992,20 @@ extension LibraryViewModel {
     ///
     /// - Parameters:
     ///   - books: The rows the pass began with.
+    ///   - home: Whose they are. A private model lists none of the
+    ///     listener's books, whose readings wait all the same.
     ///   - access: How the pass reaches the books' files.
     nonisolated private static func sweepLeftoverTexts(
         of books: [Book],
+        in home: LibraryHome,
         access: MaintenanceFileAccess,
         then completion: @escaping @MainActor @Sendable () -> Void
     ) {
         DispatchQueue.global(qos: .utility).async {
-            HeldTextReadings.removeAll(but: books)
+            if home == .shared { HeldTextReadings.removeAll(but: books) }
             let boundary = StorageBoundary.shared
             let rows = books.firstByID
-            for copy in PlaceSnapshot.leftovers(in: MachineLocalPaths.editTextSnapshots) {
+            for copy in PlaceSnapshot.leftovers(in: home.localFolder(MachineLocalPaths.editTextSnapshots)) {
                 // The book as listed, with its paths in the data directory in
                 // use now, as the place recovery reads it.
                 if let listed = rows[copy.record.bookID],

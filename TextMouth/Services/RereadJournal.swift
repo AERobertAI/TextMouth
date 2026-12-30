@@ -332,7 +332,7 @@ extension LibraryViewModel {
     /// - Returns: What was made of each journal settled, for tests.
     @discardableResult
     func settleStoppedRereads(access: MaintenanceFileAccess = .live) -> [RereadJournal.Recovery] {
-        let journals = RereadJournal.leftovers()
+        let journals = RereadJournal.leftovers(in: home.localFolder(MachineLocalPaths.rereadJournals))
         guard !journals.isEmpty else { return [] }
         let rows = library.books.firstByID
         let boundary = StorageBoundary.shared

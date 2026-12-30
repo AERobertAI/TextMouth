@@ -265,6 +265,36 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: note.path))
     }
 
+    /// The launch's passes settle what a stop left behind, and clear what no book of their library needs. A private model
+    /// lists none of the listener's books, or one with the same ID, and leaves alone what waits for them.
+    @MainActor
+    func testAPrivateModelLeavesWhatWaitsForTheListenersBooks() async throws {
+        let book = try privateBook(), real = try XCTUnwrap(listener.books.first)
+        try book.saveBookInfoThrowing()
+        let journal = try RereadJournal.begin(
+            for: real, text: PackageFileBeforeInstall(MarkdownCacheService.cacheURL(for: real)),
+            index: PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: real.tmbDirectory)), batchDigest: "new"
+        )
+        let edited = try XCTUnwrap(BookTextEditSessions.keepOldText(Data("Old".utf8), of: real))
+        let rebuilt = try PlaceSnapshot.keep(text: Data("Old".utf8), record: edited.record)
+        try HeldTextReadings.keep(HeldTextReading(
+            bookID: real.id, sourceDigest: "one", textDigest: "two", pagesWithLess: 1, pageCount: 2, whole: "All", better: "Better"
+        ))
+        let waiting = [journal.folder, edited.folder, rebuilt.folder, HeldTextReadings.file(of: real.id)]
+        folders += waiting
+        // The app has ended since, so nothing is in use any more.
+        RereadJournal.forgetJournalsInUse()
+        PlaceSnapshot.forgetCopiesInUse()
+        let model = LibraryViewModel(home: book.home)
+        model.library.books.append(book)
+        XCTAssertEqual(model.settleStoppedRereads(), [])
+        model.library = Library()
+        let ended = expectation(description: "The passes have ended")
+        model.finishLeftoverPlaceMoves { model.extractMissingContentCaches { ended.fulfill() } }
+        await fulfillment(of: [ended], timeout: 10)
+        for url in waiting { XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), url.lastPathComponent) }
+    }
+
     #if os(iOS)
     /// The phone's two book editors use the same private queue on reopening.
     @MainActor
