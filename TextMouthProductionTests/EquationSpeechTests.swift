@@ -343,14 +343,12 @@ final class EquationSpeechTests: XCTestCase {
 
     /// Use the chapter's own offsets. This helper starts no voice or audio service.
     private func inputs(
-        _ chapter: Chapter, language: String? = "en-US", skipping: Set<String> = [], pictures: PictureReading = .all,
+        _ chapter: Chapter, language: String? = "en-US", skipping: [SkippedHeading] = [], pictures: PictureReading = .all,
         repeated: RepeatedSymbolRule = .standard, pauses: Double = 0, substitutions: SubstitutionPass = .none
     ) -> ChapterSpeechInputs {
         ChapterSpeechInputs(
             chapterIndex: 0, text: chapter.text, equations: chapter.equations, language: language,
-            skippedRanges: SkippedSectionFilter.excludedRanges(
-                textLength: chapter.text.utf16.count, headings: chapter.headings, skippedIDs: skipping
-            ), pictures: chapter.pictures,
+            skippedRanges: chapter.skippedRanges(for: skipping), pictures: chapter.pictures,
             pictureReading: pictures, notesPictures: true, repeatedSymbolRule: repeated,
             punctuationPauseLevel: pauses, substitutions: substitutions
         )
@@ -433,7 +431,7 @@ final class EquationSpeechTests: XCTestCase {
         let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
         let skipped = try XCTUnwrap(chapter.headings.first { $0.text == "Omit" })
         let place = try XCTUnwrap(chapter.pictures.first?.characterOffset)
-        let marked = inputs(chapter, skipping: [skipped.id]).prepare()
+        let marked = inputs(chapter, skipping: [SkippedHeading(skipped)]).prepare()
         XCTAssertEqual(chapter.equations.count, 6)
         XCTAssertTrue(marked.text.hasPrefix("Ratios a over b"))
         XCTAssertTrue(marked.text.contains("One a over b"))
@@ -444,7 +442,7 @@ final class EquationSpeechTests: XCTestCase {
         let target = try XCTUnwrap(marked.text.range(of: note)?.lowerBound.utf16Offset(in: marked.text))
         XCTAssertEqual(marked.offsetMap.toModified(place), target)
         XCTAssertEqual(marked.offsetMap.toOriginal(target), place)
-        let silent = inputs(chapter, skipping: [skipped.id], pictures: .none).prepare()
+        let silent = inputs(chapter, skipping: [SkippedHeading(skipped)], pictures: .none).prepare()
         XCTAssertFalse(silent.text.contains("chart"))
         XCTAssertFalse(silent.text.contains(note))
         XCTAssertTrue(silent.text.hasSuffix("a over b"))
@@ -456,7 +454,7 @@ final class EquationSpeechTests: XCTestCase {
         var chapter = try MarkdownDocParser.parseChapter(markdown: "a/b" + fraction.markdown)
         let hidden = Heading(level: 2, text: "Hidden", characterOffset: 3)
         chapter.headings = [hidden]
-        XCTAssertEqual(inputs(chapter, skipping: [hidden.id]).prepare().text, "a/b")
+        XCTAssertEqual(inputs(chapter, skipping: [SkippedHeading(hidden)]).prepare().text, "a/b")
     }
 
     /// Punctuation inside the generated fraction and outside it gets the
@@ -539,7 +537,7 @@ final class EquationSpeechTests: XCTestCase {
         let sayCount = RepeatedSymbolRule(style: .sayCount, threshold: 4, symbols: "=")
 
         for rule in [sayCount, leaveOut] {
-            let speech = inputs(chapter, skipping: [skipped.id], repeated: rule, pauses: 2).prepare()
+            let speech = inputs(chapter, skipping: [SkippedHeading(skipped)], repeated: rule, pauses: 2).prepare()
             XCTAssertFalse(speech.text.contains("Ignored"))
             for word in ["Alpha", "Beta", "gamma", "Delta"] {
                 let originalOffset = try XCTUnwrap(chapter.text.range(of: word)?.lowerBound.utf16Offset(in: chapter.text))

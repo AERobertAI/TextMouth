@@ -398,39 +398,6 @@ enum SkippedSectionFilter {
         SkippedSections(skips, in: index).measured
     }
 
-    /// The literal skips of a single chapter, without any other files.
-    static func excludedRanges(
-        textLength: Int,
-        headings: [Heading],
-        skippedIDs: Set<String>
-    ) -> [Range<Int>] {
-        guard !skippedIDs.isEmpty else { return [] }
-        var ranges: [Range<Int>] = []
-        let sorted = headings.sortedStably { $0.characterOffset < $1.characterOffset }
-        for (i, heading) in sorted.enumerated() where skippedIDs.contains(heading.id) {
-            let start = min(max(0, heading.characterOffset), textLength)
-            let next = i + 1 < sorted.count ? sorted[i + 1].characterOffset : textLength
-            let end = min(max(start, next), textLength)
-            if start < end { ranges.append(start..<end) }
-        }
-        return ranges
-    }
-
-    /// Remove the literal skips of a single chapter and map the remaining words.
-    static func apply(
-        text: String,
-        headings: [Heading],
-        skippedIDs: Set<String>
-    ) -> (text: String, offsetMap: OffsetMap) {
-        let excludeRanges = excludedRanges(
-            textLength: text.utf16Length,
-            headings: headings,
-            skippedIDs: skippedIDs
-        )
-
-        return removing(excludeRanges, from: text)
-    }
-
     /// `text` without `ranges`, UTF-16 ranges of it, and the map between
     /// the two texts: what speech leaves out of a chapter, whether a
     /// skipped section or a picture's words the Pictures setting silences

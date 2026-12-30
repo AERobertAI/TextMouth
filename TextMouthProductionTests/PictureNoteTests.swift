@@ -39,16 +39,14 @@ final class PictureNoteTests: XCTestCase {
         return "![" + MarkdownLiteral.escaped(words) + "](<fig.png>)" + marker.markdown
     }
 
-    /// The speech of `chapter`, nothing changed but what is said of pictures.
+    /// The speech of a chapter with the chosen pictures and sections.
     private func speech(
-        of chapter: Chapter, under reading: PictureReading = .all, notes: Bool = true, headings: [Heading] = [], skipping: Set<String> = [],
+        of chapter: Chapter, under reading: PictureReading = .all, notes: Bool = true, skipping: [SkippedHeading] = [],
         pauses: Double = 0
     ) -> ReaderViewModel.ChapterSpeech {
         ChapterSpeechInputs(
             chapterIndex: 0, text: chapter.text,
-            skippedRanges: SkippedSectionFilter.excludedRanges(
-                textLength: chapter.text.utf16.count, headings: headings, skippedIDs: skipping
-            ),
+            skippedRanges: chapter.skippedRanges(for: skipping),
             pictures: chapter.pictures, pictureReading: reading, notesPictures: notes,
             repeatedSymbolRule: RepeatedSymbolRule(
                 style: .repeatEach,
@@ -116,7 +114,7 @@ final class PictureNoteTests: XCTestCase {
         let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
         let skipped = try XCTUnwrap(chapter.headings.first { $0.text == "Two" })
 
-        let text = speech(of: chapter, headings: chapter.headings, skipping: [skipped.id]).text
+        let text = speech(of: chapter, skipping: [SkippedHeading(skipped)]).text
 
         XCTAssertFalse(text.contains("boat"))
         XCTAssertTrue(text.contains("\(Self.mark)A quay"), text)
@@ -135,9 +133,12 @@ final class PictureNoteTests: XCTestCase {
                 PictureLine(characterOffset: $0.characterOffset, length: 3, source: .author)
             }
             let chapter = Chapter(text: "One\nTwo\nEnd", headings: headings, pictures: pictures)
-            let spoken = speech(of: chapter, headings: headings, skipping: [part.id, page.id])
-            XCTAssertEqual(spoken.text, endsWithPicture ? "\(Self.mark)End" : "End")
-            XCTAssertEqual(spoken.offsetMap.toOriginal(0), 8)
+            // Two older choices and one new choice remove the same pictures.
+            for skips in [[SkippedHeading(part), SkippedHeading(page)], [SkippedHeading(part, includesSubheadings: true)]] {
+                let spoken = speech(of: chapter, skipping: skips)
+                XCTAssertEqual(spoken.text, endsWithPicture ? "\(Self.mark)End" : "End")
+                XCTAssertEqual(spoken.offsetMap.toOriginal(0), 8)
+            }
         }
     }
 
