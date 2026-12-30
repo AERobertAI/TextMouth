@@ -162,9 +162,9 @@ final class PhoneImportBranchTests: XCTestCase {
             after: "private func presentImportFailure(_ message: String, importing sources: [URL], title: String? = nil) {", in: source
         )
         XCTAssertTrue(branch.contains(
-            "presentAlert(message, title: title ?? ImportProgressWording.nothingImportedTitle, keeping: kept)"
+            "presentAlert([message], title: title ?? ImportProgressWording.nothingImportedTitle, keeping: kept)"
         ))
-        XCTAssertTrue(source.contains("        #else\n        presentAlert(message, title: title, keeping: kept)\n        #endif"))
+        XCTAssertTrue(source.contains("        #else\n        presentAlert([message], title: title, keeping: kept)\n        #endif"))
     }
 
     /// When the system's picker itself fails, the phone's sheet closes and the

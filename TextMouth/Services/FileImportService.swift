@@ -915,10 +915,11 @@ struct ZipImportResult {
     /// full with nothing to tell and the batch ran to its end.
     var failureSummary: String? {
         var sections: [String] = []
-        /// Adds a section of `entries`, unless there are none: a heading
-        /// that counts them, then one line for each.
+        var batch = ImportProgressWording.BatchNames()
+        /// Count the whole section, naming only the files still due.
         func addSection(of entries: [ZipImportFailure], heading: (_ count: Int) -> String) {
-            if !entries.isEmpty { sections.append(heading(entries.count) + "\n" + Self.lines(entries)) }
+            let shown = batch.take(entries)
+            if !shown.isEmpty { sections.append(heading(entries.count) + "\n" + Self.lines(shown)) }
         }
         addSection(of: failures.filter { !$0.isCompanion }) { count in
             // Translators: ZIP import alert heading; file list follows. %lld: file count.
@@ -950,18 +951,20 @@ struct ZipImportResult {
             // what the books' imports have to tell.
             sentences.append(ImportProgressWording.imported(books.count))
         }
-        var lines = [SentenceWording.joined(sentences)] + ImportedBookNotice.lines(for: notices)
+        var lines = [SentenceWording.joined(sentences)] + ImportedBookNotice.lines(for: batch.take(notices))
         // A skipped companion did not fail to read. Say what was left out and
         // how to get it, once for the whole batch, including unmatched captions.
         // Each folder can hold a cover of one name, which is said once.
         var seen: Set<String> = []
         let names = failures.filter(\.isCompanion).map(\.fileName).filter { seen.insert($0).inserted }
         if !names.isEmpty {
-            lines.append(ArchiveLeftoversWording.notImported(names))
+            let shown = batch.take(names)
+            if !shown.isEmpty { lines.append(ArchiveLeftoversWording.notImported(shown)) }
             if names.contains(where: { TimedTextFormat.cueFileFormat(forExtension: ($0 as NSString).pathExtension) != nil }) {
                 lines.append(TranscriptionWording.howToAttach())
             }
         }
+        lines += batch.remainder
         // The original's notice is a paragraph of its own.
         if isFolder {
             // A folder is never deleted: there is nothing to say of it.

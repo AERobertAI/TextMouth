@@ -216,7 +216,7 @@ final class LibraryViewModel: ObservableObject {
     /// instead of changing the library, so a playing reader no longer
     /// publishes this model once a second.
     let livePositions = LiveReadingPositions()
-    /// What the library alert says. Only `presentAlert(_:title:keeping:shown:)` sets it and
+    /// What the library alert says. Only `presentWaiting()` sets it and
     /// the title, so no message takes another's place before it is heard.
     @Published private(set) var errorMessage: String?
     /// The library alert's title, or nil for "Error", which most of its
@@ -261,7 +261,7 @@ final class LibraryViewModel: ObservableObject {
     /// Whether the library alert shows or, for a moment more, still closes.
     @Published private(set) var isAlertUp = false
     /// The messages the library alert has still to show, oldest first
-    /// (`presentAlert(_:title:keeping:shown:)`). Only the visible alert needs publishing.
+    /// (`presentAlert`). Only the visible alert needs publishing.
     /// A slice drops one group without shifting every following message.
     private var waitingAlerts: ArraySlice<WaitingAlert> = []
     /// Book IDs currently open in a reader window. A book that leaves it
@@ -384,7 +384,7 @@ final class LibraryViewModel: ObservableObject {
     /// `books`, including books skipped as duplicates. Pass nil if anything
     /// is unaccounted for.
     /// - Returns: The files that stay on this device, for the alert that tells
-    ///   of the end to offer again (`presentAlert(_:title:keeping:shown:)`).
+    ///   of the end to offer again (`presentAlert`).
     @discardableResult
     func endImport(of sources: [URL], wholeIn books: [UUID]?) -> [URL] {
         importEnded?(sources, books) ?? []
@@ -895,8 +895,12 @@ final class LibraryViewModel: ObservableObject {
 
     /// A message for the library alert, and the title it goes under.
     private struct WaitingAlert {
-        let message: String
+        var message: String
         let title: String?
+        /// A complete archive summary already has its own count.
+        var batchSummary = false
+        /// Non-nil for a list of file errors whose first is `message`.
+        var moreFailures: ArraySlice<String>?
         /// An alert with its own buttons stays with its presenter. Only
         /// its place in this same queue belongs to the library (B101).
         var presenter: UUID?
@@ -953,11 +957,18 @@ final class LibraryViewModel: ObservableObject {
     ///
     /// `files` are those it tells of that another app sent and that stay on
     /// the iPhone, whose alert then offers to try them again (B274).
-    func presentAlert(_ message: String, title: String? = nil, keeping files: [URL] = [], shown: AnnouncementResults.Work? = nil) {
-        let failedAgain = title == ImportProgressWording.nothingImportedTitle && !files.isEmpty
-            && filesTriedAgain.isSuperset(of: files.map(\.lastPathComponent))
-        let message = failedAgain ? SentenceWording.joined([ImportProgressWording.failedAgain, message]) : message
-        queue(WaitingAlert(message: message, title: title, keeping: files, shown: shown))
+    func presentAlert(
+        _ message: String, title: String? = nil, keeping files: [URL] = [],
+        batchSummary: Bool = false, shown: AnnouncementResults.Work? = nil
+    ) {
+        queue(WaitingAlert(message: message, title: title, batchSummary: batchSummary, keeping: files, shown: shown))
+    }
+
+    /// Keep the reasons separate until we know how many are waiting
+    /// together. An error itself may contain several lines.
+    func presentAlert(_ failures: [String], title: String?, keeping files: [URL]) {
+        guard let first = failures.first else { return }
+        queue(WaitingAlert(message: first, title: title, moreFailures: failures.dropFirst(), keeping: files))
     }
 
     /// Says in the library alert, under "Book Imported", what the import of
@@ -973,7 +984,12 @@ final class LibraryViewModel: ObservableObject {
     }
 
     /// Shows `alert` when its turn comes.
-    private func queue(_ alert: WaitingAlert) {
+    private func queue(_ pending: WaitingAlert) {
+        var alert = pending
+        if alert.title == ImportProgressWording.nothingImportedTitle, !alert.keeping.isEmpty,
+           filesTriedAgain.isSuperset(of: alert.keeping.map(\.lastPathComponent)) {
+            alert.message = SentenceWording.joined([ImportProgressWording.failedAgain, alert.message])
+        }
         waitingAlerts.append(alert)
         // With others ahead of it, the alert they wait for brings it along.
         guard waitingAlerts.count == 1 else { return }
@@ -1105,15 +1121,23 @@ final class LibraryViewModel: ObservableObject {
             phoneAlertPresenter = presenter
             return
         }
-        let together = waitingAlerts.prefix {
-            $0.presenter == nil && $0.title == oldest.title && ($0.notice == nil) == (oldest.notice == nil)
+        let together = oldest.batchSummary ? waitingAlerts.prefix(1) : waitingAlerts.prefix {
+            !$0.batchSummary && $0.presenter == nil && $0.title == oldest.title
+                && ($0.notice == nil) == (oldest.notice == nil) && ($0.moreFailures == nil) == (oldest.moreFailures == nil)
         }
         waitingAlerts.removeFirst(together.count)
         // Release the slice's backing storage when the queue drains.
         if waitingAlerts.isEmpty { waitingAlerts = [] }
         let notices = together.compactMap(\.notice)
-        // One book is told of in its import's own words, without its name.
-        let lines = notices.count > 1 ? ImportedBookNotice.lines(for: notices) : together.map(\.message)
+        let lines: [String]
+        if oldest.moreFailures != nil {
+            var batch = ImportProgressWording.BatchNames()
+            let failures = together.flatMap { [$0.message] + ($0.moreFailures ?? []) }
+            lines = batch.take(failures) + batch.remainder
+        } else {
+            // One book is told of in its import's own words, without its name.
+            lines = notices.count > 1 ? ImportedBookNotice.lines(for: notices) : together.map(\.message)
+        }
         errorTitle = notices.count > 1 ? ImportProgressWording.booksImportedTitle : oldest.title
         errorMessage = lines.joined(separator: "\n")
         errorFiles = together.flatMap(\.keeping)

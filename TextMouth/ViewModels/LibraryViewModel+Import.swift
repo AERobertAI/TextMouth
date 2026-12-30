@@ -1414,7 +1414,7 @@ extension LibraryViewModel {
             presentAlert(
                 failureSummary,
                 title: ImportProgressWording.zipAlertTitle(for: result, addedBooks: acceptedBooks.count),
-                keeping: kept
+                keeping: kept, batchSummary: true
             )
         } else if progressResult.foundNoNewBook {
             presentAlert(
@@ -1476,9 +1476,9 @@ extension LibraryViewModel {
         let kept = sources.isEmpty ? [] : endImport(of: sources, wholeIn: nil)
         #if os(iOS)
         // The phone's alert for a failed import is titled as the spec asks.
-        presentAlert(message, title: title ?? ImportProgressWording.nothingImportedTitle, keeping: kept)
+        presentAlert([message], title: title ?? ImportProgressWording.nothingImportedTitle, keeping: kept)
         #else
-        presentAlert(message, title: title, keeping: kept)
+        presentAlert([message], title: title, keeping: kept)
         #endif
         tellEnd(importProgress.endHoldingAnnouncement(.failure))
     }

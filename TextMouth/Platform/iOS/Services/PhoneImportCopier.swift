@@ -494,7 +494,7 @@ final class PhoneImportCopier: ObservableObject {
             record(books: sources.books, among: copies, of: origins, replacing: request.urls.count)
             if !leftOut.isEmpty {
                 library.presentAlert(
-                    leftOut.map(\.reason).joined(separator: "\n"), title: ImportProgressWording.someFilesNotImportedTitle,
+                    leftOut.map(\.reason), title: ImportProgressWording.someFilesNotImportedTitle,
                     keeping: sentFiles.stillHere(leftOut.map(\.source))
                 )
             }
@@ -523,7 +523,7 @@ final class PhoneImportCopier: ObservableObject {
             var reasons = leftOut.map(\.reason)
             if (reasons.isEmpty || !copies.isEmpty), let reason = outcome.reason { reasons.append(reason) }
             library.presentAlert(
-                reasons.joined(separator: "\n"), title: ImportProgressWording.nothingImportedTitle, keeping: sentFiles.stillHere(request.urls)
+                reasons, title: ImportProgressWording.nothingImportedTitle, keeping: sentFiles.stillHere(request.urls)
             )
         }
         startNextCopy()

@@ -2283,6 +2283,38 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertTrue(heard.isEmpty, "the alert was told again: \(heard.map(\.words))")
     }
 
+    /// Let every failed file queue before any can be heard. The alert
+    /// should stop at the fifth name, with no second alert for the rest.
+    func testFailedImportsWaitingTogetherNameOnlyFiveFiles() throws {
+        let folder = try makeSandboxDirectory("ManyFailedImports")
+        let names = (1...8).map { "Missing \($0).txt" }
+        model.presentAlert("Earlier")
+        model.importFiles(urls: names.map(folder.appendingPathComponent), toFolder: folderPath)
+        waitForQueuedImports(in: self.model)
+        model.showError = false
+        XCTAssertTrue(eventually(within: 10) { self.model.showError })
+        let message = try XCTUnwrap(model.errorMessage)
+        for (index, name) in names.enumerated() {
+            XCTAssertEqual(message.contains(name), index < 5, message)
+        }
+        XCTAssertTrue(message.hasSuffix("\n3 more"), message)
+        model.showError = false
+        waitForWordsAfterAnswers(in: model)
+        XCTAssertFalse(model.showError)
+        XCTAssertTrue(heard.isEmpty)
+    }
+
+    /// A download reason can contain a second sentence on another
+    /// line. Count files, and keep every URL behind Try Again.
+    func testOnePickerAlertKeepsEveryRetryEvenWhenItNamesOnlyFive() {
+        let files = (1...8).map { URL(fileURLWithPath: "/Users/reader/Inbox/Book\($0).txt") }
+        let reasons = files.map { $0.lastPathComponent + "\nCould not download." }
+        model.presentAlert(reasons, title: ImportProgressWording.someFilesNotImportedTitle, keeping: files)
+        XCTAssertEqual(model.errorFiles, files)
+        XCTAssertEqual(model.errorMessage, reasons.prefix(5).joined(separator: "\n") + "\n3 more")
+        model.showError = false
+    }
+
     /// XCTest can keep the old model alive. Even its already queued work
     /// must miss the next test's recorder after the teardown action runs.
     func testBriefSheetClosingsEndWithTheirTest() {
