@@ -724,6 +724,7 @@ extension XCTestCase {
     func makePagedReader(
         pages: [PageBreak],
         chapterZeroHeadings: [Heading] = [],
+        chapterOneHeadings: [Heading] = [],
         settings: SettingsViewModel? = nil,
         chapterZeroText: String = String(repeating: "word ", count: 40),
         substitutions: [SubstitutionRule]? = nil,
@@ -765,6 +766,7 @@ extension XCTestCase {
             Chapter(
                 title: "Two",
                 text: String(repeating: "word ", count: 20),
+                headings: chapterOneHeadings,
                 pages: held(by: 1)
             ),
         ]
