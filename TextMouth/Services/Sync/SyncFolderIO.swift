@@ -186,13 +186,18 @@ enum SyncFolderIO {
 
     // MARK: Waiting for a download
 
+    /// The longest time between two looks at a download that still counts whole. After a longer one TextMouth stood
+    /// still: iOS had suspended it, or the Mac slept.
+    private static let longestStep = Duration.seconds(20)
+
     /// Waits within `limit` until `file` is on this device, asking iCloud Drive for it once. `.offline` at once
     /// when the network is gone; `.notDownloaded` once the file has stalled for `limit`: the limit counts only
     /// time spent not downloading, so a long track that is arriving is never cancelled.
     ///
     /// "Stalled" means no progress: the clock restarts only when the bytes that have arrived change, not whenever
-    /// the state says `.downloading`, so a download stuck in that state still times out. `progress` and `state`
-    /// are the file system's by default; a test passes its own.
+    /// the state says `.downloading`, so a download stuck in that state still times out. Nor is the time TextMouth
+    /// stood still a stall: a listener who locked the phone would come back to a download given up while it went on.
+    /// `progress` and `state` are the file system's by default; a test passes its own.
     static func waitUntilHere(
         _ file: URL, within limit: Duration, items: UbiquitousItemStatusProvider, reachability: NetworkReachability, pollInterval: Duration,
         state: ((URL) -> CloudItemState)? = nil, progress: ((URL) -> Int64?)? = nil,
@@ -209,6 +214,7 @@ enum SyncFolderIO {
         guard reachability.isOnline() else { throw SyncProblem.offline }
         if starting == .notDownloaded { try? items.requestDownload(of: file) }
         var started = nowInstant()
+        var lastLook = started
         var seen = progressOf(file)
         while true {
             let now = stateOf(file)
@@ -216,12 +222,15 @@ enum SyncFolderIO {
             try Task.checkCancellation()
             // The network may go while a download waits: the caller is told at once, not at the limit.
             guard reachability.isOnline() else { throw SyncProblem.offline }
+            let look = nowInstant()
+            started += max(.zero, lastLook.duration(to: look) - longestStep)
+            lastLook = look
             let bytes = progressOf(file)
             if bytes != seen {
                 seen = bytes
-                started = nowInstant()
+                started = look
             }
-            if started.duration(to: nowInstant()) >= limit {
+            if started.duration(to: look) >= limit {
                 throw SyncProblem.notDownloaded(device: file.deletingLastPathComponent().lastPathComponent)
             }
             try await pause(pollInterval)

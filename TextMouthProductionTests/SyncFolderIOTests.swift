@@ -181,6 +181,20 @@ final class SyncFolderIOTests: XCTestCase {
         } catch { XCTAssertEqual(error as? SyncProblem, .notDownloaded(device: "Scratch")) }
     }
 
+    /// Nobody looks at a download while iOS has TextMouth suspended or the Mac sleeps, so that hour is no stall:
+    /// the file that arrives a moment after it is taken.
+    func testTheTimeTextMouthStoodStillIsNoStall() async throws {
+        let time = VirtualTime()
+        let looks = OSAllocatedUnfairLock(initialState: 0)
+        try await SyncFolderIO.waitUntilHere(
+            URL(fileURLWithPath: "/Users/reader/Scratch/pocket.bin"), within: .seconds(60), items: UbiquitousItemStatusProvider(),
+            reachability: .online, pollInterval: .seconds(1),
+            state: { _ in looks.withLock { $0 += 1; return $0 < 6 ? .downloading : .downloaded } }, progress: { _ in 100 },
+            now: { time.now }, sleep: { time.advance(looks.withLock { $0 } == 3 ? .seconds(3_600) : $0) }
+        )
+        XCTAssertEqual(looks.withLock { $0 }, 6)
+    }
+
     /// The network going while a download waits is said at once, not at the limit.
     func testGoingOfflineInsideTheWaitIsReportedAtOnce() async throws {
         let file = URL(fileURLWithPath: "/Users/reader/Scratch/stuck.bin")
