@@ -251,15 +251,22 @@ final class BrailleExportUEBMathTests: XCTestCase {
         var four = ExportRun("4"), unit = ExportRun("cm")
         four.equation = try equation("<mn>4</mn>")
         unit.equation = try equation("<mi>cm</mi>")
-        let book = ExportDocument(book: ExportBookDetails(title: ""), blocks: [
-            .paragraph([four, ExportRun("cm")]), .paragraph([ExportRun("4"), unit]),
-        ])
+        // Export drops noncharacters. Translation drops joiners that do
+        // not belong to this script. Neither can end numeric mode.
+        let hidden = String(try XCTUnwrap(Unicode.Scalar(0xFDEF)))
+        let separators = ["", hidden, "\u{200B}", "\u{2060}", "\u{AD}"]
+        var paragraphs: [ExportBlock] = []
+        for separator in separators {
+            paragraphs.append(.paragraph([four, ExportRun(separator + "cm")]))
+            paragraphs.append(.paragraph([ExportRun("4" + separator), unit]))
+        }
+        let book = ExportDocument(book: ExportBookDetails(title: ""), blocks: paragraphs)
         let blocks = BrailleExportBlocks.printBlocks(of: book)
         let folder = try makeSandboxDirectory("UEBMeasure")
         for table in ["en-ueb-g1.ctb", "en-ueb-g2.ctb"] {
             let options = BrailleExportOptions(page: BraillePageFormat(numbersPages: false), table: table)
             let rows = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: folder).flatMap { $0 }
-            XCTAssertEqual(rows.filter { !$0.isEmpty }, ["⠀⠀⠼⠙⠰⠉⠍", "⠀⠀⠼⠙⠰⠉⠍"], table)
+            XCTAssertEqual(rows.filter { !$0.isEmpty }, Array(repeating: "⠀⠀⠼⠙⠰⠉⠍", count: paragraphs.count), table)
         }
     }
 
