@@ -161,7 +161,8 @@ final class SyncReviewFixTests: XCTestCase {
         }
     }
 
-    /// A bookmark or a skipped heading given new words is no change.
+    /// A bookmark or a skipped heading given new words is no change, and neither is a skip that a reader measured (FU143):
+    /// sent as one, dated now, it would undo what the listener has skipped on another device since.
     func testBookmarkAndSkipGivenAnchorsAreNotChanges() {
         var book = Fixtures.book()
         var bookmark = Bookmark(number: 1, chapterIndex: 1, characterOffset: 4, label: "x")
@@ -170,7 +171,9 @@ final class SyncReviewFixTests: XCTestCase {
         let baseline = SyncProjection.of(Fixtures.library(books: [book]), contents: [:])
         bookmark.anchor = TextAnchor(before: "a", after: "b", fraction: 0.5)
         book.bookmarks = [bookmark]
-        book.setSkippedHeadings([SkippedHeading(level: 1, label: "H", chapterIndex: 0, characterOffset: 0, anchor: TextAnchor(before: "c", after: "d", fraction: 0.5))])
+        book.setSkippedHeadings([
+            SkippedHeading(level: 1, label: "H", chapterIndex: 0, characterOffset: 0, anchor: TextAnchor(before: "c", after: "d", fraction: 0.5), length: 40),
+        ])
         let now = SyncProjection.of(Fixtures.library(books: [book]), contents: [:])
         XCTAssertTrue(SyncMerge.changes(from: baseline, to: now, atLaunch: false).isEmpty)
     }

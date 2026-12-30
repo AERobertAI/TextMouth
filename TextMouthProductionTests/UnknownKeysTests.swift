@@ -935,11 +935,12 @@ final class UnknownKeysTests: XCTestCase {
     /// A skipped heading that follows its heading to another chapter, when
     /// the book's text is read again, is the same skip, and keeps its
     /// unknown keys, as a moved position and bookmark keep theirs (review6,
-    /// nit).
+    /// nit), and its length, until a reader measures it anew (FU143).
     func testASkippedHeadingThatFollowsItsHeadingKeepsItsUnknownKeys() throws {
         let old = MillBook.chapters
         let new = [MillBook.granary] + MillBook.chapters
         var skip = try SavedPlace.skip(of: try MillBook.heading(ofChapter: 1, in: old), in: old)
+        skip.length = 300
         skip.unknownKeys = UnknownKeys(["reason": .string("spoilers")])
 
         let outcome = PlaceRelocator(
@@ -950,6 +951,7 @@ final class UnknownKeysTests: XCTestCase {
         let moved = try XCTUnwrap(outcome.places.skippedHeadings.first)
         XCTAssertEqual(moved.chapterIndex, 2)
         XCTAssertEqual(moved.label, skip.label)
+        XCTAssertEqual(moved.length, skip.length)
         XCTAssertEqual(moved.unknownKeys, skip.unknownKeys)
     }
 
@@ -1474,6 +1476,7 @@ private struct PlainSkippedHeading: Codable {
     var chapterIndex: Int
     var characterOffset: Int
     var anchor: PlainTextAnchor?
+    var length: Int?
 }
 
 private struct PlainEditedText: Codable {

@@ -225,7 +225,8 @@ extension ReaderViewModel {
     /// T06's branch B), each with the words at its start as the text reads
     /// now, by which a later text of the book can find it again, in the
     /// reader's copy of the book and in the library; their IDs, which the
-    /// reader's filter matches, are written from them.
+    /// reader's filter matches, are written from them. Each is saved with
+    /// what it takes out, too, which the time remaining leaves out (FU143).
     func toggleHeadingSkip(_ heading: Heading) {
         // A skipped heading is saved with its words (its label, and its ID),
         // which a protected book never lets into a record (FR41).
@@ -242,6 +243,7 @@ extension ReaderViewModel {
             skipped.append(SkippedHeading(heading, anchor: capturedAnchor(at: start)))
             announceToVoiceOver(VoiceAndSpeedWording.sectionSkipped(heading.text))
         }
+        if let index = content?.contentIndex { skipped = SkippedSectionFilter.measured(skipped, in: index) }
         book.setSkippedHeadings(skipped)
         libraryViewModel.updateSkippedHeadings(bookID: book.id, headings: skipped)
         followSkipsAhead()
@@ -256,6 +258,21 @@ extension ReaderViewModel {
     func followSkipsAhead() {
         refreshLookAhead()
         nameFileAfterCurrentChapter()
+    }
+
+    /// Keeps what each skipped section takes out of the text now shown
+    /// (`SkippedHeading.length`, FU143), in the library's row, whose time
+    /// remaining goes by it, and in this reader's own copy of the book: as
+    /// the text comes or is edited, and as another device's skips come. Each
+    /// list is measured by itself, so neither replaces the other. A protected
+    /// book's record says nothing of its text (FR41).
+    func measureSkippedSections() {
+        guard !book.isPasswordProtected, let index = content?.contentIndex else { return }
+        // A trial copy tells whether there is anything to save.
+        if var trial = libraryViewModel.bookByID(book.id), trial.measureSkippedSections(in: index) {
+            libraryViewModel.updateBook(id: book.id) { _ = $0.measureSkippedSections(in: index) }
+        }
+        _ = book.measureSkippedSections(in: index)
     }
 }
 
@@ -274,10 +291,40 @@ enum SkippedSectionFilter {
         headings: [Heading],
         skippedIDs: Set<String>
     ) -> [Range<Int>] {
+        excludedSections(textLength: textLength, headings: headings, skippedIDs: skippedIDs).map(\.range)
+    }
+
+    /// `skips`, each with how much it takes out of the text that `index`
+    /// describes (`SkippedHeading.length`, FU143), and none where it takes
+    /// out nothing.
+    static func measured(_ skips: [SkippedHeading], in index: BookContentIndex) -> [SkippedHeading] {
+        let skippedIDs = Set(skips.map(\.id))
+        let headings = index.allHeadings.grouped { $0.chapterIndex }
+        var lengths: [String: Int] = [:]
+        for chapter in Set(skips.map(\.chapterIndex)) where index.chapters.indices.contains(chapter) {
+            let length = index.chapters[chapter].characterCount
+            for section in excludedSections(textLength: length, headings: headings[chapter] ?? [], skippedIDs: skippedIDs) {
+                lengths[section.id] = section.range.count
+            }
+        }
+        return skips.map { skip in
+            var measured = skip
+            measured.length = lengths[skip.id]
+            return measured
+        }
+    }
+
+    /// The ranges `excludedRanges` gives, each with the ID of the skipped
+    /// heading that takes it out.
+    private static func excludedSections(
+        textLength: Int,
+        headings: [Heading],
+        skippedIDs: Set<String>
+    ) -> [(id: String, range: Range<Int>)] {
         guard !skippedIDs.isEmpty, !headings.isEmpty else { return [] }
 
         // Build ranges to exclude
-        var excludeRanges: [Range<Int>] = []
+        var excludeRanges: [(id: String, range: Range<Int>)] = []
         let sortedHeadings = headings.sortedStably { $0.characterOffset < $1.characterOffset }
         for (i, heading) in sortedHeadings.enumerated() {
             guard skippedIDs.contains(heading.id) else { continue }
@@ -288,7 +335,7 @@ enum SkippedSectionFilter {
             } else {
                 end = textLength
             }
-            if start < end { excludeRanges.append(start..<end) }
+            if start < end { excludeRanges.append((heading.id, start..<end)) }
         }
         return excludeRanges
     }

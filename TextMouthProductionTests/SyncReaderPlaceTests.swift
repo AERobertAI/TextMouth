@@ -500,7 +500,9 @@ final class SyncReaderPlaceTests: XCTestCase {
 
     /// A heading skipped on another device while the book is open here is
     /// skipped here too, and stays so when the listener skips one here: the
-    /// reader once saved its own older list over it, on every device.
+    /// reader once saved its own older list over it, on every device. The
+    /// time remaining leaves out both, though an older TextMouth sent the
+    /// first without its length (FU143).
     func testASkipMadeHereKeepsTheOneFromAnotherDevice() throws {
         for state in Self.readerStates {
             let (reader, library, book) = makeReader(showing: MillBook.chapters)
@@ -515,8 +517,11 @@ final class SyncReaderPlaceTests: XCTestCase {
             XCTAssertEqual(said, [], state.name)
             XCTAssertTrue(reader.isHeadingSkipped(theirs), state.name)
 
+            XCTAssertEqual(library.bookByID(book.id)?.skippedHeadings?.map(\.length), [MillBook.wheel.utf16.count], state.name)
+
             _ = recordingAnnouncements { reader.toggleHeadingSkip(ours) }
             XCTAssertEqual(library.bookByID(book.id)?.skippedHeadingIDs, [theirs.id, ours.id], state.name)
+            XCTAssertEqual(reader.book.skippedLength(from: nil), MillBook.wheel.utf16.count + MillBook.stones.utf16.count, state.name)
         }
     }
 }

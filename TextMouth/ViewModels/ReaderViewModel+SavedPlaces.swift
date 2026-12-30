@@ -161,6 +161,7 @@ extension ReaderViewModel {
             return
         }
         if !takeLaterSyncedPlace(of: synced) { takeSyncedMarks(of: synced.state) }
+        measureSkippedSections()
     }
 
     /// Takes the bookmarks and the skipped headings of `state`, which a sync

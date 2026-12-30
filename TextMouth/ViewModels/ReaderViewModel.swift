@@ -1292,10 +1292,18 @@ final class ReaderViewModel: ObservableObject {
         content?.percentComplete(globalOffset: currentGlobalOffset) ?? 0
     }
 
+    /// The time from the cursor to the book's end, without the sections
+    /// skipped on the way (`Book.skippedLength(from:)`, FU143).
     var timeRemaining: TimeInterval {
+        timeRemaining(from: cursorPlace)
+    }
+
+    /// The time from `place` to the book's end, as `timeRemaining` counts it.
+    private func timeRemaining(from place: TextPlace) -> TimeInterval {
         ReadingTimeEstimator.remaining(
             totalDuration: totalEstimatedTime,
-            globalOffset: currentGlobalOffset,
+            globalOffset: content?.globalOffset(chapterIndex: place.chapter, localOffset: place.offset) ?? 0,
+            skippedAhead: book.skippedLength(from: place),
             totalCharacterCount: content?.totalCharacterCount ?? 0
         )
     }
@@ -2114,6 +2122,8 @@ final class ReaderViewModel: ObservableObject {
             deviceSyncedWhileLoading = nil
             takeSyncedReadingState(SyncedReadingState(bookID: book.id, state: row.readingState, device: device))
         }
+        // Every place and skip is now this text's own.
+        measureSkippedSections()
         // A book that played to its end was saved exactly there, and opens
         // finished, as it rested before TextMouth quit (TODO P07): its next
         // backward skip plays its end again, and Play does what Play does at
@@ -2624,11 +2634,7 @@ final class ReaderViewModel: ObservableObject {
 
     /// UI-facing remaining time, derived from the throttled display cursor.
     var displayTimeRemaining: TimeInterval {
-        ReadingTimeEstimator.remaining(
-            totalDuration: totalEstimatedTime,
-            globalOffset: displayCurrentGlobalOffset,
-            totalCharacterCount: content?.totalCharacterCount ?? 0
-        )
+        timeRemaining(from: TextPlace(chapter: displayChapterIndex, offset: displayCharacterOffset))
     }
 
     var displayFormattedTimeRemaining: String {
