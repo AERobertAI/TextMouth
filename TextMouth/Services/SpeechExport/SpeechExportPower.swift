@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 #if os(macOS)
 import IOKit.pwr_mgt
@@ -63,4 +64,64 @@ struct SpeechExportPower: Sendable {
         }
         return try body()
     }
+
+    /// Holds an assertion named `reason` for work that ends later, and
+    /// returns what lets it go.
+    @MainActor
+    func begin(_ reason: String) -> (@MainActor () -> Void) {
+        let id = hold(reason)
+        return { if let id { release(id) } }
+    }
 }
+
+#if os(macOS)
+/// Keeps an idle Mac awake while its library does long work the listener
+/// asked for, as the iPhone keeps its screen on for an import. An import of
+/// hundreds of books or a redo of every text otherwise stood still from the
+/// moment the Mac fell asleep until somebody came back to it.
+///
+/// Work TextMouth begins by itself, such as the update of the books' texts
+/// after a new version, still lets the Mac sleep.
+@MainActor
+final class LibraryWorkPower {
+    /// The app's own.
+    static let shared = LibraryWorkPower()
+
+    /// What holds the assertions: the system, unless a test gives another.
+    private let power: SpeechExportPower
+    /// What follows the library's work, from the first `attach(to:)` on.
+    private var subscriptions: Set<AnyCancellable> = []
+
+    /// A keeper whose assertions `power` holds.
+    init(power: SpeechExportPower = .live) {
+        self.power = power
+    }
+
+    /// Keeps the Mac awake for the long work of `library` from now on. Every
+    /// Library window attaches the app's one library as it appears.
+    func attach(to library: LibraryViewModel, pictures: PictureDescriptionJobs = .shared) {
+        guard subscriptions.isEmpty else { return }
+        library.beginHold = power.begin
+        library.textExtraction.beginHold = power.begin
+        library.textRereads.beginHold = power.begin
+        // An archive's password or a folder's question can wait all night
+        // for its answer, and its import does nothing meanwhile.
+        let importing = library.$isImporting.combineLatest(library.$collectionQuestion) { $0 && $1 == nil }
+        hold("Importing books", while: importing) // l10n: no (in the system's list of assertions only)
+        let moving = library.$dataDirectoryMove.map { $0 != nil }
+        hold("Moving the library", while: moving) // l10n: no (in the system's list of assertions only)
+        let describing = pictures.$cancellable.map { !$0.isEmpty }
+        hold("Describing pictures", while: describing) // l10n: no (in the system's list of assertions only)
+    }
+
+    /// Holds an assertion named `reason` whenever `isWorking` says so.
+    private func hold(_ reason: String, while isWorking: some Publisher<Bool, Never>) {
+        var end: (@MainActor () -> Void)?
+        isWorking.removeDuplicates().sink { [power] works in
+            end?()
+            end = works ? power.begin(reason) : nil
+        }
+        .store(in: &subscriptions)
+    }
+}
+#endif

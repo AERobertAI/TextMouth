@@ -1266,6 +1266,58 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertEqual(log.withLock { $0 }, ["hold Exporting"])
     }
 
+    /// The Mac stays awake while its library imports, moves, or has its
+    /// pictures described, and for each hold the library's other long work
+    /// takes. It may sleep while an import waits for an answer, which nobody
+    /// may be there to give.
+    @MainActor
+    func testTheMacStaysAwakeForTheLibrarysLongWork() async {
+        let log = OSAllocatedUnfairLock<[String]>(initialState: [])
+        /// What was held and let go since this was last asked.
+        func taken() -> [String] {
+            log.withLock { lines in
+                defer { lines = [] }
+                return lines
+            }
+        }
+        let library = LibraryViewModel(), pictures = PictureDescriptionJobs()
+        library.textRereads = TextRereads()
+        let keeper = LibraryWorkPower(power: recordingPower(log))
+        keeper.attach(to: library, pictures: pictures)
+        // A second Library window attaches the same library.
+        keeper.attach(to: library, pictures: pictures)
+        XCTAssertEqual(taken(), [], "An idle library kept the Mac awake")
+
+        library.isImporting = true
+        XCTAssertEqual(taken(), ["hold Importing books"])
+        library.collectionQuestion = CollectionQuestion(
+            id: UUID(), name: "Harbor Dramas", kind: .folder(books: 2, files: 3, CollectionAnswer())
+        )
+        XCTAssertEqual(taken(), ["release 7"], "A question nobody answered kept the Mac awake")
+        library.collectionQuestion = nil
+        XCTAssertEqual(taken(), ["hold Importing books"])
+        library.isImporting = false
+        XCTAssertEqual(taken(), ["release 7"])
+
+        library.dataDirectoryMove = DataDirectoryMoveProgress(destination: URL(fileURLWithPath: "/Volumes/Ferry"))
+        XCTAssertEqual(taken(), ["hold Moving the library"])
+        library.dataDirectoryMove = nil
+        XCTAssertEqual(taken(), ["release 7"])
+
+        _ = await pictures.run(UUID()) {
+            XCTAssertEqual(taken(), ["hold Describing pictures"])
+            return "Described"
+        }
+        XCTAssertEqual(taken(), ["release 7"])
+
+        for begin in [library.beginHold, library.textExtraction.beginHold, library.textRereads.beginHold] {
+            let end = begin("Reading again")
+            XCTAssertEqual(taken(), ["hold Reading again"])
+            end()
+            XCTAssertEqual(taken(), ["release 7"])
+        }
+    }
+
     /// The live assertion: holding gives an ID the system knows, named as
     /// asked and keeping the system from idle sleep, and releasing lets it
     /// go. It keeps the Mac awake for a moment and makes no sound.

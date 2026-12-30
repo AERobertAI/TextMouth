@@ -168,8 +168,8 @@ final class LibraryViewModel: ObservableObject {
     /// Begins work the system must let finish should the app leave the
     /// screen, and returns what ends it (`PhoneLifeCycle.beginHold`): a
     /// folder move holds the iPhone app until the index on disk names every
-    /// package's new place (`performLibraryTransition`). With nothing
-    /// installed, as on the Mac, it holds nothing.
+    /// package's new place (`performLibraryTransition`). On the Mac it keeps
+    /// an idle Mac awake (`LibraryWorkPower`).
     var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
     /// Keeps the cloud notes saying whether sync is on (`observeSyncStatus()`, FR43).
     var syncStatusSubscription: AnyCancellable?

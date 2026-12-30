@@ -335,3 +335,5 @@ The reader handles [Search in Book](platforms-phone-reader.md#search-in-book) an
 - `PhoneScreenSleep`, in `Platform/iOS/Services`, holds the one keeper, whose `apply` sets the flag.
   Nothing else sets the flag.
 - The keeper imports no UIKit, so the Mac's tests decide every case.
+- The Mac's counterpart is `LibraryWorkPower`, whose power assertion keeps an idle Mac awake for the library's long work.
+  It lets go while an import waits for the answer to a question.
