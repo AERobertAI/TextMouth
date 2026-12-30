@@ -19,10 +19,10 @@ package extension StringProtocol {
         foldingApostrophes().writing(" ", for: isTypesetSpace)
     }
 
-    /// The text in small letters, its apostrophes straight: how a search compares titles and names. A Mac's keyboard types
-    /// the straight mark, an iPhone's the curly one, and a title has either.
-    func foldingCaseAndApostrophes() -> String {
-        lowercased().foldingApostrophes()
+    /// The text in small letters, its apostrophes straight and its spaces plain: how a search compares titles and names.
+    /// A Mac's keyboard types the straight mark, an iPhone's the curly one, and a title has either.
+    func foldingCaseApostrophesAndSpaces() -> String {
+        lowercased().foldingApostrophesAndSpaces()
     }
 
     /// Whether the text has an apostrophe among letters, as "O'Brien" and "’tis" do, or a space beside words or numbers,

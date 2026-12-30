@@ -553,11 +553,11 @@ extension LibraryViewCondition.Test {
     }
 
     /// This test with the text it looks for, if it has one, folded
-    /// (`foldingCaseAndApostrophes()`).
+    /// (`foldingCaseApostrophesAndSpaces()`).
     var folded: Self {
         switch self {
         case .titleOrAuthorContains(let text), .seriesContains(let text), .narratorContains(let text):
-            return Self(textKind: kind, text: text.foldingCaseAndApostrophes()) ?? self
+            return Self(textKind: kind, text: text.foldingCaseApostrophesAndSpaces()) ?? self
         case .format, .folder, .readingState, .inReadingList, .addedWithin, .openedWithin, .hasNewItems, .subscribed:
             return self
         }

@@ -512,6 +512,18 @@ final class PhoneLibraryRowsTests: XCTestCase {
         }
     }
 
+    /// A French title has a no-break space before its question mark, and an EPUB keeps it: a search finds the title by the
+    /// plain space that a keyboard types.
+    func testASearchFindsATitleAcrossItsNoBreakSpaces() {
+        let title = "O\u{F9} es-tu\u{A0}?"
+        let books = [PhoneLibraryFixture.book(title), PhoneLibraryFixture.book("Dr.\u{202F}Vance"), PhoneLibraryFixture.book("Tuesday?")]
+        let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: books))
+        rows.search(for: "es-tu ?")
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), [title])
+        rows.search(for: "dr. v")
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["Dr.\u{202F}Vance"])
+    }
+
     /// An iPhone's keyboard adds a space after a word it suggested, and a contracted braille word is finished with one:
     /// the title that ends with the word is found all the same, and a space alone searches for nothing.
     func testTheSpacesAroundASearchDoNotCount() {

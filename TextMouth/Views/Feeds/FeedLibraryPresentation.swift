@@ -593,6 +593,6 @@ struct FeedFolderListing: Equatable {
     /// inverted, its title as its row shows it does ("one about x, the").
     private static func matches(_ item: FeedItem, query: String, articles: LeadingArticles) -> Bool {
         let shownTitle = articles.sortsWithoutArticles ? articles.shownTitle(item.title, language: nil) : nil
-        return [item.title, item.author, shownTitle].contains { $0?.foldingCaseAndApostrophes().contains(query) ?? false }
+        return [item.title, item.author, shownTitle].contains { $0?.foldingCaseApostrophesAndSpaces().contains(query) ?? false }
     }
 }

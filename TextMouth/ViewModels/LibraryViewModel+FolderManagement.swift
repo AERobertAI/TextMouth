@@ -597,12 +597,12 @@ extension LibraryViewModel {
     }
 
     /// What a search of titles and names looks for when `text` is typed: its
-    /// words folded (`foldingCaseAndApostrophes()`), without the spaces around
+    /// words folded (`foldingCaseApostrophesAndSpaces()`), without the spaces around
     /// them. An iPhone's keyboard adds one after a word it suggested, and a
     /// contracted braille word is finished with one, while a title that ends
     /// with the word has none.
     nonisolated static func searchQuery(in text: String) -> String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines).foldingCaseAndApostrophes()
+        text.trimmingCharacters(in: .whitespacesAndNewlines).foldingCaseApostrophesAndSpaces()
     }
 
     /// Whether a search for `query` (`searchQuery(in:)`) finds `book`: its
@@ -613,7 +613,7 @@ extension LibraryViewModel {
     /// does (FU100).
     nonisolated static func book(_ book: Book, isFoundBy query: String, shownTitle: String?) -> Bool {
         [book.title, book.author, shownTitle, book.details[.series], book.details[.narrator]]
-            .contains { $0?.foldingCaseAndApostrophes().contains(query) ?? false }
+            .contains { $0?.foldingCaseApostrophesAndSpaces().contains(query) ?? false }
     }
 
     /// How many books are in the folder `path` and every folder below it,

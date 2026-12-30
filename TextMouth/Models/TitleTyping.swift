@@ -7,6 +7,7 @@ import TextMouthBase
 /// How text typed and titles are folded before they are compared: letter
 /// case, accents, and character width never matter, and every apostrophe
 /// typists use reads as the plain one, as in AppKit's own letter navigation.
+/// So does a typesetter's space, as before the "?" of a French title.
 ///
 /// A title is folded once, when its row is made (`TypedForms`), and the
 /// letters typed once per key, so comparing them is a `hasPrefix` and no
@@ -26,7 +27,7 @@ enum TitleFolding {
     /// `text` folded for comparison.
     static func fold(_ text: String) -> String {
         folds.withLock { $0 += 1 }
-        return text.foldingApostrophes().folding(
+        return text.foldingApostrophesAndSpaces().folding(
             options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
             locale: nil
         )

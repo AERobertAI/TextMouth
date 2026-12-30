@@ -282,7 +282,7 @@ struct FilingTitle: Equatable, Sendable {
         for candidate in articles {
             guard let end = title.index(index, offsetBy: candidate.count, limitedBy: title.endIndex) else { continue }
             let written = title[index..<end]
-            guard written.foldingCaseAndApostrophes() == candidate else { continue }
+            guard written.foldingCaseApostrophesAndSpaces() == candidate else { continue }
             var restStart = end
             if candidate.hasSuffix("'") {
                 // An elided article joins the word after it, which begins

@@ -375,7 +375,7 @@ enum LibraryViewFilterEvaluator {
     /// kind of apostrophe. An empty query is in every one, as an empty search
     /// narrows nothing.
     private static func contains(_ query: String, in text: String) -> Bool {
-        query.isEmpty || text.foldingCaseAndApostrophes().contains(query)
+        query.isEmpty || text.foldingCaseApostrophesAndSpaces().contains(query)
     }
 
     // MARK: After the Conditions

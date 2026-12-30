@@ -688,7 +688,7 @@ final class PhoneLibraryRows: ObservableObject {
     private func gatherSearch(into contents: inout Contents) {
         let query = LibraryViewModel.searchQuery(in: searchText)
         contents.folders = library.library.folders
-            .filter { $0.name.foldingCaseAndApostrophes().contains(query) }
+            .filter { $0.name.foldingCaseApostrophesAndSpaces().contains(query) }
             .sortedStably { $0.fullPath.localizedStandardCompare($1.fullPath) == .orderedAscending }
         // A feed's folder found by name still says it is a feed's (FR53).
         for folder in contents.folders {
