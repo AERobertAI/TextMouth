@@ -1236,10 +1236,12 @@ enum LibraryPersistenceService {
     /// A line break in the title or a path becomes a space, so the entry
     /// stays on one line.
     private static func logDroppedAnalysis(of book: Book, because change: String) {
-        logLine(
-            "CONTENT_ANALYSIS_DROPPED: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
-                + "\(change); the result was not saved"
-        )
+        book.withBookLogging {
+            logLine(
+                "CONTENT_ANALYSIS_DROPPED: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
+                    + "\(change); the result was not saved"
+            )
+        }
     }
 
     /// Records `line` as a storage event: in the debug log and the console,
@@ -1283,6 +1285,12 @@ enum LibraryPersistenceService {
     /// or it left the library, after this write was queued. Must run on
     /// bookInfoSaveQueue.
     private static func writeQueuedBookInfo(_ book: Book, contentIndex: BookContentIndex?) {
+        book.withBookLogging { writeQueuedRecord(book, contentIndex: contentIndex) }
+    }
+
+    /// The record writer itself still receives the full title and path so
+    /// a failed save can tell the listener which book needs attention.
+    private static func writeQueuedRecord(_ book: Book, contentIndex: BookContentIndex?) {
         // The place and the rest of the row are saved all the same.
         let contentIndex = contentIndex.flatMap { isOvertaken($0, of: book) ? nil : $0 }
         do {
@@ -1399,18 +1407,40 @@ enum LibraryPersistenceService {
             }
         }
         guard !isRetired(book) else { return nil }
+        if let record = replaced?.info.metadata, PasswordChangeJournal.supersedes(book, in: record) { return nil }
         // A merge's write keeps the row's place (FR43).
         let merged = mergedBookIDs.remove(book.id) != nil
         // A write after a sync's choice of how the file is read decides both anew (FU25).
         let decides = decidingBookIDs.remove(book.id) != nil
-        let record = book.bookInfo(
-            replacing: replaced,
-            contentIndex: contentIndex,
-            revisionFloor: bookInfoRevisions[book.id] ?? 0,
+        // A sync can replace a book but leave this device's own record.
+        // Filling blanks from it would resurrect the old publisher, web
+        // response and headings. Their original is inside the wrapper.
+        let wrapped = book.isKnownWrapper
+        // Only this edition can contribute places and fields added by
+        // a newer app. The usual identity checks apply to both.
+        let sameWrapper = wrapped && !book.md5Hash.isEmpty && replaced?.info.metadata.md5Hash == book.md5Hash
+        var row = book
+        if wrapped {
+            if !merged, sameWrapper, let prior = replaced?.info { row.takeStandingReadingState(of: prior) }
+            row = row.withoutPrivateDetails()
+        }
+        var record = row.bookInfo(
+            replacing: wrapped ? nil : replaced,
+            contentIndex: wrapped ? nil : contentIndex,
+            revisionFloor: max(bookInfoRevisions[book.id] ?? 0, replaced?.info.state.revision ?? 0),
             decidingTextEncoding: decidingTextEncoding || decides,
             decidingBrailleFileCode: decidingBrailleFileCode || decides,
             takingStandingReadingState: !merged
         )
+        if sameWrapper, let prior = replaced?.info { record.keepUnknownKeys(of: prior) }
+        // A plain book keeps the keys of the files it was. A protected one's are inside its file.
+        if !book.isProtectedForDisplay, replaced?.info.metadata.bookID == book.id { record.noteKeys = replaced?.info.noteKeys }
+        // The next ordinary save after confirmation drops this copy.
+        if !wrapped, let prior = replaced?.info, let fields = prior.passwordChangeRow,
+           prior.metadata.bookID == book.id, prior.metadata.md5Hash == book.md5Hash,
+           PasswordChangeJournal.awaitsIndex(book) {
+            record.passwordChangeRow = fields
+        }
         try record.saveRecord(to: book.tmbDirectory)
         bookInfoRevisions[book.id] = record.state.revision
         booksWithRecordsInCloud.remove(book.id)
@@ -1459,12 +1489,14 @@ enum LibraryPersistenceService {
     /// written again. Must run on bookInfoSaveQueue.
     private static func noteRecordInCloud(of book: Book, at item: URL) {
         guard booksWithRecordsInCloud.insert(book.id).inserted else { return }
-        let record = book.isFeedItem ? "its record" : DiagnosticLog.loggablePath(item) // l10n: no (debug log text)
-        logLine(
-            "BOOK_RECORD_IN_CLOUD: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
-                + "\(record) is only in the cloud, so the library index alone "
-                + "holds its saves until the record is on this Mac"
-        )
+        book.withBookLogging {
+            let record = book.isFeedItem ? "its record" : DiagnosticLog.loggablePath(item) // l10n: no (debug log text)
+            logLine(
+                "BOOK_RECORD_IN_CLOUD: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
+                    + "\(record) is only in the cloud, so the library index alone "
+                    + "holds its saves until the record is on this Mac"
+            )
+        }
     }
 
     /// Makes package metadata writes reach the files already in a package
@@ -1732,7 +1764,10 @@ enum LibraryPersistenceService {
         guard case .loaded(var library) = result else { return result }
         library.feedShelf = loadFeedShelf()
         guard isOlder, SyncCenterEnvironment.liveLocate(root) == .local,
-              let record = SyncLocalFiles.lastRecordedLibrary(in: root, preferences: preferences) else { return .loaded(library) }
+              let record = SyncLocalFiles.lastRecordedLibrary(in: root, preferences: preferences) else {
+            PasswordChangeJournal.recover(in: &library)
+            return .loaded(library)
+        }
         logIndexEvent("library.json is older than the sync's last record; the books are read from their packages")
         return .older(rebuilt(from: library, by: record))
     }

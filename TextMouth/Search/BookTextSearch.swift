@@ -37,7 +37,7 @@ package struct TextSearchOptions: Equatable, Hashable, Sendable, Codable {
 ///   `.caseInsensitive` unless case must match, and never `.literal`: a
 ///   precomposed letter and the same letter written with a combining mark
 ///   match each other, as they always did in Search in Book. The apostrophe
-///   of a word is any of its kinds, and a space between words any that a
+///   or double quotation mark of a word is any of its kinds, and a space between words any that a
 ///   typesetter puts there, since a keyboard types one and a book has
 ///   another; a mark or a space on its own is looked for as typed. A soft
 ///   hyphen, which only says where a word may be divided, counts for nothing
@@ -74,8 +74,8 @@ package enum BookTextSearch {
         private enum Pattern: Sendable {
             /// Text to find with NSString's search, the compare options that
             /// search takes, and whether it looks in a text whose apostrophes
-            /// are all straight and whose spaces are all plain, as those of
-            /// the text to find then are.
+            /// and quotation marks are all straight and whose spaces are all
+            /// plain, as those of the text to find then are.
             case literal(String, NSString.CompareOptions, folds: Bool)
             /// A compiled regular expression.
             case regex(NSRegularExpression)

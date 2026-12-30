@@ -92,7 +92,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [7z archives](docs/architecture/state/imports-7z.md): the 7z container, coders, filters, and passwords.
   - [Tar archives](docs/architecture/state/imports-tar.md): tar, gzip, bzip2, xz, and Zstandard, and their stand-in paths.
   - [Zstandard](docs/architecture/state/imports-zstd.md): the decoder, its memory bound, its callers, and what it refuses.
-  - [Password-protected books](docs/architecture/state/protected-books.md): detecting, unlocking, and never writing their text.
+  - [Password-protected books](docs/architecture/state/protected-books.md), encrypted readings and recovery after a stopped save.
   - [Kindle books and FictionBook](docs/architecture/state/imports-kindle.md): KFX, MOBI 6, KF8, and FB2.
   - [Braille files](docs/architecture/state/imports-braille.md): BRF, BRL, PEF, and BARD braille books, and their records.
   - [Braille layout](docs/architecture/state/braille-layout.md): headings, paragraphs, page numbers, and running heads.

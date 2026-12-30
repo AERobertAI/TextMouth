@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The library list's cloud commands (FR02): which a book or a selection
 /// offers, what they are called, and what they do and say. Download Now and
@@ -453,7 +454,8 @@ final class LibraryCloudCommandTests: XCTestCase {
             _ = await fixture.commands.removeDownloads(of: [open], in: fixture.model, from: nil)
         }
 
-        let lines = debugLogLines(containing: marker)
+        let lines = [failing, open].flatMap { debugLogLines(containing: $0.id.logTag) }
+        XCTAssertTrue(debugLogLines(containing: marker).isEmpty, "Cloud commands logged a book title")
         for tag in ["DOWNLOAD_NOW_STARTED", "DOWNLOAD_NOW_FAILED", "REMOVE_DOWNLOAD_STARTED", "REMOVE_DOWNLOAD_REFUSED"] {
             XCTAssertTrue(lines.contains { $0.contains(": \(tag): ") }, "\(tag) is missing from \(lines)")
         }

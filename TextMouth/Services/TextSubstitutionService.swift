@@ -98,12 +98,14 @@ struct SubstitutionPass: Equatable, Sendable {
     }
 
     /// A text that rules look in, with the folded copy that those of several
-    /// words and those with an apostrophe share: made once, for the first of
-    /// them, since an imported lexicon can hold thousands.
+    /// words and those with an apostrophe or a double quotation mark share:
+    /// made once, for the first of them, since an imported lexicon can hold
+    /// thousands.
     struct SearchedText {
         let text: String
-        /// The text with its apostrophes straight and its spaces plain. The
-        /// fold moves no offset, so a match stands at the same place in `text`.
+        /// The text with its apostrophes and double quotation marks straight and
+        /// its spaces plain. The fold moves no offset, so a match stands at the
+        /// same place in `text`.
         private(set) lazy var folded = text.foldingApostrophesAndSpaces()
 
         /// `text`, not folded yet.
@@ -157,15 +159,22 @@ struct SubstitutionPass: Equatable, Sendable {
 
     /// Every match of a plain rule's literal pattern in `searched`, each
     /// searched for after the one before, ignoring letter case unless the
-    /// rule is case sensitive. An apostrophe or a space in its words is any of
-    /// its kinds: a keyboard types one, and a book can have another.
+    /// rule is case sensitive. An apostrophe, a double quotation mark, or a
+    /// space in its words is any of its kinds: a keyboard types one, and a book
+    /// can have another.
     private static func literalReplacements(of rule: SubstitutionRule, in searched: inout SearchedText) -> [Replacement] {
         var results: [Replacement] = []
         let folds = rule.pattern.hasApostropheOrSpaceInWords
         let pattern = folds ? rule.pattern.foldingApostrophesAndSpaces() : rule.pattern
         let nsText = (folds ? searched.folded : searched.text) as NSString
         let fullLength = nsText.length
-        let options: NSString.CompareOptions = rule.caseSensitive ? [] : [.caseInsensitive]
+        // Ignoring case, the system searches by a looser comparison for a
+        // pattern that begins with a digit, or with a mark before one: it takes
+        // 6” for 6", 6… for 6..., 6² for 62, and a no-break space for a plain
+        // one. So case is ignored only where a letter has another case, and a
+        // rule without such a letter finds just what was typed.
+        let ignoresCase = !rule.caseSensitive && pattern.lowercased() != pattern.uppercased()
+        let options: NSString.CompareOptions = ignoresCase ? [.caseInsensitive] : []
         var remaining = NSRange(location: 0, length: fullLength)
 
         while remaining.length > 0 {
@@ -607,12 +616,16 @@ final class TextSubstitutionService: ObservableObject {
 
     /// Match a literal between Unicode word boundaries. A combining mark
     /// belongs to the preceding letter, and the literal itself can be
-    /// punctuation such as "|", where a plain \b would fail. An apostrophe
-    /// in the word is any of its kinds, as in a rule of no whole word.
+    /// punctuation such as "|", where a plain \b would fail. An apostrophe or
+    /// a double quotation mark in the word is any of its kinds, as in a rule
+    /// of no whole word. No space comes here, of any kind: a rule of several
+    /// words is never a whole-word one (`SubstitutionRule.isWholeWordEffective`).
     private static func wholeWordPattern(_ literal: String) -> String {
         var escaped = NSRegularExpression.escapedPattern(for: literal)
         if literal.hasApostropheOrSpaceInWords {
-            escaped = escaped.foldingApostrophes().replacingOccurrences(of: "'", with: "['\u{2018}\u{2019}\u{02BC}]")
+            escaped = escaped.foldingApostrophesAndSpaces()
+                .replacingOccurrences(of: "'", with: "['\u{2018}\u{2019}\u{02BC}]")
+                .replacingOccurrences(of: "\"", with: "[\"\u{201C}-\u{201F}]")
         }
         return "(?<![\\p{L}\\p{N}\\p{M}_])\(escaped)(?![\\p{L}\\p{N}\\p{M}_])"
     }

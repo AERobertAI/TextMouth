@@ -163,6 +163,14 @@ struct TMouth {
         return clean
     }
 
+    /// `label` and `value` on one line, with the colon as the interface's
+    /// language writes it. The invisible marks that keep text of both
+    /// directions in order stay out: one would come along with an address
+    /// copied from Terminal, which then leads nowhere.
+    static func labelled(_ label: String, _ value: String) -> String {
+        InterfaceLanguagePickerWording.withoutIsolates(SentenceWording.labelled(label, field(value)))
+    }
+
     /// One well-formed UTF-8 document per invocation, even for many rows.
     func json(_ object: Any) throws {
         var bytes = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes])
@@ -188,7 +196,7 @@ struct TMouth {
         let count = 4096
         var buffer = [CChar](repeating: 0, count: count)
         defer { _ = memset_s(&buffer, count, 0, count) }
-        guard readpassphrase(ProtectionWording.passwordLabel + ": ", &buffer, count, passwordFlags) != nil,
+        guard readpassphrase(labelled(ProtectionWording.passwordLabel, ""), &buffer, count, passwordFlags) != nil,
               let end = buffer.firstIndex(of: 0), end > 0, end < count - 1 else { return nil }
         return Secret(bytes: buffer.prefix(end).map(UInt8.init(bitPattern:)))
     }

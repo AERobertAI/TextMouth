@@ -1757,9 +1757,11 @@ extension PlaceRelocator {
     /// start; `skipped`'s own anchor when none can be captured there. It is
     /// the same skip, following its heading, so it keeps the keys of
     /// `skipped` that this TextMouth does not know (V04), as a position and
-    /// a bookmark keep theirs when they are moved (`moved(_:to:in:)`).
+    /// a bookmark keep theirs when they are moved (`moved(_:to:in:)`), and
+    /// its length, until a reader measures it in the new text.
     private static func skip(of heading: Heading, keeping skipped: SkippedHeading, in new: BookWords) -> SkippedHeading {
         var moved = SkippedHeading(heading, anchor: TextAnchor(capturingAt: start(of: heading), in: new) ?? skipped.anchor)
+        moved.length = skipped.length
         moved.unknownKeys = skipped.unknownKeys
         return moved
     }

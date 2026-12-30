@@ -127,17 +127,22 @@ struct PhoneBookmarkRemoval {
     /// The same question in the reader, over a sheet and in Bookmarks.
     var title: String { PhoneReaderWording.removeBookmarkTitle(bookmark) }
 
-    /// What is said when `remove(from:)` removed nothing, in the reader and in Bookmarks.
+    /// What is said if the book or note changed since the question.
     var refusal: String { PhoneBookmarksWording.notRemoved(number: bookmark.number) }
 
     /// Check the library itself, since its change may not have reached the
-    /// reader yet. Never remove a changed note or one in another book.
+    /// reader yet. Return nil for success, otherwise the one sentence to
+    /// say after the alert closes. A protected note can be unchanged and
+    /// still unavailable. Keep the library's explanation in that case.
     @MainActor
-    func remove(from reader: ReaderViewModel) -> Bool {
+    func remove(from reader: ReaderViewModel) -> String? {
         guard !reader.hasClosed, reader.book.id == bookID,
-              reader.libraryViewModel.bookmarksForBook(bookID).contains(bookmark) else { return false }
-        reader.removeBookmark(bookmark)
-        return true
+              reader.libraryViewModel.bookmarksForBook(bookID).contains(bookmark) else { return refusal }
+        var removed = false
+        let said = VoiceOverAnnouncer.collectingAnnouncements {
+            removed = reader.removeBookmark(bookmark)
+        }
+        return removed ? nil : (said.first?.message ?? refusal)
     }
 }
 
@@ -243,27 +248,16 @@ extension ReaderViewModel {
     /// and says which bookmark it made, or, a moment later, that it made
     /// none. It returns the bookmark added, for focus to land on.
     ///
-    /// It takes the steps of the Mac's own add (`addBookmark(at:label:)` in
-    /// `ReaderViewModel+Bookmarks.swift`), which takes a place in the text
-    /// the reader holds now, not one kept from before. The Mac never calls
-    /// this.
+    /// A note written while the book plays may outlast its chapter. Save
+    /// at the place taken when Add Bookmark opened.
     @discardableResult
     func addBookmark(at place: PhoneBookmarkPlace, note: String) -> Bookmark? {
-        let existingIDs = Set(libraryViewModel.bookmarksForBook(book.id).map(\.id))
-        libraryViewModel.addBookmark(
-            bookID: book.id,
-            chapterIndex: place.chapterIndex,
-            characterOffset: place.characterOffset,
-            label: note,
-            anchor: anchorToSave(at: TextPlace(chapter: place.chapterIndex, offset: place.characterOffset)),
-            audioPlace: audioEdition?.mark(at: .init(chapter: place.chapterIndex, offset: place.characterOffset)),
-            passage: place.passage
+        let added = storeBookmark(
+            at: TextPlace(chapter: place.chapterIndex, offset: place.characterOffset), label: note, passage: place.passage
         )
-        bookmarks = libraryViewModel.bookmarksForBook(book.id)
-        let added = bookmarks.first { !existingIDs.contains($0.id) }
         if let added {
             announceToVoiceOver(Self.bookmarkAddedAnnouncement(number: added.number))
-        } else {
+        } else if libraryViewModel.bookByID(book.id) == nil {
             // The Mac's sentence for a book the library no longer holds,
             // said once focus has settled, as the Mac says it.
             let sentence = Self.bookmarkNotAddedAnnouncement(bookTitle: book.title)

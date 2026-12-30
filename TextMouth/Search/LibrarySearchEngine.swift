@@ -36,6 +36,30 @@ package struct LibrarySearchBook: Sendable, Identifiable, Equatable {
     /// Its own file, whose password, if it has one, is why it has no text
     /// (FU10); nil for an audiobook and a book made in a test that names none.
     package var ownFileURL: URL?
+    /// A folder or a ZIP can have a reader its extension does not name.
+    package var ownFormat: BookFormat?
+
+    /// Even with the source offline, the wrapper's exact name gives
+    /// the listener the reason the saved text cannot be searched.
+    fileprivate var knownToBeProtected: Bool {
+        guard let source = ownFileURL, !isAudiobook else { return false }
+        if ownFormat == .comic, SealedFile.libraryFormat(of: source, for: id) != nil { return true }
+        return ProtectionDetector.keptScheme(ofFileAt: source) != nil || UnlockedSources.isUnlocked(source)
+    }
+
+    /// A stale content.md or a downloaded search copy cannot speak for a
+    /// protected file, even when another window has its key. Ask only on
+    /// a search worker, never while building the Library's rows.
+    fileprivate var excludesText: Bool { knownToBeProtected || sourceIsProtected }
+
+    /// Check the file only when there is some text we might use.
+    fileprivate var sourceIsProtected: Bool {
+        guard let source = ownFileURL, !isAudiobook else { return false }
+        guard let format = ownFormat ?? BookFormat.format(forExtension: source.pathExtension) else {
+            return DatalessFiles.withoutDownloading { SealedFile.recognizes(source) }
+        }
+        return ProtectionDetector.isProtected(fileAt: source, format: format, bookID: id)
+    }
 
     /// The book with these fields; tests make their own, and the app makes
     /// one from a library row (`init(_:)`, in the app, which knows `Book`).
@@ -386,8 +410,7 @@ fileprivate struct BookReader: Sendable {
         case .withoutText:
             // A password is why a protected book has none; said apart (FU10).
             // The kept answer only: the file is never read here.
-            let isLocked = book.ownFileURL.flatMap { ProtectionDetector.keptScheme(ofFileAt: $0) } != nil
-            return BookRead(state: isLocked ? .locked : .withoutText)
+            return BookRead(state: book.knownToBeProtected ? .locked : .withoutText)
         case .stored(let file, let storedKey):
             if let read = searchStored(file, of: book, order: order, buffer: &buffer, isCancelled: isCancelled) {
                 var stored = read
@@ -499,24 +522,35 @@ extension LibrarySearchTextStore {
     /// of content.md for its identity, and the header of the book's file,
     /// when there is one.
     package func lookUp(_ book: LibrarySearchBook, fileAccess: any LibrarySearchFileAccess) -> LibrarySearchTextLookup {
+        // A known lock and one found at the file retire the same cache.
+        func locked() -> LibrarySearchTextLookup {
+            remove(bookID: book.id)
+            return .withoutText
+        }
+        if book.knownToBeProtected { return locked() }
         if let package = book.packageURL, fileAccess.isInCloud(package) {
             return .inCloud
         }
         if fileAccess.isInCloud(book.contentURL) {
             return .inCloud
         }
-        guard let identity = ContentFileIdentity(of: book.contentURL) else {
+        // A missing reading needs no source probe. A pointer to a
+        // downloaded search copy needs the same check as a local one.
+        let local = ContentFileIdentity(of: book.contentURL)
+        let identity: ContentFileIdentity
+        if let local {
+            identity = local
+        } else {
             guard let placeholder = fileAccess.placeholder(of: book) else { return .withoutText }
             guard case .pointer(let version) = placeholder else { return .inCloud }
-            let key = LibrarySearchTextKey(content: version, bookTitle: book.title, tableReading: book.tableReading)
-            guard let file = open(bookID: book.id, key: key) else { return .inCloud }
-            return .stored(file, key: key)
+            identity = version
         }
+        if book.sourceIsProtected { return locked() }
         let key = LibrarySearchTextKey(content: identity, bookTitle: book.title, tableReading: book.tableReading)
         if let file = open(bookID: book.id, key: key) {
             return .stored(file, key: key)
         }
-        return .unprepared(key: key)
+        return local == nil ? .inCloud : .unprepared(key: key)
     }
 
     /// The search text of `book`, parsed from its content.md, whose identity
@@ -534,6 +568,7 @@ extension LibrarySearchTextStore {
         gate: LibrarySearchPreparingGate,
         isCancelled: () -> Bool
     ) -> LibrarySearchPreparing {
+        guard !book.excludesText else { return .unreadable }
         let size = Int(clamping: key.content.byteCount)
         guard gate.enter(size, isCancelled: isCancelled) else { return .cancelled }
         defer { gate.leave(size) }
@@ -554,6 +589,11 @@ extension LibrarySearchTextStore {
         if ContentFileIdentity(of: book.contentURL) == key.content {
             try? store(text, for: book.id, key: key)
         }
+        // Protection can race a parse that started on the former file.
+        if book.excludesText {
+            remove(bookID: book.id)
+            return .unreadable
+        }
         return .prepared(text)
     }
 
@@ -561,12 +601,14 @@ extension LibrarySearchTextStore {
     /// search text. Its key describes the local pointer, never a temporary
     /// file. The caller serializes parses and removes the checked original.
     package func cacheDownload(at url: URL, for book: LibrarySearchBook, version: ContentFileIdentity) throws {
+        guard !book.excludesText else { throw CocoaError(.fileReadNoPermission) }
         let bytes = try Data(contentsOf: url, options: .mappedIfSafe)
         let markdown = try ContentMarkdown.cacheText(from: bytes, at: url, tables: book.tableReading)
         let text = parsed(markdown, for: book)
         try Task.checkCancellation()
         let key = LibrarySearchTextKey(content: version, bookTitle: book.title, tableReading: book.tableReading)
         try store(text, for: book.id, key: key)
+        if book.excludesText { remove(bookID: book.id) }
     }
 
     /// A downloaded text and one in the package must agree on offsets.

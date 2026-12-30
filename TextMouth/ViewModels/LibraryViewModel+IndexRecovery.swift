@@ -384,6 +384,7 @@ extension LibraryViewModel {
             unreadableRows: arrangement.unreadableRows
         )
         library.unknownKeys = arrangement.unknownSections
+        recoveryWindow = windowRouter.libraryWindowInFront
         showIndexRecoveryOptions = true
     }
 

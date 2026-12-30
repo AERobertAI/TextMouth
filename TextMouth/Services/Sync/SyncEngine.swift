@@ -394,6 +394,10 @@ actor SyncEngine {
             return SyncValueCoding.isSame(winner.value, value, for: key)
         })
 
+        // A privacy change must also travel on the first record after
+        // relaunch. An ordinary merge ignores an anchor-only difference.
+        projection.retirePrivateValues(from: baseline, in: &changes)
+
         // A device with receipts sends only explicit book removals. The
         // engine's standalone histories model edits directly, without a host.
         // Keep the launch hold intact for everything else, even another book

@@ -201,7 +201,7 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
         let row = try XCTUnwrap(rows.sections.flatMap(\.rows).first)
         XCTAssertFalse(row.label.contains(ReadingListWording.inReadingListNote), row.label)
-        XCTAssertEqual(row.commands.map(\.action), [.bookInfo, .removeFromReadingList, .moveToFolder, .export, .remove])
+        XCTAssertEqual(row.commands.map(\.action), [.bookInfo, .removeFromReadingList, .moveToFolder, .export, .setPassword, .remove])
     }
 
     // MARK: - What Republishes
@@ -499,6 +499,7 @@ final class PhoneLibraryRowsTests: XCTestCase {
                 PhoneLibraryFixture.book("Cooper's Yard"),
                 PhoneLibraryFixture.book("Coopers and Smiths"),
                 PhoneLibraryFixture.book("Pilot\u{2019}s Almanac"),
+                PhoneLibraryFixture.book("\u{201C}Second\u{201D} Boat"),
             ],
             folders: [folder]
         ))
@@ -510,6 +511,8 @@ final class PhoneLibraryRowsTests: XCTestCase {
             rows.search(for: "children\(mark)s")
             XCTAssertEqual(rows.rowIDs, [.folder(folder.id)], mark)
         }
+        rows.search(for: "\"second\" b")
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["\u{201C}Second\u{201D} Boat"], "So with double quotation marks")
     }
 
     /// A French title has a no-break space before its question mark, and an EPUB keeps it: a search finds the title by the
@@ -657,8 +660,8 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
         let listed = rows.sections.flatMap(\.rows)
         XCTAssertEqual(listed.map(\.title), ["Kiln Atlas", "Granary"])
-        XCTAssertEqual(listed.first?.commands.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .moveDown, .remove])
-        XCTAssertEqual(listed.last?.commands.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .moveUp, .remove])
+        XCTAssertEqual(listed.first?.commands.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .setPassword, .moveDown, .remove])
+        XCTAssertEqual(listed.last?.commands.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .setPassword, .moveUp, .remove])
     }
 
     /// Once a row leaves, focus goes to the row after it, or the one before

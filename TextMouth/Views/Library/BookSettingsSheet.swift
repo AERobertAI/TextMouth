@@ -141,6 +141,7 @@ struct BookSettingsSheet: View {
         case .chapterNames: BookChapterNamesRows(model: model.chapterNames)
         case .pictures: BookPictureCountRow()
         case .keptOnAllDevices: KeptOnAllDevicesRows(book: model.openedBook, library: model.library)
+        case .sealedText: SealedTextSwitch(book: model.book)
         case .keptCopies: keptCopies
         }
     }
@@ -261,6 +262,51 @@ struct BookSettingsSheet: View {
         #else
         BookWebRows(book: model.openedBook, library: model.library, isBusy: $webRowsAreBusy)
         #endif
+    }
+
+    /// A per-book opt-out lives in the package. Don't probe a cloud folder
+    /// on the main thread or show the switch as on when Storage forbids it.
+    private struct SealedTextSwitch: View {
+        let book: Book
+        @State private var enabled = false
+        @State private var allowed = false
+        @State private var busy = true
+        @State private var failed = false
+
+        /// Make the global choice explicit even with VoiceOver hints off.
+        var body: some View {
+            Toggle(ProtectionWording.keepBookText, isOn: Binding(
+                get: { allowed && enabled }, set: change
+            ))
+            .disabled(!allowed || busy)
+            .accessibilityHint(ProtectionWording.keepTextHint)
+            .task(id: book.id) {
+                allowed = SealedText.preference.read(from: TextMouthRuntime.current.preferences)
+                enabled = await OffMainWork.run { [book] in SealedText.enabled(for: book) }
+                busy = false
+            }
+            .alert(ProtectionWording.choiceFailed, isPresented: $failed) {
+                Button(CommonWording.ok, role: .cancel) {}
+            }
+            if !busy && !allowed { Text(ProtectionWording.storageOff).rowText() }
+        }
+
+        /// Publish only a saved change. A failed removal can still have
+        /// written the marker, so always read the result back.
+        private func change(_ value: Bool) {
+            busy = true
+            Task {
+                let result = await OffMainWork.run { [book] in
+                    StorageBoundary.shared.perform(.textExtraction) { _ in
+                        let saved = (try? SealedText.setEnabled(value, for: book)) != nil
+                        return (saved, SealedText.enabled(for: book))
+                    }
+                }
+                enabled = result.1
+                failed = !result.0
+                busy = false
+            }
+        }
     }
 
     /// Opens the book's kept copies, while it has any: "Kept Copies, 2, 1.3 MB".

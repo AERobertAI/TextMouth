@@ -46,6 +46,10 @@ final class StoreBackupTests: XCTestCase {
         let sandbox = try makeSandboxDirectory("store-backup-protected")
         let (backup, _) = makeBackup(sandbox)
         let locked = try makeProtectedPackage(in: sandbox)
+        for name in [PackageFileNames.pictureDescriptionsFileName, PackageFileNames.transcriptFileName,
+                     PackageFileNames.transcriptBeforeCleanupFileName] {
+            try Data("A different plain copy".utf8).write(to: locked.appendingPathComponent(name))
+        }
         let result = try backup.back(up: locked, bookID: bookID)
         XCTAssertEqual(result.manifest.files.map(\.path), ["book.epub", "bookInfo.json"])
 
@@ -124,7 +128,7 @@ final class StoreBackupTests: XCTestCase {
         XCTAssertEqual(check.manifest.files.first { $0.path == name }?.sha256, source.sha256)
     }
 
-    /// 0.6.10 can back up descriptions and rewrite the pointer without
+    /// 0.6.10 can back up a companion and rewrite the pointer without
     /// even the zero-time entry for the protected file still on disk.
     private func forgottenSource(in sandbox: URL, backup: StoreBackup) throws -> URL {
         let older = try makeProtectedPackage(in: sandbox)
@@ -136,13 +140,15 @@ final class StoreBackupTests: XCTestCase {
 
         // With no source hint the protected-book filter gives us the
         // same manifest and pointer as 0.6.10.
-        let descriptions = TextMouthPaths.pictureDescriptionsFileName
-        try Data("New descriptions".utf8).write(to: older.appendingPathComponent(descriptions))
+        // A numeric page map still travels. Picture descriptions are
+        // now private, so they cannot stand for this companion.
+        let pages = "notes.apnx"
+        try Data([0, 2, 4]).write(to: older.appendingPathComponent(pages))
         let omitted = try backup.back(up: older, bookID: bookID, source: SyncPlaceholder.defaultContentName)
         try backup.markUploaded(package: older, bookID: bookID, result: omitted)
         let before = try XCTUnwrap(StoreFetch.pointer(in: older))
         XCTAssertEqual(before.uploaded, omitted.manifestName)
-        XCTAssertEqual(before.files.map(\.path).sorted(), ["bookInfo.json", descriptions].sorted())
+        XCTAssertEqual(before.files.map(\.path).sorted(), ["bookInfo.json", pages].sorted())
         return locked
     }
 
@@ -154,7 +160,7 @@ final class StoreBackupTests: XCTestCase {
             let sandbox = try makeSandboxDirectory("protected-forgotten-source")
             let (backup, drive) = makeBackup(sandbox)
             let name = "content.md.notes.epub"
-            let descriptions = TextMouthPaths.pictureDescriptionsFileName
+            let pages = "notes.apnx"
 
             // The first device published the plain file.
             let current = sandbox.appendingPathComponent("Current.tmb")
@@ -201,7 +207,7 @@ final class StoreBackupTests: XCTestCase {
             XCTAssertEqual(copies, [saved])
             XCTAssertEqual(try Data(contentsOf: kept), encrypted)
             XCTAssertEqual(try Data(contentsOf: file), bytes)
-            XCTAssertEqual(try Data(contentsOf: current.appendingPathComponent(descriptions)), Data("New descriptions".utf8))
+            XCTAssertEqual(try Data(contentsOf: current.appendingPathComponent(pages)), Data([0, 2, 4]))
 
             // It goes back up, and the upgraded device keeps its own file beside it.
             let repair = try backup.back(up: current, bookID: bookID, source: name)

@@ -733,8 +733,7 @@ final class PhoneReaderModel {
         // Both alerts close over a control VoiceOver may already be naming.
         answer(after: VoiceOverAnnouncer.afterSheetDelay) { reader in
             let message = question.remove(from: reader)
-                ? ReaderViewModel.bookmarkRemovedAnnouncement(number: question.bookmark.number)
-                : question.refusal
+                ?? ReaderViewModel.bookmarkRemovedAnnouncement(number: question.bookmark.number)
             reader.announceToVoiceOverWhenQuiet(message)
         }
     }

@@ -196,7 +196,8 @@ final class PhoneBookmarksVocabularyTests: XCTestCase {
             contentsOf: AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Reader/PhoneBookmarksSheet.swift"),
             encoding: .utf8
         )
-        XCTAssertTrue(sheet.contains("PhoneAnnouncer.say(question.refusal, after: VoiceOverAnnouncer.afterSheetDelay)"))
+        XCTAssertTrue(sheet.contains("if let refusal = question.remove(from: reader)"))
+        XCTAssertTrue(sheet.contains("PhoneAnnouncer.say(refusal, after: VoiceOverAnnouncer.afterSheetDelay)"))
         XCTAssertFalse(sheet.contains("RemovalText.libraryChanged"))
     }
 

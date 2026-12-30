@@ -404,10 +404,14 @@ enum BookCloudError: Error, Equatable, Sendable {
             return "offline" // l10n: no (debug log text)
         case .stalled(let seconds):
             return "stalled for \(seconds) seconds" // l10n: no (debug log text)
-        case .provider(let message), .removalFailed(let message):
-            return "the sync service said: \(message)" // l10n: no (debug log text)
-        case .webAddress(let reason):
-            return "its web address: \(reason)" // l10n: no (debug log text)
+        // A provider or web server can quote a package name and part of
+        // the file. Keep its own words for the listener's alert only.
+        case .provider:
+            return "the sync service reported an error" // l10n: no (debug log text)
+        case .removalFailed:
+            return "the sync service refused removal" // l10n: no (debug log text)
+        case .webAddress:
+            return "the web download failed" // l10n: no (debug log text)
         case .notUploaded:
             return "changes not uploaded" // l10n: no (debug log text)
         case .cloudCopyNotProven(let doubt):
@@ -616,7 +620,7 @@ enum BookCloudWording {
     static func logReason(_ doubt: CloudCopyDoubt) -> String {
         switch doubt {
         case .uploadNotReported: return "the sync service gave no upload state" // l10n: no (debug log text)
-        case .uploadFailed(let message): return "the upload failed: \(message)" // l10n: no (debug log text)
+        case .uploadFailed: return "the upload failed" // l10n: no (debug log text)
         case .inConflict: return "the sync service holds conflicting versions" // l10n: no (debug log text)
         case .notCurrent: return "the copy here is not said to be current" // l10n: no (debug log text)
         case .currentNotReported: return "the sync service reports no downloading status at all" // l10n: no (debug log text)

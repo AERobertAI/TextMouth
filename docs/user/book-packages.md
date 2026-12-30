@@ -16,8 +16,11 @@ A package holds:
 ## The book's own file
 <!-- id: book-own-file; keys: original file, audiobook tracks, DAISY audio, manifest.json; src: TextMouth/Services/FileImportService+Packages.swift -->
 
-The book's own file, under its original name.
-An audiobook made of several tracks keeps them in a folder instead; one converted from a DAISY audio ZIP also has a manifest.json listing its sections and the stretches of audio each one plays.
+The book's own file keeps its name until you [give it a password](book-passwords.md).
+Then a .cbz holds it, and `.reading.sealed` can hold its encrypted text.
+`.without-sealed-text` turns off that copy.
+An audiobook of tracks keeps them in a folder.
+One from a DAISY audio ZIP also has a manifest.json listing its sections and the stretches each plays.
 A Kindle book added with its [.apnx page file](reads-pages-and-limits.md#pages-in-mobi-books) keeps that file beside it.
 
 ## .convertedOriginals, the originals of converted audio

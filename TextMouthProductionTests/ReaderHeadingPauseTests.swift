@@ -475,6 +475,26 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement)
     }
 
+    /// The time remaining leaves out a chapter skipped ahead, from the moment it is skipped (FU143). A listener inside it
+    /// hears it to its end, so there it counts.
+    func testAnAudiobooksTimeRemainingLeavesOutTheChaptersSkippedAhead() throws {
+        let reader = try reader(initialPause: 0)
+        let whole = reader.timeRemaining, chapter = whole / 3
+        let fares = try XCTUnwrap(reader.headings.first { $0.text == "Fares" })
+        reader.toggleHeadingSkip(fares)
+        for (place, left) in [
+            (TextPlace(chapter: 0, offset: 0), chapter * 2), (TextPlace(chapter: 0, offset: 50), chapter * 1.5),
+            (TextPlace(chapter: 1, offset: 0), chapter), (TextPlace(chapter: 1, offset: 50), chapter * 1.5),
+            (TextPlace(chapter: 2, offset: 0), chapter),
+        ] {
+            reader.cursorPlace = place
+            XCTAssertEqual(reader.timeRemaining, left, accuracy: 0.001, "\(place)")
+        }
+        reader.cursorPlace = TextPlace(chapter: 0, offset: 0)
+        reader.toggleHeadingSkip(fares)
+        XCTAssertEqual(reader.timeRemaining, whole, accuracy: 0.001)
+    }
+
     /// With every later chapter skipped, the book ends where it stands.
     func testAnAudiobookEndsBeforeItsSkippedLastChapters() throws {
         let reader = try reader(skipping: ["Fares", "Timetable"], initialPause: 0)

@@ -476,6 +476,9 @@ final class ConfigService: ObservableObject {
         /// read after its column's name
         /// (`SpreadsheetPreferences.namesColumns`, FR58, FR25).
         var namesSpreadsheetColumns: Bool?
+
+        /// Keep a protected book's reading in an encrypted file (FR41).
+        var keepsSealedText: Bool?
         /// Whether a document's headers and footers are read with its text
         /// (`DocumentPreferences.readsHeadersAndFooters`, DR16).
         var readsHeadersAndFooters: Bool?
@@ -676,6 +679,7 @@ final class ConfigService: ObservableObject {
                 PictureInstructions.validated(text)
             }
             namesSpreadsheetColumns = fields.optionalFlag(.namesSpreadsheetColumns)
+            keepsSealedText = fields.optionalFlag(.keepsSealedText)
             readsHeadersAndFooters = fields.optionalFlag(.readsHeadersAndFooters)
             readsDocumentComments = fields.optionalFlag(.readsDocumentComments)
             readsSlideNumbers = fields.optionalFlag(.readsSlideNumbers)
@@ -791,6 +795,7 @@ final class ConfigService: ObservableObject {
                 mirrored += sameNames(PicturePreferences.keys)
                 // Tables and Spreadsheets: whether each cell follows its column's name (FR58, FR25).
                 mirrored += sameNames([SpreadsheetPreferences.namesColumns.key, LibraryRowPreferences.showsNarrator.key])
+                mirrored += sameNames([SealedText.preference.key])
                 // Documents: whether their headers and footers (DR16) and their comments (DR15) are read.
                 mirrored += sameNames(MarginReading.switches.map(\.key))
                 // Braille (FMT21): the table braille files are read and written with.
