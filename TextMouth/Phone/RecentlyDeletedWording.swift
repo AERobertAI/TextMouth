@@ -152,7 +152,7 @@ extension RecentlyDeletedWording {
         }
         if let note = availability(entry) { fields.append(note) }
         fields.append(StorageWording.size(entry.bytes))
-        return fields.filter { !$0.isEmpty }.joined(separator: ", ")
+        return SentenceWording.commaJoined(fields.filter { !$0.isEmpty })
     }
 
     /// Distinguish a download the listener can request from a missing file.

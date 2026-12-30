@@ -368,6 +368,35 @@ final class RightToLeftLayoutTests: XCTestCase {
         XCTAssertNil(SentenceWording.simplePairSeparator(in: "%@"))
     }
 
+    /// The iPhone's Where Am I?, both apps' heading jump and the line about Recently Deleted put the language's own comma
+    /// between their parts, each of which keeps its direction. They had English's comma in every language.
+    func testTheListsThatAListenerHearsUseTheLanguagesComma() {
+        let place = PhoneWhereAmIParts(
+            heading: "The Battle", remainingInHeading: nil, pageLabel: "", timeIntoRecording: nil, percentComplete: 30,
+            timeRemaining: 10_800, speed: nil, isFinished: true
+        )
+        let group = Heading(level: 1, text: "Season One", chapterIndex: 0, characterOffset: 0)
+        let track = Heading(level: 2, text: "Elegy", chapterIndex: 0, characterOffset: 0)
+        /// What each of the three says now.
+        func heard() -> [String] {
+            [
+                PhoneReaderControls.whereAmIValue(place),
+                ReaderViewModel.headingAnnouncement(arrivingAt: track, in: [group, track]),
+                RecentlyDeletedBooks().summary,
+            ]
+        }
+        XCTAssertEqual(heard().prefix(2), ["The Battle, Finished", "Heading: Season One, Elegy"])
+        InterfaceLanguage.withScope(language: "ar", region: "US") {
+            for words in heard() {
+                XCTAssertTrue(words.contains("\u{2069}، \u{2068}"), words)
+                XCTAssertFalse(words.contains(", "), words)
+            }
+        }
+        InterfaceLanguage.withScope(language: "ja", region: "JP") {
+            for words in heard() { XCTAssertTrue(words.contains("、") && !words.contains(", "), words) }
+        }
+    }
+
     /// Displayed search snippets isolate their text and ellipses with FSI/PDI
     /// whenever snippet direction differs from interface direction, and leave
     /// same-direction snippets unchanged.

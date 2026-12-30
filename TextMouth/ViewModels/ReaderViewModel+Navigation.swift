@@ -380,7 +380,7 @@ extension ReaderViewModel {
     /// left out of a place they share; one alone is said as before.
     nonisolated static func headingAnnouncement(arrivingAt heading: Heading, in headings: [Heading]) -> String {
         let words = headingsSharingPlace(with: heading, in: headings).compactMap(\.text.nonBlank)
-        let shown = words.isEmpty ? heading.text : words.joined(separator: ", ")
+        let shown = words.isEmpty ? heading.text : SentenceWording.commaJoined(words)
         // Translators: Announced on reaching a heading. %@: heading text (comma-joined if several).
         return InterfaceText.line("readerViewModel.headingAnnouncement", "Heading: \(shown)")
     }

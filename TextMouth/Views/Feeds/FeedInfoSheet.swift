@@ -572,7 +572,7 @@ struct FeedItemDescription: Identifiable, Equatable {
         if let duration = item.duration {
             details.append(TimeFormatting.spoken(duration))
         }
-        self.details = details.joined(separator: ", ")
+        self.details = SentenceWording.commaJoined(details)
         let content = item.content?.plainText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let summary = item.summary?.plainText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         text = !content.isEmpty ? content : (!summary.isEmpty ? summary : FeedWording.noDescription(isArticle: item.isArticle))
