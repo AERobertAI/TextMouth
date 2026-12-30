@@ -548,18 +548,25 @@ enum FormattedTextScript {
           || /^(presentation|none)$/.test(element.getAttribute('role') || '');
         const nameOf = (element) => (element.getAttribute('aria-label') || '').trim()
           || (element.getAttribute('title') || '').trim();
+        // TextMouth's words among the book's are in the interface's language,
+        // and say so where the page names one, as in TextMouth's own page.
+        const nameInOurWords = (element, attribute, words) => {
+          element.setAttribute(attribute, words);
+          if (element.closest('[lang]')) { element.setAttribute('lang', options.ourLanguage); }
+        };
         document.querySelectorAll('img').forEach((image) => {
           if (isDecoration(image) || (image.getAttribute('alt') || '').trim()) { return; }
-          image.setAttribute('alt', nameOf(image) || options.picture);
+          const name = nameOf(image);
+          if (name) { image.setAttribute('alt', name); } else { nameInOurWords(image, 'alt', options.picture); }
         });
         // A drawing that holds a picture, or no words, is one picture too.
         document.querySelectorAll('svg').forEach((drawing) => {
           if (drawing.parentElement && drawing.parentElement.closest('svg')) { return; }
           if (isDecoration(drawing) || drawing.getAttribute('role') || nameOf(drawing)) { return; }
           if (!drawing.querySelector('image') && /[\p{L}\p{N}]/u.test(drawing.textContent)) { return; }
-          const title = drawing.querySelector('title');
+          const title = drawing.querySelector('title')?.textContent.trim();
           drawing.setAttribute('role', 'img');
-          drawing.setAttribute('aria-label', (title && title.textContent.trim()) || options.picture);
+          if (title) { drawing.setAttribute('aria-label', title); } else { nameInOurWords(drawing, 'aria-label', options.picture); }
         });
 
         // A footnote's link says what it is: "Footnote 3", not "3".
@@ -567,7 +574,7 @@ enum FormattedTextScript {
         links.forEach((link) => {
           const text = link.textContent.trim();
           if (text && !link.getAttribute('aria-label') && isNoteLink(link)) {
-            link.setAttribute('aria-label', options.footnote.replace('%@', () => text));
+            nameInOurWords(link, 'aria-label', options.footnote.replace('%@', () => text));
           }
         });
 

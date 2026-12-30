@@ -208,7 +208,7 @@ final class FormattedBookSourceTests: XCTestCase {
 
         let prepared = await page.script("return textmouth.prepare(options)", ["options": [
             "style": styled, "css": FormattedTextScript.ownStyleSheet(usesBookStyle: styled),
-            "name": "Reading", "language": language, "picture": "Picture", "footnote": "Note %@"
+            "name": "Reading", "language": language, "ourLanguage": "en", "picture": "Picture", "footnote": "Note %@"
         ]]) as? [String: Any]
         let texts = try XCTUnwrap(prepared?["texts"] as? [String])
         let blocks = try XCTUnwrap(prepared?["blocks"] as? [Int])
@@ -288,6 +288,21 @@ final class FormattedBookSourceTests: XCTestCase {
             let language = await page.script("return document.querySelector('p').closest('[lang]')?.lang ?? 'none'") as? String
             XCTAssertEqual(language, expected, named)
         }
+    }
+
+    /// "Picture" and "Note 1" are TextMouth's words, in the interface's language, among a German book's own.
+    @MainActor
+    func testTextMouthsWordsInABooksPageSayTheirLanguage() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body><p>Halt<sup><a href="#n">1</a></sup></p><img src="a.png"><img src="b.png" title="Boot">
+            <svg width="9" height="9"></svg></body></html>
+            """, reading: "Halt1", in: page, language: "de")
+        let languages = await page.script("""
+            return Array.from(document.querySelectorAll('a, img, svg'), (element) => element.closest('[lang]').getAttribute('lang')).join();
+            """) as? String
+        XCTAssertEqual(languages, "en,en,de,en")
     }
 
     /// What the reading text leaves out is no copy for its words: a title that the book hides before the one that shows, or an

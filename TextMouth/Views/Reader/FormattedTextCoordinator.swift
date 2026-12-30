@@ -1365,14 +1365,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         guard let ownPage, let shown else { return }
         let generation = generation
         let (readings, names, index) = readings(of: ownPage, shown: shown)
+        let labels = labels(forChapter: shown.chapterIndex)
         let options: [String: Any] = [
             // A web archive's own pictures and style sheets, by number.
             "base": ownWebFiles?.base ?? "", // l10n: no (script)
             "resources": ownWebFiles?.addresses ?? [], // l10n: no (script)
             "style": ownPage.usesBookStyle, // l10n: no (script)
             "css": FormattedTextScript.ownStyleSheet(usesBookStyle: ownPage.usesBookStyle), // l10n: no (script)
-            "name": labels(forChapter: shown.chapterIndex).contentName, // l10n: no (script)
-            "language": reader?.language ?? "", // l10n: no (script)
+            "name": labels.contentName, // l10n: no (script)
+            "language": reader?.language ?? "", "ourLanguage": labels.language, // l10n: no (script)
             "picture": BookContentWording.pictureName, // l10n: no (script)
             // The script puts the link's own text where the mark stands.
             "footnote": BookContentWording.footnoteLink("%@"), // l10n: no (script)
