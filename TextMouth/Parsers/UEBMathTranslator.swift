@@ -34,18 +34,16 @@ package struct UEBMathTranslator {
         case open, close, group, end, operation, comparison, line, script
         var letters: Bool { self == .latin || self == .function || self == .text }
     }
-    private struct Part {
-        var value: String
-        let kind: Kind
-        let needsGrade1: Bool
-    }
+    private typealias Part = (value: String, kind: Kind, needsGrade1: Bool)
     private var parts: [Part] = []
 
     /// A trailing ! in the tables flags a sign with a contracted meaning (GTM 11.3).
-    private mutating func add(_ value: String, _ kind: Kind = .sign) {
+    private mutating func add(_ value: String, _ kind: Kind = .sign, spaced: Bool = false) {
+        if spaced { add("", .blank) }
         if kind == .blank && parts.last?.kind == .blank { return }
         let marked = value.last == "!"
-        parts.append(Part(value: marked ? String(value.dropLast()) : value, kind: kind, needsGrade1: marked))
+        parts.append((marked ? String(value.dropLast()) : value, kind, marked))
+        if spaced { add("", .blank) }
     }
 
     /// Read alternating print signs and their braille.
@@ -60,16 +58,10 @@ package struct UEBMathTranslator {
     private static let letterCells = Dictionary(uniqueKeysWithValues: zip("abcdefghijklmnopqrstuvwxyz", "⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚⠅⠇⠍⠝⠕⠏⠟⠗⠎⠞⠥⠧⠺⠭⠽⠵".map(String.init)))
     private static let digitCells = Dictionary(uniqueKeysWithValues: zip("1234567890.,/", "⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚⠲⠂⠌".map(String.init)))
 
-    // GTM 11.7. The variants share their ordinary Greek letter's cell.
-    private static let greekLetters: [Character: String] = {
-        let groups = "α β γ δ εϵ ζ η θϑ ι κ λ μµ ν ξ ο πϖ ρϱ σς τ υ φϕ χ ψ ω".split(separator: " ") // l10n: no (Greek table)
-        var letters: [Character: String] = [:]
-        for (group, cell) in zip(groups, "⠁⠃⠛⠙⠑⠵⠱⠹⠊⠅⠇⠍⠝⠭⠕⠏⠗⠎⠞⠥⠋⠯⠽⠺") {
-            for letter in group { letters[letter] = "⠨" + String(cell) }
-            letters[Character(group.prefix(1).uppercased())] = "⠠⠨" + String(cell)
-        }
-        return letters
-    }()
+    // GTM 11.7. Variant forms share their Greek letter's cell.
+    private static let greek = signTable(
+        "α ⠁ β ⠃ γ ⠛ δ ⠙ ε ⠑ ϵ ⠑ ζ ⠵ η ⠱ θ ⠹ ϑ ⠹ ι ⠊ κ ⠅ λ ⠇ μ ⠍ µ ⠍ ν ⠝ ξ ⠭ ο ⠕ π ⠏ ϖ ⠏ ρ ⠗ ϱ ⠗ σ ⠎ ς ⠎ τ ⠞ υ ⠥ φ ⠋ ϕ ⠋ χ ⠯ ψ ⠽ ω ⠺"
+    )
 
     /// Signs of operation, unspaced by default (GTM 3 [2018], GTM 6.3, 10, 11).
     private static let operationSigns = signTable(
@@ -184,7 +176,7 @@ package struct UEBMathTranslator {
                 if ["|", "∣"].contains(child.text) {
                     let divides = braces > 0 && !inBars && flat[(i + 1)...].first { ["|", "∣", "}"].contains($0.text) }?.text == "}"
                     if !divides { inBars.toggle() }
-                    sign("⠸⠳", kind: divides ? .comparison : .sign, spaced: divides)
+                    add("⠸⠳", divides ? .comparison : .sign, spaced: divides)
                     continue
                 }
                 // GTM 3.1.5 allows spaces either side of a spaced quantity and unit.
@@ -204,13 +196,6 @@ package struct UEBMathTranslator {
                 parts[start - 1].value += digits
             }
         }
-    }
-
-    /// GTM 3.1.1–3.1.3. The spaces separate grade 1 sequences.
-    private mutating func sign(_ cells: String, kind: Kind, spaced: Bool) {
-        if spaced { add("", .blank) }
-        add(cells, kind)
-        if spaced { add("", .blank) }
     }
 
     /// A limit may be tagged as an operator, infinity as a number. Preserve
@@ -249,12 +234,12 @@ package struct UEBMathTranslator {
             if let cells = Self.comparisonSigns[text] {
                 // A leading tilde negates its operand (GTM 11.1).
                 let prefix = ["~", "∼"].contains(text) && [.operation, .comparison, .open, .group, .script, .blank].contains(parts.last?.kind ?? .blank)
-                sign(cells, kind: prefix ? .sign : .comparison, spaced: !prefix && !script)
+                add(cells, prefix ? .sign : .comparison, spaced: !prefix && !script)
                 return
             }
-            if let cells = Self.operationSigns[text] { sign(cells, kind: .operation, spaced: spaced); return }
+            if let cells = Self.operationSigns[text] { add(cells, .operation, spaced: spaced); return }
         }
-        if text.count == 1, let ch = text.first, let cells = Self.greekLetters[ch] { add(cells); return }
+        if let cell = Self.greek[text.lowercased()] { add((text.first?.isUppercase == true ? "⠠⠨" : "⠨") + cell); return }
         let period = text.last == "."
         let word = text == "ⅆ" ? "d" : String(text.dropLast(period ? 1 : 0))
         let lower = word.lowercased(), function = Self.functionNames.contains(lower)
@@ -270,20 +255,14 @@ package struct UEBMathTranslator {
         if period { add("⠲", .punctuation) }
     }
 
-    /// Group exactly one operand of a level change or modifier (GTM 7.1,
-    /// 12.1–12.2). An enclosing pair has to cover the whole expression.
+    /// A script applies to one item. Add grouping only if no existing
+    /// pair already spans that item (GTM 7.1, 12.1–2).
     private mutating func item(_ node: Frame, script: Bool = true, force: Bool = false) throws {
         let flat = flattened([node])
         guard let first = flat.first, let last = flat.last else { throw Unsupported() }
-        var single = false
-        if flat.count == 1 {
-            switch first.name {
-            case "mn", "mi", "mtext": single = decimal(first) != nil || first.text.count == 1
-            case "mo", "msqrt", "mroot": single = true
-            case "mfrac": single = first.options["type"] != "noBar"
-            default: break
-            }
-        } else if ["(": ")", "[": "]", "{": "}"][first.text] == last.text {
+        var single = flat.count == 1 && (decimal(first) != nil || (first.children.isEmpty && first.text.count == 1)
+            || first.name == "msqrt" || first.name == "mroot" || (first.name == "mfrac" && first.options["type"] != "noBar"))
+        if ["(": ")", "[": "]", "{": "}"][first.text] == last.text {
             var depth = 0
             single = flat.dropLast().allSatisfy {
                 if $0.text == first.text { depth += 1 }
@@ -308,32 +287,29 @@ package struct UEBMathTranslator {
     private mutating func scripts(_ node: Frame, script: Bool) throws {
         let args = node.children, name = node.name
         guard let base = args.first, args.count >= 2 else { throw Unsupported() }
-        let many = name == "mmultiscripts", split = node.prescripts ?? args.count
-        let stacked = ["mover", "munder", "munderover"].contains(name)
-        let direct = stacked && !["∫", "∮"].contains(base.text)
-        let upper = name == "msup" || name == "mover"
-        if many {
+        let split = node.prescripts ?? args.count
+        if name == "mmultiscripts" {
             guard split > 0, split <= args.count, split % 2 == 1, args.count % 2 == 1 else { throw Unsupported() }
         } else if args.count != (["msubsup", "munderover"].contains(name) ? 3 : 2) { throw Unsupported() }
-        let symbols = flattened([args[1]])
-        let mark = symbols.count == 1 ? symbols[0].text : ""
-        if stacked && args.count == 2 {
-            let over = Self.accents[mark]
-            let extra = ["⌢": "⠨⠸⠱", "⌒": "⠨⠸⠱", "\u{361}": "⠨⠸⠱"]
+        let upper = name == "msup" || name == "mover"
+        let direct = ["mover", "munder", "munderover"].contains(name) && !["∫", "∮"].contains(base.text)
+        let marks = flattened([args[1]])
+        let mark = marks.count == 1 ? marks[0].text : ""
+        if direct && args.count == 2 {
+            let arc = upper && ["⌢", "⌒", "\u{361}"].contains(mark)
+            if let cells = arc ? "⠨⠸⠱" : Self.accents[mark] {
+                // A dot on the recurring part must not mark the entire number.
+                try item(base, script: script, force: parts.last?.kind == .number && decimal(base) != nil)
+                // An underbar already has a prefix (GTM 15.6, vector p).
+                add(upper ? cells : cells == "⠱!" ? "⠠⠱" : "⠠" + cells)
+                return
+            }
             if upper && ["¨", "\u{308}"].contains(mark) {
                 try item(base, script: script)
                 add("⠨⠔", .script)
                 add("⠣!", .group)
                 add("⠲⠲")
                 add("⠜!", .end)
-                return
-            }
-            if let cells = upper ? (over ?? extra[mark]) : over {
-                // Without grouping a dot refers to the entire decimal (GTM 12.1).
-                try item(base, script: script, force: parts.last?.kind == .number && decimal(base) != nil)
-                // The unprefixed overbar doubles as "wh". See the
-                // underbar on the vector p in GTM 15.6.
-                add(upper ? cells : cells == "⠱!" ? "⠠⠱" : "⠠" + cells)
                 return
             }
         }

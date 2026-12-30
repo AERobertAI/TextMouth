@@ -338,6 +338,9 @@ final class UEBMathTranslatorTests: XCTestCase {
             ("<munder><mo>lim</mo><mrow><mi>n</mi><mo>→</mo><mn>∞</mn></mrow></munder>",
              "⠇⠊⠍⠨⠢⠣⠝⠳⠕⠼⠿⠜", "⠰⠰⠇⠊⠍⠨⠢⠣⠝⠳⠕⠼⠿⠜"),
             ("<msub><mi>x</mi><mi>3</mi></msub>", "⠭⠢⠼⠉", "⠭⠰⠢⠼⠉"),
+            // GTM 12.1. Group the whole operand of a modifier, even if
+            // the publisher wrote those three letters in one operator.
+            ("<munder><mo>sup</mo><mi>y</mi></munder>", "⠣⠎⠥⠏⠜⠨⠢⠽", "⠰⠰⠣⠎⠥⠏⠜⠨⠢⠽"),
             // APH 8.2. A unary tilde is not a comparison (GTM 11.1).
             ("<mi>r</mi><mo>∧</mo><mo>∼</mo><mi>s</mi>", "⠗⠈⠦⠈⠔⠎", "⠗⠈⠦⠈⠔⠎"),
             // UKAAF B018, U+21C0, and APH 9.2. This arrow has a half barb.
