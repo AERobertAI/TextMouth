@@ -4,10 +4,6 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
-## 0.6.21
-
-- In Terminal on your Mac, `tmouth` now takes short flags, reads from a pipe, handles several files at once and lets you search or list just a few books in one folder.
-
 ## 0.6.20 (December 30, 2026)
 
 Update TextMouth on every device together.

@@ -40,8 +40,9 @@ You can type `-j` for `--json`, `-c` for `--chapter`, `-t` for `--to`, `-o` for 
 You can join short flags.
 Put one that takes a value last, as in `-ft md` for `--force --to md`.
 The value can follow the letter with no space, so `-tmd`, `-t md` and `--to=md` mean the same thing.
+For an output name beginning with a hyphen, attach it to the flag, as in `--out=-draft.txt`.
 Put `--` before a file or search word that begins with a hyphen, as in `tmouth read -- -notes.txt`.
-Everything after `--` counts as a name or search word.
+Even a single `-` after `--` counts as a name or search word.
 
 ## Read a file
 <!-- id: terminal-read; keys: read, headings, chapter, info, audio, JSON, standard output; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Services/MarkdownCacheService.swift -->
@@ -114,8 +115,8 @@ To keep pictures, use Export… in TextMouth.
 Choose an existing folder outside the library and any book package.
 For an unpacked book, save the new file outside the original folder.
 Use `--force` only when you mean to replace an existing output file.
-The command leaves the input and any links alone.
-If another program saves the output file while TextMouth is reading or asking for a password, the conversion stops and that save stays in place.
+The command leaves the input, hard links to it and symbolic links alone.
+If you create or change the output file while TextMouth reads, it skips that conversion and keeps your save.
 
 ## Give several files at once
 <!-- id: terminal-batches; keys: wildcard, folder, conversion, errors, order; src: TextMouth/Platform/macOS/Terminal/TMouth.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift -->
@@ -135,8 +136,10 @@ For several files, `info` takes filenames only.
 
 The first conversion puts a text file beside each EPUB.
 The second puts all the text files in the existing folder "Copies".
+If `*.epub` matches just one book, give `-o` the new file's name, as in `-o Copies/Book.txt`.
 For several inputs, always give `-t` a format.
-Even with `-f`, a conversion leaves the other inputs and any file it already saved in this command alone.
+Even with `-f`, the command protects every input and each file it has already saved.
+It also protects a later book's output if you save it while an earlier book waits for a password.
 
 ## Find a library book and its bookmarks
 <!-- id: terminal-library; keys: list, search, UUID, book ID, --data-dir, bookmarks; src: TextMouth/Platform/macOS/Terminal/TMouth.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift -->
@@ -207,3 +210,4 @@ For example, two archives give two lists of names inside one list.
 The status is 0 on success, including a search with no matches.
 An error goes to standard error with status 2 for command syntax or 1 for a command that failed.
 Even one failed file gives status 1 after all the files have been tried.
+If the program receiving the output stops accepting it, `tmouth` stops before the next file.

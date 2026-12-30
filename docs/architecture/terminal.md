@@ -23,6 +23,7 @@ Help shows a shell command that links the current executable, leaving its execut
 
 `TMouth.Request` separates options from words and checks the command's allowed options before opening any file.
 `Request.flags(in:)` expands each short group and stops at a flag that takes a value.
+It reads the flag as an ASCII scalar so a combining mark at the start of the value stays with the value.
 It keeps the spelling separate from the value, including after an equals sign.
 Help for one command and the unknown-option error use the same list of flags.
 The general overview keeps its original bytes.
@@ -35,22 +36,25 @@ Syntax errors leave out option values and positional arguments, which can includ
 Once a batch is valid, each failure names the file by its last path component.
 `TMouth.each` processes one input at a time and streams the successfully serialized values into one JSON array.
 It leaves a single input's output unchanged and returns 1 after a batch with any failures.
+An output error stops the batch before another conversion can replace a file without reporting it.
 
 Only the Mac builds the files in `Platform/macOS/Terminal`.
 The string pack builder and verifier take Xcode's platform name, also part of the build stamp.
 They omit the `tmouth.` IDs from device and simulator packs.
 
 ## Standard input
-<!-- id: terminal-input; keys: pipe, EOF, OPML, UTF-8, binary, password; src: TextMouth/Platform/macOS/Terminal/TMouth.swift, TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Services/MarkdownCacheService.swift -->
+<!-- id: terminal-input; keys: pipe, EOF, OPML, UTF-8, binary, password; src: TextMouth/Platform/macOS/Terminal/TMouth.swift, TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Feeds/FeedParser.swift -->
 
 `Request.pipeIndex` identifies the single dash before `--`, leaving later dashes as filenames.
-`TMouth.pipedData` refuses a terminal before reading, follows short reads to EOF and reads at most one byte beyond `DocumentByteLimit.current`.
+`TMouth.pipedInput` refuses a terminal before any read or check for an existing output.
+`TMouth.pipedData` follows short reads to EOF and reads at most one byte beyond `DocumentByteLimit.current`.
 For a book, the command rejects binary control bytes and asks `TextFileDecoder` for strict UTF-8.
 `MarkdownCacheService.standaloneText` passes the decoded text into the same extraction as a file, without staging it on disk.
 The synthetic name `stdin` gives the writer a title and a default output name.
 
 For a feed, the stream uses `FeedParser.maximumBytes` or the document limit, whichever is smaller.
-`FeedOPML.completeSubscriptions` checks the root and the smaller OPML limit.
+At the first byte over the smaller OPML limit, `FeedOPML.hasOPMLRoot` checks the XML root and stops an oversized subscription list.
+A feed can continue to its own limit.
 Only a complete subscription list or a complete feed reaches the output.
 
 ## Files and saved books
@@ -89,17 +93,18 @@ The app's library-wide search can prepare and remove search caches.
 The command keeps one excerpt per matching book and writes no index.
 
 ## Outputs and archive limits
-<!-- id: terminal-writing; keys: convert, extract, overwrite, force, links, OPML, RSS; src: TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Platform/macOS/Terminal/TMouthArchive.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Feeds/FeedOPML.swift -->
+<!-- id: terminal-writing; keys: convert, extract, overwrite, force, links, OPML, RSS; src: TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Platform/macOS/Terminal/TMouthArchive.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Services/BookExportService.swift, TextMouth/Base/CompanionFiles.swift, TextMouth/Models/Library.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Feeds/FeedOPML.swift -->
 
 Conversions use the text writers' default options and `ExportDocumentWalker`, or the plain text exporter.
 Only a single input can take the format from the output's extension, and an explicit `--to` wins.
 For several inputs, `--out` must name an existing directory.
-`TMouth.publish` records the parent and previous item before conversion reads the book or asks for a password.
-It finishes the file or folder in the exporter's scratch space and checks both identities again before delivery.
+Before the first book is read, `TMouth.Destination` records each output's parent and the identity or absence of the previous item.
+`TMouth.publish` checks both before writing in the exporter's scratch space and again before delivery.
 New names use `BookExportService.moveExclusively` even with `--force`.
 Only a replaceable regular file distinct from the input can take the replacement path.
 The check includes every other input's file identity and the open descriptor of redirected input.
 A batch reserves source paths, their contents and each successful output so equal stems cannot replace one another.
+`Request.reservedPath` resolves the parent separately and uses `CompanionFiles.caseFolded` so a missing file has the same reservation through a folder link or a change of case.
 The configured, default and selected library folders and the insides of book packages are excluded.
 
 Archive listing streams the bytes to a counting sink before printing the names.
@@ -120,3 +125,4 @@ The read-only test checks every file in a private library copy after all command
 Separate tests use a writable copy so a permission failure cannot hide a missing destination check.
 Fixed single-input examples check the output bytes, including the JSON keys and final newline.
 A ten-file batch checks the order, names of both failures, eight saved files and final status.
+Another test saves two later outputs during the first password prompt and checks that both survive `--force`.
