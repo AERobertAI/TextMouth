@@ -1137,6 +1137,7 @@ package enum PDFTextParser {
         var lines: [TextLine] = []
         var line = empty
         var emphasis = ""
+        var run = ""
         var space = false
         var lastFont: PlatformFont?
         let offset = NSAttributedString.Key(kCTBaselineOffsetAttributeName as String)
@@ -1144,11 +1145,22 @@ package enum PDFTextParser {
         var previousRunHasSpace = false
         var escapes = 0
 
+        /// A size change can split printed code such as “&nbsp;”. Escape
+        /// the complete run once its words and emphasis are settled.
+        func finishRun() {
+            guard !run.isEmpty else { return }
+            let literal = MarkdownLiteral.minimallyEscaped(run)
+            // Escapes must not count against a title's length.
+            if literal.utf8.count != run.utf8.count { escapes += literal.count - run.count }
+            line.text += emphasis + literal + emphasis
+            run = ""
+        }
+
         /// End the line even when the newline has a run of its own. Outlined
         /// pages have always used the size at the break to decide paragraphs.
         func finishLine(at size: CGFloat) {
+            finishRun()
             if !line.text.isEmpty {
-                line.text += emphasis
                 if !detectsHeadings { line.fontSize = size }
                 // Long lines tend to be body text. A large ornament, quote
                 // mark or attachment is no heading either, but a number can be.
@@ -1167,10 +1179,10 @@ package enum PDFTextParser {
         /// Called only for adjacent runs without a printed space. A change
         /// of family or a new capital can mark the start of another label.
         func continuesWord(_ words: String, font: PlatformFont?, size: CGFloat, baseline: CGFloat, spaced: Bool) -> Bool {
-            guard let previous = line.text.last, previous.isLetter, let first = words.first, first.isLetter,
+            guard let previous = run.last, previous.isLetter, let first = words.first, first.isLetter,
                   !previous.isLowercase || !first.isUppercase,
                   lastFont?.familyName == font?.familyName else { return false }
-            let before = line.text.dropLast().last
+            let before = run.dropLast().last
             if size == line.fontSize {
                 // A logo can stagger its letters, but a whole line's
                 // displacement starts another word. A lone letter can
@@ -1186,7 +1198,7 @@ package enum PDFTextParser {
                 // In prose both runs have spaces. Leave short words
                 // alone unless adding just their final letter.
                 return spaced && previous.isLowercase && before?.isLetter == true
-                    && (!several || line.text.dropLast(2).last?.isLetter == true)
+                    && (!several || run.dropLast(2).last?.isLetter == true)
             }
             // Small capitals follow a full-size initial. A lone smaller
             // symbol might be a subscript.
@@ -1214,22 +1226,17 @@ package enum PDFTextParser {
                     continue
                 }
                 let hasSpace = part.utf8.contains(UInt8(ascii: " "))
-                let separated = !line.text.isEmpty && (space || part.first?.isWhitespace == true
+                let separated = !run.isEmpty && (space || part.first?.isWhitespace == true
                     || !continuesWord(words, font: font, size: size, baseline: baseline, spaced: previousRunHasSpace && hasSpace))
                 lastFont = font
                 lastBaseline = baseline
                 previousRunHasSpace = hasSpace
                 if separated || emphasis != mark {
-                    line.text += emphasis
+                    finishRun()
                     if separated { line.text += " " }
-                    line.text += mark
                     emphasis = mark
                 }
-                // Preserve printed operators and labels before adding
-                // emphasis. Escapes must not count against a title's length.
-                let literal = MarkdownLiteral.minimallyEscaped(words)
-                if literal.utf8.count != words.utf8.count { escapes += literal.count - words.count }
-                line.text += literal
+                run += words
                 space = part.last?.isWhitespace == true
                 line.fontSize = size
                 if large { line.headingLevel = max(line.headingLevel, headingLevelFromFontSize(size, bodySize: body)) }

@@ -75,6 +75,21 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(text, "The printer **needs** ink.")
     }
 
+    /// PDFKit can divide a printed character reference between two
+    /// nearly identical sizes of the same type. It is still printed code.
+    func testCharacterReferenceAcrossTypeSizesStaysInTheInstructions() throws {
+        var pdf = RawPDF()
+        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        pdf.addPage(
+            "BT /F 12 Tf 80 710 Td (Type &nbs) Tj /F 11.8 Tf (p; or &cop) Tj /F 12 Tf (y; here.) Tj ET",
+            entries: "/Resources << /Font << /F \(font) 0 R >> >>"
+        )
+        let url = try PDFFixtures.write(pdf, for: self)
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        let chapter = try MarkdownDocParser.parseChapter(markdown: text)
+        XCTAssertEqual(chapter.text, "Type &nbsp; or &copy; here.")
+    }
+
     /// Keep separate labels and superscripts when PDFKit gives their letters
     /// as adjacent runs. An actual space can also be a run of its own.
     func testSeparateLabelsAndSmallSymbolsStaySeparate() throws {
