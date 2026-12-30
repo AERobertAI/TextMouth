@@ -251,15 +251,6 @@ private struct PrintBlockMaker {
     }
 }
 
-private extension ExportRun {
-    /// A title or a table cell keeps its equations, with the same plain type as before.
-    var plainForBraille: ExportRun {
-        var run = ExportRun(text.replacingOccurrences(of: "\n", with: " "), pageBreak: pageBreak)
-        run.equation = equation
-        return run
-    }
-}
-
 private extension EmphasizedText {
     /// Whether the text holds no word.
     var isBlank: Bool { text.allSatisfy(\.isWhitespace) }
@@ -281,6 +272,13 @@ private extension Character {
 }
 
 private extension ExportRun {
+    /// A title or a table cell keeps its equations, with the same plain type as before.
+    var plainForBraille: ExportRun {
+        var run = ExportRun(text.replacingOccurrences(of: "\n", with: " "), pageBreak: pageBreak)
+        run.equation = equation
+        return run
+    }
+
     /// The run's emphasis as braille writes it: emphasis (`*…*`) as italic,
     /// strong (`**…**`) as bold.
     var emphasis: BrailleEmphasis {
