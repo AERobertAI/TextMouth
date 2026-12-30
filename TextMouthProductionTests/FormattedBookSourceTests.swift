@@ -241,6 +241,25 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(hidden, [false, false, true, true, true, true])
     }
 
+    /// A large first letter that the book sets afloat begins its paragraph's first word, and a page number that it places in
+    /// the margin leaves the paragraph whole. WebKit calls both blocks: the word was lost to the paragraph, which was played
+    /// from the next one, and what stood after the number was taken for the number's.
+    @MainActor
+    func testAFloatingFirstLetterAndAPlacedPageNumberAreTheirParagraphs() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><head><style>.first { float: left; font-size: 3em } .page { position: absolute; left: 92% }</style></head>
+            <body><p><span class="first">T</span>he ferry left.</p><p>We <span class="page">[12]</span>rowed home.</p></body></html>
+            """, reading: "The ferry left.\n\nWe [12]rowed home.", in: page)
+        let found = await page.script("""
+            textmouth.show(0, 15, 0, 3, false, true);
+            const {word, texts, starts} = textmouth.state(true);
+            return [...word, ...texts, ...starts.map(String), String(textmouth.show(24, 35, 24, 29, false, true))];
+            """) as? [String]
+        XCTAssertEqual(found, ["The", "The ferry left.", "We [12]rowed home.", "0", "17", "1"])
+    }
+
     /// The last word of a shared chapter can end inside an inline element.
     /// Keep its ending and the next picture when trimming both page edges.
     @MainActor

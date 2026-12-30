@@ -102,6 +102,7 @@ The coordinator checks the page again before passing the words to Export.
 <!-- id: formatted-text-own-alignment; keys: FormattedTextAlignment, chapterFloor, spanFloor, isGood, chapterScore, spanScore, FineWords, PatienceDiff; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedBookSourceTests.swift -->
 
 - `prepare` collects each text node of the body that holds a letter or a digit, outside `script`, `style`, `noscript`, `template`, `title`, `desc`, and MathML's annotations, with its block: the nearest element around it not laid out inline.
+  An element that stands in a line by its name (`span`, `b`, `a`) counts as inline where the book sets it afloat or places it, as a large first letter and a page's number: WebKit calls it a block then, but the reading text runs on through it.
 - `FormattedTextAlignment.pageText(of:)` joins the nodes with a line feed between nodes of different blocks, which the script counts the same way; a word that a document splits between two elements of one block, as a raised first letter, stays one word.
 - The chapter's words and the page's are `FineWords`, lined up by a patience diff (`PatienceDiff.alignment(of:in:)`), as `PlaceRelocator` lines an old text up with a new one.
 - `Result.words` holds each word that lined up as four numbers: its start and length in the reading text, then in the page's text, in UTF-16 units.

@@ -558,17 +558,23 @@ enum FormattedTextScript {
         });
 
         // The text nodes with a letter or a digit, each with its block:
-        // the nearest element around it that is not set inside a line.
+        // the nearest element around it that is not set inside a line. The
+        // reading text runs on through a large first letter that the book
+        // sets afloat, and a page's number that it places in the margin, so
+        // they are their paragraph's, though WebKit calls them blocks.
         kept = [];
         keptBlock = [];
         blockElements = [];
         aligned = null;
         const displays = new Map();
+        const lineNames = /^(a|abbr|b|big|cite|em|font|i|small|span|strong|sub|sup|u)$/;
         const isInline = (element) => {
           if (element.namespaceURI !== XHTML) { return true; }
           let display = displays.get(element);
           if (display === undefined) {
-            display = getComputedStyle(element).display;
+            const style = getComputedStyle(element);
+            const isTakenOut = style.cssFloat !== 'none' || style.position === 'absolute' || style.position === 'fixed';
+            display = isTakenOut && style.display === 'block' && lineNames.test(element.localName) ? 'inline' : style.display;
             displays.set(element, display);
           }
           return display.startsWith('inline') || display === 'contents' || display.startsWith('ruby');
