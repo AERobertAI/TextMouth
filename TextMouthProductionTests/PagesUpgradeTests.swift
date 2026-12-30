@@ -620,9 +620,9 @@ final class PagesUpgradeTests: XCTestCase {
         assertPlaces(of: row, areAt: expected, in: try MarkdownCacheService.loadFromCache(for: row))
     }
 
-    /// Compare the captured words on both sides of an old line break.
-    /// A few shared letters alone cannot justify replacing a saved PDF.
-    func testPrintedPDFUpgradeRequiresBothPartsOfADividedWord() {
+    /// Require both parts of a divided word, or the marked word in
+    /// context. Shared letters alone cannot justify replacing a saved PDF.
+    func testPrintedPDFUpgradeRequiresTheMarkedWordInContext() {
         /// The bookmark lies between these two quotes.
         func marked(_ before: String, _ after: String) -> PlaceRelocator.Places {
             let anchor = TextAnchor(before: before, after: after, fraction: 0.5)
@@ -647,6 +647,19 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(kept(marked("", "a catalogue in March."), from: inside))
         XCTAssertTrue(kept(marked("a cat", "alogue in March."), from: inside))
         XCTAssertFalse(kept(marked("", "Start here."), from: marked("Last ", "art here.")))
+
+        // A word from a running head or a folio may still occur in the
+        // body of the same page. Keep the old reading at those marks.
+        XCTAssertFalse(kept(marked("\n\n", "HTTP provides a uniform interface."),
+                            from: marked("RFC 9110 ", "HTTP Semantics June 2022")))
+        XCTAssertFalse(kept(marked("1 2 3 4 5 ", "6\n\nAdjust page"),
+                            from: marked("1 2 3 4 5 6\n\n", "6\n\nAdjust page")))
+        XCTAssertTrue(kept(marked("Overview\n\n", "HTTP provides a uniform interface."),
+                           from: marked("June 2022 ", "HTTP provides a uniform interface.")))
+        XCTAssertTrue(kept(marked("\n\n", "Preface\n\nRead this first."),
+                           from: marked("\n\n", "Preface Read this first.")))
+        XCTAssertTrue(kept(marked("Page 2\n\n", "Contents\n\nPart one"),
+                           from: marked("\n\n", "Contents\n\nPart two")))
     }
 
     /// The former outline put all three headings at the top of the page

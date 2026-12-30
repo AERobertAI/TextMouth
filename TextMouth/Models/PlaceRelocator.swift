@@ -1203,6 +1203,13 @@ extension PlaceRelocator {
                 return ((left[start...] + right).lowercased(), left[..<start], mark.after[right.endIndex...])
             }
 
+            /// Find the adjacent word on this side. A heading can acquire a
+            /// paragraph break, so follow the old neighbor across a new one.
+            func neighbor(_ text: some Collection<Character>, acrossBreaks: Bool = false) -> String? {
+                let next = text.drop(while: { !isWord($0) && (acrossBreaks || !$0.isNewline) }).prefix(while: isWord)
+                return next.isEmpty ? nil : String(next).lowercased()
+            }
+
             /// A repaired break can put two printed fragments together.
             /// Require both complete fragments. A lost "art" after "last"
             /// must not settle on "start" because the letters happen to fit.
@@ -1215,7 +1222,17 @@ extension PlaceRelocator {
                       earlier.breaks[page].label == later.breaks[page].label else { return false }
                 if old.marksEndOfBook { return new.marksEndOfBook }
                 guard let was = word(at: old), let now = word(at: new) else { return old.after == new.after }
-                if was.text == now.text { return true }
+                if was.text == now.text {
+                    // A running head can repeat a word in the body. Require
+                    // a neighbor in common, or two isolated lines (a title
+                    // or number on its own in both readings).
+                    let left = neighbor(was.before.reversed()), right = neighbor(was.after)
+                    if left == nil && right == nil {
+                        return neighbor(now.before.reversed()) == nil && neighbor(now.after) == nil
+                    }
+                    return left != nil && left == neighbor(now.before.reversed(), acrossBreaks: true)
+                        || right != nil && right == neighbor(now.after, acrossBreaks: true)
+                }
                 guard now.text.allSatisfy(\.isLetter) else { return false }
                 let division: (Character) -> Bool = { $0 == " " || $0 == "-" || $0 == "‐" || $0 == "\u{00AD}" }
                 let first = was.before.reversed().drop(while: division).prefix(while: isWord)
