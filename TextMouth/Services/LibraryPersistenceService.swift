@@ -758,8 +758,11 @@ enum LibraryPersistenceService {
         if asMerged { bookInfoSaveQueue.async { mergedBookIDs.insert(book.id) } }
         if decidingReadingChoices { bookInfoSaveQueue.async { decidingBookIDs.insert(book.id) } }
         // A protected book's headings are never written (FR41): its record
-        // keeps the empty index it was added with.
-        enqueueBookInfoSave(book: book, contentIndex: book.isPasswordProtected ? nil : contentIndex)
+        // keeps the empty index it was added with. Only a new index needs
+        // that look at the file: a place is saved again and again, on the
+        // main thread, and the look would take a row's news from the pass
+        // that tells the rows (`lookForProtectedBooks(among:)`).
+        enqueueBookInfoSave(book: book, contentIndex: contentIndex.flatMap { book.isPasswordProtected ? nil : $0 })
     }
 
     /// Commits a completed content analysis immediately and returns the book
