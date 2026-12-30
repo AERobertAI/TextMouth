@@ -106,6 +106,11 @@ import TextMouthParsers
 
     func syncSaveRows() async -> Bool { savesRows }
 
+    /// Without a save, neither library.json nor a book's own record has what the host holds.
+    var syncUnsavedRecords: SyncUnsavedRecords {
+        savesRows && savesMerges ? SyncUnsavedRecords() : SyncUnsavedRecords(index: true, books: Set(library.books.map(\.id)))
+    }
+
     /// Record the request. The test host has no reader for the new encoding.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
         readingChoices.append(update)

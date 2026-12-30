@@ -65,6 +65,10 @@ import XCTest
 
     /// Return the save result chosen for this run.
     func syncSaveRows() async -> Bool { savesRows }
+    /// Without a save, neither library.json nor a book's own record has what the host holds.
+    var syncUnsavedRecords: SyncUnsavedRecords {
+        savesRows ? SyncUnsavedRecords() : SyncUnsavedRecords(index: true, books: Set(library.books.map(\.id)))
+    }
 
     /// Carry out a reading choice in the row so the next recording can see it.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
