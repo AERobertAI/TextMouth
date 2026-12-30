@@ -14,7 +14,8 @@ extension TMouth {
         let isOutline = !piped && file.pathExtension.lowercased() == "opml"
         let limit = Int64(isOutline ? FeedOPML.maximumBytes : FeedParser.maximumBytes)
         let bytes = try DocumentByteLimit.$current.withValue(min(limit, DocumentByteLimit.current)) {
-            try piped ? pipedData() : DocumentByteLimit.contents(of: file)
+            if !piped { return try DocumentByteLimit.contents(of: file) }
+            return try pipedData(smallerLimit: FeedOPML.maximumBytes, applies: FeedOPML.hasOPMLRoot(in:))
         }
         let damaged = Failure(message: TMouthWording.unreadable)
         // A pipe has no extension. The strict OPML reader checks the root

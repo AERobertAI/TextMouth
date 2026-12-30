@@ -321,19 +321,25 @@ struct TMouth {
         }
     }
 
-    /// Read through short writes to EOF. Probe one byte past the limit,
-    /// never the whole of an oversized stream. A terminal must not wait
-    /// for typing, and a password still requires its own terminal prompt.
-    func pipedData() throws -> Data {
+    /// Read through short writes to EOF without waiting for typing.
+    /// When two formats share a pipe, inspect the prefix once at the
+    /// smaller limit and continue only if that limit does not apply.
+    func pipedData(smallerLimit: Int = .max, applies: (Data) -> Bool = { _ in false }) throws -> Data {
         let missing = Failure(message: TMouthWording.noInput)
         guard let input, isatty(input.fileDescriptor) == 0 else { throw missing }
         var data = Data()
+        var limit = max(0, min(DocumentByteLimit.current, Int64(smallerLimit)))
         while true {
-            let remaining = max(0, DocumentByteLimit.current) - Int64(data.count)
+            // One extra byte distinguishes an exact fit from an overflow.
+            let remaining = limit - Int64(data.count)
             let count = Int(min(remaining, 65_535)) + 1
             guard let chunk = try input.read(upToCount: count), !chunk.isEmpty else { break }
             try DocumentByteLimit.check(byteCount: Int64(data.count + chunk.count))
             data.append(chunk)
+            if Int64(data.count) > limit {
+                if applies(data) { throw DocumentTooLargeError(limit: limit) }
+                limit = DocumentByteLimit.current
+            }
         }
         guard !data.isEmpty else { throw missing }
         return data

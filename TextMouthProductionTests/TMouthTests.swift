@@ -5,6 +5,7 @@ import XCTest
 @testable import TextMouthArchives
 @testable import TextMouthBase
 @testable import TextMouthExport
+@testable import TextMouthFeeds
 @testable import TextMouthParsers
 
 /// Exercise the same dispatcher and streams as Terminal, entirely in process.
@@ -397,6 +398,30 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try piped(["feed", "-"], outline).text, "News\nhttps://paper.example/rss\n")
         refused(try piped(["feed", "-"], outline.dropLast()))
         refused(try DocumentByteLimit.$current.withValue(12) { try piped(["feed", "-"], outline) })
+    }
+
+    /// An outline must stop at its own first excess byte. A feed of the
+    /// same size still has room, even with an OPML example in a comment.
+    func testPipedOPMLStopsAtItsOwnLimitAndRSSCanContinue() throws {
+        let limit = FeedOPML.maximumBytes
+        let outline = #"<OPML><body><outline text="News" xmlUrl="https://paper.example/rss"/></body></OPML>"#
+        let feed = #"<rss version="2.0"><channel><title>News</title></channel></rss>"#
+        for body in [outline, feed] {
+            let text = "<!-- <opml> -->" + body + String(repeating: " ", count: limit)
+            let file = try TextPipelineFixtures.writeText(text, named: "Stream", for: self)
+            let stream = try FileHandle(forReadingFrom: file)
+            defer { try? stream.close() }
+            let result = call(["feed", "-"], input: stream)
+            if body == outline {
+                refused(result)
+                XCTAssertEqual(result.error, DocumentTooLargeError(limit: Int64(limit)).localizedDescription + "\n")
+                XCTAssertEqual(try stream.offset(), UInt64(limit + 1))
+            } else {
+                XCTAssertEqual(result.status, 0, result.error)
+                XCTAssertEqual(result.text, "News\nFormat: RSS\n")
+                XCTAssertEqual(try stream.offset(), UInt64(text.utf8.count))
+            }
+        }
     }
 
     /// Compare a real two-chapter EPUB with the page-list reader's fixture.
