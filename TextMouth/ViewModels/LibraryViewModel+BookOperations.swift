@@ -1121,6 +1121,17 @@ extension LibraryViewModel {
         listCache.book(withID: id, in: library)
     }
 
+    /// `book`, a copy that long work took of its row, where its package is
+    /// now, since such work leaves time to move the book to another folder;
+    /// nil once it has left the library. All else stays as the work found it,
+    /// so a save still tells whether the book's file was replaced.
+    func atItsPlaceNow(_ book: Book) -> Book? {
+        guard let now = bookByID(book.id) else { return nil }
+        var placed = book
+        (placed.folderPath, placed.filePath, placed.tmbDirectoryName) = (now.folderPath, now.filePath, now.tmbDirectoryName)
+        return placed
+    }
+
     // MARK: - Open Book Tracking
 
     /// Notes that a reader opened the book `id`: the book is open until its

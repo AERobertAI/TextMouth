@@ -1203,8 +1203,21 @@ extension LibraryViewModel {
         // threads (the activity, not `self`, which is main-actor state).
         let activity = audioEditActivity
         let isOpenInReader: @Sendable (UUID) -> Bool = { activity.isOpenInReader($0) }
+        // Asked at each book's turn, since a batch can take an hour, in which
+        // books move to other folders and leave the library.
+        let placedNow: @Sendable (Book) -> Book? = { [weak self] listed in
+            DispatchQueue.main.sync {
+                guard let self else { return listed }
+                return self.atItsPlaceNow(listed)
+            }
+        }
 
-        TextCacheUpdateQueue.run(books: Self.openBooksFirst(books, open: openBookIDsNow), update: { book in
+        TextCacheUpdateQueue.run(books: Self.openBooksFirst(books, open: openBookIDsNow), update: { listed in
+            guard let book = placedNow(listed) else {
+                // It has left the library, so nothing is left to do or to say.
+                DispatchQueue.main.async { updateProgress(.summaryOnly(nil)) }
+                return
+            }
             let update = autoreleasepool {
                 Self.updateTextCache(
                     of: book, force: force, from: source, adoptingTableCommas: adoptingTableCommas,

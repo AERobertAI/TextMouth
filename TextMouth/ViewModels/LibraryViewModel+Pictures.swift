@@ -236,7 +236,7 @@ extension LibraryViewModel {
             return PictureWording.failed(error.localizedDescription)
         }
         jobs.finishedReading(book.id)
-        let placed = atItsPlaceNow(book)
+        let placed = atItsPlaceNow(book) ?? book
         let unreadable = list.missing + outcome.unreadableCount
         let record = outcome.record
         let changed = outcome.describedCount > 0 || record.pictures != (existing?.pictures ?? [])
@@ -295,16 +295,6 @@ extension LibraryViewModel {
             described: saved.describedCount, left: outcome.leftCount, stop: outcome.recognitionStop,
             cancelled: outcome.wasCancelled, keptPrevious: saved.keptPrevious, unreadable: unreadable
         )
-    }
-
-    /// `book` where its package is now, since a long run leaves time to move
-    /// the book to another folder. All else stays as the run found it, so the
-    /// save still tells whether the book's file was replaced.
-    private func atItsPlaceNow(_ book: Book) -> Book {
-        guard let now = bookByID(book.id) else { return book }
-        var placed = book
-        (placed.folderPath, placed.filePath, placed.tmbDirectoryName) = (now.folderPath, now.filePath, now.tmbDirectoryName)
-        return placed
     }
 
     /// The same guarded rewrite before a run on an old text and after a
