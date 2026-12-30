@@ -233,6 +233,8 @@ extension ReaderViewModel {
         // a book notes its place, `noteOpenedPlace()`).
         noteOpenedPlace()
         if before != cursorPlace {
+            // Go Back returns from there, as after every other jump.
+            savePositionForReturn(before)
             VoiceOverAnnouncer.announce(SyncWording.announceMovedToPlace(from: synced.device))
         }
         return true

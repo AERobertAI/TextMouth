@@ -284,7 +284,7 @@ Applying a merge, on the main actor:
 3. `LibraryViewModel.applySync` makes a placeholder for each other new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
 4. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
 5. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
-   Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, or leaves them to the next opening when it can't find them for certain (`takeSyncedReadingState(_:)`).
+   Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, Go Back leading back, or leaves them to the next opening when it can't find them for certain (`takeSyncedReadingState(_:)`).
    A reader whose book's bookmarks or skipped headings changed takes those too, with or without a later place, moving neither its cursor nor playback (`takeSyncedMarks(of:)`); a reader whose text still loads takes nothing before it is here.
 6. A synced removal follows the local removal path, including Recently Deleted on iPhone.
    A busy book keeps its place on the Reading List until removal succeeds.

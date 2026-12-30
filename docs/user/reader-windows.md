@@ -362,10 +362,10 @@ Reset removes the book's own speed and pitch together, and says where they went:
 <!-- id: reader-go-back; keys: Command-[, Return button, last jump, previous position, undo jump, link within the book; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift -->
 
 Go Back (Command-[), in the Navigate menu, and the toolbar's Return button, which VoiceOver calls "Return to previous reading position" and which is there only while there is a place to return to, take a reader back to where its last jump began.
-The jump may have been to a search result, a heading, a bookmark, a page, a percent, or a time.
+The jump may have been to a search result, a heading, a bookmark, a page, a percent, a time, or another device's place.
 VoiceOver says "Returned to previous position."
 Only the last jump is remembered, and Go Back with no place to return to says "No previous position to return to."
-After a jump to a Markdown footnote or a link within the book's own pages, Go Back (Command-Left Bracket) brings the text and VoiceOver back to the very link you pressed.
+After a jump to a Markdown footnote or a link within the book's own pages, Go Back brings the text and VoiceOver back to the very link you pressed.
 Speech keeps its place.
 A second Go Back then takes the speech back from its own last jump, if it made one.
 

@@ -75,6 +75,29 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertEqual(recorder.announcements.map(\.message), [SyncWording.announceMovedToPlace(from: "iPhone")])
     }
 
+    /// Go Back returns from the place a sync brought, as after every other jump, for a listener who pressed Sync Now for
+    /// something else. A sync that moves nothing leaves the last jump's own way back.
+    func testGoBackReturnsFromTheOtherDevicesPlace() {
+        let (reader, library, book) = makeReader()
+        /// A merge that gives the book the place at `offset` of chapter 1, saved `seconds` after its own.
+        func merge(offset: Int, savedAfter seconds: TimeInterval) {
+            library.syncedReadingStates.send(
+                SyncedReadingState(bookID: book.id, state: state(of: book, offset: offset, savedAfter: seconds), device: "iPhone")
+            )
+        }
+        let recorder = recordingAnnouncements {
+            merge(offset: 200, savedAfter: 60)
+            XCTAssertTrue(reader.hasSavedPosition)
+            merge(offset: 200, savedAfter: 120)
+            reader.goBack()
+        }
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 10))
+        XCTAssertFalse(reader.hasSavedPosition)
+        XCTAssertEqual(recorder.announcements.map(\.message), [
+            SyncWording.announceMovedToPlace(from: "iPhone"), "Returned to previous position",
+        ])
+    }
+
     /// Closing the reader after a sync moved it keeps the merged place's own
     /// date, so it never outranks later reading on the other device.
     func testClosingAfterASyncKeepsTheMergedPlacesDate() {

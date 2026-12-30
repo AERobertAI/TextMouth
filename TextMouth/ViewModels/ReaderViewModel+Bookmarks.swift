@@ -508,17 +508,17 @@ extension ReaderViewModel {
         playUnlessUnderWay()
     }
 
-    /// Save current position so the user can return to it after browsing headings/bookmarks
-    func savePositionForReturn() {
+    /// Saves the current position, or the `place` a jump has just left, so the user can return to it after browsing
+    /// headings/bookmarks.
+    func savePositionForReturn(_ place: TextPlace? = nil) {
         // This jump is now the latest: a link's return point before it is
         // forgotten, and Go Back returns speech, as it always has.
         if hasFormattedLinkReturn {
             hasFormattedLinkReturn = false
             formattedText?.forgetLinkReturn()
         }
-        savedChapterIndex = currentChapterIndex
-        savedCharacterOffset = currentCharacterOffset
-        savedPassage = passageCursor
+        let place = place ?? cursorPlace
+        (savedChapterIndex, savedCharacterOffset, savedPassage) = (place.chapter, place.offset, place.passage)
         hasSavedPosition = true
     }
 
