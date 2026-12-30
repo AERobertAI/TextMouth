@@ -1016,7 +1016,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         // up focus and the new one has yet to take it.
         let speechMoved = place != followedPlace
         followedPlace = place
-        let mayMove = commandMovesView || (landing == nil && FormattedTextFollowPolicy.mayMove(
+        // The iPhone's VoiceOver is outside the text while a question about
+        // one of its links is up, and Cancel takes it back to that link.
+        let mayMove = commandMovesView || (landing == nil && linkQuestion == nil && FormattedTextFollowPolicy.mayMove(
             focusIsInView: focusIsInView,
             movesVoiceOver: following.movesVoiceOver && speechMoved,
             secondsSinceScroll: lastScroll.map { now().timeIntervalSince($0) }
@@ -2020,9 +2022,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// The question about a web link ended: Cancel, Escape, or the alert
     /// going away by itself, before or after Open's own answer. Nothing
-    /// opens.
+    /// opens. The text is held as after the person's own scroll, since
+    /// VoiceOver comes back to it only once the alert has gone.
     func endLinkQuestion() {
         linkQuestion = nil
+        lastScroll = now()
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

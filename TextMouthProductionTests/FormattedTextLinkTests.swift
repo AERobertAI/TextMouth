@@ -307,6 +307,49 @@ final class FormattedTextLinkTests: XCTestCase {
         XCTAssertEqual(host.opened, [], "Cancel opened a link")
     }
 
+    /// While a link's question is up, and until VoiceOver is back, the text
+    /// stays where the link is, though the iPhone's VoiceOver is in the alert
+    /// then and speech is in another chapter. The text used to go to the
+    /// speech meanwhile, and Cancel found the link gone.
+    func testTheTextStaysWithTheLinkWhileItsQuestionIsUp() async throws {
+        let made = try chapter(Self.linked)
+        let host = FormattedTextHost(chapters: [Chapter(title: "One", text: "The first chapter."), made.chapter])
+        defer { host.takeDown() }
+        host.coordinator.reader?.structure = { index, _ in index == 1 ? made.structure : nil }
+        host.coordinator.voiceOverRuns = { true }
+        var clock = Date()
+        host.coordinator.now = { clock }
+        guard await host.load(ReaderSpokenPlace(chapterIndex: 1, offset: 0)) else { return }
+        // The listener reads on here while speech goes to another chapter.
+        host.focusIsInView = true
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
+        await host.script("document.querySelectorAll('a')[1].click()")
+        let asked = await host.wait(10) { host.coordinator.linkQuestion != nil }
+        XCTAssertTrue(asked, "the link's press did not reach the question")
+
+        // The alert takes VoiceOver, and stays up for a while.
+        clock += 60
+        host.focusIsInView = false
+        host.coordinator.voiceOverLeftText()
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 4))
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1, "the text left the link while its question was up")
+
+        host.coordinator.cancelLinkQuestion()
+        clock += 1
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 8))
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1, "the text left the link before VoiceOver was back")
+        let focused = await host.script("return document.activeElement.textContent") as? String
+        XCTAssertEqual(focused, "write")
+
+        // A listener who went elsewhere has the text follow speech again.
+        clock += 60
+        let loads = host.settled.count
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
+        let followed = await host.wait { host.settled.count > loads }
+        XCTAssertTrue(followed)
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 0)
+    }
+
     /// A press soon after Cancel asks again: only a link opened at once, with
     /// the question off, makes a second press within a second the second
     /// click of a double click. Until December 9 every press counted, so a
