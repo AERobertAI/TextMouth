@@ -475,6 +475,16 @@ final class ImportProgressWordingTests: XCTestCase {
         }
         XCTAssertTrue(summary.contains("\n3 more\n"), summary)
         XCTAssertTrue(summary.hasSuffix(ZipImportResult.originalKeptSentence))
+        // Three failures leave two names to the files that stayed in the archive, whose sentence counts its others itself.
+        // What to do about them, and about the captions among them, comes right after it.
+        let left = ["Cover.png", "One.srt", "Two.srt", "Notes.cue"]
+        let named = ZipImportResult(books: [], failures: Array(failures.prefix(3)) + left.map { ZipImportFailure.companion($0) })
+        XCTAssertEqual(
+            try XCTUnwrap(named.failureSummary).components(separatedBy: "Book3.epub: Unreadable.\n").last,
+            [ArchiveLeftoversWording.notImported(left, atMost: 2), TranscriptionWording.howToAttach(), ZipImportResult.originalKeptSentence]
+                .joined(separator: "\n")
+        )
+        XCTAssertTrue(ArchiveLeftoversWording.notImported(left, atMost: 2).contains("“Cover.png”, “One.srt”, and 2 more."))
         let five = ZipImportResult(books: [], failures: Array(failures.prefix(5)))
         XCTAssertTrue(try XCTUnwrap(five.failureSummary).hasSuffix("Book5.epub: Unreadable."))
     }

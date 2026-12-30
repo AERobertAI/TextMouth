@@ -957,14 +957,12 @@ struct ZipImportResult {
         // Each folder can hold a cover of one name, which is said once.
         var seen: Set<String> = []
         let names = failures.filter(\.isCompanion).map(\.fileName).filter { seen.insert($0).inserted }
-        if !names.isEmpty {
-            let shown = batch.take(names)
-            if !shown.isEmpty { lines.append(ArchiveLeftoversWording.notImported(shown)) }
-            if names.contains(where: { TimedTextFormat.cueFileFormat(forExtension: ($0 as NSString).pathExtension) != nil }) {
-                lines.append(TranscriptionWording.howToAttach())
-            }
-        }
+        let given = batch.allowance(for: names.count)
         lines += batch.remainder
+        if given > 0 { lines.append(ArchiveLeftoversWording.notImported(names, atMost: given)) }
+        if names.contains(where: { TimedTextFormat.cueFileFormat(forExtension: ($0 as NSString).pathExtension) != nil }) {
+            lines.append(TranscriptionWording.howToAttach())
+        }
         // The original's notice is a paragraph of its own.
         if isFolder {
             // A folder is never deleted: there is nothing to say of it.

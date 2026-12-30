@@ -182,15 +182,15 @@ package enum CountWording {
     /// `names`, of files, in curly quotes, listed as `firstNames(_:)` lists
     /// them: "“a.avi” and “b.wmv”". Each quoted name is isolated in RTL
     /// interfaces so Latin filenames and quotes do not reorder.
-    package static func quotedNames(_ names: [String]) -> String {
-        firstNames(names.map { SentenceWording.isolatedInRTL("“\($0)”") })
+    package static func quotedNames(_ names: [String], atMost limit: Int = namesGivenAtMost) -> String {
+        firstNames(names.map { SentenceWording.isolatedInRTL("“\($0)”") }, atMost: limit)
     }
 
     /// `names` listed as a sentence lists them. A long list stays short to
-    /// hear: after `namesGivenAtMost` names it ends with the count of the
-    /// others, "and 2 more".
-    package static func firstNames(_ names: [String]) -> String {
-        let given = Array(names.prefix(namesGivenAtMost))
+    /// hear: after `limit` names it ends with the count of the others,
+    /// "and 2 more".
+    package static func firstNames(_ names: [String], atMost limit: Int = namesGivenAtMost) -> String {
+        let given = Array(names.prefix(limit))
         guard names.count > given.count else { return list(given) }
         // Translators: Last item of a truncated list of file names, playlist entries, or names. %lld: remaining count.
         return list(given + [InterfaceText.line("common.countMore", "\(number: names.count - given.count) more")])
