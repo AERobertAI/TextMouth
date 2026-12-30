@@ -176,6 +176,37 @@ final class SkippedTimeTests: XCTestCase {
 
     // MARK: - In an Open Reader
 
+    /// A comic may have a heading per page. Measure the whole reader action
+    /// and ensure that neither the choices nor the saved measure grow by page.
+    func testOneChoiceForFiveThousandHeadings() throws {
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        let reader = makeLongBookReader(parts: 1)
+        defer { reader.close() }
+        let count = 5_000
+        let headings = (0..<count).map { page in
+            Heading(level: page == 0 ? 1 : 3, text: "Page \(page)", characterOffset: page * 5)
+        }
+        let chapter = Chapter(text: String(repeating: "Page\n", count: count), headings: headings)
+        reader.content = DocumentContent(title: reader.book.title, author: "", chapters: [chapter])
+        let first = try XCTUnwrap(reader.headings.first)
+        let last = try XCTUnwrap(reader.headings.last)
+        let start = Date()
+        reader.toggleHeadingSkip(first)
+        let skip = Date().timeIntervalSince(start)
+        XCTAssertEqual(reader.skippedHeadingIDs.count, count)
+        XCTAssertEqual(reader.book.skippedHeadingIDs, [first.id])
+        XCTAssertEqual(reader.book.skippedLength(from: TextPlace(chapter: 0, offset: 12_501)), 12_495)
+        let stored = try JSONEncoder().encode(reader.book.skipsForStorage)
+        XCTAssertLessThan(stored.count, 4_096)
+        let included = Date()
+        reader.toggleHeadingSkip(last)
+        let undo = Date().timeIntervalSince(included)
+        XCTAssertNil(reader.book.skippedHeadings)
+        print("FU144 \(count) headings, skip \(skip * 1000) ms, include \(undo * 1000) ms, \(stored.count) bytes")
+        XCTAssertLessThan(max(skip, undo), TestMachine.allowed(0.5))
+    }
+
     /// A section skipped in the reader is out of the time remaining at once, there and in the Library, and back as soon as it
     /// is included again. An edit of the text measures it anew. Skipping a part replaces the skip on its last page.
     func testAReaderMeasuresTheSectionsItSkips() throws {

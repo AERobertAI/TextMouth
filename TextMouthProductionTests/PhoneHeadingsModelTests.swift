@@ -137,6 +137,64 @@ final class PhoneHeadingsModelTests: XCTestCase {
         XCTAssertEqual(rows[1].toggleSkipActionName, "Skip Section")
     }
 
+    /// Both Headings sheets take their rows from the open reader. Choosing
+    /// Include on a page brings its whole part back and names the part,
+    /// even if the choice was made while the page was hidden (FU144).
+    func testBothSheetsSayAndIncludeASkippedPageUnderItsPart() throws {
+        let announcements = AnnouncementCapture()
+        defer { announcements.stop() }
+        let reader = makeLongBookReader(parts: 2)
+        defer { reader.close() }
+        let part = try XCTUnwrap(reader.headings.first)
+        let page = try XCTUnwrap(reader.headings.first { $0.level == 3 })
+        let peer = try XCTUnwrap(reader.headings.first { $0.chapterIndex == 1 })
+        let place = reader.cursorPlace
+
+        // A choice from before 0.6.21 changes reach only when made anew.
+        reader.book.skippedHeadingIDs = [part.id]
+        XCTAssertEqual(PhoneHeadingsModel(reader: reader).rows(for: reader).filter(\.isSkipped).map(\.id), [part.id])
+        reader.toggleHeadingSkip(part)
+        var phone = PhoneHeadingsModel(reader: reader)
+        phone.maximumLevel = 1
+        let first = try XCTUnwrap(phone.rows(for: reader).first)
+        XCTAssertEqual(first.toggleSkipActionName, "Skip Section")
+        reader.toggleHeadingSkip(first.heading)
+        phone.skippedHeadingIDs = reader.skippedHeadingIDs
+        XCTAssertEqual(phone.rows(for: reader).filter(\.isSkipped).map(\.id), [part.id])
+        phone.maximumLevel = HeadingNavigatorView.deepestFilterLevel
+        let phoneRows = phone.rows(for: reader)
+        let covered = try XCTUnwrap(phoneRows.first { $0.id == page.id })
+        XCTAssertTrue(covered.label.hasPrefix("Skipped, \(page.text)"))
+        XCTAssertEqual(covered.toggleSkipActionName, "Include Section")
+        XCTAssertEqual(phoneRows.first { $0.id == peer.id }?.toggleSkipActionName, "Skip Section")
+
+        let mac = HeadingNavigatorView.ReaderState(of: reader)
+        let items = HeadingNavigatorView.headingItems(
+            for: reader, displayed: mac.headings, allHeadings: mac.headings,
+            skippedIDs: mac.skippedHeadingIDs, mode: phone.displayMode
+        )
+        let item = try XCTUnwrap(items.first { $0.id == page.id })
+        XCTAssertTrue(item.isSkipped)
+        XCTAssertEqual(item.accessibilityDescription(isCurrent: covered.isCurrent), covered.label)
+        let actions = HeadingRow.commands(
+            isSkipped: item.isSkipped, goTo: { XCTFail("Include must leave the reader in place.") },
+            toggleSkip: { reader.toggleHeadingSkip(item.heading) }
+        )
+        let include = try XCTUnwrap(actions.first { $0.name == covered.toggleSkipActionName })
+        include.perform()
+        XCTAssertEqual(reader.lastAnnouncement, VoiceAndSpeedWording.sectionIncluded(part.text))
+        XCTAssertTrue(reader.skippedHeadingIDs.isEmpty)
+
+        // A re-read can leave an explicit choice under the parent as well.
+        // Include from the phone row must remove both of them.
+        reader.book.setSkippedHeadings([SkippedHeading(page), SkippedHeading(part, includesSubheadings: true)])
+        reader.toggleHeadingSkip(covered.heading)
+        XCTAssertNil(reader.book.skippedHeadings)
+        XCTAssertNil(reader.libraryViewModel.bookByID(reader.book.id)?.skippedHeadings)
+        XCTAssertEqual(reader.lastAnnouncement, VoiceAndSpeedWording.sectionIncluded(part.text))
+        XCTAssertEqual(reader.cursorPlace, place)
+    }
+
     /// Focus lands on the current heading, under the filter shown: with
     /// levels 1 and 2 shown, a place in the section is in its chapter.
     func testFocusLandsOnTheCurrentHeadingUnderTheFilter() {

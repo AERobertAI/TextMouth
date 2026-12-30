@@ -212,7 +212,7 @@ extension ReaderViewModel {
         return reach
     }
 
-    /// What each row says, even under a level filter that hides its parent.
+    /// What each row says, including lower headings when the list expands.
     /// Preserve any older ID that doesn't parse as a current heading.
     var skippedHeadingIDs: Set<String> {
         let ids = book.skippedHeadingIDs ?? []
