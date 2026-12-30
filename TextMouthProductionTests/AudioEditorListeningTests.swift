@@ -188,6 +188,48 @@ final class AudioEditorListeningTests: XCTestCase {
         XCTAssertEqual(harness.announcements.sentences.last, "No chapter marker before the cursor.")
     }
 
+    /// While the audio plays on, a move back pressed again soon goes one
+    /// further, by command and by the iPhone's rotors alike. Until December
+    /// 29, 2026, the sound played since the first press lay before the
+    /// cursor, so every press went back over it to the same place.
+    func testAMoveBackPressedAgainWhileTheAudioPlaysGoesOneFurther() async throws {
+        let harness = try await openRamp(seconds: 40)
+        let model = harness.model
+        for (start, title) in [(0.0, "Quay"), (10, "Locks"), (20, "Weir")] {
+            try await model.session.perform(.setChapter(at: start, title: title))
+        }
+        await model.measuring?.value
+        model.pauses = [AudioEditorPause(start: 9, end: 10), AudioEditorPause(start: 19, end: 20)]
+        model.pauseSearch = .found
+        let movesBack: [(name: String, move: () -> Void)] = [
+            ("Previous Chapter", { model.perform(.editorPreviousChapter) }),
+            ("Previous Pause", { model.perform(.editorPreviousPause) }),
+            ("the Pauses rotor", { _ = PhoneAudioEditorRotor.pauses.move(model, forward: false) }),
+        ]
+
+        for (name, move) in movesBack {
+            model.move(to: 30)
+            model.togglePlay()
+            move()
+            XCTAssertEqual(model.cursor, 20, name)
+            harness.player.tick(to: 21)
+            move()
+            XCTAssertEqual(model.cursor, 10, name)
+
+            // Later on, or after a step by seconds, it counts from where the
+            // audio is.
+            harness.player.tick(to: 16)
+            move()
+            XCTAssertEqual(model.cursor, 10, name)
+            harness.player.tick(to: 11)
+            model.skip(by: 1)
+            move()
+            XCTAssertEqual(model.cursor, 10, name)
+            XCTAssertTrue(model.isPlaying, name)
+            model.stop()
+        }
+    }
+
     // MARK: - Pauses
 
     /// The level search finds the pauses in generated speech-like sound,

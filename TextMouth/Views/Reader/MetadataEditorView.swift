@@ -179,9 +179,9 @@ struct SimpleDetailsEditor: View {
     /// by then.
     private func save(_ dismiss: DismissAction) {
         guard let edit else { return }
-        let library = library, bookID = book.id
+        let library = library, book = book
         dismiss()
-        DispatchQueue.main.async { library.updateBookMetadata(edit, of: bookID) }
+        DispatchQueue.main.async { library.saveDetails(edit, of: book) }
     }
 }
 

@@ -400,7 +400,7 @@ final class BookSettingsModel: ObservableObject {
         if let reader {
             reader.saveAudioMetadata(edited, openedAs: opened)
         } else {
-            library.updateBookMetadata(Book.MetadataEdit(opened: opened, saved: edited), of: openedBook.id)
+            library.saveDetails(Book.MetadataEdit(opened: opened, saved: edited), of: openedBook)
         }
     }
     #endif

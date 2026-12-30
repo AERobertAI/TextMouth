@@ -414,7 +414,8 @@ struct LibraryAddFromURLSupport: ViewModifier {
     /// `content` taking a web address dragged onto the Library window or
     /// pasted into it (Edit > Paste, while its list has the keyboard), on
     /// the Mac (FR69): either opens the sheet with the address filled in.
-    /// A dragged file is not taken here, nor is text that names no address.
+    /// A dragged file is not taken here, nor is text that names no address,
+    /// and a paste of either says so.
     @ViewBuilder
     private func takingAddresses(_ content: Content) -> some View {
         #if os(macOS)

@@ -403,6 +403,57 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
         }
     }
 
+    /// Skip Section and Include Section, chosen for a section ahead in the
+    /// chapter being read, hold for it at once, or, paused, from Resume on:
+    /// the chapter went on as it was when it began. The section under way
+    /// is read on.
+    func testASkipAheadInTheChapterBeingReadHoldsAtOnce() throws {
+        let sections = [("Tides", "High at noon."), ("Notes", "Citations."), ("Winds", "Light airs.")]
+        for paused in [false, true] {
+            try withReader(chapters: [chapter(sections: sections)]) { reader in
+                defer { silence(reader) }
+                let tides = try XCTUnwrap(reader.headings.first)
+                let notes = try XCTUnwrap(reader.headings.first { $0.text == "Notes" })
+                reader.play()
+                for isRead in [false, true] {
+                    if paused { reader.pause() }
+                    reader.toggleHeadingSkip(notes)
+                    if paused { reader.togglePlayPause() }
+
+                    let words = try XCTUnwrap(reader.currentTransformation?.modifiedText)
+                    XCTAssertEqual(words.contains("Citations"), isRead, "paused: \(paused)")
+                    XCTAssertTrue(words.contains("Light airs"), "paused: \(paused)")
+                    XCTAssertTrue(reader.speechService.isSpeaking, "paused: \(paused)")
+                }
+                let play = reader.chapterPlaybackGeneration
+                reader.toggleHeadingSkip(tides)
+                XCTAssertEqual(reader.chapterPlaybackGeneration, play, "the section under way was cut short")
+            }
+        }
+    }
+
+    /// Skip Backward soon after a skipped section goes on to the words
+    /// before it. It landed in the section, from where speech went to the
+    /// section's end, so every press came back to the same place.
+    func testMovesBackPassOverASkippedSection() throws {
+        let words = Array(repeating: "The tide is high.", count: 60).joined(separator: " ")
+        let sections = [("Tides", words), ("Notes", words), ("Winds", "Light airs.")]
+        let moves: [(name: String, move: (ReaderViewModel) -> Void)] = [
+            ("seconds", { $0.skipByTime(seconds: -5) }),
+            ("sentence", { $0.previousSentence() }),
+            ("paragraph", { $0.previousParagraph() }),
+        ]
+        for (name, move) in moves {
+            try withReader(chapters: [chapter(sections: sections)], skipping: ["Notes"]) { reader in
+                let notes = try XCTUnwrap(reader.headings.first { $0.text == "Notes" })
+                reader.currentCharacterOffset = try XCTUnwrap(reader.headings.last).characterOffset
+                move(reader)
+                XCTAssertLessThan(reader.currentCharacterOffset, notes.characterOffset, name)
+                XCTAssertGreaterThan(reader.currentCharacterOffset, 0, name)
+            }
+        }
+    }
+
     // MARK: - Navigating while playing
 
     /// Navigating while playing onto silent text in another chapter ends the

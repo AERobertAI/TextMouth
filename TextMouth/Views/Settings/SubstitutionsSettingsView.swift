@@ -728,9 +728,19 @@ struct SubstitutionRuleEditorView: View {
         patternError = rule.patternError
     }
 
+    /// Shows and says what the rule makes of the test input.
     private func runTest() {
         guard !rule.pattern.isEmpty, !testInput.isEmpty else { return }
-        testOutput = Self.testResult(of: rule, on: testInput)
+        testOutput = Self.saidTestResult(of: rule, on: testInput)
+    }
+
+    /// What `rule` alone makes of `text`, for the Test button of either
+    /// app's editor to show, and said at once, since the result appears
+    /// above the button VoiceOver is on.
+    static func saidTestResult(of rule: SubstitutionRule, on text: String) -> String {
+        let result = testResult(of: rule, on: text)
+        VoiceOverAnnouncer.announce(SubstitutionsWording.testResultLabel(result))
+        return result
     }
 
     /// What `rule` alone makes of `text`, as the Test button shows it.

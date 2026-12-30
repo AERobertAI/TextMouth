@@ -1379,3 +1379,25 @@ extension View {
         }
     }
 }
+
+// MARK: - The Search Field's Count
+
+/// Has VoiceOver say what a search of the list finds once typing has stopped
+/// for a second, as the iPhone does: the list narrows below the field, and a
+/// listener who types there hears nothing of it.
+struct SpokenSearchCount: ViewModifier {
+    /// What is typed.
+    let search: String
+    /// The words for what the list shows as it is asked; nil says nothing.
+    let found: () -> String?
+    /// Says them.
+    let say: (String) -> Void
+
+    func body(content: Content) -> some View {
+        // The next letter, an emptied field, and a closed window end the wait.
+        content.task(id: search) {
+            guard !search.isEmpty, (try? await Task.sleep(for: .seconds(1))) != nil, let words = found() else { return }
+            say(words)
+        }
+    }
+}

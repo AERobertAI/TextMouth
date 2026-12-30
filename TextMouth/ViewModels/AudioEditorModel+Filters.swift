@@ -84,12 +84,13 @@ extension AudioEditorModel {
     }
 
     /// Plays `preset` on `target` without applying it: the selection's
-    /// first stretch, or a stretch from the cursor for the whole file;
-    /// says `sentence` as it begins, or that it is previewing.
+    /// first stretch, or a stretch from the cursor for the whole file, or
+    /// from the start when the cursor is at the very end, as Play goes
+    /// there; says `sentence` as it begins, or that it is previewing.
     func previewFilter(_ preset: AudioFilterPreset, on target: AudioEditorFilterTarget, saying sentence: String? = nil) async {
         guard canFilter(target) else { return announce(AudioEditorWording.noSelection) }
         let range = filterRange(for: target)
-        let start = range?.start ?? cursor
+        let start = range?.start ?? (cursor < duration - Self.timeTolerance ? cursor : 0)
         let end = min(range?.end ?? duration, start + Self.longestFilterPreview)
         guard end - start > Self.timeTolerance else { return announce(AudioEditorWording.nothingToPreview) }
         let stretch = AudioTimeRange(start: start, end: end)

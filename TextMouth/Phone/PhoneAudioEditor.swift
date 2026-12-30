@@ -214,17 +214,26 @@ enum PhoneAudioEditorRotor: CaseIterable, Sendable {
         }
     }
 
-    /// Where this rotor lands from `model`'s cursor, forward or back: the
-    /// first of its kind after the cursor, or the last before it, by the
-    /// model's own tolerance, so a place the cursor is on is never landed on
-    /// again. Nil with nothing that way, which is VoiceOver's boundary sound.
+    /// Where this rotor lands from `model`'s cursor, forward or back: a flick
+    /// back soon after another goes one further while the audio plays, as the
+    /// Mac's commands do. Nil with nothing that way, which is VoiceOver's
+    /// boundary sound.
     @MainActor
     func target(in model: AudioEditorModel, forward: Bool) -> Target? {
-        let cursor = model.cursor
+        forward
+            ? target(in: model, from: model.cursor, forward: true)
+            : model.targetOfMoveBack { target(in: model, from: $0, forward: false) }
+    }
+
+    /// The first of its kind after `place`, or the last before it, by the
+    /// model's own tolerance, so a place the cursor is on is never landed on
+    /// again.
+    @MainActor
+    private func target(in model: AudioEditorModel, from place: TimeInterval, forward: Bool) -> Target? {
         let tolerance = AudioEditorModel.timeTolerance
-        /// Whether a place at `time` lies the way asked from the cursor.
+        /// Whether `time` lies the way asked from `place`.
         func lies(_ time: TimeInterval) -> Bool {
-            forward ? time > cursor + tolerance : time < cursor - tolerance
+            forward ? time > place + tolerance : time < place - tolerance
         }
         switch self {
         case .chapters:

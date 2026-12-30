@@ -367,6 +367,20 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertEqual(saved.lastUpdated, read.lastUpdated)
     }
 
+    /// Go Back returns to the words the listener jumped from, also once the book's text has changed. Until December 29, 2026,
+    /// it went by their old numbers, to other words.
+    func testGoBackFollowsItsWordsIntoANewText() throws {
+        let (reader, _, book) = makeReader(showing: MillBook.chapters)
+        reader.navigateTo(chapterIndex: 0, characterOffset: try Phrase.offset(of: "spirit level", in: MillBook.millrace))
+        reader.navigatePreservingReturnPosition(chapterIndex: 2, characterOffset: 0)
+
+        let edited = ["A preface, new in this edition."] + MillBook.chapters
+        reader.showEditedText(content(edited, of: book))
+        _ = recordingAnnouncements { reader.goBack() }
+
+        XCTAssertEqual(reader.cursorPlace, try Phrase.place(of: "spirit level", inChapter: 1, of: edited))
+    }
+
     /// The other device read on in a new version of the text, so this reader
     /// couldn't find the place. When the new text comes here too, the cursor
     /// goes with its own words, and the library keeps the later place, where
