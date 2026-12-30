@@ -192,6 +192,22 @@ final class BookTextSearchMatcherTests: XCTestCase {
         }
     }
 
+    /// The apostrophe of a word is any of its kinds, which a keyboard and a book seldom share, and each match stands
+    /// where the text has it. A mark alone, and a regular expression, find just what was typed.
+    func testALiteralQueryFindsItsWordUnderEachKindOfApostrophe() throws {
+        let marks = ["'", "\u{2018}", "\u{2019}", "\u{02BC}"]
+        let text = "🙂 " + marks.map { "don\($0)t" }.joined(separator: " ")
+        let every = marks.indices.map { NSRange(location: 3 + $0 * 6, length: 5) }
+        for (index, mark) in marks.enumerated() {
+            XCTAssertEqual(try BookTextSearch.ranges(in: text, query: "DON\(mark)T", useRegex: false), every, mark)
+            XCTAssertEqual(try BookTextSearch.ranges(in: text, query: "don\(mark)t", useRegex: true), [every[index]], mark)
+            XCTAssertEqual(
+                try BookTextSearch.ranges(in: text, query: mark, useRegex: false),
+                [NSRange(location: every[index].location + 3, length: 1)], mark
+            )
+        }
+    }
+
     /// An empty query compiles to nothing, even as a regular expression (an
     /// empty pattern would otherwise match everywhere). An invalid pattern
     /// throws, while the same text is an ordinary literal query.

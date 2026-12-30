@@ -11,7 +11,8 @@ final class LibrarySearchPrefilterTests: XCTestCase {
     // MARK: The Anchor
 
     /// The anchor is the query's longest run of ASCII none of whose
-    /// characters stands beside a non-ASCII one, in lower case when case is
+    /// characters is an apostrophe, which another kind may stand for in the
+    /// text, or stands beside a non-ASCII one, in lower case when case is
     /// ignored; none for a query with no such run, one holding a line feed
     /// or carriage return, or a regular expression.
     func testTheAnchorIsTheLongestUsableRunOfASCII() {
@@ -33,6 +34,9 @@ final class LibrarySearchPrefilterTests: XCTestCase {
             ("=\u{338}x", true, nil),
             ("e\u{301}\u{302}abc", true, "bc"),
             ("1️⃣ go", true, "go"),
+            ("don't", true, "don"),
+            ("don\u{2019}t", true, "do"),
+            ("'", true, nil),
         ]
         for (query, ignoringCase, anchor) in cases {
             let found = LibrarySearchPrefilter.anchor(of: query, ignoringCase: ignoringCase).map { String(decoding: $0, as: UTF8.self) }

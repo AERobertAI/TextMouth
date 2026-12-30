@@ -24,7 +24,8 @@ import Foundation
 /// - An ASCII character beside a non-ASCII one in the query is left out of
 ///   the anchor, since the two may stand together for one character of the
 ///   text that holds neither's bytes: e and a combining acute for é, ʼ and n
-///   for ŉ, 1, the fraction slash, and 4 for ¼.
+///   for ŉ, 1, the fraction slash, and 4 for ¼. So is an apostrophe, which
+///   may be of another kind in the text (`BookTextSearch.Matcher`).
 ///
 /// So a chapter may hold a match only when it holds the anchor's bytes, or a
 /// special character that can stand for one of them. A query with no ASCII
@@ -103,10 +104,10 @@ package struct LibrarySearchPrefilter: Sendable {
     // MARK: Choosing the Anchor
 
     /// The anchor of `query`: its longest run of ASCII characters none of
-    /// which stands beside a non-ASCII character, its letters in lower case
-    /// when case is ignored; the first of the longest when several are as
-    /// long. Nil when the query holds a line feed or carriage return, or no
-    /// ASCII character to anchor on.
+    /// which is an apostrophe or stands beside a non-ASCII character, its
+    /// letters in lower case when case is ignored; the first of the longest
+    /// when several are as long. Nil when the query holds a line feed or
+    /// carriage return, or no ASCII character to anchor on.
     package static func anchor(of query: String, ignoringCase: Bool) -> [UInt8]? {
         let scalars = Array(query.unicodeScalars)
         guard !scalars.contains(where: { $0 == "\n" || $0 == "\r" }) else { return nil }
@@ -116,7 +117,7 @@ package struct LibrarySearchPrefilter: Sendable {
             let before = index > 0 ? scalars[index - 1] : nil
             let after = index + 1 < scalars.count ? scalars[index + 1] : nil
             let besideNonASCII = !(before?.isASCII ?? true) || !(after?.isASCII ?? true)
-            if scalar.isASCII, !besideNonASCII {
+            if scalar.isASCII, scalar != "'", !besideNonASCII {
                 let byte = UInt8(scalar.value)
                 run.append(ignoringCase ? lowerCase(byte) : byte)
             } else {

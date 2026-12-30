@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 // MARK: - Folding Text for Comparison
 

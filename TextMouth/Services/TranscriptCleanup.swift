@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 /// The experimental transcript cleanup (FR05): a transcript's sentences

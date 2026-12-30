@@ -232,6 +232,18 @@ final class LibrarySearchEngineTests: XCTestCase {
         XCTAssertGreaterThan(compared, 1_000, "the random rounds compared too few matches to mean anything")
     }
 
+    /// A word is found whichever apostrophe was typed and whichever the book has, and its match is the book's own text.
+    func testAWordIsFoundWhicheverApostropheWasTyped() throws {
+        let library = try makeLibrary([
+            ("Curly", "They don\u{2019}t row."), ("Straight", "They don\\'t row."), ("Without", "They do row, and I don row."),
+        ])
+        for query in ["don't", "DON\u{2019}T", "don\u{2018}t"] {
+            let found = search(query, TextSearchOptions(), in: library)
+            let matched = try (0..<3).map { found.results[(try library.book($0)).id]?.matches.map(\.matchedText) ?? [] }
+            XCTAssertEqual(matched, [["don\u{2019}t"], ["don't"], []], query)
+        }
+    }
+
     // MARK: Books It Cannot Search
 
     /// An empty content.md is searched and holds nothing; one that is not

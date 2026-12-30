@@ -1,19 +1,19 @@
 import Foundation
 
-extension StringProtocol {
+package extension StringProtocol {
     /// The text with each curly or modifier apostrophe that books, typists,
     /// and recognizers write in place of a straight one (U+2019, U+2018,
     /// U+02BC) written straight, so "L’" and "L'", or "don’t" and "don't",
     /// compare as one. A text without one comes back as it is. Each mark is
     /// one UTF-16 unit, as the straight one is, so offsets stay the same.
     func foldingApostrophes() -> String {
-        let text = String(self)
+        var text = String(self)
+        // Reading a whole chapter cut from an `NSString` is slow until it is UTF-8.
+        text.makeContiguousUTF8()
         guard text.unicodeScalars.contains(where: isCurlyApostrophe) else { return text }
-        var folded = String.UnicodeScalarView()
-        for scalar in text.unicodeScalars {
-            folded.append(isCurlyApostrophe(scalar) ? "'" : scalar)
-        }
-        return String(folded)
+        return text.unicodeScalars.split(omittingEmptySubsequences: false, whereSeparator: isCurlyApostrophe)
+            .map { String($0) }
+            .joined(separator: "'")
     }
 
     /// The text in small letters, its apostrophes straight: how a search compares titles and names. A Mac's keyboard types
