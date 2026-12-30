@@ -645,6 +645,39 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(places.last), 1.2)
     }
 
+    /// In a continuous file the first mark changes the chapter without
+    /// a seek. The next mark calls for a heading pause, so the player
+    /// stops there and the tap gets time to finish. Neither can be early.
+    func testAMarkFollowsTheSoundUntilTheNextMarkNeedsAPause() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        playback.setSpeed(2)
+        let events = PlaybackEvents(observing: playback)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "marks.wav", lasting: 5)))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        playback.setClipEndTime(1)
+        XCTAssertFalse(item.forwardPlaybackEndTime.isNumeric)
+        var marks: [TimeInterval] = []
+        playback.onChapterMark = { [weak playback] in
+            marks.append(item.currentTime().seconds)
+            playback?.setClipEndTime(3, beforePassage: true)
+            return true
+        }
+        var endNotice: TimeInterval?
+        playback._endNoticeArrivedForTesting = { endNotice = ProcessInfo.processInfo.systemUptime }
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { events.finishedCount == 1 })
+        let finished = ProcessInfo.processInfo.systemUptime
+        XCTAssertTrue(playback._playerItemForTesting === item)
+        XCTAssertEqual(marks.count, 1)
+        XCTAssertGreaterThan(tap.delay, 0)
+        XCTAssertGreaterThanOrEqual(try XCTUnwrap(marks.first), 1 + 2 * tap.delay)
+        XCTAssertEqual(item.currentTime().seconds, 3, accuracy: 0.002)
+        XCTAssertGreaterThanOrEqual(finished - (try XCTUnwrap(endNotice)), tap.delay)
+    }
+
     /// The second clip starts earlier in the same recording. A tick
     /// measured as that seek lands must not put the old file time back
     /// and finish the new clip, or move the chapter time past its start.
