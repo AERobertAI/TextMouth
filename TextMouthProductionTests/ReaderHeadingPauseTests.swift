@@ -445,6 +445,25 @@ final class ReaderHeadingPauseTests: XCTestCase {
         XCTAssertEqual(reader.audioPlaybackService.stopsAfterLastClip?(), false, "included again, it follows")
     }
 
+    /// A skip by seconds lands beyond a chapter the listener skips, or at
+    /// the book's own end or start. Inside such a chapter it moves within it.
+    func testASkipBySecondsPassesOverASkippedChapter() throws {
+        let reader = try reader(initialPause: 0)
+        let skips: [(skipped: Int, from: TextPlace, ticks: Int, to: TextPlace)] = [
+            (1, TextPlace(chapter: 0, offset: 80), 50, TextPlace(chapter: 2, offset: 0)),
+            (1, TextPlace(chapter: 2, offset: 20), -50, TextPlace(chapter: 0, offset: 70)),
+            (1, TextPlace(chapter: 1, offset: 20), 50, TextPlace(chapter: 1, offset: 70)),
+            (2, TextPlace(chapter: 1, offset: 80), 50, TextPlace(chapter: 2, offset: 99)),
+            (0, TextPlace(chapter: 1, offset: 20), -50, TextPlace(chapter: 0, offset: 0)),
+        ]
+        for (skipped, from, ticks, to) in skips {
+            reader.book.skippedHeadingIDs = [reader.headings[skipped].id]
+            reader.cursorPlace = from
+            reader.skipCharacters(count: ticks)
+            XCTAssertEqual(reader.cursorPlace, to)
+        }
+    }
+
     /// With every later chapter skipped, the book ends where it stands.
     func testAnAudiobookEndsBeforeItsSkippedLastChapters() throws {
         let reader = try reader(skipping: ["Fares", "Timetable"], initialPause: 0)

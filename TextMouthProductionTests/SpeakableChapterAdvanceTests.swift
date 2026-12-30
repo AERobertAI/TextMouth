@@ -432,6 +432,28 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
         }
     }
 
+    /// Skip Backward soon after a skipped section goes on to the words
+    /// before it. It landed in the section, from where speech went to the
+    /// section's end, so every press came back to the same place.
+    func testMovesBackPassOverASkippedSection() throws {
+        let words = Array(repeating: "The tide is high.", count: 60).joined(separator: " ")
+        let sections = [("Tides", words), ("Notes", words), ("Winds", "Light airs.")]
+        let moves: [(name: String, move: (ReaderViewModel) -> Void)] = [
+            ("seconds", { $0.skipByTime(seconds: -5) }),
+            ("sentence", { $0.previousSentence() }),
+            ("paragraph", { $0.previousParagraph() }),
+        ]
+        for (name, move) in moves {
+            try withReader(chapters: [chapter(sections: sections)], skipping: ["Notes"]) { reader in
+                let notes = try XCTUnwrap(reader.headings.first { $0.text == "Notes" })
+                reader.currentCharacterOffset = try XCTUnwrap(reader.headings.last).characterOffset
+                move(reader)
+                XCTAssertLessThan(reader.currentCharacterOffset, notes.characterOffset, name)
+                XCTAssertGreaterThan(reader.currentCharacterOffset, 0, name)
+            }
+        }
+    }
+
     // MARK: - Navigating while playing
 
     /// Navigating while playing onto silent text in another chapter ends the

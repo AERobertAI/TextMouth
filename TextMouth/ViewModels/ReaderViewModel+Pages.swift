@@ -146,6 +146,13 @@ extension ReaderViewModel {
         )
     }
 
+    /// The skipped section that holds `place`, which a move passes over; nil
+    /// for one the cursor is in too, as while it is read on to its end.
+    func skippedSection(holding place: TextPlace) -> Range<Int>? {
+        let section = skippedRanges(inChapter: place.chapter, skipping: skippedHeadingIDs).first { $0.contains(place.offset) }
+        return place.chapter == currentChapterIndex && section?.contains(currentCharacterOffset) == true ? nil : section
+    }
+
     /// Whether the listener skips chapter `chapterIndex` of an audiobook. Its
     /// headings all stand at its start, so a skip takes out all or nothing.
     func skipsAudioChapter(_ chapterIndex: Int) -> Bool {
