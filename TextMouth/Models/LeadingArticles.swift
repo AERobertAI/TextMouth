@@ -155,7 +155,7 @@ struct FilingTitle: Equatable, Sendable {
 
     /// Whether the article joins the next word, as "L'" does.
     var isElided: Bool {
-        article.map { $0.foldingApostrophes().hasSuffix("'") } ?? false
+        article.map { $0.foldingApostrophesAndSpaces().hasSuffix("'") } ?? false
     }
 
     /// The title as an index shows it, its article after the words it

@@ -86,6 +86,7 @@ tmouth --data-dir "Library copy" list --json
 `list` gives each book's title, author when known and ID.
 `search` looks for the phrase in titles, authors and saved reading text on this Mac.
 It gives the first matching passage per book when it finds one in the text.
+The straight apostrophes and quotation marks of your keyboard also find a book's curly ones, and a title given to `info` is taken the same way.
 A book whose reading text is in the cloud can still match by title or author.
 
 An existing file takes precedence over a title.

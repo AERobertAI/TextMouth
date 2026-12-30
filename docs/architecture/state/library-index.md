@@ -157,7 +157,7 @@ Titles as the lists read them (the Leading articles setting): what a leading art
   A list's titles are read with the articles of English and of the book's epubLanguage, a feed's with English's alone (a feed names no language), and a folder's name with none.
   A search finds a book by its title as written, its author, or, while the setting shows titles inverted, its title as the row shows it (LibraryViewModel.book(_:isFoundBy:shownTitle:)).
   The Reading List is never sorted; a folder's manual order breaks the tie of books it has not numbered by title, so ManualBookOrder.orderedBooks, which Move Book Up and Down, a drag, and Continue to Next Book all follow, takes the setting too.
-  TitleFolding folds typed letters and titles for comparison (case, accents, width, and apostrophes), counting its folds (foldCount) for the test that a key folds no title; a title's forms are folded once, when its row is made (TypedForms), and a key folds only the letters typed.
+  TitleFolding folds typed letters and titles for comparison (case, accents, width, quotes, and spaces), counting its folds (foldCount) for the test that a key folds no title; a title's forms are folded once, when its row is made (TypedForms), and a key folds only the letters typed.
   LibraryListCache.typedRows(of:) keeps the rows of the last list asked for while the list revision and the books' IDs and order are the same, so a key typed in a Library of thousands of titles scans rows made before.
   A new list revision, which a renamed book or a change of its language causes, drops them (typedRowBuildCount counts the books' rows made).
   The rows follow no setting, so changing it makes none again.

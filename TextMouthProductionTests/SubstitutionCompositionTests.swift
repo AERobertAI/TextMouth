@@ -40,6 +40,25 @@ final class SubstitutionCompositionTests: XCTestCase {
         XCTAssertEqual(TextSubstitutionService(rules: asTyped).transform("ma'am, ma\u{2019}am, ma'").modifiedText, "mam, ma*am, ma'")
     }
 
+    /// So with the double quotation mark beside a word. One beside a number alone is taken as typed: "6"" can mean inches,
+    /// and the mark that ends a quotation doesn't.
+    func testARuleFindsItsWordBesideEachKindOfDoubleQuotationMark() {
+        /// What `text` becomes under the one rule given.
+        @MainActor func text(_ text: String, under rule: SubstitutionRule) -> String {
+            TextSubstitutionService(rules: [rule]).transform(text).modifiedText
+        }
+        let book = "\"Ay,\" \u{201C}ay,\u{201D} \u{201E}ay,\u{201C} and \u{201C}ayes\u{201D}"
+        for typed in ["\"ay", "\u{201C}ay"] {
+            let anywhere = SubstitutionRule(pattern: typed, replacement: "I")
+            XCTAssertEqual(text(book, under: anywhere), "I,\" I,\u{201D} I,\u{201C} and Ies\u{201D}", typed)
+            let word = SubstitutionRule(pattern: typed, replacement: "I", wholeWord: true)
+            XCTAssertEqual(text(book, under: word), "I,\" I,\u{201D} I,\u{201C} and \u{201C}ayes\u{201D}", typed)
+        }
+        XCTAssertEqual(text("\"a\u{201D}", under: SubstitutionRule(pattern: "\"", replacement: "*")), "*a\u{201D}")
+        let inches = SubstitutionRule(pattern: "6\"", replacement: "6 inches")
+        XCTAssertEqual(text("6\" in \u{201C}Room 6\u{201D}", under: inches), "6 inches in \u{201C}Room 6\u{201D}")
+    }
+
     /// A rule of several words finds them across each kind of space, and keeps the places after them.
     func testARuleFindsItsWordsAcrossANoBreakSpace() {
         let text = "St. John, St.\u{A0}John and St.\u{202F}Johns"

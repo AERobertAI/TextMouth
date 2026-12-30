@@ -146,7 +146,7 @@ From the top, it has these controls, and Escape presses Cancel and Return presse
   "Reading State": "Is" or "Is Not", and a pop-up, "Condition 2 reading state", of "Unopened", "In Progress", and "Finished".
   "Reading List": "In the Reading List" or "Not in the Reading List".
   "Date Added" and "Date Opened": "Within the Last" or "Not Within the Last", and a number of days, 1 to 3,650, in a field, "Condition 2 days", followed by the word "days"; one day means today, and a row never opened is not within any days of being opened.
-  "Title or Author": "Contains" or "Does Not Contain", and a text of up to 200 characters, "Condition 2 text", compared ignoring case and the kind of apostrophe or space, as the window's search does.
+  "Title or Author": "Contains" or "Does Not Contain", and a text of up to 200 characters, "Condition 2 text", compared ignoring case and the kind of apostrophe, double quotation mark, or space, as the window's search does.
   "Series" and "Narrator": "Contains" or "Does Not Contain", and a text of up to 200 characters, "Condition 2 text", compared the same way.
   "New Items", for feeds: "Has New Episodes or Articles" or "Has None New".
   "Subscription", for feeds: "Subscribed" or "Unsubscribed".
