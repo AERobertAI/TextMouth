@@ -1652,8 +1652,18 @@ final class PictureDescriberTests: XCTestCase {
     /// A book moved to another folder while its pictures are described keeps
     /// what was written: the descriptions and the text that holds them go
     /// into its package where it is now, and nothing into the folder it left.
+    /// So do those of a run that ends while the move still waits for other
+    /// work, as for an import.
     @MainActor
     func testABookMovedDuringTheRunKeepsItsDescriptions() async throws {
+        for behindOtherWork in [false, true] {
+            try await checkAMoveDuringTheRun(behindOtherWork: behindOtherWork)
+        }
+    }
+
+    /// Moves a book while its one picture is described, and checks where the descriptions went.
+    @MainActor
+    private func checkAMoveDuringTheRun(behindOtherWork: Bool) async throws {
         let epub = try makeEPUB()
         var described = try makeBook(holding: epub.url)
         try described.saveBookInfoThrowing()
@@ -1665,8 +1675,23 @@ final class PictureDescriberTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(shelf)) }
         XCTAssertEqual(library.createFolderReturningOutcome(name: shelf, parentPath: ""), .success(nil))
         let writer = ScriptedSentenceWriter(outcome: .refused, captionOutcome: .sentence("The bars rise.")) { _ in
-            let moved = await library.moveBooksReturningOutcome([book], toFolder: shelf)
-            XCTAssertEqual(moved, .success(nil))
+            guard behindOtherWork else {
+                let moved = await library.moveBooksReturningOutcome([book], toFolder: shelf)
+                XCTAssertEqual(moved, .success(nil))
+                return
+            }
+            // Other work outlasts the run: the move waits for it, and the run's save for the move.
+            await withCheckedContinuation { (begun: CheckedContinuation<Void, Never>) in
+                DispatchQueue.global().async {
+                    StorageBoundary.shared.perform(.importing) { _ in
+                        begun.resume()
+                        usleep(500_000)
+                    }
+                }
+            }
+            Task { await library.moveBooksReturningOutcome([book], toFolder: shelf) }
+            let deadline = Date().addingTimeInterval(10)
+            while StorageBoundary.shared.heldFor == nil, Date() < deadline { try? await Task.sleep(for: .milliseconds(5)) }
         }
         let describer = PictureFixtures.describer(reader: ScriptedEvidenceReader.finding(PictureFixtures.chart), writer: writer)
 

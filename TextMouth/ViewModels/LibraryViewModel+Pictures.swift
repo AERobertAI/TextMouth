@@ -236,7 +236,6 @@ extension LibraryViewModel {
             return PictureWording.failed(error.localizedDescription)
         }
         jobs.finishedReading(book.id)
-        let placed = atItsPlaceNow(book) ?? book
         let unreadable = list.missing + outcome.unreadableCount
         let record = outcome.record
         let changed = outcome.describedCount > 0 || record.pictures != (existing?.pictures ?? [])
@@ -246,14 +245,16 @@ extension LibraryViewModel {
 
         var saved = (describedCount: 0, keptPrevious: false, total: 0)
         if changed && needsText {
-            // The record is written as storage work, in the package where
-            // the book is now, before the text that is written from it,
-            // and with what came in there while the run went on.
+            // The record is written as storage work, before the text that is
+            // written from it, and with what came in while the run went on.
+            // Asked for within that work, which waits for a move under way,
+            // the book's place is where its package stays.
             do {
                 saved = try await OffMainWork.runThrowing {
                     let boundary = StorageBoundary.shared
                     return try boundary.perform(.textExtraction) { _ in
-                        let current = boundary.rebasedToCurrent(placed)
+                        let placed = DispatchQueue.main.sync { self.atItsPlaceNow(book) }
+                        let current = boundary.rebasedToCurrent(placed ?? book)
                         guard !current.isPasswordProtected else { throw LibraryEditFailure(message: ProtectionWording.explanation) }
                         if edit != nil { try Self.checkEditedSource(of: current) }
                         return try PictureDescriptionStore.writeDescribed(record, since: existing, for: current)
@@ -281,6 +282,7 @@ extension LibraryViewModel {
         // An editor can have opened or saved newer words during recognition.
         // Keep the record and leave those words alone until another request.
         if BookTextEditSessions.shared.isEditing(book.id) { return PictureWording.textEdited }
+        let placed = atItsPlaceNow(book) ?? book
         let current = await OffMainWork.run { BookTextEditSessions.recordedEditDigest(of: placed, access: .live) }
         guard current == edit else { return PictureWording.failed(PictureWording.tryAgain) }
         let source = edit.map { MarkdownCacheService.TextSource.pictureEdit(digest: $0, references: list.editedReferences) }
