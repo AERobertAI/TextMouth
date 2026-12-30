@@ -67,10 +67,14 @@ final class PhoneNowPlayingInfoTests: XCTestCase {
         }
     }
 
-    func testAnEmptyAuthorSaysNothing() {
-        let info = PhoneNowPlayingInfo(title: "Dune", author: "", isPlaying: true, details: .none)
-        XCTAssertNil(info.artist)
-        XCTAssertNil(info.systemDictionary[MPMediaItemPropertyArtist])
+    /// A book without an author names nobody: not the library's English placeholder either, which most recordings, web
+    /// pages, and text files keep.
+    func testNoAuthorSaysNothing() {
+        for author in ["", Book.unknownAuthor] {
+            let info = PhoneNowPlayingInfo(title: "Dune", author: author, isPlaying: true, details: .none)
+            XCTAssertNil(info.artist, author)
+            XCTAssertNil(info.systemDictionary[MPMediaItemPropertyArtist], author)
+        }
     }
 
     func testTheSystemsDictionaryUsesMediaPlayersKeys() {
