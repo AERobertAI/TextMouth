@@ -152,6 +152,29 @@ final class BrailleExportUEBMathTests: XCTestCase {
         XCTAssertEqual(joined.last?.equations.first?.range.lowerBound, 1)
     }
 
+    /// Each line keeps its own equations, including after an empty line
+    /// and a character made of two scalars. The list also adds a prefix.
+    func testEquationsAfterLineBreaks() throws {
+        let eq = try equation("<mover><mi>x</mi><mo>¨</mo></mover>")
+        var run = ExportRun(eq.reading, isStrong: true)
+        run.equation = eq
+        let lines = ExportBlock.paragraph([run, ExportRun(" e\u{301}\n\nRead "), run, ExportRun("?\n"), run])
+        let item = ExportListItem(number: nil, blocks: [lines])
+        let document = ExportDocument(book: ExportBookDetails(title: ""), blocks: [
+            lines, .list(ExportList(isOrdered: true, start: 2, depth: 0, items: [item], style: nil)),
+        ])
+        let blocks = BrailleExportBlocks.printBlocks(of: document)
+        let folder = try makeSandboxDirectory("UEBLines")
+        for table in BrailleTableCatalog.exportTables where table.englishCode == .unified {
+            let format = BraillePageFormat(cellsPerLine: 80, numbersPages: false)
+            let options = BrailleExportOptions(page: format, table: table.id)
+            let pages = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: folder)
+            let text = pages.flatMap { $0 }.joined(separator: "\n")
+            let cells = (table.contraction == .no ? "" : "⠰⠰") + "⠭⠨⠔⠣⠲⠲⠜"
+            XCTAssertEqual(text.components(separatedBy: cells).count - 1, 6, table.id)
+        }
+    }
+
     /// A literal marker in the book loses its two high dots before the
     /// writer inserts its own. Its emphasis must survive the cleanup.
     func testLiteralMarkerBesideAnEquationStaysPrint() throws {
