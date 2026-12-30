@@ -168,7 +168,13 @@ struct SubstitutionPass: Equatable, Sendable {
         let pattern = folds ? rule.pattern.foldingApostrophesAndSpaces() : rule.pattern
         let nsText = (folds ? searched.folded : searched.text) as NSString
         let fullLength = nsText.length
-        let options: NSString.CompareOptions = rule.caseSensitive ? [] : [.caseInsensitive]
+        // Ignoring case, the system searches by a looser comparison for a
+        // pattern that begins with a digit, or with a mark before one: it takes
+        // 6” for 6", 6… for 6..., 6² for 62, and a no-break space for a plain
+        // one. So case is ignored only where a letter has another case, and a
+        // rule without such a letter finds just what was typed.
+        let ignoresCase = !rule.caseSensitive && pattern.lowercased() != pattern.uppercased()
+        let options: NSString.CompareOptions = ignoresCase ? [.caseInsensitive] : []
         var remaining = NSRange(location: 0, length: fullLength)
 
         while remaining.length > 0 {

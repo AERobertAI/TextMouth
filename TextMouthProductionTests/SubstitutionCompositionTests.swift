@@ -40,13 +40,14 @@ final class SubstitutionCompositionTests: XCTestCase {
         XCTAssertEqual(TextSubstitutionService(rules: asTyped).transform("ma'am, ma\u{2019}am, ma'").modifiedText, "mam, ma*am, ma'")
     }
 
+    /// What `text` becomes under the one rule given.
+    private func text(_ text: String, under rule: SubstitutionRule) -> String {
+        TextSubstitutionService(rules: [rule]).transform(text).modifiedText
+    }
+
     /// So with the double quotation mark beside a word. One beside a number alone is taken as typed: "6"" can mean inches,
     /// and the mark that ends a quotation doesn't.
     func testARuleFindsItsWordBesideEachKindOfDoubleQuotationMark() {
-        /// What `text` becomes under the one rule given.
-        @MainActor func text(_ text: String, under rule: SubstitutionRule) -> String {
-            TextSubstitutionService(rules: [rule]).transform(text).modifiedText
-        }
         let book = "\"Ay,\" \u{201C}ay,\u{201D} \u{201E}ay,\u{201C} and \u{201C}ayes\u{201D}"
         for typed in ["\"ay", "\u{201C}ay"] {
             let anywhere = SubstitutionRule(pattern: typed, replacement: "I")
@@ -57,6 +58,23 @@ final class SubstitutionCompositionTests: XCTestCase {
         XCTAssertEqual(text("\"a\u{201D}", under: SubstitutionRule(pattern: "\"", replacement: "*")), "*a\u{201D}")
         let inches = SubstitutionRule(pattern: "6\"", replacement: "6 inches")
         XCTAssertEqual(text("6\" in \u{201C}Room 6\u{201D}", under: inches), "6 inches in \u{201C}Room 6\u{201D}")
+    }
+
+    /// A rule without a letter or a space finds just what was typed. Ignoring case, the system takes other characters for
+    /// one that begins with a digit, or with a mark before one. With a space, its spaces and marks are any of their kinds,
+    /// and a rule with a letter ignores case after a digit too.
+    func testARuleWithoutALetterFindsJustWhatWasTyped() {
+        for (typed, other) in [
+            ("6\"", "6\u{201D}"), ("\"6", "\u{201C}6"), ("6'", "6\u{2019}"), ("6...", "6\u{2026}"), ("62", "6\u{B2}"), ("10", "1\u{AD}0")
+        ] {
+            let rule = SubstitutionRule(pattern: typed, replacement: "*")
+            XCTAssertEqual(text("\(typed) or \(other)", under: rule), "* or \(other)", typed)
+        }
+        let height = SubstitutionRule(pattern: "5' 6\"", replacement: "5 feet 6")
+        for book in ["5' 6\"", "5\u{2019} 6\u{201D}", "5\u{2019}\u{A0}6\u{201D}"] {
+            XCTAssertEqual(text("\(book) tall", under: height), "5 feet 6 tall", book)
+        }
+        XCTAssertEqual(text("3D and 3d", under: SubstitutionRule(pattern: "3d", replacement: "solid")), "solid and solid")
     }
 
     /// A rule of several words finds them across each kind of space, and keeps the places after them. So does one marked as a
