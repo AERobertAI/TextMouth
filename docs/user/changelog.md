@@ -4,6 +4,124 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.21 (December 30, 2026)
+
+Update TextMouth on every device together: an earlier version shows a book you protect yourself as locked.
+At its first start TextMouth reads some books again, once: PEF books with pages, braille books whose text shows one of the faults below, and PDFs with printed text.
+A PDF keeps its old text if your place in it, a bookmark or a skipped section would lose its words.
+
+### Books with a password of your own
+
+- You can now protect a book yourself: Protect with Password… is in the Book menu and a book's context menu on the Mac, and in the context menu and Book Actions on the iPhone.
+  TextMouth then encrypts its copy of the book, and only your password opens it.
+  Nobody can recover a password you forget.
+  Titles, authors and your places in the book stay readable, and an earlier backup or export can still hold the text.
+- Change Password… and Remove Password… are in the same menus.
+- The text TextMouth recognized in a scanned book with a password is kept encrypted too, so the book opens again without another scan.
+  Keep encrypted text for protected books in Settings, Storage, turns that off for all books, and Book Settings for one.
+- Audiobooks, and the episodes and articles of a feed, can't be protected.
+
+### Listening
+
+- The time remaining leaves out the sections ahead that you skip.
+- The voice no longer breaks words in two at hidden hyphens for line breaks, which many German e-books hold.
+  That goes for the books you already have, and your places in them stay.
+- Skip Section now skips a heading with all its subheadings, up to the next heading of the same or a higher level.
+  Include Section on any of them brings the whole section back.
+  A section you marked in an earlier version still ends at the next heading until you mark it again.
+- At an audio pitch other than 1, the last word of each file is heard whole.
+  After a pause or a change of speed the audiobook goes on from where you heard it stop, and that is the place TextMouth saves.
+  The silence between two files is a little longer for that.
+- Changing an audiobook's speed many times in a row, as by holding down its key, no longer leaves it standing still until you pause it and play it again.
+
+### Reading
+
+- In saved web pages and books that only part their paragraphs by line breaks, a press now plays from the paragraph you press, and a search result, a bookmark or a skip takes VoiceOver to that paragraph.
+  Each chapter of such a book shows only its own words.
+- In Formatted Text the page follows the speech through a sentence longer than the screen, across a wide table and in vertical text.
+  Your own scroll holds while a page's first or last line is read.
+- A paragraph that begins with a large first letter or a formula, or that has a hidden note or a button among its words, is played from its beginning, and VoiceOver lands on it.
+- Books made to be read along with a recording, which mark each word by itself, now show their own pages in Formatted Text.
+- VoiceOver reads a book's own pages in a voice for the book's language even where a chapter names none.
+- Formatted Text shows more of old and saved web pages: closed parts are open, such as an answer under its question, a chapter with an error in its markup shows whole, and a page saved while a dialog was open can be read.
+  A title that the page hides is no longer shown beside the one you see, links to headings and "Back to top" go where they should, and you can no longer change the page by typing.
+- After Edit Text, Formatted Text stays in the chapter you were reading.
+- Search in Book, Search Library and text rules find words whichever double quotation marks a book uses, straight or curly.
+  Searches also find words that hold hidden hyphens for line breaks, as many German e-books have.
+- A text rule that begins with a number and has no letter, such as `6"`, replaces only exactly that, no longer the `6”` that ends a quotation too.
+- PDFs are read more often in the order of the page: columns, notes and captions, and words divided at the end of a line come back together.
+  More running heads, page numbers and repeated titles are left out, and printed step numbers stay.
+
+### Braille
+
+- BRF and PEF exports keep the lines of poems, addresses and other text with line breaks.
+- UEB exports write a typed quotation mark as the opening or the closing one wherever its place shows which, also after a dash and before a comma.
+- In contracted UEB books a comma or another mark before a note's sign or a bracket is read as the mark: "home,*", no longer "homeea*".
+  In uncontracted ones a quotation that begins after a dash is read as one.
+- A sentence that goes on after a page whose last line is blank is no longer cut in two, and a PEF whose lines end before the edge of its page no longer has its page numbers read aloud.
+- BRF and PEF exports in Unified English Braille now write equations in mathematical braille, with the signs for fractions, roots and powers.
+  A matrix, and an equation with a sign that TextMouth can't write this way, stays on one line as in Plain Text.
+
+### Adding books
+
+- On the Mac, Import Folder no longer refuses books that are only in iCloud Drive, Dropbox or Google Drive.
+  Since 0.6.19 it downloaded each one and then said that it had changed.
+- A file that another program is still writing no longer becomes a book that is cut short, be it a book, an archive, a track or a playlist.
+  TextMouth says that it changed, and you can add it again once it is whole.
+- Replace Existing and Reload from Web keep the descriptions of a book's pictures, your own corrections among them.
+  Replace Existing also keeps the Reading choice of a web page, such as Article only.
+- Add from URL… no longer takes as much memory as the file it fetches, which could close TextMouth on an iPhone with a long audiobook.
+- An audio file that is a symbolic link is imported as a copy of the file it leads to.
+  Before, the book fell silent once that file was moved or deleted.
+- Books still being imported follow a folder that you rename, move or delete meanwhile, an empty one too.
+- The time left of an import no longer jumps to hours or days after the Mac slept or you left TextMouth on the iPhone.
+- On the iPhone, files from a cloud drive go on downloading when you lock the phone or use another app for more than two minutes.
+  When one of them can't be downloaded, the other books are imported in the order you chose, and one alert names what stayed out.
+- When a file in an archive has a name that is too long for the disk, the other books are imported, the alert names that file, and the archive stays.
+- When many files can't be imported, the alert names five of them and counts the rest.
+- On the Mac, a file that was only in the cloud is kept after its import, also with Delete After Import, and TextMouth no longer says that it changed.
+- A TextMouth package whose book has a password can now be added, and added back after Remove from Library Only.
+  The Library asks for the password afterwards.
+- Rebuild Library Index says how many books and folders it leaves out because their files are only in the cloud or can't be read.
+
+### Work that takes a while
+
+- A Mac left alone no longer falls asleep in the middle of an import, Transcribe Audio…, Redo Text Extraction, Describe Pictures, a move of the library or a conversion that Play waits for.
+  An iPhone no longer locks by itself during Describe Pictures, Name Chapters from the Speech, Redo Text Extraction or a scan's new reading.
+- You can move a book to another folder while its pictures are described, its audio is transcribed or its text is extracted again: the work goes on and nothing of it is lost.
+- An audiobook you move while an edit of its audio is being saved keeps the edit at once.
+  An MP3 went on playing its old audio until TextMouth opened again.
+- Quitting the Mac app in the middle of Describe Pictures no longer loses what it has described so far.
+  TextMouth also saves the finished descriptions about every three minutes, in case it can't quit in good order.
+- While a book's pictures are being described, Remove Download says to try again afterwards.
+
+### Syncing
+
+- Go Back returns to the place you left also after a sync has moved your place in the book.
+- A book coming down from iCloud Drive no longer says that iCloud Drive stopped sending its files because the iPhone was locked or the Mac slept meanwhile.
+- Stop Keeping on All Devices says when it changed nothing, and why.
+
+### On the Mac
+
+- With two Library windows open, alerts and questions come up in one of them instead of both.
+- Export… and the transcription commands take the place of an open list such as Headings, or say "Close this first."
+- In Formatted Text, the context menu no longer offers commands that did nothing, such as Reload and Open Image in New Window.
+- Remove now also works for a book whose files are missing when your library is reached through a symbolic link.
+- On macOS 15 and later, TextMouth starts with the Library alone also after it was ended by force.
+  Before, a book window that had been open for a while came back, and the Library did not.
+- The Library window opens where and as large as you left it.
+  Until now it opened at the standard size after most updates, and often at others.
+- In Terminal, `tmouth delete` removes books from your library: it asks about each one and moves its files to the Trash.
+  `-f` deletes the files permanently, `-k` keeps them and only takes the book out of the library, and `-y` asks nothing.
+- In Terminal, `tmouth` takes short flags, such as `-t` for `--to`, and each command explains itself with `-h`.
+- `tmouth` reads from a pipe, as in `pbpaste | tmouth read -`, and takes several files at once, as in `tmouth convert *.epub -t txt -o Copies`.
+- `tmouth list` and `tmouth search` can stay in one folder of the library and stop after as many books as you say.
+
+### On the iPhone
+
+- In Formatted Text the page stays where it is while TextMouth asks whether to open a web link, so Cancel brings you back to the link.
+- After you change an audiobook's speed, the time on the lock screen goes on at the new speed.
+
 ## 0.6.20 (December 30, 2026)
 
 Update TextMouth on every device together.

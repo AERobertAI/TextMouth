@@ -84,6 +84,9 @@ Both kinds use the same reader, password questions and encrypted notes (see [Boo
   A wrong password stays selected, and leaving the foreground masks a visible password.
 - Either way the book is added by `publishLockedBook`: nothing is read, its record holds an empty index, and its title is its file's name until it is unlocked and refreshed.
   The detector's answer about the staged file moves with it to the package (`ProtectionDetector.didMoveFile(from:to:)`), so the book's first row says "Locked".
+- A TextMouth package whose book has a password comes in the same way, copied (`importPackageCopy`) or taken back after Remove from Library Only (`reinstate`), and is asked about afterwards (B387).
+  A plain text of the book beside it goes (`discardDerivedReading(of:)`).
+  Its marker's braille table, encoding and web reading count for the format the file had before it was protected (`SealedFile.libraryFormat(of:for:)`).
 
 ## Protected and large collections
 <!-- id: protected-large-collections; keys: FR65, FR66, CollectionArchive, CollectionQuestions, LargeCollectionHandling, ArchiveOutput, large RAR, Large Archive; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/ViewModels/LibraryViewModel+CollectionQuestions.swift, TextMouth/Models/CollectionWording.swift, TextMouth/Archives/ArchiveOutput.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Protection/CredentialStore.swift -->

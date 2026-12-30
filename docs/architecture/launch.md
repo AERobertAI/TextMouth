@@ -23,6 +23,10 @@ TextMouthApp's initializer installs the real cloud services (CloudServices.insta
 
 AppDelegate.applicationWillFinishLaunching starts the router before any window exists, so a book Finder hands over waits for the first Library window instead of opening a second.
 
+Two seconds after the launch `openLibraryWindowIfNoneCame()` asks for a Library window if neither one nor a reader has come (B388).
+On GitHub's Mac none came when TextMouth had been started behind another app, was ended by force and was started behind again: 3 of 3 with the setting that keeps windows from coming back (`withoutRestoredWindows()`, B384), and 0 of 3 without it.
+Without a window TextMouth would run unseen and hear no command from Terminal, since the first Library window starts `AppChannelListener`.
+
 ## The data directory's first location
 <!-- id: data-directory-first-location; keys: data folder, library location, bookmark, renamed folder, remount; src: TextMouth/Services/StorageGeneration.swift, TextMouth/Services/TextMouthPaths.swift -->
 
