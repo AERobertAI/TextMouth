@@ -905,17 +905,20 @@ enum FormattedTextScript {
         // this page's; it is one of another page or another chapter, as is
         // one whose first words are there: a paragraph that began on the
         // page before, or an empty mark where the next chapter begins.
-        if (target) {
-          const next = kept.findIndex((node) => target.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING);
-          if (isOut(target) || (next >= 0 && isOut(kept[next].parentElement))) {
-            return {found: false, block: -1, at: next < 0 ? aligned.length : aligned.starts[next]};
-          }
+        const next = target
+          ? kept.findIndex((node) => target.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) : -1;
+        if (target && (isOut(target) || (next >= 0 && isOut(kept[next].parentElement)))) {
+          return {found: false, block: -1, at: next < 0 ? aligned.length : aligned.starts[next]};
         }
         let index = 0;
         if (target) {
           // The block that holds the place, or the first inside or after it;
           // a picture after them all has the last one beside it.
           index = blockOf(target);
+          // Words right in the page's body make all of it a block, whose
+          // beginning is not the place: that is the block of its first words.
+          const inner = blockNumber.get(blockElements[keptBlock[next]]);
+          if (index >= 0 && inner !== undefined && blocks[index].element.contains(blocks[inner].element)) { index = inner; }
           for (let block = 0; index < 0 && block < blocks.length; block++) {
             const position = target.compareDocumentPosition(blocks[block].element);
             if (position & Node.DOCUMENT_POSITION_FOLLOWING) { index = block; }

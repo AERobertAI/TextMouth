@@ -277,6 +277,24 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(found, ["the", "tide", "comes", "in", "and", "goes"])
     }
 
+    /// Words right in the page's body, as old web pages have, make the whole body a block. A link to a place between other
+    /// blocks goes to the one that begins there: it used to go to the body, whose beginning is the page's.
+    @MainActor
+    func testALinkGoesToItsPlaceWhereTheBodyHasWordsOfItsOwn() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body>By the rowers<p>One.</p><a name="two"><h2>Two</h2></a><p>The end.<a name="end"></a></p></body></html>
+            """, reading: "By the rowers\n\nOne.\n\nTwo\n\nThe end.", in: page)
+        let places = await page.script("""
+            return ['two', 'end'].map((name) => {
+              const {found, block} = textmouth.goToAnchor(name);
+              return [found, block, document.activeElement.textContent].join();
+            });
+            """) as? [String]
+        XCTAssertEqual(places, ["true,2,Two", "true,3,The end."])
+    }
+
     /// The last word of a shared chapter can end inside an inline element.
     /// Keep its ending and the next picture when trimming both page edges.
     @MainActor
