@@ -89,8 +89,12 @@ package struct UEBMathTranslator {
     /// Standalone, prefix, and postfix symbols (GTM 2.10, 10, 11; RUEB 3.11, 3.15).
     private static let miscSymbols = signTable(
         "∞ ⠼⠿ ∅ ⠈⠚ ¬ ⠈⠹ ∀ ⠘⠁ ∃ ⠘⠢ ∂ ⠈⠙ ∇ ⠘⠙ ∫ ⠮! ∮ ⠈⠮ ∑ ⠠⠨⠎ ∏ ⠠⠨⠏ ∴ ⠠⠡! ∵ ⠈⠌ "
-        + "… ⠲⠲⠲ ∠ ⠸⠪ ∡ ⠨⠸⠪ ⦜ ⠼⠸⠪ ⊾ ⠼⠸⠪ ! ⠖ % ⠨⠴ ° ⠘⠚ ′ ⠶! ″ ⠶⠶! ‴ ⠶⠶⠶! ¢ ⠈⠉ $ ⠈⠎ £ ⠈⠇ € ⠈⠑ ¥ ⠈⠽ Å ⠠⠘⠫⠁ \\ ⠸⠡ & ⠈⠯ @ ⠈⠁ # ⠸⠹"
+        + "∠ ⠸⠪ ∡ ⠨⠸⠪ ⦜ ⠼⠸⠪ ⊾ ⠼⠸⠪ % ⠨⠴ ° ⠘⠚ ′ ⠶! ″ ⠶⠶! ‴ ⠶⠶⠶! ¢ ⠈⠉ $ ⠈⠎ £ ⠈⠇ € ⠈⠑ ¥ ⠈⠽ Å ⠠⠘⠫⠁ \\ ⠸⠡ & ⠈⠯ @ ⠈⠁ # ⠸⠹"
     )
+
+    // An isolated letter before an exclamation mark can be read as a
+    // wordsign, even when the mark means factorial (RUEB 2.6.3).
+    private static let punctuation = ["!": "⠖", "…": "⠲⠲⠲", ".": "⠲", "?": "⠦", ",": "⠂", ";": "⠆", "\u{2063}": "⠂"]
 
     /// Grouping fences (GTM 5).
     private static let openFences = ["(": "⠐⠣", "[": "⠨⠣", "{": "⠸⠣", "⟨": "⠈⠣", "〈": "⠈⠣"]
@@ -172,6 +176,7 @@ package struct UEBMathTranslator {
         let flat = flattened(children)
         var braces = 0, inBars = false
         for (i, child) in flat.enumerated() {
+            let start = parts.count
             if child.name == "mo" {
                 if child.text == "{" { braces += 1; inBars = false }
                 if child.text == "}" { braces -= 1 }
@@ -191,6 +196,13 @@ package struct UEBMathTranslator {
             } else if child.name == "mi" {
                 try token(child, script: script, joins: i > 0 && flat[i - 1].name == "mi")
             } else { try emit(child, script: script) }
+            // Print may attach a superscript just to the last digit of 10.
+            // Join adjacent digits, never a mixed number or two indices.
+            if i > 0, flat[i - 1].name == "mn", child.name != "mfrac", start > 0, start < parts.count,
+               parts[start - 1].kind == .number, parts[start].kind == .number, !parts[start].value.contains("/") {
+                let digits = parts.remove(at: start).value
+                parts[start - 1].value += digits
+            }
         }
     }
 
@@ -219,6 +231,13 @@ package struct UEBMathTranslator {
             return
         }
         if let cells = Self.miscSymbols[text] { add(cells); return }
+        // Layout space before punctuation must not strand it on the next line.
+        if let cells = Self.punctuation[text] {
+            if [".", ",", ";"].contains(text), parts.last?.kind == .blank { parts.removeLast() }
+            add(cells, .punctuation)
+            if cells == "⠂" || cells == "⠆" { add("", .blank) }
+            return
+        }
         if op {
             if ["|", "∣"].contains(text) { add("⠸⠳"); return }
             if let cells = Self.openFences[text] { add(cells, cells == "⠈⠣" ? .group : .open); return }
@@ -227,12 +246,6 @@ package struct UEBMathTranslator {
                 add(cells, cells == "⠈⠜" ? .end : .close)
                 return
             }
-            if [",", ";", "\u{2063}"].contains(text) {
-                add(text == ";" ? "⠆" : "⠂", .punctuation)
-                add("", .blank)
-                return
-            }
-            if text == "." || text == "?" { add(text == "." ? "⠲" : "⠦", .punctuation); return }
             if let cells = Self.comparisonSigns[text] {
                 // A leading tilde negates its operand (GTM 11.1).
                 let prefix = ["~", "∼"].contains(text) && [.operation, .comparison, .open, .group, .script, .blank].contains(parts.last?.kind ?? .blank)

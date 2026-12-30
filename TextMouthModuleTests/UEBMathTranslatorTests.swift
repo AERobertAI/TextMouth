@@ -353,6 +353,16 @@ final class UEBMathTranslatorTests: XCTestCase {
             ("<mo>⟨</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>⟩</mo>",
              "⠈⠣⠭⠂⠀⠽⠈⠜", "⠈⠣⠭⠂⠀⠽⠈⠜"),
             ("<mo>|</mo><mi>x</mi><msup><mo>|</mo><mi>n</mi></msup>", "⠸⠳⠭⠸⠳⠔⠝", "⠸⠳⠭⠸⠳⠰⠔⠝"),
+            // MathML can attach an exponent just to the last digit of 10.
+            // The next factor after a script starts a new number (RUEB 6.2).
+            ("<mn>1</mn><msup><mn>0</mn><mi>n</mi></msup>", "⠼⠁⠚⠔⠝", "⠼⠁⠚⠔⠝"),
+            ("<mn>2</mn><mn>34</mn><mi>c</mi>", "⠼⠃⠉⠙⠰⠉", "⠼⠃⠉⠙⠰⠉"),
+            ("<msup><mi>x</mi><mn>2</mn></msup><mn>3</mn>", "⠭⠔⠼⠃⠼⠉", "⠭⠰⠔⠼⠃⠼⠉"),
+            // A final factorial has the exclamation mark's cells. Keep the
+            // letter distinct from the wordsign "not" (RUEB 2.6.3, 5.7.1).
+            ("<mi>n</mi><mo>!</mo>", "⠝⠖", "⠰⠝⠖"),
+            ("<mi>q</mi><mspace/><mo>.</mo>", "⠟⠲", "⠰⠟⠲"),
+            ("<mi>q</mi><mtext> </mtext><mo>,</mo><mi>r</mi>", "⠟⠂⠀⠗", "⠰⠟⠂⠀⠰⠗"),
             // RUEB 5.11 and 7.5 apply in both grades.
             ("<mo>[</mo><mo>?</mo><mo>]</mo>", "⠨⠣⠰⠦⠨⠜", "⠨⠣⠰⠦⠨⠜"),
             ("<mo>?</mo><mi>n</mi>", "⠰⠦⠝", "⠰⠦⠝"),
