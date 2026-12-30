@@ -71,11 +71,12 @@ Download Now downloads the books one at a time, each showing Downloading 0% unti
 It announces when it starts, and gives one summary when every book has ended, naming any book that wasn't downloaded and why.
 
 ### Remove Download
-<!-- id: remove-download; keys: evict, free space, refusal alert, unsaved changes; src: TextMouth/Models/LibraryCloudWording.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift -->
+<!-- id: remove-download; keys: evict, free space, refusal alert, unsaved changes, Describe Pictures; src: TextMouth/Models/LibraryCloudWording.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Models/PictureWording.swift -->
 
 Remove Download frees the space a downloaded book takes on this Mac, leaving it in the cloud.
 It deletes nothing from the cloud, so it doesn't ask first.
 It refuses a book open in a reader, a book kept on this Mac, and one with changes not yet uploaded.
+If [Describe Pictures](describing-pictures.md#running-describe-pictures) is still running, the alert says "Wait for TextMouth to finish describing this book’s pictures, then try again."
 It also refuses when the sync service doesn't prove that the cloud holds the book's copy: no upload state, an upload error, two versions of a file, or a copy on this Mac that isn't said to be the latest.
 Each refusal says what to do, since the only copy might be the one on this Mac; the first and the last say "Try again in a moment.", and a conflict says to settle it in the sync service first.
 When the sync service reports no downloading status at all, waiting won't change that, so the refusal says so and ends, for Google Drive:
