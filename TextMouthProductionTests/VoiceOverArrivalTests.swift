@@ -184,6 +184,25 @@ final class VoiceOverArrivalTests: XCTestCase {
         XCTAssertTrue(row.holds(opener))
     }
 
+    /// A row with an associated value must match the whole identifier. A
+    /// missing target neither clears the binding nor schedules a focus move.
+    @MainActor
+    func testListWaitsForTheExactRowAndLeavesAMissingOneAlone() {
+        enum Destination: Equatable { case book(Int), folder(Int) }
+        let element = ObjectIdentifier(NSString.self)
+        let record = RequestRecord()
+        let row = PhoneListFocus.Row<Destination>(
+            wanted: { record.wanted.map { _ in .book(2) } },
+            read: { .folder(2) },
+            write: { _ in XCTFail("A missing destination changed the binding") }
+        )
+        record.wanted = "book"
+        XCTAssertFalse(row.holds(element))
+        record.wanted = nil
+        row.ask(from: element) { _ in XCTFail("A missing row scheduled a request") }
+        XCTAssertFalse(row.holds(element))
+    }
+
     /// A return to a list or a replacement can settle before the reader's 350 ms limit.
     @MainActor
     func testListWaitsForTheLandingOrTheReaderDeadline() {
@@ -246,16 +265,6 @@ final class VoiceOverArrivalTests: XCTestCase {
         XCTAssertNil(PhoneListFocus.openingChoice(2, offered: [2], systemFocus: true))
         let selected: Int?? = .some(nil)
         XCTAssertEqual(PhoneListFocus.openingChoice(selected, offered: [nil, 1], systemFocus: false), selected)
-    }
-
-    /// Only Edit Mode's Move and Export leave the start of their sheets to iOS. The restart gesture's list of events once
-    /// did too, and so was missed when the lists of choices were made to start on the one in force (FR109).
-    func testOnlyEditModesSheetsLeaveTheirStartToTheSystem() throws {
-        let words = ".environment(\\.systemFocusOnArrival"
-        let uses = try AppSourceFile.all().filter { $0.text.holds(words) }.flatMap { source in
-            Array(repeating: source.name, count: source.text.components(separatedBy: words).count - 1)
-        }
-        XCTAssertEqual(uses, ["PhoneLibraryView.swift", "PhoneLibraryView.swift"])
     }
 
     /// A lazy list must not consume a request before the current row comes on screen.

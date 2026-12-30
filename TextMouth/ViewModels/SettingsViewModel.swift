@@ -17,16 +17,16 @@ enum RewindUnit: String, CaseIterable, Codable {
     var title: String {
         switch self {
         case .none:
-            // Translators: A choice of the Rewind on Resume unit picker: playback resumes where it stopped, with no rewinding.
+            // Translators: Choice in Rewind on Resume unit picker and Sound Effects pop-up (disabled/no sound).
             return InterfaceText.line("common.none", "None")
         case .sentence:
-            // Translators: A unit of text a picker moves or rewinds by: one sentence. Used by the rewind, skip, and navigation unit pickers.
+            // Translators: Unit in rewind, skip, and navigation pickers: one sentence.
             return InterfaceText.line("rewindUnit.title.sentence", "Sentence")
         case .paragraph:
-            // Translators: A unit of text a picker moves or rewinds by: one paragraph. Used by the rewind, skip, and navigation unit pickers.
+            // Translators: Unit in rewind, skip, and navigation pickers: one paragraph.
             return InterfaceText.line("rewindUnit.title.paragraph", "Paragraph")
         case .heading:
-            // Translators: A unit of text a picker moves or rewinds by: one heading. Used by the rewind, skip, and navigation unit pickers.
+            // Translators: Unit in rewind, skip, and navigation pickers: one heading.
             return InterfaceText.line("rewindUnit.title.heading", "Heading")
         }
     }
@@ -58,13 +58,13 @@ enum EndOfBookBehavior: String, CaseIterable, Codable {
         case .stop:
             return CommonWording.stop
         case .stopAndPlayStartsOver:
-            // Translators: A choice of the When a Book Ends picker: the book stops at its end, finished, and Play then starts it again from the beginning.
+            // Translators: Choice in When a Book Ends picker: stops finished, then Play restarts it.
             return InterfaceText.line("endOfBookBehavior.title.stopAndPlayStartsOver", "Stop, and Play Starts Over")
         case .loop:
-            // Translators: A choice of the When a Book Ends picker: the book plays again from its beginning and is never finished.
+            // Translators: Choice in When a Book Ends picker: replays from start, never finishes.
             return InterfaceText.line("endOfBookBehavior.title.loop", "Loop to Start")
         case .continueNext:
-            // Translators: A choice of the When a Book Ends picker: the next book in the folder plays.
+            // Translators: Choice in When a Book Ends picker.
             return InterfaceText.line("endOfBookBehavior.title.continueNext", "Continue to Next Book")
         }
     }
@@ -104,14 +104,14 @@ enum SkipUnit: String, CaseIterable, Codable {
         case .sentence: return RewindUnit.sentence.title
         case .paragraph: return RewindUnit.paragraph.title
         case .page:
-            // Translators: A unit a skip or navigation picker moves by: one page of the book, as the book numbers its pages.
+            // Translators: Skip/navigation unit (one book page); Go to Page field label.
             return InterfaceText.line("common.page", "Page")
         case .heading: return RewindUnit.heading.title
         case .subheading:
-            // Translators: A unit a skip or navigation picker moves by: one subheading, a heading below the main headings.
+            // Translators: Unit in skip or navigation picker: heading below main headings.
             return InterfaceText.line("skipUnit.title.subheading", "Subheading")
         case .bookmark:
-            // Translators: A unit a skip or navigation picker moves by: one bookmark.
+            // Translators: Unit in skip or navigation picker: one bookmark.
             return InterfaceText.line("skipUnit.title.bookmark", "Bookmark")
         }
     }
@@ -152,13 +152,13 @@ enum SkipUnit: String, CaseIterable, Codable {
     func playbackMenuAccessibilityLabel(direction: PlaybackSkipDirection? = nil) -> String {
         switch direction {
         case .forward:
-            // Translators: VoiceOver label of the playback bar's menu that picks the unit the forward button moves by. %@ is the unit now chosen, such as "Sentence".
+            // Translators: VoiceOver label of forward navigation unit menu, playback bar. %@: unit ("Sentence").
             return InterfaceText.line("skipUnit.playbackMenuAccessibilityLabel.forward", "Forward navigation unit: \(title)")
         case .backward:
-            // Translators: VoiceOver label of the playback bar's menu that picks the unit the backward button moves by. %@ is the unit now chosen, such as "Sentence".
+            // Translators: VoiceOver label of backward navigation unit menu, playback bar. %@: unit ("Sentence").
             return InterfaceText.line("skipUnit.playbackMenuAccessibilityLabel.backward", "Backward navigation unit: \(title)")
         case nil:
-            // Translators: VoiceOver label of the playback bar's shared menu that picks the unit both skip buttons move by. %@ is the unit now chosen, such as "Sentence".
+            // Translators: VoiceOver label of shared navigation unit menu, playback bar. %@: unit ("Sentence").
             return InterfaceText.line("skipUnit.playbackMenuAccessibilityLabel.nil", "Navigation unit: \(title)")
         }
     }
@@ -177,8 +177,8 @@ enum SkipUnit: String, CaseIterable, Codable {
         case (.seconds60, true): return "goforward.60"
         case (.sentence, false): return "text.line.first.and.arrowtriangle.forward"
         case (.sentence, true): return "text.line.last.and.arrowtriangle.forward"
-        case (.paragraph, false): return "text.justify.left"
-        case (.paragraph, true): return "text.justify.right"
+        case (.paragraph, false): return "text.justify.leading"
+        case (.paragraph, true): return "text.justify.trailing"
         case (.page, _): return "doc.text"
         case (.heading, false), (.subheading, false): return "backward.end.fill"
         case (.heading, true), (.subheading, true): return "forward.end.fill"
@@ -205,13 +205,13 @@ enum PlaybackNavigationUnitControlMode: String, CaseIterable, Codable {
     var displayName: String {
         switch self {
         case .none:
-            // Translators: A choice of the playback bar's navigation unit menus setting: no per-book menu, so the global units are used.
+            // Translators: Navigation unit menu setting choice: no per-book menu; uses global units.
             return InterfaceText.line("playbackNavigationUnitControlMode.none", "None (Use Global)")
         case .shared:
-            // Translators: A choice of the playback bar's navigation unit menus setting: one shared menu sets the unit of both skip buttons.
+            // Translators: Navigation unit menu setting choice: one menu for both skip buttons.
             return InterfaceText.line("playbackNavigationUnitControlMode.shared", "One Unit for Both Directions")
         case .separate:
-            // Translators: A choice of the playback bar's navigation unit menus setting: a menu for each skip button.
+            // Translators: Navigation unit menu setting choice: separate menu per skip button.
             return InterfaceText.line("playbackNavigationUnitControlMode.separate", "Separate Forward and Backward Units")
         }
     }
@@ -377,6 +377,9 @@ final class SettingsViewModel: ObservableObject {
     }
     /// Stored punctuation pause level; use `punctuationPauseLevel`.
     @AppStorage private var storedPunctuationPauseLevel: Double {
+        didSet { syncToConfig() }
+    }
+    @AppStorage private var storedHeadingPauseSeconds: Double {
         didSet { syncToConfig() }
     }
     @AppStorage var autoPlayOnNavigate: Bool {
@@ -618,6 +621,12 @@ final class SettingsViewModel: ObservableObject {
         set { storedPunctuationPauseLevel = SettingsPolicy.punctuationPauseLevel.validated(newValue) }
     }
 
+    /// The pause for books that follow Settings, independent of playback speed.
+    var headingPauseSeconds: Double {
+        get { SettingsPolicy.validatedHeadingPause(storedHeadingPauseSeconds) }
+        set { storedHeadingPauseSeconds = SettingsPolicy.validatedHeadingPause(newValue) }
+    }
+
     /// How long (in seconds) to suppress spurious media commands after
     /// a Bluetooth audio device disconnects. Range: 1–10, default 2.
     var bluetoothDisconnectDelay: Double {
@@ -758,6 +767,7 @@ final class SettingsViewModel: ObservableObject {
         _endOfBookBehaviorRaw = SettingsPolicy.endOfBookBehavior.appStorage(in: userDefaults)
         _nextBookWindowRaw = SettingsPolicy.nextBookWindow.appStorage(in: userDefaults)
         _storedPunctuationPauseLevel = SettingsPolicy.punctuationPauseLevel.appStorage(in: userDefaults)
+        _storedHeadingPauseSeconds = SettingsPolicy.headingPauseSeconds.appStorage(in: userDefaults)
         _autoPlayOnNavigate = AppStorage(wrappedValue: false, "autoPlayOnNavigate", store: userDefaults)
         _showBookmarkInPlaybackControls = AppStorage(
             wrappedValue: false, "showBookmarkInPlaybackControls", store: userDefaults
@@ -896,6 +906,18 @@ final class SettingsViewModel: ObservableObject {
         return voiceLookup.answeredVoice(.identifier(selectedVoiceID))
     }
 
+    /// What the Voice control calls the voice chosen when the voices offered
+    /// leave it out, so that it never stands on nothing: its name and
+    /// quality, since another language is chosen, or that it isn't installed
+    /// here, as after it was deleted in the system's settings, when speech
+    /// uses another. Nil while it is offered, and until the voices are listed.
+    var unofferedVoiceLabel: String? {
+        guard voiceCatalog.isLoaded, !selectedVoiceID.isEmpty,
+              !availableVoices.contains(where: { $0.identifier == selectedVoiceID }) else { return nil }
+        let voice = voiceCatalog.voices.first { $0.identifier == selectedVoiceID }
+        return voice.map { VoiceOption($0).choiceLabel } ?? PlaybackScopeWording.missingVoice
+    }
+
     func voiceQualityLabel(_ voice: AVSpeechSynthesisVoice) -> String {
         voice.qualityLabel
     }
@@ -937,6 +959,7 @@ final class SettingsViewModel: ObservableObject {
         config.endOfBookBehavior = endOfBookBehavior.rawValue
         config.nextBookWindow = nextBookWindow.rawValue
         config.punctuationPauseLevel = punctuationPauseLevel
+        config.headingPauseSeconds = headingPauseSeconds
         config.autoPlayOnNavigate = autoPlayOnNavigate
         config.bluetoothMonitoringEnabled = bluetoothMonitoringEnabled
         config.bluetoothDisconnectDelay = bluetoothDisconnectDelay
@@ -1033,6 +1056,7 @@ final class SettingsViewModel: ObservableObject {
                 rule: SettingsPolicy.punctuationPauseLevel,
                 into: \.punctuationPauseLevel
             )
+            adopt(config.headingPauseSeconds, into: \.headingPauseSeconds)
             adopt(config.autoPlayOnNavigate, into: \.autoPlayOnNavigate)
             adopt(config.bluetoothMonitoringEnabled, into: \.bluetoothMonitoringEnabled)
             adopt(

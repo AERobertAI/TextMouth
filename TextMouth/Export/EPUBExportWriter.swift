@@ -16,7 +16,7 @@ import TextMouthBase
 /// - `mimetype`, first and stored, as EPUB requires;
 /// - `META-INF/container.xml`, which names the package document;
 /// - `OEBPS/images/picture-N.jpg` (or `.png`, `.gif`, `.webp`), a file for each
-///   picture the walk's finder had (DR22), as the book's own file holds it,
+///   picture the walk's finder had (DR22), converted if necessary (FR126),
 ///   before the chapters, which show only the pictures that are here;
 /// - `OEBPS/chapter-N.xhtml`, a file for each chapter, a long chapter
 ///   continued in another file when it passes `maximumFileBytes`, ending a
@@ -42,8 +42,8 @@ package struct EPUBExportWriter: TextExportFileWriter {
     package let fileExtension = "epub"
     /// What the picker's hint says while this writer is chosen.
     package var hint: String {
-        // Translators: The hint of the Convert to picker in the Export dialog while EPUB is chosen. Apple Books is an app's name.
-        InterfaceText.line("epubExportWriter.hint", "An e-book with the book's headings, contents, and any page numbers, for Apple Books and other reading apps. A book imported from an EPUB keeps its pictures.")
+        // Translators: EPUB export hint. Apple Books is the reading app.
+        InterfaceText.line("epubExportWriter.hint", "Creates an e-book for Apple Books and other reading apps. Keeps headings, the table of contents, page numbers, pictures, and their descriptions when available.")
     }
 
     /// The book's chapters, pages, and pictures are kept as well as its words.
@@ -96,13 +96,13 @@ package struct EPUBExportWriter: TextExportFileWriter {
     /// Why an EPUB export failed, when its file could not be written whole.
     package static var failureWording: ExportZIPFile.FailureWording {
         ExportZIPFile.FailureWording(
-            // Translators: Why an EPUB export failed: the file was not written whole.
+            // Translators: EPUB export error: file not written whole.
             couldNotBeWritten: InterfaceText.line("epubExportWriter.couldNotBeWritten", "The EPUB file could not be written."),
             systemReason: { reason in
-                // Translators: Why an EPUB export failed: the system gave a reason. %@ is the system's own words, such as "Read-only file system".
+                // Translators: EPUB export error. %@: system reason, such as "Read-only file system".
                 InterfaceText.line("epubExportWriter.writeFailureSentence.eio", "The EPUB file could not be written: \(reason).")
             },
-            // Translators: Why an EPUB export failed: the write failed and the disk may be full.
+            // Translators: EPUB export error.
             fullDisk: InterfaceText.line("epubExportWriter.writeFailureSentence.other", "The EPUB file could not be written, because the disk may be full.")
         )
     }

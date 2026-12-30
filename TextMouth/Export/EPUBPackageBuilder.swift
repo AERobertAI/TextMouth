@@ -9,6 +9,8 @@ import TextMouthParsers
 package struct EPUBChapterFile {
     /// The file's name, inside the package's folder.
     package var name: String
+    /// EPUB 3 declares MathML per file, even when a chapter was split.
+    var hasMathML = false
 }
 
 /// What the words at a book's pictures are to a person who cannot see them,
@@ -139,16 +141,28 @@ package struct EPUBPackageBuilder {
     /// book its other pictures or its words: the chapters, written after this,
     /// have its alternative text in its place.
     private mutating func writePictures() throws {
-        // One picture may stand in several places: its file is written once.
-        var met = Set<Int>()
-        for picture in document.pictureRuns.compactMap(\.picture) where met.insert(picture.number).inserted {
-            try file.cancellation.checkCancelled()
-            guard let bytes = picture.bytes() else {
+        try Self.readPictures(in: document.pictureRuns, cancellation: file.cancellation) { picture, bytes in
+            guard let bytes else {
                 markup.missingPictures.insert(picture.number)
-                continue
+                return
             }
             try file.add("\(Self.packageFolder)/\(picture.address)", bytes, compressed: false)
             pictures.append(picture)
+        }
+    }
+
+    /// Read one file per picture, regardless of how many places it has.
+    /// The receiver must finish with it before it asks for the next.
+    static func readPictures(
+        in runs: [ExportRun], cancellation: BookExportCancellation, write: (ExportPicture, Data?) throws -> Void
+    ) throws {
+        var met = Set<Int>()
+        for run in runs {
+            guard let picture = run.picture, met.insert(picture.number).inserted else { continue }
+            try cancellation.checkCancelled()
+            // Drain bridged image and ZIP buffers before the next load,
+            // even when the export runs in one long background task.
+            try autoreleasepool { try write(picture, picture.bytes()) }
         }
     }
 
@@ -340,7 +354,8 @@ package struct EPUBPackageBuilder {
             body: lines
         )
         try file.add("\(Self.packageFolder)/\(name)", text)
-        files.append(EPUBChapterFile(name: name))
+        // Only generated markup has an unescaped opening math tag here.
+        files.append(EPUBChapterFile(name: name, hasMathML: text.contains("<math ")))
         if items.contains(where: \.isHeading) { hasHeadings = true }
         contents += items.map {
             ExportContentsEntry(level: $0.level, title: Self.name($0.text) ?? Self.untitled, address: "\(name)#\($0.id)")
@@ -490,7 +505,8 @@ package struct EPUBPackageBuilder {
         lines.append("<manifest>")
         lines.append("<item id=\"nav\" href=\"\(Self.navigationDocumentName)\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>")
         for (index, file) in files.enumerated() {
-            lines.append("<item id=\"chapter-\(index + 1)\" href=\"\(XMLEscaping.attribute(file.name))\" media-type=\"application/xhtml+xml\"/>")
+            let property = file.hasMathML ? " properties=\"mathml\"" : ""
+            lines.append("<item id=\"chapter-\(index + 1)\" href=\"\(XMLEscaping.attribute(file.name))\" media-type=\"application/xhtml+xml\"\(property)/>")
         }
         lines += pictures.map {
             "<item id=\"picture-\($0.number)\" href=\"\(XMLEscaping.attribute($0.address))\" media-type=\"\($0.kind.mediaType)\"/>" // l10n: no (EPUB file syntax)
@@ -517,34 +533,34 @@ package struct EPUBPackageBuilder {
         // the interface language of the export (question 10).
         var sentences = [
             pictureText == .noPictures
-                // Translators: The first sentence of the accessibility summary written into an exported EPUB.
+                // Translators: First sentence of exported EPUB accessibility summary.
                 ? InterfaceText.line("epubPackageBuilder.accessibilitySummary.exported", "This book was exported from TextMouth as text only.")
-                // Translators: The first sentence of the accessibility summary written into an exported EPUB that has pictures.
+                // Translators: First sentence of exported EPUB accessibility summary (with pictures).
                 : InterfaceText.line("epubPackageBuilder.accessibilitySummary.pictures", "This book was exported from TextMouth as text and pictures."),
         ]
         if hasHeadings {
-            // Translators: A sentence of the accessibility summary written into an exported EPUB: the book has headings.
+            // Translators: Sentence in exported EPUB accessibility summary.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.links", "Its headings are real headings, and the contents list links them."))
         } else if entryCount == 1 {
-            // Translators: A sentence of the accessibility summary written into an exported EPUB: the book has no headings and its contents list has one entry.
+            // Translators: Sentence in exported EPUB accessibility summary.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.entry", "It has no headings, so the contents list has one entry for the whole book."))
         } else {
-            // Translators: A sentence of the accessibility summary written into an exported EPUB: the book has no headings and its contents list has several entries. %lld is the number of entries.
+            // Translators: Sentence in exported EPUB accessibility summary. %lld: contents list entries.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.chapters", "It has no headings, so the contents list has \(number: entryCount) entries for its chapters and the places it marks."))
         }
         if hasPages {
-            // Translators: A sentence of the accessibility summary written into an exported EPUB: the book has pages.
+            // Translators: Sentence in exported EPUB accessibility summary.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.marked", "It has a page list, and the start of each page is marked in the text."))
         }
         switch pictureText {
         case .noPictures:
-            // Translators: The last sentence of the accessibility summary written into an exported EPUB.
+            // Translators: Last sentence of exported EPUB accessibility summary.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.noMedia", "It has no pictures, sound, or video, and the text of a picture's description is kept as text."))
         case .everyPicture:
-            // Translators: The last sentences of the accessibility summary written into an exported EPUB that has pictures. Alternative text is the words that say what a picture shows, for people who cannot see it.
+            // Translators: End of exported EPUB accessibility summary (with pictures). Alternative text describes a picture.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.allHave", "Every picture has alternative text. The book has no sound or video."))
         case .notEveryPicture:
-            // Translators: The last sentences of the accessibility summary written into an exported EPUB that has pictures, one or more of them without words that say what it shows (alternative text).
+            // Translators: End of exported EPUB accessibility summary (with pictures). Alternative text describes a picture.
             sentences.append(InterfaceText.line("epubPackageBuilder.accessibilitySummary.someLack", "Not every picture has alternative text. The book has no sound or video."))
         }
         return SentenceWording.joined(sentences)

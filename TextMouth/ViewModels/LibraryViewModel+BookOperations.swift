@@ -50,9 +50,10 @@ extension LibraryViewModel {
         of book: Book, sharing: RemovalSharing? = nil, syncWhenAsked: Bool, syncIsOn: @escaping @MainActor () -> Bool,
         changed: @escaping @MainActor () -> Void, remove: @escaping @MainActor () -> Void
     ) {
-        let promised = sharing ?? removalSharing([book])
-        whenReadyForRemoval(of: [book], checking: { [self] in
-            guard book.isFeedItem || (syncWhenAsked == syncIsOn() && promised.stillHolds(for: [book], in: self)) else {
+        let selection = CollectionOfOne(book)
+        let promised = sharing ?? removalSharing(selection)
+        whenReadyForRemoval(of: selection, checking: { [self] in
+            guard book.isFeedItem || (syncWhenAsked == syncIsOn() && promised.stillHolds(for: selection, in: self)) else {
                 changed()
                 return false
             }
@@ -323,12 +324,9 @@ extension LibraryViewModel {
         // from its row on its feed's shelf and its package, so the report
         // names only that.
         let removedIDs = Set(removed.map(\.id))
-        let kept = Dictionary(
-            library.feedShelf.rows.filter { removedIDs.contains($0.id) }.map { row in
-                (row.id, FeedWording.KeptParts.of(row, package: row.tmbDirectory))
-            },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let kept = library.feedShelf.rows.filter { removedIDs.contains($0.id) }.dictionaryKeepingFirst { row in
+            (row.id, FeedWording.KeptParts.of(row, package: row.tmbDirectory))
+        }
         // Only the last row accompanies a package to the Trash or Recently
         // Deleted. Earlier owners lost their rows, but the files did go.
         let earlier = removed.filter { leaving.contains($0.id) && shared.key($0).map(takenPackages.contains) == true }
@@ -695,10 +693,7 @@ extension LibraryViewModel {
         guard current != original else { return plan.proposed }
 
         var merged = current
-        let places = Dictionary(
-            plan.moves.map { ($0.original.id, $0.updated.fileLocation) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let places = plan.moves.dictionaryKeepingFirst { ($0.original.id, $0.updated.fileLocation) }
         for index in merged.books.indices {
             if let place = places[merged.books[index].id] {
                 merged.books[index].fileLocation = place
@@ -728,8 +723,8 @@ extension LibraryViewModel {
         into current: [Item],
         key: (Item) -> Key
     ) -> [Item] {
-        let beforeByKey = Dictionary(before.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
-        let afterByKey = Dictionary(after.map { (key($0), $0) }, uniquingKeysWith: { first, _ in first })
+        let beforeByKey = before.dictionaryKeepingFirst { (key($0), $0) }
+        let afterByKey = after.dictionaryKeepingFirst { (key($0), $0) }
         var merged = current.filter { item in
             beforeByKey[key(item)] == nil || afterByKey[key(item)] != nil
         }
@@ -932,6 +927,15 @@ extension LibraryViewModel {
         return saved
     }
 
+    #if os(macOS)
+    /// Saves `edit` of the details of `book`, whose editor has closed, and has VoiceOver say so, or that the book has left the
+    /// library, where the edit is lost.
+    func saveDetails(_ edit: Book.MetadataEdit, of book: Book) {
+        let isSaved = updateBookMetadata(edit, of: book.id) != nil
+        VoiceOverAnnouncer.announce(isSaved ? ReaderViewModel.metadataUpdatedAnnouncement : MetadataEditorWording.notInLibrary(title: book.title))
+    }
+    #endif
+
     /// Saves edited EPUB metadata from the reader's or the library's
     /// metadata editor, and returns what it did for the editor to report
     /// (TODO A09).
@@ -1100,7 +1104,7 @@ extension LibraryViewModel {
         index: BookContentIndex,
         cacheFormatVersion: String? = nil
     ) {
-        guard let bookIndex = library.books.firstIndex(where: { $0.id == bookID }) else { return }
+        guard let bookIndex = libraryBookIndex(bookID) else { return }
         // A protected book's headings are never saved (FR41).
         guard !library.books[bookIndex].isPasswordProtected else { return }
         library.books[bookIndex].applyContentAnalysis(index, cacheFormatVersion: cacheFormatVersion)
@@ -1455,7 +1459,7 @@ enum LibraryTransitionWording {
 
     /// When a sheet reports its own result, even a single move is spoken.
     static func movedBooks(_ count: Int) -> String {
-        // Translators: VoiceOver announcement when a move of many books to a folder finishes. %lld is how many books were moved.
+        // Translators: Announced after moving many books to a folder. %lld: moved books.
         return InterfaceText.line("libraryTransition.completion", "Done. Moved \(number: count) books.")
     }
 
@@ -1468,9 +1472,9 @@ enum LibraryTransitionWording {
         let movable = targets.reduce(0) { $1.isFeedItem ? $0 : $0 + 1 }
         guard movable > 0 else { return nil }
         return movable > 1
-            // Translators: Title of the command that moves several selected books to a folder, in a row's menu. %lld is how many books it moves.
+            // Translators: Row menu command moving selected books to a folder. %lld: book count.
             ? InterfaceText.line("libraryTransition.moveToFolderTitle", "Move \(number: movable) Books to Folder...")
-            // Translators: Title of the command that moves the selected book to a folder, in a row's menu. The three dots mean a sheet opens to choose the folder.
+            // Translators: Library and row menu item moving book(s) to a folder. Three periods show a chooser follows.
             : InterfaceText.line("common.moveToFolder", "Move to Folder...")
     }
 
@@ -1485,10 +1489,10 @@ enum LibraryTransitionWording {
         let names = quotedTitles(titles)
         let command = ShortcutAction.moveToLibrary.title
         if titles.count == 1 {
-            // Translators: VoiceOver announcement when Move to Folder left one feed item where it is. %1$@ is the item's title, in quotes. %2$@ is the name of the Move to Library command, which makes an item a book of the library.
+            // Translators: Announced when Move to Folder skipped one feed item. %1$@: quoted title. %2$@: Move to Library command name.
             return InterfaceText.line("libraryTransition.feedItemsLeft.episodes", "Left \(names) where it is: episodes and articles stay in their feeds; \(command) makes one a book of your library.")
         }
-        // Translators: VoiceOver announcement when Move to Folder left several feed items where they are. %1$@ is the items' titles, in quotes, such as "A", "B", and 2 more. %2$@ is the name of the Move to Library command, which makes an item a book of the library.
+        // Translators: Announced when Move to Folder skipped feed items. %1$@: quoted titles. %2$@: Move to Library command name.
         return InterfaceText.line("libraryTransition.feedItemsLeft.they", "Left \(names) where they are: episodes and articles stay in their feeds; \(command) makes one a book of your library.")
     }
 
@@ -1506,7 +1510,7 @@ enum LibraryTransitionWording {
         }
         let rest = titles.count - shown.count
         return rest > 0
-            // Translators: The first three titles of feed items, or of books, that were left as they were, then how many others there were. %1$@ is the three titles, in quotes, separated by commas. %2$lld is how many more.
+            // Translators: Shortened list of names or skipped quoted titles in a sentence. %1$@: comma-separated items. %2$lld: remaining count.
             ? InterfaceText.line("libraryTransition.feedItemsLeft.more", "\(shown.joined(separator: ", ")), and \(number: rest) more")
             : CountWording.list(shown)
     }

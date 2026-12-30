@@ -561,9 +561,12 @@ enum BookContentAnalysisService {
         }
         // A record whose content.md predates its format's page reader is not
         // recovered either while the launch re-read is switched on: the book
-        // is read again for its pages (PG09).
+        // is read again for its pages (PG09). A row whose cache is older
+        // than the record's comes first: TextMouth stopped before the row
+        // took that run's moved places, and an update can follow the stop.
+        // The next launch then reads the pages with the places in step.
         guard info.state.cacheFormatVersion == MarkdownCacheService.currentCacheVersion,
-              !PageReaderVersions.isDueForPages(
+              MarkdownCacheService.isCacheOutdated(stored: book.cacheFormatVersion) || !PageReaderVersions.isDueForPages(
                   format: book.format, stored: info.state.pageReaderVersion, tables: info.metadata.tableReading ?? book.tableReading,
                   brailleTable: info.metadata.brailleTable ?? book.brailleTable
               ),
@@ -662,7 +665,7 @@ enum BookContentAnalysisService {
     /// the entry on one line, a line break in the title or the detail
     /// becoming a space.
     private static func logLine(_ tag: String, about book: Book, _ detail: String) {
-        DiagnosticLog.event(.storage, "\(tag): \(book.title): \(detail)")
+        DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle): \(detail)")
     }
 
     /// Analyzes `book`'s audio afresh from its file, or its folder of tracks,
@@ -1005,7 +1008,7 @@ enum BookContentAnalysisService {
 
     /// Record in the console and the debug log that the podcast's chapters
     /// kept beside `book`'s audio are not its chapters, and why, as the
-    /// single line `PODCAST_CHAPTERS_UNUSED: <title>: <reason>`. The reason
+    /// single line with the episode tag or an ordinary book's title. The reason
     /// never quotes the file, whose titles are the episode's text, and
     /// never names a path.
     private static func reportUnusedPodcastChapters(of book: Book, _ reason: String) {

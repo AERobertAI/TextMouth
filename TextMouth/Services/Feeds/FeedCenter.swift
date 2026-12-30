@@ -153,6 +153,8 @@ protocol FeedLibraryHost: AnyObject {
     /// by the download going (the listener's own deletions do not wait for
     /// these, since an editing session ends only when TextMouth quits).
     var feedBooksInUse: Set<UUID> { get }
+    /// A synced deletion must also wait for any work writing the package.
+    func isBookBusyForSync(_ id: UUID) -> Bool
     /// Readies the downloads `books` for a deletion. One being transcribed
     /// or exported refuses it before anything closes, since its work would
     /// be lost. Then a reader that has one open closes, saving the place,
@@ -333,19 +335,19 @@ enum FeedSubscribeError: Error, Equatable, Sendable {
     var message: String {
         switch self {
         case .invalidAddress:
-            // Translators: Why Subscribe refused: the address typed is not a web address.
+            // Translators: Subscribe error.
             return InterfaceText.line("feedSubscribeError.message.invalidAddress", "That isn't a web address. Enter a feed's address, or the address of a page that names one.")
         case .folderMissing:
-            // Translators: Why Subscribe refused: the folder chosen for the feed was removed from the library.
+            // Translators: Subscribe error.
             return InterfaceText.line("feedSubscribeError.message.folderMissing", "The folder chosen for this feed is no longer in the library. Choose another folder.")
         case .alreadySubscribed(let title):
-            // Translators: Why Subscribe refused: the feed is already in the library. %@ is the feed's title.
+            // Translators: Subscribe error. %@: feed title.
             return InterfaceText.line("feedSubscribeError.message.alreadySubscribed", "You're already subscribed to \(title).")
         case .unsubscribedAlready(let title):
-            // Translators: Why Subscribe refused: the feed is in the library but unsubscribed. The first %@ is the feed's title; the second is the name of the Resubscribe command; the third is the name of the Feed Settings sheet.
+            // Translators: Subscribe error. First %@: feed title; second: Resubscribe command; third: Feed Settings sheet name.
             return InterfaceText.line("feedSubscribeError.message.unsubscribedAlready", "\(title) is in your library, unsubscribed. Choose \(FeedWording.resubscribeTitle) on its row, or in its \(FeedWording.feedInfoName), to check it again.")
         case .pageNamesNoFeed:
-            // Translators: Why Subscribe refused: the web page names no feed.
+            // Translators: Subscribe error.
             return InterfaceText.line("feedSubscribeError.message.pageNamesNoFeed", "That page doesn't name a feed.")
         case let .refreshFailed(error, host):
             return error.message(about: host, host: host)
@@ -1168,11 +1170,10 @@ final class FeedCenter: ObservableObject {
         return outcome
     }
 
-    /// The items of the feed `feedID` whose packages were kept with the
-    /// listener's place after their files went (FR11, branch A2), which
-    /// every refresh keeps in the feed's record.
+    /// A refresh keeps items with a saved package and items whose Mark
+    /// Unplayed is waiting for the recorder, even outside the short list.
     func keptRecordItemIDs(of feedID: UUID) -> Set<FeedItem.ID> {
-        Set((library?.feedItemRows(of: feedID).kept ?? [:]).keys)
+        Set((library?.feedItemRows(of: feedID).kept ?? [:]).keys).union(store.unplayedForSync[feedID] ?? [])
     }
 
     /// The state the library shows for `item` of the feed `feedID`: its own,

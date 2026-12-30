@@ -176,7 +176,7 @@ struct StoreBackup: Sendable {
     /// The order books are backed up in: text books first, then smaller first
     /// (ties by ID, so the order is the same every run).
     static func order(_ candidates: [StoreBackupCandidate]) -> [StoreBackupCandidate] {
-        candidates.sorted {
+        candidates.sortedStably {
             if $0.isText != $1.isText { return $0.isText }
             if $0.bytes != $1.bytes { return $0.bytes < $1.bytes }
             return $0.bookID.uuidString < $1.bookID.uuidString
@@ -225,7 +225,7 @@ struct StoreBackup: Sendable {
     /// Every file of the package at `package` that the manifest holds, by path. Throws
     /// `SyncProblem.damaged` when it holds a symbolic link, so such a book isn't backed up.
     static func files(of package: URL, source: String? = nil) throws -> [PackageFile] {
-        withoutDerivedText(ofProtectedBookIn: try listedFiles(of: package, source: source)).sorted { $0.path < $1.path }
+        withoutDerivedText(ofProtectedBookIn: try listedFiles(of: package, source: source)).sortedStably { $0.path < $1.path }
     }
 
     /// Every regular file of the package at `package` but the ones left out, found without reading any of
@@ -370,7 +370,7 @@ struct StoreBackup: Sendable {
 
         // Clone each file into staging first and hash that copy, so the digest is of exactly the bytes copied
         // even if the book changes meanwhile.
-        let recorded = Dictionary((pointer?.files ?? []).map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let recorded = (pointer?.files ?? []).dictionaryKeepingFirst { ($0.path, $0) }
         var entries: [StoreManifest.File] = []
         var staged: [(blob: String, url: URL, size: Int64)] = []
         var modified: [String: Int64] = [:]
@@ -444,7 +444,7 @@ struct StoreBackup: Sendable {
         // The files of the book that this volume can't hold beside another name weren't deleted here (B176).
         if let unheld = pointer?.unheld {
             let listed = Set(entries.map(\.path))
-            entries = (entries + unheld.filter { !listed.contains($0.path) }).sorted { $0.path < $1.path }
+            entries = (entries + unheld.filter { !listed.contains($0.path) }).sortedStably { $0.path < $1.path }
         }
 
         let needed = staged.reduce(Int64(0)) { $0 + $1.size }
@@ -535,7 +535,7 @@ struct StoreBackup: Sendable {
         return StoreBackupResult(
             manifestName: pointer.manifest, manifest: stored,
             bytesCopied: 0, uploadNames: Array(Set(stored.files.map(\.blob))).sorted() + [pointer.manifest],
-            modified: Dictionary(refreshed.files.map { ($0.path, $0.modified) }, uniquingKeysWith: { first, _ in first })
+            modified: refreshed.files.dictionaryKeepingFirst { ($0.path, $0.modified) }
         )
     }
 
@@ -616,10 +616,7 @@ struct StoreBackup: Sendable {
     static func looksChanged(_ package: URL, since pointer: StorePointer, source: String? = nil) -> Bool {
         guard let listed = try? listedFiles(of: package, source: source) else { return false }
         let local = listed.filter { $0.travels }
-        let recorded = Dictionary(
-            pointer.files.filter { $0.travels && $0.onThisDevice }.map { ($0.path, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let recorded = pointer.files.filter { $0.travels && $0.onThisDevice }.dictionaryKeepingFirst { ($0.path, $0) }
         guard local.count == recorded.count else { return true }
         return local.contains { file in recorded[file.path].map { !isAsRecorded(file.url, by: $0) } ?? true }
     }
@@ -814,7 +811,7 @@ extension StoreBackup {
         // What a listing leaves behind goes at once: a look over 1,000 books of 20 files held 130 MB more by its end (FU128).
         guard let pointer = StoreFetch.pointer(in: package), pointer.storeID == storeID, pointer.bookID == bookID,
               let listing = try? autoreleasepool(invoking: { try folder.access.list(bookFolder) }) else { return true }
-        let listed = Dictionary(listing.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        let listed = listing.dictionaryKeepingFirst { ($0.name, $0) }
         /// Whether the copy of `entry` may be damaged, and can be read now.
         func isDoubtful(_ entry: StoreManifest.File) -> Bool {
             guard let there = listed[entry.blob], let size = there.size, size != entry.size else { return false }
@@ -860,7 +857,7 @@ extension StoreBackup {
     /// manifest in which a later TextMouth said more.
     private static func manifestAgain(of pointer: StorePointer, in package: URL) -> (entry: StoreManifest.File, data: Data)? {
         var version = pointer.contents
-        version.files = (version.files + (pointer.unheld ?? [])).sorted { $0.path < $1.path }
+        version.files = (version.files + (pointer.unheld ?? [])).sortedStably { $0.path < $1.path }
         // Where several files could open the book, the manifest can say which one does, and the pointer doesn't.
         for opens in [nil] + version.rowNames(in: package).sorted().map(Optional.some) {
             version.opens = opens

@@ -115,7 +115,8 @@ It goes no further, so that some minutes of listening on another device still br
 ## Keys, registers, and merging
 <!-- id: library-sync-registers-merge; keys: SyncKey, SyncRegisters, SyncEntry, byHand, removal mark, SyncOrderKey, SyncFolderPlan, commutative; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncOrderKey.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
 
-A `SyncKey` is one register of the shared state, written as a line of text: `book/<id>/<field>`, `bookValue/<book id>/<name>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, `feed/<id>/<field>`, and `feedSeen/<address>/<item>`.
+A `SyncKey` names one register of the shared state.
+The v1 forms in `SyncKey.text` include `book/<id>/<field>`, `bookValue/<book id>/<name>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, `feed/<id>/<field>` and `feedSeen/<address>/<item>`.
 - A book has `presence`, `content` (the uploaded manifest, with what a device lacking the book makes its row from), its details, `folder`, its settings, `position`, `skippedHeadings`, `lastOpened`, `keep`, and, for a book added from a web address, `source`.
 - `source` (`SyncSourceValue`) holds the address, the path within an archive (`WebSource.archiveMember`) and the reload hours (`WebSource.reloadHours`).
   A book added any other way records none (`SyncBookValues.projectedValue`), and a null never takes a record away.
@@ -127,19 +128,29 @@ A `SyncKey` is one register of the shared state, written as a line of text: `boo
   Skipped headings compare by their words (`SyncSkippedHeadingsValue.skipsTheSame(as:)`, B211), and a bookmark moved by a text or audio edit keeps the age of the listener's last change (B212).
 - A folder has `presence`, `name`, and `parent` by ID, where the library's paths name folders.
 - A feed has `presence`, `address`, `subscribed`, `folder` (the library folder's ID), `unsubscribed`, and its own `itemPolicy`, `deleteAfterPlayed`, and `listening` choices (`SyncFeedField`, `SyncFeedValues`).
-  A refresh's reading (title, items, fetch state) is no key, so a refresh records nothing.
-  Downloads stay on each device, and a device lacking the feed makes its record from `address`, `subscribed`, and `folder`.
+  Each device reads the listing and keeps its own downloads.
+  A new subscription needs `address`, `subscribed`, and `folder`.
 - A folder, a feed, and the Reading List have `speechPlayback` and `audioPlayback` too, [a voice, speed, and pitch of their own](voices.md#a-places-own-voice-speed-and-pitch) (FR23).
 - `feedSeen` holds the digests of a feed's address and of an item a device has seen in it, never a title, so that no other device tells of it as new (FR99).
-- Left out: feed items and their places, the global feed settings, a folder's listening options, `Library.unreadableRows`, the manual order, playback times, and what a device keeps for itself.
+- `feedItem/<feed>/<digest>/<field>` carries `position`, `played` or `deleted`.
+  `feedBookmark/<feed>/<digest>/<id>` carries one bookmark.
+  Null clears a bookmark or played date.
+  A deletion date takes precedence over every later visit.
+- Global feed settings, folder listening options, `Library.unreadableRows`, manual order and playback times stay local.
 
 `SyncRegisters.merge` keeps each key's highest `SyncEntry`: a `byHand` entry (`HandEdits`) first, then the later stamp, then the values' text, so every device picks the same one.
 So any order of merging gives the same registers, merging twice changes nothing, and a re-read of a file never replaces a person's edit.
 A null value is a removal mark; a book or folder is removed when its mark is later than all its other entries, so a later change elsewhere brings it back.
 
-A feed merges like a book: `SyncMerge.apply` returns a `SyncFeedApplication` beside the library's changes, and `FeedCenter.applySync` carries it out through the feed store and Delete Feed.
-Folders apply first, then books, then feeds, so a new feed's folder is there when it lands; a feed waits, keys unapplied, until its `address`, `subscribed`, and `folder` have arrived and its folder is live.
-Two feeds of one address (`FeedAddress.comparisonKey`) subscribed apart stay one on each device: a device adds no feed whose address it holds, and a Delete Feed reaches every copy of the address.
+### Merging feeds, the reading list and folders
+<!-- id: sync-feed-list-folders; keys: FR56, SyncFeedAliases, FeedAddress, numbered folders, foldDuplicates, SyncOrderKey; src: TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncOrderKey.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
+
+`FeedCenter.applySync` applies the `SyncFeedApplication` after folders and books.
+A new feed waits for its folder to arrive or for a removal that leaves it without one.
+`SyncFeedAliases` groups live subscriptions by `FeedAddress.comparisonKey`.
+The earliest subscription, then the lowest ID, receives an episode's edits for the group.
+Each device reads the winners under its own ID, keeping its links and packages.
+Address changes, settings and Delete Feed reach each copy, in values that older versions can read.
 [Deleting a feed](feeds.md#deleting-a-feed) from another device waits for a later sync if any download is busy, uses this device's Trash setting and leaves the library folder to its own keys.
 
 The reading list sorts by key, then ID.
@@ -151,7 +162,8 @@ A folded folder keeps local listening options under the survivor's ID and sort s
 - a removed parent's children go to its nearest live ancestor;
 - a cycle is cut at its latest parent change, to the top;
 - a folder deeper than `BookFolder.maxDepth` rises to it;
-- two live folders of one name under one parent fold into the older, the applier recording the moves and the removal.
+- folders of one name under one parent fold into the older, except that different feeds keep separate folders.
+  The later feed gets the first free number, as in News 2.
 
 ## A book's data and its shared values
 <!-- id: library-sync-book-data; keys: BookDataTravel, BookSharedValues, bookValue, FU25, textEncoding, EditedTextTravel, policyAtLastEdit; src: TextMouth/Models/Sync/BookDataTravel.swift, TextMouth/Models/Sync/BookSharedValues.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Models/AudioOriginalPolicy.swift, research/SYNC-BOOK-DATA-2026-11-30.md -->
@@ -159,11 +171,16 @@ A folded folder keeps local listening options under the survivor's ID and sort s
 `BookDataTravel` is the one table of what travels and what stays: every key of a library row, of a package's record, and every file at the top of a package has a verdict: a `Carrier` (a typed register, the bookmarks, a shared value, the content, or the files), or a reason to stay.
 A reason is a path, a cache each device makes again, or this device's own history.
 A key or file the table does not name fails `BookDataTravelTests`, so no one adds per-book data without deciding.
-- A shared value is a choice with no typed field: the key `bookValue/<book id>/<name>`, listed in `BookSharedValues.all`: `textEncoding`, `brailleTable`, `brailleFileCode`, `htmlReading` and `tableReading`.
+- A shared value has the key `bookValue/<book id>/<name>` and an entry in `BookSharedValues.all`.
   A book that holds none projects no key.
   A name this TextMouth does not know is kept in the registers and applied to nothing, as a later TextMouth's.
+- `BookSharedValues.rowValues` update the row without reading the book again.
+  The shared value `headingPause` carries the row's `localHeadingPause` in seconds.
+  Zero turns off the listener's pause, while −0.25 explicitly returns another device to its own Settings.
+  An older row with no key leaves the other device's choice alone.
 - A book new to a device takes the winners as its first reading (`setSharedValues`).
-  A book this device has read is read again with a person's choice (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`); an import's guess changes no book already read, and a value this device can't use leaves the book as it is.
+  A book this device has read is read again for a person's change to `BookSharedValues.choices` (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`).
+  An import's guess changes no book already read, and a value this device can't use leaves the book as it is.
   [Column names before table cells](table-column-names.md) never replace a text edited on this device, and a book being edited waits.
   The key is applied only once the book follows it, and a busy book is tried at the next sync.
   A re-read that failed for a passing reason, such as a full disk (B93), retries after 10 minutes, then 20, up to a day, or at once with Sync Now.
@@ -247,10 +264,10 @@ Every writer changes `LibraryViewModel.library`, whose `didSet` calls `SyncCente
 `SyncRecorder` runs `SyncEngine.record` 2 seconds after the last change (a burst of checkpoints is one recording), before each merge, as the iPhone goes to the background, and as the Mac quits.
 Recording waits for a merge to finish and then takes changes made during it.
 
-A feed's change reaches the recorder through `LibraryViewModel.followFeedsForSync`: it watches the store's synced values, so a refresh, which changes none, schedules nothing.
+`LibraryViewModel.followFeedsForSync` watches subscriptions, receipts and `episodeMarksChanged`.
+[Episodes](library-sync-devices.md#a-feed-item-on-two-devices) use the book clock, baseline and launch hold.
 [Delete Feed…](feeds.md#deleting-a-feed) keeps the feed in the sync projection until its record is gone from disk.
-Applying feed changes waits for the store to flush.
-Keys for `unsavedFeedIDs` wait for a later sync, including an unsubscribe.
+After the store flushes, keys for `unsavedFeedIDs` wait for a later sync, including an unsubscribe.
 Until `FeedStore.canSyncRecords`, `syncFeeds` is nil and no feed key is recorded or applied, so a launch never reads as every feed removed.
 
 `record` makes the library's `SyncProjection`, with each book's content as the device holds it (`heldContents()`), and compares it with `baseline.json`, skipping books equal to their baseline, and stamps changes to send.

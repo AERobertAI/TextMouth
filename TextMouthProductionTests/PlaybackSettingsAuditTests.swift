@@ -388,12 +388,17 @@ final class PlaybackSettingsAuditTests: XCTestCase {
 
         try withHostedControls(ReaderBookSettingsSheet(viewModel: reader)) { controls in
             let adjustable = controls.filter { [.slider, .incrementor].contains($0.role) }
-            XCTAssertEqual(adjustable.map(\.role), [.slider, .slider], "\(controls.map(\.label))")
+            XCTAssertEqual(adjustable.map(\.role), [.slider, .slider, .slider], "\(controls.map(\.label))")
             XCTAssertEqual(
                 adjustable.map(\.label),
-                [BookSettingsWording.audioSpeedLabel, BookSettingsWording.audioPitchLabel],
-                "the speed's slider, then the pitch's under it"
+                [BookSettingsWording.audioSpeedLabel, BookSettingsWording.audioPitchLabel, SettingsWording.headingPause],
+                "the speed, pitch and pause in that order"
             )
+            let pause = try XCTUnwrap(adjustable.last)
+            XCTAssertEqual(pause.valueDescription, "Same as in Settings (None)")
+            _ = pause.element.accessibilityPerformIncrement()
+            XCTAssertEqual(reader.book.ownHeadingPause, 0)
+            XCTAssertTrue(waitUntil(timeout: 30) { pause.element.accessibilityValueDescription() == "None" })
             let slider = try XCTUnwrap(adjustable.first)
             XCTAssertEqual(slider.label, BookSettingsWording.audioSpeedLabel)
             XCTAssertEqual(slider.label, "Audio speed")
@@ -558,6 +563,11 @@ final class PlaybackSettingsAuditTests: XCTestCase {
             size: size,
             until: { view in self.accessibleControls(in: view).filter { labels.contains($0.label) }.count == 2 }
         ) { hostingView in
+            let pauses = accessibleControls(in: hostingView).filter { $0.label == SettingsWording.headingPause }
+            XCTAssertEqual(pauses.map(\.role), [.slider])
+            XCTAssertEqual(pauses.first?.hint, SettingsWording.headingPauseHint)
+            _ = pauses.first?.element.accessibilityPerformIncrement()
+            XCTAssertEqual(settings.headingPauseSeconds, 0.25)
             let found = accessibleControls(in: hostingView).filter { labels.contains($0.label) }
             XCTAssertEqual(found.map(\.role), [.slider, .slider], "no stepper beside either slider")
             XCTAssertEqual(found.map(\.label), ["Default audio speed", "Default audio pitch"])
@@ -606,6 +616,52 @@ final class PlaybackSettingsAuditTests: XCTestCase {
                 ["System (English)", "Previous track", "Next track", "Play/Pause toggle"]
             )
         }
+    }
+
+    /// Add step and a step's Remove say the pattern as it is then, as the
+    /// iPhone's do. The Mac's said nothing until December 29, 2026.
+    func testAChangedGestureStepSaysThePattern() throws {
+        let settings = try makeIsolatedSettings()
+        settings.restartTimerGestureEnabled = true
+        settings.restartTimerGesturePattern = "previousTrack,nextTrack"
+        let presses: [(button: String, steps: Int, said: String)] = [
+            (MiscellaneousSettingsWording.addStepLabel, 3, "Current pattern: Previous track, then Next track, then Previous track"),
+            (MiscellaneousSettingsWording.removeStepLabel(1), 2, "Current pattern: Next track, then Previous track"),
+        ]
+
+        let size = NSSize(width: 600, height: 1200)
+        try withHostedView(
+            MiscellaneousSettingsView().environmentObject(settings).frame(width: size.width, height: size.height),
+            size: size,
+            until: { popUpButtons(in: $0).count == 3 }
+        ) { hostingView in
+            for (label, steps, said) in presses {
+                let controls = accessibleControls(in: hostingView)
+                let button = try XCTUnwrap(controls.first { $0.label == label }, "\(controls.map(\.label))")
+                let heard = recordingAnnouncementsAsHeard { _ in XCTAssertTrue(button.element.accessibilityPerformPress()) }
+                XCTAssertEqual(heard.announcements.map(\.message), [said])
+                // The Interface Language pop-up stands before the steps'.
+                XCTAssertTrue(waitUntil { popUpButtons(in: hostingView).count == steps + 1 }, "\(label) left the steps as they were")
+            }
+        }
+    }
+
+    /// Reset to Default empties the instructions for descriptions of
+    /// pictures and says their count. It said nothing until December 29, 2026.
+    func testResettingTheDescriptionInstructionsSaysTheirCount() throws {
+        let settings = try makeIsolatedSettings()
+        settings.pictureDescriptionInstructions = "Name the harbour first."
+        let sounds = SoundEffectService(preferences: makeSandboxedPreferences("picture-settings-sounds"), player: SilentSoundEffectPlayer())
+        // Held to its window's size (`withHostedView`'s note on forms that outgrow it).
+        let view = Form { PictureSettingsSection() }.environmentObject(settings).environmentObject(sounds)
+            .frame(width: 450, height: 600)
+
+        try withHostedControls(view) { controls in
+            let reset = try XCTUnwrap(controls.first { $0.label == PictureWording.resetInstructions }, "\(controls.map(\.label))")
+            let heard = recordingAnnouncementsAsHeard { _ in XCTAssertTrue(reset.element.accessibilityPerformPress()) }
+            XCTAssertEqual(heard.announcements.map(\.message), ["Characters: 0 of 500"])
+        }
+        XCTAssertEqual(settings.pictureDescriptionInstructions, "")
     }
 
     /// The pop-up buttons VoiceOver finds in `view`, in the order it reads

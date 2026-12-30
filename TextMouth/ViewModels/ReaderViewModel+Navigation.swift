@@ -103,7 +103,9 @@ extension ReaderViewModel {
     /// Falls back to using the offset directly if no transformation pipeline is active.
     func seekSpeechService(toOriginalOffset offset: Int) {
         let seekOffset = currentOffsetMap?.toModified(offset) ?? offset
-        speechService.seek(toCharOffset: seekOffset)
+        // Rewind on Resume can leave this section. Resume then restarts at the cursor.
+        if let utteranceRange, !utteranceRange.contains(seekOffset) { return }
+        speechService.seek(toCharOffset: seekOffset - (utteranceRange?.lowerBound ?? 0))
     }
 
     /// Whether a move to `offset` in chapter `chapterIndex` can seek the
@@ -124,7 +126,7 @@ extension ReaderViewModel {
     private func canSeekLoadedSpeech(toChapter chapterIndex: Int, offset: Int, whilePlaying isPlaying: Bool) -> Bool {
         guard speechService.isSpeaking || speechService.isPaused else { return false }
         return chapterIndex == currentChapterIndex
-            && (!isPlaying || loadedSpeechHasSpeakableText(afterOriginalOffset: offset))
+            && ((!isPlaying && utteranceRange == nil) || loadedSpeechHasSpeakableText(afterOriginalOffset: offset))
     }
 
     /// Skip forward by the configured unit (or shift-unit if shift is held).
@@ -378,46 +380,46 @@ extension ReaderViewModel {
     /// left out of a place they share; one alone is said as before.
     nonisolated static func headingAnnouncement(arrivingAt heading: Heading, in headings: [Heading]) -> String {
         let words = headingsSharingPlace(with: heading, in: headings).compactMap(\.text.nonBlank)
-        let shown = words.isEmpty ? heading.text : words.joined(separator: ", ")
-        // Translators: Announcement on arriving at a heading while reading. %@ is the heading's text; where several headings begin at the same place, their texts joined with commas.
+        let shown = words.isEmpty ? heading.text : SentenceWording.commaJoined(words)
+        // Translators: Announced on reaching a heading. %@: heading text (comma-joined if several).
         return InterfaceText.line("readerViewModel.headingAnnouncement", "Heading: \(shown)")
     }
 
     /// What VoiceOver hears after a move to the next sentence.
     nonisolated static var nextSentenceAnnouncement: String {
-        // Translators: Announcement after the reader moved to the next sentence.
+        // Translators: Announced after moving to the next sentence.
         InterfaceText.line("readerViewModel.nextSentenceAnnouncement", "Next sentence")
     }
 
     /// What VoiceOver hears after a move to the previous sentence.
     nonisolated static var previousSentenceAnnouncement: String {
-        // Translators: Announcement after the reader moved to the previous sentence.
+        // Translators: Announced after moving to the previous sentence.
         InterfaceText.line("readerViewModel.previousSentenceAnnouncement", "Previous sentence")
     }
 
     /// What VoiceOver hears after a move to the next paragraph.
     nonisolated static var nextParagraphAnnouncement: String {
-        // Translators: Announcement after the reader moved to the next paragraph.
+        // Translators: Announced after moving to the next paragraph.
         InterfaceText.line("readerViewModel.nextParagraphAnnouncement", "Next paragraph")
     }
 
     /// What VoiceOver hears after a move to the previous paragraph.
     nonisolated static var previousParagraphAnnouncement: String {
-        // Translators: Announcement after the reader moved to the previous paragraph.
+        // Translators: Announced after moving to the previous paragraph.
         InterfaceText.line("readerViewModel.previousParagraphAnnouncement", "Previous paragraph")
     }
 
     /// What VoiceOver hears after a move into the next section, when no
     /// heading names it.
     nonisolated static var nextSectionAnnouncement: String {
-        // Translators: Announcement after a sentence or paragraph move crossed into the next section of the book, when no heading names it.
+        // Translators: Announced when a move crosses into an unnamed next section.
         InterfaceText.line("readerViewModel.nextSectionAnnouncement", "Next section")
     }
 
     /// What VoiceOver hears after a move into the previous section, when no
     /// heading names it.
     nonisolated static var previousSectionAnnouncement: String {
-        // Translators: Announcement after a sentence or paragraph move crossed into the previous section of the book, when no heading names it.
+        // Translators: Announced when a move crosses into an unnamed previous section.
         InterfaceText.line("readerViewModel.previousSectionAnnouncement", "Previous section")
     }
 
@@ -512,7 +514,8 @@ extension ReaderViewModel {
                 in: headings,
                 chapterIndex: place.chapter,
                 characterOffset: offsetAmongHeadings(place),
-                graceZone: graceZone
+                graceZone: graceZone,
+                skipping: { isSilentSection($0) }
             )
         }
     }
@@ -520,7 +523,8 @@ extension ReaderViewModel {
     /// The one of `headings` that a move forward goes to from the cursor.
     private func headingToMoveOnTo(in headings: [Heading]) -> Heading? {
         Self.nextHeading(
-            in: headings, chapterIndex: currentChapterIndex, characterOffset: offsetAmongHeadings(cursorPlace)
+            in: headings, chapterIndex: currentChapterIndex, characterOffset: offsetAmongHeadings(cursorPlace),
+            skipping: { isSilentSection($0) }
         )
     }
 
@@ -540,10 +544,16 @@ extension ReaderViewModel {
     /// and say `announcement`, or the section when the jump leaves the
     /// chapter. At the book's start it does nothing. A second one soon after
     /// goes on from where the first landed (`targetOfMoveBack(within:before:)`).
+    /// It passes over a skipped section: speech would go from there to where
+    /// the move began.
     private func moveBack(by startOf: (String, Int) -> Int, saying announcement: String) {
         let chapter = currentChapterIndex
         let target = targetOfMoveBack(within: Self.sentenceMoveBackWindow) { place, _ in
-            previousPlace(before: place, by: startOf)
+            var target = previousPlace(before: place, by: startOf)
+            while let landing = target, let section = skippedSection(holding: landing) {
+                target = previousPlace(before: TextPlace(chapter: landing.chapter, offset: section.lowerBound), by: startOf)
+            }
+            return target
         }
         guard let target else { return }
         navigateTo(chapterIndex: target.chapter, characterOffset: target.offset)
@@ -741,6 +751,21 @@ extension ReaderViewModel {
         return TextPlace(chapter: target.chapterIndex, offset: target.localOffset)
     }
 
+    /// Where a skip by time to `place` lands when the listener skips the
+    /// section there: at its end, or, going back, as far before its start as
+    /// `place` is before its end.
+    private func placePastSkippedSections(_ place: TextPlace, forward: Bool, in content: DocumentContent) -> TextPlace {
+        var place = place
+        while let section = skippedSection(holding: place) {
+            let offset = forward ? section.upperBound : section.lowerBound - (section.upperBound - place.offset)
+            let beyond = Self.normalizedPlace(chapterIndex: place.chapter, offset: offset, in: content)
+            // Nothing lies beyond a skipped start or end of the book.
+            guard beyond != place else { break }
+            place = beyond
+        }
+        return place
+    }
+
     /// Skip forward or backward by a number of seconds for TTS text books.
     /// Calculates the character delta using the same formula as the time-remaining display
     /// (deltaChars = deltaSeconds * totalChars / totalTime) so the displayed time change
@@ -764,11 +789,15 @@ extension ReaderViewModel {
 
         let wasPlaying = speechService.isSpeaking && !speechService.isPaused
 
-        let place = Self.normalizedPlace(
+        var place = Self.normalizedPlace(
             chapterIndex: currentChapterIndex, offset: currentCharacterOffset.clampedPlus(charDelta), in: content
         )
+        // From inside a skipped section speech goes on at its end, which is where a skip back came from.
+        if seconds < 0 { place = placePastSkippedSections(place, forward: false, in: content) }
         // Only speech snaps to the word at this place. Audio keeps the exact tick.
         let charOffset = Self.snappedWordStart(in: content.chapters[place.chapter].text, at: place.offset)
+        defer { savePosition() }
+        if playThroughHeadingPause(at: TextPlace(chapter: place.chapter, offset: charOffset)) { return }
         let seeksInPlace = canSeekLoadedSpeech(toChapter: place.chapter, offset: charOffset, whilePlaying: wasPlaying)
 
         // Whether speech still plays after the skip. Restarting it ends the
@@ -795,8 +824,6 @@ extension ReaderViewModel {
                 title: book.title, author: book.author, isPlaying: true
             )
         }
-
-        savePosition()
     }
 
     /// Skip by a specific number of characters (used for audio book time-based skipping).
@@ -809,9 +836,9 @@ extension ReaderViewModel {
         // sleep timer waits for ends, ends the timer (finding #787).
         defer { endSleepTimerIfMoveReachedHeadingEnd() }
 
-        moveAudioCursor(to: Self.place(
+        moveAudioCursor(to: placePastSkippedSections(Self.place(
             skipping: count, from: cursorPlace, in: content, ticksPerCharacter: narrationTicksPerCharacter
-        ))
+        ), forward: count > 0, in: content))
         savePosition()
     }
 
@@ -820,6 +847,7 @@ extension ReaderViewModel {
     /// A chapter whose passages the voice reads in turn with the recording
     /// (FR113) starts afresh too: the recording may have to end elsewhere.
     private func moveAudioCursor(to place: TextPlace) {
+        if playThroughHeadingPause(at: place) { return }
         let changesChapter = place.chapter != currentChapterIndex
         let wasPlaying = usesAudioPlayer
             ? audioPlaybackService.isPlaying && !audioPlaybackService.isPaused
@@ -906,17 +934,14 @@ extension ReaderViewModel {
         // Timed as the jump is done: a long chapter's speech takes a moment
         // to start.
         defer { lastJump = (place, Date()) }
+        defer { savePosition() }
 
         if isAudioBook {
-            // During the pause between two chapters nothing plays, so a jump
-            // moves only the cursor, and the chapter waiting out the pause
-            // starts from wherever the jump went once the pause is over
-            // (`startCursorChapter(afterPause:)`).
             moveAudioCursor(to: place)
-            savePosition()
             return
         }
 
+        if playThroughHeadingPause(at: place) { return }
         let wasPlaying = speechService.isSpeaking && !speechService.isPaused
 
         if wasPlaying && canSeekLoadedSpeech(toChapter: chapterIndex, offset: characterOffset, whilePlaying: true) {
@@ -942,8 +967,6 @@ extension ReaderViewModel {
                 )
             }
         }
-
-        savePosition()
     }
 
     // MARK: - Word Boundary Scanning
@@ -992,21 +1015,25 @@ extension ReaderViewModel {
         HeadingPosition(in: headings, chapterIndex: chapterIndex, characterOffset: characterOffset).heading
     }
 
-    /// The first heading after the cursor, where the heading the cursor is
-    /// in ends; nil after the last heading.
+    /// The timer and Next both pass over sections with nothing to play.
+    /// Their headings stay in the table of contents for a direct jump.
     var headingAfterCursor: Heading? {
-        Self.nextHeading(in: headings, chapterIndex: currentChapterIndex, characterOffset: currentCharacterOffset)
+        Self.nextHeading(
+            in: headings, chapterIndex: currentChapterIndex, characterOffset: currentCharacterOffset,
+            skipping: { isSilentSection($0) }
+        )
     }
 
     /// Return the first heading strictly after the current reading position.
     nonisolated static func nextHeading(
         in headings: [Heading],
         chapterIndex: Int,
-        characterOffset: Int
+        characterOffset: Int,
+        skipping: (Int) -> Bool = { _ in false }
     ) -> Heading? {
         headings.first(where: {
-            $0.chapterIndex > chapterIndex ||
-            ($0.chapterIndex == chapterIndex && $0.characterOffset > characterOffset)
+            ($0.chapterIndex > chapterIndex ||
+             ($0.chapterIndex == chapterIndex && $0.characterOffset > characterOffset)) && !skipping($0.chapterIndex)
         })
     }
 
@@ -1016,11 +1043,12 @@ extension ReaderViewModel {
         in headings: [Heading],
         chapterIndex: Int,
         characterOffset: Int,
-        graceZone: Int = moveBackGraceZone
+        graceZone: Int = moveBackGraceZone,
+        skipping: (Int) -> Bool = { _ in false }
     ) -> Heading? {
         headings.last(where: {
-            $0.chapterIndex < chapterIndex ||
-            ($0.chapterIndex == chapterIndex && $0.characterOffset < characterOffset - graceZone)
+            ($0.chapterIndex < chapterIndex ||
+             ($0.chapterIndex == chapterIndex && $0.characterOffset < characterOffset - graceZone)) && !skipping($0.chapterIndex)
         })
     }
 }

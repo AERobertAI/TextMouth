@@ -271,7 +271,7 @@ struct RecentlyDeleted: Sendable {
         init(_ index: Library) {
             ids = Self.unlistedIDs(in: index).union(index.books.lazy.map(\.id))
             packages = Set(index.books.lazy.filter { !$0.isFeedItem }.map(Self.key))
-            folders = Dictionary(index.folders.map { ($0.id, $0.fullPath) }, uniquingKeysWith: { first, _ in first })
+            folders = index.folders.dictionaryKeepingFirst { ($0.id, $0.fullPath) }
             kept = index.keptRowPackages
         }
 
@@ -451,7 +451,7 @@ struct RecentlyDeleted: Sendable {
     /// Never silently skip unreadable records or interrupted erases.
     func entries() throws -> [Entry] {
         try ids().compactMap { entry($0, sized: true) }
-            .sorted { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
+            .sortedStably { ($0.record?.removed ?? .distantFuture) > ($1.record?.removed ?? .distantFuture) }
     }
 
     /// One copy of each of `books` that has a whole one, for a merge that
@@ -460,7 +460,7 @@ struct RecentlyDeleted: Sendable {
     func copies(of books: Set<UUID>) throws -> [Entry] {
         let found = try ids().compactMap { entry($0, sized: false) }
             .filter { $0.record.map { books.contains($0.book.id) } ?? false }
-        return Dictionary(grouping: found) { $0.record?.book.id }.values.compactMap { copies in
+        return found.grouped { $0.record?.book.id }.values.compactMap { copies in
             copies.max { ($0.hasFiles ? 1 : 0, $0.record?.removed ?? .distantPast) < ($1.hasFiles ? 1 : 0, $1.record?.removed ?? .distantPast) }
         }
     }

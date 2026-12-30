@@ -263,6 +263,8 @@ struct PhoneSettingsView: View {
                     smartMode: settings.rewindSmartMode
                 )
             )
+        case .playback:
+            sliderRow(.headingPause(), value: noted($settings.headingPauseSeconds))
         case .punctuationPauses:
             stepperRow(.punctuationPauseLevel, value: noted($settings.punctuationPauseLevel))
         case .text:
@@ -822,6 +824,7 @@ struct PhoneSettingsView: View {
     private var voiceOffer: PhoneSettingsVoiceOffer {
         PhoneSettingsVoiceOffer(
             current: settings.selectedVoice.map { VoiceOption($0) },
+            unoffered: settings.unofferedVoiceLabel,
             forLanguage: settings.availableVoices.map { VoiceOption($0) },
             installed: settings.voiceCatalog.voices.map { VoiceOption($0) },
             hasListed: settings.voiceCatalog.isLoaded

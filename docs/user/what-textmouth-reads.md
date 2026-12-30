@@ -60,6 +60,34 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - This covers Word documents (.docx) and Word templates and macro documents (.dotx, .docm, .dotm), which are read the same way and listed as Word documents.
 - No part of a macro project is read, and no macro ever runs.
 - A line ended with Shift-Return stays a line of its own.
+- A Word [equation](#equations) stays in its sentence or on a line of its own, with any number beside it.
+
+## Equations
+<!-- id: reads-equations; keys: fractions, powers, indices, square root, MathML, Office Math, OMML, LibreOffice Math; src: TextMouth/Parsers/Equation.swift, TextMouth/Parsers/EquationReader.swift, TextMouth/Parsers/EquationSource.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/EquationSpeech.swift -->
+
+When TextMouth reads aloud or exports spoken audio, an English voice says "a minus three" for `a − 3`.
+TextMouth uses the voice's language and leaves the signs as written if it isn't one of TextMouth's [25 languages](settings.md) or you've edited the equation.
+In Plain Text and in text and braille exports, the equation keeps its signs on one line.
+
+For example, a half is `1/2`, the square root of x plus one is `√(x + 1)` and the cube root of x is `√[3](x)`.
+The parentheses in `(a + b)/(c + d)` tell you which terms go together.
+A product above the line and a derivative need none, as in `2πr/T` and `dy/dx`.
+Digits in a power or an index are small, as in "x²" and "H₂O".
+Other powers and indices follow `^` or `_`, as in `x^n`, `x^(n + 1)` and `x_i`.
+In a matrix a comma ends a cell and a semicolon a row, as in `(1, 0; 0, 1)`.
+The lines of a calculation also have a semicolon between them.
+Where a brace has a label, the label follows its terms after a colon, as in `(1 + 1 + 1: three times)`.
+The written words in a sum such as `∑ from i = 1 to n` take the language of the interface when TextMouth reads the file.
+
+If TextMouth can't make out a MathML equation, it uses the author's alternative text when there is one.
+An equation saved only as a picture follows the Pictures read setting.
+[Formatted Text](reader-windows.md#what-the-formatted-text-shows-of-the-books-structure) shows it as in print, and with VoiceOver you can explore its parts, such as a fraction's numerator and denominator.
+On the Mac, the line on a braille display then shows only the equation's letters.
+Press VO-Shift-Down Arrow on the equation to go into it, and the display shows a fraction such as a/b whole.
+You can [keep the parts of an equation in an EPUB or HTML file](exporting-books.md#where-the-text-comes-from).
+
+For a book already in your library, TextMouth checks for equations when it updates the book's text.
+It keeps your place and bookmarks with their words and leaves text you edited alone.
 
 ## Rich text, Word 6 to Word 2003, OpenDocument text, and Word 2003 XML
 <!-- id: rich-text-word-6-word; keys: RTF, RTFD, .doc, .odt, WordML, TXT.rtf, re-read, launch; src: TextMouth/Parsers/OwnDocumentReaders.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/RTFInterpreter.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Models/PageReaderVersions.swift -->
@@ -67,6 +95,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Rich text (.rtf), rich text with attachments (.rtfd), Word 6 to Word 2003 documents and templates (.doc, .dot), OpenDocument text, its templates, and flat files (.odt, .ott, .fodt), and Word 2003 XML (.xml, see [XML files](reads-daisy-and-braille.md)), which TextMouth reads with code of its own.
   TextMouth reads them the same on the Mac as on iOS.
 - Word 6 and Word 95 documents are described below.
+- A Word 97-2003 document or an OpenDocument text with a password is added locked and asks for it, as a .docx does ([Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password), which also says which kinds are refused).
 - Each becomes a text book like any other, so it reopens, searches, and keeps its place, bookmarks, and skipped headings.
 - An .rtfd is a package that the Finder shows as one file, and it imports as one book: TextMouth reads the text file in it, TXT.rtf, and what is attached to it, each at its place (since 0.6.14):
   - A picture is read as a picture in a Word document is; rich text keeps no description of it, so it reads "Image, no description.", and the Pictures read setting applies.
@@ -159,7 +188,9 @@ Rich text, Word 97-2003, Word, OpenDocument text, and Word 2003 XML documents fo
   A picture with no description, or only its file's name, reads "Image, no description."; pictures side by side share one note, and a Word page holding only such a picture still counts as a page.
   One marked decorative or hidden, a shape whose own words are read, or a file shown three times or more is silent (see [Where a description shows](describing-pictures.md#where-a-description-shows)).
   TextMouth skips Word's labels "Title:" and "Description:" and the note Office adds after an automatic description in English and other recognized languages.
-  In OpenDocument text, a formula or chart is read like a picture, and the title stands in for a missing description; in a flat .fodt file, an ornament is noted every time.
+  In OpenDocument text, TextMouth reads a formula as an [equation](#equations) when the document holds its MathML.
+  Otherwise it follows the picture rules, as a chart does, with the title standing in for a missing description.
+  In a flat .fodt file, an ornament is noted every time.
 - The marks that show bold, italic, and strikethrough are never spoken.
 
 ### Headers, footers, and comments

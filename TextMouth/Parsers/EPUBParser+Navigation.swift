@@ -1,6 +1,7 @@
 import Foundation
 import SwiftSoup
 import TextMouthArchives
+import TextMouthBase
 import ZIPFoundation
 
 extension EPUBParser {
@@ -672,7 +673,7 @@ extension EPUBParser {
     ) -> PageTarget? {
         guard let destination = resolvedDestination(href: href, relativeTo: path) else { return nil }
         let ids = [destination.fragment, entryID].filter { !$0.isEmpty }
-        let label = labels.lazy.compactMap { givenPageLabel($0, ids: ids) }.first
+        let label = labels.firstResult { givenPageLabel($0, ids: ids) }
         return PageTarget(
             path: destination.path,
             fragment: destination.fragment,
@@ -863,8 +864,12 @@ extension EPUBParser {
                   withinTOC || !readingFlow.isHidden(element) else { continue }
             let tag = element.tagName()
             if tag == "a", let href = try? element.attr("href"),
-               let label = try? element.text(),
-               let target = navigationTarget(href: href, label: label, level: max(1, listLevel), relativeTo: path) {
+               let target = navigationTarget(
+                   href: href,
+                   label: HTMLReadingText.label(of: element),
+                   level: max(1, listLevel),
+                   relativeTo: path
+               ) {
                 result.append(target)
             }
             stack += pending(

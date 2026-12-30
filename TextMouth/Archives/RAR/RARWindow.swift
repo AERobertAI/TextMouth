@@ -155,26 +155,32 @@ package struct RARWindow {
         // the window. Each run has a byte at least: the source is below the
         // window's size, and the write index below `end`.
         while writeIndex < end {
-            if source < bytes.count {
-                let stop = writeIndex + min(end - writeIndex, bytes.count - source)
-                while writeIndex < stop {
-                    bytes[writeIndex] = bytes[source]
-                    writeIndex += 1
-                    source += 1
-                }
-            } else {
-                // The source lies past the bytes held: never written, so
-                // zero. Nor were the bytes from the write index on, which
-                // are zero already; only a window that has not filled yet
-                // has bytes it does not hold.
-                let run = min(end - writeIndex, size - source)
-                writeIndex += run
-                source += run
-            }
+            // A source past the bytes held was never written, so it is zero.
+            // Nor were the bytes from the write index on, which are zero
+            // already; only a window that has not filled yet has bytes it
+            // does not hold.
+            let isHeld = source < bytes.count
+            let run = min(end - writeIndex, (isHeld ? bytes.count : size) - source)
+            if isHeld { repeatHeldBytes(from: source, count: run) }
+            writeIndex += run
+            source += run
             if source == size { source = 0 }
         }
         pendingCopyLength = remaining
         pendingCopyDistance = distance
+    }
+
+    /// Copies `count` held bytes from `source` to the write index, one by
+    /// one from the first, so that a run may repeat what it has just
+    /// written. Most bytes of a RAR file are written here: the bounds are
+    /// checked, and the array is made unique, once for the run.
+    private mutating func repeatHeldBytes(from source: Int, count: Int) {
+        let target = writeIndex
+        bytes.withUnsafeMutableBufferPointer { held in
+            // A release build checks nothing inside a buffer.
+            precondition(source >= 0 && target >= 0 && count <= held.count - max(source, target))
+            for index in 0..<count { held[target + index] = held[source + index] }
+        }
     }
 
     /// Queues a filter over the `length` bytes that start `offset` bytes

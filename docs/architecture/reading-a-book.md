@@ -53,17 +53,22 @@ If the library moves the book's package while it loads, the load waits for the m
 After claiming a waiting autoplay request, the reader prepares the opened chapter's speech off the main thread (prepareOpenedChapterSpeech).
 
 ## Play: preparing and starting speech
-<!-- id: play-preparing-starting-speech; keys: spacebar, Play button, start speaking, text preprocessing, word mapping, speech preparation; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/Services/RepeatedSymbolRule.swift, TextMouth/Services/OffsetMap.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/SleepTimerService.swift -->
+<!-- id: play-preparing-starting-speech; keys: spacebar, Play button, start speaking, text preprocessing, word mapping, speech preparation; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/Services/RepeatedSymbolRule.swift, TextMouth/Services/OffsetMap.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/SleepTimerService.swift, TextMouth/Parsers/EquationSpeech.swift -->
 
 Play starts nothing while the book is loading or while Where Am I? is speaking.
 For a text book, the reader first prepares what it will say, or takes what it prepared before from the same inputs (see [Prepared speech](state/reader-playback.md)).
-The chapter's text goes through the playback pipeline (ChapterSpeechInputs.prepare()):
-- skipped sections are removed;
-- runs of a repeated symbol are rewritten (RepeatedSymbolRule, which runs before the pauses because their periods and commas would lengthen runs of those symbols);
-- punctuation pauses are added;
-- and the substitution rules are applied, while a ComposedOffsetMap keeps track of where every spoken character came from.
+ChapterSpeechInputs.prepare() takes these steps in order.
 
+1. Remove skipped sections and silent picture descriptions.
+2. Replace each intact [equation](state/page-markers.md#the-comment-after-an-equation) with words in the voice's language.
+3. Rewrite runs of a repeated symbol (RepeatedSymbolRule) before the periods and commas of a pause can lengthen a run.
+4. Add punctuation pauses and apply the listener's substitutions.
+5. Mark the places for sounds before picture descriptions.
+
+A ComposedOffsetMap keeps track of where every spoken character came from.
 A position anywhere inside a rewritten run maps into the words that replaced it, and back.
+If the cursor is inside an equation, Play begins at its first word.
+Every word spoken for it maps back to the start of its printed reading, even after a substitution.
 When nothing speakable remains, the book ends at once through its end-of-book behavior.
 Otherwise the reader claims playback (claimPlayback()): the media controls, through its NowPlayingSession, and, on the iPhone, the other open book's sleep timer (B68).
 It plays the play sound, records when playback started (for rewind on resume), starts a listening session in ReadingStatsService, resumes the sleep timer's countdown if this reader owns a paused one, and starts speaking.
@@ -84,9 +89,10 @@ The reader refreshes its view at most every 0.12 seconds, gives the library's ro
 <!-- id: end-chapter-book; keys: auto advance, repeat book, Stop at end, finished book, AirPods rewind, sleep timer at chapter end; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+GoingOn.swift, TextMouth/ViewModels/ReaderViewModel+ReadingList.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Models/EndOfBookRule.swift, TextMouth/Models/EndOfBookWording.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/SleepTimerService.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Models/Book.swift, TextMouth/Services/AudioPlaybackService.swift -->
 
 When a chapter's speech finishes, the callback made for its play ignores the end of a play the reader has already left, a later play having begun.
-Otherwise it saves the position and starts the next speakable chapter after the one that played, as a new play.
-It does not do so when the reader's own sleep timer stops playback at this chapter's end, where the next chapter begins the next heading, or the book ends (expireAtChapterEnd(endingTheHeading:endingTheBook:by:)): the reader stops there instead, its cursor waiting at the next chapter's start.
-If the look-ahead holds that chapter's audio, rendered with the signature its speech has now, the engine plays it at once and the chapter after it is prepared, to render within its own lead; otherwise the chapter is spoken from its current text.
+Otherwise it saves the position and starts a new play at the next section of this chapter or at the next speakable chapter.
+The reader's sleep timer can stop it there before any [pause between headings](state/reader-playback.md#pause-between-chapters).
+At a chapter start the engine can play the look-ahead's audio if its signature still matches the speech.
+Otherwise the voice reads from the current text.
 When no speakable chapter remains, handleEndOfBook stops, starts the book again, or continues to the next book in the folder or feed, as the book's end-of-book rule says (EndOfBookRule: its own choice, else its feed's or folder's, else the global setting).
 A sleep timer of the reader's can end listening there instead (sleepTimerEndsListeningHere: a running timer counting minutes goes on with the next book).
 For a book read from the reading list, handleEndOfBook goes where the list's options say (finishBookReadFromReadingList).
@@ -128,10 +134,13 @@ So an audiobook may be playing from either service:
   A change while Where Am I? speaks, or in a chapter pause, waits for its end.
 
 ### Passages without a recording
-<!-- id: passages-without-recording; keys: FR113, passageCursor, TranscriptPassagePlace, TranscriptPassageMark, passageTurn, stopsRecording, headingPlace, front matter; src: TextMouth/Parsers/TranscriptPassage.swift, TextMouth/Parsers/TranscriptTextIndex.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Models/FineWords.swift, TextMouthProductionTests/TranscriptTextTests.swift, TextMouthProductionTests/AudioClipChainTests.swift -->
+<!-- id: passages-without-recording; keys: FR113, passageCursor, TranscriptPassagePlace, TranscriptPassageMark, passageTurn, stopsRecording, headingPlace, front matter; src: TextMouth/Parsers/TranscriptPassage.swift, TextMouth/Parsers/TranscriptTextIndex.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Models/FineWords.swift, TextMouthProductionTests/TranscriptTextTests.swift, TextMouthProductionTests/AudioClipChainTests.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Services/TranscriptEdit.swift, TextMouthProductionTests/EquationSpeechTests.swift, TextMouthProductionTests/TranscriptEditTests.swift, TextMouthProductionTests/TranscriptCleanupTests.swift -->
 
 A narrated book's transcript keeps the paragraphs that no clip reads ([how an import finds them](state/imports-daisy.md#paragraphs-that-no-clip-reads)).
 The text's index has each among the sentences, at the moment between two phrases where it is read, lasting no time and marked with what it is (`BookContentSentenceIndex.unrecorded`).
+- A passage with equations keeps their marks in an optional sixth field, with UTF-16 ends relative to the passage.
+  `NarrationSpeech` moves the marks into the text the voice will read, whether a gap in the narration or the whole chapter.
+  Editing a passage discards its own marks and keeps the others.
 - Passages in a row share one time with the sentence after them, and the time alone means that sentence, as in an older TextMouth.
   Only at a chapter's start, and past its last recorded words, does it mean the first passage there, which is still to be read.
 - So the cursor names its words as well (`passageCursor`): an entry of the chapter, and how far into it.
@@ -171,16 +180,15 @@ Closing the window unregisters it from the router and closes the reader, which:
 The book's library row and its bookInfo.json then hold the last checkpoint, and LibraryPersistenceService writes both within half a second, library.json too, since unregistering the book brought its write forward from the checkpoint's deadline, or at the latest when the app quits.
 
 ## Pauses between an audiobook's chapters
-<!-- id: pauses-between-audiobook-chapters; keys: silence between tracks, delay, track pause, DispatchWorkItem; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Parsers/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
+<!-- id: pauses-between-audiobook-chapters; keys: silence between tracks, delay, track pause, DispatchWorkItem, DAISY, chapter mark; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Parsers/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift -->
 
-When a multi-file audiobook's chapter ends and a pause follows it (chapterPauses), audioDidFinish, after the sleep timer's check:
-- moves the cursor to the next chapter's start;
-- lets go of the player at its volume;
-- and starts the chapter from a cancellable work item once the pause has passed (startCursorChapter(afterPause:)).
-
-The reader's isPlaybackUnderWay counts the wait.
-The wait is cancelled by stopAudioWaitingToPlay, stop() and so closing, a package move, and playAudioChapter(); a jump moves only the cursor.
-The fileAfterCurrentChapter property names no file after a chapter a pause follows; without a pause, playback rolls on gaplessly.
+`audioDidFinish` checks the sleep timer before it starts a wait.
+`fileAfterCurrentChapter` leaves the queue empty at a pause.
+In one continuous file, `setRecordingBoundary()` stops the player item for a pause, a spoken passage or the timer.
+In a chain of clips, `refreshClipBoundary()` sets that limit on the final clip.
+Otherwise a delayed clock tick could let recorded words through before the wait.
+At an ordinary mark in a continuous recording, `onChapterMark` keeps the running item, saves the new place and refreshes the Now Playing clock.
+Speech and audio share [the same pending start](state/reader-playback.md#pause-between-chapters).
 
 ## Manifest edits made outside the app
 <!-- id: manifest-edits-outside-app; keys: manifest.json, external edit, Edit Manifest, user edited file, app activation; src: TextMouth/ViewModels/ReaderViewModel+ManifestEdit.swift, TextMouth/Platform/macOS/Services/BookManifestEditor.swift, TextMouth/ViewModels/ReaderViewModel.swift -->

@@ -84,10 +84,12 @@ struct PictureSettingsRows: View {
         if !isEditing { draft = settings.pictureDescriptionInstructions }
     }
 
-    /// Empties the instructions, in the field and in the settings.
+    /// Empties the instructions, in the field and in the settings, and says
+    /// their count, since the field above the button changes in silence.
     private func reset() {
         draft = ""
         settings.pictureDescriptionInstructions = ""
+        VoiceOverAnnouncer.announce(Wording.instructionsCount(used: 0, limit: PictureInstructions.maximumLength))
     }
 
     /// A line of smaller text under a control, which VoiceOver and a braille

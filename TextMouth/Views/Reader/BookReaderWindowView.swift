@@ -225,7 +225,7 @@ struct BookReaderWindowView: View {
     /// What a reader window's title begins with for a book read from
     /// anywhere but the reading list.
     nonisolated static var windowTitlePrefix: String {
-        // Translators: The word that begins the title of a reader window for a book, before its title and author: "Book: <title> by <author>".
+        // Translators: Reader window title prefix ("Book: <title> by <author>"); Book menu bar title.
         InterfaceText.line("common.book", "Book")
     }
 
@@ -238,10 +238,10 @@ struct BookReaderWindowView: View {
     nonisolated static func windowTitle(for book: Book, readFromReadingList: Bool) -> String {
         let prefix = readFromReadingList ? ReadingListReaderWording.windowTitlePrefix : windowTitlePrefix
         if Book.isUnknownAuthor(book.author) {
-            // Translators: Title of a reader window for a book whose author is unknown. %1$@ is the word that begins it ("Book" or "Reading List"); %2$@ is the book's title.
+            // Translators: Label and value, shortcut group and action, or authorless reader title. %1$@: label/group/prefix. %2$@: value/action/title.
             return InterfaceText.line("common.valueColonValue", "\(prefix): \(book.title)")
         }
-        // Translators: Title of a reader window. %1$@ is the word that begins it ("Book" or "Reading List"); %2$@ is the book's title; %3$@ is the book's author.
+        // Translators: Reader window title. %1$@: "Book" or "Reading List". %2$@: book title. %3$@: author.
         return InterfaceText.line("bookReaderWindowView.windowTitle", "\(prefix): \(book.title) by \(book.author)")
     }
 }

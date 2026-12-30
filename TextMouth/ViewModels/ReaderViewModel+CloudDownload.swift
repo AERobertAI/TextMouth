@@ -190,13 +190,13 @@ enum ReaderCloudWording {
 
     /// The download view's heading.
     static func heading(title: String) -> String {
-        // Translators: Heading of the view that shows a book downloading from the cloud before it opens. %@ is the book's title.
+        // Translators: Download Now/reading-list announcement; cloud-download reader heading. %@: title or book count.
         InterfaceText.line("common.downloadingValue", "Downloading \(title)")
     }
 
     /// What VoiceOver calls the download view's progress bar.
     static var progressLabel: String {
-        // Translators: VoiceOver label of the progress bar of a book downloading from the cloud.
+        // Translators: VoiceOver label of cloud download progress bar.
         InterfaceText.line("readerCloud.progressLabel", "Download progress")
     }
 
@@ -205,11 +205,11 @@ enum ReaderCloudWording {
     static func source(provider: CloudProvider?, chapterNumber: Int?) -> String {
         let service = CloudProvider.nameInSentence(provider)
         guard let chapterNumber else {
-            // Translators: Line under the download view's heading: where the book comes from. %@ is the cloud service's name, or "the cloud service" when it is unknown.
+            // Translators: Download view subtitle. %@: cloud service name or "the cloud service".
             return InterfaceText.line("readerCloud.source.from", "From \(service)")
         }
         // A chapter's number names the chapter, so it is written without digit grouping.
-        // Translators: Line under the download view's heading: which chapter is waited for and where it comes from. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is the cloud service's name, or "the cloud service" when it is unknown.
+        // Translators: Download view subtitle. %1$@: chapter number, no digit grouping. %2$@: cloud service or "the cloud service".
         return InterfaceText.line("readerCloud.source.chapter", "Chapter \(String(chapterNumber)), from \(service)")
     }
 
@@ -237,17 +237,17 @@ enum ReaderCloudWording {
     /// 0:05 elapsed" before any report.
     static func progressValue(of download: ReaderDownload, elapsed: TimeInterval, spoken: Bool) -> String {
         let time = spoken ? TimeFormatting.spoken(elapsed) : TimeFormatting.format(elapsed)
-        // Translators: The time a download has waited, in the download view's progress value. %@ is the time, such as "1:05" on screen or "1 minute, 5 seconds" spoken.
+        // Translators: Download progress wait time. %@: duration ("1:05" shown or "1 minute, 5 seconds" spoken).
         let waited = InterfaceText.line("readerCloud.progressValue.elapsed", "\(time) elapsed")
         guard let progress = download.progress else {
             return SentenceWording.commaJoined([
-                // Translators: Start of the download progress value before the sync service has reported any progress. The time waited follows it.
+                // Translators: Download progress prefix before sync reports progress; VoiceOver transcription progress start.
                 InterfaceText.line("common.starting", "Starting"),
                 waited,
             ])
         }
         if showsNoPercentage(progress) {
-            // Translators: Part of the download progress value when one file is all that is left and no percentage is known.
+            // Translators: Part of download progress when 1 file remains and percentage is unknown.
             var parts = [InterfaceText.line("readerCloud.progressValue.file", "1 file left")]
             let bytesLeft = progress.totalBytes - progress.completedBytes
             if progress.totalBytes > 0, bytesLeft > 0 {
@@ -258,15 +258,15 @@ enum ReaderCloudWording {
         }
         let files = Self.files(progress.totalFiles)
         return spoken
-            // Translators: Spoken download progress value. %1$lld is how many files are done; %2$@ is the count of all the files, such as "3 files"; %3$lld is the percent done, from 0 to 100.
+            // Translators: Spoken download progress. %1$lld: files done. %2$@: total ("3 files"). %3$lld: percent (0–100).
             ? InterfaceText.line("readerCloud.progressValue.percent", "\(number: progress.completedFiles) of \(files), \(number: progress.percent) percent")
-            // Translators: Shown download progress value. %1$lld is how many files are done; %2$@ is the count of all the files, such as "3 files"; %3$lld is the percent done, from 0 to 100, and the percent sign follows it.
+            // Translators: Shown download progress. %1$lld: files done. %2$@: total ("3 files"). %3$lld: percent (0–100), followed by %.
             : InterfaceText.line("readerCloud.progressValue.count", "\(number: progress.completedFiles) of \(files), \(number: progress.percent)%")
     }
 
     /// `count` files of a book: "1 file", "3 files".
     private static func files(_ count: Int) -> String {
-        // Translators: A count of the files of a book that is downloading. %lld is the number of files.
+        // Translators: File count in Export checkbox, missing playlist/CUE files, iPhone deletes, or downloads. %lld: count.
         InterfaceText.line("common.countFiles", "\(number: count) files")
     }
 
@@ -280,15 +280,15 @@ enum ReaderCloudWording {
     /// Spoken as a download starts.
     static func downloadStarted(title: String, provider: CloudProvider?, chapterNumber: Int?, isPhone: Bool = ThisDevice.isPhone) -> String {
         let service = CloudProvider.nameInSentence(provider)
-        // Translators: Spoken as a book's download starts. %1$@ is the book's title; %2$@ is the cloud service's name, or "the cloud service" when it is unknown.
+        // Translators: Spoken as book download starts. %1$@: book title. %2$@: cloud service name or "the cloud service".
         let downloading = InterfaceText.line("readerCloud.downloadStarted.downloading", "Downloading \(title) from \(service).")
         guard let chapterNumber else { return downloading }
         return SentenceWording.joined([
             // A chapter's number names the chapter, so it is written without digit grouping.
             isPhone
-                // Translators: Spoken on an iPhone as a chapter's download starts. %@ is the chapter's number, an identifier written without digit grouping.
+                // Translators: Spoken as chapter download starts on iPhone. %@: chapter number, no digit grouping.
                 ? InterfaceText.line("readerCloud.downloadStarted.chapterPhone", "Chapter \(String(chapterNumber)) isn't on this iPhone.")
-                // Translators: Spoken as a chapter's download starts. %@ is the chapter's number, an identifier written without digit grouping.
+                // Translators: Spoken as chapter download starts on Mac. %@: chapter number, no digit grouping.
                 : InterfaceText.line("readerCloud.downloadStarted.chapter", "Chapter \(String(chapterNumber)) isn't on this Mac."),
             downloading,
         ])
@@ -296,48 +296,48 @@ enum ReaderCloudWording {
 
     /// Spoken as a download reaches `percent`, one of the milestones.
     static func milestone(_ percent: Int) -> String {
-        // Translators: Spoken as a download reaches a milestone. %lld is the percent done, from 0 to 100.
+        // Translators: Spoken at download progress milestone. %lld: percent (0–100).
         InterfaceText.line("readerCloud.milestone", "\(number: percent) percent downloaded.")
     }
 
     /// Spoken every so often while a download shows no percentage.
     static func stillDownloading(elapsed: TimeInterval) -> String {
-        // Translators: Spoken every so often while a download shows no percentage. %@ is the time waited, spoken, such as "1 minute, 5 seconds".
+        // Translators: Spoken periodically when download has no percentage. %@: spoken elapsed time ("1 minute, 5 seconds").
         InterfaceText.line("readerCloud.stillDownloading", "Still downloading, \(TimeFormatting.spoken(elapsed)) elapsed.")
     }
 
     /// Spoken when the opening download is done and the book loads.
     static var downloadedLoading: String {
-        // Translators: Spoken when the book's download is done and the book loads.
+        // Translators: Spoken when book download finishes and loading begins.
         InterfaceText.line("readerCloud.downloadedLoading", "Downloaded. Loading.")
     }
 
     /// Spoken when a chapter's download is done and playback goes on.
     static var downloaded: String {
-        // Translators: Spoken when a chapter's download is done and playback goes on.
+        // Translators: Spoken when chapter download finishes and playback resumes.
         InterfaceText.line("readerCloud.downloaded", "Downloaded.")
     }
 
     /// Shown and spoken when the opening download is cancelled.
     static func notDownloaded(title: String) -> String {
-        // Translators: Shown and spoken when the book's download is cancelled. %@ is the book's title.
+        // Translators: Message when download is canceled or book is only in cloud. %@: book title.
         InterfaceText.line("common.valueIsntDownloaded", "\(title) isn't downloaded.")
     }
 
     /// Spoken when a chapter's download is cancelled.
     static func chapterNotDownloaded(number: Int, title: String) -> String {
         // A chapter's number names the chapter, so it is written without digit grouping.
-        // Translators: Spoken when a chapter's download is cancelled. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is the book's title.
+        // Translators: Spoken when chapter download is cancelled. %1$@: chapter number, no digit grouping. %2$@: book title.
         InterfaceText.line("readerCloud.chapterNotDownloaded", "Chapter \(String(number)) of \(title) isn't downloaded.")
     }
 
     /// Shown and spoken when the book's package has not arrived yet.
     static func waitingForSync(title: String, provider: CloudProvider?, isPhone: Bool = ThisDevice.isPhone) -> String {
         guard !isPhone else {
-            // Translators: Shown and spoken on an iPhone when the book's files have not arrived from the sync service. %1$@ is the book's title; %2$@ is the cloud service's name, or "The cloud service" when it is unknown.
+            // Translators: Shown and spoken on iPhone waiting for synced files. %1$@: book title. %2$@: cloud service or "The cloud service".
             return InterfaceText.line("readerCloud.waitingForSyncPhone", "\(title) hasn't arrived on this iPhone yet. \(CloudProvider.nameStartingSentence(provider)) may still be syncing it.")
         }
-        // Translators: Shown and spoken when the book's files have not arrived from the sync service. %1$@ is the book's title; %2$@ is the cloud service's name, or "The cloud service" when it is unknown.
+        // Translators: Shown and spoken on Mac waiting for synced files. %1$@: book title. %2$@: cloud service or "The cloud service".
         return InterfaceText.line("readerCloud.waitingForSync", "\(title) hasn't arrived on this Mac yet. \(CloudProvider.nameStartingSentence(provider)) may still be syncing it.")
     }
 
@@ -345,10 +345,10 @@ enum ReaderCloudWording {
     /// its download.
     static func partNotOnThisMac(title: String, isPhone: Bool = ThisDevice.isPhone) -> String {
         guard !isPhone else {
-            // Translators: Shown and spoken on an iPhone when a file of the book is only in the cloud again right after its download. %@ is the book's title.
+            // Translators: Shown and spoken on iPhone when file evicted to cloud right after download. %@: book title.
             return InterfaceText.line("readerCloud.partNotOnThisPhone", "Part of \(title) isn't on this iPhone.")
         }
-        // Translators: Shown and spoken when a file of the book is only in the cloud again right after its download. %@ is the book's title.
+        // Translators: Shown and spoken on Mac when file evicted to cloud right after download. %@: book title.
         return InterfaceText.line("readerCloud.partNotOnThisMac", "Part of \(title) isn't on this Mac.")
     }
 
@@ -550,7 +550,7 @@ extension ReaderViewModel {
             cloudSession.refusedReads += 1
             DiagnosticLog.event(
                 .storage,
-                "READER_READ_REFUSED: \(book.title): a file was only in the cloud (refusal \(cloudSession.refusedReads))"
+                "READER_READ_REFUSED: \(book.diagnosticTitle): a file was only in the cloud (refusal \(cloudSession.refusedReads))"
             )
             if cloudSession.refusedReads == 1 {
                 startDownload(.opening)
@@ -574,9 +574,9 @@ extension ReaderViewModel {
         case .made(var copy):
             copy.sourceMoved(to: BookPackage(book).url)
             cloudSession.workingCopy = copy
-            DiagnosticLog.event(.storage, "WORKING_COPY_MADE: \(book.title)")
+            DiagnosticLog.event(.storage, "WORKING_COPY_MADE: \(book.diagnosticTitle)")
         case .skipped(let reason):
-            DiagnosticLog.event(.storage, "WORKING_COPY_SKIPPED: \(book.title): \(reason)")
+            DiagnosticLog.event(.storage, "WORKING_COPY_SKIPPED: \(book.diagnosticTitle): \(reason)")
         case nil:
             break
         }
@@ -628,7 +628,7 @@ extension ReaderViewModel {
             provider: provider,
             chapterNumber: purpose.chapterNumber
         ))
-        DiagnosticLog.event(.storage, "READER_DOWNLOAD_STARTED: \(book.title)\(Self.logSuffix(for: purpose))")
+        DiagnosticLog.event(.storage, "READER_DOWNLOAD_STARTED: \(book.diagnosticTitle)\(Self.logSuffix(for: purpose))")
 
         let storage = cloudServices.storage
         let package = BookPackage(book)
@@ -754,7 +754,7 @@ extension ReaderViewModel {
     private func downloadDidFinish(_ purpose: ReaderDownloadPurpose) {
         endDownloadWork(cancelling: false)
         cloudServices.states.record(.downloaded, for: book.id)
-        DiagnosticLog.event(.storage, "READER_DOWNLOAD_FINISHED: \(book.title)\(Self.logSuffix(for: purpose))")
+        DiagnosticLog.event(.storage, "READER_DOWNLOAD_FINISHED: \(book.diagnosticTitle)\(Self.logSuffix(for: purpose))")
         switch purpose {
         case .opening:
             announceCloud(ReaderCloudWording.downloadedLoading)
@@ -786,7 +786,7 @@ extension ReaderViewModel {
         cloudServices.states.record(.downloadFailed(explanation), for: book.id)
         DiagnosticLog.event(
             .storage,
-            "READER_DOWNLOAD_FAILED: \(book.title)\(Self.logSuffix(for: purpose)): \(cloudError.logReason)"
+            "READER_DOWNLOAD_FAILED: \(book.diagnosticTitle)\(Self.logSuffix(for: purpose)): \(book.isFeedItem ? error.logSummary : cloudError.logReason)"
         )
         switch purpose {
         case .opening where !isAudioBook:
@@ -822,7 +822,7 @@ extension ReaderViewModel {
     private func stopWaitingForDownload(_ purpose: ReaderDownloadPurpose, because reason: String? = nil) {
         endDownloadWork(cancelling: true)
         let why = reason.map { ": \($0)" } ?? ""
-        DiagnosticLog.event(.storage, "READER_DOWNLOAD_CANCELLED: \(book.title)\(Self.logSuffix(for: purpose))\(why)")
+        DiagnosticLog.event(.storage, "READER_DOWNLOAD_CANCELLED: \(book.diagnosticTitle)\(Self.logSuffix(for: purpose))\(why)")
         recordStateFoundAfterDownload()
     }
 
@@ -916,7 +916,7 @@ extension ReaderViewModel {
             // rather than download over and over.
             DiagnosticLog.event(
                 .storage,
-                "READER_READ_REFUSED: \(book.title): chapter \(chapterNumber) was only in the cloud after its download"
+                "READER_READ_REFUSED: \(book.diagnosticTitle): chapter \(chapterNumber) was only in the cloud after its download"
             )
             stopAtChapter(because: .partNotOnThisMac, message: ReaderCloudWording.partNotOnThisMac(title: book.title))
             return false
@@ -1010,7 +1010,7 @@ extension ReaderViewModel {
     func removeWorkingCopy() {
         guard let copy = cloudSession.workingCopy else { return }
         cloudSession.workingCopy = nil
-        let title = book.title
+        let title = book.diagnosticTitle
         DispatchQueue.global(qos: .utility).async {
             do {
                 try copy.remove()

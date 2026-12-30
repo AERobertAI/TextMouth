@@ -978,7 +978,7 @@ package enum DAISYAudioConverter {
             )
         }
         // An uncaptioned introduction can precede the first heading.
-        let first = recording.lazy.filter { $0.chapter == 0 }.compactMap(\.place).first
+        let first = recording.firstResult { $0.chapter == 0 ? $0.place : nil }
         let openings = first.map { [0: $0] } ?? [:]
         // Each named section of a silent document starts a new group.
         // Keep its first reference, and any leading words with the first
@@ -990,7 +990,7 @@ package enum DAISYAudioConverter {
             let starts = indices.compactMap { index -> (element: Int, group: Int)? in
                 guard let start = text.positions[silent[index].id]?.element, placed.insert(start).inserted else { return nil }
                 return (start, index)
-            }.sorted { $0.element < $1.element }
+            }.sortedStably { $0.element < $1.element }
             guard !starts.isEmpty else { continue }
             var section = 0
             for paragraph in text.unreadParagraphs {
@@ -1187,7 +1187,7 @@ enum DAISYAudioWording {
     /// place among the book's headings. The import can later replace it
     /// with the name heard in the audio.
     static func untitledSection(number: Int) -> String {
-        // Translators: Heading in a talking book whose navigation names it in audio only, made at import. %@ is the heading's place among the book's headings, an identifier written without digit grouping.
+        // Translators: Heading for audio-only named section in talking book at import. %@: position number, no grouping.
         InterfaceText.line("daisyAudio.untitledSection", "Section \(String(number))")
     }
 }

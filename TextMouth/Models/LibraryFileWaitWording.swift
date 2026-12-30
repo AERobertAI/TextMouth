@@ -22,24 +22,24 @@ enum LibraryFileWaitWording {
         let arrival: String
         switch file {
         case .index:
-            // Translators: First sentence of why the library can't open: its index file did not arrive from the cloud service. %1$@ is the index's file name, which stays as written; %2$@ is the cloud service's name, or "the cloud" when it is unknown.
+            // Translators: Library-open error, first sentence. %1$@: index file name (keep as written). %2$@: cloud service or "the cloud".
             arrival = InterfaceText.line("libraryFileWait.explanation.index", "The library's identity file is on this Mac, but its index, \(file.fileName), hasn't arrived from \(service).")
         case .identity, .identityNotKnown:
-            // Translators: First sentence of why the library can't open: its identity file did not arrive from the cloud service. %1$@ is the identity file's name, which stays as written; %2$@ is the cloud service's name, or "the cloud" when it is unknown.
+            // Translators: Library-open error, first sentence. %1$@: identity file name (keep as written). %2$@: cloud service or "the cloud".
             arrival = InterfaceText.line("libraryFileWait.explanation.identity", "The library's index is on this Mac, but its identity file, \(file.fileName), hasn't arrived from \(service).")
         }
         var sentences = [
             arrival,
-            // Translators: Second sentence of why the library can't open: TextMouth waited for the missing file to arrive. "It" is the file named in the sentence before.
+            // Translators: Library-open error, second sentence. "It": missing file named before.
             InterfaceText.line("libraryFileWait.explanation.waited", "TextMouth waited for it."),
         ]
         // A Mac that knows no identity has none to restore, which it says.
         if file == .identityNotKnown {
-            // Translators: A sentence of why the library can't open: this Mac has no record of the library's identity, so the identity file can't be restored from it.
+            // Translators: Library-open error: Mac has no record of library identity.
             sentences.append(InterfaceText.line("libraryFileWait.explanation.identityRestore", "This Mac doesn't know the library's identity, so it can't restore it."))
         }
         sentences.append(DataDirectoryUnavailability.whatToCheck(provider))
-        // Translators: Last sentence of why the library can't open, pointing to the button that opens it anyway. %@ is that button's name, without its ellipsis. "It" is the missing file.
+        // Translators: Library-open error, last sentence. %@: open-anyway button name (without ellipsis). "It": missing file.
         sentences.append(InterfaceText.line("libraryFileWait.explanation.choose", "If it is gone, choose \(openName(for: file))."))
         return SentenceWording.joined(sentences)
     }
@@ -50,13 +50,13 @@ enum LibraryFileWaitWording {
     static func openTitle(for file: LibraryFileAwaited) -> String {
         switch file {
         case .index:
-            // Translators: Button that opens the library without its index file, after asking. The ellipsis shows that a question follows.
+            // Translators: Button opening library without index file after confirmation. Keep ellipsis.
             return InterfaceText.line("libraryFileWait.openTitle.index", "Open Without the Index…")
         case .identity:
-            // Translators: Button that restores the library's identity file from what this Mac knows, after asking. The ellipsis shows that a question follows.
+            // Translators: Button restoring library identity file after confirmation. Keep ellipsis.
             return InterfaceText.line("libraryFileWait.openTitle.identity", "Restore Its Identity…")
         case .identityNotKnown:
-            // Translators: Button that gives the library a new identity file, after asking. The ellipsis shows that a question follows.
+            // Translators: Button creating new library identity file after confirmation. Keep ellipsis.
             return InterfaceText.line("libraryFileWait.openTitle.identityNotKnown", "Give It a New Identity…")
         }
     }
@@ -70,13 +70,13 @@ enum LibraryFileWaitWording {
     static func openHint(for file: LibraryFileAwaited) -> String {
         switch file {
         case .index:
-            // Translators: VoiceOver hint of the button that opens the library without its index file.
+            // Translators: VoiceOver hint of button opening library without index file.
             return InterfaceText.line("libraryFileWait.openHint.index", "Asks first, then makes a new library index from the books in this folder and opens the library.")
         case .identity:
-            // Translators: VoiceOver hint of the button that restores the library's identity file.
+            // Translators: VoiceOver hint of button restoring library identity file.
             return InterfaceText.line("libraryFileWait.openHint.identity", "Asks first, then writes the identity this Mac knows for the library and opens it.")
         case .identityNotKnown:
-            // Translators: VoiceOver hint of the button that gives the library a new identity file.
+            // Translators: VoiceOver hint of button creating new library identity file.
             return InterfaceText.line("libraryFileWait.openHint.identityNotKnown", "Asks first, then gives the library a new identity and opens it.")
         }
     }
@@ -85,13 +85,13 @@ enum LibraryFileWaitWording {
     static func confirmationTitle(for file: LibraryFileAwaited) -> String {
         switch file {
         case .index:
-            // Translators: Title of the question asked before opening the library without its index file.
+            // Translators: Confirmation dialog title: open library without index file.
             return InterfaceText.line("libraryFileWait.confirmationTitle.index", "Open the library without its index?")
         case .identity:
-            // Translators: Title of the question asked before restoring the library's identity file.
+            // Translators: Confirmation dialog title: restore library identity file.
             return InterfaceText.line("libraryFileWait.confirmationTitle.identity", "Restore the library's identity?")
         case .identityNotKnown:
-            // Translators: Title of the question asked before giving the library a new identity file.
+            // Translators: Confirmation dialog title: give library a new identity file.
             return InterfaceText.line("libraryFileWait.identityNotKnown", "Give the library a new identity?")
         }
     }
@@ -103,25 +103,25 @@ enum LibraryFileWaitWording {
         switch file {
         case .index:
             return SentenceWording.joined([
-                // Translators: First sentence of the question asked before opening the library without its index file.
+                // Translators: Open-without-index confirmation, first sentence.
                 InterfaceText.line("libraryFileWait.confirmationMessage.index.makes", "TextMouth makes a new library index from the books in this folder."),
-                // Translators: Second sentence of the question asked before opening the library without its index file: what the new index will not hold. "It" is the new index.
+                // Translators: Open-without-index confirmation, second sentence. "It": the new index.
                 InterfaceText.line("libraryFileWait.confirmation.index.listening", "The reading list, the folders' sorts and listening options, and any book whose files aren't in this folder yet won't be in it."),
-                // Translators: Last sentence of the question asked before opening the library without its index file. %1$@ is the index file's name, which stays as written; %2$@ and %3$@ are the cloud service's name, or "the cloud" when it is unknown.
+                // Translators: Open-without-index confirmation, last sentence. %1$@: index file name (keep as written). %2$@, %3$@: cloud service or "the cloud".
                 InterfaceText.line("libraryFileWait.confirmation.index.arrives", "If \(file.fileName) arrives from \(service) later, \(service) may keep two copies of it."),
             ])
         case .identity:
             return SentenceWording.joined([
-                // Translators: First sentence of the question asked before restoring the library's identity file. %@ is the identity file's name, which stays as written.
+                // Translators: Restore-identity confirmation, first sentence. %@: identity file name (keep as written).
                 InterfaceText.line("libraryFileWait.confirmation.identity.writes", "TextMouth writes \(file.fileName) with the identity this Mac knows for the library, and opens it."),
-                // Translators: Last sentence of the question asked before restoring the library's identity file. %@ is the cloud service's name, or "the cloud" when it is unknown.
+                // Translators: Restore-identity confirmation, last sentence. %@: cloud service name or "the cloud".
                 InterfaceText.line("libraryFileWait.confirmation.identity.arrives", "If the file arrives from \(service) later, it names the same library."),
             ])
         case .identityNotKnown:
             return SentenceWording.joined([
-                // Translators: First sentence of the question asked before giving the library a new identity file. %@ is the identity file's name, which stays as written.
+                // Translators: New-identity confirmation, first sentence. %@: identity file name (keep as written).
                 InterfaceText.line("libraryFileWait.identityNotKnown.writes", "TextMouth writes \(file.fileName) with a new identity for the library, and opens it."),
-                // Translators: Last sentence of the question asked before giving the library a new identity file. %1$@ is the identity file's name, which stays as written; %2$@ and %3$@ are the cloud service's name, or "the cloud" when it is unknown.
+                // Translators: New-identity confirmation, last sentence. %1$@: identity file name (keep as written). %2$@, %3$@: cloud service or "the cloud".
                 InterfaceText.line("libraryFileWait.identityNotKnown.disagree", "If the library's own \(file.fileName) arrives from \(service) later, \(service) may keep two copies of it, and this Mac and the other would disagree about which library this is."),
             ])
         }
@@ -131,13 +131,13 @@ enum LibraryFileWaitWording {
     static func confirmTitle(for file: LibraryFileAwaited) -> String {
         switch file {
         case .index:
-            // Translators: Button of the question that opens the library without its index file: makes a new index and opens the library.
+            // Translators: Confirm button: creates new library index and opens library.
             return InterfaceText.line("libraryFileWait.confirmTitle.index", "Make a New Index")
         case .identity:
-            // Translators: Button of the question that restores the library's identity file: restores it and opens the library.
+            // Translators: Confirm button: restores library identity file and opens library.
             return InterfaceText.line("libraryFileWait.confirmTitle.identity", "Restore and Open")
         case .identityNotKnown:
-            // Translators: Button of the question that gives the library a new identity file: gives it and opens the library.
+            // Translators: Confirm button: creates new library identity file and opens library.
             return InterfaceText.line("libraryFileWait.confirmTitle.identityNotKnown", "Give a New Identity")
         }
     }

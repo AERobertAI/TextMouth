@@ -79,7 +79,7 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
-        let rows = Dictionary(library.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let rows = library.books.firstByID
         let open = openBookIDsNow
         // Weak here too: a strong capture would hold the library until the
         // pass ends, though the closure below is written for its going.
@@ -168,7 +168,7 @@ extension LibraryViewModel {
             return .left
         }
         // Nothing to write when no place moved: the copy is gone.
-        guard let moved = copy.movePlaces(to: text) else { return .finished(nil) }
+        guard let moved = copy.movePlaces(to: text, episode: book.feedLink) else { return .finished(nil) }
         do {
             guard let committed = try LibraryPersistenceService.saveMovedPlaces(moved, for: book) else {
                 // The copy stays when the record is only in the cloud, and is

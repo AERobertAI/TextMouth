@@ -6,27 +6,27 @@ import TextMouthParsers
 /// two always describe the state the same way.
 enum LibraryIndexRecoveryText {
     static var title: String {
-        // Translators: Heading of the sheet shown when the library index file can't be read.
+        // Translators: Heading of the library index recovery sheet.
         InterfaceText.line("libraryIndexRecovery.title", "Library Index Could Not Be Read")
     }
 
     /// What the sheet says happened, in five sentences.
     static var summary: String {
         SentenceWording.joined([
-            // Translators: First sentence of the library index recovery sheet: what the unreadable file holds.
+            // Translators: Library index recovery sheet, first sentence.
             InterfaceText.line("libraryIndexRecovery.summary.settings", "TextMouth could not read its library index, the file that records your folders, sort settings, and the order of your books."),
-            // Translators: Second sentence of the library index recovery sheet.
+            // Translators: Library index recovery sheet, second sentence.
             InterfaceText.line("libraryIndexRecovery.summary.temporary", "The library now shows a temporary list rebuilt from the books on disk."),
-            // Translators: Last sentence of the library index recovery sheet: what still works, and what does not until an option is chosen.
+            // Translators: Library index recovery sheet, last sentence.
             InterfaceText.line("libraryIndexRecovery.summary.positions", "You can open and read books, and reading positions are still saved with each book, but changes to the library itself are not saved until you choose one of the options below."),
         ])
     }
 
     static var noCopy: String {
         SentenceWording.joined([
-            // Translators: First sentence of the library index recovery sheet when no copy of the unreadable file was saved.
+            // Translators: Recovery sheet, first sentence when no backup copy was saved.
             InterfaceText.line("libraryIndexRecovery.noCopy.unreadable", "TextMouth could not save a copy of the unreadable file."),
-            // Translators: Last sentence of the library index recovery sheet when no copy of the unreadable file was saved.
+            // Translators: Recovery sheet, last sentence when no backup copy was saved.
             InterfaceText.line("libraryIndexRecovery.noCopy.changed", "The file itself has not been changed."),
         ])
     }
@@ -35,64 +35,64 @@ enum LibraryIndexRecoveryText {
 
     /// Try Again's title, as the sheet's button shows it and sentences name it.
     static var tryAgainTitle: String {
-        // Translators: Button of the library index recovery sheet that reads the index file again. Also the name sentences use for it.
+        // Translators: Button retrying index read (name cited in text), cloud download, or library folder check.
         InterfaceText.line("common.tryAgain", "Try Again")
     }
 
     /// Rebuild Library Index's title, as the sheet's button shows it and sentences name it.
     static var rebuildTitle: String {
-        // Translators: Button of the library index recovery sheet that saves the temporary library as the new index. Also the name sentences use for it.
+        // Translators: Recovery sheet button (also cited in sentences).
         InterfaceText.line("libraryIndexRecovery.rebuildTitle", "Rebuild Library Index")
     }
 
     /// Continue Reading's title.
     static var continueReadingTitle: String {
-        // Translators: Button of the library index recovery sheet that closes it so the listener can keep reading.
+        // Translators: Library index recovery sheet button: close sheet and keep reading.
         InterfaceText.line("libraryIndexRecovery.continueReadingTitle", "Continue Reading")
     }
 
     /// Quit TextMouth's title.
     static var quitTitle: String {
-        // Translators: Button of the library index recovery sheet that quits TextMouth.
+        // Translators: Button quitting app (recovery/unavailable/another-Mac alerts); Quit menu name in shortcut conflict.
         InterfaceText.line("common.quitTextmouth", "Quit TextMouth")
     }
 
     /// The banner's button that brings the sheet back, as sentences name it.
     static var recoveryOptionsName: String {
-        // Translators: The name sentences use for the button at the top of the library that shows the library index recovery choices again.
+        // Translators: Name of Recovery Options button cited in sentences.
         InterfaceText.line("libraryIndexRecovery.recoveryOptionsName", "Recovery Options")
     }
 
     /// The banner's button that brings the sheet back.
     static var recoveryOptionsTitle: String {
-        // Translators: Button at the top of the library that shows the library index recovery choices again. The three dots show that a sheet opens.
+        // Translators: Library banner button reopening index recovery sheet. Keep three dots.
         InterfaceText.line("libraryIndexRecovery.recoveryOptionsTitle", "Recovery Options...")
     }
 
     static var showSavedCopyTitle: String {
-        // Translators: Button of the library index recovery sheet that shows the saved copy of the unreadable file in the Finder.
+        // Translators: Recovery sheet button: reveals saved copy of unreadable index in Finder.
         InterfaceText.line("libraryIndexRecovery.showSavedCopyTitle", "Show Saved Copy in Finder")
     }
 
     // MARK: The Sheet's Labels
 
     static var reasonLabel: String {
-        // Translators: Label of why the library index could not be read, on the library index recovery sheet.
+        // Translators: Recovery sheet label for why library index failed to load.
         InterfaceText.line("libraryIndexRecovery.reasonLabel", "Reason")
     }
 
     static var unreadableFileLabel: String {
-        // Translators: Label of the unreadable library index file, on the library index recovery sheet. Its path follows on a Mac, and its name on an iPhone.
+        // Translators: Recovery sheet label for unreadable index (path on Mac, name on iPhone).
         InterfaceText.line("libraryIndexRecovery.unreadableFileLabel", "Unreadable file")
     }
 
     static var savedCopyLabel: String {
-        // Translators: Label of the saved copy of the unreadable library index file, on the library index recovery sheet. Its path follows on a Mac, and its name on an iPhone.
+        // Translators: Recovery sheet label for saved copy of unreadable index (path on Mac, name on iPhone).
         InterfaceText.line("libraryIndexRecovery.savedCopyLabel", "Saved copy")
     }
 
     static var lastAttemptLabel: String {
-        // Translators: Label of the outcome of the last Try Again or Rebuild Library Index, on the library index recovery sheet.
+        // Translators: Recovery sheet label for outcome of last Try Again or Rebuild Library Index.
         InterfaceText.line("libraryIndexRecovery.lastAttemptLabel", "Last attempt")
     }
 
@@ -100,12 +100,12 @@ enum LibraryIndexRecoveryText {
     /// the file itself, so the last sentence names updating TextMouth alone.
     static func tryAgain(isPhone: Bool = ThisDevice.isPhone) -> String {
         SentenceWording.joined([
-            // Translators: First sentence of what Try Again does on the library index recovery sheet.
+            // Translators: Recovery sheet: Try Again description, first sentence.
             InterfaceText.line("libraryIndexRecovery.tryAgain.reads", "Reads the file again."),
             isPhone
-                // Translators: Last sentence of what Try Again does on the iPhone's library index recovery sheet: when to use it.
+                // Translators: iPhone recovery sheet: Try Again description, last sentence.
                 ? InterfaceText.line("libraryIndexRecovery.tryAgain.updatingPhone", "Use this after updating TextMouth to the version that saved the file.")
-                // Translators: Last sentence of what Try Again does on the library index recovery sheet: when to use it.
+                // Translators: Recovery sheet: Try Again description, last sentence.
                 : InterfaceText.line("libraryIndexRecovery.tryAgain.restoring", "Use this after restoring the file from a backup, fixing its permissions, or updating TextMouth to the version that saved it."),
         ])
     }
@@ -117,17 +117,17 @@ enum LibraryIndexRecoveryText {
     /// without their episodes and articles.
     static func rebuild(savedCopy: URL?, notKept: LibraryIndexArrangement = []) -> String {
         var sentences = [
-            // Translators: First sentence of what Rebuild Library Index does on the library index recovery sheet.
+            // Translators: Rebuild Library Index description, first sentence.
             InterfaceText.line("libraryIndexRecovery.rebuild.temporary", "Saves the temporary library as the new index, with the reading list and the sort settings TextMouth could read."),
-            // Translators: Second sentence of what Rebuild Library Index does: what is lost.
+            // Translators: Rebuild Library Index description, second sentence.
             InterfaceText.line("libraryIndexRecovery.rebuild.placement", "Folder placement and manual order that were stored only in the unreadable index are lost from the library."),
         ]
         sentences += [notKept.notReadSentence(in: .unreadable), notKept.restoredFromSyncSentence].compactMap { $0 }
         if let savedCopy {
-            // Translators: Last sentence of what Rebuild Library Index does: where the old data stays. %@ is the saved copy's path on a Mac, and its name on an iPhone.
+            // Translators: Rebuild Library Index description, last sentence. %@: copy path (Mac) or name (iPhone).
             sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.saved", "The saved copy at \(LibraryIndexReadFailure.name(of: savedCopy)) keeps the old data."))
         } else {
-            // Translators: Last sentence of what Rebuild Library Index does when no copy has been saved yet: it saves one first.
+            // Translators: Rebuild Library Index description, last sentence (no copy saved yet).
             sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.cannot", "TextMouth first saves a copy of the old file, and does not rebuild if it cannot."))
         }
         return SentenceWording.joined(sentences)
@@ -135,40 +135,40 @@ enum LibraryIndexRecoveryText {
 
     static var continueReading: String {
         SentenceWording.joined([
-            // Translators: First sentence of what Continue Reading does on the library index recovery sheet.
+            // Translators: Recovery sheet: Continue Reading description, first sentence.
             InterfaceText.line("libraryIndexRecovery.continueReading.options", "Closes these options so you can keep reading."),
-            // Translators: Last sentence of what Continue Reading does. %1$@ and %2$@ are the names of the Try Again and Rebuild Library Index buttons; %3$@ is the name of the Recovery Options button.
+            // Translators: Continue Reading description, last sentence. %1$@: "Try Again". %2$@: "Rebuild Library Index". %3$@: "Recovery Options".
             InterfaceText.line("libraryIndexRecovery.continueReading.available", "The index is not changed until you choose \(tryAgainTitle) or \(rebuildTitle), which stay available from \(recoveryOptionsName) at the top of the library."),
         ])
     }
 
     static var quit: String {
-        // Translators: What Quit TextMouth does on the library index recovery sheet.
+        // Translators: Recovery sheet: Quit TextMouth description.
         InterfaceText.line("libraryIndexRecovery.quit", "Quits TextMouth without writing the library index, so you can restore the file and open TextMouth again.")
     }
 
     static var banner: String {
         SentenceWording.joined([
-            // Translators: First sentence of the banner shown at the top of the library while the library index is unreadable.
+            // Translators: Library top banner (index unreadable), first sentence.
             InterfaceText.line("libraryIndexRecovery.banner.read", "The library index could not be read."),
-            // Translators: Last sentence of the banner shown at the top of the library while the library index is unreadable.
+            // Translators: Library top banner (index unreadable), last sentence.
             InterfaceText.line("libraryIndexRecovery.banner.temporary", "This is a temporary library, and library changes are not being saved."),
         ])
     }
 
     /// The Storage settings status while recovering.
     static var settingsStatus: String {
-        // Translators: Storage settings status line while the library index can't be read.
+        // Translators: Storage settings status while library index is unreadable.
         InterfaceText.line("libraryIndexRecovery.settingsStatus", "Library index unreadable")
     }
 
     static var settingsExplanation: String {
         SentenceWording.joined([
-            // Translators: First sentence of the Storage settings explanation while the library index can't be read.
+            // Translators: Storage settings explanation (index unreadable), first sentence.
             InterfaceText.line("libraryIndexRecovery.settingsExplanation.changes", "The library index could not be read, so library changes are not being saved."),
-            // Translators: Second sentence of the Storage settings explanation while the library index can't be read. %1$@ and %2$@ are the names of the Try Again and Rebuild Library Index buttons; %3$@ is the name of the Recovery Options button.
+            // Translators: Storage settings explanation (index unreadable), second sentence. %1$@: "Try Again". %2$@: "Rebuild Library Index". %3$@: "Recovery Options".
             InterfaceText.line("libraryIndexRecovery.settingsExplanation.choose", "Choose \(tryAgainTitle) or \(rebuildTitle) from \(recoveryOptionsName) at the top of the Library window."),
-            // Translators: Last sentence of the Storage settings explanation while the library index can't be read.
+            // Translators: Storage settings explanation (index unreadable), last sentence.
             InterfaceText.line("libraryIndexRecovery.settings.rebuilding", "Until then, changing the location and rebuilding the directory are unavailable."),
         ])
     }
@@ -176,12 +176,12 @@ enum LibraryIndexRecoveryText {
     // MARK: The Banner
 
     static var bannerHint: String {
-        // Translators: VoiceOver hint of the Recovery Options button at the top of the library.
+        // Translators: VoiceOver hint of Recovery Options button at top of library.
         InterfaceText.line("libraryIndexRecovery.bannerHint", "Shows the choices for recovering the library index")
     }
 
     static var bannerLabel: String {
-        // Translators: VoiceOver label of the banner at the top of the library while the library index is unreadable.
+        // Translators: VoiceOver label of unreadable-index banner at top of library.
         InterfaceText.line("libraryIndexRecovery.bannerLabel", "Library index recovery")
     }
 }

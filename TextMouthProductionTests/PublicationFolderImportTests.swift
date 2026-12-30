@@ -397,7 +397,16 @@ final class PublicationFolderImportTests: XCTestCase {
             books.append(book)
             let label = folder.lastPathComponent
             XCTAssertEqual(try FileImportService.inspectTMBPackage(at: book.tmbDirectory).info.metadata.md5Hash, book.md5Hash, label)
-            XCTAssertEqual(try FileImportService.identifyTMBPackage(at: book.tmbDirectory).md5Hash, book.md5Hash, label)
+            let source = try FileImportService.identifyTMBPackage(at: book.tmbDirectory)
+            XCTAssertEqual(source.md5Hash, book.md5Hash, label)
+            // Changing a copy of the inspection must not change the record
+            // that identified this package for the duplicate check.
+            var record = try XCTUnwrap(source.inspection).info
+            record.metadata.title += " revised"
+            XCTAssertNotEqual(record.metadata.title, source.title, label)
+            XCTAssertEqual(source.inspection?.info.metadata.title, book.title, label)
+            XCTAssertEqual(source.title, book.title, label)
+            XCTAssertEqual(source.bookID, book.id, label)
 
             let copy = try FileImportService.importTMBPackageWithReport(from: try copyOfPackage(book, into: "Exported \(label)")).book
             addTeardownBlock { try? FileManager.default.removeItem(at: copy.tmbDirectory) }
@@ -436,6 +445,10 @@ final class PublicationFolderImportTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.bookInfoPath(in: book.tmbDirectory).path))
         let identified = try FileImportService.identifyTMBPackage(at: book.tmbDirectory)
         XCTAssertEqual(identified.md5Hash, book.md5Hash)
+        XCTAssertNil(identified.inspection)
+        XCTAssertEqual(identified.bookID, book.id)
+        XCTAssertEqual(identified.title, book.title)
+        XCTAssertEqual(identified.author, book.author)
         let restored = try FileImportService.importTMBPackage(identified)
         XCTAssertEqual(restored.book.md5Hash, try FileImportService.importHash(of: other))
         model.library = Library(books: [restored.book])

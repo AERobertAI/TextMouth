@@ -79,6 +79,29 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         }
     }
 
+    /// With Headings open, the key of Bookmarks puts Bookmarks in its place, by the title the sheet itself has, and so on to
+    /// the Sleep Timer; its own key then closes it, and none of the others comes up. Until 0.6.20 the second waited, unseen and
+    /// unsaid, for the first to be closed. Each press leaves its line in the log.
+    func testAnotherPanelsKeyTakesTheFirstPanelsPlace() throws {
+        // A book of its own, as above; a reader's title names the author too.
+        let title = "The Lighthouse Operator's Handbook by Harriet Pemberton"
+        let book = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("test_book.docx")
+        let app = try launch(opening: book)
+        waitForReader(of: title, in: app)
+        let sheet = app.sheets.firstMatch
+        for (key, panel) in [("h", "Headings"), ("b", "Bookmarks"), ("t", "Sleep Timer")] {
+            app.typeKey(key, modifierFlags: [.command, .shift])
+            let words = NSPredicate(format: "label == %@ OR title == %@ OR value == %@", panel, panel, panel)
+            let came = sheet.descendants(matching: .any).matching(words).firstMatch.waitForExistence(timeout: 20)
+            print("PANEL_KEY \(panel): \(came ? "its title shows" : "NOT SHOWN"), \(app.sheets.count) sheet(s)")
+            XCTAssertTrue(came, "\(panel) didn't come up:\n\(app.debugDescription)")
+            XCTAssertEqual(app.sheets.count, 1, app.debugDescription)
+        }
+        app.typeKey("t", modifierFlags: [.command, .shift])
+        XCTAssertTrue(sheet.waitForNonExistence(timeout: 20), "The Sleep Timer stays:\n\(app.debugDescription)")
+        XCTAssertFalse(sheet.waitForExistence(timeout: 3), "A panel came up by itself:\n\(app.debugDescription)")
+    }
+
     /// Makes the choice of Formatted Text with `choice`, called `way` in the log, checks that the page comes, and leaves the
     /// reader in Plain Text for the next.
     private func choose(_ way: String, in app: XCUIApplication, by choice: () -> Void) {
@@ -96,7 +119,7 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(page.waitForNonExistence(timeout: 20), "The page stays after \(way) and Option-Command-R:\n\(app.debugDescription)")
     }
 
-    /// Waits until the reader of the book called `title` shows.
+    /// Waits until the reader whose window is called "Book: " and `title` shows.
     private func waitForReader(of title: String, in app: XCUIApplication) {
         XCTAssertTrue(app.windows["Book: \(title)"].waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
     }

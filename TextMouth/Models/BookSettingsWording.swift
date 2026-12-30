@@ -17,7 +17,7 @@ enum BookSettingsWording {
     /// The sheet's heading, and the title of what opens it: the reader's
     /// button, the menu's command, and a book row's action.
     static var name: String {
-        // Translators: Name of the sheet that holds everything about one book: its voice and speed, its title and author, and its file. Also the title of the commands and buttons that open it, and the name of their keyboard shortcut. Title case.
+        // Translators: Sheet title, menu/button title, and Library shortcut action for one book's settings. Title case.
         InterfaceText.line("bookSettings.name", "Book Settings")
     }
 
@@ -31,17 +31,17 @@ enum BookSettingsWording {
         switch part {
         case .playback:
             book.format.isAudio
-                // Translators: Heading in Book Settings over an audiobook's speed and pitch: how it sounds.
+                // Translators: Heading in Book Settings for audiobook speed and pitch.
                 ? InterfaceText.line("bookSettings.audioHeading", "Audio")
-                // Translators: Heading in Book Settings over the voice, speed and pitch a book is read aloud with. Title case.
+                // Translators: Heading in Book Settings for voice, speed, and pitch. Title case.
                 : InterfaceText.line("bookSettings.voiceHeading", "Voice and Speed")
         case .details:
-            // Translators: Heading in Book Settings over what the book is: its title, author, series and so on.
+            // Translators: Heading in Book Settings; VoiceOver label of speech refusal report text area.
             InterfaceText.line("speechRefusal.detailsLabel", "Details")
         case .kind:
             kindHeading(of: book.format)
         case .file:
-            // Translators: Heading in Book Settings over the facts about the book's file: its format, when it was added, and where it is kept.
+            // Translators: Book Settings heading (file details); file name label in Audio Info.
             InterfaceText.line("audioEditor.fileLabel", "File")
         }
     }
@@ -51,10 +51,10 @@ enum BookSettingsWording {
     private static func kindHeading(of format: BookFormat) -> String {
         switch format {
         case .audio:
-            // Translators: Heading in Book Settings over the choices that only an audiobook has.
+            // Translators: Heading in Book Settings for audiobook-only options.
             InterfaceText.line("bookSettings.audiobookHeading", "Audiobook")
         case .html, .webarchive:
-            // Translators: Heading in Book Settings over the choices that only a web page has: its address, how it is read, and Reload. Title case.
+            // Translators: Heading in Book Settings for web-page options. Title case.
             InterfaceText.line("bookSettings.webPageHeading", "Web Page")
         default:
             format.displayName
@@ -69,21 +69,21 @@ enum BookSettingsWording {
     static func whyReadOnly(isArticle: Bool) -> String {
         let moveName = ShortcutAction.moveToLibrary.title
         return isArticle
-            // Translators: The first line under Details in an article's Book Settings: why nothing there can be changed, and the way out. %@ is the name of the Move to Library command.
+            // Translators: First line under Details in article's Book Settings. %@: Move to Library command.
             ? InterfaceText.line("feedItemBookInfo.whyReadOnly.article", "An article's details come from its feed; \(moveName) makes it a book you can edit.")
-            // Translators: The first line under Details in an episode's Book Settings: why nothing there can be changed, and the way out. %@ is the name of the Move to Library command.
+            // Translators: First line under Details in episode's Book Settings. %@: Move to Library command.
             : InterfaceText.line("feedItemBookInfo.whyReadOnly.episode", "An episode's details come from its feed; \(moveName) makes it a book you can edit.")
     }
 
     /// The row that names the feed an episode or article came from.
     static var feedLabel: String {
-        // Translators: Name of the row in Book Settings that shows the feed an episode or article came from.
+        // Translators: Book Settings source-feed row label; also tag on feed rows in Library and Folders. Title case.
         InterfaceText.line("feed.feedNote", "Feed")
     }
 
     /// The heading of the sheet with the text fields for a book's details.
     static var editDetails: String {
-        // Translators: Name of the sheet in which a book's title, author and other details are typed. The button that opens it has the same name with an ellipsis. Title case.
+        // Translators: Sheet title for editing book details; opening button adds ellipsis. Title case.
         InterfaceText.line("bookSettings.editDetails", "Edit Details")
     }
 
@@ -95,7 +95,7 @@ enum BookSettingsWording {
     /// What stands in place of the voices where none is installed.
     /// **Unverified:** the path's wording on an iPhone.
     static var noVoices: String {
-        // Translators: What the iPhone's voice list says once the voices have loaded and none is installed. "Settings, Accessibility, Read & Speak" is the path in iOS's own Settings app, so keep those names as iOS shows them in the language.
+        // Translators: Empty iPhone voice list. Use Apple's names for Settings, Accessibility, Read & Speak.
         InterfaceText.line("phoneVoice.noVoices", "No voices are installed. Add voices in Settings, Accessibility, Read & Speak.")
     }
 
@@ -105,14 +105,14 @@ enum BookSettingsWording {
     /// The audiobook speed slider's label, which VoiceOver reads before the
     /// speed: "Audio speed, 1.25 times speed".
     static var audioSpeedLabel: String {
-        // Translators: Label of an audiobook's speed slider; VoiceOver reads it before the speed.
+        // Translators: VoiceOver label of audiobook speed slider.
         InterfaceText.line("bookSettings.audioSpeedLabel", "Audio speed")
     }
 
     /// The audiobook pitch slider's label, which VoiceOver reads before the
     /// pitch: "Audio pitch, 1.25 times pitch" (FR81).
     static var audioPitchLabel: String {
-        // Translators: Label of an audiobook's pitch slider, under its speed slider; VoiceOver reads it before the pitch. The pitch is the recording's own, raised or lowered.
+        // Translators: VoiceOver label of audiobook pitch slider (recording's pitch).
         InterfaceText.line("bookSettings.audioPitchLabel", "Audio pitch")
     }
 
@@ -121,19 +121,19 @@ enum BookSettingsWording {
     /// The sheet's Save to Global Settings button's title, for a text book
     /// and an audiobook alike (FR71).
     static var saveButtonTitle: String {
-        // Translators: Button of a text book's Book Settings that saves its voice, speed and pitch as the settings for every book.
+        // Translators: Button in Book Settings saving text book's voice, speed, and pitch as global.
         InterfaceText.line("bookSettings.saveButtonTitle", "Save to Global Settings")
     }
 
     /// The save buttons' VoiceOver label.
     static var saveAsDefaultsLabel: String {
-        // Translators: What VoiceOver calls the buttons that save a text book's voice, speed and pitch as the settings for every book.
+        // Translators: VoiceOver label of buttons saving text book's voice, speed, and pitch as global.
         InterfaceText.line("bookSettings.saveAsDefaultsLabel", "Save this book's voice, speed, and pitch as the global defaults")
     }
 
     /// The save buttons' hint, and the bar's tooltip: what saving does.
     static var saveAsDefaultsHint: String {
-        // Translators: Hint and tooltip of the buttons that save a text book's voice, speed and pitch as the settings for every book.
+        // Translators: Hint and tooltip of buttons saving text book's voice, speed, and pitch as global.
         InterfaceText.line("bookSettings.saveAsDefaultsHint", "Updates the default voice, speed, and pitch for every book without settings of its own.")
     }
 
@@ -142,7 +142,7 @@ enum BookSettingsWording {
     /// (FR71).
     static func saveLabel(isAudioBook: Bool) -> String {
         isAudioBook
-            // Translators: What VoiceOver calls the buttons that save an audiobook's speed and pitch as the ones for every audiobook.
+            // Translators: VoiceOver label of buttons saving audiobook's speed and pitch as global.
             ? InterfaceText.line("bookSettings.saveAsDefaultsLabel.speedAndPitch", "Save this book's audio speed and pitch as the global defaults")
             : saveAsDefaultsLabel
     }
@@ -152,7 +152,7 @@ enum BookSettingsWording {
     /// `saveAsDefaultsHint`.
     static func saveHint(isAudioBook: Bool) -> String {
         isAudioBook
-            // Translators: Hint and tooltip of the buttons that save an audiobook's speed and pitch as the ones for every audiobook without its own.
+            // Translators: Hint and tooltip of buttons saving audiobook's speed and pitch as global.
             ? InterfaceText.line("bookSettings.saveAsDefaultsHint.speedAndPitch", "Updates the default audio speed and pitch for every audiobook without settings of its own.")
             : saveAsDefaultsHint
     }
@@ -170,9 +170,9 @@ enum BookSettingsWording {
         pitchDefault: Double = AudioPitch.normal
     ) -> String {
         resetsToNormal(isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault)
-            // Translators: Button of an audiobook's Book Settings that sets its speed and pitch back to normal.
+            // Translators: Button in Book Settings resetting audiobook speed and pitch to normal.
             ? InterfaceText.line("bookSettings.resetTitle.normalSpeedAndPitch", "Reset to Normal Speed and Pitch")
-            // Translators: Button of Book Settings that removes the book's own voice, speed and pitch, or an audiobook's own speed and pitch, once the speed or pitch for every audiobook is not the normal one.
+            // Translators: Button in Book Settings to clear book's overrides (audiobooks: when global defaults are changed).
             : InterfaceText.line("bookSettings.resetButtonTitle.global", "Reset to Global Settings")
     }
 
@@ -185,13 +185,13 @@ enum BookSettingsWording {
 
     /// The VoiceOver label of a text book's Reset to Global Settings.
     static var resetToDefaultsLabel: String {
-        // Translators: What VoiceOver calls the button that removes a text book's own voice, speed and pitch.
+        // Translators: VoiceOver label of button resetting text book's voice, speed, and pitch.
         InterfaceText.line("bookSettings.resetToDefaultsLabel", "Reset this book's voice, speed, and pitch to the global defaults")
     }
 
     /// A text book's Reset hint: what resetting does.
     static var resetToDefaultsHint: String {
-        // Translators: Hint of the button that removes a text book's own voice, speed and pitch.
+        // Translators: Hint of button resetting text book's voice, speed, and pitch.
         InterfaceText.line("bookSettings.resetToDefaultsHint", "Removes this book's own voice, speed, and pitch, so it uses the global defaults.")
     }
 
@@ -205,9 +205,9 @@ enum BookSettingsWording {
     ) -> String {
         guard isAudioBook else { return resetToDefaultsLabel }
         return resetsToNormal(isAudioBook: true, audioDefault: audioDefault, pitchDefault: pitchDefault)
-            // Translators: What VoiceOver calls the button that sets an audiobook's speed and pitch back to normal.
+            // Translators: VoiceOver label of button resetting audiobook speed and pitch to normal.
             ? InterfaceText.line("bookSettings.resetLabel.normalSpeedAndPitch", "Reset to normal audio speed and pitch")
-            // Translators: What VoiceOver calls the button that removes an audiobook's own speed and pitch, so it plays at the ones for every audiobook, which are not both the normal ones.
+            // Translators: VoiceOver label of button resetting audiobook to changed global speed and pitch.
             : InterfaceText.line("bookSettings.resetLabel.globalSpeedAndPitch", "Reset this book's audio speed and pitch to the global defaults")
     }
 
@@ -221,14 +221,14 @@ enum BookSettingsWording {
         guard isAudioBook else { return resetToDefaultsHint }
         let speed = AudioSpeed.spokenLabel(for: audioDefault)
         let pitch = AudioPitch.spokenLabel(for: pitchDefault)
-        // Translators: Hint of the button that sets an audiobook's speed and pitch back to the ones for every audiobook. %1$@ names that speed, such as "1.0 times speed"; %2$@ names that pitch, such as "1.0 times pitch".
+        // Translators: Hint of button resetting audiobook speed and pitch to global. %1$@: speed, such as "1.0 times speed". %2$@: pitch, such as "1.0 times pitch".
         return InterfaceText.line("bookSettings.resetHint.speedAndPitch", "Resets this book to \(speed), \(pitch)")
     }
 
     /// What VoiceOver is told once a text book's reset has run; it names
     /// all three settings the reset clears, as the button does.
     static var resetDone: String {
-        // Translators: Announcement after a text book's own voice, speed and pitch were removed, so it uses the settings for every book.
+        // Translators: Announced after text book's voice, speed, and pitch are reset to global.
         InterfaceText.line("bookSettings.resetDone", "Using global voice, speed, and pitch settings")
     }
 
@@ -237,44 +237,44 @@ enum BookSettingsWording {
     /// The button that names a talking book's placeholder chapters from what
     /// is spoken in them.
     static var nameChaptersTitle: String {
-        // Translators: Button in Book Settings for an audiobook whose chapters are named only with numbers: names each from what the narrator says at its start. Title case.
+        // Translators: Button in Book Settings for numbered audiobook chapters. Title case.
         InterfaceText.line("bookSettings.nameChapters", "Name Chapters from the Speech")
     }
 
     /// The hint of that button.
     static var nameChaptersHint: String {
-        // Translators: Hint of the button that names an audiobook's chapters from what the narrator says.
+        // Translators: Hint of Name Chapters from the Speech button.
         InterfaceText.line("bookSettings.nameChaptersHint", "Listens to the start of each chapter named only with a number, and names it from what is said. Nothing plays aloud.")
     }
 
     /// The button that puts the book's own chapter names back.
     static var restoreNamesTitle: String {
-        // Translators: Button in Book Settings that replaces the chapter names heard in an audiobook's speech with the names the book itself had. Title case.
+        // Translators: Button in Book Settings restoring audiobook's original chapter names. Title case.
         InterfaceText.line("bookSettings.restoreNames", "Use the Book’s Own Chapter Names")
     }
 
     /// The hint of that button.
     static var restoreNamesHint: String {
-        // Translators: Hint of the button that puts an audiobook's own chapter names back.
+        // Translators: Hint of Use the Book's Own Chapter Names button.
         InterfaceText.line("bookSettings.restoreNamesHint", "Puts back the names the book had. A name typed since stays.")
     }
 
     /// Said once the book's own names are back.
     static var namesRestored: String {
-        // Translators: VoiceOver announcement once an audiobook's own chapter names are back.
+        // Translators: Announced after audiobook's own chapter names are restored.
         InterfaceText.line("bookSettings.namesRestored", "The book’s own chapter names are back.")
     }
 
     /// Said, and shown, when no speech model for the book's language is on
     /// this device: nothing is downloaded from here.
     static func noSpeechModel(languageName: String) -> String {
-        // Translators: Shown and announced when the chapters of an audiobook can't be named because the speech model for its language is not installed. %@ is the language's name, such as "English".
+        // Translators: Shown and announced if chapter-naming speech model is missing. %@: language name, such as "English".
         InterfaceText.line("bookSettings.noSpeechModel", "No speech model for \(languageName) is installed. Download it with Transcribe Audio, then try again.")
     }
 
     /// Said, and shown, when the names could not be saved. `reason` is why.
     static func namesNotSaved(_ reason: String) -> String {
-        // Translators: Shown and announced when new chapter names could not be saved. %@ is why, a sentence from the system or the app.
+        // Translators: Shown and announced if chapter names fail to save. %@: reason sentence.
         InterfaceText.line("bookSettings.namesNotSaved", "The chapter names could not be saved. \(reason)")
     }
 }

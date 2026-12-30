@@ -374,23 +374,23 @@ struct ConflictCopyMemory: Sendable {
 enum ConflictCopyWording {
     /// The alert's title.
     static var alertTitle: String {
-        // Translators: Title of the alert that reports conflicting copies of the library's files, set aside by a sync service.
+        // Translators: Title of alert reporting sync-service conflicting copies.
         InterfaceText.line("conflictCopy.alertTitle", "Conflicting Copies Found")
     }
     /// The alert's button that shows the first copy's folder in Finder.
     static var showTitle: String {
-        // Translators: Button that shows a file or folder in the Finder.
+        // Translators: Button/command showing a file, folder, book, or feed item's book in Finder. Title case.
         InterfaceText.line("common.showInFinder", "Show in Finder")
     }
     /// What a copy not yet on this Mac holds, which TextMouth does not
     /// download to find out.
     static var notOnThisMac: String {
-        // Translators: Part of the report of a conflicting copy: the copy's file is only in the cloud, so TextMouth did not download it to look inside. "It" is the copy.
+        // Translators: Conflict report when copy is only in the cloud. "It" is the copy.
         InterfaceText.line("conflictCopy.notOnThisMac", "Its contents aren't on this Mac yet, so TextMouth hasn't looked inside it.")
     }
     /// What is said last of every report: nothing was done.
     static var untouched: String {
-        // Translators: Last sentence of the report of a conflicting copy: nothing was done with it. "It" is the copy.
+        // Translators: Conflict report last sentence. "It" is the copy.
         InterfaceText.line("conflictCopy.untouched", "TextMouth hasn't merged it or removed it.")
     }
 
@@ -398,16 +398,16 @@ enum ConflictCopyWording {
     private static func name(of subject: ConflictCopyFinding.Subject, file: String) -> String {
         switch subject {
         case .libraryIndex:
-            // Translators: A phrase naming the library index file inside a sentence about a conflicting copy. %@ is the file's name, which stays as written.
+            // Translators: File phrase in conflict sentence. %@: file name, keep as is.
             return InterfaceText.line("conflictCopy.name.libraryIndex", "the library index, \(file)")
         case .feedRecord:
-            // Translators: A phrase naming a feed's record file inside a sentence about a conflicting copy. %@ is the file's name, which stays as written.
+            // Translators: File phrase in conflict sentence. %@: file name, keep as is.
             return InterfaceText.line("conflictCopy.name.feedRecord", "a feed's record, \(file)")
         case .feedIndex:
-            // Translators: A phrase naming a feed's index file inside a sentence about a conflicting copy. %@ is the file's name, which stays as written.
+            // Translators: File phrase in conflict sentence. %@: file name, keep as is.
             return InterfaceText.line("conflictCopy.name.feedIndex", "a feed's index of its episodes, \(file)")
         case .bookRecord:
-            // Translators: A phrase naming a book's record file inside a sentence about a conflicting copy. %@ is the file's name, which stays as written.
+            // Translators: File phrase in conflict sentence. %@: file name, keep as is.
             return InterfaceText.line("conflictCopy.name.bookRecord", "a book's record, \(file)")
         }
     }
@@ -422,7 +422,7 @@ enum ConflictCopyWording {
         holds: String
     ) -> String {
         SentenceWording.joined([
-            // Translators: First sentence of the report of a conflicting copy. %1$@ is the sync service's name; %2$@ is a phrase naming the original file; %3$@ is the copy's name; %4$@ is the folder's path.
+            // Translators: Conflict report sentence 1. %1$@: sync service. %2$@: original file phrase. %3$@: copy name. %4$@: folder path.
             InterfaceText.line("conflictCopy.setAsideConflicting", "\(service) set aside a conflicting copy of \(name(of: subject, file: original)): “\(copyName)”, in \(folder)."),
             holds,
             untouched,
@@ -442,16 +442,16 @@ enum ConflictCopyWording {
         let held: String
         switch (version.computerName, modified) {
         case let (computer?, modified?):
-            // Translators: First sentence of the report of an unresolved version of a file. %1$@ is the sync service's name; %2$@ is a phrase naming the file; %3$@ is the name of the computer that saved it; %4$@ is the date and time it was saved.
+            // Translators: Conflict report sentence 1. %1$@: sync service. %2$@: file description. %3$@: computer name. %4$@: save date and time.
             held = InterfaceText.line("conflictCopy.holdsVersionOnNameAndDate", "\(service) holds a conflicting version of \(what), saved on “\(computer)” on \(modified).")
         case let (computer?, nil):
-            // Translators: First sentence of the report of an unresolved version of a file. %1$@ is the sync service's name; %2$@ is a phrase naming the file; %3$@ is the name of the computer that saved it.
+            // Translators: Conflict report sentence 1. %1$@: sync service. %2$@: file description. %3$@: computer name.
             held = InterfaceText.line("conflictCopy.holdsVersionOnName", "\(service) holds a conflicting version of \(what), saved on “\(computer)”.")
         case let (nil, modified?):
-            // Translators: First sentence of the report of an unresolved version of a file. %1$@ is the sync service's name; %2$@ is a phrase naming the file; %3$@ is the date and time it was saved.
+            // Translators: Conflict report sentence 1. %1$@: sync service. %2$@: file description. %3$@: save date and time.
             held = InterfaceText.line("conflictCopy.holdsVersionOnDate", "\(service) holds a conflicting version of \(what), saved on \(modified).")
         case (nil, nil):
-            // Translators: First sentence of the report of an unresolved version of a file whose computer and time of saving are not known. %1$@ is the sync service's name; %2$@ is a phrase naming the file.
+            // Translators: Conflict report sentence 1 (unknown Mac/time). %1$@: sync service name. %2$@: file description.
             held = InterfaceText.line("conflictCopy.holdsConflictingVersionSavedAnother", "\(service) holds a conflicting version of \(what), saved at another time.")
         }
         return SentenceWording.joined([held, untouched])
@@ -461,24 +461,24 @@ enum ConflictCopyWording {
     static func libraryHolds(copy: Library?, original: Library?) -> String {
         guard let copy else { return couldNotBeRead }
         guard let original else {
-            // Translators: What a conflicting copy of the library index holds. %@ is its counts as a list, such as "3 books, 1 folder, and 2 books on the reading list".
+            // Translators: Sentence in empty-folder alert or index conflict. %@: file/episode/library counts list.
             return InterfaceText.line("common.itHoldsValue", "It holds \(libraryCounts(copy)).")
         }
-        // Translators: What a conflicting copy of the library index holds, set against the index itself. %1$@ and %2$@ are counts as a list, such as "3 books, 1 folder, and 2 books on the reading list". library.json is a file name and stays as written.
+        // Translators: Conflicting and current library index. %1$@ and %2$@: count lists. library.json: file name, keep as is.
         return InterfaceText.line("conflictCopy.libraryHolds", "It holds \(libraryCounts(copy)); library.json holds \(libraryCounts(original)).")
     }
 
     /// Said of a copy that could not be read.
     private static var couldNotBeRead: String {
-        // Translators: Part of the report of a conflicting copy: the copy's file could not be read. "It" is the copy.
+        // Translators: Conflicting copy report: copy file is unreadable. "It" is the copy.
         InterfaceText.line("conflictCopy.couldNotBeRead", "It couldn't be read.")
     }
 
     /// A library's counts in words: its books, folders, and the books on its reading list.
     private static func libraryCounts(_ library: Library) -> String {
-        // Translators: A count of folders in a list of counts about a conflicting copy of the library. %lld is the number of folders.
+        // Translators: Folder count in library conflict summary. %lld: count.
         let folders = InterfaceText.line("conflictCopy.libraryCounts.folders", "\(number: library.folders.count) folders")
-        // Translators: A count of the books on the reading list in a list of counts about a conflicting copy of the library. %lld is the number of books.
+        // Translators: Reading-list book count in library conflict summary. %lld: count.
         let list = InterfaceText.line("conflictCopy.libraryCounts.reading", "\(number: library.readingList.bookIDs.count) books on the reading list")
         return CountWording.list([CountWording.books(library.libraryBookCount), folders, list])
     }
@@ -487,10 +487,10 @@ enum ConflictCopyWording {
     static func bookRecordHolds(copy: BookInfo?, original: BookInfo?) -> String {
         guard let copy else { return couldNotBeRead }
         guard let original else {
-            // Translators: What a conflicting copy of a book's record holds. %1$@ is the book's title; %2$@ is the record's place and bookmarks, such as "chapter 3, saved Nov 18, 2026, and 2 bookmarks".
+            // Translators: Conflicting book record summary. %1$@: book title. %2$@: place and bookmarks, such as "chapter 3, saved Nov 18, 2026, and 2 bookmarks".
             return InterfaceText.line("conflictCopy.bookRecordHolds.ofBook", "It holds the record of “\(copy.metadata.title)”: \(recordState(copy)).")
         }
-        // Translators: What a conflicting copy of a book's record holds, set against the record itself. %1$@ is the book's title; %2$@ and %3$@ are a record's place and bookmarks, such as "chapter 3, saved Nov 18, 2026, and 2 bookmarks".
+        // Translators: Conflicting and current book record. %1$@: book title. %2$@ and %3$@: place and bookmarks summaries.
         return InterfaceText.line("conflictCopy.bookRecordHolds.ofBookIndexHolds", "It holds the record of “\(copy.metadata.title)”: \(recordState(copy)); the record holds \(recordState(original)).")
     }
 
@@ -498,12 +498,12 @@ enum ConflictCopyWording {
     private static func recordState(_ info: BookInfo) -> String {
         let bookmarks = CountWording.bookmarks(info.bookmarks.count)
         guard let place = info.state.readingPosition else {
-            // Translators: A record's place and bookmarks inside a sentence about a conflicting copy of a book's record: no reading place was saved. %@ is a count of bookmarks, such as "2 bookmarks".
+            // Translators: Book record state in conflict sentence (no place saved). %@: bookmark count, such as "2 bookmarks".
             return InterfaceText.line("conflictCopy.recordState.place", "no place saved, and \(bookmarks)")
         }
         let saved = place.lastUpdated.interfaceFormatted(date: .abbreviated, time: .shortened)
         // The chapter's number names the chapter, so it is written without digit grouping.
-        // Translators: A record's place and bookmarks inside a sentence about a conflicting copy of a book's record. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is the date and time the place was saved; %3$@ is a count of bookmarks, such as "2 bookmarks".
+        // Translators: Book record state in conflict sentence. %1$@: chapter number, no grouping. %2$@: save date/time. %3$@: bookmark count, such as "2 bookmarks".
         return InterfaceText.line("conflictCopy.recordState.chapter", "chapter \(String(place.chapterIndex.clampedPlus(1))), saved \(saved), and \(bookmarks)")
     }
 
@@ -511,16 +511,16 @@ enum ConflictCopyWording {
     static func feedIndexHolds(copy: FeedIndex?, original: FeedIndex?) -> String {
         guard let copy else { return couldNotBeRead }
         guard let original else {
-            // Translators: What a conflicting copy of a feed's index holds. %@ is a count of episodes, such as "12 episodes".
+            // Translators: Sentence in empty-folder alert or index conflict. %@: file/episode/library counts list.
             return InterfaceText.line("common.itHoldsValue", "It holds \(CountWording.episodes(copy.books.count)).")
         }
-        // Translators: What a conflicting copy of a feed's index holds, set against the index itself. %1$@ and %2$@ are counts of episodes, such as "12 episodes".
+        // Translators: Conflicting and current feed index. %1$@ and %2$@: episode counts, such as "12 episodes".
         return InterfaceText.line("conflictCopy.feedIndexHolds", "It holds \(CountWording.episodes(copy.books.count)); the index holds \(CountWording.episodes(original.books.count)).")
     }
 
     /// `count` items of a feed: "1 item", "2 items".
     private static func items(_ count: Int) -> String {
-        // Translators: A count of a feed's items inside a sentence about a conflicting copy of the feed's record. %lld is the number of items.
+        // Translators: Count in feed conflict, mixed feed, export, or archive total (after "120 of"). %lld: count.
         InterfaceText.line("common.countItems", "\(number: count) items")
     }
 
@@ -528,10 +528,10 @@ enum ConflictCopyWording {
     static func feedRecordHolds(copy: FeedRecord?, original: FeedRecord?) -> String {
         guard let copy else { return couldNotBeRead }
         guard let original else {
-            // Translators: What a conflicting copy of a feed's record holds. %1$@ is the feed's title; %2$@ is a count of items, such as "12 items".
+            // Translators: Conflicting feed record summary. %1$@: feed title. %2$@: item count, such as "12 items".
             return InterfaceText.line("conflictCopy.feedRecordHolds.named", "It holds the feed “\(copy.feed.title)” with \(items(copy.items.count)).")
         }
-        // Translators: What a conflicting copy of a feed's record holds, set against the record itself. %1$@ is the feed's title; %2$@ and %3$@ are counts of items, such as "12 items".
+        // Translators: Conflicting and current feed record. %1$@: feed title. %2$@ and %3$@: item counts, such as "12 items".
         return InterfaceText.line("conflictCopy.feedRecordHolds.namedIndexHolds", "It holds the feed “\(copy.feed.title)” with \(items(copy.items.count)); the record holds \(items(original.items.count)).")
     }
 
@@ -540,7 +540,7 @@ enum ConflictCopyWording {
     static func message(for findings: [ConflictCopyFinding], shown limit: Int = 5) -> String {
         var parts = findings.prefix(limit).map(\.sentence)
         if findings.count > limit {
-            // Translators: Last paragraph of the report of conflicting copies: how many more copies there are than the report names. %lld is the number of copies.
+            // Translators: Last paragraph of conflict report for unlisted copies. %lld: count.
             parts.append(InterfaceText.line("conflictCopy.message", "And \(number: findings.count - limit) more copies, which the log lists."))
         }
         return parts.joined(separator: "\n\n")

@@ -188,6 +188,52 @@ extension AudioEditorTestBook {
     }
 }
 
+// MARK: - Edits That Were Started Over
+
+extension AudioEditorTestBook {
+    /// Changes the edits of `file`, an audio file by its path inside the package, or the book's own when nil, as the editor
+    /// does.
+    func changeEdits(of file: String? = nil, _ change: (inout AudioEditList) throws -> Void) throws {
+        let file = file ?? book.fileInPackage
+        try AudioEditHistoryStore.update(package: package, bookFile: book.fileInPackage) { history in
+            var list = history.listOrNew(for: file)
+            try change(&list)
+            history.setList(list)
+        }
+    }
+
+    /// Keeps `sound` as a take, and records an edit of `file`, made at `date`, that inserts it. Gives the take's path. The
+    /// words of `sound` stand in for audio, so nothing can play it.
+    @discardableResult
+    func recordTake(_ sound: String, in file: String? = nil, at date: Date = Date()) throws -> String {
+        let take = "\(AudioEditPackage.takesFolder)/\(UUID().uuidString).caf", url = package.appendingPathComponent(take)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data(sound.utf8).write(to: url)
+        let checksum = AudioEditPackage.checksum(of: file ?? book.fileInPackage, in: package)
+        try changeEdits(of: file) { list in
+            let sound = AudioEditTake(file: take, range: AudioTimeRange(start: 0, end: 1))
+            list.record(.insert(at: 0, with: sound), at: date, madeOn: checksum)
+        }
+        return take
+    }
+
+    /// Starts the edits of `file` over, as the editor does with ones that no longer fit their audio. The copy of the history
+    /// has the time `date` in its name, or, when that is nil, the time now.
+    func startOver(_ file: String? = nil, at date: Date? = nil) throws {
+        let name = try AudioEditHistoryStore.update(package: package, bookFile: book.fileInPackage) { history in
+            let list = try XCTUnwrap(history.list(for: file ?? book.fileInPackage))
+            defer { history.removeList(for: list.audioFile) }
+            return try AudioEditPackage.keepSetAside(list, inPackage: package)
+        }
+        guard let date else { return }
+        let history = AudioEditPackage.historyURL(in: package)
+        try FileManager.default.moveItem(
+            at: history.deletingLastPathComponent().appendingPathComponent(name),
+            to: LibraryIndexQuarantine.copyURL(for: history, at: date, marker: ".set-aside-")
+        )
+    }
+}
+
 // MARK: - A Recorder That Needs No Microphone
 
 /// What an editor's punch-ins record with in tests: a capture backend that

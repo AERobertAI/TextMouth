@@ -15,20 +15,20 @@ enum PhoneFileEditorWording {
     /// commands name where the text opens ("Edit Text in Default Editor",
     /// "Edit Text With…"); the iPhone has one place.
     static var editText: String {
-        // Translators: Command on the iPhone, in the reader's Book Actions menu and on a book's row in the Library. It opens the book's text in TextMouth's own editor. The ellipsis shows that a screen follows.
+        // Translators: iPhone Book Actions and Library row command. Ellipsis: opens screen.
         InterfaceText.line("phoneFileEditor.editText", "Edit Text…")
     }
 
     /// The command that opens an audiobook of tracks' manifest in the editor.
     static var editManifest: String {
-        // Translators: Command on the iPhone, in the reader's Book Actions menu and on a book's row in the Library. It opens the manifest of an audiobook made of tracks (the file manifest.json, which lists the tracks in order) in TextMouth's own editor. The ellipsis shows that a screen follows.
+        // Translators: iPhone command editing audiobook track list (manifest.json). Ellipsis: opens screen.
         InterfaceText.line("phoneFileEditor.editManifest", "Edit Manifest…")
     }
 
     /// What VoiceOver says of what Edit Interface Text… does on the iPhone.
     /// The Mac's hint says the file opens "in your editor", another app.
     static var editInterfaceTextHint: String {
-        // Translators: VoiceOver hint of the Edit Interface Text button in the iPhone's Settings. The file is interface_text.json, which holds the person's own wording of TextMouth's interface; it opens in TextMouth's own editor.
+        // Translators: Hint of Edit Interface Text button in iPhone Settings (opens interface_text.json).
         InterfaceText.line("phoneFileEditor.editInterfaceTextHint", "Opens the file of your own lines to edit here. If it has none for this language, it first fills in every line as it reads now.")
     }
 
@@ -36,7 +36,7 @@ enum PhoneFileEditorWording {
     /// the iPhone. The Mac's hint names the user's text editor, and there the
     /// copy can be deleted in Finder.
     static var editCleanupRulesHint: String {
-        // Translators: VoiceOver hint of the Edit Rules button of the iPhone's Clean Up Transcript sheet. The rules open in TextMouth's own editor, whose Save button this language already names; saving an emptied text goes back to the rules that come with the app.
+        // Translators: Hint of Edit Rules button in iPhone Clean Up Transcript sheet. Match editor's Save button.
         InterfaceText.line("phoneFileEditor.editCleanupRulesHint", "Opens your copy of the rules to edit here, made from TextMouth's own rules the first time. To go back to TextMouth's own, delete all the text and save.")
     }
 
@@ -44,38 +44,38 @@ enum PhoneFileEditorWording {
 
     /// The editor's title over a book's text.
     static func textTitle(bookTitle: String) -> String {
-        // Translators: Title of the iPhone's editor screen while it shows a book's text. %@ is the book's title.
+        // Translators: iPhone editor title for a book's text. %@: book title.
         InterfaceText.line("phoneFileEditor.textTitle", "Text of \(bookTitle)")
     }
 
     /// The editor's title over a book's manifest.
     static func manifestTitle(bookTitle: String) -> String {
-        // Translators: Title of the iPhone's editor screen while it shows the manifest of an audiobook made of tracks (the file that lists its tracks in order). %@ is the book's title.
+        // Translators: iPhone editor title for audiobook track list. %@: book title.
         InterfaceText.line("phoneFileEditor.manifestTitle", "Manifest of \(bookTitle)")
     }
 
     /// The editor's title over the person's own interface lines.
     static var interfaceTextTitle: String {
-        // Translators: Title of the iPhone's editor screen while it shows the file of the person's own wording of TextMouth's interface.
+        // Translators: iPhone editor title for custom interface wording file.
         InterfaceText.line("phoneFileEditor.interfaceTextTitle", "Interface Text")
     }
 
     /// The editor's title over the user's copy of the transcript cleanup's
     /// rules.
     static var cleanupRulesTitle: String {
-        // Translators: Title of the iPhone's editor screen while it shows the rules that correct an audiobook's transcript (the command Clean Up Transcript).
+        // Translators: iPhone editor title for transcript cleanup rules (Clean Up Transcript).
         InterfaceText.line("phoneFileEditor.cleanupRulesTitle", "Cleanup Rules")
     }
 
     /// What VoiceOver calls the text being edited.
     static var textLabel: String {
-        // Translators: VoiceOver label of the large text field of the iPhone's editor screen, which holds the text being edited.
+        // Translators: Mode choice (book's words by voice). Also VoiceOver label of iPhone editor text field.
         InterfaceText.line("phoneFileEditor.textLabel", "Text")
     }
 
     /// Cancel's question, when the text holds changes, which New from Text asks too, on the Mac as well.
     static var discardTitle: String {
-        // Translators: Title of the alert shown when Cancel is pressed and there are changes that were not saved: in the iPhone's text editor, in its editor of a library view, and in New Book from Text on the iPhone and the Mac. Its buttons are Discard and Cancel.
+        // Translators: Unsaved-changes alert title (editors, New Book from Text). Buttons: Discard, Cancel.
         InterfaceText.line("phoneFileEditor.discardTitle", "Discard your changes?")
     }
 
@@ -84,13 +84,13 @@ enum PhoneFileEditorWording {
     /// (FR116).
     static func cleanupRulesNotSaved(_ text: TranscriptCleanupRuleSet.Unusable) -> String {
         guard let line = text.line else { return cleanupRulesNotSaved(reason: text.reason + ".") }
-        // Translators: Shown and spoken in the iPhone's editor when the rules that correct a transcript were not saved, because of one line of the text. The first %@ is the number of that line, an identifier written without digit grouping. The second is the reason, a short technical phrase in English, such as "it is not valid JSON".
+        // Translators: iPhone editor error saving cleanup rules. First %@: line number, no digit grouping. Second %@: English technical reason.
         return InterfaceText.line("phoneFileEditor.cleanupRulesNotSaved.atLine", "Couldn't save your rules file because of line \(String(line)): \(text.reason).")
     }
 
     /// Why the cleanup's rules were not saved.
     static func cleanupRulesNotSaved(reason: String) -> String {
-        // Translators: Shown and spoken in the iPhone's editor when the rules that correct a transcript were not saved. %@ is the reason: a short technical phrase in English, such as "it is not valid JSON.", or a sentence from the system.
+        // Translators: iPhone editor error saving transcript cleanup rules. %@: English technical phrase or system sentence.
         InterfaceText.line("phoneFileEditor.cleanupRulesNotSaved", "Couldn't save your rules file: \(reason)")
     }
 
@@ -100,14 +100,14 @@ enum PhoneFileEditorWording {
     /// from an editor that never closed, because iOS ended TextMouth
     /// (`PhoneFileEditorDrafts`).
     static var draftRestored: String {
-        // Translators: Shown above the text in the iPhone's editor when it opens on changes the person made earlier and never saved, because the app was closed by the system meanwhile. Save and Cancel are the editor's two buttons; use the words this language uses for those buttons.
+        // Translators: iPhone editor banner when reopening unsaved changes. Match Save and Cancel buttons.
         InterfaceText.line("phoneFileEditor.draftRestored", "This text has your changes from last time, which were not saved. Save keeps them, and Cancel discards them.")
     }
 
     /// Said after `draftRestored` when what is saved is no longer the text
     /// those changes were made to: another device, or a rebuild, changed it.
     static var draftOverChangedText: String {
-        // Translators: Shown in the iPhone's editor after the sentence about unsaved changes from last time, when the saved text was changed meanwhile (by another device, for example). Save is the editor's button; use the word this language uses for it.
+        // Translators: Follows restored-draft notice in iPhone editor if file changed. Match Save button.
         InterfaceText.line("phoneFileEditor.draftOverChangedText", "What is saved has changed since then, and Save replaces it with this text.")
     }
 
@@ -120,7 +120,7 @@ enum PhoneFileEditorWording {
     static func tooLarge(bytes: Int, limit: Int) -> String {
         let size = bytes.interfaceFileSize()
         let most = limit.interfaceFileSize()
-        // Translators: Why the iPhone's editor did not open a text, said after a sentence that names the text. The first %@ is the text's size, such as "9 MB"; the second is the largest size the editor opens.
+        // Translators: iPhone editor size error, after text name. First %@: text size ("9 MB"). Second %@: maximum size.
         return InterfaceText.line("phoneFileEditor.tooLarge", "It is \(size), and the editor on iPhone takes up to \(most).")
     }
 }

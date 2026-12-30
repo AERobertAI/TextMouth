@@ -22,15 +22,15 @@ extension CountWording {
         let counts = ListCounts(rows)
         var parts: [String] = []
         if counts.books > 0 || counts.episodes + counts.articles == 0 {
-            // Translators: The header of a list's books, with their count: "Books (743)". %lld is the number of books.
+            // Translators: List/folder section heading for books. %lld: count. Title case.
             parts.append(InterfaceText.line("common.booksCount", "Books (\(number: counts.books))"))
         }
         if counts.episodes > 0 {
-            // Translators: The header of a list's podcast episodes, with their count: "Episodes (5)". %lld is the number of episodes.
+            // Translators: List/feed section heading for podcast episodes. %lld: count. Title case.
             parts.append(InterfaceText.line("common.episodesCount", "Episodes (\(number: counts.episodes))"))
         }
         if counts.articles > 0 {
-            // Translators: The header of a list's news articles, with their count: "Articles (3)". %lld is the number of articles.
+            // Translators: List/feed section heading for news articles. %lld: count. Title case.
             parts.append(InterfaceText.line("common.articlesCount", "Articles (\(number: counts.articles))"))
         }
         return joinedCounts(parts)

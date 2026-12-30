@@ -49,7 +49,7 @@ package struct PageImageArchive: PageImageBook {
     }
 
     /// The archive, open for reading.
-    private let archive: Archive
+    fileprivate let archive: Archive
     /// The pages, in order: every picture but those ComicInfo.xml calls
     /// deleted.
     package let pages: [Page]
@@ -144,20 +144,33 @@ package struct PageImageArchive: PageImageBook {
     ///   that could be read only in part (B76): `.damagedPage` names the first
     ///   file left out.
     private static func contents(of archive: Archive, maximumPages: Int) throws -> (pictures: [ArchiveEntry], comicInfo: ArchiveEntry?) {
-        let inNaturalOrder: (ArchiveEntry, ArchiveEntry) -> Bool = {
+        let contents = try contents(archive.entries, maximumPages: maximumPages) { $0.type == .file ? $0.path : nil }
+        try ArchiveListing.refuseShortListing(holding: contents.listed, of: archive) { file, reason in
+            PageImageError.damagedPage(file: file, reason: reason)
+        }
+        return (contents.pictures, contents.comicInfo)
+    }
+
+    /// A description must refer to the same page number as the import,
+    /// including hidden files, natural sorting and the choice of ComicInfo.
+    /// Keep the member itself so duplicate names never select another file.
+    fileprivate static func contents<Entries: Sequence>(
+        _ entries: Entries, maximumPages: Int, path: (Entries.Element) -> String?
+    ) throws -> (pictures: [Entries.Element], comicInfo: Entries.Element?, listed: Int) {
+        typealias Member = (entry: Entries.Element, path: String)
+        let inNaturalOrder: (Member, Member) -> Bool = {
             $0.path.localizedStandardCompare($1.path) == .orderedAscending
         }
-        let depth = { (entry: ArchiveEntry) in entry.path.split(separator: "/").count }
-        var pictures: [ArchiveEntry] = []
-        var description: ArchiveEntry?
+        let depth = { (entry: Member) in entry.path.split(separator: "/").count }
+        var pictures: [Member] = []
+        var description: Member?
         var listed = 0
-        for entry in archive.entries {
-            // Cancel is heard every so many entries: a look takes a lock, and
-            // an entry takes a few microseconds.
+        for item in entries {
             listed += 1
             if listed % entriesBetweenCancellationChecks == 0 { try ImportCancellation.throwIfCancelled() }
-            guard entry.type == .file else { continue }
-            let parts = entry.path.split(separator: "/")
+            guard let file = path(item) else { continue }
+            let entry: Member = (item, file)
+            let parts = file.split(separator: "/")
             guard let name = parts.last, !parts.contains(where: { $0.hasPrefix(".") || $0 == "__MACOSX" }) else {
                 continue
             }
@@ -171,11 +184,8 @@ package struct PageImageArchive: PageImageBook {
                 pictures.append(entry)
             }
         }
-        try ArchiveListing.refuseShortListing(holding: listed, of: archive) { file, reason in
-            PageImageError.damagedPage(file: file, reason: reason)
-        }
         pictures.sortStably(by: inNaturalOrder)
-        return (pictures, description)
+        return (pictures.map(\.entry), description?.entry, listed)
     }
 
     /// How many entries are listed between two looks at whether the import
@@ -203,6 +213,72 @@ package struct PageImageArchive: PageImageBook {
         try ImportCancellation.attempt { try PageImageArchive(url: url).comicInfo }.map {
             ($0.bookTitle, $0.writer, NamedDetails(series: $0.series, number: $0.number))
         }
+    }
+}
+
+/// The same page order as a comic import, without a RAR, 7z or tar
+/// archive's temporary ZIP. Only the member being described is unpacked.
+package struct ComicPictures: PagePictureSource {
+    package let pageCount: Int
+    private let load: (Int) -> Data?
+
+    /// ZIP already reads one member at a time. In the other archives
+    /// also bound the decompressor's window while it reaches that member.
+    package init(at url: URL) throws {
+        if OwnArchives.kind(ofFileAt: url) != nil {
+            var limits = ArchiveReaderLimits.standard
+            limits.memory = EPUBPictures.maximumPictureBytes
+            self = try ComicPictures(archive: OwnArchives.open(at: url, limits: limits))
+        } else {
+            let comic = try PageImageArchive(url: url)
+            pageCount = comic.pageCount
+            load = { index in
+                let entry = comic.pages[index].entry
+                guard let read = try? ArchiveEntryReader.read(
+                    entry, in: comic.archive, limit: EPUBPictures.maximumPictureBytes, holdingToDeclaredSize: true
+                ), entry.matches(read.checksum) else { return nil }
+                return read.data
+            }
+        }
+    }
+
+    /// Use the native archive reader's checked stream, ignoring links
+    /// just as the stand-in writer does. The listing is in reader order.
+    private init<Source: OwnArchive>(archive: Source) throws {
+        let members = archive.members
+        let list = try PageImageArchive.contents(members.indices, maximumPages: PageImageWording.maximumPages) {
+            members[$0].isFile ? members[$0].name : nil
+        }
+        /// A size in a member header is a ceiling, never an allocation.
+        func read(_ index: Int, limit: Int64) -> Data? {
+            let size = members[index].unpackedSize
+            guard size.map({ $0 >= 0 && $0 <= limit }) ?? true else { return nil }
+            var data = Data()
+            do {
+                try archive.unpack(memberAt: index, limit: size ?? limit) { piece in
+                    try ImportCancellation.throwIfCancelled()
+                    guard data.count + piece.count <= limit else { throw PageImageError.cannotDecode }
+                    data.append(contentsOf: piece)
+                }
+                return size == nil || size == Int64(data.count) ? data : nil
+            } catch { return nil }
+        }
+        let info = try list.comicInfo.flatMap { read($0, limit: PageImageArchive.maximumComicInfoBytes) }
+            .flatMap { try PageImageComicInfo(data: $0) }
+        let pages = list.pictures.enumerated().compactMap { info?.pages[$0.offset]?.isDeleted == true ? nil : $0.element }
+        pageCount = pages.count
+        load = { read(pages[$0], limit: EPUBPictures.maximumPictureBytes) }
+    }
+
+    /// A page that recognition read already is left alone.
+    package func names(onPage number: Int, hasText: Bool) -> [String] {
+        hasText ? [] : ["#page-\(number)"]
+    }
+
+    /// Page numbers in the text begin at one. An edit may name no page.
+    package func bytes(atPath path: String) -> Data? {
+        guard path.hasPrefix("#page-"), let number = Int(path.dropFirst(6)), number > 0, number <= pageCount else { return nil }
+        return load(number - 1)
     }
 }
 

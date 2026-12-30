@@ -135,6 +135,87 @@ final class PhoneLongListTests: XCTestCase {
         XCTAssertEqual(model.pendingRowFocus, .book(book.id))
     }
 
+    /// `library`, which holds a book Pilot, in a window of its own, and its keys, which act on Pilot's row. It opens on All
+    /// Folders, the first view it offers, whatever its `location` said.
+    private func keysOnPilot(in library: LibraryViewModel) throws -> (window: MagicTapWindow, keys: PhoneShortcutHost) {
+        let model = try makeModel(over: library)
+        let location = LibraryLocation(category: .folders, folderPath: "")
+        let window = try keyWindow(showing: UIHostingController(rootView: NavigationStack {
+            PhoneLibraryView(model: model, location: location)
+        }))
+        XCTAssertTrue(eventually(within: Self.patience) { window.shortcutHosts.anyObject?.acceptsKeys == true }, "The Library took no keys")
+        let keys = try XCTUnwrap(window.shortcutHosts.anyObject)
+        XCTAssertEqual(keys.shortcuts?.typeTitle?("p"), true, "The Library found no title")
+        return (window, keys)
+    }
+
+    /// A key for a command that its row doesn't offer says why, as on the Mac: Move Book Up where the listener arranges no order,
+    /// and those for a book of the reading list, of a feed or of the web. Each press ended in silence.
+    func testTheKeysOfCommandsThatARowDoesNotOfferSayWhy() throws {
+        let library = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Pilot")])
+        let keys = try keysOnPilot(in: library).keys
+        let poster = VoiceOverAnnouncer.poster, schedule = PhoneAnnouncer.schedule
+        defer { (VoiceOverAnnouncer.poster, PhoneAnnouncer.schedule) = (poster, schedule) }
+        var said: [String] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in said.append(announcement.message) }
+        PhoneAnnouncer.schedule = { _, work in work() }
+        let reasons: [(ShortcutAction, String)] = [
+            (.moveBookUp, ManualBookOrder.noArrangedOrderAnnouncement(at: LibraryLocation(category: .folders, folderPath: ""))),
+            (.removeFromReadingList, ReadingListWording.removeRefusal(selected: ["Pilot"])),
+            (.moveToLibrary, FeedWording.nothingToMoveToLibrary),
+            (.reloadFromWeb, WebSourceWording.notFromWeb)
+        ]
+        for (command, reason) in reasons {
+            said = []
+            let press = try XCTUnwrap(keys.shortcuts?.handler(command), "\(command.rawValue) does nothing")
+            press()
+            XCTAssertEqual(said, [reason], command.rawValue)
+        }
+    }
+
+    /// Another device can delete the book whose Book Settings is open. The sheet stays, with its rows and Done: it stood empty,
+    /// with nothing for VoiceOver to read and no button to close it.
+    func testBookSettingsKeepsItsRowsWhenItsBookIsDeletedElsewhere() throws {
+        let library = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Pilot"), PhoneLibraryFixture.book("Tides")])
+        let (window, keys) = try keysOnPilot(in: library)
+        XCTAssertTrue(keys.press(KeyBinding(key: "i", command: true), at: 1), "Pilot has no Book Settings")
+        /// The rows of the sheet in front, or nil while it has no list.
+        func rows() -> Int? {
+            guard let sheet = window.rootViewController?.presentedViewController?.viewIfLoaded else { return nil }
+            return collection(in: sheet).map { list in (0..<list.numberOfSections).reduce(0) { $0 + list.numberOfItems(inSection: $1) } }
+        }
+        XCTAssertTrue(eventually(within: Self.patience) { (rows() ?? 0) > 0 }, "Book Settings never opened")
+
+        library.library.books.removeFirst()
+        settle(window, passes: 5, of: 0.2)
+        XCTAssertGreaterThan(rows() ?? 0, 0, "Book Settings stood empty")
+    }
+
+    /// The Library's search and the podcast directory's look for a name as it is typed. The keyboard's correction, which comes
+    /// with the Search key too, made another of one it doesn't know, so that nothing was found.
+    func testTheKeyboardCorrectsNoSearch() throws {
+        let library = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Index")])
+        let model = try makeModel(over: library)
+        let location = LibraryLocation(category: .folders, folderPath: "")
+        let libraryWindow = try phoneWindow(showing: NavigationStack { PhoneLibraryView(model: model, location: location) })
+        defer { libraryWindow.isHidden = true }
+        let addFeed = PhoneAddFeedSheet(
+            model: AddFeedModel(center: .shared, parentPath: "", announce: { _ in }), library: library, feedFolders: .shared,
+            onSubscribed: { _ in }, onCancel: {}
+        )
+        let feedWindow = try phoneWindow(showing: addFeed)
+        defer { feedWindow.isHidden = true }
+        /// The text fields of `window`, once SwiftUI has made them.
+        func fields(in window: UIWindow) -> [UITextField] { views(in: window) { $0 is UITextField }.compactMap { $0 as? UITextField } }
+        // The Library has its search field alone; Add Feed has the address and the search.
+        for (window, count) in [(libraryWindow, 1), (feedWindow, 2)] {
+            XCTAssertTrue(eventually(within: Self.patience) {
+                let found = fields(in: window)
+                return found.count == count && found.allSatisfy { $0.autocorrectionType == .no }
+            }, "Of \(count) fields: \(fields(in: window).map(\.autocorrectionType.rawValue))")
+        }
+    }
+
     /// The app's model over `library`, with settings, sounds and a session of the test's own.
     private func makeModel(over library: LibraryViewModel) throws -> PhoneAppModel {
         let preferences = makeSandboxedPreferences("long-list-model")

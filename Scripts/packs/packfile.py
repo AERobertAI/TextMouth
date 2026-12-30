@@ -15,9 +15,10 @@ The format, version-numbered by each pack (little-endian):
 - The blobs, each compressed by its record's method: 0, an xz stream (LZMA2), which Apple's COMPRESSION_LZMA decodes, or
   1, a bzip2 stream (level 9), which the system's libbz2 decodes.
 
-The LZMA window. A blob's filter is given a dictionary size equal to the smallest power of two that is at least the
-blob's raw size (and at least 4 KiB), with preset 9 extreme otherwise. For inputs this small it compresses as the 64 MiB
-window does, give or take a few bytes, and it keeps the window a decoder may allocate small.
+LZMA's settings. A blob's filter is given a dictionary size equal to the smallest power of two that is at least the
+blob's raw size (and at least 4 KiB). For inputs this small it compresses as the 64 MiB window does, give or take a few
+bytes, and it keeps the window a decoder may allocate small. Its literal and position bits are the ones for text
+(`LITERAL_CONTEXT_BITS`), since text is all the packs hold, and the rest is preset 9 extreme.
 
 Determinism. The same input gives the same bytes with the same Python. Compare entries, not compressed bytes, between
 Pythons: two builds of liblzma may encode the same input differently.
@@ -43,6 +44,10 @@ NAME_BYTES = 12
 # LZMA2's smallest dictionary, and the preset every blob is compressed with.
 MIN_WINDOW = 4096
 PRESET = 9 | lzma.PRESET_EXTREME
+# The two settings the preset has for data of every kind (3 and 2), as text wants them: the next byte is guessed from four
+# bits of the one before it, and not from its place within four bytes, which says nothing in text. The iPhone's braille
+# tables take 17,364 bytes less so (December 29, 2026), and Apple's decoder reads them as it does any other xz stream.
+LITERAL_CONTEXT_BITS, POSITION_BITS = 4, 0
 
 
 class PackError(Exception):
@@ -66,9 +71,9 @@ def window_size(raw_size):
 
 
 def compress(raw, windowed=True):
-    """The xz stream of `raw` (LZMA2, preset 9 extreme); with `windowed`, its dictionary is `window_size(len(raw))`,
-    otherwise the preset's own (64 MiB)."""
-    spec = {"id": lzma.FILTER_LZMA2, "preset": PRESET}
+    """The xz stream of `raw` (LZMA2, preset 9 extreme with the bits for text); with `windowed`, its dictionary is
+    `window_size(len(raw))`, otherwise the preset's own (64 MiB)."""
+    spec = {"id": lzma.FILTER_LZMA2, "preset": PRESET, "lc": LITERAL_CONTEXT_BITS, "pb": POSITION_BITS}
     if windowed:
         spec["dict_size"] = window_size(len(raw))
     return lzma.compress(raw, format=lzma.FORMAT_XZ, filters=[spec])

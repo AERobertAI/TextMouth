@@ -24,10 +24,17 @@ struct AudioEditBase: Sendable {
     /// Its chapter markers, as AVFoundation reads them: an m4b's chapters,
     /// or the markers an earlier render wrote.
     let chapters: [AudioEditTimeline.Chapter]
+    /// Read-only starts in the manifest, on the same original as the
+    /// audio. Nil for a file that plays independently of a manifest.
+    var sectionMarks: [AudioEditMarker]? = nil
+    /// Identify the exact manifest whose marks the listener heard.
+    var sectionManifest: String? = nil
 
     /// The audio unedited, as the start of a timeline.
     var timeline: AudioEditTimeline {
-        AudioEditTimeline(sampleRate: sampleRate, baseFrames: frames, chapters: chapters)
+        var timeline = AudioEditTimeline(sampleRate: sampleRate, baseFrames: frames, chapters: chapters)
+        if sectionMarks != nil { timeline.sectionClock = AudioSectionClock(duration: timeline.duration) }
+        return timeline
     }
 
     /// Whether its samples are stored as linear PCM.
@@ -263,7 +270,7 @@ struct AudioEditStretchSound {
             // Rounding to frames can reach half a frame past a source's
             // measured end; anything more names sound that isn't there.
             guard CMTimeCompare(range.end, CMTimeAdd(source.end, time(1))) <= 0 else {
-                // Translators: Said when an edit names a stretch of a source audio file that lies past the file's end. %@ is the file's name.
+                // Translators: Audio edit error: stretch passes file end. %@: source file name.
                 throw AudioEditError.invalidEdit(InterfaceText.line("audioEditStretchSound.pieces", "A stretch of the edits runs past the end of “\(name)”."))
             }
             return [Piece(asset: source.asset, track: source.track, range: range, length: segment.length, sourceEnd: source.end)]

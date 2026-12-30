@@ -16,34 +16,34 @@ enum ReaderOggWording {
     /// it has come far enough to say so, how far it is.
     static func converting(percent: Int) -> String {
         guard percent > 0 else {
-            // Translators: What VoiceOver hears after Play for a book whose audio TextMouth converts first to a format it plays.
+            // Translators: Spoken after Play when converting unsupported audio format.
             return InterfaceText.line("readerOgg.converting", "Converting this book's audio. The book starts when that finishes.")
         }
-        // Translators: What VoiceOver hears after Play for a book whose audio TextMouth is converting already to a format it plays. %lld is the percent done, from 1 to 99.
+        // Translators: Spoken after Play while audio conversion is already running. %lld: percent (1–99).
         return InterfaceText.line("readerOgg.convertingPercent", "Converting this book's audio, \(number: percent) percent done. The book starts when that finishes.")
     }
     /// What Play says while the audio of the book titled `title` is converted
     /// before this one's.
     static func waitsItsTurn(after title: String) -> String {
-        // Translators: What VoiceOver hears after Play for a book whose audio must be converted to a format TextMouth plays, while it converts another book's. %@ is the other book's title.
+        // Translators: Spoken after Play while queued behind another audio conversion. %@: other book title.
         InterfaceText.line("readerOgg.waitsItsTurn", "This book's audio will be converted after that of “\(title)”. The book starts when that finishes.")
     }
     /// Why the audio editor or a transcription can't open the audio while it
     /// is being converted.
     static var beingConverted: String {
-        // Translators: Why a book's audio can't be edited or transcribed yet, or the book removed: TextMouth is converting the audio from a format it doesn't play.
+        // Translators: Error trying to edit, transcribe, or remove a book while its audio converts.
         InterfaceText.line("readerOgg.beingConverted", "This book's audio is being converted to a format TextMouth plays. Try again when that finishes.")
     }
     /// Why the book didn't start: its conversion failed. The next Play tries
     /// again.
     static var conversionFailed: String {
-        // Translators: Why a book's audio can't be played, edited, or transcribed: converting it from a format TextMouth doesn't play has failed.
+        // Translators: Error when converting a book's unsupported audio format failed.
         InterfaceText.line("readerOgg.conversionFailed", "This book's audio could not be converted to a format TextMouth plays. To try again, play the book.")
     }
     /// Why the audio editor or a transcription can't open audio found to need
     /// converting, whose conversion starts now, or the reader show its book.
     static var needsConverting: String {
-        // Translators: Why a book's audio can't be shown, edited, or transcribed yet: it is in a format TextMouth doesn't play, and TextMouth starts converting it now.
+        // Translators: Error trying to view, edit, or transcribe audio; conversion starts now.
         InterfaceText.line("readerOgg.needsConverting", "This book's audio must be converted to a format TextMouth plays. TextMouth is converting it now. Try again when that finishes.")
     }
 }
@@ -98,7 +98,7 @@ extension ReaderViewModel {
         dismissErrorAlert()
         DiagnosticLog.event(
             .storage,
-            "READER_WAITS_FOR_CONVERSION: \(book.title): chapter \(currentChapterIndex + 1)"
+            "READER_WAITS_FOR_CONVERSION: \(book.diagnosticTitle): chapter \(currentChapterIndex + 1)"
         )
         let conversion = libraryViewModel.oggConversion
         let percent = conversion.percent(of: book.id)

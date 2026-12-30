@@ -69,11 +69,11 @@ struct FeedArrivalAlert: Identifiable, Equatable {
         let nouns = Set(arrivals.map(\.noun))
         let noun = nouns.count == 1 ? (nouns.first ?? .item) : .item
         return noun.choose(
-            // Translators: Title of the alert shown after a refresh TextMouth made by itself brought new episodes. Title case.
+            // Translators: Alert title after automatic refresh finds episodes. Title case.
             episode: InterfaceText.line("feedArrivalAlert.title.episodes", "New Episodes"),
-            // Translators: Title of the alert shown after a refresh TextMouth made by itself brought new articles. Title case.
+            // Translators: Alert title after automatic refresh finds articles. Title case.
             article: InterfaceText.line("feedArrivalAlert.title.articles", "New Articles"),
-            // Translators: Title of the alert shown after a refresh TextMouth made by itself brought new episodes and articles, or from several kinds of feed. Title case.
+            // Translators: Library view filter condition; alert title for mixed new feed items. Title case.
             item: InterfaceText.line("common.newItems", "New Items"))
     }
 
@@ -375,11 +375,11 @@ extension FeedWording {
         let title = arrival.feedTitle
         let count = arrival.count
         return arrival.noun.choose(
-            // Translators: A sentence of the alert after a refresh brought new episodes: one feed's arrivals. %@ is the feed's title; %lld is how many new episodes.
+            // Translators: Refresh alert line and Check Feed announcement. %@: feed title. %lld: new episodes.
             episode: InterfaceText.line("feed.newEpisodes", "\(title): \(number: count) new episodes."),
-            // Translators: A sentence of the alert after a refresh brought new articles: one feed's arrivals. %@ is the feed's title; %lld is how many new articles.
+            // Translators: Refresh alert line and Check Feed announcement. %@: feed title. %lld: new articles.
             article: InterfaceText.line("feed.newArticles", "\(title): \(number: count) new articles."),
-            // Translators: A sentence of the alert after a refresh brought new items, episodes and articles: one feed's arrivals. %@ is the feed's title; %lld is how many new items.
+            // Translators: Refresh alert line and Check Feed announcement (mixed feed). %@: feed title. %lld: new items.
             item: InterfaceText.line("feed.newItems", "\(title): \(number: count) new items."))
     }
 
@@ -391,27 +391,27 @@ extension FeedWording {
         switch (arrival.count, arrival.latestTitle) {
         case (1, let title?):
             body = arrival.noun.choose(
-                // Translators: The body of the notification of one new episode. %@ is its title.
+                // Translators: Notification body (one episode). %@: episode title.
                 episode: InterfaceText.line("feed.notification.episode", "New episode: “\(title)”"),
-                // Translators: The body of the notification of one new article. %@ is its title.
+                // Translators: Notification body (one article). %@: article title.
                 article: InterfaceText.line("feed.notification.article", "New article: “\(title)”"),
-                // Translators: The body of the notification of one new item, an episode or an article. %@ is its title.
+                // Translators: Notification body (one episode or article). %@: item title.
                 item: InterfaceText.line("feed.notification.item", "New item: “\(title)”"))
         case (let count, let title?):
             body = arrival.noun.choose(
-                // Translators: The body of the notification of new episodes. %lld is how many; %@ is the newest one's title.
+                // Translators: Notification body. %lld: new episodes. %@: newest title.
                 episode: InterfaceText.line("feed.notification.episodesNewest", "\(number: count) new episodes, the newest “\(title)”"),
-                // Translators: The body of the notification of new articles. %lld is how many; %@ is the newest one's title.
+                // Translators: Notification body. %lld: new articles. %@: newest title.
                 article: InterfaceText.line("feed.notification.articlesNewest", "\(number: count) new articles, the newest “\(title)”"),
-                // Translators: The body of the notification of new items, episodes and articles. %lld is how many; %@ is the newest one's title.
+                // Translators: Notification body (mixed). %lld: new items. %@: newest title.
                 item: InterfaceText.line("feed.notification.itemsNewest", "\(number: count) new items, the newest “\(title)”"))
         case (let count, nil):
             body = arrival.noun.choose(
-                // Translators: The body of the notification of new episodes when the newest one's title is not known. %lld is how many.
+                // Translators: Notification body (newest title unknown). %lld: new episodes.
                 episode: InterfaceText.line("feed.notification.newEpisodes", "\(number: count) new episodes"),
-                // Translators: The body of the notification of new articles when the newest one's title is not known. %lld is how many.
+                // Translators: Notification body (newest title unknown). %lld: new articles.
                 article: InterfaceText.line("feed.notification.newArticles", "\(number: count) new articles"),
-                // Translators: The body of the notification of new items when the newest one's title is not known. %lld is how many.
+                // Translators: Notification body (newest title unknown). %lld: new items.
                 item: InterfaceText.line("feed.notification.newItems", "\(number: count) new items"))
         }
         return FeedNotification(
@@ -425,7 +425,7 @@ extension FeedWording {
     /// What the notifications setting's help says while notifications are
     /// not allowed.
     static var notificationsRefused: String {
-        // Translators: What the notifications setting's help says while macOS does not allow TextMouth to post notifications. System Settings and Notifications are macOS's own names, in the language of macOS.
+        // Translators: Notifications help when blocked. Use macOS names for System Settings and Notifications.
         InterfaceText.line("feed.notificationsRefused", "TextMouth isn't allowed to post notifications. Turn them on in System Settings, Notifications, TextMouth.")
     }
 }

@@ -8,6 +8,28 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
+extension XCTestCase {
+    /// A book in a new package in the test library, as an import leaves
+    /// it before the reader writes the cache. Keep the original suffix
+    /// because a format can have several different containers.
+    func makePictureBook(holding url: URL, format: BookFormat, suffix: String) throws -> Book {
+        try TextMouthPaths.ensureDirectoryStructure()
+        let name = "PictureDescriber-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: "", tmbName: name)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        let file = package.appendingPathComponent("Pictures.\(suffix)")
+        try FileManager.default.copyItem(at: url, to: file)
+        return Book(
+            title: "Described Fixture \(UUID().uuidString)",
+            format: format,
+            filePath: file.path,
+            md5Hash: try ContentChecksum.contentChecksum(of: file, format: format),
+            tmbDirectoryName: name
+        )
+    }
+}
+
 // MARK: - Drawn Pictures
 
 /// Pictures drawn by code for the picture description tests: a bar chart,
@@ -116,9 +138,14 @@ enum DrawnPictures {
 
     /// `image` as the bytes of a PNG file; nil when it cannot be written.
     static func png(_ image: CGImage?) -> Data? {
+        encoded(image, as: .png)
+    }
+
+    /// A single test image in any format the device can write.
+    static func encoded(_ image: CGImage?, as type: UTType) -> Data? {
         guard let image else { return nil }
         let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else {
+        guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil) else {
             return nil
         }
         CGImageDestinationAddImage(destination, image, nil)

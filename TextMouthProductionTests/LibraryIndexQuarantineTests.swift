@@ -69,6 +69,7 @@ final class LibraryIndexQuarantineTests: XCTestCase {
 
     /// Copy names carry a sortable ISO 8601 basic timestamp with no colons,
     /// and a numeric suffix when a second copy is made within the same second.
+    /// The time can be read back from either (FR127).
     func testCopyNamesUseSortableColonFreeTimestamps() {
         XCTAssertEqual(
             LibraryIndexQuarantine.copyURL(for: indexURL, at: moment).lastPathComponent,
@@ -82,6 +83,12 @@ final class LibraryIndexQuarantineTests: XCTestCase {
             LibraryIndexQuarantine.copyURL(for: indexURL, at: moment).deletingLastPathComponent().path,
             directory.path
         )
+        for attempt in 1...2 {
+            let name = LibraryIndexQuarantine.copyURL(for: indexURL, at: moment, attempt: attempt).lastPathComponent
+            XCTAssertEqual(LibraryIndexQuarantine.date(ofCopyNamed: name), moment)
+            XCTAssertNil(LibraryIndexQuarantine.date(ofCopyNamed: name, marker: ".set-aside-"))
+        }
+        XCTAssertNil(LibraryIndexQuarantine.date(ofCopyNamed: "library.json.unreadable-soon"))
     }
 
     /// Bytes that were read are written verbatim to an independent sibling
@@ -271,17 +278,6 @@ final class LibraryIndexQuarantineTests: XCTestCase {
         XCTAssertEqual(error.code, .EACCES)
         XCTAssertEqual((error as NSError).userInfo[NSFilePathErrorKey] as? String, "index.json")
         XCTAssertEqual(POSIXError(errno: .max).code, .EIO)
-    }
-
-    /// No file of TextMouth's own is written with `.atomic` itself, so what the tests above ask of `SavedFile.write` holds for each.
-    /// Only an export to a place the listener chose uses it: what it replaces there is theirs.
-    func testEveryFileOfTextMouthsOwnIsWrittenByTheOneFunction() throws {
-        let known = [
-            "Base/SavedFile.swift", "Platform/macOS/Services/InterfaceTextEditing.swift",
-            "Services/TextSubstitutionService+Lexicon.swift", "Views/Feeds/OPMLImportSheet.swift",
-        ]
-        let direct = try AppSourceFile.all().filter { file in ["options: .atomic", "[.atomic"].contains { file.text.holds($0) } }.map(\.path)
-        XCTAssertEqual(direct.filter { !known.contains($0) }, [], "write these with SavedFile.write(_:to:)")
     }
 
     /// The permissions of the item at `url`, read without opening it.

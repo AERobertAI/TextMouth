@@ -68,16 +68,26 @@ final class PhoneLibraryRows: ObservableObject {
 
     /// Where the screen is: published, so its title and Library view's value
     /// follow a change even when the rows come out the same.
-    @Published private(set) var location: LibraryLocation
-    /// What the search field holds; empty when not searching. Published, so
-    /// the rows that step aside while searching follow it.
+    @Published private(set) var location: LibraryLocation {
+        didSet { if oldValue != location { addressVisit &+= 1 } }
+    }
+    /// What the search field holds, without the spaces around it; empty when
+    /// not searching. Published, so the rows that step aside while searching
+    /// follow it.
     @Published private(set) var searchText = ""
 
     /// Nil outside Edit Mode. The checks belong to this screen, never to
     /// the library or to the folder another screen pushes over this one.
     @Published var editSelection: Set<UUID>? {
-        didSet { pendingRemovalID = nil }
+        didSet {
+            pendingRemovalID = nil
+            if (oldValue == nil) != (editSelection == nil) { addressVisit &+= 1 }
+        }
     }
+
+    /// A provider that outlasts a view change or Edit Mode stays retired
+    /// even if the same list is showing again when the address arrives.
+    private var addressVisit = 0
 
     /// Only the current, unanswered question authorizes removal. No view
     /// redraw is needed when the alert consumes its own authorization.
@@ -102,7 +112,7 @@ final class PhoneLibraryRows: ObservableObject {
         let visible = Set(listedBookIDs)
         return Set(earlier.compactMap { book in
             guard visible.contains(book.id), let now = library.bookByID(book.id),
-                  PhoneLibraryEdit.sameBook(now, book) else { return nil }
+                  LibrarySelectionPolicy.sameBook(now, book) else { return nil }
             return book.id
         })
     }
@@ -337,6 +347,20 @@ final class PhoneLibraryRows: ObservableObject {
         library.shownLocation = location
     }
 
+    /// A pasted or dropped address can arrive after Back or a sync. Check
+    /// the live folder, even if the rows haven't heard of its replacement yet.
+    func addressDestination(in screen: SheetConfirmations) -> @MainActor () -> LibraryLocation? {
+        { [weak self, location, folderID, addressVisit, stillOpen = screen.stillOpen] in
+            guard let self, stillOpen(), self.addressVisit == addressVisit,
+                  self.location == location, self.editSelection == nil else { return nil }
+            if location.folderPath.isEmpty { return location }
+            guard let folderID, self.library.library.folders.contains(where: {
+                $0.id == folderID && $0.fullPath == location.folderPath
+            }) else { return nil }
+            return location
+        }
+    }
+
     /// Capture the chosen sort before dismissal. The Library can stay
     /// alive behind a reader and return with the very same rows.
     func sortIsCurrent(in screen: SheetConfirmations) -> @MainActor () -> Bool {
@@ -357,6 +381,7 @@ final class PhoneLibraryRows: ObservableObject {
     /// Lists what `text` finds across the whole library, or, when it is
     /// empty, the screen's own list again.
     func search(for text: String) {
+        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard text != searchText else { return }
         searchText = text
         rebuild()
@@ -658,11 +683,12 @@ final class PhoneLibraryRows: ObservableObject {
 
     /// The search's results: every folder whose name holds the text, by
     /// path, and every book whose title or author does, in All Items' sort,
-    /// as the Mac's search compares them (ignoring case).
+    /// as the Mac's search compares them (ignoring case and the kind of
+    /// apostrophe).
     private func gatherSearch(into contents: inout Contents) {
-        let query = searchText.lowercased()
+        let query = LibraryViewModel.searchQuery(in: searchText)
         contents.folders = library.library.folders
-            .filter { $0.name.lowercased().contains(query) }
+            .filter { $0.name.foldingCaseApostrophesAndSpaces().contains(query) }
             .sortedStably { $0.fullPath.localizedStandardCompare($1.fullPath) == .orderedAscending }
         // A feed's folder found by name still says it is a feed's (FR53).
         for folder in contents.folders {
@@ -852,7 +878,8 @@ final class PhoneLibraryRows: ObservableObject {
             title: folder.name,
             detail: FolderRow.countText(bookCount: count, feedCounts: feedCounts, feedsBelow: feedsBelow),
             commands: PhoneLibraryOffer.folderCommands(
-                offersDelete: library.offersDeleteFolder(folder), bookCount: count, holdsFeed: feedCounts != nil
+                offersDelete: library.offersDeleteFolder(folder),
+                export: LibraryFolderExport.Offer(folder, count: count), holdsFeed: feedCounts != nil
             )
         )
     }
@@ -895,9 +922,11 @@ final class PhoneLibraryRows: ObservableObject {
                 : macRow.rowAccessibilityLabel,
             title: shownTitle ?? book.title,
             // What the label says of the cloud and, for a book from a web address, of its loading (FR69), shown too.
-            detail: [book.author, book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
-                     macRow.cloudNoteState?.visibleNote, lockedNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
-                .compactMap { $0 }.joined(separator: ", "),
+            detail: SentenceWording.commaJoined(
+                [Book.displayAuthor(book.author), book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
+                 macRow.cloudNoteState?.visibleNote, lockedNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
+                    .compactMap { $0 }
+            ),
             formatSymbol: macRow.formatSymbol,
             commands: PhoneLibraryOffer.bookCommands(
                 for: book,

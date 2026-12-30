@@ -24,7 +24,7 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
 - `PhoneSpeakInfo.shared` serves the Library and the reader, so a summary asked for in one replaces a summary the other is speaking.
 
 ## Book Actions, the timer control, and the skips
-<!-- id: phone-book-actions-timer; keys: FR54, FR55, Book Actions, Sleep Timer, Reset Timer, skips, focusTarget, playRow; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSleepTimerWatcher.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneControl.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift; -->
+<!-- id: phone-book-actions-timer; keys: FR54, FR55, Book Actions, Sleep Timer, Reset Timer, skips, focusTarget, playRow; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSleepTimerWatcher.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneControl.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift, TextMouth/Phone/PhoneSyncSettingsModel.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift; -->
 
 - Play's row is Skip backward, Play, Skip forward (`PhoneReaderControl.playRow`), left to right and in VoiceOver's order.
   - Play is adjustable (`PhoneControlAdjustment.move`: up moves forward by the navigation unit, down back) and offers no actions.
@@ -34,13 +34,17 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
   - The skips are hidden from VoiceOver only while Settings' "Hide skip buttons from VoiceOver" is on, which it is not by default (`isHiddenFromVoiceOver(hidingSkips:)`, `voiceOverOrder`).
     They stay for touch, Voice Control, Switch Control, and the shortcuts.
 - Previous Heading and Next Heading are gone for everyone, since Play adjusted by the heading unit makes their moves.
-- Book Actions (`PhoneReaderControl.bookActions`) is a menu button at the end of the last row of the grid, holding `bookActionItems`: Search in Book, Sleep Timer, Book Settings, and Export this book.
-  - Each menu item is a `UIAction` made from its label alone, so VoiceOver says no hint for one.
-  - `PhoneControl.setMenuItems` makes the items as the menu opens, and each opens its sheet; the menu is the iPhone's counterpart of the Mac's toolbar.
+- Book Actions (`PhoneReaderControl.bookActions`) ends the grid.
+  `PhoneControl.setMenuItems` builds its menu as it opens, with shortcuts as subtitles while a keyboard is connected.
+  - The sheet commands in `bookActionItems` come first.
   - Focus returns to Book Actions as the sheet closes, since the item's own button isn't on screen.
   - A feed item offers Move to Library, keeping the reader open.
-    `PhoneProgressCommand` checks for a running import or feed download as the menu opens and reads the latest progress after dismissal.
-  - Speak Info and Speak Full Info (FR86) end the menu for every book, after any progress commands and Edit Text… or Edit Manifest… (`PhoneBookEditCommand.menuItems(for:)`), and are the button's custom actions (`PhoneControlAction.spokenInfo`), which go to `PhoneReaderModel.speakInfo(_:now:)`.
+  - After the book's own commands, `PhoneReaderView.menuAction` asks the keyboard handlers for [Search Library](state/reader-navigation.md#search-library-on-the-iphone), Release Media Controls and Sync Now.
+    It checks the reader and each command again at the press, since another book may have taken the media controls.
+    `PhoneSyncSettingsModel.readerSyncRefusal` keeps Sync Now out of the menu during index recovery or while removals await confirmation.
+    If a hold begins under an open menu, the press reports the hold and sends nothing.
+  - `PhoneProgressCommand` reads the latest progress after dismissal.
+  - Speak Info and Speak Full Info (FR86) end the menu for every book and are the button's custom actions (`PhoneControlAction.spokenInfo`), which go to `PhoneReaderModel.speakInfo(_:now:)`.
     The case is spelled `spokenInfo`, not `speakInfo`, because the iPhone unit bundle's sound rule refuses any call spelled `speak…(` in a shared test file, and a case with a value is written as a call.
 - While a sleep timer runs, the Sleep Timer shows under Play (`PhoneReaderControl.screen(timerRuns:)`), its value the time left, redrawn each second for sight alone.
   `PhoneSleepTimerWatcher` republishes only when the timer starts or ends.

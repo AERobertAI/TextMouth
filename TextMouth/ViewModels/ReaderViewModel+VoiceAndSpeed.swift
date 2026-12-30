@@ -59,8 +59,7 @@ extension ReaderViewModel {
     /// is loaded ahead of Play.
     func setLocalVoice(_ voice: AVSpeechSynthesisVoice) {
         speechService.currentVoice = voice
-        refreshLookAhead()
-        warmUpVoice()
+        prepareCurrentVoice()
         keepPlaybackChoice(voice.identifier, as: \.voiceID, saying: VoiceAndSpeedWording.voiceChanged(to: voice.name))
     }
 
@@ -100,24 +99,30 @@ extension ReaderViewModel {
         prepareCurrentVoice()
     }
 
+    /// Both ordinary chapters and a narrator's gaps use this language.
+    var equationLanguage: String? { speechService.currentVoice.flatMap { InterfaceLanguage.carriedLanguage($0.language) } }
+
     /// Keep the next chapter in the effective voice, including one that
     /// arrived after the reader opened.
+    /// When a new language changes the words of equations in this chapter,
+    /// restart at the cursor, or wait for Resume if the listener paused.
     func prepareCurrentVoice() {
+        let waiting = chapterSpeechCache.lookAheadSpeech?.inputs
+        let needsLanguage = spokenEquations.present || waiting?.equations.isEmpty == false
+        let language = needsLanguage ? equationLanguage : nil
+        if spokenEquations.present, spokenEquations.language != language { speakChangedChapter() }
         // Speed and pitch are applied as the audio plays, so only a voice
         // other than the one the next chapter renders in makes the look-ahead
-        // stale: each speed or pitch step in Settings, which every playing
+        // stale. Each speed or pitch step in Settings, which every playing
         // reader hears, leaves a look-ahead in the voice in effect alone
         // (PERF02). The global voice may have changed before this runs, so
         // the look-ahead's own voice is what is compared. A look-ahead whose
-        // render still waits for the lead (`lookAheadWait`) has no voice yet:
-        // it renders in the voice in effect when it falls due, so no step
-        // makes it stale.
-        let lookAheadVoiceIsCurrent = lookAheadWait != nil || lookAhead.map {
-            $0.signature.voiceIdentifier == speechService.currentVoice?.identifier
-        } ?? false
-        if !lookAheadVoiceIsCurrent {
-            refreshLookAhead()
-        }
+        // render still waits for the lead (`lookAheadWait`) has no voice yet.
+        // It renders in the voice in effect when it falls due, but the words
+        // for its equations already depend on the language.
+        let stale = lookAheadWait != nil ? waiting?.equations.isEmpty == false && waiting?.language != language
+            : lookAhead == nil || lookAhead?.signature.voiceIdentifier != speechService.currentVoice?.identifier
+        if stale { refreshLookAhead() }
         warmUpVoice()
     }
 
@@ -152,10 +157,12 @@ extension ReaderViewModel {
     /// opened (`takeNewerRecordedState(_:)`, risk 2), which may clear one the
     /// reader opened with, a place's (`followPlaybackPlaces(_:)`), and a
     /// Reset. An audiobook takes its speed and pitch as the reader takes them
-    /// when it opens.
+    /// when it opens. Its voice can still read a gap in the narration.
     func applySpeechSettingsOfTheBook() {
         if isAudioBook {
             applyAudioSettingsOfTheBook()
+            if let voice = chosenVoice ?? settingsViewModel.selectedVoice { speechService.currentVoice = voice }
+            prepareCurrentVoice()
             return
         }
         applyGlobalSpeechSettingsWhereNoneIsChosen()
@@ -185,6 +192,14 @@ extension ReaderViewModel {
         }
     }
 
+    /// Speaks the chapter under way afresh, now that it says other words:
+    /// from the cursor, or, paused, once it resumes.
+    private func speakChangedChapter() {
+        guard speechService.isActive else { return }
+        if speechService.isPaused { restartPlaybackBackendOnNextResume = true }
+        else { restartPlaybackAtCursor() }
+    }
+
     // MARK: - Skip Sections
 
     /// Set of heading IDs marked as "skip" for this book
@@ -200,6 +215,11 @@ extension ReaderViewModel {
     /// Toggle the skip state for a heading section. A next chapter already
     /// rendered ahead is rendered again when the change alters what it says,
     /// or which chapter comes next.
+    ///
+    /// The chapter being spoken was prepared as it began, so for a section
+    /// ahead in it speech starts afresh from the cursor: it once read the
+    /// section VoiceOver had just called skipped. The section under way is
+    /// read on, so that no place is lost.
     ///
     /// The skips are saved as the headings themselves (`SkippedHeading`,
     /// T06's branch B), each with the words at its start as the text reads
@@ -224,7 +244,18 @@ extension ReaderViewModel {
         }
         book.setSkippedHeadings(skipped)
         libraryViewModel.updateSkippedHeadings(bookID: book.id, headings: skipped)
+        followSkipsAhead()
+        if !isAudioBook, heading.chapterIndex == currentChapterIndex,
+           !heading.startsAtOrBefore(chapterIndex: currentChapterIndex, characterOffset: currentCharacterOffset) {
+            speakChangedChapter()
+        }
+    }
+
+    /// Has what plays after this chapter follow the skips as they now are: a
+    /// text book's audio rendered ahead, or an audiobook's file named ahead.
+    func followSkipsAhead() {
         refreshLookAhead()
+        nameFileAfterCurrentChapter()
     }
 }
 
@@ -332,16 +363,16 @@ enum VoiceAndSpeedWording {
     /// per minute".
     static func speedStepLabel(forward: Bool, wordsPerMinute: Int) -> String {
         if forward {
-            // Translators: VoiceOver label of the playback bar's button that raises a text book's speed. %lld is the size of one step in words per minute.
+            // Translators: VoiceOver label of faster button in playback bar (text book). %lld: words per minute step.
             return InterfaceText.line("voiceAndSpeed.speedStepLabel.increase", "Increase speed by \(number: wordsPerMinute) words per minute")
         }
-        // Translators: VoiceOver label of the playback bar's button that lowers a text book's speed. %lld is the size of one step in words per minute.
+        // Translators: VoiceOver label of slower button in playback bar (text book). %lld: words per minute step.
         return InterfaceText.line("voiceAndSpeed.speedStepLabel.decrease", "Decrease speed by \(number: wordsPerMinute) words per minute")
     }
 
     /// Said after a text book's speed changes: "200 words per minute".
     static func speedAnnouncement(wordsPerMinute: Int) -> String {
-        // Translators: Announcement of a text book's new speed after it changed. %lld is the speed in words per minute.
+        // Translators: Text book speed in announcements, playback bar, Voice Settings, and Export. %lld: words per minute.
         InterfaceText.line("common.countWordsPerMinute", "\(number: wordsPerMinute) words per minute")
     }
 
@@ -351,19 +382,19 @@ enum VoiceAndSpeedWording {
     /// (`SpeechService.pitchLabel`).
     static func pitchAnnouncement(_ pitch: Double) -> String {
         let multiplier = pitch.interfaceFormatted(fractionDigits: 1)
-        // Translators: Announcement of the voice's new pitch after it changed. %@ is the pitch multiplier with one decimal, such as 1.2.
+        // Translators: Announced when voice pitch changes. %@: multiplier with one decimal, such as 1.2.
         return InterfaceText.line("voiceAndSpeed.pitchAnnouncement", "Pitch \(multiplier)")
     }
 
     /// Said after a voice is chosen for the book alone.
     static func voiceChanged(to name: String) -> String {
-        // Translators: Announcement after a voice was chosen for the open book. %@ is the voice's name.
+        // Translators: Announced after choosing a voice for open book. %@: voice name.
         InterfaceText.line("voiceAndSpeed.voiceChanged", "Voice changed to \(name)")
     }
 
     /// Said after the book's own voice, speed, and pitch are applied to the global settings.
     static var appliedAsGlobalDefaults: String {
-        // Translators: Announcement after the open book's own voice, speed, and pitch were applied as the global settings.
+        // Translators: Announced after applying open book's voice, speed, and pitch globally.
         InterfaceText.line("voiceAndSpeed.appliedAsGlobalDefaults", "Settings applied as global defaults")
     }
 
@@ -371,7 +402,7 @@ enum VoiceAndSpeedWording {
     /// speed and pitch every audiobook without its own plays at afterwards,
     /// "Default audio settings: 1.5 times speed, 1.0 times pitch".
     static func defaultAudioSettings(speed: String, pitch: String) -> String {
-        // Translators: Announcement after an audiobook's own speed and pitch were saved as the ones every audiobook without its own plays at. %1$@ is that speed as VoiceOver says it, such as "1.5 times speed"; %2$@ is that pitch, such as "1.0 times pitch".
+        // Translators: Announced after saving audiobook speed and pitch as defaults. %1$@: speed, such as "1.5 times speed". %2$@: pitch, such as "1.0 times pitch".
         InterfaceText.line("voiceAndSpeed.defaultAudioSettings", "Default audio settings: \(speed), \(pitch)")
     }
 
@@ -379,19 +410,19 @@ enum VoiceAndSpeedWording {
     /// afterwards, the global ones (FR71, FR81), "Audio settings reset to
     /// 1.5 times speed, 1.0 times pitch".
     static func audioSettingsReset(speed: String, pitch: String) -> String {
-        // Translators: Announcement after an audiobook's own speed and pitch were removed, so it plays at the speed and pitch every audiobook without its own plays at, which may not be the normal ones. %1$@ is that speed as VoiceOver says it, such as "1.5 times speed"; %2$@ is that pitch, such as "1.0 times pitch".
+        // Translators: Announced after resetting audiobook speed and pitch to defaults. %1$@: speed, such as "1.5 times speed". %2$@: pitch, such as "1.0 times pitch".
         InterfaceText.line("voiceAndSpeed.audioSettingsReset", "Audio settings reset to \(speed), \(pitch)")
     }
 
     /// Said after a skipped section is included again.
     static func sectionIncluded(_ heading: String) -> String {
-        // Translators: Announcement after a heading's section that was skipped is read again. %@ is the heading's text.
+        // Translators: Announced when skipped heading section is included again. %@: heading text.
         InterfaceText.line("voiceAndSpeed.sectionIncluded", "Section included: \(heading)")
     }
 
     /// Said after a section is set to be skipped.
     static func sectionSkipped(_ heading: String) -> String {
-        // Translators: Announcement after a heading's section is set to be skipped. %@ is the heading's text.
+        // Translators: Announced when heading section is set to skip. %@: heading text.
         InterfaceText.line("voiceAndSpeed.sectionSkipped", "Section skipped: \(heading)")
     }
 }

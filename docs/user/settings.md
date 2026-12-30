@@ -13,7 +13,7 @@ Every tab but Text and Library scrolls when it is taller than the window, its gr
 A slider is labelled by its setting alone, as "Default speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
 On the iPhone, Settings is one list of sections, each under a heading that VoiceOver's Headings rotor moves by.
-They are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Documents, Tables and Spreadsheets, and Pictures.
+They are Voice, Navigation, Rewind on Resume, Playback, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Documents, Tables and Spreadsheets, and Pictures.
 Then come Transcription, Feeds, Removal Behavior, Storage, Library, Titles, Statistics, Interface Language, About, and Sync.
 Shortcuts is a row under Navigation, Views a button under Library, and Titles holds the leading articles and narrator choices (see [Settings: the Library tab](settings-library.md#on-the-iphone) and [Settings: the Shortcuts tab](settings-shortcuts.md#on-the-iphone)).
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
@@ -32,7 +32,8 @@ Four tabs have pages of their own, and this page holds the rest:
 <!-- id: default-voice; keys: Voice tab, Voice language, Select voice, Preview Voice, Default speed, Default pitch, words per minute; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Models/SettingsPolicy.swift -->
 
 The Voice tab, and the iPhone's Voice section, choose the voice, speed, and pitch for books read aloud.
-Voice language shortens the list of voices to one language, or offers them all.
+Voice language shortens the list of voices to one language, or offers them all; your voice stays named.
+If it was deleted in the system's settings, Voice says "A voice that isn't installed here".
 If the system is slow to find your voice, the iPhone's Voice row and the Mac's Quality and Language update when it does.
 Preview Voice, which VoiceOver calls "Preview selected voice", speaks a sample.
 Leaving Settings stops the sample, as does leaving the Voice tab on the Mac.
@@ -51,6 +52,9 @@ The Playback tab begins with these groups:
 - Rewind on Resume takes a book read aloud back to the start of its sentence, paragraph, or heading when you play it again after a pause.
   It starts at None, and an audiobook always goes on where it paused.
   With Smart rewind mode on, a pause must last at least as long as the Minimum pause threshold, 70 seconds until you choose from 5 to 600.
+- [Pause between headings](book-information.md#pause-between-headings) sets how long the book waits as it plays on.
+  The slider starts at None and goes up in quarter seconds to 5 seconds.
+  On the iPhone, it is under Playback, between Rewind on Resume and Punctuation Pauses.
 - Punctuation Pauses makes the voice wait longer: Subtle after sentences, Moderate after commas too, and Heavy at paragraph breaks as well.
   It starts at Off.
 - Auto-play after navigation, off until you check it, plays the book when you choose a heading, a bookmark, or a search result.
@@ -329,6 +333,7 @@ Without sync, a lexicon exported on one device and imported on the other moves t
 The Text tab's Reset to Defaults asks first, naming how many rules it replaces, as in "The 17 rules in the list will be replaced by TextMouth's 15 default rules.
 Rules you added or changed will be lost."
 While sync is on, it adds that what you remove is also deleted on your other devices.
+A plain text rule finds its words whichever kind of apostrophe or space the book has.
 In a regular expression rule's replacement, $1, $2, and so on put back what each group of the pattern matched, as the replacement field's hint says, naming the dollar sign in words.
 The iPhone's Text screen asks the same question, and VoiceOver then says the new count, as in "15 rules (15 enabled)".
 

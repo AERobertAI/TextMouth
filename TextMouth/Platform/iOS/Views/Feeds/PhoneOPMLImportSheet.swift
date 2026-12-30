@@ -25,7 +25,7 @@ struct PhoneOPMLImportSheet: View {
     /// The sheet's work.
     @ObservedObject var model: OPMLImportModel
     /// The library, for the places the feeds' folders may go.
-    let library: Library
+    @ObservedObject var library: LibraryViewModel
     /// Which folders hold feeds, which are no place for a feed's folder.
     let feedFolders: LibraryFeedFolders
     /// Closes the sheet.
@@ -33,6 +33,7 @@ struct PhoneOPMLImportSheet: View {
 
     /// Whether the list of places is showing.
     @State private var isChoosingFolder = false
+    @State private var folderReply = PhoneFeedFolderReply()
     /// VoiceOver's focus, set only on return from the list of places.
     @AccessibilityFocusState private var focus: Element?
 
@@ -79,24 +80,25 @@ struct PhoneOPMLImportSheet: View {
             // The places are a list of the app's own, never a menu, which wouldn't return focus (the spec, "Choices").
             .sheet(isPresented: $isChoosingFolder, onDismiss: {
                 PhoneListFocus.focus(Element.folderRow, state: $focus)
+                folderReply.pickerClosed()
             }) {
-                PhoneChoiceSheet(
-                    title: FeedWording.importFolderLabel,
-                    choices: places.map { PhoneChoice(id: $0.path, label: $0.label) },
-                    selected: model.parentPath
+                PhoneFeedFolderChoices(
+                    title: FeedWording.importFolderLabel, library: library, picker: .importOPML(feedFolders),
+                    options: places, selected: model.parentPath, reply: folderReply
                 ) { path in
                     model.parentPath = path
                 }
             }
         }
         .phoneSheetEscape(perform: leave)
+        .onDisappear(perform: folderReply.close)
     }
 
     // MARK: - The Folder
 
     /// The places the feeds' folders may go: the library's top and every folder that can hold one more, but a feed's own.
     private var places: [LibraryFolderOption] {
-        AddFeedPlaces.parents(in: library, feedFolders: feedFolders)
+        AddFeedPlaces.parents(in: library.library, feedFolders: feedFolders)
     }
 
     /// What the folder named by `model.parentPath` is called.

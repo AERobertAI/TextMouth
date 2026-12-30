@@ -28,6 +28,9 @@ final class BookSettingsModel: ObservableObject {
         let voiceID: String
         /// Where each of the book's sliders stands.
         let values: [PlaybackScopeSlider: Double]
+        /// The book's pause and the value its first slider stop follows.
+        let headingPause: Double
+        let globalHeadingPause: Double
         /// What happens when the book ends, and whether the book itself says so.
         let endOfBook: EndOfBookBehavior
         let hasOwnEndOfBook: Bool
@@ -182,6 +185,8 @@ final class BookSettingsModel: ObservableObject {
             layout: layout, liesInAPlace: liesInAPlace, owner: playback.playbackOwner,
             voiceID: playback.voiceInUse?.identifier ?? "",
             values: Dictionary(uniqueKeysWithValues: sliders.map { ($0, playback.value(of: $0)) }),
+            headingPause: book.ownHeadingPause ?? SettingsPolicy.inheritHeadingPause,
+            globalHeadingPause: playback.settingsViewModel.headingPauseSeconds,
             endOfBook: playback.effectiveEndOfBookBehavior, hasOwnEndOfBook: book.localEndOfBookBehavior != nil,
             defaultAudioSpeed: playback.settingsViewModel.defaultAudioSpeed,
             defaultAudioPitch: playback.settingsViewModel.defaultAudioPitch,
@@ -345,6 +350,17 @@ final class BookSettingsModel: ObservableObject {
     /// paused plays on.
     func stopPreview() { preview.stop() }
 
+    /// A pause always belongs to the book, even when its folder sets the speed.
+    var headingPause: Double {
+        get { shown.headingPause }
+        set {
+            guard let value = SettingsPolicy.localHeadingPause(newValue), value != headingPause else { return }
+            openReader?.book.localHeadingPause = value
+            library.updateBook(id: openedBook.id) { $0.localHeadingPause = value }
+            refresh()
+        }
+    }
+
     /// The book's own choice for when it ends; nil while it has none.
     var ownEndOfBook: EndOfBookBehavior? {
         get { shown.hasOwnEndOfBook ? shown.endOfBook : nil }
@@ -384,7 +400,7 @@ final class BookSettingsModel: ObservableObject {
         if let reader {
             reader.saveAudioMetadata(edited, openedAs: opened)
         } else {
-            library.updateBookMetadata(Book.MetadataEdit(opened: opened, saved: edited), of: openedBook.id)
+            library.saveDetails(Book.MetadataEdit(opened: opened, saved: edited), of: openedBook)
         }
     }
     #endif

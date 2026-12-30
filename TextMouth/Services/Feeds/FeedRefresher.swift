@@ -20,15 +20,15 @@ enum FeedRefreshError: Error, Equatable, Sendable {
         case .fetch(let error):
             return error.message(about: name)
         case .parse(.empty):
-            // Translators: Why a feed could not be refreshed or subscribed to: its document is empty. %@ is the feed's server, such as example.com.
+            // Translators: Feed refresh/subscribe error. %@: server host (example.com).
             return InterfaceText.line("feedRefreshError.message.parse.empty", "The feed at \(host) is empty.")
         case .parse(.tooLarge):
             return FeedFetchError.tooLarge(host: host).message(about: name)
         case .parse(.notAFeed):
-            // Translators: Why a feed could not be refreshed or subscribed to: its address holds something that is not a feed, such as a web page. %@ is the feed's title or server.
+            // Translators: Feed refresh/subscribe error (not a feed). %@: feed title or server.
             return InterfaceText.line("feedRefreshError.message.parse.address", "The address of \(name) doesn't hold a feed TextMouth can read.")
         case let .parse(.damaged(problem, line, _)):
-            // Translators: Why a feed could not be refreshed or subscribed to: its markup is damaged. The first %@ is the line number of the fault, an identifier written without digit grouping. The second is a short technical reason in English, from the parser, kept English as detail for a bug report.
+            // Translators: Feed parse error. First %@: line number, no digit grouping; second: English parser reason.
             return InterfaceText.line("feedRefreshError.message.parse.damaged", "The feed is damaged at line \(String(line)): \(problem).")
         }
     }
@@ -344,6 +344,7 @@ final class FeedRefresher {
             discretionary: origin.isDiscretionary,
             keepEntries: keepEntries,
             keptRecords: keptRecords(feedID),
+            waiting: store.waitingEpisodes,
             now: started
         )
         // A feed gone, or unsubscribed from (FR11, branch D), while it was
@@ -395,7 +396,8 @@ final class FeedRefresher {
                     keepEntries: keptEntries,
                     now: started,
                     texts: &texts,
-                    keepingRecordsOf: keptRecords(feedID)
+                    keepingRecordsOf: keptRecords(feedID),
+                    waiting: store.waitingEpisodes
                 )
             }
             // The record as the store holds it after the merge, written or
@@ -484,6 +486,7 @@ final class FeedRefresher {
         discretionary: Bool,
         keepEntries: Int,
         keptRecords: Set<FeedItem.ID> = [],
+        waiting: [SyncEpisode: SyncEpisodeState] = [:],
         now: Date
     ) async -> Work {
         // The last body counts only when it was merged keeping as many
@@ -526,7 +529,8 @@ final class FeedRefresher {
                 let feed = try FeedParser.parse(body.data, baseURL: body.finalURL)
                 var copy = record
                 var texts = FeedTextCache()
-                FeedReconciler.merge(feed, into: &copy, keepEntries: keepEntries, now: now, texts: &texts, keepingRecordsOf: keptRecords)
+                FeedReconciler.merge(feed, into: &copy, keepEntries: keepEntries, now: now, texts: &texts,
+                                     keepingRecordsOf: keptRecords, waiting: waiting)
                 return .read(feed, body, texts)
             } catch let error as FeedParseError {
                 return .failed(.parse(error))

@@ -278,7 +278,7 @@ enum FeedIndexFiles {
                 let index = try decoded(data)
                 kept = index.unreadableRows
                 if fromPackages {
-                    recoveryRows = Dictionary(grouping: index.books, by: \.tmbDirectoryName)
+                    recoveryRows = index.books.grouped(by: \.tmbDirectoryName)
                 } else {
                     rows = index.books
                     indexBytes = data

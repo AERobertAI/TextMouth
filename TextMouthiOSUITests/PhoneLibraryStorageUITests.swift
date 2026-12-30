@@ -7,8 +7,11 @@ enum StorageScreen {
     /// Settings' buttons, by their labels.
     static let findDuplicates = "Find duplicate books"
     static let redoExtraction = "Redo text extraction"
+    static let rebuild = "Rebuild TextMouth directory"
+    static let rebuildQuestion = "Rebuild Directory"
+    static let rebuildAnswer = "Rebuild"
     static let filterPresets = "Filter Presets…"
-    /// The heading over the first two.
+    /// The heading over the maintenance commands.
     static let maintenance = "Library Maintenance"
 
     /// Find Duplicate Books: its title, its scan button, the button that
@@ -116,11 +119,29 @@ extension TextMouthUITestCase {
 ///
 /// Each test starts Settings at Storage, in a sandbox of its own
 /// (TEXTMOUTH_UI_TEST) with no book but those the test makes.
-/// Nothing here plays. Both tests type, so they run only where sound is
+/// Nothing here plays. Tests that type run only where sound is
 /// allowed. Where VoiceOver is as each screen closes is
 /// `PhoneLibraryStorageVoiceOverUITests`'.
 final class PhoneLibraryStorageUITests: TextMouthUITestCase {
     // MARK: - Library Maintenance
+
+    /// Hiding a notice leaves its failure available in Settings. The
+    /// sandbox stands in for a full disk whose next save will succeed.
+    func testRetrySavingAfterDismissingTheLibraryNotice() throws {
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_UNSAVED_BOOK": "Invoices"], settingsAt: .storage)
+        let dismiss = app.buttons["Dismiss the notice about changes to books"]
+        XCTAssertTrue(dismiss.appears(within: Self.patience))
+        dismiss.tap()
+        XCTAssertTrue(dismiss.disappears(within: Self.patience))
+        openSettings(in: app)
+        let retry = app.buttons["Retry Saving"]
+        try swipeSettings(to: retry, in: app)
+        let detail = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Changes to “Invoices” could not be saved")).firstMatch
+        XCTAssertTrue(detail.exists, "Settings did not name the dismissed failure")
+        retry.tap()
+        XCTAssertTrue(retry.disappears(within: Self.patience), "Retry did not settle the save")
+        XCTAssertFalse(detail.exists, "Settings still reports the saved book")
+    }
 
     /// Find Duplicate Books reads its title and Done, the Mac's four
     /// criteria under their heading, the scan button, and the line saying
@@ -128,7 +149,8 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
     /// are a group. Cancel in the question keeps both and the selection; the
     /// other answer deletes the book selected and says so, and with the one
     /// that stays nothing is found, and there is nothing to delete. Settings
-    /// then counts one book, and its Redo Text Extraction asks first.
+    /// then counts one book. Rebuild keeps the removed copy recoverable,
+    /// and both Rebuild and Redo Text Extraction ask first.
     func testADuplicateGoesOnlyOnceTheQuestionIsAnswered() throws {
         try requireSound("Typing the books")
         let app = try launch(sendingBookAt: nil, settingsAt: .storage)
@@ -179,6 +201,21 @@ final class PhoneLibraryStorageUITests: TextMouthUITestCase {
         ).firstMatch
         try swipeThroughSettings(of: app) { oneBook.exists }
         XCTAssertTrue(oneBook.exists, "Deleting one copy did not leave the other in the library:\n\(app.debugDescription)")
+
+        // Rebuilding reconciles packages. It must never take the deleted
+        // copy as an unlisted book or leave nothing to recover below.
+        let rebuild = app.alerts[StorageScreen.rebuildQuestion]
+        let done = app.staticTexts["Done. 1 book in library."]
+        try pressInSettings(StorageScreen.rebuild, until: rebuild, in: app)
+        assertOffersCancel(and: StorageScreen.rebuildAnswer, in: rebuild)
+        rebuild.buttons["Cancel"].tap()
+        XCTAssertTrue(rebuild.disappears(within: Self.patience))
+        XCTAssertFalse(done.exists, "Cancel rebuilt the directory")
+        try pressInSettings(StorageScreen.rebuild, until: rebuild, in: app)
+        rebuild.buttons[StorageScreen.rebuildAnswer].tap()
+        XCTAssertTrue(rebuild.disappears(within: Self.patience))
+        try swipeSettings(to: done, in: app)
+        XCTAssertTrue(done.exists, "Rebuild changed the count or failed to finish")
 
         // The copy is still recoverable. Even the bulk action must ask,
         // and cancelling it must leave the book ready to restore.

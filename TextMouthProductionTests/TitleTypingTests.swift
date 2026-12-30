@@ -292,6 +292,8 @@ final class TitleTypingTests: XCTestCase {
             XCTAssertTrue(title.isReached(by: typed, showingInverted: false), typed)
         }
         XCTAssertFalse(title.isReached(by: "tranger", showingInverted: false))
+        // The space typed is the no-break one of a typeset title.
+        XCTAssertTrue(FilingTitle("O\u{F9} es-tu\u{A0}?", language: "fr").isReached(by: "ou es-tu ?", showingInverted: false))
         // Full-width letters fold to plain ones.
         XCTAssertTrue(FilingTitle("The Hobbit", language: nil).isReached(by: "\u{FF48}\u{FF4F}\u{FF42}", showingInverted: false))
         XCTAssertFalse(FilingTitle("The Hobbit", language: nil).isReached(by: "", showingInverted: false))

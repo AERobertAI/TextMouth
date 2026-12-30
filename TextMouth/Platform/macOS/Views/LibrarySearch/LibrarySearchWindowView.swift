@@ -137,9 +137,10 @@ struct LibrarySearchWindowView: View {
     }
 
     /// Selects the first match and gives the results the keyboard, after
-    /// Return in the search field; nothing while there are no results.
+    /// Return in the search field; nothing while there are no results of
+    /// what is typed there (`LibrarySearchModel.firstRow`).
     private func selectFirstResult() {
-        guard let first = model.sections.first(where: { !$0.rows.isEmpty })?.rows.first else { return }
+        guard let first = model.firstRow else { return }
         selection = first.id
         areResultsFocused = true
     }
@@ -251,7 +252,7 @@ struct LibrarySearchMatchRowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(row.match.contextSnippet)
+            Text(BookTextSearch.displayedSnippet(row.match.contextSnippet))
                 .lineLimit(2)
             if let location = row.placeLine {
                 Text(location).secondaryCaption()

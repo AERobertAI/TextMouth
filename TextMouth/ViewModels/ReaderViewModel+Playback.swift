@@ -48,6 +48,7 @@ extension ReaderViewModel {
             holdPlayForWhereAmI()
             return
         }
+        if playThroughHeadingPause() { return }
         // A play waiting for its chapter's speech starts once it is ready.
         guard !isWaitingForChapterSpeech else { return }
         // A book resting at its end, finished, is not played from there.
@@ -189,6 +190,7 @@ extension ReaderViewModel {
             holdPlayForWhereAmI()
             return
         }
+        if playThroughHeadingPause() { return }
         if isAudioBook {
             if playbackBackendPaused {
                 resumeAudioPlayback()
@@ -436,7 +438,7 @@ extension ReaderViewModel {
         DiagnosticLog.trace(.playback, "togglePlayPause called, isSpeaking=\(speechService.isSpeaking) isPaused=\(speechService.isPaused)")
         if speechService.isPaused {
             resumeSpeechPlayback()
-        } else if speechService.isSpeaking || isWaitingForChapterSpeech {
+        } else if speechService.isSpeaking || isWaitingForChapterSpeech || isWaitingOutChapterPause {
             // A reader waiting for its chapter's speech shows Playing, so
             // Play/Pause pauses it too.
             pause()
@@ -777,10 +779,11 @@ extension ReaderViewModel {
             return .preparingInBackground(inputs)
         }
         let current = preparedSpeech(for: inputs)
-        // The cursor is an offset in the original text. Map it into the
-        // spoken text; an offset inside a removed section can map past the
-        // spoken text's end, so clamp it there.
-        let offset = min(current.offsetMap.toModified(currentCharacterOffset), current.text.utf16Length)
+        // Start a section where it was cut, including a prefix inserted at
+        // zero. A whole chapter keeps its usual seek into the prepared text.
+        let offset = headingPause > 0
+            ? current.spokenOffset(of: currentCharacterOffset)
+            : min(current.offsetMap.toModified(currentCharacterOffset), current.text.utf16Length)
         if Self.hasSpeakableText(in: current.text, fromSpokenOffset: offset) {
             return .found(SpeechStart(speech: current, offset: offset))
         }
@@ -803,7 +806,44 @@ extension ReaderViewModel {
     func loadedSpeechHasSpeakableText(afterOriginalOffset offset: Int) -> Bool {
         guard let spokenText = currentTransformation?.modifiedText else { return true }
         let spokenOffset = currentOffsetMap?.toModified(offset) ?? offset
+        if let utteranceRange {
+            return utteranceRange.contains(spokenOffset)
+                && Self.hasSpeakableText(in: speechService.currentText, fromSpokenOffset: spokenOffset - utteranceRange.lowerBound)
+        }
         return Self.hasSpeakableText(in: spokenText, fromSpokenOffset: spokenOffset)
+    }
+
+    /// Automatic advance checks the first spoken word. A cut must come after it.
+    func pauseHeading(in start: SpeechStart, atOpening: Bool) -> (place: TextPlace, cut: Int)? {
+        let speech = start.speech
+        guard headingPause > 0, let content,
+              let first = Self.firstSpeakableOffset(in: speech.text, fromSpokenOffset: start.offset) else { return nil }
+        let skipped = skippedHeadingIDs
+        // Only an automatic advance knows which whole chapters the voice passed over.
+        let silent = atOpening && currentChapterIndex < speech.chapterIndex
+            ? (currentChapterIndex + 1)..<speech.chapterIndex : 0..<0
+        for i in headings.indices where headings[i].chapterIndex == speech.chapterIndex {
+            let heading = headings[i]
+            guard !skipped.contains(heading.id) else { continue }
+            let cut = speech.spokenOffset(of: heading.characterOffset)
+            guard (cut <= first) == atOpening,
+                  Self.hasSpeakableText(in: speech.text, fromSpokenOffset: cut),
+                  ChapterPauses.beginsGroup(at: i, among: headings, in: content,
+                                            skipping: skipped, silentChapters: silent) else { continue }
+            return (TextPlace(chapter: speech.chapterIndex, offset: max(0, heading.characterOffset)), cut)
+        }
+        return nil
+    }
+
+    /// Both speech paths map the section's callbacks back into the cached chapter.
+    private func speechSection(_ start: SpeechStart) -> (text: String, range: Range<Int>?, next: TextPlace?) {
+        let text = start.speech.text
+        let next = pauseHeading(in: start, atOpening: false)
+        guard next != nil || (start.offset > 0 && headingPause > 0) else { return (text, nil, nil) }
+        let begin = text.index(atUTF16Offset: start.offset)
+        let end = next.map { text.index(atUTF16Offset: $0.cut) } ?? text.endIndex
+        let range = text.utf16Offset(of: begin)..<text.utf16Offset(of: end)
+        return (String(text[begin..<end]), range, next?.place)
     }
 
     /// Speak `start`'s chapter from its offset, in a new chapter play, then
@@ -823,23 +863,26 @@ extension ReaderViewModel {
             currentCharacterOffset = 0
         }
         let play = beginChapterPlay()
-        listenForSpeechEnd(of: play)
+        let section = speechSection(start)
+        listenForSpeechEnd(of: play, before: section.next)
         DiagnosticLog.trace(.playback, "startSpeaking: chapter=\(currentChapterIndex) offset=\(currentCharacterOffset) gen=\(play.generation)")
         // A new play ends any pause, however long it had lasted.
         endLongPause()
 
         currentTransformation = speech.transformation
         currentOffsetMap = speech.offsetMap
-        utteranceBaseOffset = 0
+        spokenEquations = (!speech.inputs.equations.isEmpty, speech.inputs.language)
+        utteranceRange = section.range
+        let offset = section.range == nil ? start.offset : 0
         if let preRenderedEngine {
             DiagnosticLog.trace(.playback, "using pre-rendered engine for chapter \(speech.chapterIndex)")
-            speechService.usePreRenderedEngine(preRenderedEngine, text: speech.text, fromCharOffset: start.offset)
+            speechService.usePreRenderedEngine(preRenderedEngine, text: section.text, fromCharOffset: offset)
         } else {
-            speechService.speak(speech.text, fromCharOffset: start.offset)
+            speechService.speak(section.text, fromCharOffset: offset)
         }
 
         // Pre-render the next chapter so it can start instantly when this one ends
-        preRenderNextChapter()
+        if section.next == nil { preRenderNextChapter() }
     }
 
     /// End the book because nothing speakable remains from the cursor. The
@@ -912,9 +955,9 @@ extension ReaderViewModel {
     }
 
     /// Take the end the speech service reports next as the end of `play`.
-    func listenForSpeechEnd(of play: ChapterPlay) {
+    func listenForSpeechEnd(of play: ChapterPlay, before heading: TextPlace? = nil) {
         speechService.onUtteranceFinished = { [weak self] in
-            self?.speechDidFinish(play)
+            self?.speechDidFinish(play, before: heading)
         }
     }
 
@@ -944,11 +987,15 @@ extension ReaderViewModel {
     /// sections changed is discarded, and the chapter is spoken from its
     /// current text. The speech the look-ahead chose is carried here, so a
     /// chapter whose inputs did not change is not prepared again.
-    private func speechDidFinish(_ play: ChapterPlay) {
+    private func speechDidFinish(_ play: ChapterPlay, before heading: TextPlace?) {
         DiagnosticLog.trace(.playback, "speech finished: chapter=\(play.chapterIndex) offset=\(currentCharacterOffset) gen=\(play.generation)")
         guard endsPlayUnderWay(play, reportedBy: "speech") else { return }
         savePosition()
         guard content != nil else { return }
+        if let heading {
+            startCursorChapter(afterPause: pauseAfterChapter(nil), heading: heading)
+            return
+        }
         guard let speech = nextSpeakableChapterSpeech(from: play.chapterIndex + 1) else {
             DiagnosticLog.trace(.playback, "no more speakable chapters, book ended")
             handleEndOfBook()
@@ -958,20 +1005,31 @@ extension ReaderViewModel {
             stopForSleepTimerAtChapterEnd(of: play, nextChapterIndex: speech.chapterIndex)
             return
         }
+        let start = SpeechStart(speech: speech, offset: 0)
+        if let opening = pauseHeading(in: start, atOpening: true) {
+            startCursorChapter(afterPause: pauseAfterChapter(play.chapterIndex), heading: opening.place)
+            return
+        }
         DiagnosticLog.trace(.playback, "advancing to chapter \(speech.chapterIndex) (from \(play.chapterIndex))")
         currentChapterIndex = speech.chapterIndex
         currentCharacterOffset = 0
-        startSpeaking(SpeechStart(speech: speech, offset: 0), playing: takeLookAheadEngine(for: speech))
+        startSpeaking(start, playing: takeLookAheadEngine(for: speech))
+    }
+
+    /// Skip a run of cut-away and skipped sections before deciding on a
+    /// pause or timer. Their headings remain available for explicit navigation.
+    private func nextAudioChapter(from start: Int) -> Int {
+        var chapter = start
+        while isSilentSection(chapter) { chapter += 1 }
+        return chapter
     }
 
     /// The audio of `play` played to its end. Save the position, and play
     /// the next chapter, or end the book after the last; this reader's sleep
     /// timer set for the end of the heading stops playback here instead,
     /// since an audiobook's chapters are its headings (finding #787,
-    /// `stopForSleepTimerAtChapterEnd`). When a pause follows the chapter
-    /// (`chapterPauses`), the cursor moves to the next chapter's start at
-    /// once, and the chapter starts once the pause has passed
-    /// (`waitOutPauseBeforeCursorChapter(_:)`).
+    /// `stopForSleepTimerAtChapterEnd`). Only a pause from the manifest alone
+    /// moves the cursor immediately. A listener's pause holds the old heading.
     ///
     /// A narrator's recording also ends where passages follow that nobody
     /// recorded (FR113), which the voice then reads.
@@ -980,7 +1038,7 @@ extension ReaderViewModel {
         if readPassagesAfterRecording() { return }
         savePosition()
         guard let content else { return }
-        let nextIndex = play.chapterIndex + 1
+        let nextIndex = nextAudioChapter(from: play.chapterIndex + 1)
         guard nextIndex < content.chapters.count else {
             handleEndOfBook()
             return
@@ -989,23 +1047,28 @@ extension ReaderViewModel {
             stopForSleepTimerAtChapterEnd(of: play, nextChapterIndex: nextIndex)
             return
         }
-        currentChapterIndex = nextIndex
-        currentCharacterOffset = 0
+        let next = TextPlace(chapter: nextIndex, offset: 0)
+        // Starting directly on an empty heading produces no sound to
+        // pause after. Advance even with a nonzero heading preference.
+        let pause = isSilentSection(play.chapterIndex) ? 0 : pauseAfterChapter(play.chapterIndex)
+        if pause == 0 || headingPause == 0 { cursorPlace = next }
         // No file was named to follow a chapter a pause follows
         // (`fileAfterCurrentChapter`), so the player has stopped at the
         // chapter's end, and the pause is silence.
-        let pause = pauseAfterChapter(play.chapterIndex)
         guard pause > 0 else {
             playAudioChapter()
             return
         }
-        waitOutPauseBeforeCursorChapter(pause)
+        let volume = audioPlaybackService.intendedVolume
+        audioPlaybackService.stop()
+        audioPlaybackService.setVolume(volume)
+        startCursorChapter(afterPause: pause, heading: headingPause > 0 ? next : nil)
     }
 
     /// What the listener hears when this reader's sleep timer runs out on
     /// its own clock and pauses playback: one counting minutes.
     nonisolated static var sleepTimerExpiredAnnouncement: String {
-        // Translators: VoiceOver announcement as a sleep timer of so many minutes runs out and pauses the book.
+        // Translators: Announced when a timed sleep timer expires and pauses.
         InterfaceText.line("readerViewModel.sleepTimerExpiredAnnouncement", "Sleep timer expired. Playback paused.")
     }
 
@@ -1019,7 +1082,7 @@ extension ReaderViewModel {
     /// listener hears instead that the book finished and why nothing follows
     /// (`handleEndOfBook()`).
     nonisolated static var sleepTimerStoppedAtHeadingEndAnnouncement: String {
-        // Translators: VoiceOver announcement as a sleep timer set to End of heading pauses the book where the heading ends.
+        // Translators: Announced when an End of heading sleep timer pauses.
         InterfaceText.line("readerViewModel.sleepTimerStoppedHeadingEnd", "Sleep timer expired at the end of the heading. Playback paused.")
     }
 
@@ -1089,6 +1152,10 @@ extension ReaderViewModel {
         )
         recordPlaybackStopped()
         savePosition()
+        #if os(iOS)
+        // End any hold for the silence and flush the place in the background.
+        phoneHooks.audioEnded?()
+        #endif
     }
 
     /// Makes the reader's own the stop the speech service made when the
@@ -1254,6 +1321,15 @@ extension ReaderViewModel {
 
     // MARK: - Stopping Where a Heading Ends (finding #787)
 
+    /// A timer set before or during the silence stops at the same heading.
+    private func stopAtHeadingPauseIfNeeded(_ place: TextPlace) -> Bool {
+        guard sleepTimerService.expireAtHeadingEnd(by: readerID) else { return false }
+        sleepTimerNextHeading = nil
+        stopPlaybackForSleepTimer(waitingAt: place)
+        announceToVoiceOver(Self.sleepTimerStoppedAtHeadingEndAnnouncement)
+        return true
+    }
+
     /// Stops playback where the heading this reader's End of heading sleep
     /// timer waits for ends, once playback has carried the cursor there.
     ///
@@ -1360,7 +1436,7 @@ extension ReaderViewModel {
     private var sleepTimerFadeVolumeBeforeStop: Float? {
         let fadeSeconds = sleepTimerService.fadeOutDuration
         guard fadeSeconds > 0, recordingGivesWayAt == nil,
-              sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: currentChapterIndex + 1),
+              sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: nextAudioChapter(from: currentChapterIndex + 1)),
               let mediaSecondsLeft = audioPlaybackService.timeLeftToPlay,
               audioPlaybackService.playbackSpeed > 0 else { return nil }
         let volume = Self.sleepTimerFadeVolume(
@@ -1429,7 +1505,7 @@ extension ReaderViewModel {
     /// What rendering `speech` asks of the synthesizer now
     /// (`SpeechService.renderRequest(for:)`).
     func renderRequest(for speech: ChapterSpeech) -> SpeechRenderRequest {
-        speechService.renderRequest(for: speech.text)
+        speechService.renderRequest(for: speechSection(SpeechStart(speech: speech, offset: 0)).text)
     }
 
     /// The signature that audio for chapter `chapterIndex` must carry to be
@@ -1768,26 +1844,36 @@ extension ReaderViewModel {
         /// Everything this speech was prepared from; while they stay the
         /// same, so does the speech (`ChapterSpeechCache`).
         let inputs: ChapterSpeechInputs
-        /// Result of the text substitutions, the pipeline's last stage.
+        /// Result of the text substitutions and marks for picture sounds.
         let transformation: TextTransformation
-        /// Offsets through every stage (skipped sections, repeated symbols,
-        /// punctuation pauses, substitutions), between original and spoken
-        /// text.
+        /// Offsets through every stage (omissions, equations, repeated symbols,
+        /// punctuation pauses, substitutions and picture marks), between
+        /// original and spoken text.
         let offsetMap: ComposedOffsetMap
 
         /// Index of the chapter this speech was prepared from.
         var chapterIndex: Int { inputs.chapterIndex }
-        /// The exact text handed to the speech engine.
+        /// The whole prepared chapter, even when the voice reads one section.
         var text: String { transformation.modifiedText }
+
+        /// Both cuts preserve inserted words and round back to a whole character
+        /// if a substitution maps the heading inside an emoji or combining mark.
+        func spokenOffset(of offset: Int) -> Int {
+            if offset <= 0 { return 0 }
+            if offset >= inputs.text.utf16Length { return text.utf16Length }
+            return text.utf16Offset(of: text.index(atUTF16Offset: offsetMap.toModified(offset)))
+        }
     }
 
     /// Run one chapter through the playback text pipeline: remove skipped
-    /// sections, rewrite runs of a repeated symbol, add punctuation pauses,
+    /// sections and silent pictures, expand equations, rewrite runs of a
+    /// repeated symbol, add punctuation pauses,
     /// then apply text substitutions (`ChapterSpeechInputs.prepare()`).
     /// Speaking a chapter and pre-rendering the next one both use this, so
     /// look-ahead audio always matches what playback would speak. Every
     /// setting is read as the chapter is asked for, so a change applies from
-    /// the next chapter spoken.
+    /// the next chapter spoken. A change to the language of the voice
+    /// also refreshes equations in a chapter already playing.
     ///
     /// A chapter is prepared once while everything it is prepared from stays
     /// the same, and its speech is used again until any of it changes
@@ -1801,27 +1887,19 @@ extension ReaderViewModel {
     /// What chapter `chapterIndex`'s speech is prepared from now: its text,
     /// its skipped sections, its pictures and the Pictures settings, and the
     /// repeated-symbol, punctuation pause, and substitution settings in
-    /// force. Nil when no content is loaded or the
-    /// index is out of range.
+    /// force. Only a chapter with equations needs the voice's language.
+    /// Nil when no content is loaded or the index is out of range.
     func speechInputs(forChapterAt chapterIndex: Int) -> ChapterSpeechInputs? {
         guard let content, content.chapters.indices.contains(chapterIndex) else { return nil }
-        // Most books skip nothing, and then no heading shapes the speech.
-        // `headings` always equals `content.allHeadings`; reading it avoids
+        // `headings` always equals `content.allHeadings`. Reading it avoids
         // rebuilding every heading of the book for each chapter.
-        let skippedIDs = skippedHeadingIDs
-        let chapterHeadings = skippedIDs.isEmpty ? [] : headings.filter { $0.chapterIndex == chapterIndex }
-        return ChapterSpeechInputs(
-            chapterIndex: chapterIndex,
-            text: content.chapters[chapterIndex].text,
-            chapterHeadings: chapterHeadings,
-            bookSkippedHeadingIDs: skippedIDs,
-            pictures: content.chapters[chapterIndex].pictures,
-            pictureReading: settingsViewModel.pictureReading,
-            notesPictures: soundEffectService?.pictureNote != nil,
+        return SpeechPreparationSettings(
             repeatedSymbolRule: substitutionService.repeatedSymbolRule,
             punctuationPauseLevel: settingsViewModel.punctuationPauseLevel,
-            substitutions: substitutionService.substitutionPass
-        )
+            substitutions: substitutionService.substitutionPass,
+            pictureReading: settingsViewModel.pictureReading, pictureNote: soundEffectService?.pictureNote,
+            language: content.chapters[chapterIndex].equations.isEmpty ? nil : speechService.currentVoice?.language
+        ).inputs(forChapterAt: chapterIndex, of: content, headings: headings, skippedHeadingIDs: skippedHeadingIDs)
     }
 
     /// The speech `inputs` describe: the speech kept for exactly those
@@ -2032,7 +2110,7 @@ extension ReaderViewModel {
                 return
             }
             DiagnosticLog.trace(.playback, "play: Where Am I ended; playing the chapter held for its end")
-            playAudioChapter()
+            if isWaitingOutChapterPause { startChapterAfterPause() } else { playAudioChapter() }
             return
         }
         if isPlayHeldByWhereAmI {
@@ -2057,7 +2135,7 @@ extension ReaderViewModel {
     /// - Returns: Whether the reader was waiting.
     @discardableResult
     private func stopWaitingForChapterSpeech() -> Bool {
-        guard isWaitingForChapterSpeech else { return false }
+        guard stopWaitingOutChapterPause(because: "speech stopped") || isWaitingForChapterSpeech else { return false } // l10n: no (debug-log reason)
         chapterSpeechCache.awaitedByPlay = nil
         isCurrentlyPlaying = false
         isCurrentlyPaused = false
@@ -2367,6 +2445,8 @@ extension ReaderViewModel {
         var files: [URL] {
             switch self {
             case .clips(let chain):
+                // Skip a cloud download for a wholly cut occurrence.
+                guard let chain = chain.playable else { return [] }
                 var seen = Set<URL>()
                 return chain.clips.map(\.url).filter { seen.insert($0).inserted }
             case .file(let url):
@@ -2393,10 +2473,24 @@ extension ReaderViewModel {
 
     /// Wire up audio playback service callbacks for position tracking and chapter advancement.
     func setupAudioCallbacks() {
+        audioPlaybackService.stopsAfterLastClip = { [weak self] in self?.stopsAtChapterEnd == true }
+        // Pass a mark in one continuous file without pausing or seeking.
+        audioPlaybackService.onChapterMark = { [weak self] in
+            guard let self, !self.hasClosed, self.audioLayout == .chaptersInOneFile else { return false }
+            let next = self.currentChapterIndex + 1
+            guard self.content?.chapters.indices.contains(next) == true, !self.stopsAtChapterEnd,
+                  !self.prefersNarrationText, !self.takesPassageTurns, !self.takesPassageTurns(inChapter: next) else { return false }
+            self.cursorPlace = TextPlace(chapter: next, offset: 0)
+            self.savePosition()
+            self.listenForAudioEnd(of: self.beginChapterPlay())
+            self.setRecordingBoundary()
+            self.showSavedMetadataInNowPlaying()
+            return true
+        }
         audioPlaybackService.onPositionUpdate = { [weak self] time in
             // AVPlayer time observer fires on main queue (setupTimeObserver uses queue: .main),
             // so this is already on the main thread
-            guard let self = self, self.usesAudioPlayer else { return }
+            guard let self, self.usesAudioPlayer, self.headingAfterPause == nil else { return }
 
             // Convert AVPlayer time → (chapterIndex, chapter-relative
             // offset) according to this book's layout. Without this
@@ -2462,6 +2556,9 @@ extension ReaderViewModel {
     /// audio service's next report can be: an end of an earlier play still
     /// on its way is stale.
     ///
+    /// At the start of a chapter the listener skips, the next one plays, as
+    /// speech passes over a skipped section; with none left, that one does.
+    ///
     /// While the library moves the book's package, nothing is read: the
     /// chapter waits as audio set aside for the move does, and the move's
     /// end plays it from the cursor (ST08).
@@ -2474,6 +2571,10 @@ extension ReaderViewModel {
         stopWaitingOutChapterPause(because: "a chapter starts now") // l10n: no (debug-log reason)
         guard isAudioBook, let content = content,
               content.chapters.indices.contains(currentChapterIndex) else { return }
+        if skipsAudioChapter(currentChapterIndex), cursorPlace == TextPlace(chapter: currentChapterIndex, offset: 0) {
+            let next = nextAudioChapter(from: currentChapterIndex)
+            if next < content.chapters.count { cursorPlace = TextPlace(chapter: next, offset: 0) }
+        }
         // A voice needs no player and no further downloads. The chapter's
         // end still belongs to the audiobook, with its pauses and timer.
         stopTranscriptPlay()
@@ -2491,7 +2592,12 @@ extension ReaderViewModel {
                 self.audioDidFinish(play)
             }
             applyNarrationVoiceSettings()
-            speechService.speak(speech.text, fromCharOffset: speech.offset, duringFade: narrationFade)
+            let marks = speech.equations
+            let language = marks.isEmpty ? nil : equationLanguage
+            let (words, map) = ChapterSpeechInputs.expandingEquations(in: speech.text, marks: marks, language: language)
+            spokenEquations = (!marks.isEmpty, language)
+            currentOffsetMap = map.hasChanges ? ComposedOffsetMap(stages: [map]) : nil
+            speechService.speak(words, fromCharOffset: map.toTarget(speech.offset), duringFade: narrationFade)
             guard transcriptPlay == play, speechService.isSpeaking else { return }
             isCurrentlyPlaying = true
             isCurrentlyPaused = false
@@ -2561,7 +2667,19 @@ extension ReaderViewModel {
         if let narrationFade { audioPlaybackService.setVolume(narrationFade.volume) }
         let audioURL: URL
         switch chapterAudioSource(forChapterAt: currentChapterIndex) {
-        case .clips(let chain):
+        case .clips(let section):
+            // An empty section still has a heading and may have words
+            // to speak. Finish asynchronously so a run of empty sections
+            // cannot recurse, and a stop can invalidate this play.
+            guard let chain = section.playable else {
+                let play = cursorChapterPlay
+                Task { @MainActor [weak self] in
+                    guard let self, self.isCurrentlyPlaying, !self.isCurrentlyPaused,
+                          self.currentChapterIndex == play.chapterIndex else { return }
+                    self.audioDidFinish(play)
+                }
+                return true
+            }
             // A segmented chapter plays its clips, in one file or several,
             // as one chain timed from the chapter's start, so the cursor's
             // offset is the time to play from, whichever clip holds it.
@@ -2577,26 +2695,7 @@ extension ReaderViewModel {
         guard audioPlaybackService.load(url: audioURL) else { return false }
         audioPlaybackService.setSpeed(audioSpeed)
 
-        // Set up a clip-end boundary so the chapter-finished callback
-        // fires when playback crosses the chapter boundary, matching
-        // the multi-file behaviour where the file simply ends.
-        // Without this, an m4b with chapter markers would play
-        // straight through every chapter as one continuous stream
-        // and never auto-advance currentChapterIndex via the
-        // playback-finished path. (The position observer also
-        // advances it, so this is a defense-in-depth — the clip-end
-        // callback is the canonical "chapter done" signal.) The m4b's
-        // last chapter, and every chapter of every other layout, has no
-        // clip end: the file's natural end is the chapter's end, or the
-        // whole book's (`AudioLayout.clipEnd(ofChapter:chapterUTF16Lengths:)`).
-        // Nil also clears any clip end inherited from a previous load()
-        // call so it doesn't stale-trigger. A segmented book reaches here
-        // only for a chapter without a segment, which plays its file whole.
-        audioPlaybackService.setClipEndTime(
-            recordingGivesWayAt.map { chapterStartTime(currentChapterIndex) + $0 }
-                ?? audioLayout.clipEnd(ofChapter: currentChapterIndex, chapterUTF16Lengths: chapterUTF16Lengths),
-            beforePassage: recordingGivesWayAt != nil
-        )
+        setRecordingBoundary()
 
         // Play refuses an item it finds has already failed, and reports it
         // through the same failure handler.
@@ -2606,6 +2705,21 @@ extension ReaderViewModel {
     }
 
     // MARK: - The Next Chapter's File (PERF09)
+
+    /// Both continuous files and chains of clips can share a file across a heading.
+    private var stopsAtChapterEnd: Bool {
+        pauseAfterChapter(currentChapterIndex) > 0 || skipsAudioChapter(currentChapterIndex + 1) ||
+            sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: nextAudioChapter(from: currentChapterIndex + 1))
+    }
+
+    /// Stop the item before speech or silence so a late tick cannot play the next words.
+    func setRecordingBoundary() {
+        audioPlaybackService.setClipEndTime(
+            recordingGivesWayAt.map { chapterStartTime(currentChapterIndex) + $0 }
+                ?? audioLayout.clipEnd(ofChapter: currentChapterIndex, chapterUTF16Lengths: chapterUTF16Lengths),
+            beforePassage: recordingGivesWayAt != nil || stopsAtChapterEnd
+        )
+    }
 
     /// Names the file the audio service rolls straight on into once the
     /// cursor's chapter's file plays to its end, or names none, as
@@ -2622,10 +2736,12 @@ extension ReaderViewModel {
     /// is given a file to follow: audio that has stopped, or that still
     /// plays a file the library has moved since, is given none.
     func nameFileAfterCurrentChapter() {
-        guard isAudioBook, audioPlaybackService.isPlaying,
-              case .file(let chapterFile) = chapterAudioSource(forChapterAt: currentChapterIndex),
+        guard isAudioBook, audioPlaybackService.isPlaying else { return }
+        if audioLayout == .segmented { audioPlaybackService.refreshClipBoundary(); return }
+        guard case .file(let chapterFile) = chapterAudioSource(forChapterAt: currentChapterIndex),
               audioPlaybackService.loadedURL == chapterFile.standardizedFileURL else { return }
-        audioPlaybackService.setFileAfterCurrent(fileAfterCurrentChapter)
+        if audioLayout == .chaptersInOneFile { setRecordingBoundary() }
+        else { audioPlaybackService.setFileAfterCurrent(fileAfterCurrentChapter) }
     }
 
     /// The file to play straight on into once the cursor's chapter's file
@@ -2644,6 +2760,7 @@ extension ReaderViewModel {
     ///   (`chapterHasFileOnlyInCloud(_:)`);
     /// - when a pause follows the chapter (`pauseAfterChapter(_:)`), which
     ///   the reader waits out before it starts the next one itself;
+    /// - when the listener skips the next chapter;
     /// - when the following track needs a stop for the voice (FR113). A
     ///   queued track can play past that stop before the reader takes it.
     /// None either in any other layout, whose chapters play a chain of clips
@@ -2653,8 +2770,7 @@ extension ReaderViewModel {
         let nextIndex = currentChapterIndex + 1
         guard nextIndex < content.chapters.count, nextIndex < audioChapterFiles.count,
               !takesPassageTurns(inChapter: nextIndex),
-              pauseAfterChapter(currentChapterIndex) == 0,
-              !sleepTimerStopsPlaybackAtChapterEnd(beforeChapter: nextIndex),
+              !stopsAtChapterEnd,
               case .file(let nextFile) = chapterAudioSource(forChapterAt: nextIndex),
               !chapterHasFileOnlyInCloud(nextIndex) else { return nil }
         return nextFile
@@ -2662,12 +2778,12 @@ extension ReaderViewModel {
 
     // MARK: - The Pause Between Chapters
 
-    /// The seconds of silence after chapter `chapterIndex` before the next
-    /// one starts, while the book plays on from one into the other: what the
-    /// book's one source of such pauses gives (`chapterPauses`), for now a
-    /// multi-file audiobook's manifest, and none for every other book.
-    func pauseAfterChapter(_ chapterIndex: Int) -> TimeInterval {
-        chapterPauses.after(chapter: chapterIndex)
+    /// Book Settings can explicitly turn off a global pause.
+    var headingPause: TimeInterval { book.ownHeadingPause ?? settingsViewModel.headingPauseSeconds }
+
+    /// A single wait for a track, a chapter, or an inline heading (nil).
+    func pauseAfterChapter(_ chapterIndex: Int?) -> TimeInterval {
+        chapterPauses.pause(afterChapter: chapterIndex, headingPause: headingPause)
     }
 
     /// Whether the reader waits out the pause after a chapter that played to
@@ -2677,44 +2793,45 @@ extension ReaderViewModel {
         chapterStartAfterPause != nil
     }
 
-    /// Lets go of the player, which has played the chapter before the
-    /// cursor's to its end, at the volume it played at, which a sleep
-    /// timer's fade may have lowered, then waits out `seconds` before the
-    /// cursor's chapter starts (`startCursorChapter(afterPause:)`). With no
-    /// file loaded, nothing during the pause can act on the one that ended:
-    /// a skip within the cursor's chapter moves only the cursor, rather than
-    /// seek in the ended file and take its time for the cursor's.
-    private func waitOutPauseBeforeCursorChapter(_ seconds: TimeInterval) {
-        let volume = audioPlaybackService.intendedVolume
-        audioPlaybackService.stop()
-        audioPlaybackService.setVolume(volume)
-        startCursorChapter(afterPause: seconds)
+    /// Play or a move ends a listener's pause, subject to the usual checks.
+    func playThroughHeadingPause(at place: TextPlace? = nil) -> Bool {
+        guard headingAfterPause != nil else { return false }
+        if let place { headingAfterPause = place }
+        startChapterAfterPause()
+        return true
     }
 
-    /// Starts the cursor's chapter once `seconds` have passed, real time,
-    /// whatever the speed: the pause after the chapter that ended, which the
-    /// cursor has left for the start of this one. The start waits as a work
-    /// item on the main queue, which is cancelled
-    /// (`stopWaitingOutChapterPause(because:)`) by whatever pauses the book
-    /// or stops it waiting to play (`stopAudioWaitingToPlay(because:)`: a
-    /// pause, Play/Pause, a sleep timer's stop), by a stop, by closing the
-    /// reader, which stops it, by a move of the book's package, and by any
-    /// start of playback (`playAudioChapter()`), so nothing ever starts
-    /// twice. A book paused during the pause rests at the start of the next
-    /// chapter, which Play then plays from its start.
-    ///
-    /// Navigation during the pause moves the cursor and starts nothing,
-    /// since the player has nothing playing; the start, once the pause is
-    /// over, plays from wherever the listener moved.
-    ///
-    /// The one way the reader waits out a pause between chapters: a pause
-    /// from another source (`ChapterPauses`) waits here too.
-    private func startCursorChapter(afterPause seconds: TimeInterval) {
+    /// The tracks have a new order since the pause began (FR17): it ends
+    /// with the track that follows the cursor's there, or with the book.
+    func followNewOrderAfterHeadingPause() {
+        guard headingAfterPause != nil, let content else { return }
+        let next = nextAudioChapter(from: currentChapterIndex + 1)
+        guard next < content.chapters.count else {
+            headingAfterPause = nil // Stopping the wait would move the cursor there.
+            stopWaitingOutChapterPause(because: "its track is the book's last now") // l10n: no (debug-log reason)
+            handleEndOfBook()
+            return
+        }
+        headingAfterPause = TextPlace(chapter: next, offset: 0)
+    }
+
+    /// Wait in real time before moving to the heading. A manifest alone
+    /// follows the cursor. None can take effect after a cut was prepared.
+    private func startCursorChapter(afterPause seconds: TimeInterval, heading: TextPlace?) {
+        // A muted lead can put an opening heading past the chapter's first character.
+        if let heading, let end = sleepTimerNextHeading,
+           end.startsAtOrBefore(chapterIndex: heading.chapter, characterOffset: heading.offset),
+           stopAtHeadingPauseIfNeeded(TextPlace(chapter: end.chapterIndex, offset: end.characterOffset)) { return }
         stopWaitingOutChapterPause(because: "another pause began") // l10n: no (debug-log reason)
+        chapterPlaybackGeneration += 1 // Drop a second finish from the same speech or track.
+        headingAfterPause = heading
         let start = DispatchWorkItem { [weak self] in
             self?.startChapterAfterPause()
         }
         chapterStartAfterPause = start
+        isCurrentlyPlaying = true
+        isCurrentlyPaused = false
+        if seconds == 0 { startChapterAfterPause(); return }
         DiagnosticLog.trace(.playback, "chapter \(currentChapterIndex) starts after a pause of \(seconds) s")
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: start)
         #if os(iOS)
@@ -2731,6 +2848,7 @@ extension ReaderViewModel {
     /// one waits, still counted as playing. It plays once the announcement's
     /// end sound has passed (`startPlayHeldByWhereAmI()`).
     private func startChapterAfterPause() {
+        guard isWaitingOutChapterPause, !hasClosed else { return }
         #if os(iOS)
         // The chapter's audio starts after a silent gap: asked first, as every
         // start asks, which also ends the phone's hold for the gap. Refused, as
@@ -2741,14 +2859,16 @@ extension ReaderViewModel {
             return
         }
         #endif
-        chapterStartAfterPause = nil
-        guard !hasClosed else { return }
         guard !isWhereAmISpeakingOrSoundingItsEnd else {
             isChapterHeldByWhereAmI = true
             DiagnosticLog.trace(.playback, "the pause before chapter \(currentChapterIndex) ended while Where Am I speaks or sounds its end; it plays once they are over")
             return
         }
-        playAudioChapter()
+        stopWaitingOutChapterPause(because: "starting now") // l10n: no (debug-log reason)
+        if isAudioBook { playAudioChapter() }
+        else if let start = speechStartFromCursor() {
+            startSpeaking(start, playing: start.offset == 0 ? takeLookAheadEngine(for: start.speech) : nil)
+        } else { endBookWithNothingLeftToSpeak() }
     }
 
     /// Stops waiting out the pause before the cursor's chapter, so that the
@@ -2761,6 +2881,9 @@ extension ReaderViewModel {
         guard let start = chapterStartAfterPause else { return false }
         start.cancel()
         chapterStartAfterPause = nil
+        isChapterHeldByWhereAmI = false
+        if let headingAfterPause { cursorPlace = headingAfterPause }
+        headingAfterPause = nil
         DiagnosticLog.trace(.playback, "chapter \(currentChapterIndex) does not start after its pause: \(reason)")
         return true
     }
@@ -2782,7 +2905,7 @@ extension ReaderViewModel {
         let errorDescription = failure.underlyingError?.logSummary ?? "none"
         DiagnosticLog.event(
             .playback,
-            "AUDIO_PLAYBACK_FAILED: reason=\(failure.reason) file=\(DiagnosticLog.loggablePath(failure.url)) "
+            "AUDIO_PLAYBACK_FAILED: reason=\(failure.reason) file=\(FeedItemPackage.logPath(of: failure.url)) "
                 + "error=\(errorDescription)"
         )
 
@@ -2811,7 +2934,7 @@ extension ReaderViewModel {
     /// chapter is at fault, but the system's audio, which a fresh player may
     /// get past and a fresh launch of TextMouth will.
     nonisolated static var audioStoppedRespondingMessage: String {
-        // Translators: Message when playback was stopped because the system's audio stopped responding. Play is the name of a button; TextMouth is the app's name.
+        // Translators: Error when system audio stops responding. Match Play button; keep TextMouth.
         InterfaceText.line("readerViewModel.audioStoppedRespondingMessage", "Playback stopped: the audio stopped responding. Press Play to try again; if it stops again, quit and reopen TextMouth.")
     }
 
@@ -2822,10 +2945,10 @@ extension ReaderViewModel {
     nonisolated static func memoryRunawayMessage(footprint: UInt64) -> String {
         #if os(iOS)
         // The spec's "Words that say Mac": the phone's audio is the system's.
-        // Translators: Message on the iPhone when playback was stopped because the app's memory kept growing. %@ is the memory reached, a number such as 3.2, before "GB" (gigabytes).
+        // Translators: iPhone playback stop error on memory growth. %@: number (3.2) before GB (gigabytes).
         InterfaceText.line("readerViewModel.memoryRunawayMessage.system", "Playback stopped because TextMouth's memory grew to \(MemoryFootprint.gigabytes(footprint)) GB while the audio played, a fault in the system's audio.")
         #else
-        // Translators: Message on the Mac when playback was stopped because the app's memory kept growing. %@ is the memory reached, a number such as 3.2, before "GB" (gigabytes); macOS is the name of the Mac's system.
+        // Translators: Mac playback stop error on memory growth. %@: number (3.2) before GB (gigabytes). Keep macOS.
         InterfaceText.line("readerViewModel.memoryRunawayMessage.macos", "Playback stopped because TextMouth's memory grew to \(MemoryFootprint.gigabytes(footprint)) GB while the audio played, a fault in macOS's audio.")
         #endif
     }
@@ -2894,22 +3017,22 @@ extension ReaderViewModel {
             return memoryRunawayMessage(footprint: footprint)
         case .fileMissing:
             head = bookHasPackage
-                // Translators: First sentence of the message when a chapter's audio file is missing from the book's package. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is what went wrong, such as "the file chapter3.mp3 is missing".
+                // Translators: Starts missing chapter audio error. %1$@: chapter number, no digit grouping. %2$@: reason ("the file chapter3.mp3 is missing").
                 ? InterfaceText.line("readerViewModel.chapterNotPlayed", "Chapter \(number) could not be played: \(problem) from the book's package.")
                 : chapterCouldNotBePlayed(number: number, problem: problem)
-            // Translators: Second sentence of the message when a chapter's audio file is missing: what to do.
+            // Translators: Follows missing chapter audio error.
             remedy = InterfaceText.line("readerViewModel.reImportBookRestore", "Re-import the book to restore it.")
         case .fileUnreadable:
             head = chapterCouldNotBePlayed(number: number, problem: problem)
-            // Translators: Second sentence of the message when a chapter's audio file is unreadable: what to do.
+            // Translators: Follows unreadable chapter audio error.
             remedy = InterfaceText.line("readerViewModel.reImportBookReplace", "Re-import the book to replace it.")
         case .failedDuringPlayback:
             head = chapterCouldNotBePlayed(number: number, problem: problem)
-            // Translators: Second sentence of the message when a chapter failed while playing: what to do. Retry is the name of a button.
+            // Translators: Follows chapter playback failure. Match Retry button.
             remedy = InterfaceText.line("readerViewModel.chooseRetryTry", "Choose Retry to try again, or re-import the book if it keeps failing.")
         case .stalled:
             head = chapterCouldNotBePlayed(number: number, problem: problem)
-            // Translators: Second sentence of the message when a chapter's playback stalled: what to do. Retry is the name of a button.
+            // Translators: Follows stalled chapter playback error. Match Retry button.
             remedy = InterfaceText.line("readerViewModel.checkDiskHolding", "Check that the disk holding your library is connected, then choose Retry.")
         }
         return SentenceWording.joined([head, remedy])
@@ -2918,7 +3041,7 @@ extension ReaderViewModel {
     /// The first sentence of a chapter's playback failure that says nothing
     /// of the book's package: "Chapter 3 could not be played: <what went wrong>."
     private nonisolated static func chapterCouldNotBePlayed(number: String, problem: String) -> String {
-        // Translators: First sentence of the message when a chapter's audio could not be played. %1$@ is the chapter's number, an identifier written without digit grouping; %2$@ is what went wrong, such as "the file is damaged".
+        // Translators: Starts chapter playback error. %1$@: chapter number, no digit grouping. %2$@: reason ("the file is damaged").
         InterfaceText.line("readerViewModel.chapterCouldNotBePlayed", "Chapter \(number) could not be played: \(problem).")
     }
 
@@ -3059,13 +3182,16 @@ extension ReaderViewModel {
         // folder's options, else the global setting (`EndOfBookRule`).
         let rule = endOfBookRule
         var behavior = rule.behavior
-        // Looping restarts speech at the first chapter with anything to say.
-        // A text book with none (every section skipped, or all text deleted
-        // by substitutions) would reach its end again at once, forever, so
-        // it stops instead.
-        if behavior == .loop, !isAudioBook, nextSpeakableChapterSpeech(from: 0) == nil {
-            DiagnosticLog.trace(.playback, "end of book: nothing speakable to loop to; stopping")
-            behavior = .stop
+        // A loop must have something to play. After the last recorded
+        // section is cut, only the voice might still have a turn.
+        if behavior == .loop {
+            let silent = isAudioBook
+                ? !audioSegments.isEmpty && nextAudioChapter(from: 0) == audioSegments.count
+                : nextSpeakableChapterSpeech(from: 0) == nil
+            if silent {
+                DiagnosticLog.trace(.playback, "end of book: nothing speakable to loop to; stopping")
+                behavior = .stop
+            }
         }
 
         switch behavior {
@@ -3611,6 +3737,7 @@ extension ReaderViewModel {
             onFadeCancelled: handlers.onFadeCancelled,
             fadeOutDuration: fadeOutDuration
         )
+        if let headingAfterPause, stopAtHeadingPauseIfNeeded(headingAfterPause) { return }
         // A timer for the end of the heading stops playback at this chapter's
         // end when the heading ends with it, as an audiobook's does, where no
         // file may follow on; any other timer lets the next chapter's file
@@ -3822,7 +3949,7 @@ extension ReaderViewModel {
                 "RESTART_ACTION book=\(bookToken) result=reset-active remainingBefore=\(running.remainingSeconds)"
             )
             restartSleepTimer(startPlaybackIfNeeded: true)
-            // Translators: VoiceOver announcement after the Restart Sleep Timer command started the running sleep timer again.
+            // Translators: Announced when Restart Sleep Timer resets the running timer.
             announceToVoiceOver(InterfaceText.line("readerViewModel.restartLastSleepTimer.reset", "Timer reset."))
         } else if let last = sleepTimerService.lastUsedDuration {
             // Previous timer ended — re-arm with that duration.
@@ -3838,7 +3965,7 @@ extension ReaderViewModel {
                 .event,
                 "RESTART_ACTION book=\(bookToken) result=no-previous-duration"
             )
-            // Translators: VoiceOver announcement when the Restart Sleep Timer command finds no timer was ever set.
+            // Translators: Announced when Restart Sleep Timer finds no prior timer.
             announceToVoiceOver(InterfaceText.line("readerViewModel.restartLastSleepTimer.none", "No previous sleep timer to restart."))
         }
     }
@@ -3847,7 +3974,7 @@ extension ReaderViewModel {
     /// again after it ended: "Timer restarted: 30 minutes." The Restart Sleep
     /// Timer command says it, and so does the iPhone's shake (FR55).
     static func sleepTimerRestartedAnnouncement(_ duration: SleepTimerDuration) -> String {
-        // Translators: VoiceOver announcement after the Restart Sleep Timer command set the last timer used again. %@ is that timer's name, such as 30 minutes or End of heading.
+        // Translators: Announced when Restart Sleep Timer restarts prior timer. %@: timer name ("30 minutes", "End of heading").
         InterfaceText.line("readerViewModel.restartLastSleepTimer.restarted", "Timer restarted: \(duration.displayName).")
     }
 
@@ -4020,10 +4147,7 @@ extension ReaderViewModel {
     /// the system's media commands took the book for one not playing
     /// (REV13).
     ///
-    /// So is an audiobook waiting out the pause between two chapters
-    /// (`isWaitingOutChapterPause`): it still plays, silent for a moment, so
-    /// Play leaves it as it is, Play/Pause pauses it, and the system's media
-    /// commands see a book playing.
+    /// A toggle pauses a waiting book. Play ends only a listener's pause.
     ///
     /// So is one that waits for its audio to be converted
     /// (`isWaitingForConversion`, FU81), so whatever pauses a book that plays
@@ -4037,7 +4161,7 @@ extension ReaderViewModel {
                 || isWaitingForConversion
         }
         return Self.wasActivelyPlaying(isPlaying: speechService.isSpeaking, isPaused: speechService.isPaused)
-            || isWaitingForChapterSpeech
+            || isWaitingForChapterSpeech || isWaitingOutChapterPause
     }
 
     // MARK: - Rewind on Resume

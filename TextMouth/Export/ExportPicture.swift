@@ -4,8 +4,8 @@ import TextMouthBase
 // MARK: - The Pictures of an Exported Book (DR22)
 
 /// The kinds of picture an export keeps: the ones every EPUB reading app can show (EPUB 3.3, section 3.2, "Core media
-/// types"). A picture of any other kind (a TIFF, a BMP, a HEIC) needs a second one beside it for the apps that cannot
-/// show it, so it is left out and its alternative text stays.
+/// types"). The finder converts another readable picture to PNG before
+/// handing it to the writer. A failed conversion leaves the words as text.
 ///
 /// A kind is told by the picture's own bytes, never by its file's name or by what the book says of it: both come from
 /// the book's file, which is untrusted, and a reading app refuses a picture whose kind is not the one named.
@@ -98,7 +98,7 @@ package struct ExportPicture: Equatable, Sendable {
         self.read = read
     }
 
-    /// The picture's file, as the book holds it, read from the book now; nil when the book's file changed or went away
+    /// The picture, converted if necessary, read from the book now. Nil when the book's file changed or went away
     /// since the picture was found. The writer then writes the picture's words in its place.
     package func bytes() -> Data? {
         read()

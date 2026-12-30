@@ -100,10 +100,19 @@ extension LibraryViewModel: FeedLibraryHost {
         guard bookByID(book.id) == nil else { return }
         var row = book
         var updated = library
-        if let feedID = row.feedLink?.feedID {
+        if let link = row.feedLink {
             row.folderPath = ""
-            updated.feedShelf.keepIndex(of: feedID)
-            _ = updated.feedShelf.takeRows { $0.id == row.id }
+            updated.feedShelf.keepIndex(of: link.feedID)
+            // The shelf may have taken another device's place while the importer
+            // was restoring the package. A first download has only the registers.
+            if let kept = updated.feedShelf.takeRows(where: { $0.id == row.id }).first {
+                row.readingPosition = kept.readingPosition
+                row.bookmarks = kept.bookmarks
+            } else if let waiting = feeds.store.waitingState(of: link.itemID, in: link.feedID) {
+                if let position = waiting.position { row.readingPosition = position }
+                if !waiting.bookmarks.isEmpty { row.bookmarks = waiting.bookmarks }
+            }
+            if row.readingState != book.readingState { LibraryPersistenceService.saveBookInfo(for: row, asMerged: true) }
         }
         updated.books.append(row)
         library = updated
@@ -314,9 +323,9 @@ extension LibraryViewModel: FeedLibraryHost {
     func readyFeedBooksForDeletion(_ books: [Book], fromSync: Bool) -> FeedDownloadInUseError? {
         /// The refusal for the first of `books` in use in one of the ways `uses` lists.
         func refusal(for uses: [(use: FeedBookUse, bookIDs: Set<UUID>)]) -> FeedDownloadInUseError? {
-            books.lazy.compactMap { book in
+            books.firstResult { book in
                 uses.first { $0.bookIDs.contains(book.id) }.map { FeedDownloadInUseError(title: book.title, use: $0.use) }
-            }.first
+            }
         }
         if !fromSync {
             if let work = refusal(for: feedBookUses.filter { $0.use != .openInReader }) { return work }
@@ -602,17 +611,25 @@ enum FeedFolderNaming {
     /// The names tried in turn for a folder called `base`: `base` itself,
     /// then "`base` 2", "`base` 3", up to `maximumNumber`.
     static func candidates(for base: String) -> [String] {
-        [base] + (2...maximumNumber).map { "\(base) \($0)" }
+        [base] + (2...maximumNumber).map { numbered(base, $0) }
+    }
+
+    /// A merge can meet more names than a single subscription tries.
+    /// Leave room for the whole number even in a long non-ASCII title.
+    static func numbered(_ base: String, _ number: Int) -> String {
+        let suffix = " \(number)"
+        let room = FileNameLength.limit - FileNameLength(of: suffix)
+        return base.fileNamePrefix(within: room) + suffix
     }
 
     /// Why no folder was made when the folder chosen to hold it is gone.
     static var parentMissingMessage: String {
-        // Translators: Why Subscribe could not make the feed's folder: the folder chosen to hold it was removed from the library.
+        // Translators: Subscribe error: chosen parent folder was removed.
         InterfaceText.line("feedFolderNaming.parentMissingMessage", "The folder chosen to hold the feed's folder is no longer in the library. Choose another one.")
     }
     /// Why no folder was made when no name could be used.
     static var notMadeMessage: String {
-        // Translators: Why Subscribe could not make the feed's folder, when no better reason is known.
+        // Translators: Subscribe folder error, cause unknown.
         InterfaceText.line("feedFolderNaming.notMadeMessage", "TextMouth couldn't make a folder for this feed.")
     }
 }

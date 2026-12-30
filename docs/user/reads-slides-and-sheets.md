@@ -34,6 +34,8 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   In an OpenDocument or PowerPoint 97-2003 file, it is noted as a picture.
   TextMouth skips Office's note "Description automatically generated" and its known equivalents in other languages.
 - The text of a diagram (SmartArt) is read where the slide holds it.
+- In a PowerPoint slide (.pptx and its variants) or an OpenDocument presentation, an [equation](what-textmouth-reads.md#equations) is read with the words around it.
+  When a slide holds both a formula and a picture of it for older programs, you get the formula once.
 - With "Read headers and footers" on, you hear the slide's header, if it has one, then its saved date and footer, as in "Footer: Friday, Harbour Office".
   These follow the text and come before the speaker's notes.
   Each line is read where it begins or changes.
@@ -42,7 +44,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - The speaker's notes follow the slide's text, after the line "Speaker notes:", so Next Heading skips them.
 - A deck of more than 10,000 slides is refused, as is a damaged one: a deck read in part is never taken for the whole.
 - A PowerPoint deck saved with a password is added locked, as a Word document is.
-  An OpenDocument or PowerPoint 97-2003 one is refused (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
+  An OpenDocument one is too; a PowerPoint 97-2003 one is refused (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
 - A PowerPoint 97-2003 file is read whole, with its pictures, up to 256 MB, and its text counts toward the 64 MB limit.
 
 ## Spreadsheets and delimited text
@@ -76,7 +78,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
 - The limits for one workbook: 10,000 rows for a sheet, 1,000 cells for a row, 1,000 sheets, and 32,767 characters for a cell.
   A sheet cut at the row limit ends with the sentence "TextMouth read only the first 10,000 rows of this sheet." read aloud, so the last row read is not taken for the last row there is.
   An Excel 97-2003 sheet is cut at 2,000,000 values, with the same sentence.
-- An Excel workbook saved with a password is added locked; an OpenDocument or Excel 97-2003 one is refused.
+- An Excel workbook or OpenDocument spreadsheet saved with a password is added locked; an Excel 97-2003 one is refused.
 - A workbook or file that cannot be read is refused with a sentence that says it may be damaged or another kind of file.
 - A .csv or .tsv kept beside audio tracks, in a ZIP or a folder, is not taken for a book of its own.
 

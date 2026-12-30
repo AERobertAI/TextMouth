@@ -121,50 +121,50 @@ package enum BookFormat: String, Codable, CaseIterable {
         case .lrc: return TimedTextFormat.lrc.name
         case .ttml: return TimedTextFormat.ttml.name
         case .epub: return "EPUB"
-        // Translators: Name of the book format of a plain text file (.txt), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (.txt): book information, format column, duplicate finder.
         case .txt: return InterfaceText.line("bookFormat.displayName.txt", "Plain Text")
-        // Translators: Name of the book format of a Markdown file (.md), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Markdown format name (.md) in book details, format column, duplicates, and Export Convert to.
         case .markdown: return InterfaceText.line("common.markdown", "Markdown")
         case .html: return "HTML"
-        // Translators: Name of the book format of a Safari web archive (.webarchive), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (Safari .webarchive): book information, column, duplicate finder.
         case .webarchive: return InterfaceText.line("bookFormat.displayName.webarchive", "Web Archive")
         case .ssml: return "SSML"
-        // Translators: Name of the book format of a Microsoft Word document (.docx), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (.docx, Microsoft Word): book information, column, duplicate finder.
         case .docx: return InterfaceText.line("bookFormat.displayName.docx", "Word Document")
-        // Translators: Name of the book format of a Rich Text Format file (.rtf), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (.rtf): book information, format column, duplicate finder.
         case .rtf: return InterfaceText.line("bookFormat.displayName.rtf", "Rich Text")
-        // Translators: Name of the book format of a Rich Text Format package with attachments (.rtfd), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (.rtfd): book information, format column, duplicate finder.
         case .rtfd: return InterfaceText.line("bookFormat.displayName.rtfd", "Rich Text with Attachments")
-        // Translators: Name of the book format of an old Microsoft Word document (.doc), from Word 97 to 2003, shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (.doc, Word 97–2003): book information, column, duplicate finder.
         case .doc: return InterfaceText.line("bookFormat.displayName.doc", "Word 97-2003 Document")
-        // Translators: Name of the book format of an OpenDocument text file (.odt), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (.odt): book information, format column, duplicate finder.
         case .odt: return InterfaceText.line("bookFormat.displayName.odt", "OpenDocument Text")
-        // Translators: Name of the book format of a Word 2003 XML document, shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (Word 2003 XML): book information, format column, duplicate finder.
         case .wordml: return InterfaceText.line("bookFormat.displayName.wordml", "Word 2003 XML")
-        // Translators: Name of the book format of a braille file (.brf or .brl), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Braille format name (.brf/.brl); Braille Settings tab and group heading.
         case .braille: return InterfaceText.line("common.braille", "Braille")
         case .daisy: return "DAISY"
         case .pdf: return "PDF"
-        // Translators: Name of the book format of an audiobook, a book made of audio files, shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Audiobook format name; Export checkbox; spoken-audio file name suffix ("Title - Audio").
         case .audio: return InterfaceText.line("common.audio", "Audio")
-        // Translators: Name of the book format of a Kindle book in the MOBI format (MOBI is a format name), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name: book information, column, duplicate finder. MOBI: format name.
         case .mobi: return InterfaceText.line("bookFormat.displayName.mobi", "Kindle Book (MOBI)")
-        // Translators: Name of the book format of a Kindle book in the KFX format (KFX is a format name), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name: book information, column, duplicate finder. KFX: format name.
         case .kfx: return InterfaceText.line("bookFormat.displayName.kfx", "Kindle Book (KFX)")
-        // Translators: Name of the book format of a picture of a page (a PNG, JPEG, HEIC, or TIFF photograph or scan) that text recognition reads, shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (scanned page): book information, format column, duplicate finder.
         case .picture: return InterfaceText.line("bookFormat.displayName.picture", "Picture")
-        // Translators: Name of the book format of a comic book archive (.cbz), a ZIP of pictures (CBZ is a format name), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (.cbz): book information, column, duplicate finder. CBZ: format name.
         case .comic: return InterfaceText.line("bookFormat.displayName.comic", "Comic Book Archive (CBZ)")
-        // Translators: Name of the book format of a presentation, a slide deck (a PowerPoint .pptx or an OpenDocument .odp file), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (slide deck: .pptx, .odp): book information, column, duplicate finder.
         case .slides: return InterfaceText.line("bookFormat.displayName.slides", "Presentation")
-        // Translators: Name of the book format of a spreadsheet (an Excel workbook or an OpenDocument spreadsheet), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name (Excel or OpenDocument): book information, column, duplicate finder.
         case .spreadsheet: return InterfaceText.line("bookFormat.displayName.spreadsheet", "Spreadsheet")
         case .csv: return "CSV"
-        // Translators: Name of the book format of a document made with Apple's Pages app (Pages is the app's name), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name: book information, column, duplicate finder. Pages: Apple app name.
         case .iworkPages: return InterfaceText.line("bookFormat.displayName.iworkPages", "Pages Document")
-        // Translators: Name of the book format of a presentation made with Apple's Keynote app (Keynote is the app's name), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name: book information, column, duplicate finder. Keynote: Apple app name.
         case .iworkKeynote: return InterfaceText.line("bookFormat.displayName.iworkKeynote", "Keynote Presentation")
-        // Translators: Name of the book format of a spreadsheet made with Apple's Numbers app (Numbers is the app's name), shown in a book's information, the format column, and the duplicate finder.
+        // Translators: Book format name: book information, column, duplicate finder. Numbers: Apple app name.
         case .iworkNumbers: return InterfaceText.line("bookFormat.displayName.iworkNumbers", "Numbers Spreadsheet")
         case .fictionBook: return "FictionBook"
         case .email: return EmailWording.format

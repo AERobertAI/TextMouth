@@ -1,15 +1,17 @@
 import CryptoKit
 import Foundation
+import TextMouthBase
 import ZIPFoundation
 
 // MARK: - A Picture of a Book
 
-/// One picture of a book that the author gave no alternative text: its
-/// bytes as the book holds them, their digest, and where it first stands.
+/// The bytes, identifier and first place in the text of one picture
+/// that the author gave no alternative text.
 package struct BookPicture: Equatable, Sendable {
-    /// The SHA-256 of `bytes`, as lowercase hexadecimal digits.
+    /// The SHA-256 of the picture, or of the document digest and region
+    /// for a page rendering whose pixels can differ between devices.
     package var digest: String
-    /// The picture's file, as the book holds it.
+    /// The picture's file or the rendered region.
     package var bytes: Data
     /// The chapter the picture first stands in, among the book's chapters,
     /// and its number among that chapter's pictures, both from 0.
@@ -23,31 +25,60 @@ package struct BookPicture: Equatable, Sendable {
 }
 
 /// Where one picture that the author gave no alternative text stands in a
-/// book, without its bytes: what a run of Describe Pictures lists for the
-/// whole book before it describes anything.
+/// book. An inline URL stays encoded until the loader needs the picture.
 ///
 /// A book may hold hundreds of megabytes of pictures, so a run never holds
 /// them together: it lists these, and loads one picture's bytes at a time
 /// (`EPUBPictures.picture(at:)`), which matters most on an iPhone.
 package struct BookPicturePlace: Equatable, Sendable {
-    /// The SHA-256 of the picture's bytes, as lowercase hexadecimal digits.
+    /// The identifier that `BookPicture.digest` will have.
     package var digest: String
     /// The chapter the picture first stands in, among the book's chapters,
     /// and its number among that chapter's pictures, both from 0.
     package var chapter: Int
     package var order: Int
-    /// The picture's path inside an EPUB, or its binary ID in a FictionBook.
+    /// The source's own key, such as a path in an archive or a record number.
     package var path: String
+    /// An inline address supplies its own bytes instead of naming a file.
+    var inline = false
 }
 
-/// Both books name a picture in a chapter's Markdown. Only the way to
-/// resolve the name and get the original bytes differs between them.
+/// A binary's local name can itself begin with "data:". The two kinds of
+/// address must stay distinct even in the digest cache.
+package struct PictureAddress: Hashable, Sendable {
+    package let path: String
+    package var inline = false
+}
+
+/// A chapter's text with its base for relative references. Most readers
+/// write whole names and need no base.
+package typealias BookPictureText = (markdown: String, path: String)
+
+/// The result of the digest pass. Missing files have no digest, so keep
+/// their count apart from the places the describer can visit.
+package struct BookPictureList: Sendable {
+    package var places: [BookPicturePlace] = []
+    package var missing = 0
+    /// In an edited text the same picture can remain at many different
+    /// places. Their numbers refer to that exact text, not to a reimport.
+    package var editedReferences: [Int: String] = [:]
+
+    /// An empty list also represents a book without references.
+    package init() {}
+}
+
+/// A book names each picture in Markdown. Only the way to resolve the
+/// name and get the original bytes differs between formats.
 package protocol BookPictureSource {
     /// The key of a picture inside the book, or nil for an external source.
     static func path(ofPictureAt source: String, inDocument documentPath: String) -> String?
 
     /// The bytes at that key, or nil for a missing or damaged picture.
     func bytes(atPath path: String) -> Data?
+
+    /// Rendered pages have no image file of their own. Name them by
+    /// their document and position, independent of either device's pixels.
+    var renderingSourceDigest: String? { get }
 }
 
 // MARK: - An EPUB's Pictures
@@ -57,8 +88,8 @@ package protocol BookPictureSource {
 /// A chapter's Markdown names each picture by the source its document
 /// gave, relative to that document (`PictureMarkdown`), so a picture is
 /// found by the chapter's path in the archive and that source. Only a
-/// picture inside the book is read: a source with a scheme (a web address,
-/// or a `data:` URL) names nothing here.
+/// picture inside the book is read. The shared reader handles a data
+/// URL before asking the archive for any named part.
 package struct EPUBPictures: BookPictureSource {
     /// The most bytes one picture's file may hold. A book's largest
     /// pictures are a few megabytes; `PageImageDecoding` bounds the pixels.
@@ -75,10 +106,13 @@ package struct EPUBPictures: BookPictureSource {
 
     /// The path, inside the archive, of the picture that the document at
     /// `documentPath` names as `source`, or nil when the source names
-    /// nothing inside the book: it is empty, or has a scheme.
+    /// nothing inside the book: it is empty, or has a scheme or the two
+    /// slashes of a web address. One that climbs past the top folder
+    /// stays there, as EPUB 3.3 says of the container root URL, so that
+    /// a picture every reading app shows is found here too.
     package static func path(ofPictureAt source: String, inDocument documentPath: String) -> String? {
         let trimmed = source.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, !hasScheme(trimmed) else { return nil }
+        guard !trimmed.isEmpty, !trimmed.hasPrefix("//"), !hasScheme(trimmed) else { return nil }
         return ParserUtilities.resolvedPackagePath(trimmed, relativeTo: documentPath, preserveFragment: false)
     }
 
@@ -146,12 +180,33 @@ package struct EPUBPictures: BookPictureSource {
 // MARK: - Listing and describing pictures
 
 extension BookPictureSource {
+    /// Ordinary pictures use a digest of their own file.
+    package var renderingSourceDigest: String? { nil }
+
+    /// The same region need never be rendered for listing or weaving.
+    package func renderingDigest(at path: String) -> String? {
+        renderingSourceDigest.map { BookPicture.digest(of: Data(($0 + path).utf8)) }
+    }
+
+    /// An inline address holds its own bytes and needs no chapter base.
+    /// Keep page renderings confined to their numbered regions.
+    package func reference(
+        _ name: String, in document: String, resolvingEdit: ((String) -> String?)? = nil
+    ) -> PictureAddress? {
+        if renderingSourceDigest == nil, InlinePictures.isInline(name) { return PictureAddress(path: name, inline: true) }
+        let path: String?
+        if let resolvingEdit { path = resolvingEdit(name) }
+        else { path = Self.path(ofPictureAt: name, inDocument: document) }
+        return path.map { PictureAddress(path: $0) }
+    }
+
     /// The digest of a picture, read once however often the book shows it.
     /// Cache a failed read too, so a repeated bad picture costs one lookup.
-    private func digest(atPath path: String, known: inout [String: String?]) -> String? {
-        if let answer = known[path] { return answer }
-        let digest = bytes(atPath: path).map(BookPicture.digest(of:))
-        known[path] = digest
+    private func digest(at address: PictureAddress, known: inout [PictureAddress: String?]) -> String? {
+        if let answer = known[address] { return answer }
+        let digest = renderingDigest(at: address.path) ?? autoreleasepool { boundedBytes(at: address).map(BookPicture.digest(of:)) }
+        // Assigning nil directly to this subscript would remove the key.
+        known[address] = .some(digest)
         return digest
     }
 
@@ -160,25 +215,56 @@ extension BookPictureSource {
     /// the order the book shows them first. Each picture's file is read
     /// once for its digest and let go, so the list holds no picture.
     package func placesOfPicturesWithoutAlternativeText(in chapters: [EPUBParser.PreparedChapter]) -> [BookPicturePlace] {
-        var places: [BookPicturePlace] = []
+        pictures(in: chapters.map { ($0.markdown, $0.path) }).places
+    }
+
+    /// List only references present in the text. Count a broken local file
+    /// once even when several chapters name it. Never follow external URLs.
+    package func pictures(
+        in texts: [BookPictureText], resolvingEdit: ((_ source: String) -> String?)? = nil
+    ) -> BookPictureList {
+        var result = BookPictureList()
         var seen = Set<String>()
-        var digests: [String: String?] = [:]
-        for (chapterIndex, chapter) in chapters.enumerated() {
-            let images = PictureMarkdown.images(in: chapter.markdown)
-            for (order, image) in images.enumerated() where !image.hasAlternativeText {
-                guard let path = Self.path(ofPictureAt: image.destination, inDocument: chapter.path),
-                      let digest = digest(atPath: path, known: &digests),
-                      seen.insert(digest).inserted else { continue }
-                places.append(BookPicturePlace(digest: digest, chapter: chapterIndex, order: order, path: path))
+        var digests: [PictureAddress: String?] = [:]
+        var unresolved = Set<String>()
+        for (chapter, text) in texts.enumerated() {
+            for (order, name, marked) in PictureMarkdown.candidates(in: text.markdown) {
+                if Task.isCancelled || ImportCancellation.current?.isCancelled == true { return result }
+                guard let address = reference(name, in: text.path, resolvingEdit: resolvingEdit) else {
+                    if resolvingEdit != nil, Self.path(ofPictureAt: name, inDocument: "") != nil { unresolved.insert(name) }
+                    continue
+                }
+                guard let digest = digest(at: address, known: &digests) else { continue }
+                if resolvingEdit != nil {
+                    // The writer preserves a caption whose address the
+                    // listener changed. Never count it as a new result.
+                    if let marked, !digest.hasPrefix(marked) { continue }
+                    result.editedReferences[order] = digest
+                }
+                guard seen.insert(digest).inserted else { continue }
+                result.places.append(BookPicturePlace(
+                    digest: digest, chapter: chapter, order: order, path: address.path, inline: address.inline
+                ))
             }
         }
-        return places
+        result.missing = unresolved.count + digests.values.count { $0 == nil }
+        return result
+    }
+
+    /// Individual readers also enforce this limit before allocating.
+    /// Keep the same ceiling on every route into ImageIO.
+    package func boundedBytes(at address: PictureAddress) -> Data? {
+        let loaded = address.inline ? InlinePictures().bytes(atPath: address.path) : bytes(atPath: address.path)
+        guard let data = loaded, !data.isEmpty, data.count <= EPUBPictures.maximumPictureBytes else { return nil }
+        return data
     }
 
     /// The picture at `place`, with its bytes, or nil when the book no
     /// longer holds those bytes there (its file changed since the listing).
     package func picture(at place: BookPicturePlace) -> BookPicture? {
-        guard let bytes = bytes(atPath: place.path), BookPicture.digest(of: bytes) == place.digest else { return nil }
+        let address = PictureAddress(path: place.path, inline: place.inline)
+        guard let bytes = autoreleasepool(invoking: { boundedBytes(at: address) }),
+              (renderingDigest(at: place.path) ?? BookPicture.digest(of: bytes)) == place.digest else { return nil }
         return BookPicture(digest: place.digest, bytes: bytes, chapter: place.chapter, order: place.order)
     }
 
@@ -193,15 +279,27 @@ extension BookPictureSource {
     /// pictures and not with their product.
     package func markdown(
         of chapters: [EPUBParser.PreparedChapter], describedBy record: PictureDescriptionRecord
-    ) -> (markdown: [String], wroteAny: Bool) {
+    ) throws -> (markdown: [String], wroteAny: Bool) {
+        try weaving(record, into: chapters.map { ($0.markdown, $0.path) })
+    }
+
+    /// Both a book of chapters and a single document use the same digest
+    /// lookup. Do not read any pictures when there is no record.
+    package func weaving(
+        _ record: PictureDescriptionRecord, into texts: [BookPictureText]
+    ) throws -> (markdown: [String], wroteAny: Bool) {
         let descriptions = record.descriptionsByDigest
-        var digests: [String: String?] = [:]
+        guard !descriptions.isEmpty else { return (texts.map { $0.markdown }, false) }
+        var digests: [PictureAddress: String?] = [:]
         var wroteAny = false
-        let woven = chapters.map { chapter -> String in
-            let markdown = PictureMarkdown.weaving(chapter.markdown) { source in
-                guard let path = Self.path(ofPictureAt: source, inDocument: chapter.path),
-                      let digest = digest(atPath: path, known: &digests) else { return nil }
-                return descriptions[digest]
+        var budget = PictureMarkdown.Budget()
+        let woven = try texts.map { chapter -> String in
+            try budget.add(chapter.markdown)
+            let markdown = try PictureMarkdown.weaving(chapter.markdown) { source in
+                guard let address = reference(source, in: chapter.path),
+                      let digest = digest(at: address, known: &digests), let caption = descriptions[digest] else { return nil }
+                try budget.add(caption)
+                return caption
             }
             if markdown != chapter.markdown { wroteAny = true }
             return markdown

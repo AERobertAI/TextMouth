@@ -86,6 +86,8 @@ final class SpeechExportOptionsState: ObservableObject {
     private let places: [String: Int]
     /// Counts prepared off the main thread while reading the headings.
     private let measure: SpeechExportText.Measure?
+    /// Only the marked equations inside the chosen passage travel with a selection.
+    var selectedEquations: [EquationMark] { usesSelection ? measure?.selectedEquations ?? [] : [] }
 
     // MARK: The Choices
 
@@ -245,10 +247,10 @@ final class SpeechExportOptionsState: ObservableObject {
     }
 
     /// Count the speech still to make, including any introduction.
-    private func amount(after recorded: Int = 0) -> (words: Int, chapters: Int)? {
+    private func amount(after recorded: Int = 0) -> (words: Int, chapters: Int, silence: TimeInterval)? {
         if usesSelection {
             guard let words = measure?.selectedWords else { return nil }
-            return recorded == 0 ? (words, 1) : (0, 0)
+            return recorded == 0 ? (words, 1, 0) : (0, 0, 0)
         }
         guard let measure,
               let range = try? SpeechExportText.headingPlaces(of: choices.range, in: headings) else { return nil }
@@ -268,8 +270,8 @@ final class SpeechExportOptionsState: ObservableObject {
     var estimate: String? {
         let kept = matchingRecording ?? SpeechExportRecording()
         guard let remaining = amount(after: kept.chapters), remaining.chapters > 0 || kept.chapters > 0 else { return nil }
-        let seconds = kept.seconds + SpeechExportSpace.seconds(
-            wordCount: remaining.words, wordsPerMinute: wordsPerMinute, chapters: remaining.chapters
+        let seconds = kept.seconds + remaining.silence + SpeechExportSpace.seconds(
+            wordCount: remaining.words, wordsPerMinute: wordsPerMinute
         )
         let bytes = SpeechExportSpace.bytes(forSeconds: seconds, at: SpeechExportSpace.fileBytesPerSecond(format, recording: kept))
         do {

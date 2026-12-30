@@ -49,6 +49,34 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertTrue(debug.contains("PhoneLaunchRequest.bookBeingConverted(ProcessInfo.processInfo.environment)"))
     }
 
+    /// An invented save failure can appear only for a named book in a test sandbox.
+    func testOnlyASandboxedLaunchCanReportAnUnsavedBook() {
+        let key = "TEXTMOUTH_UI_UNSAVED_BOOK"
+        XCTAssertEqual(PhoneLaunchRequest.unsavedBook(["TEXTMOUTH_UI_TEST": "1", key: "Invoices"]), "Invoices")
+        XCTAssertNil(PhoneLaunchRequest.unsavedBook([key: "Invoices"]))
+        XCTAssertNil(PhoneLaunchRequest.unsavedBook(["TEXTMOUTH_UI_TEST": "1", key: ""]))
+    }
+
+    /// Only the test sandbox accepts a replacement for the Files picker,
+    /// and it must name an absolute path.
+    func testOPMLFileNeedsTheSandboxAndAnAbsolutePath() {
+        let key = "TEXTMOUTH_UI_OPML"
+        let path = "/tmp/Feeds.opml"
+        XCTAssertEqual(PhoneLaunchRequest.opmlFile(["TEXTMOUTH_UI_TEST": "1", key: path])?.path, path)
+        XCTAssertNil(PhoneLaunchRequest.opmlFile([key: path]))
+        XCTAssertNil(PhoneLaunchRequest.opmlFile(["TEXTMOUTH_UI_TEST": "1", key: "Feeds.opml"]))
+        XCTAssertNil(PhoneLaunchRequest.opmlFile(["TEXTMOUTH_UI_TEST": "1", key: ""]))
+    }
+
+    /// Paste in a test without an address must never ask for the real clipboard.
+    func testTheSandboxAlwaysGetsItsOwnClipboard() {
+        let key = "TEXTMOUTH_UI_WEB_CLIPBOARD"
+        let address = "books.example/issues"
+        XCTAssertNil(PhoneLaunchRequest.webClipboard([key: address]))
+        XCTAssertEqual(PhoneLaunchRequest.webClipboard(["TEXTMOUTH_UI_TEST": "1"]), "")
+        XCTAssertEqual(PhoneLaunchRequest.webClipboard(["TEXTMOUTH_UI_TEST": "1", key: address]), address)
+    }
+
     /// A missing speech model is scripted only for a launch that asked for a sandbox and set the variable to exactly
     /// "missing" (DR27): no launch of a person's ever meets the stand-in.
     func testOnlyASandboxedLaunchScriptsAMissingSpeechModel() {

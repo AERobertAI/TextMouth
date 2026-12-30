@@ -50,42 +50,42 @@ enum DataDirectoryMigrationError: LocalizedError {
             return overlap.explanation(source: source, destination: destination)
         case .unreachableLink(let link, let target):
             return SentenceWording.joined([
-                // Translators: First sentence of why a move of the data directory was refused. %1$@ is the new location's path; %2$@ is the path the link leads to.
+                // Translators: Data directory move refusal, sentence 1. %1$@: new path. %2$@: link target.
                 InterfaceText.line("dataDirectoryMigrationError.unreachableLink", "The new location, \(link.named.path), is a link to \(target), which cannot be found."),
                 DataDirectoryMoveWording.chooseAnotherLocation,
             ])
         case .destinationNotEmpty:
             return SentenceWording.joined([
-                // Translators: First sentence of why a move of the data directory was refused: the new location already holds something.
+                // Translators: Data directory move refusal, sentence 1.
                 InterfaceText.line("dataDirectoryMigrationError.destinationNotEmpty", "The selected data directory is not empty."),
-                // Translators: Last sentence of why a move of the data directory was refused: what to do.
+                // Translators: Data directory move refusal, last sentence.
                 InterfaceText.line("dataDirectoryMigrationError.chooseEmptyLocation", "Choose an empty location."),
             ])
         case .destinationNotAFolder(let location):
             return SentenceWording.joined([
-                // Translators: First sentence of why a move of the data directory was refused. %@ is the new location's path, with where it leads when it is a link.
+                // Translators: Data directory move refusal, sentence 1. %@: new path, with link target if a link.
                 InterfaceText.line("dataDirectoryMigrationError.destinationNotFolder", "The new location, \(location.namedDescription), is a file, not a folder."),
                 DataDirectoryMoveWording.chooseAnotherLocation,
             ])
         case .missingSource:
-            // Translators: Why a move of the data directory was refused: the folder it would move from is missing.
+            // Translators: Data directory move refusal (source folder missing).
             return InterfaceText.line("dataDirectoryMigrationError.missingSource", "The current data directory does not exist.")
         case .missingBook(let title):
-            // Translators: Why a move of the data directory failed: the copy lacks a book's content. %@ is the book's title.
+            // Translators: Data directory move error. %@: book title.
             return InterfaceText.line("dataDirectoryMigrationError.missingBook", "The migrated copy is missing the content for \(title).")
         case .bookOutsideDataDirectory(let title, let path):
             return SentenceWording.joined([
-                // Translators: First sentence of why a move of the data directory was refused. %1$@ is the book's title; %2$@ is the path where its file is stored.
+                // Translators: Data directory move refusal, sentence 1. %1$@: book title. %2$@: file path.
                 InterfaceText.line("dataDirectoryMigrationError.bookOutside", "The book \(title) is stored at \(path), outside the data directory, so the move cannot carry it."),
-                // Translators: Last sentence of why a move of the data directory was refused: what to do. Replace Existing is the name of a button in the duplicate question. "It" is the book.
+                // Translators: Move refusal, last sentence. Replace Existing: duplicate-alert button. "It" is the book.
                 InterfaceText.line("dataDirectoryMigrationError.bookOutsideFix", "Import it again, which asks about the duplicate, and choose Replace Existing so that the copy stored in the data directory takes its place, or remove it from the library, then move the data directory again."),
             ])
         case .invalidLibrary:
-            // Translators: Why a move of the data directory failed: the copied library index did not pass its check.
+            // Translators: Data directory move error (copied library index invalid).
             return InterfaceText.line("dataDirectoryMigrationError.invalidLibrary", "The migrated library index could not be validated.")
         case .destinationChanged(let change): return change.explanation
         case .cancelled:
-            // Translators: Why a move of the data directory ended: the listener cancelled it.
+            // Translators: Data directory move cancelled error.
             return InterfaceText.line("dataDirectoryMigrationError.cancelled", "The move was cancelled, so nothing changed.")
         }
     }
@@ -122,7 +122,7 @@ struct DataDirectoryLocation {
     /// where /Users/me/.TextMouth leads".
     var realDescription: String {
         isAlias
-            // Translators: A folder's real path followed by the link that leads to it. %1$@ is the real path; %2$@ is the link's path.
+            // Translators: Real folder path followed by link to it. %1$@: real path. %2$@: link path.
             ? InterfaceText.line("dataDirectoryLocation.realDescription", "\(real.path), where \(named.path) leads")
             : real.path
     }
@@ -132,7 +132,7 @@ struct DataDirectoryLocation {
     /// /Volumes/Archive/.TextMouth".
     var namedDescription: String {
         isAlias
-            // Translators: A link's path followed by the real folder it leads to. %1$@ is the link's path; %2$@ is the real path.
+            // Translators: Link path followed by target folder. %1$@: link path. %2$@: real path.
             ? InterfaceText.line("dataDirectoryLocation.namedDescription", "\(named.path), which leads to \(real.path)")
             : named.path
     }
@@ -240,34 +240,34 @@ enum DataDirectoryOverlap: Equatable {
             // the current data directory is added.
             switch (destination.isAlias, source.isAlias) {
             case (false, false):
-                // Translators: First sentence of why a move of the data directory was refused: the new location is the current data directory. %@ is the new location's path.
+                // Translators: Data directory move refusal, sentence 1. %@: new path.
                 first = InterfaceText.line("dataDirectoryOverlap.sameFolder.location", "The new location, \(real), is the current data directory.")
             case (true, false):
-                // Translators: First sentence of why a move of the data directory was refused. %1$@ is the new location's link; %2$@ is the folder it leads to, which is the current data directory.
+                // Translators: Data directory move refusal, sentence 1. %1$@: new link. %2$@: target (current directory).
                 first = InterfaceText.line("dataDirectoryOverlap.sameFolder.leadsWhich", "The new location, \(named), leads to \(real), which is the current data directory.")
             case (false, true):
-                // Translators: First sentence of why a move of the data directory was refused. %1$@ is the new location's path; %2$@ is a link that leads to the current data directory.
+                // Translators: Data directory move refusal, sentence 1. %1$@: new path. %2$@: link to current directory.
                 first = InterfaceText.line("dataDirectoryOverlap.newIsCurrent", "The new location, \(real), is the current data directory, where \(source.named.path) leads.")
             case (true, true):
-                // Translators: First sentence of why a move of the data directory was refused. %1$@ is the new location's link; %2$@ is the folder it leads to, which is the current data directory; %3$@ is a link that leads to the current data directory.
+                // Translators: Data directory move refusal, sentence 1. %1$@: new link. %2$@: target (current directory). %3$@: link to current directory.
                 first = InterfaceText.line("dataDirectoryOverlap.sameFolder.whichWhere", "The new location, \(named), leads to \(real), which is the current data directory, where \(source.named.path) leads.")
             }
             advice = DataDirectoryMoveWording.chooseAnotherLocation
         case .destinationInsideSource:
             first = destination.isAlias
-                // Translators: First sentence of why a move of the data directory was refused. %1$@ is the new location's link; %2$@ is the folder it leads to; %3$@ is the current data directory, with the link that leads to it when there is one.
+                // Translators: Data directory move refusal, sentence 1. %1$@: new link. %2$@: target folder. %3$@: current directory, with link if any.
                 ? InterfaceText.line("dataDirectoryOverlap.newLinkInsideCurrent", "The new location, \(named), leads to \(real), which is inside the current data directory, \(source.realDescription).")
-                // Translators: First sentence of why a move of the data directory was refused. %1$@ is the new location's path; %2$@ is the current data directory, with the link that leads to it when there is one.
+                // Translators: Data directory move refusal, sentence 1. %1$@: new path. %2$@: current directory, with link if any.
                 : InterfaceText.line("dataDirectoryOverlap.newInsideCurrent", "The new location, \(real), is inside the current data directory, \(source.realDescription).")
-            // Translators: Last sentence of why a move of the data directory was refused because the new location is inside the current data directory. "It" is the current data directory.
+            // Translators: Data directory move refusal, last sentence. "It" is the current data directory.
             advice = InterfaceText.line("dataDirectoryOverlap.chooseOutsideCurrent", "Choose a location outside it.")
         case .sourceInsideDestination:
             first = destination.isAlias
-                // Translators: First sentence of why a move of the data directory was refused. %1$@ is the new location's link; %2$@ is the folder it leads to; %3$@ is the current data directory, with the link that leads to it when there is one.
+                // Translators: Data directory move refusal, sentence 1. %1$@: new link. %2$@: target folder. %3$@: current directory, with link if any.
                 ? InterfaceText.line("dataDirectoryOverlap.newLinkHoldsCurrent", "The new location, \(named), leads to \(real), which contains the current data directory, \(source.realDescription).")
-                // Translators: First sentence of why a move of the data directory was refused. %1$@ is the new location's path; %2$@ is the current data directory, with the link that leads to it when there is one.
+                // Translators: Data directory move refusal, sentence 1. %1$@: new path. %2$@: current directory, with link if any.
                 : InterfaceText.line("dataDirectoryOverlap.newHoldsCurrent", "The new location, \(real), contains the current data directory, \(source.realDescription).")
-            // Translators: Last sentence of why a move of the data directory was refused because the new location contains the current data directory. "It" is the current data directory.
+            // Translators: Data directory move refusal, last sentence. "It" is the current data directory.
             advice = InterfaceText.line("dataDirectoryOverlap.chooseNotHoldingCurrent", "Choose a location that does not contain it.")
         }
         return SentenceWording.joined([first, advice])
@@ -307,35 +307,35 @@ struct DataDirectoryDestinationChange {
     /// using /Users/me/.TextMouth. Choose an empty location and try again."
     var explanation: String {
         let using = source.namedDescription
-        // Translators: Last sentence of why a move of the data directory did not finish because the new location changed while the data was copied: what to do.
+        // Translators: Data directory move error (destination changed), last sentence.
         let emptyLocation = InterfaceText.line("dataDirectoryDestinationChange.emptyLocation", "Choose an empty location and try again.")
         switch finding {
         case .items(let names):
             return SentenceWording.joined([
-                // Translators: First sentence of why a move of the data directory did not finish: items appeared in the new location while the data was copied. %1$lld is how many; %2$@ is the new location's path; %3$@ is their names as a list.
+                // Translators: Data directory move error, sentence 1. %1$lld: count. %2$@: new path. %3$@: item names list.
                 InterfaceText.line("dataDirectoryDestinationChange.items.appeared", "While TextMouth was copying its data, \(number: names.count) items appeared in \(destination.realDescription): \(Self.listing(names))."),
                 names.count == 1
-                    // Translators: Second sentence of why a move of the data directory did not finish, when one item appeared: TextMouth left the item and kept using the current data directory. %@ is the current data directory's path.
+                    // Translators: Data directory move error (one item or replacement), sentence 2. %@: current data directory path.
                     ? InterfaceText.line("dataDirectoryDestinationChange.leftThereStill", "TextMouth left it there and is still using \(using).")
-                    // Translators: Second sentence of why a move of the data directory did not finish, when several items appeared: TextMouth left the items and kept using the current data directory. %@ is the current data directory's path.
+                    // Translators: Data directory move error (several items), sentence 2. %@: current data directory path.
                     : InterfaceText.line("dataDirectoryDestinationChange.items.there", "TextMouth left them there and is still using \(using)."),
                 emptyLocation,
             ])
         case .replaced:
             return SentenceWording.joined([
-                // Translators: First sentence of why a move of the data directory did not finish: something else was put at the new location while the data was copied. %@ is the new location's path.
+                // Translators: Data directory move error, sentence 1. %@: new location path.
                 InterfaceText.line("dataDirectoryDestinationChange.replaced", "While TextMouth was copying its data, something else was put at \(destination.realDescription)."),
-                // Translators: Second sentence of why a move of the data directory did not finish: TextMouth left what was put there and kept using the current data directory. %@ is the current data directory's path.
+                // Translators: Data directory move error (one item or replacement), sentence 2. %@: current data directory path.
                 InterfaceText.line("dataDirectoryDestinationChange.leftThereStill", "TextMouth left it there and is still using \(using)."),
                 emptyLocation,
             ])
         case .redirected(let path):
             return SentenceWording.joined([
-                // Translators: First sentence of why a move of the data directory did not finish: the new location's link was changed while the data was copied. %1$@ is the link's path; %2$@ is where it leads now; %3$@ is where it led before.
+                // Translators: Data directory move error, sentence 1. %1$@: link path. %2$@: new target. %3$@: old target.
                 InterfaceText.line("dataDirectoryDestinationChange.redirected", "While TextMouth was copying its data, \(destination.named.path) was changed to lead to \(path) instead of \(destination.real.path)."),
-                // Translators: Second sentence of why a move of the data directory did not finish: TextMouth kept using the current data directory. %@ is the current data directory's path.
+                // Translators: Data directory move error, sentence 2. %@: current data directory path.
                 InterfaceText.line("dataDirectoryDestinationChange.redirected.still", "TextMouth is still using \(using)."),
-                // Translators: Last sentence of why a move of the data directory did not finish: what to do.
+                // Translators: Data directory move error, last sentence.
                 InterfaceText.line("dataDirectoryDestinationChange.redirected.again", "Try again."),
             ])
         }
@@ -347,7 +347,7 @@ struct DataDirectoryDestinationChange {
     static func listing(_ names: [String]) -> String {
         var parts = Array(names.prefix(3))
         if names.count > parts.count {
-            // Translators: The last entry of a short list of names: how many more names there are. %lld is that number.
+            // Translators: Last item of a truncated list of file names, playlist entries, or names. %lld: remaining count.
             parts.append(InterfaceText.line("common.countMore", "\(number: names.count - parts.count) more"))
         }
         return CountWording.list(parts)
@@ -436,15 +436,15 @@ enum DataDirectoryMigrator {
     /// to /Volumes/Archive/.TextMouth."
     static func doneMessage(dataAt destination: DataDirectoryLocation, copiedFrom source: DataDirectoryLocation) -> String {
         var sentences = [
-            // Translators: First sentence of the message after the data directory moved.
+            // Translators: First sentence after Redo Text Extraction or library move; Storage settings status.
             InterfaceText.line("common.doneSentence", "Done."),
-            // Translators: Second sentence of the message after the data directory moved. %@ is the new location's path, with where it leads when it is a link.
+            // Translators: Data directory moved message, sentence 2. %@: new path, with link target if a link.
             InterfaceText.line("dataDirectoryMigrator.doneMessage.nowAt", "Data is now at \(destination.namedDescription)."),
         ]
         // A data directory reached through a link was copied from the folder
         // the link leads to; nothing was copied when the data stayed put.
         if source.isAlias, source.real.path != destination.real.path {
-            // Translators: Last sentence of the message after the data directory moved: where the copy was made from. %@ is the folder, with the link that leads to it.
+            // Translators: Data directory moved message, last sentence. %@: old folder, with link if any.
             sentences.append(InterfaceText.line("dataDirectoryMigrator.doneMessage.copied", "It was copied from \(source.realDescription)."))
         }
         return SentenceWording.joined(sentences)

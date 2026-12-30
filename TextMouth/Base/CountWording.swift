@@ -34,20 +34,20 @@ package enum CountWording {
 
     /// `count` books: "0 books", "1 book", "2 books".
     package static func books(_ count: Int) -> String {
-        // Translators: A count of books standing alone, such as a library summary. %lld is the number of books.
+        // Translators: Book count standing alone or in removal sentences like "Moved 3 books to the Trash.". %lld: count.
         InterfaceText.line("common.countBooks", "\(number: count) books")
     }
 
     /// `count` feeds: "1 feed", "2 feeds".
     package static func feeds(_ count: Int) -> String {
-        // Translators: A count of podcast and news feeds standing alone, such as a library summary. %lld is the number of feeds.
+        // Translators: Standalone count of podcast and news feeds (library summary). %lld: count.
         InterfaceText.line("count.feeds", "\(number: count) feeds")
     }
 
     /// `count` bookmarks: "1 bookmark", "2 bookmarks", as Speak Info and a
     /// feed's item row say them.
     package static func bookmarks(_ count: Int) -> String {
-        // Translators: A count of bookmarks standing alone, as Speak Info and a feed item's row say it. %lld is the number of bookmarks.
+        // Translators: Standalone bookmark count (Speak Info, feed row). %lld: count.
         InterfaceText.line("count.bookmarks", "\(number: count) bookmarks")
     }
 
@@ -55,34 +55,34 @@ package enum CountWording {
     /// feeds and web books are looked at count them. A length of time is
     /// said by `Duration.interfaceWords(fractionDigits:)`.
     package static func hours(_ count: Int) -> String {
-        // Translators: A number of hours in a setting that says how often something happens, such as "Refresh feeds every 2 hours" or "Every 6 hours". %lld is the number of hours.
+        // Translators: Hour count in interval settings like "Every 6 hours". %lld: hours.
         InterfaceText.line("count.hours", "\(number: count) hours")
     }
 
     /// `count` minutes: "1 minute", "30 minutes", as the sleep timer counts
     /// them.
     package static func minutes(_ count: Int) -> String {
-        // Translators: A sleep timer's length, as its preset button and the custom minutes' value say it, such as "10 minutes". %lld is the number of minutes.
+        // Translators: Sleep timer preset button and custom value, such as "10 minutes". %lld: minutes.
         InterfaceText.line("common.countMinutes", "\(number: count) minutes")
     }
 
     /// `count` seconds: "1 second", "5 seconds".
     package static func seconds(_ count: Int) -> String {
-        // Translators: A count of whole seconds, such as a setting's length: "10 seconds". %lld is the number of seconds.
+        // Translators: Whole seconds count in settings, such as "10 seconds". %lld: seconds.
         InterfaceText.line("count.seconds", "\(number: count) seconds")
     }
 
     /// `count` episodes: "1 episode", "5 episodes", as a list of audio feed
     /// items counts them beside its books.
     package static func episodes(_ count: Int) -> String {
-        // Translators: A count of podcast episodes in a list, counted beside books. %lld is the number of episodes.
+        // Translators: Count of podcast episodes in a list beside books. %lld: count.
         InterfaceText.line("count.episodes", "\(number: count) episodes")
     }
 
     /// `count` articles: "1 article", "2 articles", as a list of text feed
     /// items counts them beside its books.
     package static func articles(_ count: Int) -> String {
-        // Translators: A count of news articles in a list, counted beside books. %lld is the number of articles.
+        // Translators: Count of news articles in a list beside books. %lld: count.
         InterfaceText.line("count.articles", "\(number: count) articles")
     }
 
@@ -104,7 +104,7 @@ package enum CountWording {
         // A decimal has no plural form that varies with it, so it is one
         // string of its own around the formatted number.
         let decimal = (tenths / 10).interfaceFormatted(fractionDigits: 1)
-        // Translators: A length of time in seconds with one decimal digit, such as "0.5 seconds". %@ is the already formatted number.
+        // Translators: Duration in seconds with one decimal, such as "0.5 seconds". %@: formatted number.
         return InterfaceText.line("common.valueSeconds", "\(decimal) seconds")
     }
 
@@ -115,7 +115,7 @@ package enum CountWording {
     /// conversion's, and a book of pictures its pages
     /// (`PageImageWording.pages(done:of:)`); the line keeps the import's ID.
     package static func part(_ done: Int, of total: String) -> String {
-        // Translators: A count done, then "of", then a phrase that names the total and what is counted, such as "3 of 10 books processed" or "12 of 176 tracks". %lld is the number done and %@ the total's phrase, which has its own plural forms.
+        // Translators: Progress fraction ("3 of 10 books processed", "12 of 176 tracks"). %lld: done count. %@: pluralized total phrase.
         InterfaceText.line("importProgress.part", "\(number: done) of \(total)")
     }
 
@@ -180,9 +180,10 @@ package enum CountWording {
     package static let namesGivenAtMost = 5
 
     /// `names`, of files, in curly quotes, listed as `firstNames(_:)` lists
-    /// them: "“a.avi” and “b.wmv”".
+    /// them: "“a.avi” and “b.wmv”". Each quoted name is isolated in RTL
+    /// interfaces so Latin filenames and quotes do not reorder.
     package static func quotedNames(_ names: [String]) -> String {
-        firstNames(names.map { "“\($0)”" })
+        firstNames(names.map { SentenceWording.isolatedInRTL("“\($0)”") })
     }
 
     /// `names` listed as a sentence lists them. A long list stays short to
@@ -191,7 +192,7 @@ package enum CountWording {
     package static func firstNames(_ names: [String]) -> String {
         let given = Array(names.prefix(namesGivenAtMost))
         guard names.count > given.count else { return list(given) }
-        // Translators: Last item of a list of file names, counting the files not named. %lld is how many more there are.
+        // Translators: Last item of a truncated list of file names, playlist entries, or names. %lld: remaining count.
         return list(given + [InterfaceText.line("common.countMore", "\(number: names.count - given.count) more")])
     }
 }

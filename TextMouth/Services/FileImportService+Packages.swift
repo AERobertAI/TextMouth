@@ -5,7 +5,10 @@ import TextMouthParsers
 /// A .tmb package offered for import, identified before anything is copied:
 /// by its bookInfo.json, validated against its content, or, when Remove from
 /// Library Only deleted that record, by the removal marker it left behind.
-struct TMBImportSource {
+/// The duplicate check and the import share this immutable inspection.
+/// Passing it through Result then takes one reference, even for a package
+/// with both a complete record and a removal marker (TL125).
+final class TMBImportSource: Sendable {
     /// The package as it was chosen.
     let packageURL: URL
     /// The book's own content inside it: its document, or its folder of
@@ -27,6 +30,36 @@ struct TMBImportSource {
     /// When the book was added: the record's date, or, for a package
     /// identified by its marker, when the package was made.
     let dateAdded: Date
+
+    /// A readable record identifies the book even when a marker survives.
+    fileprivate init(packageURL: URL, inspection: TMBPackageInspection, marker: RemovedFromLibraryMarker?) {
+        self.packageURL = packageURL
+        contentURL = inspection.contentURL
+        self.inspection = inspection
+        self.marker = marker
+        let metadata = inspection.info.metadata
+        bookID = metadata.bookID
+        md5Hash = metadata.md5Hash
+        title = metadata.title
+        author = metadata.author
+        dateAdded = metadata.dateAdded
+    }
+
+    /// Without a record the marker gives the identity and names, while the
+    /// file and package supply the verified checksum and date.
+    fileprivate init(
+        packageURL: URL, contentURL: URL, marker: RemovedFromLibraryMarker, md5Hash: String, dateAdded: Date
+    ) {
+        self.packageURL = packageURL
+        self.contentURL = contentURL
+        inspection = nil
+        self.marker = marker
+        bookID = marker.bookID
+        self.md5Hash = md5Hash
+        title = marker.title
+        author = marker.author
+        self.dateAdded = dateAdded
+    }
 }
 
 extension FileImportService {
@@ -50,17 +83,7 @@ extension FileImportService {
 
             if let info = try? BookInfo.load(from: packageURL) {
                 let inspection = try inspectContent(of: packageURL, describedBy: info)
-                return TMBImportSource(
-                    packageURL: packageURL,
-                    contentURL: inspection.contentURL,
-                    inspection: inspection,
-                    marker: marker,
-                    bookID: info.metadata.bookID,
-                    md5Hash: info.metadata.md5Hash,
-                    title: info.metadata.title,
-                    author: info.metadata.author,
-                    dateAdded: info.metadata.dateAdded
-                )
+                return TMBImportSource(packageURL: packageURL, inspection: inspection, marker: marker)
             }
 
             guard let marker else {
@@ -70,12 +93,8 @@ extension FileImportService {
             return TMBImportSource(
                 packageURL: packageURL,
                 contentURL: content,
-                inspection: nil,
                 marker: marker,
-                bookID: marker.bookID,
                 md5Hash: try contentHash(of: content, bookID: marker.bookID, recorded: marker.md5Hash),
-                title: marker.title,
-                author: marker.author,
                 dateAdded: creationDate(of: packageURL)
             )
         }

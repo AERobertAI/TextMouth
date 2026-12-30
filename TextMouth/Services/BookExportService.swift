@@ -88,7 +88,11 @@ struct BookExportFile: Equatable, Sendable {
         /// captions, is one too (FMT23). (Every kind is written to a scratch
         /// file and moved into place once whole, so no half-written file is
         /// ever left in the folder chosen.)
-        case converted(from: URL, book: ExportBookDetails, by: BookExportConversion)
+        ///
+        /// Keep the conversion and its book details in one shared payload.
+        /// A file and its plan then need no copying code for every kind of
+        /// conversion, and a plain copy needs no extra allocation (TL125).
+        indirect case converted(from: URL, book: ExportBookDetails, by: BookExportConversion)
 
         /// The package file whose bytes are read.
         var url: URL {
@@ -860,9 +864,9 @@ enum BookExportService {
             // same file a new time without changing its name.
             let current = folderSource(at: audio, listed: listed, index: index, title: offered.title, details: offered.details)
             guard current == offered else { throw AudioExportError.changedSource(stem) }
-            names = Dictionary(offered.tracks.map { ($0.path, $0.name) }) { first, _ in first }
+            names = offered.tracks.dictionaryKeepingFirst { ($0.path, $0.name) }
         } else {
-            names = Dictionary(exportedTrackNames(listed: listed, index: index).map { ($0.path, $0.name) }) { first, _ in first }
+            names = exportedTrackNames(listed: listed, index: index).dictionaryKeepingFirst { ($0.path, $0.name) }
         }
         return { path in
             path.flatMap(listed.file(named:)).flatMap { names[$0] }.map { "\(stem)/\($0)" }
@@ -1226,6 +1230,39 @@ enum BookExportService {
         return (planned, cloud.booksInCloud)
     }
 
+    /// Check just the chosen text conversion before Export. A folder
+    /// may not yet have been chosen or granted access, so use the
+    /// proposed names and never look in it or create a file there.
+    /// A failure reading the text itself is the export's own error.
+    static func pictureLosses(
+        in offers: [BookExportOffer], convertingWith text: TextExportConversion, destination: URL,
+        access: MaintenanceFileAccess, memoryGuard: BookExportMemoryGuard?, cancellation: BookExportCancellation
+    ) -> [BookExportPictureLoss] {
+        guard text.walkOptions.keepsPictures, !cancellation.isCancelled else { return [] }
+        let planned = plan(
+            offers, kinds: [.markdown], conversions: [.markdown: .text(text)], in: destination, fileExists: { _ in false }
+        )
+        var losses: [BookExportPictureLoss] = []
+        for item in planned.files {
+            guard !cancellation.isCancelled else { return [] }
+            guard case .converted(let url, let details, _) = item.file.source, let source = item.pictureSource else { continue }
+            let loss = try? autoreleasepool {
+                try memoryGuard?(text.writerID, item.file.byteCount)
+                let bytes = try access.read(url) { try Data(contentsOf: url) }
+                let pictures = BookExportPictures(of: source, access: access, cancellation: cancellation)
+                _ = try document(
+                    from: bytes, at: url, book: details, text: text, pictures: pictures, access: access,
+                    cancellation: cancellation, deepChapters: { _ in .writeAsWritten }
+                )
+                return pictures.loss(in: item.target)
+            }
+            if let loss { losses.append(loss) }
+        }
+        // The last picture may have used up the remaining time.
+        // Never offer a partial count as the result for the selection.
+        return cancellation.isCancelled ? [] : losses
+    }
+
     /// Whether `conversion` joins the files of `item`, an audiobook's tracks,
     /// into one (FMT30).
     private static func becomesOneFile(_ item: BookExportItem, by conversion: BookExportConversion?) -> Bool {
@@ -1343,7 +1380,7 @@ enum BookExportService {
                 logReason: "the selected item disappeared before export" // l10n: no (debug log, stays English)
             ))
         }
-        let current = Dictionary(offers.map { ($0.book.id, $0) }) { first, _ in first }
+        let current = offers.dictionaryKeepingFirst { ($0.book.id, $0) }
         let refused = Set(outcome.failures.map(\.name))
         for original in listed {
             let fresh = current[original.book.id]
@@ -1641,7 +1678,7 @@ enum BookExportService {
         // is refused if a file is there by then (`writeThroughScratchFile`),
         // so a failure or Stop leaves nothing in the folder chosen and the
         // export never removes anything from it.
-        var missingPictures: BookExportPictureLoss.Missing?
+        var missingPictures: BookExportPictureLoss?
         var missingChapters: BookExportChapterLoss?
         var wrotePlainChapter = false
         do {
@@ -1720,7 +1757,7 @@ enum BookExportService {
                     accompanyingTracks: planned.accompanyingTracks,
                     audio: audio
                 )
-                missingPictures = pictures?.missing
+                missingPictures = pictures?.loss(in: planned.target)
                 wrotePlainChapter = asWritten.withLock { $0 }
             }
             outcome.exported.append(planned.target)
@@ -1728,11 +1765,7 @@ enum BookExportService {
                 outcome.booksWithPlainChapters.append(planned.book)
             }
             if let reference = planned.audioReference { audio.record(reference, at: planned.target) }
-            if let missingPictures {
-                outcome.pictureLosses.append(
-                    BookExportPictureLoss(fileName: planned.target.lastPathComponent, missing: missingPictures)
-                )
-            }
+            if let missingPictures { outcome.pictureLosses.append(missingPictures) }
             if let missingChapters { outcome.chapterLosses.append(missingChapters) }
         } catch is CancellationError {
             // Stop: nothing of this file is left, and it is not a failure.
@@ -1834,17 +1867,9 @@ enum BookExportService {
         var missingChapters: BookExportChapterLoss?
         switch conversion {
         case .text(let text):
-            let input = text.walkOptions.showsTranscriptTimes
-                ? timedTranscriptBytes(bytes, at: source, access: access) : bytes
-            let document = try ExportDocumentWalker.document(
-                fromContentBytes: input,
-                at: source,
-                book: book,
-                options: text.walkOptions,
-                pictures: pictures?.picture(at:),
-                deepChapters: deepChapters,
-                cancellation: cancellation,
-                chapterReached: chapterReached
+            let document = try document(
+                from: bytes, at: source, book: book, text: text, pictures: pictures, access: access,
+                cancellation: cancellation, deepChapters: deepChapters, chapterReached: chapterReached
             )
             try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in
                 try text.write(document, to: scratch, cancellation: cancellation)
@@ -1880,6 +1905,21 @@ enum BookExportService {
             break
         }
         return missingChapters
+    }
+
+    /// Walk exactly the same pictures for the notice and the writer.
+    /// Only the writer asks the listener about a deeply nested chapter.
+    private static func document(
+        from bytes: Data, at source: URL, book: ExportBookDetails, text: TextExportConversion,
+        pictures: BookExportPictures?, access: MaintenanceFileAccess, cancellation: BookExportCancellation,
+        deepChapters: ExportDeepChapterDecider?, chapterReached: ExportChapterReport? = nil
+    ) throws -> ExportDocument {
+        try cancellation.checkCancelled()
+        let input = text.walkOptions.showsTranscriptTimes ? timedTranscriptBytes(bytes, at: source, access: access) : bytes
+        return try ExportDocumentWalker.document(
+            fromContentBytes: pictures?.namingPictures(in: input) ?? input, at: source, book: book, options: text.walkOptions,
+            pictures: pictures?.picture(at:), deepChapters: deepChapters, cancellation: cancellation, chapterReached: chapterReached
+        )
     }
 
     /// Makes `target` whole or not at all: `write` makes the file (or folder,
@@ -2319,7 +2359,7 @@ enum BookExportService {
             DiagnosticLog.event(.storage, "BOOK_EXPORT_FAILED: \(failure.name): \(failure.logReason)")
         }
         for loss in outcome.pictureLosses {
-            DiagnosticLog.event(.storage, "BOOK_EXPORT_PICTURES: \(loss.fileName): \(loss.missing.logDescription)")
+            DiagnosticLog.event(.storage, "BOOK_EXPORT_PICTURES: \(loss.fileName): \(loss.logDescription)")
         }
         for loss in outcome.chapterLosses {
             DiagnosticLog.event(.storage, "BOOK_EXPORT_CHAPTERS: \(loss.fileName): \(loss.kept) of \(loss.total) written")

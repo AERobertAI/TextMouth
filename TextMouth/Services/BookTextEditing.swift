@@ -86,8 +86,10 @@ enum BookTextEditRefusal: Equatable, Sendable {
 struct BookTextEdit: Sendable {
     /// What readers show of an edit.
     enum Text: Sendable {
-        /// A text book's edited text, parsed and indexed.
-        case document(DocumentContent)
+        /// A text book's edited text, parsed and indexed. Share the immutable
+        /// payload so the edit, its check and its settlement each copy just
+        /// a reference for the text, as they do for a transcript (TL125).
+        indirect case document(DocumentContent)
         /// A transcribed audiobook's edited transcript text (FR05), laid
         /// over the audio it plays on.
         case transcript(TranscriptText)
@@ -829,7 +831,7 @@ final class BookTextEditSessions: Sendable {
     /// the edits it was written over; one made here names the edit that it
     /// replaces (`EditedText.namedByTheNext`), and is later than the one that
     /// traveled here before it (`EditedTextTravel.time(in:now:)`).
-    private static func record(
+    static func record(
         ofEditWith digest: String, in book: Book, from traveling: EditedTextEnvelope?, access: MaintenanceFileAccess
     ) -> EditedText {
         guard let traveling else {
@@ -1082,7 +1084,10 @@ final class BookTextEditSessions: Sendable {
         // content.md is stamped before it is read, so a save while it is
         // read differs from this stamp next time.
         guard let cacheStamp = FileStamp(of: cacheURL) else { return (.missing, nil) }
-        if baseline.cache.rulesOutEdit(with: cacheStamp, at: cacheURL) {
+        // The upgrade for notes can have observed other bytes with this
+        // very stamp. Check them before taking or dismissing that save.
+        let firstNotes = PageReaderVersions.markdownNoteChange(of: book) != nil
+        if !firstNotes, baseline.cache.rulesOutEdit(with: cacheStamp, at: cacheURL) {
             return (.unchanged, nil)
         }
         let bytes: Data
@@ -1183,7 +1188,10 @@ final class BookTextEditSessions: Sendable {
                 movedPlaces: moved,
                 // The record that content.md holds this edit, so no
                 // automatic re-read replaces it (B12).
-                editedText: record(ofEditWith: digest, in: book, from: traveling, access: access)
+                editedText: record(ofEditWith: digest, in: book, from: traveling, access: access),
+                // The edit already reads with silent marks. Its places
+                // must not move again when the next launch checks notes.
+                pageReaderVersion: firstNotes ? .some(PageReaderVersions.current(for: .markdown)) : nil
             )
         } catch {
             return refuse(.failed(error.localizedDescription), tag: "TEXT_EDIT_FAILED", error.localizedDescription)
@@ -1263,14 +1271,16 @@ final class BookTextEditSessions: Sendable {
                 // The relocator asks at most once. Release the checked bytes
                 // and parsing temporaries before it builds the old word list.
                 defer { oldBytes = Data() }
-                return try autoreleasepool { try oldText.oldText(from: oldBytes) }
+                return try autoreleasepool {
+                    try oldText.oldText(from: oldBytes, readsFootnotes: PageReaderVersions.markdownNoteChange(of: book) == nil)
+                }
             }, to: content)
         } catch {
             logLine("PLACES_NOT_MOVED", about: book, error.localizedDescription)
             return nil
         }
         if outcome.counts.anythingMoved {
-            DiagnosticLog.event(.storage, outcome.counts.logLine(title: book.title))
+            DiagnosticLog.event(.storage, outcome.counts.logLine(title: book.diagnosticTitle))
         }
         guard outcome.places != original else { return nil }
         return MovedPlaces(bookID: book.id, original: original, moved: outcome.places, snapshot: nil)
@@ -1391,9 +1401,11 @@ final class BookTextEditSessions: Sendable {
     }
 
     /// Records `<tag>: <title>: <detail>` in the debug log, as an event of
-    /// the storage category (`DiagnosticLog`).
+    /// the storage category (`DiagnosticLog`). For a feed's transcript even
+    /// the detail may be a system error naming the episode or its package.
     private static func logLine(_ tag: String, about book: Book, _ detail: String) {
-        DiagnosticLog.event(.storage, "\(tag): \(book.title): \(detail)")
+        let suffix = book.isFeedItem ? "" : ": \(detail)"
+        DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle)\(suffix)")
     }
 }
 

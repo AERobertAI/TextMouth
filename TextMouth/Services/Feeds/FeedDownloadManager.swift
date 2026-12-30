@@ -25,11 +25,11 @@ enum FeedDownloadError: Error, Equatable, Sendable {
     /// whatever the interface language is.
     var logName: String {
         switch self {
-        case .transfer(let error): return error.logName
+        case .transfer(let error): return FeedEpisodeExtras.logReason(error)
         case .folderMissing: return "the feed's folder is no longer in the library" // l10n: no (debug log text)
         case .notEnoughSpace(let bytes): return "no room for \(bytes) bytes" // l10n: no (debug log text)
-        case .unsupportedFile(let kind): return "unsupported kind of file (\(kind))" // l10n: no (debug log text)
-        case .importFailed(let reason): return reason
+        case .unsupportedFile: return "unsupported kind of file" // l10n: no (debug log text)
+        case .importFailed: return "import failed" // l10n: no (debug log text)
         }
     }
 
@@ -41,18 +41,18 @@ enum FeedDownloadError: Error, Equatable, Sendable {
         case .transfer(let error):
             return error.downloadMessage(about: title, isPhone: isPhone)
         case .folderMissing:
-            // Translators: Why a feed's episode could not be downloaded: the feed's folder was removed from the library.
+            // Translators: Feed episode download error.
             return InterfaceText.line("feedDownloadError.message.folderMissing", "The folder for this feed is no longer in the library. Choose another folder for it.")
         case .notEnoughSpace(let bytes) where isPhone:
             let size = bytes.interfaceFileSize()
-            // Translators: Why a feed's episode could not be downloaded on an iPhone: its storage is too full. %@ is the file's size with its unit, such as 61 MB.
+            // Translators: iPhone feed episode download error. %@: file size with unit, such as 61 MB.
             return InterfaceText.line("feedDownloadError.message.notEnoughSpacePhone", "There isn't room on this iPhone for this episode (\(size)).")
         case .notEnoughSpace(let bytes):
             let size = bytes.interfaceFileSize()
-            // Translators: Why a feed's episode could not be downloaded: the disk is too full. %@ is the file's size with its unit, such as 61 MB.
+            // Translators: Feed episode download error. %@: file size with unit, such as 61 MB.
             return InterfaceText.line("feedDownloadError.message.notEnoughSpace", "There isn't room on this Mac for this episode (\(size)).")
         case .unsupportedFile(let kind):
-            // Translators: Why a feed's episode could not be downloaded: the file is of a kind TextMouth does not play. %@ is the file's type or extension, such as audio/x-flac.
+            // Translators: Feed episode download error. %@: file type or extension, such as audio/x-flac.
             return InterfaceText.line("feedDownloadError.message.unsupportedFile", "TextMouth can't play this kind of file (\(kind)).")
         case .importFailed(let reason):
             return reason
@@ -112,16 +112,16 @@ enum FeedDownloadWait: Equatable, Sendable {
     func reason(isPhone: Bool) -> String {
         switch self {
         case .network where isPhone:
-            // Translators: Why a feed item's download waits on an iPhone, after the note "Waiting to Download" on its row. Lower case, without a full stop.
+            // Translators: iPhone row wait reason after "Waiting to Download". Lowercase, no full stop.
             return InterfaceText.line("feedDownloadWait.reason.networkPhone", "it downloads once this iPhone is on a network without data limits")
         case .room(let bytes) where isPhone:
-            // Translators: Why a feed item's download waits on an iPhone, after the note "Waiting to Download" on its row: its storage lacks room. %@ is the size needed with its unit, such as 61 MB. Lower case, without a full stop.
+            // Translators: iPhone row wait reason after "Waiting to Download". %@: size needed (61 MB). Lowercase, no full stop.
             return InterfaceText.line("feedDownloadWait.reason.roomPhone", "it needs room for \(bytes.interfaceFileSize()) on this iPhone")
         case .network:
-            // Translators: Why a feed item's download waits, after the note "Waiting to Download" on its row. Lower case, without a full stop.
+            // Translators: Row wait reason after "Waiting to Download". Lowercase, no full stop.
             return InterfaceText.line("feedDownloadWait.reason.network", "it downloads once this Mac is on a network without data limits")
         case .room(let bytes):
-            // Translators: Why a feed item's download waits, after the note "Waiting to Download" on its row: the disk lacks room. %@ is the size needed with its unit, such as 61 MB. Lower case, without a full stop.
+            // Translators: Row wait reason after "Waiting to Download". %@: size needed (61 MB). Lowercase, no full stop.
             return InterfaceText.line("feedDownloadWait.reason.room", "it needs room for \(bytes.interfaceFileSize()) on this Mac")
         }
     }
@@ -462,7 +462,7 @@ final class FeedDownloadManager {
         }
         // Each of its items stopped but the one under way, not downloaded
         // now, each still whoever's it was.
-        for (feedID, entries) in Dictionary(grouping: stopping, by: \.feedID) {
+        for (feedID, entries) in stopping.grouped(by: \.feedID) {
             var itemIDs = Set(entries.map(\.itemID))
             if let underWay, underWay.feedID == feedID {
                 itemIDs.remove(underWay.itemID)
@@ -700,7 +700,7 @@ final class FeedDownloadManager {
         guard let record = store.record(of: request.feedID), let item = record.item(request.itemID),
               item.deletedDate == nil else { return .stopped }
         let feed = record.feed
-        DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_STARTED: \(item.title) (\(feed.title))")
+        DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_STARTED: \(feed.episodeTag(item.id))")
         announce(.downloadStarted(feedID: request.feedID, itemID: request.itemID))
         do {
             // A download goes to its feed's own folder (FR11); the feed's
@@ -719,7 +719,7 @@ final class FeedDownloadManager {
             } else {
                 book = try await downloadArticle(item, of: feed, request: request, restoring: kept)
             }
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FINISHED: \(item.title) (\(feed.title))")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FINISHED: \(feed.episodeTag(item.id))")
             announce(.downloadFinished(feedID: request.feedID, itemID: request.itemID, bookID: book.id))
             if current?.opensWhenDone == true {
                 library()?.openFeedBook(book.id)
@@ -745,7 +745,7 @@ final class FeedDownloadManager {
             let failure = Self.downloadError(error)
             if failure == .transfer(.cancelled) {
                 store.updateItem(request.itemID, of: request.feedID) { $0.state = .notDownloaded }
-                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_CANCELLED: \(item.title) (\(feed.title))")
+                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_CANCELLED: \(feed.episodeTag(item.id))")
                 announceCancelled([request])
                 return .stopped
             }
@@ -760,7 +760,7 @@ final class FeedDownloadManager {
                     putOff.append(asked)
                 }
                 store.updateItem(request.itemID, of: request.feedID) { $0.state = .waiting(wait.reason) }
-                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_WAITING: \(item.title) (\(feed.title)): \(wait.logName)")
+                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_WAITING: \(feed.episodeTag(item.id)): \(wait.logName)")
                 return .waiting
             }
             let message = failure.message(about: item.title)
@@ -772,7 +772,7 @@ final class FeedDownloadManager {
                 // item no longer counts (REV11 F4).
                 item.downloadOrigin = FeedDownloadOrigin.after(asked.origin, given: item.downloadOrigin)
             }
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FAILED: \(item.title) (\(feed.title)): \(failure.logName)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_FAILED: \(feed.episodeTag(item.id)): \(failure.logName)")
             announce(.downloadFailed(feedID: request.feedID, itemID: request.itemID, reason: message))
             return .failed
         }
@@ -904,7 +904,7 @@ final class FeedDownloadManager {
     /// line in the debug log. It is done before the download ends, so a
     /// reader the download opens shows the text at once.
     private func attachTranscript(_ document: TimedTextDocument, to book: Book, item: FeedItem, of feed: Feed) async {
-        let episode = "\(item.title) (\(feed.title))"
+        let episode = feed.episodeTag(item.id)
         let listed = library()?.feedBook(withID: book.id) ?? book
         let attached = await runBesideImports { Result { try FeedEpisodeExtras.attach(document, to: listed) } }
         switch attached {
@@ -1037,7 +1037,7 @@ final class FeedDownloadManager {
         let origin = latest(request).origin
         store.updateItem(request.itemID, of: request.feedID) { item in
             item.state = .downloaded(bookID: book.id)
-            item.downloadedDate = environment.now()
+            item.dateUnheardDownload(at: environment.now())
             item.downloadDeletedDate = nil
             item.downloadOrigin = FeedDownloadOrigin.after(origin, given: item.downloadOrigin)
         }
@@ -1066,11 +1066,11 @@ final class FeedDownloadManager {
                 try FeedItemPackage.removeWhole(book, in: TextMouthPaths.root) { try FileManager.default.removeItem(at: $0) }
             }
         } catch {
-            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_LEFT: \(book.title): \(reason), and its package could not be removed: \(error.localizedDescription)")
+            DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_LEFT: \(book.feedLogTag): \(reason), and its package could not be removed: \(type(of: error))")
             return
         }
         let how = asTheListenersDeletion ? "as Removal Behavior says" : "for good" // l10n: no (debug log text, which stays English)
-        DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DISCARDED: \(book.title): \(reason); its package removed \(how)")
+        DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DISCARDED: \(book.feedLogTag): \(reason); its package removed \(how)")
     }
 
     /// `request` as it stands now: the download under way when it is the
@@ -1479,7 +1479,7 @@ enum FeedQuitHold {
             longestWait: longestWait,
             kind: "feed downloads", // l10n: no (an id that groups pieces of one kind of work, never shown)
             finishing: {
-                // Translators: What the app is finishing before it quits, after "TextMouth is finishing up before it quits:". Lower case, without a full stop.
+                // Translators: Follows "TextMouth is finishing up before it quits:". Lowercase, no full stop.
                 InterfaceText.line("feedQuitHold.work", "keeping the place of your feed downloads for next time")
             }
         )

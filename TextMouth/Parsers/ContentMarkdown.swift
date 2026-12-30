@@ -574,7 +574,7 @@ package struct TableRowMarkdown {
         var rest: [UInt8] = []
         var position = 0
         // What spells a marker in a picture's source is the picture's own.
-        for item in (markers + pictures).sorted(by: { $0.range.lowerBound < $1.range.lowerBound }) where item.range.lowerBound >= position {
+        for item in (markers + pictures).sortedStably(by: { $0.range.lowerBound < $1.range.lowerBound }) where item.range.lowerBound >= position {
             found.append(item.silent)
             rest += bytes[position..<item.range.lowerBound]
             position = item.range.upperBound
@@ -718,6 +718,11 @@ package enum ContentMarkdown {
         "\(chapterMarkerPrefix)\(title)\(chapterMarkerSuffix)"
     }
 
+    /// A chapter's title is not part of the text of the page above it.
+    static func isChapterMarker(_ line: Substring) -> Bool {
+        line.hasPrefix(chapterMarkerPrefix) && line.hasSuffix(chapterMarkerSuffix)
+    }
+
     /// The text of a content.md whose bytes, read from `url`, are `bytes`, to
     /// be parsed. They are decoded as UTF-8 exactly as reading the file as a
     /// string decodes it, a leading byte-order mark dropped, so a load that
@@ -739,12 +744,13 @@ package enum ContentMarkdown {
         guard let text = String(data: bytes, encoding: .utf8) else {
             throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
         }
-        return restoringTableMarker(in: text, tables: tables)
+        return restoringMarkers(in: text, tables: tables)
     }
 
-    /// Supply a missing marker only for reading, including when Edit
-    /// Text compares two spellings of the words before it opens a file.
-    static func restoringTableMarker(in text: String, tables: TableReading?) -> String {
+    /// Resolve numbered equations and supply a missing table marker only
+    /// for reading, including Edit Text's comparison of two spellings.
+    static func restoringMarkers(in stored: String, tables: TableReading?) -> String {
+        let text = Equation.workingText(from: stored)
         guard let tables, TableLines(of: text) == nil else { return text }
         return TableLines(lostBy: text, reading: tables).text + text
     }
@@ -779,10 +785,11 @@ package enum ContentMarkdown {
         bookTitle: String,
         bookAuthor: String,
         contentIndex: BookContentIndex? = nil,
+        readsFootnotes: Bool = true,
         keptRaw: () -> Void = {}
     ) -> DocumentContent {
         let parsed = parseChapters(
-            markdown, bookTitle: bookTitle, bookAuthor: bookAuthor, contentIndex: contentIndex
+            markdown, bookTitle: bookTitle, bookAuthor: bookAuthor, contentIndex: contentIndex, readsFootnotes: readsFootnotes
         )
         logKeptRaw(parsed)
         // A plain text export can name the book without a second parse (FR30).
@@ -857,10 +864,12 @@ package enum ContentMarkdown {
         _ markdown: String,
         bookTitle: String,
         bookAuthor: String,
-        contentIndex: BookContentIndex?
+        contentIndex: BookContentIndex?,
+        readsFootnotes: Bool = true
     ) -> ParsedChapters {
         let tables = TableLines(of: markdown)
         let sections = splitChapters(markdown)
+        let notes = readsFootnotes ? MarkdownFootnotes.byChapter(sections) : [:]
         var refusedCount = 0
         var firstRefusal: RefusedChapter?
 
@@ -871,7 +880,8 @@ package enum ContentMarkdown {
         func chapter(of text: String, titled title: String, number: Int?) -> Chapter {
             do {
                 return try MarkdownDocParser.parseChapter(
-                    markdown: text, title: title, includeNavigationHeadings: true, tables: tables
+                    markdown: text, title: title, includeNavigationHeadings: true, tables: tables,
+                    prepared: readsFootnotes ? number.flatMap { notes[$0 - 1] } : MarkdownFootnotes(unchanged: text)
                 )
             } catch {
                 // The parser refuses only what nests too deeply, but whatever it
@@ -929,7 +939,8 @@ package enum ContentMarkdown {
     /// structure (FR78's phase 3): the chapter `parseMultiChapterMarkdown`
     /// numbers `index`, from the same split and the same parse, with where
     /// its lists, tables, emphasis, code, and quotations stand in its
-    /// reading text. Only that chapter is parsed.
+    /// reading text. A mark that points to another chapter also needs
+    /// the words of that chapter to locate the note there.
     ///
     /// The chapter's title and its headings are the parser's own here: the
     /// marker's title and the heading a chapter without headings is given
@@ -950,9 +961,27 @@ package enum ContentMarkdown {
         // A file without chapter markers is one chapter, the whole of it.
         let chapters = sections.isEmpty ? [(title: bookTitle, content: markdown)] : sections
         guard chapters.indices.contains(index) else { return nil }
-        return try MarkdownDocParser.parseChapterWithStructure(
-            markdown: chapters[index].content, title: chapters[index].title, includeNavigationHeadings: true, tables: tables
-        )
+        let notes = MarkdownFootnotes.byChapter(chapters)
+        /// Each end of a link uses the offsets of the same reading as speech.
+        func read(_ part: Int) throws -> (chapter: Chapter, structure: MarkdownStructure) {
+            try MarkdownDocParser.parseChapterWithStructure(
+                markdown: chapters[part].content, title: chapters[part].title, includeNavigationHeadings: true,
+                tables: tables, prepared: notes[part]
+            )
+        }
+        var page = try read(index)
+        guard notes[index] != nil else { return page }
+        let references = Set(page.structure.events.compactMap { event -> Int? in
+            if case let .note(number, _, false) = event { return number }
+            return nil
+        })
+        for (part, prepared) in notes where part != index && !prepared.definitions.isDisjoint(with: references) {
+            let other = try read(part)
+            for case let .note(number, offset, true) in other.structure.events where references.contains(number) {
+                page.structure.otherNotes[number] = MarkdownStructure.Note(chapter: part, offset: offset)
+            }
+        }
+        return page
     }
 
     /// The tag of the line that says a parse kept chapters as written.
@@ -1017,7 +1046,7 @@ package enum ContentMarkdown {
             // it, as the lines `components(separatedBy: "\n")` made kept it.
             let line = Substring(markdown.unicodeScalars[lineStart..<lineEnd])
             let nextLineStart = lineEnd < markdown.endIndex ? bytes.index(after: lineEnd) : lineEnd
-            if line.hasPrefix(chapterMarkerPrefix) && line.hasSuffix(chapterMarkerSuffix) {
+            if isChapterMarker(line) {
                 closeSection(at: lineStart)
                 current = (title: visibleChapterTitle(markerTitle(of: line)), contentStart: nextLineStart)
             } else if let marker = chapterMarkerFollowedByWords(in: line) {

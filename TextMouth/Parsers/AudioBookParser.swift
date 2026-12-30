@@ -484,7 +484,7 @@ package enum AudioBookParser {
             guard availableFiles.contains(clip.file),
                   clip.startTime.isFinite, clip.startTime >= 0,
                   clip.endTime.isFinite, clip.endTime >= 0,
-                  clip.endTime == 0 || clip.endTime > clip.startTime else {
+                  clip.empty == true ? clip.endTime == clip.startTime : (clip.endTime == 0 || clip.endTime > clip.startTime) else {
                 throw AudioParseError.invalidSegment
             }
         }
@@ -508,16 +508,15 @@ package enum AudioBookParser {
             // A section starts in its first clip's file.
             let filePath = audioDir.appendingPathComponent(segment.file).path
 
-            // A section lasts as long as its clips together, and each clip
-            // a positive time: it starts before its file ends, and any end
-            // other than 0 ("play to the end of the file") lies after its
-            // start and within the file.
+            // A section lasts as long as its remaining clips together.
+            // Empty clips still carry the heading and passage addresses.
             let duration = segment.clips.reduce(0) { total, clip in
+                if clip.empty == true { return total }
                 let end = clip.endTime == 0 ? fileDurations[clip.file, default: 0] : clip.endTime
                 return total + (end - clip.startTime)
             }
 
-            let placeholderLength = placeholderLength(for: max(1, duration))
+            let placeholderLength = duration == 0 ? 1 : placeholderLength(for: max(1, duration))
             let placeholderText = String(repeating: " ", count: max(1, placeholderLength))
             let pages = segment.pageBreaks(characterCount: placeholderLength, duration: duration, limit: remainingPages)
             remainingPages -= pages.count
@@ -633,6 +632,9 @@ package enum AudioBookParser {
                 // Every file a clip names was measured before any section
                 // is bounded, so the default never applies.
                 let fileDuration = fileDurations[clip.file, default: 0]
+                if clip.empty == true, clip.startTime <= fileDuration + endTolerance(forFileLasting: fileDuration) {
+                    return clip.joined(within: fileDuration)
+                }
                 guard clip.startTime < fileDuration else {
                     throw AudioParseError.sectionStartsPastEnd(
                         section: name, file: clip.file, start: clip.startTime, fileDuration: fileDuration
@@ -762,23 +764,23 @@ package enum AudioParseError: LocalizedError, Equatable, SelfDescribingCase {
     /// What a listener can do about a section that does not fit its file:
     /// the sentence that ends every such message.
     package static var mismatchAdvice: String {
-        // Translators: Last sentence of an import failure: a section of a segmented audiobook does not fit the audio file it names, so the book's navigation (its manifest or headings) does not match its audio.
+        // Translators: Audiobook import error, last sentence (navigation and audio mismatch).
         InterfaceText.line("audioParseError.mismatchAdvice", "The book's navigation does not match its audio; get a fresh copy and import it again.")
     }
 
     package var errorDescription: String? {
         switch self {
         case .invalidDuration:
-            // Translators: Why an audio book could not be imported: the length of its audio could not be measured.
+            // Translators: Audiobook import error: duration could not be measured.
             return InterfaceText.line("audioParseError.invalidDuration", "Could not determine audio duration.")
         case .noAudioFiles:
-            // Translators: Why an audio book could not be imported: none of the files in it is an audio file TextMouth reads.
+            // Translators: Audiobook import error: no supported audio files.
             return InterfaceText.line("audioParseError.noAudioFiles", "No supported audio files found.")
         case .unsupportedFormat:
-            // Translators: Why an audio file could not be imported: TextMouth does not read its audio format.
+            // Translators: Audio import error: unsupported audio format.
             return InterfaceText.line("audioParseError.unsupportedFormat", "Unsupported audio format.")
         case .invalidSegment:
-            // Translators: Why an audio book could not be imported: one of its sections names a file that is not there, or a start and end time that do not make a range.
+            // Translators: Audiobook import error: missing file or bad time range in section.
             return InterfaceText.line("audioParseError.invalidSegment", "An audio section refers to a missing file or an invalid time range.")
         case .unplayableFile(let file, let problem):
             // Damage is described as it is for every other kind of book; a valid file whose samples
@@ -789,19 +791,19 @@ package enum AudioParseError: LocalizedError, Equatable, SelfDescribingCase {
         // heard as a time of day.
         case .sectionStartsPastEnd(let section, let file, let start, let fileDuration):
             return SentenceWording.joined([
-                // Translators: First sentence of why an audiobook could not be imported: a section starts after the end of its audio file. %1$@ is the section, such as "heading “Tide Tables”" or "untitled heading 3" (a masculine noun phrase in English, without its article); %2$@ is how far into the file it starts and %4$@ how long the file is, both spoken times; %3$@ is the file's name.
+                // Translators: Import error, first sentence. %1$@: section (without article). %2$@: start time. %3$@: file name. %4$@: file length (spoken times).
                 InterfaceText.line("audioParseError.sectionStartsPastEnd", "The \(section.phrase) starts \(TimeFormatting.spoken(start)) into “\(file)”, which is only \(TimeFormatting.spoken(fileDuration)) long."),
                 Self.mismatchAdvice,
             ])
         case .sectionEndsPastEnd(let section, let file, let end, let fileDuration):
             return SentenceWording.joined([
-                // Translators: First sentence of why an audiobook could not be imported: a section ends after the end of its audio file. %1$@ is the section, such as "heading “Tide Tables”" or "untitled heading 3" (a masculine noun phrase in English, without its article); %2$@ is how far into the file it ends and %4$@ how long the file is, both spoken times; %3$@ is the file's name.
+                // Translators: Import error, first sentence. %1$@: section (without article). %2$@: end time. %3$@: file name. %4$@: file length (spoken times).
                 InterfaceText.line("audioParseError.sectionEndsPastEnd", "The \(section.phrase) ends \(TimeFormatting.spoken(end)) into “\(file)”, which is only \(TimeFormatting.spoken(fileDuration)) long."),
                 Self.mismatchAdvice,
             ])
         case .sectionStartsBeforeEarlierSection(let section, let file, let start, let earlierSection, let earlierStart):
             return SentenceWording.joined([
-                // Translators: First sentence of why an audiobook could not be imported: a section starts before another section that comes earlier in the book and is in the same audio file. %1$@ and %4$@ are sections, such as "heading “Tide Tables”" or "untitled heading 3" (masculine noun phrases in English, without their article); %2$@ and %5$@ are how far into the file each starts, spoken times; %3$@ is the file's name.
+                // Translators: Import error, first sentence. %1$@, %4$@: sections (without article). %2$@, %5$@: spoken start times. %3$@: file name.
                 InterfaceText.line("audioParseError.startsBeforeEarlierSection", "The \(section.phrase) starts \(TimeFormatting.spoken(start)) into “\(file)”, before the earlier \(earlierSection.phrase), which starts \(TimeFormatting.spoken(earlierStart)) in."),
                 Self.mismatchAdvice,
             ])
@@ -897,10 +899,10 @@ package struct AudioSectionName: Equatable, Sendable, CustomDebugStringConvertib
     /// spaces, so the message stays one line.
     package var phrase: String {
         guard !oneLineTitle.isEmpty else {
-            // Translators: How an error names a section of an audiobook whose heading has no title, in a sentence such as "The untitled heading 3 starts …". %@ is the heading's place among the book's headings, from 1, an identifier written without digit grouping. A masculine noun phrase in English, without its article, starting with a lowercase letter.
+            // Translators: Section phrase after "The" (lowercase, no article). %@: 1-based index (no digit grouping).
             return InterfaceText.line("audioSectionName.phrase.untitled", "untitled heading \(String(number))")
         }
-        // Translators: How an error names a section of an audiobook by its heading's title, in a sentence such as "The heading “Tide Tables” starts …". %@ is the title. A masculine noun phrase in English, without its article, starting with a lowercase letter.
+        // Translators: Section phrase after "The" in errors (lowercase, no article). %@: heading title.
         return InterfaceText.line("audioSectionName.phrase.heading", "heading “\(oneLineTitle)”")
     }
 

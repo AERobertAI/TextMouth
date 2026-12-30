@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - The Reader of content.xml
 
@@ -47,6 +48,11 @@ package final class ODTContentReader: ODTXMLReader {
     /// Gathers the blocks.
     private let writer: OfficeBlockWriter
 
+    /// A draw:object can reference a package part or hold the MathML
+    /// itself. Ignore the other contents of an embedded document.
+    private var objectDepth: Int?
+    private(set) var equations = OfficeEquations()
+
     /// Whether comments are read, and the name of who wrote the one that has
     /// begun, while it is being read.
     private let readsComments = MarginReading.current.readsComments
@@ -76,6 +82,8 @@ package final class ODTContentReader: ODTXMLReader {
         /// Whether it holds a text box or paragraphs of its own: those are
         /// read, and its description, which often repeats them, is not.
         var holdsWords = false
+        /// When readable, this takes the place of the preview and its label.
+        var formula: Equation?
         /// The file of the picture it shows, or empty for a chart, a formula,
         /// or another object; nil for one that shows none, or that the author
         /// calls decoration.
@@ -190,6 +198,7 @@ package final class ODTContentReader: ODTXMLReader {
     /// Text: a description's, or a paragraph's words. White space of the
     /// markup between a note's or a frame's tags is no part of the paragraph.
     package override func characters(_ text: String) {
+        if objectDepth != nil { equation.characters(text); return }
         guard hasTextBody else {
             return collector.isInMasterPage ? collector.characters(text) : names.characters(text)
         }
@@ -219,8 +228,20 @@ package final class ODTContentReader: ODTXMLReader {
 
     /// What starting the element `name` does.
     private func start(_ name: String, _ attributes: [String: String]) throws {
+        if objectDepth != nil {
+            _ = equation.start(name, attributes)
+            return
+        }
         if Self.pictureElements.contains(name), let last = anchored.indices.last, anchored[last].picture == nil {
-            anchored[last].picture = attributes["xlink:href"] ?? ""
+            anchored[last].picture = pictureName(name, attributes: attributes)
+        }
+        if name == "draw:object", let last = anchored.indices.last, !anchored[last].isDecoration {
+            if let href = attributes["xlink:href"], !href.isEmpty {
+                anchored[last].formula = linkedEquation(href)
+                return skipSubtree()
+            }
+            objectDepth = depth
+            return
         }
         if readsComments, name == "office:annotation" { return beginComment() }
         // What is skipped altogether: not text, or text that is not read.
@@ -304,6 +325,11 @@ package final class ODTContentReader: ODTXMLReader {
 
     /// What ending the element `name` does.
     private func end(_ name: String) throws {
+        if let objectDepth {
+            if let formula = equation.end(), let last = anchored.indices.last { anchored[last].formula = formula }
+            if depth == objectDepth { self.objectDepth = nil }
+            return
+        }
         switch name {
         case "text:p", "text:h": try writer.endParagraph()
         case "text:span", "text:a", "draw:a": writer.endSpan()
@@ -333,7 +359,7 @@ package final class ODTContentReader: ODTXMLReader {
         if name == "text:note" || name.hasPrefix("draw:") {
             guard let finished = anchored.popLast() else { return }
             try readDescription(finished)
-            if finished.standsInLine { writer.partWords() }
+            if finished.standsInLine, finished.formula == nil { writer.partWords() }
         }
     }
 
@@ -346,16 +372,22 @@ package final class ODTContentReader: ODTXMLReader {
     /// decoration; any other shape with neither is silent, and so is one that
     /// holds words of its own (a text box).
     private func readDescription(_ shape: Anchored) throws {
+        guard !shape.holdsWords else { return }
         let words = PictureMarkdown.words(
             description: shape.description, title: shape.title, picture: shape.isDecoration ? nil : shape.picture
         )
-        guard !words.isEmpty, !shape.holdsWords else { return }
-        if shape.standsInLine, writer.currentRun != nil { return try writer.addPicture(words) }
+        guard shape.formula != nil || !words.isEmpty else { return }
+        // A formula is text, even with picture descriptions turned off.
+        func writeObject() throws {
+            if let formula = shape.formula { try writer.addLiteral(equations.mark(formula)) }
+            else { try writer.addPicture(words) }
+        }
+        if shape.standsInLine, writer.currentRun != nil { return try writeObject() }
         // It stays part of the link around its anchor.
         var run = OfficeRun()
         run.link = writer.currentRun?.link
         writer.beginParagraph(kind: .body, run: run)
-        try writer.addPicture(words)
+        try writeObject()
         try writer.endParagraph()
     }
 
@@ -494,7 +526,7 @@ package final class ODTContentReader: ODTXMLReader {
         let level = min(max(attributes["text:level"].flatMap(Int.init) ?? 1, 1), Self.mostListLevels) - 1
         let counts = writer.flow.listCounts.paragraphs[id ?? ""]
         let previous = counts?[level]
-        let inherited = (0...level).reversed().lazy.compactMap { counts?[$0]?.style }.first
+        let inherited = (0...level).reversed().firstResult { counts?[$0]?.style }
         let style = attributes["text:style-name"] ?? inherited
         let continues = attributes["text:continue-numbering"]
         let sameList = id != nil || (previous?.style == style && continues != "false" && continues != "0")

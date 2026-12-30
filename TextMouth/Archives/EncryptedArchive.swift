@@ -27,10 +27,10 @@ package struct EncryptedArchiveError: LocalizedError, LogDescribing, Equatable {
     package var errorDescription: String? {
         let shown = names.prefix(Self.namesShown).map { "“\($0)”" }
         let list = names.count > shown.count
-            // Translators: The first three file names a ZIP archive's password kept TextMouth from reading, then a word that says there were others. %@ is the three names, in quotes, separated by commas.
+            // Translators: Locked ZIP file list when more than three. %@: first three file names, quoted and comma-separated.
             ? InterfaceText.line("encryptedArchive.namesAndOthers", "\(shown.joined(separator: ", ")), and others")
             : CountWording.list(Array(shown))
-        // Translators: Why a ZIP archive could not be imported: its files are protected by a password, which TextMouth cannot use. %@ is the names of the files it could not read, in quotes.
+        // Translators: ZIP import error. %@: quoted names of unreadable files.
         return InterfaceText.line("encryptedArchive.protected", "This ZIP archive is protected by a password. It couldn't read \(list).")
     }
 

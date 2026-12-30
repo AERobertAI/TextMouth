@@ -11,7 +11,7 @@ enum PhoneShortcutWording {
 
     /// Also read before recording, where an intercepted key would leave silence.
     static var reserved: String {
-        // Translators: Hardware keyboard help. Keep VoiceOver and the names of Apple's two keyboard navigation features recognizable.
+        // Translators: Hardware keyboard help. Keep VoiceOver and Apple's two keyboard navigation feature names.
         InterfaceText.line("phoneShortcut.reserved", "VoiceOver may use Control-Option or Caps Lock. Quick Nav may use arrows and letters. Full Keyboard Access may use Space. Command-Space and Command-Tab are reserved. If a key does nothing, try another shortcut.")
     }
 }
@@ -46,6 +46,8 @@ struct PhoneShortcuts {
     /// What Settings' key does on this screen (FR123), or nil where it has
     /// none, as in a sheet.
     var openSettings: Handler? = nil
+    /// UIKit's standard Paste, only on the Library list outside Edit Mode.
+    var pasteAddress: Handler? = nil
     /// Cancel of the import or conversion card, or nil while neither shows work. Ask at the press, even if the card has
     /// scrolled away.
     var cancelProgress: (@MainActor () -> Handler?)? = nil
@@ -86,6 +88,8 @@ struct PhoneShortcuts {
     var fixedKeys: [(name: String, key: KeyBinding)] {
         var keys: [(name: String, key: KeyBinding)] = []
         if openSettings != nil { keys.append((PhoneRowWording.settingsTitle, Self.settings)) }
+        // UIKit owns this chord. Name it only where it opens Add from URL.
+        if pasteAddress != nil { keys.append((AddFromURLWording.pasteAddress, KeyBinding(key: "v", command: true))) }
         if cancelProgress != nil {
             keys += [ImportProgressWording.cancelButtonLabel, OggConversionWording.cancelButtonLabel].map { ($0, Self.stopProgress) }
         }
@@ -184,7 +188,7 @@ struct PhoneShortcuts {
 
     /// `entries(_:)` by action, each action's keys in their own order.
     func keys(_ manager: KeyboardShortcutManager) -> [ShortcutAction: [KeyBinding]] {
-        Dictionary(grouping: entries(manager), by: \.0).mapValues { $0.map(\.1) }
+        entries(manager).grouped(by: \.0).mapValues { $0.map(\.1) }
     }
 
     /// Preserve the Mac's category and action order, including both press counts.
@@ -549,15 +553,18 @@ extension PhoneShortcuts {
             }
         case .speakDownloadProgress: return { library.speakDownloadProgress() }
         case .syncNow:
-            let center = SyncCenter.shared
-            guard PhoneSyncSettingsModel.offersSyncNowOnSummary(center.status) else { return nil }
-            return { PhoneSyncSettingsModel.syncNow(in: library) { center.syncNow() } }
+            return {
+                let center = SyncCenter.shared
+                // The key is on every list of keys. With sync off, its silence would pass for a sync.
+                guard PhoneSyncSettingsModel.offersSyncNowOnSummary(center.status) else { return PhoneAnnouncer.say(SyncWording.statusOff) }
+                PhoneSyncSettingsModel.syncNow(in: library) { center.syncNow() }
+            }
         default: return nil
         }
     }
 
     static let reader = Set(controls.keys).union(bookCommands.keys).union(common).union([
-        .releaseMediaControls, .moveBetweenContentAndControls,
+        .releaseMediaControls, .moveBetweenContentAndControls, .searchLibrary,
         .increaseSpeed, .decreaseSpeed, .nextHeading, .previousHeading, .nextBookmark, .previousBookmark,
         .cycleForwardNavigationUnit, .cycleBackwardNavigationUnit, .whereAmIFull,
         .restartSleepTimer, .copyReadingPosition, .speakInfo, .speakFullInfo, .goToLibrary

@@ -107,6 +107,29 @@ The parsers, services, models, view models, and views all use them.
   The performance baselines time the first, and FeedIndexFiles.encoded says in a comment why it keeps the standard sort.
   Write the helper for a new sort unless it is such a sort.
 
+## One copy of a loop
+<!-- id: loops-in-one-copy; keys: dictionaryKeepingFirst, firstByID, grouped(by:), mapPairs, keepingEntries, code size, specialization, TL125; src: TextMouth/Models/Library.swift, TextMouth/Models/LenientFields.swift, TextMouth/Models/ReadingList.swift, TextMouth/Services/OffMainWork.swift -->
+
+At the top of `Library.swift` stand four more loops that the whole app shares, kept to one copy as the sorts above are:
+- `dictionaryKeepingFirst(_:)` indexes rows by a key, and the first of two with one key counts, as in a search from the start; `firstByID` does it for folders and bookmarks;
+- `grouped(by:)` gives the rows of each key in their own order;
+- `mapPairs(with:_:)` goes through two sequences together;
+- `keepingEntries(where:)` filters a dictionary.
+
+They cost several times as much for each element as the plain call.
+What goes through a whole library as its rows are shown or moved, or through every clip of a recording, keeps the plain call; `[Book]` has a `firstByID` of its own for that.
+`LenientFields`, `UnreadableFields` and `OffMainWork` are one copy for every type too, and a field that is missing or fine takes no step that only a repair needs.
+
+## Large values that are shared
+<!-- id: shared-large-values; keys: Boxed, indirect case, final class, copy-on-write, LoadedContent, ContentAnalysisSummary, code size, TL125; src: TextMouth/Models/AudioEditPlaces.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/TranscriptCleanup.swift -->
+
+A struct with many fields costs code in every type that holds it, for each copies the fields one by one.
+So a large value that travels whole is one reference:
+- **Never changed once it is made:** a final class with constants only, as `ContentAnalysisSummary`, `TMBImportSource`, `TranscriptCleanup.Preview` and the reading inside `ReaderViewModel.LoadedContent`.
+- **The payload of an enum's case:** an `indirect` case, as in `BookTextEdit.Text`, `BookExportFile.Source` and `AudioEditSetAside.Item`; it stays a plain value.
+- **Changed in place:** `@Boxed`, which copies the storage at the first change of a shared one, as `AudioEditPlaces.Mark` and [Book's fields](state/library-index.md#a-books-row-in-memory).
+  The mark's fields and their keys stand in its private `Fields`: a property stored beside them would compile and be lost at the next save.
+
 ## ListNeighbors
 <!-- id: listneighbors; keys: next book, previous book, following element; src: TextMouth/Models/ListNeighbors.swift -->
 
@@ -221,8 +244,10 @@ AudioTrackPlan (Parsers/AudioManifest.swift): the one arrangement of a multi-fil
 ## ChapterPauses
 <!-- id: chapterpauses; keys: silence between chapters, gap, pause after chapter, manifest pauses, equality; src: TextMouth/Parsers/ChapterPauses.swift, TextMouth/Services/BookManifestEditing.swift -->
 
-ChapterPauses (Parsers/ChapterPauses.swift): the reader's one source of pauses between chapters.
-Two values are equal when they give the same pause after every chapter, whatever list made them: init(afterEachChapter:) drops trailing entries of no pause, so ChapterPauses.none equals every list of zeros, such as the one a manifest with no pause gives.
+`ChapterPauses.pause(afterChapter:headingPause:)` gives the reader one wait at each boundary.
+`init(afterEachChapter:)` drops trailing zeros so that manifests with the same pauses compare equal.
+`beginsGroup` checks for body text since the previous title, even across chapter files.
+The reader and spoken export share that check so consecutive titles have one pause.
 The manifest TextMouth writes for a book that had none (pauseBetweenTracksMs 0) is therefore no edit when BookManifestEditSessions.manifest(_:at:arranges:as:tracks:showingPauses:owed:) compares its pauses with an open reader's.
 
 ## Heading announcement

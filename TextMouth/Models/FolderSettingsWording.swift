@@ -13,51 +13,51 @@ enum FolderSettingsWording {
 
     /// The sheet's navigation title (the window's title while it is open).
     static var title: String {
-        // Translators: Text of the Folder Settings sheet, which shows one library folder's facts and its listening options. The sheet's navigation title (the window's title while it is open).
+        // Translators: Folder Settings sheet navigation title and Library toolbar button title.
         InterfaceText.line("common.folderSettings", "Folder Settings")
     }
 
     /// The label of the folder's place: the folder that holds it.
     static var locationLabel: String {
-        // Translators: Text of the Folder Settings sheet, which shows one library folder's facts and its listening options. The label of the folder's place: the folder that holds it.
+        // Translators: Library path label on Library Not Available screen; parent folder label in Folder Settings.
         InterfaceText.line("common.location", "Location")
     }
 
     /// The label of the books in the folder and every folder below it.
     static var booksLabel: String {
-        // Translators: Text of the Folder Settings sheet, which shows one library folder's facts and its listening options. The label of the books in the folder and every folder below it.
+        // Translators: Library and Search Library VoiceOver rotor; Folder Settings label; view filter checkbox.
         InterfaceText.line("common.books", "Books")
     }
 
     /// The label of the folder's own subfolders, shown only when it has any.
     static var subfoldersLabel: String {
-        // Translators: Text of the Folder Settings sheet, which shows one library folder's facts and its listening options. The label of the folder's own subfolders, shown only when it has any.
+        // Translators: Folder Settings sheet label for the folder's subfolders.
         InterfaceText.line("folderSettings.subfoldersLabel", "Subfolders")
     }
 
     /// The label of the feeds inside the folder, shown only when it has any.
     static var feedsLabel: String {
-        // Translators: Text of the Folder Settings sheet, which shows one library folder's facts and its listening options. The label of the feeds inside the folder, shown only when it has any.
+        // Translators: Library section heading, Folder Settings label, and view filter checkbox. Title case.
         InterfaceText.line("common.feeds", "Feeds")
     }
 
     /// The label of the time left in all the folder's books, shown only
     /// when it is known.
     static var timeRemainingLabel: String {
-        // Translators: Text of the Folder Settings sheet, which shows one library folder's facts and its listening options. The label of the time left in all the folder's books, shown only when it is known.
+        // Translators: Folder Settings sheet label for time left across its books.
         InterfaceText.line("folderSettings.timeRemainingLabel", "Time remaining")
     }
 
     /// The heading over the listening options.
     static var listeningHeading: String {
-        // Translators: Text of the Folder Settings sheet, which shows one library folder's facts and its listening options. The heading over the listening options.
+        // Translators: Folder Settings sheet heading over listening options.
         InterfaceText.line("folderSettings.listeningHeading", "Listening")
     }
 
     /// What the sheet says in place of the folder, when the folder was
     /// deleted in another window while the sheet was open.
     static var folderGone: String {
-        // Translators: Text of the Folder Settings sheet, which shows one library folder's facts and its listening options. What the sheet says in place of the folder, when the folder was deleted in another window while the sheet was open.
+        // Translators: Folder Settings sheet message when the folder was deleted elsewhere.
         InterfaceText.line("folderSettings.folderGone", "This folder is no longer in the library.")
     }
 

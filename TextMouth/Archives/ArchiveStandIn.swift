@@ -40,45 +40,45 @@ extension RARError: LocalizedError, LogDescribing {
 package enum RARWording {
     /// A RAR archive that does not hold together.
     package static var damaged: String {
-        // Translators: Why a RAR archive (or a comic in one) could not be opened: its file is damaged or cut short. RAR is a format's name.
+        // Translators: RAR open error: damaged or truncated file. RAR is a format name.
         InterfaceText.line("rar.damaged", "The RAR archive is damaged or incomplete.")
     }
     /// A RAR archive of many books that needs a password, which a batch
     /// import cannot ask for.
     package static var passwordProtected: String {
-        // Translators: Why a RAR archive could not be imported: it is protected by a password.
+        // Translators: RAR import error: password-protected archive.
         InterfaceText.line("rar.passwordProtected", "The RAR archive is protected by a password.")
     }
     /// RAR 3 and 4 cannot tell a wrong password from damage.
     package static var wrongPasswordOrDamaged: String {
-        // Translators: Said and shown when a typed password does not open a RAR archive of a kind that cannot tell a wrong password from a damaged file.
+        // Translators: Shown and spoken when RAR unlock fails (format cannot distinguish wrong password from damage).
         InterfaceText.line("rar.wrongPasswordOrDamaged", "Wrong password, or the archive is damaged.")
     }
     /// A RAR archive packed in a way this reader does not read.
     package static var unsupported: String {
-        // Translators: Why a RAR archive could not be opened: it was packed in a way TextMouth does not read.
+        // Translators: RAR open error: unsupported compression or archive format.
         InterfaceText.line("rar.unsupported", "The RAR archive is packed in a way TextMouth can't read.")
     }
     /// A RAR archive past what TextMouth holds or unpacks.
     package static var tooLarge: String {
-        // Translators: Why a RAR archive could not be opened: it is larger than TextMouth can open.
+        // Translators: RAR open error: archive too large to open.
         InterfaceText.line("rar.tooLarge", "The RAR archive is too large for TextMouth to open.")
     }
     /// A multi-volume RAR archive whose part `name` is missing.
     package static func missingVolume(named name: String) -> String {
-        // Translators: Why a RAR archive could not be opened: it comes in several files (parts), and the one named is not among them. The argument is that file's name. What to do follows: the parts must be chosen together.
+        // Translators: RAR open error: multi-part archive missing a volume. %@: missing file name.
         InterfaceText.line("rar.missingVolumeNamed", "The RAR archive has several parts, and “\(name)” is missing. Put all the parts in one folder, then choose them together.")
     }
     /// Why a file named as a part of the archive `name` was left out of it: the archive says that it ends before it.
     package static func isWhole(_ name: String) -> String {
-        // Translators: Why a RAR file could not be imported. Its name says that it is a part of the archive %@ (a file's name), but that archive was imported and has all its parts without this file. It follows the sentence "Could not import “Dune.part4.rar”."
+        // Translators: RAR import error after "Could not import …": extra volume not needed by archive. %@: archive file name.
         InterfaceText.line("rar.isWhole", "It isn't part of “\(name)”, which is complete without it.")
     }
     /// A multi-volume RAR archive whose parts' names don't match their order, as after one was renamed, so that none can be
     /// named as the missing one (`RARFileVolumes.missingName`). The advice can be followed on a Mac and on an iPhone, which
     /// sees only the files chosen or sent.
     package static var missingVolume: String {
-        // Translators: Why a RAR archive could not be opened: it comes in several files (parts), and what the files hold is not in the order that their names say, as after someone renamed one. What to do follows: the parts must be chosen together.
+        // Translators: RAR open error: multi-part archive volumes renamed or out of order.
         InterfaceText.line("rar.missingVolume", "The RAR archive has several parts, and their names don't match their order. Give the parts their original names, put them all in one folder, then choose them together.")
     }
 }
@@ -87,7 +87,7 @@ package enum RARWording {
 package enum ArchiveStandInWording {
     /// No name from inside a protected book needs to be revealed.
     package static var unusableName: String {
-        // Translators: A file in a RAR, 7z or tar archive has no name, or its name cannot fit in the temporary ZIP used to read it.
+        // Translators: Archive import error: file name empty or too long for ZIP.
         InterfaceText.line("archiveEntry.unusableName", "A file name in this archive is empty or too long for TextMouth to use.")
     }
 }
@@ -332,6 +332,11 @@ package enum ArchiveStandIn {
 
             /// The file at `url` as it is now; nil when it cannot be read.
             package init?(of url: URL) {
+                #if os(macOS)
+                // A short-lived command cannot wait for the cache timer.
+                // A nil source unlinks the stand-in as soon as it opens.
+                if TextMouthRuntime.isTerminalCommand { return nil }
+                #endif
                 guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.resolvingSymlinksInPath().path),
                       let size = (attributes[.size] as? NSNumber)?.int64Value,
                       let modified = attributes[.modificationDate] as? Date else { return nil }

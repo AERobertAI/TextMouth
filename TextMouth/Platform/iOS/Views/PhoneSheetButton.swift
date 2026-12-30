@@ -72,6 +72,9 @@ extension View {
     /// press, after checking the front screen and VoiceOver modifiers.
     /// A trait for the screen alone, as `.isModal`, goes before this: SwiftUI
     /// gives one added after it to the empty witness too.
+    /// One copy, as in StableSort, for the bodies of all sheets.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func phoneSheetEscape(save: (@MainActor () -> Void)? = nil, perform action: @escaping @MainActor () -> Void) -> some View {
         accessibilityAction(.escape) { action() }.phoneSheetKeys(escape: action, save: save)
     }

@@ -180,6 +180,7 @@ extension AudioEditorModel {
         if prompt == .insertChapter, let problem = chapterPlaceProblem {
             return announce(problem)
         }
+        promptPlace = cursor
         self.prompt = prompt
     }
 
@@ -222,15 +223,13 @@ extension AudioEditorModel {
             let length = silenceLength(typed: text)
             problem = length.problem
             if let seconds = length.seconds {
-                Task { await insertSilence(seconds) }
+                Task { await insertSilence(seconds, at: promptPlace) }
             }
         case .insertChapter:
             let title = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            // The place is looked at again: audio playing on behind the sheet
-            // takes the cursor with it, to the very end at last.
-            problem = title.isEmpty ? AudioEditorWording.chapterNeedsTitle : chapterPlaceProblem
+            problem = title.isEmpty ? AudioEditorWording.chapterNeedsTitle : nil
             if problem == nil {
-                Task { await insertChapter(titled: title) }
+                Task { await insertChapter(titled: title, at: promptPlace) }
             }
         }
         if let problem {

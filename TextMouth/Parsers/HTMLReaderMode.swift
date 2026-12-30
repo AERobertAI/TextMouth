@@ -251,7 +251,7 @@ package enum HTMLReaderMode {
 
     /// The line under an article's title in reader mode: where it came from.
     package static func fromHost(_ host: String) -> String {
-        // Translators: Line under a web article's title as TextMouth reads it in reader mode. %@ is the web site's host name, such as example.com.
+        // Translators: Line under web article title in reader mode. %@: site host name (example.com).
         InterfaceText.line("htmlReading.fromHost", "From \(host)")
     }
 
@@ -297,7 +297,7 @@ package enum SavedArticleHTML {
         }
         parts.append(body)
         if let link {
-            // Translators: The line that starts the link to an article's web page, at the end of the article's text as TextMouth saves it as a book. The article's address follows as a link.
+            // Translators: Line before web-page link at end of saved article book.
             let readOnTheWeb = InterfaceText.line("feedEpisodeImporter.articleHTML", "Read on the web:")
             parts.append("<p>\(escaped(readOnTheWeb)) <a href=\"\(escaped(link.absoluteString))\">\(escaped(FeedHost.of(link)))</a></p>")
         }

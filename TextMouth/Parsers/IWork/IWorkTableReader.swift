@@ -127,7 +127,7 @@ extension IWorkContentReader {
                 let number = Int(clamping: entry.integer(1) ?? 0)
                 if numbers.insert(number).inserted { entries.append((number, tile)) }
             }
-            tiles = entries.sorted { $0.number < $1.number }
+            tiles = entries.sortedStably { $0.number < $1.number }
         }
 
         /// The indexes whose header says the row or column is hidden: in a
@@ -185,7 +185,7 @@ extension IWorkContentReader {
                 let (index, overflow) = base.addingReportingOverflow(Int(clamping: info.integer(1) ?? 0))
                 if !overflow { rows.append((index, info)) }
             }
-            return rows.sorted { $0.index < $1.index }
+            return rows.sortedStably { $0.index < $1.index }
         }
 
         /// The text of each cell of the row `info` (`TST.TileRowInfo`) that

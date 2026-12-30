@@ -21,7 +21,7 @@ enum RecordingWording {
     /// opens it, in the File and Library menus, is named by its action
     /// (`ShortcutAction.newRecording.title`).
     static var windowTitle: String {
-        // Translators: Title of the Record window, which VoiceOver reads as the window's name, and the name of its group of buttons in the Shortcuts settings.
+        // Translators: Record window title (VoiceOver) and its Shortcuts settings group heading.
         InterfaceText.line("common.newRecording", "New Recording")
     }
 
@@ -29,17 +29,17 @@ enum RecordingWording {
 
     /// The microphone pop-up's label.
     static var microphoneLabel: String {
-        // Translators: Label of the pop-up in the Record window that chooses the microphone to record from.
+        // Translators: Label of Record window Microphone pop-up.
         InterfaceText.line("recording.microphoneLabel", "Microphone")
     }
     /// The microphone pop-up's hint. The iPhone's leaves out macOS's own
     /// input, which it has not.
     static func microphoneHint(isPhone: Bool = ThisDevice.isPhone) -> String {
         guard !isPhone else {
-            // Translators: VoiceOver hint of the Microphone picker on the iPhone's New Recording screen. TextMouth is the app's name.
+            // Translators: Hint of iPhone New Recording Microphone picker. Keep TextMouth.
             return InterfaceText.line("recording.microphoneHint.phone", "The microphone to record from. TextMouth remembers it.")
         }
-        // Translators: VoiceOver hint and tooltip of the Microphone pop-up in the Record window. TextMouth is the app's name.
+        // Translators: Hint and tooltip of Record window Microphone pop-up. Keep TextMouth.
         return InterfaceText.line("recording.microphoneHint", "The microphone to record from. TextMouth remembers it; the input macOS uses elsewhere is unchanged.")
     }
     /// A Bluetooth headset's microphone on the iPhone when it records only
@@ -47,12 +47,12 @@ enum RecordingWording {
     /// plainly so nobody chooses it expecting more: "AirPods Pro, call
     /// quality".
     static func callQualityMicrophone(_ name: String) -> String {
-        // Translators: Name of a Bluetooth headset's microphone in the iPhone's Microphone picker when it can only record in the narrow sound quality of a phone call. %@ is the headset's name.
+        // Translators: iPhone Microphone picker entry for narrow call-quality Bluetooth microphone. %@: headset name.
         InterfaceText.line("recording.callQualityMicrophone", "\(name), call quality")
     }
     /// What the pop-up shows when no microphone is connected.
     static var noMicrophone: String {
-        // Translators: What the Microphone pop-up in the Record window shows when no microphone is connected.
+        // Translators: Microphone pop-up text when no microphone is connected.
         InterfaceText.line("recording.noMicrophone", "No microphone connected")
     }
 
@@ -60,12 +60,12 @@ enum RecordingWording {
 
     /// The title field's label.
     static var titleLabel: String {
-        // Translators: Label of the field in the Record window that names the recording, which becomes the audiobook's title.
+        // Translators: Field label (marker, recording, Edit Details) and Sort option (books and feed-only views).
         InterfaceText.line("common.title", "Title")
     }
     /// The title field's hint.
     static var titleHint: String {
-        // Translators: VoiceOver hint and tooltip of the Title field in the Record window.
+        // Translators: Hint and tooltip of Title field in Record window.
         InterfaceText.line("recording.titleHint", "The audiobook's title in your library.")
     }
     /// The title a recording starts with: "Recording" and when the window
@@ -77,18 +77,18 @@ enum RecordingWording {
 
     /// The name a new recording's title starts with, before the date and time.
     private static var defaultTitleName: String {
-        // Translators: The name a new recording's title starts with, followed by the date and time, such as "Recording 2026-10-04 06:30". It becomes the title of the audiobook the recording is saved as.
+        // Translators: Prefix of default recording title before date/time ("Recording 2026-10-04 06:30").
         InterfaceText.line("recording.defaultTitleName", "Recording")
     }
 
     /// The folder pop-up's label.
     static var folderLabel: String {
-        // Translators: Label of the pop-up in the Record window that chooses the library folder the recording is saved in.
+        // Translators: Record window pop-up label choosing destination library folder.
         InterfaceText.line("recording.folderLabel", "Save in")
     }
     /// The folder pop-up's hint.
     static var folderHint: String {
-        // Translators: VoiceOver hint of the Save in pop-up of the Record window.
+        // Translators: Hint of Save in pop-up in Record window.
         InterfaceText.line("recording.folderHint", "The library folder the recording is saved in.")
     }
     /// How the folder pop-up names the library folder at `path`: "Library"
@@ -96,11 +96,13 @@ enum RecordingWording {
     /// folders separated as the library shows them.
     static func folderName(_ path: String) -> String {
         guard !path.isEmpty else {
-            // Translators: The top of the library, as the Save in pop-up of the Record window names it.
+            // Translators: Library menu, main/Settings tab title, shortcut group, top-level name (spoken and Record save-in).
             return InterfaceText.line("common.library", "Library")
         }
-        let folders = path.split(separator: "/").joined(separator: " / ") // l10n: no (a folder path's separator, as the library shows it)
-        // Translators: A library folder in the Save in pop-up of the Record window: the library, then the folder's path, its folders separated by slashes. %@ is the path, such as "Fiction / Sci-Fi".
+        let folders = path.split(separator: "/")
+            .map { SentenceWording.isolatedInRTL(String($0)) }
+            .joined(separator: " / ") // l10n: no (a folder path's separator, as the library shows it)
+        // Translators: Folder entry in Record window Save in pop-up. %@: slash-separated path ("Fiction / Sci-Fi").
         return InterfaceText.line("recording.folderName", "Library / \(folders)")
     }
 
@@ -108,17 +110,17 @@ enum RecordingWording {
 
     /// The Record button's title.
     static var recordTitle: String {
-        // Translators: Title of the button in the Record window that starts recording.
+        // Translators: Record window start button and its Shortcuts settings action.
         InterfaceText.line("common.record", "Record")
     }
     /// The Pause button's title while recording.
     static var pauseTitle: String {
-        // Translators: Title of the button in the Record window that pauses the recording.
+        // Translators: Button pausing playback in reader or pausing recording in Record window.
         InterfaceText.line("common.pause", "Pause")
     }
     /// The same button's title while paused.
     static var resumeTitle: String {
-        // Translators: Title of the button in the Record window that continues a paused recording.
+        // Translators: Button in Record window; continues paused recording.
         InterfaceText.line("recording.resumeTitle", "Resume")
     }
 
@@ -126,27 +128,27 @@ enum RecordingWording {
     /// `key`, its shortcut in force (`withShortcut(_:_:)`).
     static func recordHint(device: String?, key: KeyBinding?) -> String {
         guard let device else {
-            // Translators: VoiceOver hint of the Record button in the Record window while no microphone is connected.
+            // Translators: Hint of Record button in Record window; no microphone connected.
             return withShortcut(InterfaceText.line("recording.recordHint.microphone", "Starts recording once a microphone is connected."), key)
         }
-        // Translators: VoiceOver hint of the Record button in the Record window. %@ is the name of the microphone it records from.
+        // Translators: Hint of Record button in Record window. %@: microphone name.
         return withShortcut(InterfaceText.line("recording.recordHint.starts", "Starts recording from \(device)."), key)
     }
     /// The Pause button's hint while recording, naming `key`, its shortcut
     /// in force.
     static func pauseHint(key: KeyBinding?) -> String {
-        // Translators: VoiceOver hint of the Pause button in the Record window. %@ is the title of the button that continues a paused recording.
+        // Translators: Hint of Record window Pause button. %@: resume button title.
         withShortcut(InterfaceText.line("recording.pauseHint", "Pauses the recording; \(resumeTitle) continues the same recording."), key)
     }
     /// The same button's hint while paused, naming `key`, its shortcut in
     /// force.
     static func resumeHint(key: KeyBinding?) -> String {
-        // Translators: VoiceOver hint of the Resume button in the Record window.
+        // Translators: Hint of Resume button in Record window.
         withShortcut(InterfaceText.line("recording.resumeHint", "Continues the paused recording."), key)
     }
     /// The Stop button's hint, naming `key`, its shortcut in force.
     static func stopHint(key: KeyBinding?) -> String {
-        // Translators: VoiceOver hint of the Stop button in the Record window.
+        // Translators: Hint of Stop button in Record window.
         withShortcut(InterfaceText.line("recording.stopHint", "Stops recording and saves it in your library as an audiobook."), key)
     }
 
@@ -159,54 +161,54 @@ enum RecordingWording {
     /// that does something else.
     private static func withShortcut(_ hint: String, _ key: KeyBinding?) -> String {
         guard let key else { return hint }
-        // Translators: The last sentence of a Record window button's hint: the key that presses it. %@ is the key spoken in words, such as "Command + R".
+        // Translators: End of button hint in audio editor or Record window. %@: spoken key, such as "Shift + J".
         let shortcut = InterfaceText.line("common.shortcutValue", "Shortcut: \(key.accessibleDisplayString).")
         return SentenceWording.joined([hint, shortcut])
     }
 
     /// The button that opens the saved recording.
     static var openInReaderTitle: String {
-        // Translators: Title of the button in the Record window that opens the saved recording in a reader window.
+        // Translators: Record window button opening saved recording in a reader window.
         InterfaceText.line("recording.openInReaderTitle", "Open in Reader")
     }
     /// Its hint, naming the book.
     static func openInReaderHint(title: String) -> String {
-        // Translators: VoiceOver hint of the Open in Reader button of the Record window. %@ is the saved recording's title.
+        // Translators: Hint of Record window Open in Reader button. %@: saved recording title.
         InterfaceText.line("recording.openInReaderHint", "Opens \(title) in a reader window.")
     }
     /// The button that tries a failed save again.
     static var saveAgainTitle: String {
-        // Translators: Title of the button in the Record window that tries again to save a recording whose save failed.
+        // Translators: Button in Record window; retries failed save.
         InterfaceText.line("recording.saveAgainTitle", "Save Again")
     }
     /// Its hint.
     static var saveAgainHint: String {
-        // Translators: VoiceOver hint of the Save Again button of the Record window.
+        // Translators: Hint of Save Again button in Record window.
         InterfaceText.line("recording.saveAgainHint", "Tries again to save the recording as an audiobook.")
     }
     /// The button that deletes a recording that could not be saved.
     static var discardTitle: String {
-        // Translators: Title of the button in the Record window that deletes a recording that could not be saved.
+        // Translators: Record window button deleting an unsaved recording.
         InterfaceText.line("recording.discardTitle", "Discard Recording")
     }
     /// Its hint.
     static var discardHint: String {
-        // Translators: VoiceOver hint of the Discard Recording button of the Record window.
+        // Translators: Hint of Discard Recording button in Record window.
         InterfaceText.line("recording.discardHint", "Deletes the recording without saving it.")
     }
     /// The button that opens the Microphone privacy settings after a no.
     static var privacySettingsTitle: String {
-        // Translators: Title of the button in the Record window that opens the macOS Microphone privacy settings after macOS refused TextMouth the microphone.
+        // Translators: Button in Record window; opens macOS Microphone settings.
         InterfaceText.line("recording.privacySettingsTitle", "Open Privacy Settings")
     }
     /// Its hint. On the iPhone the button opens TextMouth's own page of
     /// Settings, which holds the Microphone switch.
     static func privacySettingsHint(isPhone: Bool = ThisDevice.isPhone) -> String {
         guard !isPhone else {
-            // Translators: VoiceOver hint of the Open Privacy Settings button on the iPhone's New Recording screen. Settings is the iPhone's Settings app, and Microphone the switch on TextMouth's page there, as iOS words them in the language.
+            // Translators: Hint of Open Privacy Settings on iPhone. Match iOS names for Settings app and Microphone switch.
             return InterfaceText.line("recording.privacySettingsHint.phone", "Opens TextMouth's page in Settings, where Microphone can be turned on.")
         }
-        // Translators: VoiceOver hint of the Open Privacy Settings button of the Record window. Privacy & Security and Microphone are the names of places in macOS's System Settings, as macOS words them in the language.
+        // Translators: Hint of Open Privacy Settings in Record window. Match macOS System Settings and Microphone names.
         return InterfaceText.line("recording.privacySettingsHint", "Opens the Microphone privacy settings in System Settings.")
     }
 
@@ -219,7 +221,7 @@ enum RecordingWording {
     }
     /// Its hint.
     static var addMarkerHint: String {
-        // Translators: VoiceOver hint of the Add Marker button while recording. A marker is a place in the recording that becomes a chapter of the audiobook.
+        // Translators: Hint of Add Marker button while recording; markers start chapters.
         InterfaceText.line("recording.addMarkerHint", "Marks this moment. Each marker starts a chapter of the audiobook.")
     }
     /// Its hint in the Mac's Record window (FR60), naming `key`, the
@@ -254,7 +256,7 @@ enum RecordingWording {
 
     /// The level's label.
     static var levelLabel: String {
-        // Translators: Label of the microphone's loudness while recording, in the Record window.
+        // Translators: Label of microphone loudness in Record window.
         InterfaceText.line("recording.levelLabel", "Level")
     }
 
@@ -277,19 +279,19 @@ enum RecordingWording {
         var word: String {
             switch self {
             case .silent:
-                // Translators: A word describing the microphone's loudness in the Record window: no sound reaches TextMouth. Lower case, since it follows figures.
+                // Translators: Record window microphone loudness: no sound. Lowercase; follows figures.
                 return InterfaceText.line("loudness.word.silent", "silent")
             case .quiet:
-                // Translators: A word describing the microphone's loudness in the Record window: too quiet to be heard well. Lower case, since it follows figures.
+                // Translators: Record window microphone loudness: too quiet. Lowercase; follows figures.
                 return InterfaceText.line("loudness.word.quiet", "quiet")
             case .good:
-                // Translators: A word describing the microphone's loudness in the Record window: a voice at a good level. Lower case, since it follows figures.
+                // Translators: Record window microphone loudness: good voice level. Lowercase; follows figures.
                 return InterfaceText.line("loudness.word.good", "good")
             case .loud:
-                // Translators: A word describing the microphone's loudness in the Record window: close to the most a recording can hold. Lower case, since it follows figures.
+                // Translators: Record window microphone loudness: near recording maximum. Lowercase; follows figures.
                 return InterfaceText.line("loudness.word.loud", "loud")
             case .tooLoud:
-                // Translators: A word describing the microphone's loudness in the Record window: peaks reach the top and are cut off. Lower case, since it follows figures.
+                // Translators: Record window microphone loudness: peaks clipping. Lowercase; follows figures.
                 return InterfaceText.line("loudness.word.tooLoud", "too loud")
             }
         }
@@ -311,15 +313,15 @@ enum RecordingWording {
     /// average, good", or that nothing is measured while not recording.
     static func levelText(_ levels: RecordingLevels?) -> String {
         guard let levels else {
-            // Translators: The microphone level line of the Record window while nothing is recording. %@ is the level's label.
+            // Translators: Record window level line when idle. %@: level label.
             return InterfaceText.line("recording.levelText.idle", "\(levelLabel): not recording")
         }
         let loudness = loudness(peak: levels.peak)
         guard loudness != .silent else {
-            // Translators: The microphone level line of the Record window when no sound reaches TextMouth. %@ is the level's label.
+            // Translators: Record window level line when silent. %@: level label.
             return InterfaceText.line("recording.levelText.silent", "\(levelLabel): silent")
         }
-        // Translators: The microphone level line of the Record window while recording. %1$@ is the level's label, %2$@ is the loudest sample's level in decibels with a minus sign, %3$@ is the average level in decibels, and %4$@ is a word for how loud that is, such as "good".
+        // Translators: Record window level line while recording. %1$@: label. %2$@: peak decibels (with minus). %3$@: average decibels. %4$@: quality word ("good").
         return InterfaceText.line("recording.levelText.average", "\(levelLabel): \(decibels(levels.peak)) dB peak, \(decibels(levels.average)) dB average, \(loudness.word)")
     }
 
@@ -327,12 +329,12 @@ enum RecordingWording {
     /// peak in words, and how loud that is, as "minus 12 decibels, good".
     static func levelValue(_ levels: RecordingLevels?) -> String {
         guard let levels else {
-            // Translators: The value of the microphone level in the Record window, spoken, while nothing is recording.
+            // Translators: Spoken microphone level value in Record window when idle.
             return InterfaceText.line("recording.levelValue.idle", "Not recording")
         }
         let loudness = loudness(peak: levels.peak)
         guard loudness != .silent else {
-            // Translators: The value of the microphone level in the Record window, spoken, when no sound reaches TextMouth.
+            // Translators: Spoken microphone level value in Record window when silent.
             return InterfaceText.line("recording.levelValue.silent", "Silent")
         }
         return spokenLevel(levels.peak, loudness)
@@ -342,15 +344,15 @@ enum RecordingWording {
     /// level: "Level minus 12 decibels, good".
     static func levelAnnouncement(_ levels: RecordingLevels?) -> String {
         guard let levels else {
-            // Translators: Announcement of the microphone level while nothing is recording. %@ is the level's label.
+            // Translators: Spoken microphone level when idle. %@: level label.
             return InterfaceText.line("recording.levelAnnouncement.idle", "\(levelLabel) not recording")
         }
         let loudness = loudness(peak: levels.peak)
         guard loudness != .silent else {
-            // Translators: Announcement of the microphone level when no sound reaches TextMouth. %@ is the level's label.
+            // Translators: Spoken microphone level when silent. %@: level label.
             return InterfaceText.line("recording.levelAnnouncement.silent", "\(levelLabel) silent")
         }
-        // Translators: Announcement of the microphone level every few seconds while recording. %1$@ is the level's label and %2$@ is the level in words, such as "minus 12 decibels, good".
+        // Translators: Periodic spoken microphone level while recording. %1$@: level label. %2$@: level ("minus 12 decibels, good").
         return InterfaceText.line("recording.levelAnnouncement", "\(levelLabel) \(spokenLevel(levels.peak, loudness))")
     }
 
@@ -364,7 +366,7 @@ enum RecordingWording {
     /// What the window says, and VoiceOver announces, once a take has held
     /// nothing but silence for a few seconds.
     static func noSound(device: String) -> String {
-        // Translators: Said by the Record window when a recording has held nothing but silence for a few seconds. %@ is the name of the microphone.
+        // Translators: Announced in Record window after seconds of silence. %@: microphone name.
         InterfaceText.line("recording.noSound", "No sound from \(device). Check that the microphone is on and not muted.")
     }
 
@@ -380,16 +382,16 @@ enum RecordingWording {
         let whole = Int(level.rounded())
         let magnitude = Int(whole.magnitude)
         guard whole < 0 else {
-            // Translators: A sound level in decibels, spoken, in the Record window. %lld is the number of decibels.
+            // Translators: Spoken sound level, Record window. %lld: decibels.
             return InterfaceText.line("recording.spokenDecibels.positive", "\(number: magnitude) decibels")
         }
-        // Translators: A negative sound level in decibels, spoken, in the Record window. %lld is the number of decibels below the maximum.
+        // Translators: Spoken negative sound level, Record window. %lld: decibels below maximum.
         return InterfaceText.line("recording.spokenDecibels.minus", "minus \(number: magnitude) decibels")
     }
 
     /// A level in words and how loud it is: "minus 12 decibels, good".
     private static func spokenLevel(_ peak: Float, _ loudness: Loudness) -> String {
-        // Translators: The microphone level spoken in the Record window. %1$@ is the level in decibels in words, such as "minus 12 decibels", and %2$@ is a word for how loud that is, such as "good".
+        // Translators: Spoken microphone level, Record window. %1$@: level in words ("minus 12 decibels"). %2$@: loudness rating ("good").
         InterfaceText.line("recording.spokenLevel", "\(spokenDecibels(peak)), \(loudness.word)")
     }
 
@@ -397,29 +399,29 @@ enum RecordingWording {
 
     /// The level announcement switch's title.
     static func announceLevelTitle(seconds: Int) -> String {
-        // Translators: Title of the switch in the Record window that makes VoiceOver speak the microphone level while recording. %lld is how many seconds pass between announcements.
+        // Translators: Switch in Record window announcing microphone level. %lld: seconds between announcements.
         InterfaceText.line("recording.announceLevelTitle", "Announce level every \(number: seconds) seconds")
     }
     /// Its hint.
     static var announceLevelHint: String {
-        // Translators: VoiceOver hint and tooltip of the switch in the Record window that announces the microphone level.
+        // Translators: Hint and tooltip of Record window level-announcement switch.
         InterfaceText.line("recording.announceLevelHint", "VoiceOver speaks the level while recording. Over speakers, its speech can be recorded.")
     }
     /// The route needed for the phone to post a level, and the limit once VoiceOver has it.
     static var announceLevelPhoneHint: String {
-        // Translators: Hint for automatic microphone levels on iPhone. Keep headphones connected because speakers can be recorded.
+        // Translators: Hint for automatic microphone level announcements on iPhone.
         InterfaceText.line("recording.announceLevelPhoneHint", "Keep headphones connected until speech ends. Announcements over speakers can be recorded.")
     }
 
     /// A skipped reading is explained once the microphone has stopped.
     static var levelSkipped: String {
-        // Translators: iPhone recording status after skipping a microphone level announcement to keep speech out of the recording.
+        // Translators: iPhone recording status when level announcement was skipped to avoid recording speech.
         InterfaceText.line("recording.levelSkipped", "Level announcement skipped. Check your headphone connection.")
     }
 
     /// The stepper choosing how often.
     static var announceIntervalLabel: String {
-        // Translators: Label of the stepper in the Record window that sets how many seconds pass between the spoken microphone levels.
+        // Translators: Record window stepper for seconds between spoken level announcements.
         InterfaceText.line("recording.announceIntervalLabel", "Seconds between level announcements")
     }
     /// The stepper's text as the screen shows it: its label and the seconds.
@@ -442,46 +444,46 @@ enum RecordingWording {
     /// What the window says while nothing is recording.
     static func ready(device: String?) -> String {
         guard let device else {
-            // Translators: Status line of the Record window while no microphone is connected.
+            // Translators: Status line in Record window; no microphone connected.
             return InterfaceText.line("recording.ready.microphone", "Connect a microphone to record.")
         }
-        // Translators: Status line of the Record window while nothing is recording. %@ is the name of the microphone.
+        // Translators: Status line in Record window when idle. %@: microphone name.
         return InterfaceText.line("recording.ready.record", "Ready to record from \(device).")
     }
     /// What the window says, and VoiceOver announces before capture
     /// begins, when recording starts.
     static func recording(device: String) -> String {
-        // Translators: Status line and announcement of the Record window when recording starts. %@ is the name of the microphone.
+        // Translators: Status line and announcement in Record window. %@: microphone name.
         InterfaceText.line("recording.recording", "Recording from \(device).")
     }
     /// What the window says, and VoiceOver announces, once paused.
     static var paused: String {
-        // Translators: Status line and announcement of the Record window once the recording is paused.
+        // Translators: Record window status and announcement when paused.
         InterfaceText.line("recording.paused", "Paused.")
     }
     /// The status once a call, Siri, or another app took the microphone and
     /// the take was paused for it, said when the interruption ends: what
     /// happened, and how much is kept. The take resumes only when asked.
     static func pausedByInterruption(kept: TimeInterval) -> String {
-        // Translators: Status line and announcement on the iPhone when a phone call or another app interrupted a recording, which is now paused. %@ is how much was recorded, spoken, such as "12 minutes, 4 seconds".
+        // Translators: iPhone status and announcement when interrupted while recording. %@: spoken recorded duration.
         InterfaceText.line("recording.pausedByInterruption", "A call or another app interrupted the recording. It's paused with \(TimeFormatting.spoken(kept)) kept.")
     }
     /// The status and announcement once the microphone in use went away
     /// mid-take on the iPhone, as AirPods put in their case do: the take is
     /// paused and kept, and Resume goes on with another microphone.
     static func pausedForLostMicrophone(_ name: String, kept: TimeInterval) -> String {
-        // Translators: Status line and announcement on the iPhone when the microphone in use was disconnected while recording, which is now paused. %1$@ is the microphone's name, %2$@ is how much was recorded, spoken, such as "12 minutes, 4 seconds", and %3$@ is the title of the button that continues the recording.
+        // Translators: Status line and announcement on iPhone. %1$@: microphone name. %2$@: spoken duration ("12 minutes, 4 seconds"). %3$@: continue button title.
         InterfaceText.line("recording.pausedForLostMicrophone", "\(name) was disconnected, so the recording is paused with \(TimeFormatting.spoken(kept)) kept. \(resumeTitle) continues with another microphone.")
     }
     /// The status and announcement when Resume cannot start capture again
     /// yet, as during a call: the take stays paused.
     static var couldNotResume: String {
-        // Translators: Status line and announcement when a paused recording cannot continue yet because a phone call or another app holds the microphone.
+        // Translators: Status and announcement when a paused recording cannot resume (microphone busy).
         InterfaceText.line("recording.couldNotResume", "The recording can't continue yet: a call or another app is using the microphone. It stays paused.")
     }
     /// What VoiceOver announces before capture resumes.
     static var resuming: String {
-        // Translators: Announcement of the Record window before a paused recording continues.
+        // Translators: Record window announcement before resuming.
         InterfaceText.line("recording.resuming", "Resuming.")
     }
 
@@ -491,7 +493,7 @@ enum RecordingWording {
     /// when it paused none.
     static func pausedReaders(_ count: Int) -> String? {
         guard count > 0 else { return nil }
-        // Translators: Said by the Record window when starting or resuming a recording paused books that were playing, so the microphone would not pick them up. %lld is the number of books paused. The one form has no number: "Paused the book that was playing."
+        // Translators: Record window announcement. %lld: books paused. Singular omits the number.
         return InterfaceText.line("recording.pausedReaders", "Paused \(number: count) books that were playing.")
     }
 
@@ -505,17 +507,17 @@ enum RecordingWording {
     /// What the window says while saving, and VoiceOver announces when a
     /// save takes more than a moment.
     static var saving: String {
-        // Translators: Status line and announcement of the Record window while a recording is being saved as an audiobook.
+        // Translators: Status line and announcement in Record window while saving.
         InterfaceText.line("recording.saving", "Saving the recording…")
     }
     /// What VoiceOver announces once a recording is saved.
     static func savedAnnouncement(title: String) -> String {
-        // Translators: Announcement of the Record window once a recording is saved as an audiobook. %@ is the audiobook's title.
+        // Translators: Record window announcement after saving. %@: audiobook title.
         InterfaceText.line("recording.savedAnnouncement", "Saved Recording as \(title)")
     }
     /// What the window says once a recording is saved.
     static func saved(title: String) -> String {
-        // Translators: Status line of the Record window once a recording is saved as an audiobook, ending with a full stop. %@ is the audiobook's title.
+        // Translators: Status line in Record window; ends with a period. %@: audiobook title.
         InterfaceText.line("recording.saved", "Saved Recording as \(title).")
     }
     /// What the window says, and VoiceOver announces, once a recording is
@@ -523,26 +525,26 @@ enum RecordingWording {
     /// Garden Plans. Part of the recording is missing from the audiobook. The
     /// original audio is kept with the book, and Export offers it."
     static func savedInPart(title: String) -> String {
-        // Translators: Sentence after "Saved Recording as ..." in the Record window: the audiobook made from the recording came out shorter than the recording. A sentence saying that the original audio is kept follows it.
+        // Translators: Record window: after saved status, before original-kept line. Audiobook came out shorter.
         let missing = InterfaceText.line("recording.savedInPart", "Part of the recording is missing from the audiobook.")
         return SentenceWording.joined([saved(title: title), missing, FFmpegImportWording.originalKeptInBook])
     }
     /// What the window says, and VoiceOver announces, when a save failed.
     static func saveFailed(reason: String) -> String {
-        // Translators: Status line and announcement of the Record window when saving a recording failed. %1$@ is the reason, a whole sentence that ends with its own full stop, %2$@ is the title of the button that tries again, and %3$@ is the title of the button that deletes the recording.
+        // Translators: Status line and announcement in Record window. %1$@: reason sentence with period. %2$@: retry button title. %3$@: delete button title.
         InterfaceText.line("recording.saveFailed", "The recording couldn't be saved: \(reason) It is kept; choose \(saveAgainTitle) or \(discardTitle).")
     }
     /// What the window says, and VoiceOver announces, when the microphone
     /// TextMouth remembers is not connected when the window opens.
     static func rememberedMicrophoneMissing(fallback: String) -> String {
-        // Translators: Said by the Record window when the microphone used last is not connected as the window opens. %@ is the name of the microphone recordings use instead.
+        // Translators: Record window announcement on open. %@: fallback microphone name.
         InterfaceText.line("recording.rememberedMicrophoneMissing", "The microphone TextMouth used last isn't connected, so recordings use \(fallback).")
     }
     /// What the window says, and VoiceOver announces, when a microphone
     /// connects while the window is open and recordings now use it: the one
     /// TextMouth remembers, back, or the first connected at all.
     static func microphoneConnectedAndChosen(_ name: String) -> String {
-        // Translators: Said by the Record window when a microphone connects and recordings now use it. %@ is the microphone's name.
+        // Translators: Announced in Record window when a new microphone connects and is chosen. %@: microphone name.
         InterfaceText.line("recording.microphoneConnectedAndChosen", "\(name) was connected, so recordings use it.")
     }
     /// What the window says, and VoiceOver announces, when microphones
@@ -551,25 +553,25 @@ enum RecordingWording {
     static func microphonesConnected(_ names: [String]) -> String {
         let list = CountWording.list(names)
         guard names.count != 1 else {
-            // Translators: Said by the Record window when one microphone connects and is added to the Microphone pop-up. %1$@ is the microphone's name and %2$@ is the pop-up's label.
+            // Translators: Announced in Record window when one microphone connects. %1$@: microphone name. %2$@: pop-up label.
             return InterfaceText.line("recording.microphonesConnected.wasChoose", "\(list) was connected; choose it in the \(microphoneLabel) pop-up to record from it.")
         }
-        // Translators: Said by the Record window when several microphones connect and are added to the Microphone pop-up. %1$@ is their names as a list and %2$@ is the pop-up's label.
+        // Translators: Announced in Record window when several microphones connect. %1$@: name list. %2$@: pop-up label.
         return InterfaceText.line("recording.microphonesConnected.were", "\(list) were connected; choose one in the \(microphoneLabel) pop-up to record from it.")
     }
     /// What the window says, and VoiceOver announces, when the chosen
     /// microphone goes away while nothing is recording.
     static func microphoneDisconnected(_ name: String, fallback: String?) -> String {
         guard let fallback else {
-            // Translators: Said by the Record window when the chosen microphone is unplugged and no other is connected. %@ is the microphone's name.
+            // Translators: Announced in Record window when the only microphone is unplugged. %@: microphone name.
             return InterfaceText.line("recording.microphoneDisconnected.connect", "\(name) was disconnected. Connect a microphone to record.")
         }
-        // Translators: Said by the Record window when the chosen microphone is unplugged and another takes its place. %1$@ is the microphone that went away and %2$@ is the one recordings use now.
+        // Translators: Announced in Record window when a microphone unplugs and another takes over. %1$@: old. %2$@: new.
         return InterfaceText.line("recording.microphoneDisconnected.recordings", "\(name) was disconnected, so recordings use \(fallback).")
     }
     /// What the window says when the recording was discarded.
     static var discarded: String {
-        // Translators: Status line of the Record window after a recording was discarded.
+        // Translators: Record window status after discarding a recording.
         InterfaceText.line("recording.discarded", "The recording was discarded.")
     }
 
@@ -578,7 +580,7 @@ enum RecordingWording {
     /// The heading of the takes recordings left behind, as a crash leaves
     /// one (`RecoveredTake`).
     static var recoveredHeading: String {
-        // Translators: Heading of the list in the Record window of recordings TextMouth kept from before it last quit.
+        // Translators: Heading of recovered recordings list in Record window.
         InterfaceText.line("recording.recoveredHeading", "Recovered recordings")
     }
 
@@ -587,10 +589,10 @@ enum RecordingWording {
     /// with them.
     static func recoveredAnnouncement(count: Int) -> String {
         guard count != 1 else {
-            // Translators: Announcement of the Record window when it finds one recording left behind. %@ is the heading of the list of recovered recordings.
+            // Translators: Record window announcement for one recovered recording. %@: list heading.
             return InterfaceText.line("recording.recoveredAnnouncement.discard", "Found a recording from before TextMouth last quit, under \(recoveredHeading). Save or discard it.")
         }
-        // Translators: Announcement of the Record window when it finds several recordings left behind. %1$lld is how many and %2$@ is the heading of the list of recovered recordings.
+        // Translators: Record window announcement for recovered recordings. %1$lld: count. %2$@: list heading.
         return InterfaceText.line("recording.recoveredAnnouncement.recordings", "Found \(number: count) recordings from before TextMouth last quit, under \(recoveredHeading). Save or discard each.")
     }
 
@@ -600,41 +602,41 @@ enum RecordingWording {
     static func recoveredTake(startedAt: Date, duration: TimeInterval?) -> String {
         let when = startedAt.interfaceFormatted(date: .long, time: .shortened)
         guard let duration, duration > 0 else {
-            // Translators: Describes a recording left behind that holds no sound. %@ is when it was recorded, a date and time.
+            // Translators: Description of an empty recovered recording. %@: date and time recorded.
             return InterfaceText.line("recording.recoveredTake.which", "Recording of \(when), which holds no sound")
         }
-        // Translators: Describes a recording left behind. %1$@ is when it was recorded, a date and time, and %2$@ is how long it lasts, spoken, such as "1 minute, 4 seconds".
+        // Translators: Description of a recovered recording. %1$@: date and time recorded. %2$@: spoken duration ("1 minute, 4 seconds").
         return InterfaceText.line("recording.recoveredTake.withLength", "Recording of \(when), \(TimeFormatting.spoken(duration))")
     }
 
     /// The button that saves a take left behind.
     static var saveRecoveredTitle: String {
-        // Translators: Title of the button in the Record window that saves a recording left behind as an audiobook.
+        // Translators: Button in Record window; saves a recovered recording.
         InterfaceText.line("recording.saveRecoveredTitle", "Save as Audiobook")
     }
     /// Its label, naming the take, since the list can hold several.
     static func saveRecoveredLabel(_ take: String) -> String {
-        // Translators: VoiceOver label of the button that saves one recording left behind. %@ describes the recording, such as "Recording of October 4, 2026 at 6:30 AM, 1 minute, 4 seconds".
+        // Translators: VoiceOver label of save-recovered-recording button. %@: recording description, date and duration.
         InterfaceText.line("recording.saveRecoveredLabel", "Save as Audiobook: \(take)")
     }
     /// Its hint.
     static var saveRecoveredHint: String {
-        // Translators: VoiceOver hint of the button that saves a recording left behind. %@ is the label of the pop-up that chooses the folder.
+        // Translators: Hint of save-recovered-recording button. %@: folder pop-up label.
         InterfaceText.line("recording.saveRecoveredHint", "Saves this recording as an audiobook in the \(folderLabel) folder, titled by when it was recorded.")
     }
     /// The button that deletes a take left behind.
     static var discardRecoveredTitle: String {
-        // Translators: Title of the button that deletes a recording, in the Record window's list of recordings left behind and in the question asked when it closes.
+        // Translators: Button discarding unsaved audio edits or deleting an unsaved/leftover recording.
         InterfaceText.line("common.discard", "Discard")
     }
     /// Its label, naming the take.
     static func discardRecoveredLabel(_ take: String) -> String {
-        // Translators: VoiceOver label of the button that deletes one recording left behind. %@ describes the recording, such as "Recording of October 4, 2026 at 6:30 AM, 1 minute, 4 seconds".
+        // Translators: VoiceOver label deleting one left-behind recording. %@: date/time and duration description.
         InterfaceText.line("recording.discardRecoveredLabel", "Discard: \(take)")
     }
     /// Its hint.
     static var discardRecoveredHint: String {
-        // Translators: VoiceOver hint of the button that deletes a recording left behind.
+        // Translators: Hint of button deleting a left-behind recording.
         InterfaceText.line("recording.discardRecoveredHint", "Deletes this recording without saving it.")
     }
     /// What the window says, and VoiceOver announces, when a take left
@@ -643,10 +645,10 @@ enum RecordingWording {
     static func recoveredDiscarded(startedAt: Date, duration: TimeInterval?) -> String {
         let when = startedAt.interfaceFormatted(date: .long, time: .shortened)
         guard let duration, duration > 0 else {
-            // Translators: Said by the Record window after a recording left behind that held no sound was discarded. %@ is when it was recorded, a date and time.
+            // Translators: Record window announcement after discarding an empty recording. %@: date and time recorded.
             return InterfaceText.line("recording.recoveredDiscarded.which", "Discarded the recording of \(when), which holds no sound.")
         }
-        // Translators: Said by the Record window after a recording left behind was discarded. %1$@ is when it was recorded, a date and time, and %2$@ is how long it lasted, spoken, such as "1 minute, 4 seconds".
+        // Translators: Record window announcement after discarding a recording. %1$@: date and time recorded. %2$@: spoken duration ("1 minute, 4 seconds").
         return InterfaceText.line("recording.recoveredDiscarded.withLength", "Discarded the recording of \(when), \(TimeFormatting.spoken(duration)).")
     }
 
@@ -654,33 +656,33 @@ enum RecordingWording {
 
     /// The question asked when the window closes while recording.
     static var closeWhileRecordingQuestion: String {
-        // Translators: The question asked when the Record window is closed while recording.
+        // Translators: Alert title when closing Record window while recording.
         InterfaceText.line("recording.closeWhileRecordingQuestion", "Stop and save the recording?")
     }
     /// The question asked when the window closes with a recording that
     /// could not be saved yet.
     static var closeWithUnsavedQuestion: String {
-        // Translators: The question asked when the Record window is closed while it holds a recording that could not be saved yet.
+        // Translators: Alert title when closing Record window with an unsaved recording.
         InterfaceText.line("recording.closeWithUnsavedQuestion", "Save the recording?")
     }
     /// What the question explains while recording.
     static var closeWhileRecordingExplanation: String {
-        // Translators: Explanation under the question asked when the Record window is closed while recording. %1$@, %2$@, and %3$@ are the titles of the question's three buttons: the one that stops and saves, the one that deletes the recording, and the one that keeps recording.
+        // Translators: Close-while-recording prompt text. %1$@: save button. %2$@: delete button. %3$@: keep-recording button.
         InterfaceText.line("recording.closeWhileRecordingExplanation", "Closing ends the recording. \(stopAndSaveButton) saves it as an audiobook, \(discardButton) deletes it, and \(CommonWording.cancel) keeps recording.")
     }
     /// What the question explains for a recording that could not be saved.
     static var closeWithUnsavedExplanation: String {
-        // Translators: Explanation under the question asked when the Record window is closed with a recording that could not be saved. %1$@, %2$@, and %3$@ are the titles of the question's three buttons: the one that saves, the one that deletes the recording, and the one that keeps the window open.
+        // Translators: Close-with-unsaved prompt text. %1$@: save button. %2$@: delete button. %3$@: keep-open button.
         InterfaceText.line("recording.closeWithUnsavedExplanation", "This recording isn't saved. \(CommonWording.save) tries again, \(discardButton) deletes it, and \(CommonWording.cancel) keeps the window open.")
     }
     /// The first, default button while recording.
     static var stopAndSaveButton: String {
-        // Translators: Title of the question's default button when the Record window is closed while recording: it stops the recording and saves it.
+        // Translators: Default alert button when closing Record window mid-recording.
         InterfaceText.line("recording.stopAndSaveButton", "Stop and Save")
     }
     /// The button that deletes the recording.
     static var discardButton: String {
-        // Translators: Title of the question's button that deletes the recording, when the Record window is closed.
+        // Translators: Button discarding unsaved audio edits or deleting an unsaved/leftover recording.
         InterfaceText.line("common.discard", "Discard")
     }
 }

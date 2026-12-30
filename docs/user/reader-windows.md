@@ -68,10 +68,10 @@ Limits today:
   Control-Tab pressed twice during a load goes in, and then out again.
 
 ## What the formatted text shows of the book's structure
-<!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift -->
+<!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
 
-Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
-The words are the same as in Plain Text, and so are the speech and the highlight that follows it.
+Formatted text adds the chapter's layout to its paragraphs, headings and page breaks.
+The words and speech are the same as in Plain Text.
 
 - Lists keep their nesting and numbers, including skips, reverse order and starts partway through a chapter.
   Web pages, EPUBs and PowerPoint slides keep letters and Roman numerals too.
@@ -80,6 +80,8 @@ The words are the same as in Plain Text, and so are the speech and the highlight
   A part of a long chapter that begins inside a table shows them again.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
+- Try exploring a complete [equation](what-textmouth-reads.md#equations) with VoiceOver.
+  The highlight covers it as a whole.
 - Emphasis is italic, strong emphasis is bold, struck-through text is struck through, and code inside a line, and code on lines of its own, are in a fixed-width font.
   Code on lines of its own keeps its line breaks and spaces.
 - A quotation is set in from a line at its side, and a quotation inside a quotation is set in again.
@@ -88,7 +90,10 @@ The words are the same as in Plain Text, and so are the speech and the highlight
   VoiceOver's list of form controls shows the boxes without their words.
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
-  A link to a web or mail address is a link (see [Web links in formatted text](#web-links-in-formatted-text)); any other link is shown as its words, and only its words.
+- A [Markdown footnote](reads-text-files.md#footnotes-in-markdown) has a link called "Footnote 1", "Footnote 2", and so on.
+  Press it with VO-Space or Return to move the text and VoiceOver to the note.
+  You can also follow [web and mail links](#web-links-in-formatted-text).
+  TextMouth's page shows only the words of other links.
 - A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book whose saved text can't be read just then, as while it is only in the cloud, show paragraphs, headings, and page breaks.
   An audiobook has no text to format.
 - For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
@@ -135,7 +140,7 @@ A chapter just over the limit can end in a short last part.
 <!-- id: reader-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, right-click; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift -->
 
 A link in a chapter to a web address (http or https) or to a mail address (mailto) is a link in the formatted text.
-In TextMouth's own page any other link stays its words; in a book's own pages a link to another place in the book moves the text there (see the next section).
+A link within the book can also take you to a Markdown footnote or to another place in the book's own pages (see the next section).
 A link changes nothing about the speech or the highlight, and the book's words are as before.
 
 - Press a link with Return while the keyboard is on it, with VO-Space, or with a click.
@@ -284,8 +289,8 @@ Its rotors reach every row.
 ### Show Headings
 <!-- id: reader-show-headings; keys: heading list, Actions menu, Skip Section, Include Section, Show levels, level filter; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift -->
 
-VoiceOver starts on the current heading, or the first if none is current.
-Each row offers Go To and Skip Section or Include Section in its context menu and VoiceOver's Actions menu (VO-Command-Space).
+VoiceOver starts on the current heading, or the first.
+Each row offers Go To and [Skip Section](reader-book-end.md#sections-you-skip) or Include Section in its context menu and VoiceOver's Actions menu (VO-Command-Space).
 Its hint says "Goes to this heading and closes the list."
 Show levels appears for two or more levels and offers only those in the book.
 With levels 1, 2 and 3 it offers Level 1, Levels 1 to 2, and All levels.
@@ -330,10 +335,11 @@ Copy Reading Position adds the place's time, as in "at 2:13:05 of 9:41:07 in the
 ### A book's own settings
 <!-- id: reader-book-own-settings; keys: per-book voice, per-book speed, Voice button, Audio Settings button, Audio pitch, Reset, default audio speed, FR81; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/Models/BookGlobalDefaults.swift -->
 
-A book's voice, speed, and pitch, and what happens when it ends, stand first in [Book Settings](book-information.md), which the reader's toolbar opens.
+The reader's toolbar opens [Book Settings](book-information.md).
+The book's voice, speed, and pitch come first, then [Pause between headings](book-information.md#pause-between-headings) and what happens when the book ends.
 Save to Global Settings, which the playback bar offers too, makes a text book's voice, speed, and pitch the defaults, and Reset to Global Settings removes all three from the book, saying "Using global voice, speed, and pitch settings".
 Where the book's feed, its folder, or the Reading List has a voice and speed of its own, [the sheet differs](own-voice-and-speed.md#settings-for-one-book-there).
-For an audiobook there are two sliders, then what happens when the book ends, Save to Global Settings, and Reset, dimmed while the book has no settings of its own.
+An audiobook begins with Audio speed and Audio pitch, followed by the same pause and end choices, Save to Global Settings, and Reset.
 - Audio speed is one slider VoiceOver reads as "Audio speed, 1.25 times speed", which moves by 0.05 times.
 - Audio pitch, under it, reads as "Audio pitch, 1.25 times pitch", from 0.5 to 2 times in steps of 0.05.
   Its hint is "Changes the pitch in steps of 0.05 times".
@@ -359,7 +365,8 @@ Go Back (Command-[), in the Navigate menu, and the toolbar's Return button, whic
 The jump may have been to a search result, a heading, a bookmark, a page, a percent, or a time.
 VoiceOver says "Returned to previous position."
 Only the last jump is remembered, and Go Back with no place to return to says "No previous position to return to."
-A link in a book's own pages moves only the text: after one, Go Back brings the text and VoiceOver back to the link, which VoiceOver reads, and moves no speech.
+After a jump to a Markdown footnote or a link within the book's own pages, Go Back (Command-Left Bracket) brings the text and VoiceOver back to the very link you pressed.
+Speech keeps its place.
 A second Go Back then takes the speech back from its own last jump, if it made one.
 
 ## The Book menu
@@ -371,7 +378,7 @@ The Book menu holds:
 - then Transcribe Audio…, available for an audiobook and named Retranscribe Audio… once it has a transcript,
 - Attach Transcript…, available for the audiobooks Transcribe Audio… is available for (see [Transcribing an audiobook](transcribing.md)),
 - Clean Up Transcript (Experimental)… and Delete Transcript…, for a transcribed one,
-- [Describe Pictures…](describing-pictures.md), for an EPUB,
+- [Describe Pictures…](describing-pictures.md), for books whose pictures TextMouth can use,
 - Edit Audio…, for an audiobook other than a feed's episode (see [Editing audio](editing-audio.md)),
 - Move to Library…, for an episode or article downloaded in its feed (see [Feed, episode, and article commands](feed-commands.md)),
 - [Reload from Web](book-information.md#web-address-and-reading), for a book added from a web address,

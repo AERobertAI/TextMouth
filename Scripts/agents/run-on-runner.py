@@ -18,7 +18,8 @@ fails, and a busy machine does not skip them), and "no_warnings": true, which fa
 shows a Swift warning, by make check's rule (swift_warnings.py). xcodebuild reports a file's warnings only when it
 compiles that file, so a build from the cache refuses only the warnings of the files it compiled, and a build from
 nothing, "cold": true, every one. The reproducibility gate (check.yml) asks for both, from nothing.
-A request of a list's part may name the Mac's interface tests in "mac_ui_classes", alone (runner_mac_ui.py).
+A request of a list's part may name the Mac's interface tests in "mac_ui_classes", alone (runner_mac_ui.py),
+or a probe program in "program", alone (runner_program.py).
 A request sent by hand may carry "update_goldens": true (with "no_skips": true, and the class DocumentGoldenTests), which
 records the document goldens on the runner and prints them into run.log (runner_goldens.py extracts them on the Mac).
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
@@ -81,6 +82,7 @@ import runner_settings  # noqa: E402
 import runner_size_trial  # noqa: E402
 import runner_voiceover_probe  # noqa: E402
 import runner_mac_ui  # noqa: E402
+import runner_program  # noqa: E402
 import ios_ui_tests  # noqa: E402
 import shard  # noqa: E402
 import swift_warnings  # noqa: E402
@@ -227,6 +229,10 @@ def read_request(path):
     # in a candidate request, so the list refuses it before sending (TL22).
     if request == {"candidate": "mac"}:
         return {**request, "areas": [], "classes": [], "full": True, "no_warnings": True}
+    if isinstance(request, dict) and runner_program.REQUEST_KEY in request:
+        if problem := runner_program.request_problem(request):
+            raise ValueError(problem)
+        return {**request, "areas": [], "classes": [], "full": False}
     request.setdefault("areas", [])
     request.setdefault("classes", [])
     request.setdefault("full", False)
@@ -283,8 +289,8 @@ def dealt(names, count):
 def sliced(request, number, count):
     """The request narrowed to shard `number` of `count` (1-based): only that shard's classes, never
     the full-suite flag. With a count of 1 the request is returned as it is."""
-    # The Mac's interface tests are not dealt: every shard of their request runs them.
-    if count <= 1 or runner_mac_ui.classes_of(request):
+    # The Mac's interface tests and probe programs are not dealt: every shard runs them as given.
+    if count <= 1 or runner_mac_ui.classes_of(request) or runner_program.program_of(request):
         return request
     mine = dealt(classes_of(request), count)[number - 1]
     return {**request, "areas": [], "classes": mine, "full": False, "shard": f"{number} of {count}"}
@@ -634,6 +640,8 @@ def main(argv):
     if not 1 <= args.shard <= max(1, args.of):
         print(f"run-on-runner: shard {args.shard} is not among {args.of}", file=sys.stderr)
         return 2
+    if program := runner_program.program_of(request):
+        return runner_program.run(program, out, args.limit_minutes, root=ROOT)
     if runner_size_trial.asked(request):
         # A request sent by hand builds and measures apps in place of the tests, and writes its own results.
         status = runner_size_trial.run(request, args.shard, args.of, out, args.limit_minutes)

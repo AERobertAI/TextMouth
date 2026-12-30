@@ -8,19 +8,19 @@ import TextMouthParsers
 enum LibraryWindowWording {
     /// The title of the overlay shown while the library's text is extracted.
     static var extractingTextTitle: String {
-        // Translators: Title of the overlay that shows progress while TextMouth reads the text of the library's books, at launch or after a change. A progress count follows it.
+        // Translators: Progress overlay title when extracting book text; count follows.
         InterfaceText.line("libraryWindow.extractingTextTitle", "Extracting Text")
     }
 
     /// The title of the alert about a problem, when it has no more specific title.
     static var errorTitle: String {
-        // Translators: Title of an alert about a problem, when the problem has no more specific title.
+        // Translators: Generic alert title for errors in the app or reader.
         InterfaceText.line("common.error", "Error")
     }
 
     /// The message of an alert about a problem, when nothing more is known about it.
     static var unknownError: String {
-        // Translators: Message of an alert about a problem, when nothing more is known about it.
+        // Translators: Alert message when no details are known about an error.
         InterfaceText.line("common.anUnknownErrorOccurred", "An unknown error occurred.")
     }
 }
@@ -243,21 +243,9 @@ struct LibraryWindowView: View {
         // Next Book are app-wide actions: the router hands each to exactly
         // one window (TODO A05), this one through
         // `takeGlobalAction(_:openingReadersWith:)` when it is chosen.
-        .onReceive(NotificationCenter.default.publisher(for: .goBack)) { _ in
-            if isKeyLibraryWindow, let path = folderNav.goBack() {
-                currentFolderPath = path
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .goForward)) { _ in
-            if isKeyLibraryWindow, let path = folderNav.goForward() {
-                currentFolderPath = path
-            }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .navigateUpLevel)) { _ in
-            if isKeyLibraryWindow, let parent = FolderNavigationHistory.parentPath(of: currentFolderPath) {
-                currentFolderPath = parent
-            }
-        }
+        .onReceive(NotificationCenter.default.publisher(for: .goBack)) { _ in take(.back) }
+        .onReceive(NotificationCenter.default.publisher(for: .goForward)) { _ in take(.forward) }
+        .onReceive(NotificationCenter.default.publisher(for: .navigateUpLevel)) { _ in take(.up) }
         // Record folder changes into the navigation history and announce them.
         // The sort shown follows the location without any loading: the window
         // title and the list restore it from the library whenever they draw.
@@ -306,10 +294,20 @@ struct LibraryWindowView: View {
         $viewID[or: shownView.id]
     }
 
+    /// Goes to the folder that `step` leads to, if this window is in front
+    /// and there is one (`FolderNavigationHistory.path(after:at:in:)`).
+    private func take(_ step: FolderStep) {
+        let location = LibraryLocation(view: shownView, folderPath: currentFolderPath)
+        guard isKeyLibraryWindow, let path = folderNav.path(after: step, at: location, in: libraryViewModel.library) else { return }
+        currentFolderPath = path
+    }
+
     /// Announce the new folder name and book count to VoiceOver when
     /// navigating; a feed's folder is announced with its feed's items
-    /// counted (FR03).
+    /// counted (FR03). Only Folders shows a folder: behind another view it
+    /// changes when another window or device deletes it, and nothing is said.
     private func announceFolderChange(_ path: String) {
+        guard shownView.kind == .folders else { return }
         let message = FolderNavigationHistory.announcement(
             for: path,
             library: libraryViewModel.library,

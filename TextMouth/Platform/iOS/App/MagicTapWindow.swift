@@ -19,6 +19,19 @@ final class MagicTapWindow: UIWindow {
 
     let shortcutHosts = NSHashTable<PhoneShortcutHost>.weakObjects()
 
+    /// The same key window receives a hardware press and any later
+    /// answer from the pasteboard.
+    static var current: MagicTapWindow? {
+        UIApplication.shared.connectedScenes.firstResult { ($0 as? UIWindowScene)?.keyWindow as? MagicTapWindow }
+    }
+
+    /// A root sheet can cover the navigation stack without changing its
+    /// path, including while a provider is still reading a dropped URL.
+    var rootIsInFront: Bool {
+        guard isKeyWindow, windowScene?.activationState == .foregroundActive, let rootViewController else { return false }
+        return rootViewController === frontController
+    }
+
     /// The three keys that need a command in the app's menu
     /// (`TextMouthAppDelegate.buildMenu(with:)`): Command-Comma (FR123);
     /// Command-Period, whose press iOS names as Escape without Command, so
@@ -100,9 +113,24 @@ final class MagicTapWindow: UIWindow {
     /// Command-Return is its own while a sheet with a Save is in front.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         switch action {
+        case #selector(paste(_:)): pasteInFront != nil
         case #selector(pressStopKey(_:)): stopInFront != nil
         case #selector(pressSaveKey(_:)): saveInFront != nil
         default: super.canPerformAction(action, withSender: sender)
+        }
+    }
+
+    /// Use the responder chain on iOS 26 too. Only the actual Paste
+    /// command may read the clipboard, never a question about availability.
+    override func paste(_ sender: Any?) {
+        pasteInFront?()
+    }
+
+    /// Leave Paste to any field, editor, menu or sheet over the Library.
+    private var pasteInFront: PhoneShortcuts.Handler? {
+        guard !menuInFront else { return nil }
+        return answeringHosts.firstResult { host in
+            host.belongsToFrontScreen ? host.shortcuts?.pasteAddress : nil
         }
     }
 
@@ -139,9 +167,8 @@ final class MagicTapWindow: UIWindow {
     /// Search is pushed on the app's one stack. A sheet or menu covers it
     /// without changing the path, and a book pushed over it changes the path.
     private var frontSearch: LibrarySearchModel? {
-        guard session != nil, isKeyWindow, windowScene?.activationState == .foregroundActive,
-              TextMouthAppDelegate.model.path.last == .librarySearch,
-              let root = rootViewController, root === frontController, !menuInFront else { return nil }
+        guard session != nil, rootIsInFront, !menuInFront,
+              TextMouthAppDelegate.model.path.last == .librarySearch else { return nil }
         return TextMouthAppDelegate.model.librarySearch
     }
 
@@ -269,7 +296,7 @@ final class MagicTapWindow: UIWindow {
         observePresses(presses)
         let downs = presses.filter { $0.phase == .began }
         if !downs.isEmpty { hasSaved = false }
-        if let save = downs.lazy.compactMap(saveAfterDispatch).first { return save }
+        if let save = downs.firstResult(saveAfterDispatch) { return save }
         guard let press = downs.first(where: { $0.key?.keyCode == .keyboardEscape }), let key = press.key else { return nil }
 
         // UIKit owns the press. Check the window it assigned during
@@ -509,7 +536,8 @@ final class MagicTapWindow: UIWindow {
     /// Pause, or Resume instead (FR53): no book plays into a recording. While
     /// the audio editor shows, the tap is the editor's Play/Pause: no book
     /// plays over the editor, and the book being edited is never opened in a
-    /// reader under it (`PhoneAudioEditorHub.performMagicTap()`).
+    /// reader under it (`PhoneAudioEditorHub.performMagicTap()`). A copy that
+    /// is heard from Kept Copies stops.
     ///
     /// - Returns: Apple's documentation has it mean "the magic tap action
     ///   succeeds"; false when no book has ever been opened, so that the
@@ -517,6 +545,7 @@ final class MagicTapWindow: UIWindow {
     override func accessibilityPerformMagicTap() -> Bool {
         if RecordingWindowController.shared.performMagicTap() { return true }
         if PhoneAudioEditorHub.shared.performMagicTap() { return true }
+        if KeptCopiesModel.stopWhatIsHeard() { return true }
         return session?.performMagicTap() ?? false
     }
 

@@ -45,13 +45,13 @@ enum SleepTimerDuration: Hashable {
     var displayName: String {
         switch self {
         case .minutes(let m):
-            // Translators: A sleep timer's length, as its preset button and the custom minutes' value say it, such as "10 minutes". %lld is the number of minutes.
+            // Translators: Sleep timer preset button and custom value, such as "10 minutes". %lld: minutes.
             return InterfaceText.line("common.countMinutes", "\(number: m) minutes")
         case .endOfHeading:
-            // Translators: Name of the sleep timer that stops where the heading playing ends: its button in the sleep timer sheet, and the timer's state in the reader.
+            // Translators: Sleep timer button and reader status: stop when current heading ends.
             return InterfaceText.line("sleepTimerDuration.displayName.endOfHeading", "End of heading")
         case .endOfBook:
-            // Translators: Name of the sleep timer that stops where the book ends: its button in the sleep timer sheet, and the timer's state in the reader.
+            // Translators: Sleep timer button and reader status: stop when book ends.
             return InterfaceText.line("sleepTimerDuration.displayName.endOfBook", "End of book")
         }
     }
@@ -76,10 +76,10 @@ enum SleepTimerDuration: Hashable {
         case .minutes:
             return nil
         case .endOfHeading:
-            // Translators: The state of a sleep timer set to End of heading, as VoiceOver reads it after "Sleep timer:". Lowercase, since it follows a colon.
+            // Translators: Spoken sleep timer state after "Sleep timer:". Lower case.
             return InterfaceText.line("sleepTimerDuration.spokenStop.endOfHeading", "stops at the end of this heading")
         case .endOfBook:
-            // Translators: The state of a sleep timer set to End of book, as VoiceOver reads it after "Sleep timer:". Lowercase, since it follows a colon.
+            // Translators: Spoken sleep timer state after "Sleep timer:". Lower case.
             return InterfaceText.line("sleepTimerDuration.spokenStop.endOfBook", "stops at the end of the book")
         }
     }

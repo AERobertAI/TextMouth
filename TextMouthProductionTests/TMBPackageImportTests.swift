@@ -188,6 +188,7 @@ final class TMBPackageImportTests: XCTestCase {
             filePath: "/managed/Book.tmb/book.txt",
             md5Hash: "hash",
             tmbDirectoryName: "Book.tmb",
+            localHeadingPause: 1.5,
             localSkipForwardUnit: SkipUnit.heading.rawValue,
             localSkipBackwardUnit: SkipUnit.paragraph.rawValue,
             formattedTextScope: FormattedTextScope.page.rawValue
@@ -198,6 +199,10 @@ final class TMBPackageImportTests: XCTestCase {
         XCTAssertEqual(repaired.localSkipForwardUnit, SkipUnit.heading.rawValue)
         XCTAssertEqual(repaired.localSkipBackwardUnit, SkipUnit.seconds10.rawValue)
         XCTAssertEqual(repaired.formattedTextScope, "page")
+        XCTAssertEqual(repaired.localHeadingPause, 1.5)
+        var reset = existing
+        reset.localHeadingPause = SettingsPolicy.inheritHeadingPause
+        XCTAssertNil(FileImportService.reconciledLibraryBook(reset, with: managed).ownHeadingPause)
         XCTAssertNotEqual(repaired, existing)
     }
 

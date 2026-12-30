@@ -234,7 +234,7 @@ struct ImportDecisionChoiceWording: Equatable {
     static var continueDrafts: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
             title: BookTextEditWording.continueTitle,
-            // Translators: VoiceOver hint of Continue after TextMouth finds unsaved books typed or pasted in New from Text.
+            // Translators: Hint of Continue for unsaved New from Text drafts.
             hint: InterfaceText.line("textInput.continueHint", "Opens your drafts, newest first.")
         )
     }
@@ -243,7 +243,7 @@ struct ImportDecisionChoiceWording: Equatable {
     static var laterDrafts: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
             title: TranscriptionWording.offerNotNowTitle,
-            // Translators: VoiceOver hint of Not Now when offered unsaved text, as TextMouth opens or as New from Text is chosen. "New from Text" is the command's name, without its ellipsis.
+            // Translators: Hint of Not Now for unsaved drafts. Match New from Text command (no ellipsis).
             hint: InterfaceText.line("textInput.laterHint", "Asks again when you choose New from Text, and next time TextMouth opens.")
         )
     }
@@ -251,9 +251,9 @@ struct ImportDecisionChoiceWording: Equatable {
     /// A duplicate: keep both copies.
     static var keepBoth: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
-            // Translators: Title and VoiceOver label of the button of the duplicate-book question that keeps both copies. Title case.
+            // Translators: Button and VoiceOver label in duplicate-book dialog. Title case.
             title: InterfaceText.line("importDecisionChoice.keepBoth.title", "Keep Both"),
-            // Translators: VoiceOver hint of the Keep Both button of the duplicate-book question.
+            // Translators: Hint of Keep Both button in duplicate-book dialog.
             hint: InterfaceText.line("importDecisionChoice.keepBoth.separate", "Adds the new copy to the library as a separate book.")
         )
     }
@@ -262,9 +262,9 @@ struct ImportDecisionChoiceWording: Equatable {
     /// bookmarks, and settings, which the question itself names in full.
     static var replaceExisting: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
-            // Translators: Title and VoiceOver label of the button of the duplicate-book question that replaces the copy in the library. Title case.
+            // Translators: Button and VoiceOver label in duplicate-book dialog. Title case.
             title: InterfaceText.line("importDecisionChoice.replace", "Replace Existing"),
-            // Translators: VoiceOver hint of the Replace Existing button of the duplicate-book question, when both copies are of one kind. "The existing copy" is the copy in the library.
+            // Translators: Hint of Replace Existing button (same kind). "Existing copy": library copy.
             hint: InterfaceText.line("importDecisionChoice.replaceExisting", "Puts the new copy in place of the one already in the library, keeping the existing copy's reading position, bookmarks, and settings.")
         )
     }
@@ -273,9 +273,9 @@ struct ImportDecisionChoiceWording: Equatable {
     /// hint promises no more.
     static var replaceExistingAcrossKinds: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
-            // Translators: Title and VoiceOver label of the button of the duplicate-book question that replaces the copy in the library. Title case.
+            // Translators: Button and VoiceOver label in duplicate-book dialog. Title case.
             title: InterfaceText.line("importDecisionChoice.replace", "Replace Existing"),
-            // Translators: VoiceOver hint of the Replace Existing button of the duplicate-book question, when one copy is an audiobook and the other is not. "The existing copy" is the copy in the library.
+            // Translators: Hint of Replace Existing button (audio and text). "Existing copy": library copy.
             hint: InterfaceText.line("importDecisionChoice.replaceExistingAcrossKinds", "Puts the new copy in place of the one already in the library, keeping only the existing copy's folder and place on the reading list.")
         )
     }
@@ -284,9 +284,9 @@ struct ImportDecisionChoiceWording: Equatable {
     /// (FU83): replacing keeps its places, but not its settings.
     static var replaceExistingWithRecording: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
-            // Translators: Title and VoiceOver label of the button of the duplicate-book question that replaces the copy in the library. Title case.
+            // Translators: Button and VoiceOver label in duplicate-book dialog. Title case.
             title: InterfaceText.line("importDecisionChoice.replace", "Replace Existing"),
-            // Translators: VoiceOver hint of the Replace Existing button of the duplicate-book question, when the copy in the library is read aloud from text and the new one is an audiobook of the same words. "The existing copy" is the copy in the library.
+            // Translators: Hint of Replace Existing button (audiobook replaces text).
             hint: InterfaceText.line("importDecisionChoice.replaceWithRecording", "Replaces the copy in your library with the recording. Your reading position and bookmarks move to matching words or estimated times.")
         )
     }
@@ -304,16 +304,16 @@ struct ImportDecisionChoiceWording: Equatable {
     static var cancelDuplicate: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
             title: CommonWording.cancel,
-            // Translators: VoiceOver hint of the Cancel button of the duplicate-book question.
+            // Translators: Hint of Cancel button in duplicate-book dialog.
             hint: InterfaceText.line("importDecisionChoice.cancelDuplicate", "Discards the new copy. The library stays as it was.")
         )
     }
     /// An original file: keep it.
     static var keepOriginal: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
-            // Translators: Title and VoiceOver label of the button that keeps the original file of a book just imported. Title case.
+            // Translators: Button keeping unimported/original file; Original audio picker choice. Title case.
             title: InterfaceText.line("common.keep", "Keep"),
-            // Translators: VoiceOver hint of the Keep button of the question about the original file.
+            // Translators: Hint of Keep button in original-file dialog.
             hint: InterfaceText.line("importDecisionChoice.keepOriginal", "Leaves the original file where it is.")
         )
     }
@@ -325,24 +325,24 @@ struct ImportDecisionChoiceWording: Equatable {
     /// A ZIP archive's books: put them in a new folder.
     static var createFolder: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
-            // Translators: Title and VoiceOver label of the button that puts the books of a ZIP archive in a new folder. Title case.
+            // Translators: Button and VoiceOver label in ZIP dialog. Title case.
             title: InterfaceText.line("importDecisionChoice.createFolder.title", "Create Folder"),
-            // Translators: VoiceOver hint of the Create Folder button of the ZIP archive question. "This name" is the name in the folder name field.
+            // Translators: Hint of Create Folder button in ZIP dialog. "This name": folder name field.
             hint: InterfaceText.line("importDecisionChoice.createFolder.imported", "Moves the imported books into a new folder with this name.")
         )
     }
     /// A ZIP archive's books: leave them where they are.
     static var declineFolder: ImportDecisionChoiceWording {
         ImportDecisionChoiceWording(
-            // Translators: Title and VoiceOver label of the button that leaves the books of a ZIP archive where they are. Title case.
+            // Translators: Button and VoiceOver label in ZIP dialog. Title case.
             title: InterfaceText.line("importDecisionChoice.declineFolder.thanks", "No Thanks"),
-            // Translators: VoiceOver hint of the No Thanks button of the ZIP archive question.
+            // Translators: Hint of No Thanks button in ZIP dialog.
             hint: InterfaceText.line("importDecisionChoice.declineFolder.imported", "Leaves the imported books where they are.")
         )
     }
     /// The label of a ZIP archive's folder name field.
     static var folderNameLabel: String {
-        // Translators: Label of the field where the name of the new folder for a ZIP archive's books is typed.
+        // Translators: Field label in New Folder, Rename Folder, and ZIP import folder sheets.
         InterfaceText.line("common.folderName", "Folder name")
     }
     /// An audiobook just imported: transcribe it (FR05).

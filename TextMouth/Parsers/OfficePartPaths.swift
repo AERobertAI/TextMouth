@@ -110,10 +110,22 @@ package struct OfficeRelationships {
         types[id]?.hasSuffix(suffix) == true ? part(for: id) : nil
     }
 
+    /// The distinct internal parts of the named kinds, such as headers
+    /// and footers. Both Office namespaces end their URIs in the same name.
+    func parts(ofKinds names: Set<String>) -> [String] {
+        var paths = Set<String>()
+        for (id, type) in types {
+            guard let kind = type.split(separator: "/").last, names.contains(String(kind)),
+                  let path = part(for: id) else { continue }
+            paths.insert(path)
+        }
+        return paths.sorted()
+    }
+
     /// The part of the first relationship, by ID, whose kind ends with
     /// `suffix`; nil when none is of that kind. The order makes a damaged
     /// package's choice the same at every reading.
     package func firstPart(ofKind suffix: String) -> String? {
-        types.filter { $0.value.hasSuffix(suffix) }.keys.sorted().lazy.compactMap(part(for:)).first
+        types.filter { $0.value.hasSuffix(suffix) }.keys.sorted().firstResult(part(for:))
     }
 }

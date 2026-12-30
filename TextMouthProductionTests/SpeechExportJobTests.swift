@@ -25,6 +25,19 @@ final class SpeechExportJobTests: XCTestCase {
 
     // MARK: - A Whole Book
 
+    /// A quarter second replaces the half-second separator, even at double
+    /// speed. Read the chapter marks and duration without playing the file.
+    func testTheChosenHeadingPauseIsRealTimeInTheExport() async throws {
+        let sandbox = try makeSandbox()
+        let fake = Self.makeFake()
+        let destination = sandbox.destination(.m4b)
+        var request = Self.request()
+        request.voice.wordsPerMinute *= 2
+        request.preparation.headingPause = 0.25
+        try await export(request, in: sandbox, to: destination, context: context(sandbox, synthesizer: fake))
+        try await assertWholeBook(in: destination, spokenBy: fake, gap: 0.25)
+    }
+
     /// A whole book becomes an M4B with a chapter for the text before its
     /// first heading, under the book's title, then one for each heading, in
     /// order, each starting where the chapter before it and its half second
@@ -169,6 +182,33 @@ final class SpeechExportJobTests: XCTestCase {
         try await export(request, in: sandbox, to: destination, context: context(sandbox, synthesizer: voice))
         XCTAssertEqual(voice.written, [])
         XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path))
+    }
+
+    /// A failed delivery left a chapter spoken in signs. Retry with the same
+    /// voice identifier and selection once its language is known. Reusing
+    /// that chapter would leave the second recorder empty.
+    func testAKeptChapterInSignsIsSpokenAgainInWords() async throws {
+        let sandbox = try makeSandbox()
+        let destination = sandbox.destination(.caf)
+        let math = Equation.token("a", "mi").over(.token("b", "mi"), hasBar: true)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: "See \(math.markdown) here.")
+        var request = Self.request(format: .caf, range: .selectedText)
+        request.selectedText = chapter.text
+        request.selectedEquations = chapter.equations
+        let first = Self.makeFake()
+        let failed = await failure(
+            exporting: request, in: sandbox, to: destination, context: context(sandbox, synthesizer: first),
+            deliver: { throw CocoaError(.fileWriteFileExists) }
+        )
+        XCTAssertEqual((failed as? CocoaError)?.code, .fileWriteFileExists)
+        XCTAssertEqual(first.written.map(\.text).joined(), "See a/b here.")
+        XCTAssertEqual(SpeechExportStore.kept(in: sandbox.storeRoot)?.spoken, 1)
+
+        request.preparation.language = "fr-FR"
+        let second = Self.makeFake()
+        try await export(request, in: sandbox, to: destination, context: context(sandbox, synthesizer: second))
+        XCTAssertEqual(second.written.map(\.text).joined(), "See a sur b here.")
+        XCTAssertNil(SpeechExportStore.kept(in: sandbox.storeRoot))
     }
 
     /// A range from a heading to the book's end speaks only its headings'
@@ -366,6 +406,11 @@ final class SpeechExportJobTests: XCTestCase {
         for format in SpeechExportFormat.allCases {
             XCTAssertEqual(try key(Self.request(format: format)), kept.key, format.title)
         }
+        var paused = Self.request()
+        paused.preparation.headingPause = 0.5
+        XCTAssertEqual(try key(paused), kept.key, "The same pauses keep a stopped export usable")
+        paused.preparation.headingPause = 0.75
+        XCTAssertNotEqual(try key(paused), kept.key)
         let tides = try headingID("Tides", in: sandbox)
         let others = try [
             "pitch": key(Self.request(pitch: 1.25)),
@@ -1195,12 +1240,13 @@ final class SpeechExportJobTests: XCTestCase {
         in url: URL,
         spokenBy fake: FakeSpeechBufferSynthesizer,
         _ message: String = "",
+        gap: TimeInterval = SpeechExportJob.chapterGap,
         file: StaticString = #filePath,
         line: UInt = #line
     ) async throws {
         let chapters = await AudioPlaybackService.extractChapters(from: url)
         XCTAssertEqual(chapters.map(\.title), Self.chapterTitles, message, file: file, line: line)
-        let timing = Self.timing(of: fake.written)
+        let timing = Self.timing(of: fake.written, gap: gap)
         XCTAssertEqual(chapters.count, timing.starts.count, message, file: file, line: line)
         for (chapter, start) in zip(chapters, timing.starts) {
             XCTAssertEqual(chapter.startTime, start, accuracy: 0.05, "\(message) \(chapter.title)", file: file, line: line)
@@ -1215,7 +1261,7 @@ final class SpeechExportJobTests: XCTestCase {
     /// utterance the fake wrote it from: each chapter lasts as long as its
     /// utterances' tone, `framesPerUnit` frames for each UTF-16 unit at
     /// `sampleRate`, and every chapter but the last has the gap after it.
-    private static func timing(of utterances: [SpeechExportUtterance]) -> (starts: [TimeInterval], length: TimeInterval) {
+    private static func timing(of utterances: [SpeechExportUtterance], gap: TimeInterval) -> (starts: [TimeInterval], length: TimeInterval) {
         var speech = Array(repeating: 0.0, count: chapterPhrases.count)
         for utterance in utterances {
             let index = chapterIndex(of: utterance)
@@ -1227,7 +1273,7 @@ final class SpeechExportJobTests: XCTestCase {
         var length = 0.0
         for (index, seconds) in speech.enumerated() {
             starts.append(length)
-            length += seconds + (index < speech.count - 1 ? SpeechExportJob.chapterGap : 0)
+            length += seconds + (index < speech.count - 1 ? gap : 0)
         }
         return (starts, length)
     }

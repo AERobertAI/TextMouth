@@ -52,6 +52,15 @@ Its location, and moving it.
   A save made while the move only waits for other work is final, since the copy takes it, and so is one made during Rebuild Directory or a folder edit, which write in the same directory.
   After the release, however the move ended, rewriteFilesSavedDuringTheMove() saves each such file again once, in the library then in use, and the move waits for the statistics' queue (waitForQueuedStatisticsSaves) when any was saved, so the outcome is judged after the write that settles a failure.
 
+### Retry Saving and Rebuild Directory
+<!-- id: directory-maintenance-on-phone; keys: Library Maintenance, dismissed notice, unsaved changes; src: TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/PersistenceFailureCenter.swift -->
+
+The iPhone's Library Maintenance reads `PersistenceFailureCenter.unsavedRows`, which keeps dismissed failures and excludes cleanup.
+Recovery and an unavailable library block both commands.
+`PhoneDirectoryRebuild` belongs to the library so leaving Settings keeps the result and returning during a wait cannot start a second rebuild.
+It holds background time for the work.
+Both apps use `StorageSettingsView.run` to report waits and `outcomeConfirmingSaves` to run deferred retries and flush saves before reporting success.
+
 ### Copying and publishing
 <!-- id: copying-publishing; keys: migration, staging folder, copy library, cancel move, rename into place, rmdir; src: TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/OffMainWork.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 

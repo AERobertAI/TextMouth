@@ -331,6 +331,18 @@ final class SubstitutionKeyboardAccessTests: XCTestCase {
         }
     }
 
+    /// Test in a rule's editor says what it shows, for either app: the result appears above the button VoiceOver is on, and
+    /// the Mac's said nothing until December 29, 2026.
+    func testTheEditorsTestSaysItsResult() {
+        let rule = SubstitutionRule(pattern: "ferry", replacement: "boat")
+        var shown = ""
+        let recorder = recordingAnnouncementsAsHeard { _ in
+            shown = SubstitutionRuleEditorView.saidTestResult(of: rule, on: "The ferry waits")
+        }
+        XCTAssertEqual(shown, "The boat waits")
+        XCTAssertEqual(recorder.announcements.map(\.message), [SubstitutionsWording.testResultLabel(shown)])
+    }
+
     /// Render the Text settings tab for `service` offscreen and pass its
     /// rule rows, as AppKit drew them, to `body`.
     ///

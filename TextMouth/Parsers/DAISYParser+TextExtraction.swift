@@ -31,6 +31,10 @@ package struct DTBookConversion {
 /// the producer of a talking book adds, such as the description of a picture, is
 /// read with them (B207).
 package class DTBookToMarkdownConverter: DAISYSAXParser {
+    /// A formula is one inline object, even when a token's name (such as
+    /// "sub") would have another meaning in the surrounding DTBook.
+    private let equation = EquationReader()
+    private var displayMath = false
     /// The Markdown being written: the book's, or that of the innermost table
     /// cell, list item, or quotation, which is written on its own.
     private var markdown = ""
@@ -103,6 +107,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         /// once a cell, a list item, or a quotation began inside it, across
         /// whose edges Markdown marks no words.
         var start: Int?
+        /// The outermost emphasis must open before a leading math symbol.
+        var firstEquation: Int?
     }
 
     /// A list item or a quotation, written on its own because each of its
@@ -368,6 +374,14 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         if stopIfCancelled(parser, every: Self.eventsBetweenCancellationChecks) { return }
         writeText()
         let localName = ParserUtilities.stripNamespacePrefix(elementName).lowercased()
+        if equation.isOpen || (localName == "math" && skipDepth == 0 && pageLabelDepth == 0) {
+            if !equation.isOpen {
+                whiteSpace.finish(writeInline)
+                displayMath = Equation.isBlock(attributes["display"])
+            }
+            _ = equation.start(elementName.lowercased(), attributes)
+            return
+        }
         elementStack.append(localName)
         if preservedDepth > 0 || Self.preservesSpace(localName, xmlSpace: attributes["xml:space"]) { preservedDepth += 1 }
 
@@ -515,6 +529,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     }
 
     package func parser(_ parser: XMLParser, foundCharacters foundString: String) {
+        if equation.isOpen { return equation.characters(foundString) }
         guard skipDepth == 0 else { return }
         // The parser's strings are bridged from NSString. Appended to a Swift
         // string as they are, text beyond ASCII goes in a scalar at a time
@@ -577,6 +592,20 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
         if stopIfCancelled(parser, every: Self.eventsBetweenCancellationChecks) { return }
+        if equation.isOpen {
+            if let result = equation.end() {
+                if displayMath { ensureBlankLine() }
+                noteStartOfItem(result.reading)
+                noteWordsInCell()
+                if let span = openSpans.firstIndex(where: { $0.emphasis != nil }), openSpans[span].firstEquation == nil {
+                    openSpans[span].firstEquation = markdown.utf8.count
+                }
+                markdown += result.markdown
+                producedText = true
+                if displayMath { ensureBlankLine() }
+            }
+            return
+        }
         endElement(ParserUtilities.stripNamespacePrefix(elementName).lowercased())
     }
 
@@ -794,7 +823,8 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         guard headingDepth == 0, let start = span.start else { return }
         if let delimiter = span.emphasis {
             if !openSpans.contains(where: { $0.emphasis != nil }) {
-                HTMLToMarkdownConverter.emphasize(from: start, in: &markdown, delimiter: delimiter)
+                HTMLToMarkdownConverter.emphasize(from: start, in: &markdown, delimiter: delimiter,
+                                                  firstEquationAt: span.firstEquation)
             }
         } else if !span.address.isEmpty, openSpans.allSatisfy(\.address.isEmpty) {
             let address = MarkdownLiteral.destination(span.address)

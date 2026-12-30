@@ -152,12 +152,10 @@ struct PhoneTextRuleEditorView: View {
             .autocorrectionDisabled()
     }
 
-    /// Shows what the rule alone makes of the test input, as the Mac's Test
-    /// button does, and says it, since the result appears above the button
-    /// VoiceOver is on.
+    /// Shows and says what the rule alone makes of the test input, as the
+    /// Mac's Test button does.
     private func runTest() {
         guard !rule.pattern.isEmpty, !testInput.isEmpty else { return }
-        testOutput = SubstitutionRuleEditorView.testResult(of: rule, on: testInput)
-        VoiceOverAnnouncer.announce(Words.testResultLabel(testOutput))
+        testOutput = SubstitutionRuleEditorView.saidTestResult(of: rule, on: testInput)
     }
 }

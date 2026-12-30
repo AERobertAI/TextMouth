@@ -29,25 +29,25 @@ enum RecordingFailure: Error, Equatable, Sendable, LocalizedError {
         case .permission(let refusal):
             return refusal.errorDescription
         case .deviceUnavailable(let name):
-            // Translators: Error in the Record window when the chosen microphone is not available. %@ is the microphone's name.
+            // Translators: Record window error: microphone unavailable. %@: microphone name.
             return InterfaceText.line("recordingFailure.deviceUnavailable", "\(name) isn't available, so TextMouth can't record from it. Choose another microphone.")
         case .couldNotStart(let name):
-            // Translators: Error in the Record window when recording from the chosen microphone failed to start. %@ is the microphone's name.
+            // Translators: Record window error: failed to start. %@: microphone name.
             return InterfaceText.line("recordingFailure.couldNotStart", "TextMouth couldn't start recording from \(name).")
         case .deviceDisconnected(let name):
-            // Translators: Error in the Record window when the microphone was unplugged while recording. %@ is the microphone's name.
+            // Translators: Record window error: microphone unplugged. %@: microphone name.
             return InterfaceText.line("recordingFailure.deviceDisconnected", "\(name) was disconnected, so recording stopped. What was recorded is kept.")
         case .diskFull:
-            // Translators: Error in the Record window when the disk filled up while recording.
+            // Translators: Record window error: disk full while recording.
             return InterfaceText.line("recordingFailure.diskFull", "The disk is almost full, so recording stopped. What was recorded is kept.")
         case .stoppedUnexpectedly:
-            // Translators: Error in the Record window when recording stopped by itself because capture failed.
+            // Translators: Record window error: capture failed unexpectedly.
             return InterfaceText.line("recordingFailure.stoppedUnexpectedly", "Recording stopped because the microphone reported a problem. What was recorded is kept.")
         case .couldNotFinish:
-            // Translators: Error in the Record window when stopping could not finish the recording's file properly.
+            // Translators: Record window error: file failed to finish on stop.
             return InterfaceText.line("recordingFailure.couldNotFinish", "The recording couldn't be finished properly. What was recorded is kept.")
         case .nothingRecorded:
-            // Translators: Error in the Record window when the recording was stopped before any audio was captured.
+            // Translators: Record window error: stopped with no audio captured.
             return InterfaceText.line("recordingFailure.nothingRecorded", "Nothing was recorded, so there is nothing to save.")
         }
     }

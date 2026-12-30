@@ -306,20 +306,20 @@ package enum TimedTextError: LocalizedError, LogDescribing, Equatable {
     package var errorDescription: String? {
         switch self {
         case .tooLarge(let byteLimit):
-            // Translators: Error shown when a transcript file chosen to attach is too big. %lld is the size limit in megabytes (MB).
+            // Translators: Transcript file error. %lld: size limit in megabytes.
             return InterfaceText.line("timedTextError.tooLarge", "The file is over the \(number: byteLimit / 1_048_576) MB limit for a transcript.")
         case .notTimedText(let format):
-            // Translators: Error shown when a chosen transcript file's content is not in the format its name says. %@ is the format's name, such as WebVTT, SubRip, or Podcasting 2.0 JSON.
+            // Translators: Transcript file error: wrong format. %@: format, such as WebVTT, SubRip, or Podcasting 2.0 JSON.
             return InterfaceText.line("timedTextError.notTimedText", "The file isn't a \(format.name) transcript TextMouth can read.")
         case .unsupportedVersion(let format, let version):
             // The version is the file's own text, shown as it is.
-            // Translators: Error shown when a chosen transcript file is of a version of its format that this app does not read. %1$@ is the format's name, such as Podcasting 2.0 JSON; %2$@ is the version the file gives, written as the file writes it.
+            // Translators: Transcript file error. %1$@: format, such as Podcasting 2.0 JSON. %2$@: file's version string.
             return InterfaceText.line("timedTextError.unsupportedVersion", "The file is a \(format.name) transcript of version \(version), which TextMouth doesn't read.")
         case .noCues(let format):
-            // Translators: Error shown when a chosen transcript file holds no usable timed passage. %@ is the format's name, such as WebVTT or SubRip.
+            // Translators: Transcript file error: no timed passages. %@: format, such as WebVTT or SubRip.
             return InterfaceText.line("timedTextError.noCues", "The \(format.name) file holds no timed text TextMouth can use.")
         case .tooManyCues(let limit):
-            // Translators: Error shown when a chosen transcript file holds more timed passages than the app reads. %lld is the limit, written with the region's digit grouping.
+            // Translators: Transcript file error. %lld: passage limit, with digit grouping.
             return InterfaceText.line("timedTextError.tooManyCues", "Too many timed passages: the limit is \(number: limit).")
         }
     }
@@ -429,15 +429,18 @@ package enum TranscriptParagraphs {
         /// What it is when no audio reads it: a passage that a book's
         /// narrator left out (FR113), which lasts no time.
         package var unrecorded: TranscriptPassage.Kind?
+        package var equations: [EquationMark]?
 
         /// Keep the times until the paragraph breaks have been decided.
         package init(
-            text: String, startMilliseconds: Int, endMilliseconds: Int, unrecorded: TranscriptPassage.Kind? = nil
+            text: String, startMilliseconds: Int, endMilliseconds: Int, unrecorded: TranscriptPassage.Kind? = nil,
+            equations: [EquationMark]? = nil
         ) {
             self.text = text
             self.startMilliseconds = startMilliseconds
             self.endMilliseconds = endMilliseconds
             self.unrecorded = unrecorded
+            self.equations = equations
         }
     }
 

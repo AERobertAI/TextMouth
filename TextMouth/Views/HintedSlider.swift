@@ -94,6 +94,7 @@ private struct AppKitSteppedSlider: NSViewRepresentable {
         slider.maxValue = range.upperBound
         slider.step = step
         slider.isEnabled = context.environment.isEnabled
+        slider.userInterfaceLayoutDirection = context.environment.layoutDirection == .rightToLeft ? .rightToLeft : .leftToRight
         if slider.doubleValue != value {
             slider.doubleValue = value
         }
@@ -162,14 +163,21 @@ final class SteppedSlider: NSSlider {
         sendAction(action, to: target)
     }
 
-    /// The arrow keys move one step: right and up raise the value, left and
-    /// down lower it; every other key goes on to AppKit.
+    /// The arrow keys move one step: up raises the value and down lowers it;
+    /// right raises and left lowers in left-to-right layouts, and the reverse
+    /// in right-to-left layouts so each arrow moves toward the slider's visual
+    /// end, as AppKit's own slider does. Every other key goes on to AppKit.
     override func keyDown(with event: NSEvent) {
+        let horizontalStep: Double = userInterfaceLayoutDirection == .rightToLeft ? -1 : 1
         switch event.keyCode {
-        case 124, 126:
+        case 126:
             move(bySteps: 1)
-        case 123, 125:
+        case 125:
             move(bySteps: -1)
+        case 124:
+            move(bySteps: horizontalStep)
+        case 123:
+            move(bySteps: -horizontalStep)
         default:
             super.keyDown(with: event)
         }

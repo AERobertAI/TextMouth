@@ -44,6 +44,9 @@ struct SyncRowMerge: Equatable {
     var changedBookIDs: Set<UUID> = []
     /// The books with a field changed meanwhile, which the merge left alone.
     var staleBookIDs: Set<UUID> = []
+    /// The keys under which such a book, if it is an episode, holds something else than the merge has. They alone wait: a
+    /// bookmark that landed beside them could not be removed before the next sync if the baseline didn't know it (FR56).
+    var staleEpisodeKeys: [UUID: Set<SyncKey>] = [:]
     /// The new books that joined the library.
     var addedBookIDs: Set<UUID> = []
     /// The new books the library refused, for a hash a book of this device has.
@@ -65,20 +68,36 @@ struct SyncRowMerge: Equatable {
     ) -> SyncRowMerge {
         var result = SyncRowMerge(library: current)
         let folderPaths = Set(current.folders.map(\.fullPath))
-        let startRows = Dictionary(start.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        var currentIndexes: [UUID: Int] = [:]
-        for (index, book) in current.books.enumerated() where currentIndexes[book.id] == nil {
-            currentIndexes[book.id] = index
+        let startRows = Dictionary([start.books, start.feedShelf.rows].joined().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var changes: [UUID: Book] = [:]
+        for row in [application.library.books, application.library.feedShelf.rows].joined() where row != startRows[row.id] {
+            if startRows[row.id] != nil { changes[row.id] = row }
         }
-        for merged in application.library.books {
-            guard let startRow = startRows[merged.id], let index = currentIndexes[merged.id], merged != startRow else { continue }
-            var row = current.books[index]
+        // A download can move to or from the shelf while a merge is being made.
+        // A book moved to the library has lost its link and is no longer this episode.
+        func updated(_ current: Book) -> Book? {
+            guard let merged = changes.removeValue(forKey: current.id), let startRow = startRows[current.id] else { return nil }
+            guard current.feedLink == startRow.feedLink else { result.staleBookIDs.insert(current.id); return nil }
+            var row = current
             let outcome = mergeFields(from: startRow, merged: merged, into: &row, folderPaths: folderPaths)
-            if outcome.changed {
-                result.library.books[index] = row
-                result.changedBookIDs.insert(merged.id)
+            if outcome.stale {
+                result.staleBookIDs.insert(merged.id)
+                result.staleEpisodeKeys[merged.id] = row.feedLink.map { episodeKeys(of: $0, thatDifferIn: row, and: merged) }
             }
-            if outcome.stale { result.staleBookIDs.insert(merged.id) }
+            guard outcome.changed else { return nil }
+            result.changedBookIDs.insert(merged.id)
+            return row
+        }
+        for (index, book) in current.books.enumerated() where changes[book.id] != nil {
+            if let row = updated(book) { result.library.books[index] = row }
+        }
+        if !changes.isEmpty && !application.feeds.rows.isEmpty {
+            var shelf = current.feedShelf
+            shelf.changeRows { row in
+                if let replacement = updated(row) { row = replacement }
+            }
+            result.library.feedShelf = shelf
+            result.staleBookIDs.formUnion(changes.values.filter(\.isFeedItem).map(\.id))
         }
         // The folders and the list: the merge's when the library's are as they
         // were, or already the merge's; a person's change meanwhile stands.
@@ -153,8 +172,8 @@ struct SyncRowMerge: Equatable {
         // changes, each only where this row's bookmark is as it was.
         if merged.bookmarks != start.bookmarks {
             var bookmarks = row.bookmarks
-            let startByID = Dictionary(start.bookmarks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            let mergedByID = Dictionary(merged.bookmarks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let startByID = start.bookmarks.firstByID
+            let mergedByID = merged.bookmarks.firstByID
             for (id, mark) in mergedByID where startByID[id] != mark {
                 if let place = bookmarks.firstIndex(where: { $0.id == id }) {
                     if bookmarks[place] == startByID[id] { bookmarks[place] = mark } else if bookmarks[place] != mark { stale = true }
@@ -168,13 +187,27 @@ struct SyncRowMerge: Equatable {
                 }
             }
             if bookmarks != row.bookmarks {
-                bookmarks.sort { ($0.dateCreated, $0.id.uuidString) < ($1.dateCreated, $1.id.uuidString) }
-                for number in bookmarks.indices { bookmarks[number].number = number + 1 }
+                bookmarks.numberByDate()
                 row.bookmarks = bookmarks
                 changed = true
             }
         }
         return (changed, stale)
+    }
+
+    /// The keys of the episode `link` names under which its rows `row` and `merged` hold different values.
+    private static func episodeKeys(of link: FeedBookLink, thatDifferIn row: Book, and merged: Book) -> Set<SyncKey> {
+        let episode = SyncEpisode(feedID: link.feedID, itemID: link.itemID)
+        /// The bookmarks of `book` as they travel, by ID.
+        func marks(_ book: Book) -> [UUID: SyncBookmarkValue] {
+            Dictionary(book.bookmarks.map { ($0.id, SyncBookmarkValue($0)) }, uniquingKeysWith: { first, _ in first })
+        }
+        let here = marks(row), there = marks(merged)
+        var keys = Set(Set(here.keys).union(there.keys).filter { here[$0] != there[$0] }.map { SyncKey.feedBookmark(episode, id: $0) })
+        if SyncBookValues.value(of: .position, in: row) != SyncBookValues.value(of: .position, in: merged) {
+            keys.insert(.feedItem(episode, .position))
+        }
+        return keys
     }
 
     /// What the merge's folders do to the library, before its rows' other fields are merged.
@@ -210,7 +243,7 @@ struct SyncRowMerge: Equatable {
             moves.library.folderSortSettings = application.sortPaths.applying(to: current.folderSortSettings)
             moves.sortPaths = application.sortPaths
         }
-        let merged = Dictionary(application.library.folders.map { ($0.fullPath, $0) }, uniquingKeysWith: { first, _ in first })
+        let merged = application.library.folders.dictionaryKeepingFirst { ($0.fullPath, $0) }
         var held = Set(moves.library.folders.map(\.fullPath))
         // Puts the folder at a path in the library, and the ones above it, where it lacks them; false if the merge does too.
         func hold(_ path: String) -> Bool {
@@ -252,6 +285,9 @@ struct SyncRowMerge: Equatable {
             case .folder(let id, _): return !foldersAreStale || landed.contains(id)
             case .readingList(let book): return !readingListIsStale && !missing.contains(book)
             case .readingListOption: return !readingListIsStale
+            case .feedItem(let episode, .position), .feedBookmark(let episode, _):
+                guard let row = application.feeds.rows[episode], skipped.contains(row) else { return true }
+                return staleEpisodeKeys[row].map { !$0.contains(key) } ?? false
             default: return key.bookID.map { !skipped.contains($0) } ?? true
             }
         }
@@ -280,6 +316,19 @@ extension LibraryViewModel: SyncLibraryHost {
         feeds.syncFeeds
     }
 
+    /// A value snapshot. The sync actor reads dates without the main thread scanning the catalogue.
+    var syncFeedRecords: [UUID: FeedRecord] { feeds.store.records }
+
+    /// The exact records the engine took, before a refresh or another mark.
+    func syncDidRecordFeeds(_ records: [UUID: FeedRecord]?) {
+        feeds.store.releaseUnplayed(in: records)
+    }
+
+    /// Keep the feed rows available offline, scoped to this library and sync folder.
+    func setWaitingEpisodes(_ episodes: [SyncEpisode: SyncEpisodeState]) {
+        if feeds.store.waitingEpisodes != episodes { feeds.store.waitingEpisodes = episodes }
+    }
+
     /// The lists of rules the sync records and merges (FR117).
     var syncRules: SyncRuleFiles { SyncRuleHost().files() }
 
@@ -292,6 +341,7 @@ extension LibraryViewModel: SyncLibraryHost {
         // The row leaves the screen before its record leaves disk.
         // Only the latter makes a removal available to the recorder.
         feeds.store.removalSaved
+            .merge(with: feeds.store.episodeMarksChanged)
             .sink { SyncCenter.shared.libraryDidChange() }
             .store(in: &cancellables)
         feeds.store.$records
@@ -378,6 +428,9 @@ extension LibraryViewModel: SyncLibraryHost {
         guard bin?.applyingSync != true else { return [] }
         bin?.applyingSync = true
         defer { bin?.applyingSync = false }
+        // Publish before yielding. A download or listing that finishes during
+        // the package writes below must already see its waiting marks.
+        if !application.feeds.waitsForFeeds { setWaitingEpisodes(application.feeds.waiting) }
         for newBook in application.booksToAdd where !known.contains(newBook.book.id) {
             do {
                 added.append(try await OffMainWork.runThrowing {
@@ -421,14 +474,19 @@ extension LibraryViewModel: SyncLibraryHost {
                 LibraryPersistenceService.saveBookInfo(for: book, asMerged: true)
             }
         }
+        for row in library.feedShelf.rows where merge.changedBookIDs.contains(row.id) {
+            LibraryPersistenceService.saveBookInfo(for: row, asMerged: true)
+        }
 
         // The readers of the books whose place changed hear of it, after the
         // records are queued, so a reader at rest moves to it.
-        let startRows = Dictionary(start.books.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let startRows = start.books.firstByID
         for id in merge.changedBookIDs where isBookOpenNow(id) {
             guard let row = bookByID(id), let before = startRows[id],
                   row.readingState != before.readingState else { continue }
-            syncedReadingStates.send(SyncedReadingState(bookID: id, state: row.readingState, device: syncDeviceName(.book(id, .position)) ?? Self.otherDeviceName()))
+            let key = row.feedLink.map { SyncKey.feedItem(SyncEpisode(feedID: $0.feedID, itemID: $0.itemID), .position) }
+                ?? .book(id, .position)
+            syncedReadingStates.send(SyncedReadingState(bookID: id, state: row.readingState, device: syncDeviceName(key) ?? Self.otherDeviceName()))
         }
 
         // 5. Removals: a busy book, or one changed since the merge was made,
@@ -469,34 +527,37 @@ extension LibraryViewModel: SyncLibraryHost {
         // feed whose change did not land keeps its keys for a later sync.
         let applied = merge.appliedKeys(of: application, failed: failed)
         let (landing, waiting) = Self.feedsWithTheirFolders(application, in: library)
-        var waitingFeeds = waiting
-        if !application.feeds.isEmpty { waitingFeeds.formUnion(await feeds.applySync(landing)) }
+        var refused = application.feeds.isEmpty ? SyncFeedRefusals() : await feeds.applySync(landing)
+        refused.feeds.formUnion(waiting)
         // Like the index above, a feed's record is on disk before its keys
         // count as applied: the next launch would read the old record, and
         // send it to every device as a newer choice made here.
         await feeds.store.flush()
-        waitingFeeds.formUnion(feeds.store.unsavedFeedIDs)
+        refused.feeds.formUnion(feeds.store.unsavedFeedIDs)
 
         // 7. The rules (FR117), which need nothing of the library.
         let waitingRules = SyncRuleHost().apply(application.rules)
 
         // 8. The files behind the checksums that left a new book out, now that every package is where it stays.
         lookAtFiles(withChecksums: application.checksumsHeldHere)
-        return applied.filter { key in
-            key.feedID.map { !waitingFeeds.contains($0) } ?? key.ruleList.map { !waitingRules.contains($0) } ?? true
-        }
+        return applied.filter { key in !refused.holds(key) && key.ruleList.map(waitingRules.contains) != true }
     }
 
     /// What `application` does to the feeds, less the feeds it adds to, or moves into, a folder
     /// the merge makes that `library` lacks: the folders changed meanwhile, so the merge's were
     /// left out (`SyncRowMerge.foldersAreStale`), and such a feed waits for them, its keys
-    /// unapplied, rather than listing in no folder. Returns the rest, and the IDs that wait.
+    /// unapplied, rather than listing in no folder. Episode marks also wait
+    /// on an unavailable index. Returns the rest, and the IDs that wait.
     static func feedsWithTheirFolders(
         _ application: SyncApplication, in library: Library
     ) -> (landing: SyncFeedApplication, waiting: Set<UUID>) {
         let missing = Set(application.library.folders.map(\.id)).subtracting(library.folders.map(\.id))
         var landing = application.feeds
-        guard !missing.isEmpty else { return (landing, []) }
+        // A feed with an unreadable index can still have a kept package.
+        // Don't mark a deletion complete while we can't see all its rows.
+        let unavailable = Set(landing.edits.keys).intersection(library.feedShelf.indexesLeftAlone)
+        for id in unavailable { landing.edits[id] = nil }
+        guard !missing.isEmpty else { return (landing, unavailable) }
         var waiting = Set<UUID>()
         // A change waits only when it moves the feed into such a folder.
         let movesIntoMissing = { (feed: Feed) in
@@ -504,7 +565,7 @@ extension LibraryViewModel: SyncLibraryHost {
         }
         landing.feedsToAdd.removeAll { feed in missing.contains(feed.folderID) && waiting.insert(feed.id).inserted }
         landing.feedsToChange.removeAll { feed in movesIntoMissing(feed) && waiting.insert(feed.id).inserted }
-        return (landing, waiting)
+        return (landing, waiting.union(unavailable))
     }
 
     /// Changes the folders and moves the packages as the merge says
@@ -722,6 +783,15 @@ extension LibraryViewModel: SyncLibraryHost {
         if outcome.changedContent, let updated = bookByID(bookID) { lookForProtectedBooks(among: [updated]) }
     }
 
+    /// The library's index, and the records of books and feeds, whose last write failed.
+    var syncUnsavedRecords: SyncUnsavedRecords {
+        let failures = PersistenceFailureCenter.shared.unsavedFailures().map(\.key)
+        return SyncUnsavedRecords(
+            index: failures.contains(.libraryIndex),
+            books: Set(failures.compactMap { if case .book(let id) = $0 { id } else { nil } }), feeds: feeds.store.unsavedFeedIDs
+        )
+    }
+
     /// Drains the queue of the library's saves, off the main thread. False while the library can't be written.
     func syncSaveRows() async -> Bool {
         await OffMainWork.run {
@@ -774,7 +844,7 @@ extension LibraryViewModel: SyncLibraryHost {
         if unopened {
             var changed = book
             guard shared.set(update.value, &changed) else { return .left }
-            guard let index = library.books.firstIndex(where: { $0.id == update.bookID }) else { return .left }
+            guard let index = libraryBookIndex(update.bookID) else { return .left }
             library.books[index] = changed
             save()
             LibraryPersistenceService.saveBookInfo(for: changed, decidingReadingChoices: true)

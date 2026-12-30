@@ -109,7 +109,7 @@ struct PhoneSentFiles {
             let isFolder = values?.isDirectory == true
             return Kept(url: url, bytes: isFolder ? PublicationFolder.byteCount(of: url) : Int64(values?.fileSize ?? 0))
         }
-        .sorted { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
+        .sortedStably { $0.id.localizedStandardCompare($1.id) == .orderedAscending }
     }
 
     /// What `inbox` holds, hidden files too, which nothing else would ever show.
@@ -126,7 +126,7 @@ struct PhoneSentFiles {
     mutating func handOver(_ files: [URL], copiedTo copies: [URL], books: [URL], cancellation: ImportCancellation) {
         guard files.contains(where: isSent) else { return }
         let bookSet = Set(books)
-        let items = zip(files, copies).map { file, copy in
+        let items = files.mapPairs(with: copies) { file, copy in
             Item(file: file, copyPath: copy.standardizedFileURL.path, isBook: bookSet.contains(copy))
         }
         batches.append(Batch(items: items, cancellation: cancellation))
@@ -247,9 +247,7 @@ struct PhoneSentFiles {
                 && isInInbox($0)
         }
         guard !volumes.isEmpty else { return (files, [:]) }
-        var held = Dictionary(
-            contents(of: inbox).map { (CompanionFiles.caseFolded($0.lastPathComponent), $0) }, uniquingKeysWith: { first, _ in first }
-        )
+        var held = contents(of: inbox).dictionaryKeepingFirst { (CompanionFiles.caseFolded($0.lastPathComponent), $0) }
         var taken = Set(files.map { CompanionFiles.caseFolded($0.lastPathComponent) })
         let names = retryNames(of: volumes, held: held, taken: taken)
         for (file, name) in names { held[CompanionFiles.caseFolded(name)] = file }
@@ -261,7 +259,7 @@ struct PhoneSentFiles {
         for volume in volumes {
             let name = names[volume] ?? volume.lastPathComponent
             let firstNames = RARVolumeNames.isLaterVolume(name) ? RARVolumeNames.firstNames(ofSetWith: name) : [name]
-            guard let first = firstNames.lazy.compactMap({ held[CompanionFiles.caseFolded($0)] }).first else { continue }
+            guard let first = firstNames.firstResult({ held[CompanionFiles.caseFolded($0)] }) else { continue }
             let later = RARVolumeNames.laterVolumes(after: names[first] ?? first.lastPathComponent, stoppingAtGap: true) {
                 held[CompanionFiles.caseFolded($0)]
             }
@@ -336,7 +334,7 @@ struct PhoneSentFiles {
             // Prefer a set that already works. A resent "Book 2-1.rar" may
             // replace Book 2 only if its own header fits beside Book 1.
             let unmatched = selected.subtracting(sets.joined()).filter { $0.pathExtension.lowercased() == "rar" }
-            let held = Dictionary(grouping: all) { CompanionFiles.caseFolded($0.lastPathComponent) }
+            let held = all.grouped { CompanionFiles.caseFolded($0.lastPathComponent) }
                 .compactMapValues { $0.count == 1 ? $0.first : nil }
             let retries = retryNames(
                 of: Array(unmatched), held: held, taken: Set(names.map(CompanionFiles.caseFolded)), checkingHeaders: true)

@@ -22,11 +22,25 @@ By part, in `TextMouthProductionTests`:
   - `StoreUpdateTests` covers the update plan and `StoreFetch.update`, including a file changed on both devices.
   - `LostPackageTests`, shared with the iPhone's unit bundle, takes whole packages away and looks at each reason to wait or to leave a book alone (B173).
   - `SyncChangedContentTests` runs two devices over one drive: changed descriptions, a transcript, a book file, text-cache changes that upload nothing, a book in use, both devices changing, an upgraded device, and a restored library.
-- Feeds: `SyncFeedTests` (keys, projection, merge, duplicates of one address, folds, the launch, an older TextMouth's reading), `SyncFeedTwoDeviceTests` (two real engines over one drive), and `SyncFeedHostTests` (`FeedCenter.applySync` against a real feed store).
+- `SyncFeedTests` covers episode keys, missing rows, recovery, old readers, shared subscriptions and distinct folders.
+  `SyncFeedHostTests` checks first downloads and deletions with a real feed store.
+  `SyncFeedTwoDeviceTests` runs two engines over one sandbox drive.
 - The interface: `SyncSettingsSectionTests` (the Mac), and `PhoneSyncSettingsTests`, `PhoneSyncLifeCycleTests`, and `PhoneReaderCloudPhaseTests` (the phone's decisions, run on the Mac's host).
 
 `SyncSettingsUITests` (`TextMouthiOSUITests`) reads the iPhone's section with sync off: its heading, summary, status, and two buttons, in order, and no Sync Now on the library's summary.
 `PhoneSyncFolderAccessTests` (`TextMouthiOSTests`) covers the bookmark, its renewal, and the system's errors on the iPhone; both run on GitHub only.
+
+## Timing the first sync of a large feed library
+<!-- id: sync-feed-scale; keys: FR56, SYNC_TIMING, 50000 episodes, outbox, snapshot, SyncFeedTwoDeviceTests; src: TextMouthProductionTests/SyncFeedTests.swift, TextMouth/Services/Sync/SyncEngine.swift -->
+
+`SyncFeedTwoDeviceTests.testFirstSyncOfOneHundredFeedsOfFiveHundredEpisodes` runs without a window or a cloud account.
+For the Mac and iPhone times, look for `SYNC_TIMING FR56` in each job's output.
+Timing starts after making the 100 feeds and ends when the second engine records which keys landed.
+The line gives the bytes of the first change file, the snapshot and a later checkpoint.
+
+The 50,000 receipts, 800 feed fields and 300 folder fields already account for 51,100 keys.
+One episode per feed with a place, bookmark and played date adds 300.
+The next checkpoint changes one key.
 
 ## The stand-in drive and the two devices
 <!-- id: sync-test-two-devices; keys: SyncTestDrive, SyncTwoDevices, SyncInterruptionTests, SyncNetworkCaseTests, SyncStep, stop after each step; src: TextMouthProductionTests/SyncTestDrive.swift, TextMouthProductionTests/SyncTwoDeviceTests.swift, TextMouthProductionTests/SyncTestFixtures.swift, TextMouth/Services/Sync/SyncEngine.swift -->

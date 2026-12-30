@@ -1,4 +1,5 @@
 import AVFoundation
+import CryptoKit
 import os
 import TextMouthBase
 import TextMouthParsers
@@ -15,6 +16,8 @@ import TextMouthParsers
 ///             originals/<Title>.m4b         an imported file's original, while the policy keeps it
 ///             originals/audio/Disc 2/03.mp3 the original of one track of a book of several
 ///             takes/<ID>.caf                the replacement audio of punch-ins
+///             edits.json.set-aside-…        a history as it was when edits in it were started over
+///             takes-set-aside/<ID>.caf      the takes such edits used (`AudioEditSetAside`)
 ///
 /// Everything lives in one folder at the package root, so the code that
 /// looks for a package's own content (`FileImportService.isPackageContentName`)
@@ -44,6 +47,11 @@ enum AudioEditPackage {
     private static let routesFileName = "places.json"
     /// The folder, inside `folderName`, of takes a new history doesn't use.
     private static let setAsideTakesFolderName = "takes-set-aside"
+    /// Separates the history's name from the time in the name of a copy that `keepSetAside` made.
+    private static let setAsideMarker = ".set-aside-"
+    /// A new copy says which list in its unchanged history was set aside.
+    private static let trackMarker = setAsideMarker + "track-"
+    private static let dateMarker = ".at-"
 
     /// The history's folder in the package at `package`.
     static func folder(in package: URL) -> URL {
@@ -66,6 +74,24 @@ enum AudioEditPackage {
         "\(folderName)/\(takesFolderName)"
     }
 
+    /// The folder of takes set aside, as a path inside the package.
+    static var setAsideTakesFolder: String {
+        "\(folderName)/\(setAsideTakesFolderName)"
+    }
+
+    /// Where the copy of `take` stands once it is set aside. Both are paths inside the package, and the file's name is the
+    /// same. A name alone cannot vouch for its contents after a failed sync or a restore.
+    static func setAsideCopy(ofTake take: String) -> String {
+        "\(setAsideTakesFolder)/\((take as NSString).lastPathComponent)"
+    }
+
+    /// A take is one visible file directly in takes. Never let a path in
+    /// edits.json turn Put Back into a write elsewhere in the package.
+    static func isTake(_ path: String) -> Bool {
+        let name = (path as NSString).lastPathComponent
+        return !name.hasPrefix(".") && !name.contains("\0") && BookOrigin.isPlainFileName(name) && path == "\(takesFolder)/\(name)"
+    }
+
     /// Where the original of `audioFile`, a path inside the package, is kept
     /// once an imported book's file is first edited: under the originals
     /// folder at the same path, so it keeps the file's own name and
@@ -74,13 +100,24 @@ enum AudioEditPackage {
         "\(folderName)/\(originalsFolderName)/\(audioFile)"
     }
 
+    /// A hand-edited history cannot turn another file, such as the book
+    /// or an inserted sound, into an original due for deletion.
+    static func isOriginal(_ path: String) -> Bool {
+        path == BookOrigin.originalTakeFileName || (path.hasPrefix("\(folderName)/\(originalsFolderName)/") && isInsidePackage(path))
+    }
+
+    /// Files whose removal by sync must wait for the edit histories.
+    static func isEditSound(_ path: String) -> Bool {
+        path.hasPrefix(takesFolder + "/") || path.hasPrefix(setAsideTakesFolder + "/") || isOriginal(path)
+    }
+
     // MARK: Paths Inside the Package
 
     /// Whether `path` names a place inside a package: relative, not empty,
     /// and without an empty, ".", or ".." component that could make it reach
     /// elsewhere.
     static func isInsidePackage(_ path: String) -> Bool {
-        guard !path.isEmpty, !path.hasPrefix("/") else { return false }
+        guard !path.isEmpty, !path.hasPrefix("/"), !path.contains("\0") else { return false }
         return path.split(separator: "/", omittingEmptySubsequences: false)
             .allSatisfy { !$0.isEmpty && $0 != "." && $0 != ".." }
     }
@@ -93,7 +130,7 @@ enum AudioEditPackage {
     static func holdsLink(in package: URL) -> Bool {
         let folder = folder(in: package)
         let kept = [historyFileName, routesFileName, originalsFolderName, takesFolderName, setAsideTakesFolderName]
-        return ([folder] + kept.map { folder.appendingPathComponent($0) }).contains(where: FileImportService.isSymbolicLink)
+        return ([package, folder] + kept.map { folder.appendingPathComponent($0) }).contains(where: FileImportService.isSymbolicLink)
     }
 
     /// The URL of `path` inside the package at `package`, or nil when the path
@@ -125,40 +162,45 @@ enum AudioEditPackage {
 
     /// The checksums `knownChecksum(of:in:)` has read since TextMouth started,
     /// by the files' paths, each with the stamp of the file it is of.
-    private static let known = OSAllocatedUnfairLock<[String: (stamp: FileStamp, checksum: String)]>(initialState: [:])
+    private static let known = OSAllocatedUnfairLock<[String: (stamp: OriginalFileStamp, checksum: String)]>(initialState: [:])
 
-    /// `checksum(of:in:)` without reading a file again whose size and date
-    /// are as they were: ten hours of uncompressed audio take seconds to
-    /// read, and the editor asks each time it opens. A file changed under the
-    /// same size and date would pass for the one before, so whatever replaces
-    /// or deletes audio asks for the checksum itself, as a save does.
+    /// Ten hours of uncompressed audio take seconds to read. Reuse a
+    /// checksum only for the same file with no change even to its status.
+    /// A replacement can have the very same size and modification time.
     static func knownChecksum(of path: String, in package: URL) -> String? {
         guard let file = url(of: path, in: package) else { return nil }
-        let stamp = FileStamp(of: file)
-        if let stamp, let last = known.withLock({ $0[file.path] }), last.stamp == stamp { return last.checksum }
+        guard let stamp = OriginalFileStamp(of: file) else { return nil }
+        if let last = known.withLock({ $0[file.path] }), last.stamp.stillHoldsArchive(stamp) { return last.checksum }
         guard let checksum = checksum(of: path, in: package) else { return nil }
         // Kept only when the file stayed the same while it was read.
-        if let stamp, FileStamp(of: file) == stamp { known.withLock { $0[file.path] = (stamp, checksum) } }
+        guard let now = OriginalFileStamp(of: file), stamp.stillHoldsArchive(now) else { return nil }
+        known.withLock { $0[file.path] = (stamp, checksum) }
         return checksum
     }
 
     // MARK: Setting Edits Aside
+
+    /// The track position only has meaning for these exact bytes. A
+    /// second device writing a different history gets a different name.
+    static func marker(for bytes: Data, track: Int) -> String {
+        trackMarker + "\(track)-" + SHA256.hash(data: bytes).lowercaseHex + dateMarker
+    }
 
     /// Keeps what starting `list` over would lose (B208), before the list is
     /// taken out of the history of the package at `package`: a copy of
     /// edits.json beside it, and of each take its edits recorded, which no
     /// list uses afterwards and the store would delete. Returns
     /// the history copy's name.
-    /// - Throws: when either copy can't be made, so nothing is set aside.
+    /// - Throws: when either copy can't be made. The current edits stay.
     static func keepSetAside(_ list: AudioEditList, inPackage package: URL) throws -> String {
         let history = historyURL(in: package)
-        let bytes = try Data(contentsOf: history)
-        guard let copy = SavedFile.preserveUnusable(history, bytes: bytes, marker: ".set-aside-") else {
-            throw CocoaError(.fileWriteUnknown)
+        let bytes = try SavedFile.readWithoutDownloading(history)
+        guard let index = AudioEditHistoryStore.history(in: bytes)?.index(of: list.audioFile) else {
+            throw AudioEditError.fileChanged
         }
-        try SavedFile.flushAllToDisk(at: copy)
+        // Check the history copy after the potentially long sound copies.
         try keepTakes(list.takesNamed, inPackage: package)
-        return copy.lastPathComponent
+        return try preserve(history, bytes: bytes, marker: marker(for: bytes, track: index)).lastPathComponent
     }
 
     /// Makes sure that a copy of the history of the package at `package`,
@@ -167,19 +209,59 @@ enum AudioEditPackage {
     /// - Throws: when no copy can be made.
     static func keepUnusableHistory(inPackage package: URL) throws {
         let history = historyURL(in: package)
-        guard SavedFile.preserveUnusable(history, bytes: try? SavedFile.readWithoutDownloading(history)) != nil else {
-            throw CocoaError(.fileWriteUnknown)
+        _ = try preserve(history, bytes: try? SavedFile.readWithoutDownloading(history), marker: LibraryIndexQuarantine.nameMarker)
+    }
+
+    /// A previous copy may itself be a link or only in the cloud. For
+    /// unreadable bytes the only verifiable backup is a hard link to
+    /// the actual file, which survives the atomic replacement of edits.json.
+    private static func preserve(_ file: URL, bytes: Data?, marker: String) throws -> URL {
+        try DatalessFiles.withoutDownloading {
+            guard try hasLocalFile(at: file), let original = FileIdentity(itemAt: file),
+                  let copy = SavedFile.preserveUnusable(file, bytes: bytes, marker: marker),
+                  try hasLocalFile(at: copy), let saved = FileIdentity(itemAt: copy) else { throw CocoaError(.fileWriteUnknown) }
+            if let bytes {
+                guard saved != original, try SavedFile.readWithoutDownloading(copy) == bytes else { throw CocoaError(.fileWriteUnknown) }
+                try SavedFile.flushAllToDisk(at: copy)
+            } else if saved != original {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            return copy
+        }
+    }
+
+    /// One directory read for every generation of the history. A failed
+    /// listing must never be taken for proof that no copy needs a sound.
+    static func historyCopies(inPackage package: URL) throws -> [(file: URL, date: Date?, track: Int?)] {
+        let directory = folder(in: package)
+        // Older recordings can still have just an origin record.
+        if FileIdentity(itemAt: directory) == nil, errno == ENOENT { return [] }
+        let names = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+        let markers = [setAsideMarker, LibraryIndexQuarantine.nameMarker], prefix = historyFileName + trackMarker
+        var copies: [(file: URL, date: Date?, track: Int?)] = []
+        for name in names {
+            guard let marker = markers.first(where: { name.hasPrefix(historyFileName + $0) }) else { continue }
+            // An invalid index is distinct from an older, unmarked copy.
+            let track = name.hasPrefix(prefix) ? Int(name.dropFirst(prefix.count).prefix(while: \.isNumber)) ?? -1 : nil
+            let date = LibraryIndexQuarantine.date(ofCopyNamed: name, marker: track == nil ? marker : dateMarker)
+            copies.append((directory.appendingPathComponent(name), date, track))
+        }
+        // Names made in one second have numeric suffixes through 100.
+        return copies.sortedStably {
+            if $0.date != $1.date { return ($0.date ?? .distantPast) < ($1.date ?? .distantPast) }
+            return $0.file.lastPathComponent.compare($1.file.lastPathComponent, options: .numeric) == .orderedAscending
         }
     }
 
     /// Every take in the package at `package`, as paths inside it: what a
-    /// history that can't be read may have used.
-    static func allTakes(inPackage package: URL) throws -> [String] {
-        let folder = package.appendingPathComponent(takesFolder, isDirectory: true)
-        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
-        return try FileManager.default.contentsOfDirectory(atPath: folder.path)
+    /// history that can't be read may have used. With `setAsideTakesFolder`
+    /// as the `folder`, those that were set aside.
+    static func allTakes(inPackage package: URL, in folder: String = takesFolder) throws -> [String] {
+        let url = package.appendingPathComponent(folder, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(atPath: url.path)
             .filter { !$0.hasPrefix(".") }
-            .map { "\(takesFolder)/\($0)" }
+            .map { "\(folder)/\($0)" }
     }
 
     /// Copies `takes`, paths inside the package at `package`, to the folder
@@ -190,17 +272,115 @@ enum AudioEditPackage {
         _ takes: some Sequence<String>, inPackage package: URL,
         copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) }
     ) throws {
-        let kept = folder(in: package).appendingPathComponent(setAsideTakesFolderName, isDirectory: true)
         for take in takes {
-            guard let source = url(of: take, in: package), FileManager.default.fileExists(atPath: source.path) else { continue }
-            try FileManager.default.createDirectory(at: kept, withIntermediateDirectories: true)
-            let destination = kept.appendingPathComponent(source.lastPathComponent)
-            // A take already kept by an earlier start over is the same audio.
-            guard !FileManager.default.fileExists(atPath: destination.path) else { continue }
-            // What a stop left under this name goes first.
-            let staged = kept.appendingPathComponent(".\(source.lastPathComponent)")
-            try? FileManager.default.removeItem(at: staged)
-            try copyWhole(source, to: destination, staged: staged, copyingBy: copy)
+            _ = try ensureCopy(of: take, in: package, restoring: false, copyingBy: copy)
+        }
+    }
+
+    /// Brings `takes`, which edits put aside use, back into the folder of takes of the package at `package`, and then does
+    /// `next`, the rest of putting those edits back (FR127). The copies set aside stay.
+    ///
+    /// On failure undo only our additions, and only after securing a copy
+    /// among the sounds set aside. A provider can have moved either one.
+    /// - Returns: Whether a live sound had to be put back.
+    /// - Parameter copy: Makes each copy; a test can stop it part way.
+    /// - Throws: `AudioEditError.missingAudio` for a take that is in neither folder, the copy's error, or that of `next`.
+    @discardableResult
+    static func bringBackTakes(
+        _ takes: Set<String>, inPackage package: URL,
+        copyingBy copy: (URL, URL) throws -> Void = { try FileManager.default.copyItem(at: $0, to: $1) },
+        then next: () throws -> Void
+    ) throws -> Bool {
+        var brought: [String: OriginalFileStamp] = [:]
+        do {
+            for take in takes {
+                if let file = try ensureCopy(of: take, in: package, restoring: true, copyingBy: copy) {
+                    brought[take] = OriginalFileStamp(of: file)
+                }
+            }
+            try next()
+            return !brought.isEmpty
+        } catch {
+            // Undo only our own additions. A writer may have replaced one
+            // already. Sync has never been told of these temporary copies.
+            for (take, stamp) in brought {
+                let file = package.appendingPathComponent(take)
+                // The saved copy could have gone in the meantime. Restore
+                // it if possible, otherwise leave this take where it is.
+                guard OriginalFileStamp(of: file).map(stamp.stillHoldsArchive) == true,
+                      (try? keepTakes([take], inPackage: package)) != nil,
+                      OriginalFileStamp(of: file).map(stamp.stillHoldsArchive) == true else { continue }
+                unlink(file.path)
+            }
+            throw error
+        }
+    }
+
+    /// A take or manifest may be absent. A folder, link or file only
+    /// in the cloud cannot vouch for a backup or a section's timing.
+    static func hasLocalFile(at file: URL) throws -> Bool {
+        var status = stat()
+        guard lstat(file.path, &status) == 0 else {
+            if errno == ENOENT { return false }
+            throw POSIXError(errno: errno)
+        }
+        guard status.st_mode & S_IFMT == S_IFREG else { throw AudioEditError.fileOutsidePackage }
+        guard !DatalessFiles.isDataless(file) else { throw AudioEditError.audioInCloud }
+        return true
+    }
+
+    /// Neither file may change while the other is being read. A hard
+    /// link has the same bytes but would change with its source.
+    private static func independentCopy(_ copy: URL, of source: URL) throws -> Bool {
+        guard let a = OriginalFileStamp(of: source), let b = OriginalFileStamp(of: copy),
+              a.identity != b.identity, a.stamp.byteCount == b.stamp.byteCount,
+              try FileDigest.sha256(of: copy) == FileDigest.sha256(of: source) else { return false }
+        return !FileImportService.isSymbolicLink(source) && !FileImportService.isSymbolicLink(copy)
+            && OriginalFileStamp(of: source).map(a.stillHoldsArchive) == true
+            && OriginalFileStamp(of: copy).map(b.stillHoldsArchive) == true
+    }
+
+    /// Sync can drop one name of a sound when every edit uses the other
+    /// name and that file has the very same bytes, here on this device.
+    /// During sync the one being retired may already have a private name.
+    static func hasBothCopies(of path: String, in package: URL, retiring: URL? = nil) -> Bool {
+        let take = takesFolder + "/" + (path as NSString).lastPathComponent, copy = setAsideCopy(ofTake: take)
+        guard isTake(take), path == take || path == copy, !holdsLink(in: package) else { return false }
+        let leaving = retiring ?? package.appendingPathComponent(path)
+        let staying = package.appendingPathComponent(path == take ? copy : take)
+        return DatalessFiles.withoutDownloading {
+            do {
+                return try hasLocalFile(at: leaving) && hasLocalFile(at: staying) && independentCopy(staying, of: leaving)
+            } catch { return false }
+        }
+    }
+
+    /// Back up a take before retiring it. Put Back also needs a live copy,
+    /// even for a redo. Return its URL only if we made it ourselves.
+    private static func ensureCopy(
+        of take: String, in package: URL, restoring: Bool, copyingBy copy: (URL, URL) throws -> Void
+    ) throws -> URL? {
+        guard isTake(take), !holdsLink(in: package) else { throw AudioEditError.fileOutsidePackage }
+        let live = package.appendingPathComponent(take), kept = package.appendingPathComponent(setAsideCopy(ofTake: take))
+        return try DatalessFiles.withoutDownloading {
+            let hasLive = try hasLocalFile(at: live)
+            // An edit already in the rendered file can name a retired take.
+            if !hasLive && !restoring { return nil }
+            let hasCopy = try hasLocalFile(at: kept)
+            guard hasLive || hasCopy else { throw AudioEditError.missingAudio(take) }
+            if hasLive && hasCopy {
+                guard try independentCopy(kept, of: live) else { throw AudioEditError.unreadableAudio }
+                return nil
+            }
+            let (from, to) = hasLive ? (live, kept) : (kept, live)
+            let folder = to.deletingLastPathComponent()
+            if !FileManager.default.fileExists(atPath: folder.path) {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            }
+            // Never remove another writer's unfinished file at a predictable name.
+            let staged = folder.appendingPathComponent(SavedFile.temporaryName())
+            try copyWhole(from, to: to, staged: staged, copyingBy: copy)
+            return hasLive ? nil : live
         }
     }
 
@@ -241,8 +421,12 @@ enum AudioEditPackage {
     private static func copyWhole(
         _ source: URL, to destination: URL, staged: URL, copyingBy copy: (URL, URL) throws -> Void
     ) throws {
-        defer { try? FileManager.default.removeItem(at: staged) }
+        guard try hasLocalFile(at: source), let before = OriginalFileStamp(of: source) else { throw AudioEditError.unreadableAudio }
+        defer { unlink(staged.path) }
         try copy(source, staged)
+        // The copy can finish after another writer replaced its source.
+        guard try hasLocalFile(at: staged), try independentCopy(staged, of: source),
+              let after = OriginalFileStamp(of: source), before.stillHoldsArchive(after) else { throw AudioEditError.unreadableAudio }
         SavedFile.prepareCopy(at: staged)
         try SavedFile.flushAllToDisk(at: staged)
         try FileManager.default.moveItem(at: staged, to: destination)
@@ -370,11 +554,25 @@ enum AudioEditPackage {
     /// edits.json can be edited by hand. Returns how many it deleted.
     @discardableResult
     static func removeTakes(_ takes: Set<String>, inPackage package: URL) -> Int {
-        guard !takes.isEmpty, let present = try? allTakes(inPackage: package) else { return 0 }
-        let removed = present.filter { take in
-            takes.contains(take) && (try? FileManager.default.removeItem(at: package.appendingPathComponent(take))) != nil
+        guard !takes.isEmpty, let owner = FileIdentity(itemAt: package), !holdsLink(in: package),
+              let present = try? allTakes(inPackage: package) else { return 0 }
+        let retiring = present.filter { takes.contains($0) && isTake($0) }
+        // This applies to automatic cleanup too. An incoming edit can
+        // still need the live name even when a kept copy is complete.
+        guard !retiring.isEmpty, !AudioEditSetAside.isArriving(package),
+              let references = try? AudioEditSetAside.References(in: package) else { return 0 }
+        let removed = retiring.filter { take in
+            let file = package.appendingPathComponent(take)
+            guard !references.currentNeeds(take), let before = OriginalFileStamp(of: file) else { return false }
+            // A kept history may have arrived without its sound. Even
+            // when a save or a new edit drops redo, keep the only copy.
+            if references.keptNeeds(take), (try? keepTakes([take], inPackage: package)) == nil { return false }
+            return references.stillCurrent(in: package) && FileIdentity(itemAt: package) == owner
+                && (try? hasLocalFile(at: file)) == true
+                && OriginalFileStamp(of: file).map(before.stillHoldsArchive) == true
+                && unlink(file.path) == 0
         }
-        StoreFetch.noteDeleted(removed, in: package)
+        if FileIdentity(itemAt: package) == owner { StoreFetch.noteDeleted(removed, in: package) }
         return removed.count
     }
 }
@@ -385,7 +583,13 @@ extension AudioEditHistoryStore {
     private static func change(of save: AudioEditUnfinishedSave, bookFile: String, bookHash: String) -> AudioEditPlaces.Change? {
         guard let move = save.move, !bookHash.isEmpty else { return nil }
         let from: AudioEditPlaces.File, to: AudioEditPlaces.File
-        if let track = AudioEditPlaces.Track.changed(from: save.before.path, to: save.after.path, in: bookFile) {
+        if let sections = move.sections {
+            // A section is relative to the whole arrangement. A second
+            // track may be part of the very same chapter.
+            guard let old = move.bookHash, !old.isEmpty else { return nil }
+            from = .init(book: old)
+            to = .init(book: sections.book)
+        } else if let track = AudioEditPlaces.Track.changed(from: save.before.path, to: save.after.path, in: bookFile) {
             // Even a stopped 0.6.14 save can identify both tracks. Only
             // a single file needs the old book checksum added later.
             guard let rendered = save.after.checksum, !rendered.isEmpty,
@@ -398,7 +602,7 @@ extension AudioEditHistoryStore {
             from = .init(book: old)
             to = .init(book: bookHash)
         }
-        return from == to ? nil : .init(from: from, to: to, route: move.route)
+        return from == to ? nil : .init(from: from, to: to, route: move.route, sections: move.sections)
     }
 
     /// Keep the exact route before clearing the stopped-save note. The lock
@@ -441,7 +645,7 @@ extension AudioEditHistoryStore {
             // A reader already checked its layout. Sync has only the stored
             // index, whose totals must agree before they can move a place.
             guard let layout = index ?? BookContentAnalysisService.trustedSavedIndex(for: book, audioBaseURL: nil),
-                  layout.kind == .audio, layout.audioLayout != .segmented else { return nil }
+                  layout.kind == .audio else { return nil }
             let package = book.tmbDirectory
             let hash = layout.audioLayout == .multiFile ? book.audioTrackSourceHash : book.md5Hash
             guard var changes = try? routes(in: package) else { return nil }

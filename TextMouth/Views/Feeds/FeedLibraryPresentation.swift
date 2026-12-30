@@ -383,6 +383,9 @@ struct FeedItemRowContent: Equatable, Identifiable {
                 row, isPlayed: isPlayed, besideDownloadPercentage: state.isDownloading,
                 wordsPerMinute: speeds.wpm, defaultAudioSpeed: speeds.audio
             )
+        } else if state.linkedBookID == nil, let waiting = center.store.waitingState(of: item.id, in: feed.id),
+                  waiting.position != nil || !waiting.bookmarks.isEmpty {
+            kept = FeedKeptProgress(waiting, isArticle: item.isArticle, isPlayed: isPlayed)
         } else {
             kept = nil
         }
@@ -413,6 +416,20 @@ struct FeedKeptProgress: Equatable, Sendable {
     let remaining: TimeInterval?
     /// How many bookmarks the package kept.
     let bookmarkCount: Int
+
+    /// A first download has no index from which to estimate a percentage.
+    /// The audio cursor already counts elapsed time. An article has no known length yet.
+    init(_ waiting: SyncEpisodeState, isArticle: Bool, isPlayed: Bool) {
+        let progress = isPlayed ? nil : waiting.position.map { place in
+            let offset = max(0, place.globalCharacterOffset ?? place.characterOffset)
+            return isArticle ? LibraryViewEditorWording.stateName(.inProgress)
+                : HeadingNavigatorView.timeIn(Double(offset) / ReaderViewModel.audioCharsPerSecond)
+        }
+        shownProgress = progress
+        spokenProgress = progress
+        remaining = nil
+        bookmarkCount = waiting.bookmarks.count
+    }
 
     /// What the row says of `row`, the item's kept row on its feed's shelf,
     /// for an item that `isPlayed`, whose row says "Downloading" too when
@@ -524,12 +541,12 @@ struct FeedFolderListing: Equatable {
         // Every item the library lists: the short list's under "Only the
         // newest 5 listed" (FR11).
         let items = center.listedItems(of: feedID)
+        let query = LibraryViewModel.searchQuery(in: search)
         // With no search, every item listed has its row, as its book's or
         // its own, so the rows are the entries listed, of the feed's size.
-        var listing = FeedFolderListing(noun: .of(items), total: search.isEmpty ? record.feed.entryTotal : nil)
-        let shownByID = Dictionary(shownBooks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var listing = FeedFolderListing(noun: .of(items), total: query.isEmpty ? record.feed.entryTotal : nil)
+        let shownByID = shownBooks.firstByID
         let folderBookIDs = Set(folderBooks.map(\.id))
-        let query = search.lowercased()
         var itemBookIDs = Set<UUID>()
         for item in items {
             let state = center.state(of: item, in: feedID)
@@ -571,13 +588,11 @@ struct FeedFolderListing: Equatable {
         return listing
     }
 
-    /// Whether `item`'s title or author contains `query`, already lower
-    /// case, or, while `articles` shows titles inverted, its title as its
-    /// row shows it does ("one about x, the").
+    /// Whether `item`'s title or author contains `query`
+    /// (`LibraryViewModel.searchQuery(in:)`), or, while `articles` shows titles
+    /// inverted, its title as its row shows it does ("one about x, the").
     private static func matches(_ item: FeedItem, query: String, articles: LeadingArticles) -> Bool {
-        if item.title.lowercased().contains(query) || (item.author?.lowercased().contains(query) ?? false) {
-            return true
-        }
-        return articles.sortsWithoutArticles && articles.shownTitle(item.title, language: nil).lowercased().contains(query)
+        let shownTitle = articles.sortsWithoutArticles ? articles.shownTitle(item.title, language: nil) : nil
+        return [item.title, item.author, shownTitle].contains { $0?.foldingCaseApostrophesAndSpaces().contains(query) ?? false }
     }
 }

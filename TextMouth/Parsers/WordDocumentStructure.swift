@@ -15,12 +15,12 @@ package struct WordFileInformationBlock {
     // MARK: Constants
 
     /// The `wIdent` of every Word 97 and later document.
-    private static let identifier = 0xA5EC
+    package static let identifier = 0xA5EC
     /// The `wIdent` of a Word 6 document.
     private static let word6Identifier = 0xA5DC
     /// The oldest `nFib` of Word 97 (0x00C1); older files are Word 6 and
     /// Word 95, read by their own layout (`Layout.legacy`).
-    private static let firstWord97Version = 0x00C1
+    package static let firstWord97Version = 0x00C1
     /// The `nFib` of Word 6 (0x0065); Word 95's is 0x0068. An older file is
     /// Word 5 or before, which no version of Word put in a compound file.
     private static let firstLegacyVersion = 0x0065
@@ -34,6 +34,8 @@ package struct WordFileInformationBlock {
     /// its place among the (offset, length) pairs of the FibRgFcLcb
     /// ([MS-DOC] 2.5.4).
     package enum Structure: Int {
+        /// The original style sheet (`fcStshfOrig`).
+        case originalStyleSheet = 0
         /// The style sheet (STSH).
         case styleSheet = 1
         /// Where the comments' reference marks lie in the main text, and who
@@ -54,6 +56,8 @@ package struct WordFileInformationBlock {
         case fontTable = 15
         /// The document's own properties (Dop).
         case documentProperties = 31
+        /// The associated strings table (SttbfAssoc).
+        case associatedStrings = 32
         /// The complex file information (CLX), which holds the piece table.
         case complexInformation = 33
         /// The names of those who wrote the comments (GrpXstAtnOwners).
@@ -136,8 +140,6 @@ package struct WordFileInformationBlock {
     /// The `WordDocument` stream, for reading the pairs.
     private let stream: OLEBytes
 
-    /// Whether the document is encrypted (`fEncrypted`).
-    package var isEncrypted: Bool { flags & 0x0100 != 0 }
     /// Whether a Word 6 or Word 95 document is saved with its text in the
     /// piece table of a CLX (`fComplex`), as Fast Save leaves it, and not
     /// whole from `legacyText`'s start.
@@ -187,6 +189,15 @@ package struct WordFileInformationBlock {
         }
         guard version >= firstLegacyVersion else { throw OLEDamage(reason: "nFib \(version) is older than Word 6") }
         return [.legacy]
+    }
+
+    /// Refuses the document whose `WordDocument` stream is `stream` when a
+    /// password protects it (`fEncrypted`), whether it is encrypted or only
+    /// obfuscated. Asked before the FIB is read: encryption leaves its first
+    /// bytes as they are, this flag among them, but not the counts after
+    /// them, which would pass for damage.
+    package static func requireNoPassword(_ stream: OLEBytes) throws {
+        if try stream.u16(10) & 0x0100 != 0 { throw PasswordProtectedDocument() }
     }
 
     /// The FIB at the start of `stream`, read by `layout` (one of `layouts(of:)`).
@@ -338,7 +349,7 @@ package enum WordSprm {
     package static let rowEnd = 0x2417
     /// The row that the paragraph ends stands again at the top of each page
     /// (`sprmTTableHeader`).
-    static let headerRow = 0x3404
+    package static let headerRow = 0x3404
     /// The paragraph's style is moved up or down the Heading 1 to 9 styles
     /// by a signed 8-bit number (`sprmPIncLvl`).
     package static let incrementLevel = 0x2602

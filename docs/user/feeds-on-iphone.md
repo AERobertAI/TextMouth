@@ -7,12 +7,17 @@ It uses the Mac's feed engine and the Mac's words, so [Podcasts and article feed
 If you sync (see [Syncing on the iPhone](syncing-on-iphone.md)), feeds you subscribe to on the Mac arrive too, and each device keeps its own downloads.
 
 ## Subscribing
-<!-- id: iphone-feeds-subscribing; keys: Add to Library, Add Feed, address, search, folder; src: TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift, TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift -->
+<!-- id: iphone-feeds-subscribing; keys: Add to Library, Add Feed, address, search, New Folder; src: TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift, TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Platform/iOS/Views/PhoneChoiceSheet.swift, TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift -->
 
 Choose Add to Library, then Add Feed….
 The sheet closes and the Add Feed sheet opens, with focus on the address field.
 Its order is its heading, Cancel, the address, Subscribe, the row naming the folder the feed's own folder goes in, and then the results of a search, each one element with its title and author.
 It is the Mac's sheet, and the feed's folder goes in the folder the Library was showing when it can.
+Open the folder row to choose another place or use New Folder... after Cancel in the list of places.
+Give the folder a name and choose where to put it, leaving room for the feed's own folder inside.
+Create returns you to Add Feed, where VoiceOver tells you which folder is selected.
+Cancel New Folder leaves you in the list with your previous choice.
+Once you create a folder it stays in the Library even if you cancel Add Feed.
 
 ## Feeds in the Library
 <!-- id: iphone-feeds-library; keys: Feeds section, Library view, feed folder, episode rows, Back, Delete Download; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneLibraryChoices.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift -->
@@ -21,6 +26,7 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
   The Library view sheet offers Feeds, and any view that lists feeds, once there is a feed.
 - Opening a feed's row opens its folder, which lists its episodes or articles, newest first, under a heading that counts them, with a summary line after the last row; Back returns focus to the feed's row.
 - An episode's row says its state in the Mac's words ("Not Downloaded", "Downloading", "Waiting to Download", "Download Failed", "In Library"), "Played" once you have heard it, and the place you stopped at; a downloaded one has its book's row.
+  If you stopped on the Mac, the [place and bookmark count](feeds.md#a-feeds-folder-and-its-episodes) can reach the row while the iPhone still says "Not Downloaded".
   A double tap opens an episode in the reader, downloading it first when it isn't here; the reader opening says that download's end.
 - Each row's commands are on VoiceOver's Actions rotor and in its context menu, under the Mac's names.
   - A feed offers Check Feed, Feed Settings…, Mark All Played, Unsubscribe, and Delete Feed….
@@ -63,6 +69,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
 - Feed Settings… reads its title as a heading, Done, rows for the address, web site, author, items, last check, subscription date, and a warning for a plain-http address, then the description as formatted text.
 - VoiceOver calls the "Downloads go to" row "Folder the feed's downloads go to".
   Choose a folder there to list the feed's episodes and articles in it, including those already downloaded.
+  New Folder... in that list makes a folder and gives it to the feed as soon as you choose Create.
 - Under the heading "This Feed's Settings" are the feed's two exceptions to [Settings for feeds](#settings-for-feeds), each begun by a switch that names the setting it follows, as in "Use the global setting (Every item listed, newest 5 downloaded)".
   While a switch is on, the feed's own controls after it are dimmed; turn it off to give the feed its own.
   - "List and download", a row that opens the three choices worded for this feed's episodes or articles, then "How many of the newest".
@@ -146,7 +153,7 @@ The section ends with the commands on every feed, which the Mac has in its Libra
   When you come back to TextMouth, the switch reads iOS's permission again.
 - While TextMouth is in front, the alert waits until you have left the reader, for a pause in playback, recording and your work with VoiceOver, and for the end of a password prompt.
   An episode that another device already announced is not announced again here, as sync allows; two devices that can't reach each other may both announce it.
-- Tap a notification to go to the current folder of the first feed it names.
+- Tap a notification to go to the current folder of the first feed it names; while a book plays, TextMouth waits until you pause it.
   If it names just one item and that item is still new in a feed you follow, TextMouth opens it.
   Nothing is posted for a feed whose new items are not yet saved.
 - A refresh you ask for, Refresh All Feeds Now or Check Feed, is answered by VoiceOver as described under Refreshing every feed.
@@ -168,6 +175,8 @@ Both are in Settings under Feeds, and work as on the Mac ([Importing and exporti
 - Import OPML… opens the Files picker.
   Once you choose a file, the Import Subscriptions sheet opens: its heading, Cancel, a line naming the file and how many feeds it lists, the row for the folder the feeds' own folders go in, and Import.
   The folders in the file go inside the one you choose.
+  To make a place for them, choose New Folder... in the list of folders, name it and choose Create.
+  The row now names that folder, which stays in the Library even if you cancel the import.
   A feed you already subscribe to stays where it is.
   While it runs, a line says which feed it is subscribing to; when it ends, the sheet shows how it went, VoiceOver says it once, and Import has become Done, with focus still on it.
   Cancel stops an import after the feed it is on.

@@ -1,19 +1,7 @@
 import Foundation
+import TextMouthBase
 
-/// The silence a book keeps after each of its chapters before the next
-/// one starts, while the book plays on from one chapter into the next: the
-/// one source the reader takes such pauses from
-/// (`ReaderViewModel.chapterPauses`), each waited out by the same
-/// cancellable start of the next chapter
-/// (`ReaderViewModel.startCursorChapter(afterPause:)`).
-///
-/// For now an audiobook's manifest is the only supplier, for a multi-file
-/// audiobook: the pauses its `pauseBetweenTracksMs` and `pauseAfterMs` give
-/// (`betweenTracks(of:inAudioFolder:)`, October 13, 2026). A later setting,
-/// global or of one book, of a pause between chapters or headings, for
-/// audiobooks or text, the user's wish of that day, is another way of
-/// making one of these, or of combining one with the manifest's, as the
-/// book loads; the reader waits out whatever it gives in the same way.
+/// Keep manifest pauses separate so a longer listener pause cannot hide an edit.
 ///
 /// Two values are equal when they give the same pause after every chapter,
 /// whatever list made them: a list that ends in chapters with no pause is the
@@ -43,5 +31,43 @@ package struct ChapterPauses: Equatable, Sendable {
     /// with none.
     package func after(chapter chapterIndex: Int) -> TimeInterval {
         seconds.indices.contains(chapterIndex) ? seconds[chapterIndex] : 0
+    }
+
+    /// One real-time wait. A heading inside a text chapter has no track before it.
+    package func pause(afterChapter chapter: Int?, headingPause: TimeInterval) -> TimeInterval {
+        max(chapter.map(after(chapter:)) ?? 0, headingPause)
+    }
+
+    /// Titles with only whitespace between them share a pause, even across files.
+    /// Ignore chapters the voice passed over without speaking.
+    package static func beginsGroup(
+        at index: Int, among headings: [Heading], in content: DocumentContent,
+        skipping skipped: Set<String> = [], silentChapters: Range<Int> = 0..<0
+    ) -> Bool {
+        /// Only the final entry at a shared offset has a section of its own.
+        func empty(at i: Int) -> Bool {
+            i + 1 < headings.count && headings[i].chapterIndex == headings[i + 1].chapterIndex
+                && headings[i].characterOffset == headings[i + 1].characterOffset
+        }
+        guard headings.indices.contains(index), !skipped.contains(headings[index].id), !empty(at: index) else { return false }
+        // A skip ends with its chapter, before any unheaded prose in the next one.
+        for k in (0..<index).reversed() where !empty(at: k) {
+            let previous = headings[k], next = headings[k + 1]
+            guard previous.chapterIndex <= next.chapterIndex, content.chapters.indices.contains(previous.chapterIndex),
+                  content.chapters.indices.contains(next.chapterIndex) else { return false }
+            let skip = skipped.contains(previous.id) || silentChapters.contains(previous.chapterIndex)
+            for i in previous.chapterIndex...next.chapterIndex where !silentChapters.contains(i) {
+                if skip && i == previous.chapterIndex { continue }
+                let text = content.chapters[i].text
+                let start = i == previous.chapterIndex ? text.index(atUTF16Offset: previous.characterOffset) : text.startIndex
+                let end = i == next.chapterIndex ? text.index(atUTF16Offset: next.characterOffset) : text.endIndex
+                guard start < end else { continue }
+                let words = text[start..<end].lazy.filter { !$0.isWhitespace }
+                let title = i == previous.chapterIndex ? previous.text : ""
+                if !words.isEmpty && !words.elementsEqual(title.lazy.filter { !$0.isWhitespace }) { return true }
+            }
+            if !skip { return false }
+        }
+        return true
     }
 }

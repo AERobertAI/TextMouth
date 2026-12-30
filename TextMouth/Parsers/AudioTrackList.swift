@@ -210,7 +210,7 @@ package enum AudioTrackList {
             guard !rows.isEmpty else { return nil }
             var entries: [AudioManifestEntry] = []
             var group: String?
-            for row in rows.sorted(by: { $0.order < $1.order }) {
+            for row in rows.sortedStably(by: { $0.order < $1.order }) {
                 if let heading = row.group, heading != group {
                     entries.append(.heading(heading))
                     group = heading

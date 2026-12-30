@@ -64,6 +64,8 @@ struct FeedItem: Codable, Equatable, Identifiable, Sendable {
     /// When the item's last download arrived, by which the
     /// delete-after-played rule knows one the listener asked for after the
     /// item had played (B215); nil for a download made before that was noted.
+    /// Of one still to be heard here it lies behind the played mark that
+    /// another device made (`dateUnheardDownload(at:)`, FR56).
     var downloadedDate: Date?
     /// When the item played to the end (an article: was read to the end), or
     /// was marked played; nil while unplayed.
@@ -240,22 +242,22 @@ enum FeedItemState: Equatable, Sendable {
     var visibleNote: String {
         switch self {
         case .notDownloaded:
-            // Translators: The note on a feed's episode or article row, and in a book's row, when its file is not on this Mac. Title case.
+            // Translators: Tag on a feed item or book row when file is not local. Title case.
             return InterfaceText.line("feedItemState.visibleNote.notDownloaded", "Not Downloaded")
         case .downloading:
-            // Translators: The note on a feed's episode or article row while its file downloads. Title case.
+            // Translators: Tag on a feed item row while downloading. Title case.
             return InterfaceText.line("feedItemState.visibleNote.downloading", "Downloading")
         case .waiting:
-            // Translators: The note on a feed's episode or article row whose automatic download waits for a network without data limits or for room on this Mac. Title case.
+            // Translators: Tag on a feed item row waiting for network or space. Title case.
             return InterfaceText.line("feedItemState.visibleNote.waiting", "Waiting to Download")
         case .failed:
-            // Translators: The note on a feed's episode or article row whose last download failed. A reason may follow it. Title case.
+            // Translators: Library and feed row status when last download failed; reason may follow. Title case.
             return InterfaceText.line("common.downloadFailed", "Download Failed")
         case .downloaded:
-            // Translators: The note on a feed's episode or article row whose file is on this Mac. Title case.
+            // Translators: Library and feed row status when book/item files are on this Mac. Title case.
             return InterfaceText.line("common.downloaded", "Downloaded")
         case .inLibrary:
-            // Translators: The note on a feed's episode or article row that was moved into the library as a book of its own. Title case.
+            // Translators: Tag on a feed item row moved into library. Title case.
             return InterfaceText.line("feedItemState.visibleNote.inLibrary", "In Library")
         }
     }
@@ -363,6 +365,26 @@ enum FeedDownloadOrigin: String, Codable, Equatable, Sendable {
 }
 
 extension FeedItem {
+    /// Whether the item has a download that the listener asked for and has
+    /// yet to hear on this device: the item is unplayed, or it had played
+    /// when the download arrived, which is there to be heard again (B215),
+    /// or it has played on another device alone (FR56). The
+    /// delete-after-played rule leaves it. The newest-N rule's own download
+    /// is no such wish.
+    var hasUnheardDownload: Bool {
+        guard state.bookID != nil, downloadOrigin != .window else { return false }
+        guard let playedDate else { return true }
+        return downloadedDate.map { $0 > playedDate } ?? false
+    }
+
+    /// Dates the download here, which has just arrived or which another
+    /// device's played mark finds still to be heard, at `now`, but behind
+    /// that mark: the clock of the device that made it can be ahead of this
+    /// one's, and the delete-after-played rule would then take the download.
+    mutating func dateUnheardDownload(at now: Date) {
+        downloadedDate = max(now, playedDate?.addingTimeInterval(1) ?? now)
+    }
+
     /// Whether the item's last download failed when the newest-N rule asked
     /// for it (REV11 F4): a failure the rule takes back, the item no longer
     /// downloaded, once it no longer counts the item, so no row says

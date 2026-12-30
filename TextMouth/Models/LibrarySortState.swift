@@ -70,7 +70,7 @@ struct LibraryLocation: Equatable {
     /// The name of the root of Folders: every folder's books are reached from
     /// it, so the window title calls it "All Folders".
     nonisolated static var allFoldersName: String {
-        // Translators: Name of the library's top level in the Folders view, where the window title and the folder announcements call it that. It holds every folder.
+        // Translators: Top-level Folders view name in window title and announcements.
         InterfaceText.line("libraryLocation.allFoldersName", "All Folders")
     }
 
@@ -134,10 +134,10 @@ struct LibraryLocation: Equatable {
     /// Feeds".
     func windowTitle(sortedBy sort: LibrarySortState) -> String {
         if keepsItsOwnOrder || listsOnlyFeeds {
-            // Translators: Title of a Library window that shows a view with one fixed order, such as the Reading List. %@ is the view's name.
+            // Translators: Library window title for fixed-order view (like Reading List). %@: view name.
             return InterfaceText.line("libraryLocation.windowTitle.name", "Library: \(name)")
         }
-        // Translators: Title of a Library window. %1$@ is the name of the folder or view it shows. %2$@ is its sort, such as "Title Ascending" or "Manual Order".
+        // Translators: Library window title. %1$@: folder or view name. %2$@: sort (like "Title Ascending").
         return InterfaceText.line("libraryLocation.windowTitle.nameAndSort", "Library: \(name) (\(sort.titleFragment))")
     }
 }
@@ -272,9 +272,9 @@ extension LibrarySortState {
     private var spokenSort: String {
         guard hasDirection else { return field.title }
         return isAscending
-            // Translators: A sort, spoken: a sort field and its direction. %@ is the sort field's name, such as Title or Date Added. Used inside announcements and labels about the sort.
+            // Translators: Spoken sort in announcements and labels. %@: sort field (like Title, Date Added).
             ? InterfaceText.line("librarySortState.spokenSort.ascending", "\(field.title), ascending")
-            // Translators: A sort, spoken: a sort field and its direction. %@ is the sort field's name, such as Title or Date Added. Used inside announcements and labels about the sort.
+            // Translators: Spoken sort in announcements and labels. %@: sort field (like Title, Date Added).
             : InterfaceText.line("librarySortState.spokenSort.descending", "\(field.title), descending")
     }
 
@@ -282,9 +282,9 @@ extension LibrarySortState {
     var titleFragment: String {
         guard hasDirection else { return field.title }
         return isAscending
-            // Translators: The sort in a Library window's title: a sort field and its direction, ascending. %@ is the sort field's name, such as Title or Date Added.
+            // Translators: Ascending sort in Library window title. %@: sort field (like Title, Date Added).
             ? InterfaceText.line("librarySortState.titleFragment.ascending", "\(field.title) Ascending")
-            // Translators: The sort in a Library window's title: a sort field and its direction, descending. %@ is the sort field's name, such as Title or Date Added.
+            // Translators: Descending sort in Library window title. %@: sort field (like Title, Date Added).
             : InterfaceText.line("librarySortState.titleFragment.descending", "\(field.title) Descending")
     }
 
@@ -298,9 +298,9 @@ extension LibrarySortState {
     /// descending.
     var directionCommandTitle: String {
         isAscending
-            // Translators: Title of the Sort menu's command that reverses the sort, while the books are sorted ascending. It switches them to descending.
+            // Translators: Sort menu command switching from ascending to descending.
             ? InterfaceText.line("librarySortState.directionTitle.descending", "Sort Descending")
-            // Translators: Title of the Sort menu's command that reverses the sort, while the books are sorted descending. It switches them to ascending.
+            // Translators: Sort menu command switching from descending to ascending.
             : InterfaceText.line("librarySortState.directionTitle.ascending", "Sort Ascending")
     }
 
@@ -312,7 +312,7 @@ extension LibrarySortState {
     /// Why manual order offers no direction: the direction command's hint,
     /// and the view editor's Order pop-up's, while it is dimmed.
     nonisolated static var manualOrderHasNoDirection: String {
-        // Translators: Hint of the Sort menu's direction command, and of the library view editor's order pop-up, while the books are in manual order, which has no ascending or descending.
+        // Translators: Hint of Sort direction command and view editor order pop-up in manual order.
         InterfaceText.line("librarySortState.manualOrderHasNoDirection", "Manual order has no direction")
     }
 
@@ -320,7 +320,7 @@ extension LibrarySortState {
     /// shows as a tooltip. In manual order it says why the command is off.
     var directionCommandHint: String {
         hasDirection
-            // Translators: Hint of the Sort menu's direction command: it reverses the order of the books shown.
+            // Translators: Hint of Sort menu direction command.
             ? InterfaceText.line("librarySortState.directionCommandHint", "Reverses the order of the books")
             : Self.manualOrderHasNoDirection
     }
@@ -328,21 +328,21 @@ extension LibrarySortState {
     /// The Sort button's spoken label: "Sort books by Title, ascending", or
     /// "Sort books by Manual Order".
     var menuAccessibilityLabel: String {
-        // Translators: Spoken label of the Sort button. %@ is the current sort, such as "Title, ascending" or "Manual Order".
+        // Translators: VoiceOver label of Library Sort button. %@: current sort, such as "Title, ascending" or "Reading List Order".
         InterfaceText.line("common.sortBooksByValue", "Sort books by \(spokenSort)")
     }
 
     /// What VoiceOver says when the user changes the sort: "Sorted by
     /// Author, descending", or "Sorted by Manual Order".
     var changeAnnouncement: String {
-        // Translators: VoiceOver announcement after the sort changes. %@ is the new sort, such as "Author, descending" or "Manual Order".
+        // Translators: Announced after sort changes. %@: new sort, such as "Author, descending" or "Reading List Order".
         InterfaceText.line("common.sortedByValue", "Sorted by \(spokenSort)")
     }
 
     /// What VoiceOver says when the user applies this sort to every
     /// subfolder: "All subfolders now sorted by Title, ascending".
     var subfolderAnnouncement: String {
-        // Translators: VoiceOver announcement after the sort is applied to every subfolder. %@ is the sort, such as "Title, ascending".
+        // Translators: Announced after applying sort to all subfolders. %@: sort (like "Title, ascending").
         InterfaceText.line("librarySortState.subfolderAnnouncement", "All subfolders now sorted by \(spokenSort)")
     }
 

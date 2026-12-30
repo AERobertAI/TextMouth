@@ -36,13 +36,13 @@ enum PhoneBookContentHeight: String, CaseIterable, Hashable, Sendable {
     var title: String {
         switch self {
         case .short:
-            // Translators: A choice of the Book content height row in iPhone Settings: the book's text area on the reader is about six lines tall.
+            // Translators: Book content height choice in iPhone Settings: about 6 lines.
             return InterfaceText.line("phoneSettings.bookContentHeight.short", "Short")
         case .medium:
-            // Translators: A choice of the Book content height row in iPhone Settings: about twelve lines, the default.
+            // Translators: Book content height choice in iPhone Settings: about 12 lines (default).
             return InterfaceText.line("phoneSettings.bookContentHeight.medium", "Medium")
         case .tall:
-            // Translators: A choice of the Book content height row in iPhone Settings: about eighteen lines.
+            // Translators: Book content height choice in iPhone Settings: about 18 lines.
             return InterfaceText.line("phoneSettings.bookContentHeight.tall", "Tall")
         }
     }

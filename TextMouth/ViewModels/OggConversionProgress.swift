@@ -35,13 +35,13 @@ enum AudioConversionEnding: Equatable, Sendable {
 final class OggConversionProgress: ObservableObject {
     /// The overlay's title.
     nonisolated static var title: String {
-        // Translators: Title of the overlay or card shown while the audio of a book in the library is converted to a format TextMouth plays. Title case.
+        // Translators: Title of audio conversion overlay or card. Title case.
         InterfaceText.line("oggConversionProgress.title", "Converting Audio")
     }
     /// How much of the book is converted, as the overlay shows it and
     /// VoiceOver hears it along the way: "42 percent converted".
     nonisolated static func percentConverted(_ percent: Int) -> String {
-        // Translators: How much of a book's audio has been converted to a format TextMouth plays, shown in the overlay titled Converting Audio and spoken now and then. %lld is the percent done, from 0 to 100.
+        // Translators: Audio conversion progress shown in overlay and spoken periodically. %lld: percent (0–100).
         InterfaceText.line("oggConversionProgress.percent", "\(number: percent) percent converted")
     }
 
@@ -395,7 +395,7 @@ final class OggConversionProgress: ObservableObject {
     /// The overlay's line: "Converting audio: 12 of 176 tracks of “Harbor
     /// Dramas”".
     nonisolated static func message(done: Int, of total: Int, title: String) -> String {
-        // Translators: Line of the overlay or card shown while a book's audio is converted to a format TextMouth plays. %1$@ is how many of how many tracks are done, such as "12 of 176 tracks", and %2$@ the book's title.
+        // Translators: Audio conversion overlay or card status. %1$@: track progress (like "12 of 176 tracks"). %2$@: book title.
         InterfaceText.line("oggConversionProgress.message", "Converting audio: \(ImportProgressWording.tracks(done: done, of: total)) of “\(title)”")
     }
 }

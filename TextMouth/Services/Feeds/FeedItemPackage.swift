@@ -31,6 +31,30 @@ import TextMouthParsers
 /// (`LibraryViewModel.removeFeedFiles(of:keepingPackages:remove:)`); this
 /// type says what stays, and removes what goes.
 enum FeedItemPackage {
+    /// Recovery may only have a package name. That name includes the title.
+    static func logTag(of package: URL) -> String {
+        String(WebFetcher.digest(ofText: package.lastPathComponent).prefix(8))
+    }
+
+    /// The cloud provider and the player have a path but no feed link.
+    /// Recognize the package even when its files are missing.
+    static func isInFeedFolder(_ package: URL) -> Bool {
+        let parent = package.deletingLastPathComponent()
+        return parent.deletingLastPathComponent().lastPathComponent == FeedPaths.recordsFolderName
+            && FeedPaths.feedID(ofItemsFolderNamed: parent.lastPathComponent) != nil
+    }
+
+    /// The audio file and the record sit directly inside the episode's package.
+    static func logTag(forFile file: URL) -> String? {
+        let package = file.deletingLastPathComponent()
+        return isInFeedFolder(package) ? logTag(of: package) : nil
+    }
+
+    /// An ordinary track keeps its usual path in a playback diagnostic.
+    static func logPath(of file: URL) -> String {
+        logTag(forFile: file) ?? DiagnosticLog.loggablePath(file)
+    }
+
     // MARK: What Stays
 
     /// Whether the package at `package` of the feed item `row` holds
@@ -146,8 +170,13 @@ enum FeedItemPackage {
         guard let link = row.feedLink, isPackageName(name) else {
             throw FeedItemPackageError.notAFeedPackage
         }
+        // The data directory is the listener's choice. A link below it can
+        // put even an ordinary package in a different library.
+        let records = FeedPaths.recordsFolder(in: root)
+        let items = FeedPaths.itemsFolder(of: link.feedID, in: root)
         let package = FeedPaths.packageDirectory(named: name, of: link.feedID, in: root)
-        guard !FileImportService.isSymbolicLink(package), !row.filePath.isEmpty, isInside(row.bookFileURL, package) else {
+        guard !FileImportService.isSymbolicLink(records), !FileImportService.isSymbolicLink(items),
+              !FileImportService.isSymbolicLink(package), !row.filePath.isEmpty, isInside(row.bookFileURL, package) else {
             throw FeedItemPackageError.notAFeedPackage
         }
         return package
@@ -213,7 +242,7 @@ enum FeedItemPackage {
             } catch CocoaError.fileNoSuchFile {
                 continue
             } catch {
-                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_CACHE_LEFT: \(row.title): \(name) could not be removed: \(error.localizedDescription)")
+                DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_CACHE_LEFT: \(row.feedLogTag): a cache could not be removed: \(type(of: error))")
             }
         }
     }
@@ -322,7 +351,7 @@ enum FeedItemPackage {
         guard (try? holdsFiles(holder)) == false else {
             DiagnosticLog.event(
                 .feeds,
-                "FEED_DOWNLOAD_HELD_ASIDE: \(row.title): its file or text could not go back into its package and waits in "
+                "FEED_DOWNLOAD_HELD_ASIDE: \(row.feedLogTag): its file or text could not go back into its package and waits in "
                     + "\(holder.lastPathComponent), which the next launch puts back"
             )
             return
@@ -549,7 +578,7 @@ extension FeedItemPackage {
         guard let failure = swap(staging.directory, kept) else { return }
         DiagnosticLog.event(
             .feeds,
-            "FEED_PACKAGE_SWAP_FAILED: \(kept.lastPathComponent): errno \(failure) (\(String(cString: strerror(failure)))); "
+            "FEED_PACKAGE_SWAP_FAILED: \(logTag(of: kept)): errno \(failure) (\(String(cString: strerror(failure)))); "
                 + "the kept package steps aside while the new one is published"
         )
         let aside = setAsideURL(of: kept)
@@ -602,7 +631,7 @@ extension FeedItemPackage {
             try FileManager.default.moveItem(at: aside, to: kept)
             DiagnosticLog.event(
                 .feeds,
-                "FEED_PACKAGE_PUT_BACK: \(kept.lastPathComponent): the kept package a download set aside before it stopped is back in its place"
+                "FEED_PACKAGE_PUT_BACK: \(logTag(of: kept)): the kept package a download set aside before it stopped is back in its place"
             )
             return
         }
@@ -610,14 +639,14 @@ extension FeedItemPackage {
             try FileManager.default.removeItem(at: aside)
             DiagnosticLog.event(
                 .feeds,
-                "FEED_PACKAGE_SET_ASIDE_REMOVED: \(kept.lastPathComponent): the kept package a download set aside, left beside "
+                "FEED_PACKAGE_SET_ASIDE_REMOVED: \(logTag(of: kept)): the kept package a download set aside, left beside "
                     + "the one it published before it stopped, is gone"
             )
         } catch {
             DiagnosticLog.event(
                 .feeds,
-                "FEED_PACKAGE_SET_ASIDE_LEFT: \(kept.lastPathComponent): the kept package a download set aside could not be "
-                    + "removed: \(error.localizedDescription)"
+                "FEED_PACKAGE_SET_ASIDE_LEFT: \(logTag(of: kept)): the kept package a download set aside could not be "
+                    + "removed: \(type(of: error))"
             )
         }
     }
@@ -672,16 +701,16 @@ enum FeedItemPackageError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notAFeedPackage:
-            // Translators: Why a feed episode's download could not be deleted: it is not in its feed's folder.
+            // Translators: Feed download delete error.
             return InterfaceText.line("feedItemPackageError.notAFeedPackage", "This download isn't in its feed's folder, so TextMouth left its files as they are.")
         case .indexNotWritten:
-            // Translators: Why a feed episode's download could not be deleted: the list of the feed's downloads could not be saved.
+            // Translators: Feed download delete error.
             return InterfaceText.line("feedItemPackageError.indexNotWritten", "TextMouth couldn't save its list of this feed's downloads, so the download was kept. Try again once the library can be saved.")
         case .staysInItsFeed:
-            // Translators: Why a feed episode's book cannot be removed from the library: it belongs to its feed. %@ is the name of the Delete Download command, which the sentence recommends.
+            // Translators: Library removal refusal for feed download. %@: Delete Download command.
             return InterfaceText.line("feedItemPackageError.staysInItsFeed", "It belongs to its feed while it is downloaded. \(FeedWording.title(of: .deleteDownload, isArticle: false)) removes its file and keeps its place and bookmarks.")
         case .earlierTextNotKept:
-            // Translators: Why a feed article's new download failed: its earlier text could not be kept beside it.
+            // Translators: Feed article re-download error.
             return InterfaceText.line("feedItemPackageError.earlierTextNotKept", "TextMouth couldn't keep the earlier text beside the new download, so the article stays as it was.")
         }
     }

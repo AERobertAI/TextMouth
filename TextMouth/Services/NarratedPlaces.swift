@@ -221,7 +221,7 @@ enum NarratedPlaces {
             }
             known.append(key)
         }
-        let skips = Dictionary(grouping: text.skippedHeadings ?? []) { $0.anchor != nil }
+        let skips = (text.skippedHeadings ?? []).grouped { $0.anchor != nil }
         text.setSkippedHeadings(skips[true])
         guard let moved = try? Self.moved(placesOf: text, to: { try narration(of: recording) }, oldText: nil, oldIndex: nil).places else {
             return [:]
@@ -229,7 +229,7 @@ enum NarratedPlaces {
         text.readingPosition = moved.position
         text.setSkippedHeadings(moved.skippedHeadings)
         text.waitingSkippedHeadings = SkippedHeading.stored(moved.waitingSkippedHeadings + (skips[false] ?? []))
-        let marks = Dictionary(moved.bookmarks.map { ($0.id, $0) }) { first, _ in first }
+        let marks = moved.bookmarks.firstByID
         let values = known.compactMap { key -> (SyncKey, JSONValue)? in
             switch key {
             case .bookmark(_, let id): marks[id].map { (key, SyncValueCoding.json(SyncBookmarkValue($0))) }
@@ -238,7 +238,7 @@ enum NarratedPlaces {
             }
         }
         // A null would take the place away.
-        return Dictionary(uniqueKeysWithValues: values).filter { $0.value != .null }
+        return Dictionary(uniqueKeysWithValues: values).keepingEntries { $0.value != .null }
     }
 
     /// `bookmarks` at `spots`, which may hold more, in their order. No two share a moment, save in passages that nobody
@@ -251,7 +251,7 @@ enum NarratedPlaces {
             moved[number].anchor = nil
         }
         let recorded = bookmarks.indices.filter { !spots[$0].isUnrecorded }
-        for (chapter, numbers) in Dictionary(grouping: recorded, by: { moved[$0].chapterIndex }) {
+        for (chapter, numbers) in recorded.grouped(by: { moved[$0].chapterIndex }) {
             // As they are heard; those of one sentence as they stand in the text.
             let inOrder = ordered(numbers, of: bookmarks) { moved[$0].characterOffset }
             let offsets = keptApart(inOrder.map { moved[$0].characterOffset }, chapterLength: recording.chapters[chapter].characterCount)
@@ -263,7 +263,7 @@ enum NarratedPlaces {
     /// Sort a chapter's marks by their new place, breaking ties by where
     /// they were originally saved, then by their order in the list.
     private static func ordered(_ indices: [Int], of marks: [Bookmark], offset: (Int) -> Int) -> [Int] {
-        indices.sorted {
+        indices.sortedStably {
             (offset($0), marks[$0].chapterIndex, marks[$0].characterOffset, $0)
                 < (offset($1), marks[$1].chapterIndex, marks[$1].characterOffset, $1)
         }
@@ -419,7 +419,7 @@ enum NarratedPlaces {
     /// heading whose original words still stand. A guess never skips.
     private static func moveSkips(in moved: inout PlaceRelocator.Places, to headings: [Heading], words: BookWords, report: inout PutNear) {
         guard !moved.skippedHeadings.isEmpty || !moved.waitingSkippedHeadings.isEmpty else { return }
-        let byName = Dictionary(grouping: headings) { $0.text.whitespaceCollapsed }
+        let byName = headings.grouped { $0.text.whitespaceCollapsed }
         let saved = moved.skippedHeadings
         let waiting = moved.waitingSkippedHeadings
         moved.skippedHeadings = []
@@ -450,7 +450,7 @@ enum NarratedPlaces {
     private static func distinctWords(for marks: [Bookmark], at places: [TextPlace], in words: BookWords) -> [TextPlace] {
         guard Set(places).count < places.count else { return places }
         var distinct = places
-        for (chapter, indices) in Dictionary(grouping: places.indices, by: { places[$0].chapter }) {
+        for (chapter, indices) in places.indices.grouped(by: { places[$0].chapter }) {
             guard Set(indices.map { places[$0].offset }).count < indices.count else { continue }
             let first = words.chapterFirstWords[chapter]
             let count = words.chapterFirstWords[chapter + 1] - first
@@ -618,13 +618,13 @@ private extension PlaceRelocator.Finding {
 private enum NarratedPlacesWording {
     /// Both copies remain when even an estimate is impossible.
     static var notMoved: String {
-        // Translators: Error shown when Replace Existing could not find where the new copy, an audiobook, reads the words at the reading position and bookmarks of the library's copy, which is read aloud from text. Nothing was replaced.
+        // Translators: Error when Replace Existing could not match text places in new audiobook; nothing replaced.
         InterfaceText.line("narratedPlaces.notMoved", "TextMouth couldn't find your saved places in the recording. Both copies are unchanged.")
     }
 
     /// A missing text or recording index prevented a safe move.
     static var notMovedToText: String {
-        // Translators: Why replacing a recording with its text stopped. Neither copy was changed.
+        // Translators: Error when replacing recording with text stopped; neither copy changed.
         InterfaceText.line("narratedPlaces.notMovedToText", "TextMouth couldn't find your saved places in the text. Both copies are unchanged.")
     }
 
@@ -632,27 +632,27 @@ private enum NarratedPlacesWording {
     static func report(_ moved: NarratedPlaces.PutNear) -> String? {
         var sentences: [String] = []
         if moved.hasPosition && moved.inText {
-            // Translators: A saved time could only be matched to an approximate place in the new text.
+            // Translators: Saved time matched only an approximate place in the new text.
             sentences.append(InterfaceText.line("narratedPlaces.positionInText", "Your reading position in the text is approximate."))
         } else if moved.hasPosition {
-            // Translators: After Replace Existing moved the reading position from text to an estimated time in the recording. The words may be missing, or the recording may have no transcript.
+            // Translators: After Replace Existing estimated reading position in recording.
             sentences.append(InterfaceText.line("narratedPlaces.positionPutNear", "Your reading position in the recording is approximate."))
         }
         if !moved.bookmarkNumbers.isEmpty {
             let names = CountWording.firstNames(moved.bookmarkNumbers.map(BookExportWording.untitledBookmark(number:)))
             if moved.inText {
-                // Translators: %@ names the bookmarks whose new places are estimates, such as “Bookmark 2 and Bookmark 5”.
+                // Translators: %@: bookmarks with estimated text places (like “Bookmark 2 and Bookmark 5”).
                 sentences.append(InterfaceText.line("narratedPlaces.bookmarksInText", "TextMouth estimated where to put \(names) in the text."))
             } else {
-                // Translators: After Replace Existing moved bookmarks from text to estimated times in the recording. %1$lld is how many bookmarks and %2$@ lists them by number, such as "Bookmark 2 and Bookmark 5".
+                // Translators: After Replace Existing moved text bookmarks to recording times. %1$lld: count. %2$@: list (like "Bookmark 2 and Bookmark 5").
                 sentences.append(InterfaceText.line("narratedPlaces.bookmarksPutNear", "\(number: moved.bookmarkNumbers.count) bookmarks moved to estimated times in the recording. \(names)."))
             }
         }
         if !moved.waitingHeadings.isEmpty && moved.inText {
-            // Translators: %@ lists the skipped headings whose sections may be read again.
+            // Translators: %@: skipped headings whose sections may be read again.
             sentences.append(InterfaceText.line("narratedPlaces.waitingInText", "TextMouth couldn't find these headings to skip in the text. \(CountWording.quotedNames(moved.waitingHeadings))."))
         } else if !moved.waitingHeadings.isEmpty {
-            // Translators: TextMouth couldn't match the sections to skip after switching from text to a recording. %@ lists their headings in quotation marks, one or more, such as "“Notes” and “Index”".
+            // Translators: Could not match skipped sections after switching to recording. %@: quoted headings (like “Notes” and “Index”).
             sentences.append(InterfaceText.line("narratedPlaces.cannotBeSkipped", "TextMouth will play any recorded parts of \(CountWording.quotedNames(moved.waitingHeadings)). It couldn't find where to skip them."))
         }
         return sentences.isEmpty ? nil : SentenceWording.joined(sentences)

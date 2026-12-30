@@ -16,14 +16,18 @@ The playback generation.
   Look-ahead renders are kept only within the generation they began in.
 
 ## Prepared speech
-<!-- id: prepared-speech; keys: speech cache, chapter speech, render cache, ChapterSpeechInputs, capacity; src: TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/SpeechService.swift -->
+<!-- id: prepared-speech; keys: speech cache, chapter speech, render cache, ChapterSpeechInputs, capacity; src: TextMouth/ViewModels/ChapterSpeechCache.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouthProductionTests/SpeechPreparationCacheTests.swift -->
 
 Prepared speech: what the reader will say for each chapter.
 
 - Owner: ReaderViewModel.chapterSpeechCache, a ChapterSpeechCache, on the main actor.
   It holds each prepared ChapterSpeech with the ChapterSpeechInputs it was prepared from, for the four chapters prepared last (ChapterSpeechCache.capacity).
   The inputs are the chapter's text, compared byte for byte, its skipped sections, the pictures whose words are not spoken and those a short sound comes before, the repeated-symbol rule, the punctuation pause level, and the substitution pass.
-  It also holds the look-ahead's speech, carried until its chapter begins.
+  Only a chapter with equations adds their marks and the effective voice's language to the key.
+  With no voice or an unsupported language, the signs stand as written.
+  When the language changes, `prepareCurrentVoice()` restarts speech containing equations at the cursor, waiting for Resume if paused.
+  `toggleHeadingSkip(_:)` does so for a section ahead in the chapter being read (`speakChangedChapter()`), and the look-ahead of an audiobook names no file of a chapter that the listener skips (`skipsAudioChapter(_:)`).
+  The cache also holds the look-ahead's speech, carried until its chapter begins.
 - Who may write it: preparedSpeech(for:), through which the reader asks for a chapter's speech: speech kept for exactly the current inputs is used again, and anything else is prepared and kept, replacing the chapter's older speech.
   ChapterSpeechInputs.prepare() is pure, so the look-ahead prepares a chapter longer than SpeechRenderCoordinator.maximumTextLength off the main actor instead (prepareInBackground), never twice at once, and chooses again once it is ready; speech whose inputs changed meanwhile is not kept.
   Play's own chapter is prepared at once when nothing is kept for it, unless it is long and a background preparation of exactly its current inputs is under way.
@@ -65,17 +69,24 @@ The look-ahead and its render signature.
   Otherwise the chapter starts from its current text.
 
 ## Pause between chapters
-<!-- id: pause-between-chapters; keys: chapter gap, silence between tracks, ChapterPauses, audiobook manifest, wait timer; src: TextMouth/Parsers/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Parsers/AudioManifest.swift -->
+<!-- id: pause-between-chapters; keys: chapter gap, silence between tracks, ChapterPauses, audiobook manifest, wait timer, heading pause, FR16; src: TextMouth/Parsers/ChapterPauses.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift -->
 
-A pause between chapters (FR15): the silence a book keeps after a chapter before the next starts, while it plays on.
+`ReaderViewModel.chapterPauses` holds only the manifest, so edits remain visible even when the listener's pause is longer.
+`pauseAfterChapter(_:)` asks [ChapterPauses](../shared-helpers-values.md#chapterpauses) for the longer of that pause and the [book's choice](library-sync.md#a-books-data-and-its-shared-values).
+An inline heading has no preceding track, so its chapter argument is nil.
 
-- Owner: ReaderViewModel.chapterPauses (Parsers/ChapterPauses.swift), set as the book loads and never saved.
-  It is supplied for now by ChapterPauses.betweenTracks through AudioTrackPlan, from a multi-file audiobook's manifest.
-  One ChapterPauses is equal to another when it gives the same pause after every chapter, whatever list made it ([shared helpers](../shared-helpers-values.md)).
-  And chapterStartAfterPause, the cancellable start of the next chapter.
-  A later setting of pauses between headings (FR16) makes or combines a ChapterPauses at the same place.
-- Who may write it: +Playback's audioDidFinish begins the wait; stopWaitingOutChapterPause(because:) ends it, called from stopAudioWaitingToPlay, stop(), playAudioChapter(), and +LibraryUpdates' pauseAudioForPackageMove.
-- How others observe it: through isPlaybackUnderWay and isWaitingOutChapterPause.
+- `speechSection(_:)` cuts the prepared text at the same whole character for direct speech, rendered speech and the render signature.
+  `utteranceRange` places callbacks and seeks in the full chapter before the offset map takes them back to the book.
+- `observeSpokenAudioSettings()` updates the next audio boundary at once.
+  When the listener enables pauses during whole-chapter speech it waits 300 ms after the final adjustment, then starts at the current word if a cut is needed.
+  A paused or fading voice stays as it is.
+- After the sleep timer check, `speechDidFinish` and `audioDidFinish` schedule `chapterStartAfterPause` on the main queue.
+  `isPlaybackUnderWay` and the listening session count the wait.
+  The book's position and time estimates stay in units of text or recording.
+- `headingAfterPause` lets the cursor stay with the words just heard until the heading starts or the listener pauses.
+  With only the manifest, the cursor moves at once and a jump leaves the scheduled start in place.
+- `stopWaitingOutChapterPause(because:)` cancels the start on Pause, Stop, close or a move of the audiobook's package.
+  Play or a jump ends a listener's pause through `playThroughHeadingPause(at:)`.
 
 ## Playback and bookmark fixes
 <!-- id: playback-bookmark-fixes; keys: Next Bookmark, Previous Bookmark, clip end, single-file audiobook, review fixes, bookmark order; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
@@ -138,11 +149,12 @@ While isWhereAmIUnderWay, play() and playOrResume() call holdPlayForWhereAmI(), 
 
 A chapter whose files arrive during an announcement waits for it too (isChapterHeldByWhereAmI, from downloadDidFinish).
 So does audio set aside for a package move that ends during one (resumeAudioAfterPackageMove(), at the volume it was set aside at).
-So does a pause between two chapters that ends during one (startChapterAfterPause(), which sets isChapterHeldByWhereAmI).
+So does a pause before a heading that ends during one (`startChapterAfterPause()` sets `isChapterHeldByWhereAmI`).
 These three hold the audio while the announcement's end sound plays too, and so does the play that waits for a chapter's speech (continueWaitingPlay()).
 Each of the four asks isWhereAmISpeakingOrSoundingItsEnd, which only these four places ask, where every other test of isWhereAmISpeaking is about the announcement itself.
 The end sound's work plays the held audio once (startPlayHeldByWhereAmI()).
-ReaderViewModel.startPlayHeldByWhereAmI() plays a held chapter first, through playAudioChapter(), letting a Play held beside it go with it, since a held chapter counts in isWhereAmIUnderWay and the Play would wait on it.
+`ReaderViewModel.startPlayHeldByWhereAmI()` takes a held chapter first and clears any Play held beside it.
+It calls `startChapterAfterPause()` for a wait before speech or audio and `playAudioChapter()` for other held chapters.
 Otherwise it starts a held Play through playOrResume(), with the play sound.
 ReaderViewModel.pauseBookForWhereAmI() takes an owed resume over, so Where Am I? pressed in the moment after an announcement ended keeps the book paused until the new one ends.
 And cancelWhereAmIIfActive() resumes an owed book at once, as a skip in that moment needs.

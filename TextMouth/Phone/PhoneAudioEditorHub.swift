@@ -394,9 +394,8 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
         let update = taskBar.next(PhoneExportTaskMirror.update(title: progress.title, progressText: book, fraction: progress.fraction))
         if isBeginning {
             askedForTask = true
-            // The system's expiry, or Cancel on the Lock Screen: a save
-            // can't stop half way, so only the task ends, and the save goes
-            // on while the app runs and ends when it next does.
+            // A staged section edit can stop right up to its exchange.
+            // Other saves still finish as long as the app is running.
             task = tasking.begin(update.title, update.subtitle) { [weak self] in
                 Task { @MainActor in self?.taskExpired() }
             }
@@ -407,11 +406,20 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
     /// The system ended the task before the work was done: the task is let
     /// go, and none is asked for again for this save or export.
     private func taskExpired() {
+        screen?.model.cancelSectionSave()
         task?.finish(success: false)
         task = nil
     }
 
     // MARK: - Commands
+
+    /// What a key for `action` does, or nil while it does nothing. A command that can't act now says why, as its key
+    /// does on the Mac: Save with nothing to save, or Cut with nothing selected. While a punch-in records, such a key
+    /// stays silent, so that no words get into the take.
+    func handler(for action: ShortcutAction) -> (@MainActor () -> Void)? {
+        guard let model = screen?.model, model.punchIn == nil || model.canPerform(action) else { return nil }
+        return { [weak self] in self?.perform(action) }
+    }
 
     /// Runs `action`, a command of the editor's screen, on the open editor:
     /// the Mac's command (`AudioEditorModel.perform`), but for Punch In

@@ -18,7 +18,7 @@ package enum FeedHost {
 
     /// What a sentence calls a server whose address names no host.
     package static var serverName: String {
-        // Translators: What a message calls a feed's server when its address names no host, as in "the server sent no answer". Lower case.
+        // Translators: Fallback host name ("the server sent no answer"). Lowercase.
         InterfaceText.line("feedHost.serverName", "the server")
     }
 }

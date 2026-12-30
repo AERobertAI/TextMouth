@@ -150,6 +150,15 @@ package enum PageImageDecoding {
     /// The most pixels a picture may declare, from `PageImageWording`.
     package static let maximumPixels = PageImageWording.maximumMegapixels * 1_000_000
 
+    /// Write just this raster, upright, with no reference to the source
+    /// file. Rendered pages and export conversions use the same encoder.
+    static func png(_ image: CGImage) -> Data? {
+        let data = NSMutableData()
+        guard let writer = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(writer, image, nil)
+        return CGImageDestinationFinalize(writer) ? data as Data : nil
+    }
+
     /// How large a device decodes a page, and whether it reads a large
     /// picture at a fraction of its sides (see "Decoded small" above).
     package struct Limits: Equatable, Sendable {
@@ -278,15 +287,39 @@ package struct PageImageSource {
         )
     }
 
+    /// Test the actual image, even for a file with a familiar signature.
+    /// For an unchanged picture a tiny thumbnail suffices. For a conversion
+    /// use the same bounded, oriented decode as for a rendered page.
+    package static func exportBytes(_ data: Data, asPNG: Bool) -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, openingOptions),
+              let page = try? Self(source: source, readingEveryPage: false, maximumPages: 1, forExport: true),
+              let index = page.pageIndexes.first else { return nil }
+        let limits = asPNG ? PageImageDecoding.Limits.phone : .init(decodedPixels: 64, readsAtAFraction: true)
+        guard let decoded = try? page.decodedPage(at: index, within: limits, forDescription: true),
+              CGImageSourceGetStatusAtIndex(source, index) == .statusComplete else { return nil }
+        guard asPNG else { return data }
+        guard let png = PageImageDecoding.png(decoded.image), png.count <= EPUBPictures.maximumPictureBytes else { return nil }
+        return png
+    }
+
+    /// An Office picture may be a bitmap or a Windows metafile. Only
+    /// ImageIO identifying and decoding the bytes can enable conversion.
+    /// An ordinary page import still accepts exactly its usual formats.
+    private static func canConvert(_ type: String) -> Bool {
+        if type == UTType.bmp.identifier { return true }
+        guard let suffix = UTType(type)?.preferredFilenameExtension else { return false }
+        return suffix == "emf" || suffix == "wmf"
+    }
+
     /// Checks the kind of `source` and lists its pages, decoding nothing:
     /// with `readingEveryPage`, every picture of a TIFF, up to
     /// `maximumPages`; otherwise, and for every other kind, the main picture
     /// alone.
-    private init(source: CGImageSource?, readingEveryPage: Bool, maximumPages: Int) throws {
+    private init(source: CGImageSource?, readingEveryPage: Bool, maximumPages: Int, forExport: Bool = false) throws {
         guard let source, let type = CGImageSourceGetType(source) as String?, CGImageSourceGetCount(source) > 0 else {
             throw PageImageError.notAPicture
         }
-        guard PageImageDecoding.readableTypes.contains(type) else {
+        guard PageImageDecoding.readableTypes.contains(type) || (forExport && Self.canConvert(type)) else {
             throw PageImageError.unreadableKind(UTType(type)?.localizedDescription ?? PageImageWording.unnamedKind)
         }
         let count = CGImageSourceGetCount(source)
@@ -310,11 +343,23 @@ package struct PageImageSource {
     ///   `PageImageDecoding.maximumPixels`, before anything is decoded, and
     ///   `.cannotDecode` for one ImageIO cannot decode or that declares no
     ///   size.
-    package func decodedPage(at index: Int, within limits: PageImageDecoding.Limits = .thisDevice) throws -> DecodedPage {
+    package func decodedPage(
+        at index: Int, within limits: PageImageDecoding.Limits = .thisDevice, forDescription: Bool = false
+    ) throws -> DecodedPage {
         let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any] ?? [:]
         let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue ?? 0
         let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue ?? 0
         try PageImageDecoding.checkDeclaredSize(width: width, height: height)
+        if forDescription {
+            // GIF and WebP decode whole even for a thumbnail. Leave room
+            // for the file, Vision and the backing of a transparent image.
+            // A very long, thin strip can also have enormous padded rows.
+            let whole = typeIdentifier == UTType.gif.identifier || typeIdentifier == UTType.webP.identifier
+                || !PageImageDecoding.readableTypes.contains(typeIdentifier)
+            guard max(width, height) <= 65_535, !whole || width * height <= 12_000_000 else {
+                throw PageImageError.tooLarge(width: width, height: height)
+            }
+        }
         let options: [CFString: Any] = [
             // Always from the picture itself, never from the small preview a
             // camera embeds in it.

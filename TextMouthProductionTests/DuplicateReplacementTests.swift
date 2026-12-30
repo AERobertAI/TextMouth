@@ -54,6 +54,7 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(carried.localSkipForwardUnit, existing.localSkipForwardUnit)
         XCTAssertEqual(carried.localSkipBackwardUnit, existing.localSkipBackwardUnit)
         XCTAssertEqual(carried.formattedTextScope, "page")
+        XCTAssertEqual(carried.localHeadingPause, 1.75)
         XCTAssertEqual(carried.relocatablePlaces, moved)
         XCTAssertEqual(carried.skippedHeadingIDs, moved.skippedHeadings.map(\.id))
         // The new copy's.
@@ -476,6 +477,28 @@ final class DuplicateReplacementTests: XCTestCase {
         XCTAssertEqual(try scene.imports.entries(), published)
         XCTAssertEqual(try entries(of: copy.tmbDirectory), packageEntries, "the undo left what was carried in")
         XCTAssertEqual(try scene.shelf.entries(), [existing.tmbDirectoryName])
+    }
+
+    /// The first row after Replace Existing and after an undo can only
+    /// consult the cached answer. No one has inspected the new path yet.
+    func testAProtectedReplacementMovesItsLockedNoteAndTakesItBackOnUndo() throws {
+        let scene = try makeScene()
+        let existing = try scene.importText(Self.oldWords, named: "Notes", into: scene.shelf)
+        for name in ["poi-rc4.doc", "libreoffice-blowfish.ods"] {
+            let source = try copyOfFormatSample("protected/\(name)")
+            let copy = try FileImportService.importFileWithReport(from: source, toFolder: scene.imports.path).book
+            XCTAssertTrue(copy.isLockedForDisplay, name)
+
+            let preparation = try DuplicateReplacement.prepare(replacing: existing, with: copy)
+            XCTAssertTrue(preparation.book.isLockedForDisplay, name)
+            XCTAssertFalse(copy.isLockedForDisplay, name)
+            XCTAssertEqual(preparation.book.md5Hash, copy.md5Hash, "The password follows the new file.")
+            XCTAssertEqual(preparation.book.id, existing.id)
+
+            preparation.undo()
+            XCTAssertTrue(copy.isLockedForDisplay, name)
+            XCTAssertFalse(preparation.book.isLockedForDisplay, name)
+        }
     }
 
     /// An edit that traveled to the listener's other devices (FU26) goes with
@@ -1695,6 +1718,7 @@ final class DuplicateReplacementTests: XCTestCase {
             localVoiceID: "com.apple.voice.compact.en-GB.Daniel",
             localWPM: 240,
             localPitch: 1.2,
+            localHeadingPause: 1.75,
             skippedHeadingIDs: ["0-0-1-Notes"],
             localEndOfBookBehavior: "loop",
             localSkipForwardUnit: "paragraph",
@@ -1767,6 +1791,7 @@ final class DuplicateReplacementTests: XCTestCase {
             localVoiceID: "voice",
             localWPM: 200,
             localPitch: 1.1,
+            localHeadingPause: 0,
             skippedHeadingIDs: [skipped.id],
             skippedHeadings: [skipped],
             waitingSkippedHeadings: [SkippedHeading(level: 3, label: "Waiting", chapterIndex: 2, characterOffset: 9, anchor: anchor)],

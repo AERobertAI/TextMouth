@@ -72,6 +72,10 @@ struct UnreadableFields: Hashable, Sendable {
 
     /// Keep a future option object whole if it also has new keys.
     /// Nested options may be outside the index's unknown-key scan.
+    /// One copy for every record, as in LenientFields; so are `read` and
+    /// `choose`. `write` is smaller, and quicker, in a copy for each value.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     mutating func keepExtras<Key: CodingKey>(_ type: Key.Type, from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: AnyCodingKey.self)
         if container.allKeys.contains(where: { Key(stringValue: $0.stringValue) == nil }) {
@@ -80,6 +84,8 @@ struct UnreadableFields: Hashable, Sendable {
     }
 
     /// Read a known key, keeping an unrecognized value beside its fallback.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     mutating func read<Value: Decodable, Key: CodingKey>(
         _ type: Value.Type, _ key: Key, in container: KeyedDecodingContainer<Key>
     ) throws -> Value? {
@@ -91,6 +97,8 @@ struct UnreadableFields: Hashable, Sendable {
 
     /// Lets the listener's own choice take the place of what was kept under its key. An object kept whole for the other
     /// keys it has takes the choice in; nil, no choice, takes the key out of it.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     mutating func choose(_ value: JSONValue?, _ key: some CodingKey) {
         guard !isEmpty else { return }
         fields[key.stringValue] = nil
@@ -157,10 +165,10 @@ struct ReadingList: Codable, Equatable, Sendable, KeepsUnknownKeysBesideSynthesi
         var title: String {
             switch self {
             case .playBookBelow:
-                // Translators: A choice of the Reading List's When a book ends pop-up button: when a book opened from the list ends, play the book below it in the list.
+                // Translators: When a book ends pop-up choice (Reading List and folder): play next book in list/folder.
                 return InterfaceText.line("common.playTheBookBelow", "Play the book below")
             case .playBookAbove:
-                // Translators: A choice of the Reading List's When a book ends pop-up button: when a book opened from the list ends, play the book above it in the list.
+                // Translators: When a book ends pop-up choice (Reading List and folder): play previous book in list/folder.
                 return InterfaceText.line("common.playTheBookAbove", "Play the book above")
             case .stop:
                 return CommonWording.stop

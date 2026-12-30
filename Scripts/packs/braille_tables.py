@@ -8,13 +8,12 @@ Standard library only, and it runs under Xcode's /usr/bin/python3 (3.9).
 
     braille_tables.py build    --profile iphone|mac --tables DIR --out PATH [--stamp PATH] [--force] [--remove-old-tables]
     braille_tables.py licenses --tables DIR [--write FILE | --check FILE]
-    braille_tables.py measure  --tables DIR          (sizes of the grouping choices, for the report)
 
 The container is Scripts/packs/packfile.py's: magic `TMBT`, version 1, the header's count is the number of table files, and
 the SHA-256 is of the shipped files' names and bytes. The blobs:
 - `index`: one JSON document (see `build_index`), compressed like the rest;
-- `g000`, `g001`, ...: one LZMA blob for each group of files whose names share a prefix (`group_key`); a blob holds its files'
-  bytes one after another, in name order, and the index records each file's group, offset, and length in the decoded bytes.
+- `g000`: every file's bytes one after another, in name order, as one LZMA blob (`GROUP`, which says why there is one); the
+  index records each file's group, offset, and length in the decoded bytes. The apps' reader takes any number of groups.
   Tables use LZMA: bzip2 measured 23% larger on them (November 23, 2026).
 
 What ships (`plan`). Every regular file of the tables folder except the build system's own (Makefile.am, Makefile.in, README,
@@ -29,7 +28,7 @@ is not listed, since on the Mac every other language is VoiceOver's own table.
 The catalog reads its tables from the index and unpacks nothing, so the index also holds, for each file with a `type` field,
 the header fields the catalog reads (`CATALOG_KEYS`), read by the rules `BrailleTableCatalog.headerFields` uses, and, for a
 file that only includes other tables, the files it includes (`include_only_targets`, which `includeOnlyTargets(ofTableAt:)`
-mirrors). BrailleTableCatalogIndexTests compares both with what Swift reads from the unpacked files.
+mirrors). BrailleTablePackCatalogTests compares both with what Swift reads from the unpacked files.
 
 Determinism. The same folder gives the same bytes with the same Python. A stamp beside the output records the inputs' hashes
 and the output's, so a build with nothing changed does nothing.
@@ -64,6 +63,13 @@ MAGIC = b"TMBT"
 FORMAT_VERSION = 1
 INDEX_VERSION = 1
 INDEX_BLOB = "index"
+# The number of the one group every file lies in. An app decodes a group whole for any table of it, so the choice weighs the
+# pack's size against the time a table takes the first time it is wanted; after that its files stay unpacked. Measured on
+# December 29, 2026 with the iPhone's 432 files (12.1 MB), the time being the largest group's, decoded by Apple's decoder on
+# a Mac: a group for each language with the smallest joined, 41 in all, is 1,850,092 bytes and 18 ms; four groups are
+# 1,778,808 bytes and 26 ms, two are 1,752,204 bytes and 45 ms, and one is 1,728,240 bytes and 80 ms. Another order of the
+# files inside it saves 3 KB at the most.
+GROUP = 0
 # The group blobs are named by number, since a name is at most 12 ASCII characters of letters, digits, and hyphens.
 GROUP_NAME = "g%03d"
 # The profiles: what an app's pack holds.
@@ -423,69 +429,34 @@ def closure(includes, name):
 
 
 # ---------------------------------------------------------------------------------------------------------------
-# Groups, the index, and the pack.
+# The group, the index, and the pack.
 # ---------------------------------------------------------------------------------------------------------------
 
-def group_key(name):
-    """The group a file name belongs to: the name up to its first `-`, `_`, or `.`, in lower case ("en-ueb-g2.ctb" and
-    "en_US.tbl" are "en"), so the files of a language lie together, where they compress best."""
-    return re.split(r"[-_.]", name, maxsplit=1)[0].lower()
+def joined(files):
+    """The bytes of `files` one after another, in name order, and where each file begins in them: {name: offset}."""
+    offsets, length = {}, 0
+    for name in sorted(files):
+        offsets[name] = length
+        length += len(files[name])
+    return b"".join(files[name] for name in sorted(files)), offsets
 
 
-def make_groups(names, merge_below=0):
-    """[(key, [names])] in key order: the names grouped by `group_key`, each group's names in name order. A group of fewer
-    than `merge_below` files joins one group named "~" (the rest), which comes last; 0 merges nothing."""
-    keyed = defaultdict(list)
-    for name in sorted(names):
-        keyed[group_key(name)].append(name)
-    groups, small = [], []
-    for key in sorted(keyed):
-        if merge_below and len(keyed[key]) < merge_below:
-            small.extend(keyed[key])
-        else:
-            groups.append((key, keyed[key]))
-    if small:
-        groups.append(("~", sorted(small)))
-    return groups
-
-
-# How the shipped packs are grouped, found by `measure` on November 23, 2026 on the iPhone's 432 files (12.0 MB): a group for
-# each prefix is 1,985,944 bytes in 167 groups; joining the groups of fewer than 2 files is 1,921,680 (86 groups), fewer
-# than 3 is 1,856,196 (38 groups, the joined one 1.4 MB raw, smaller than the biggest prefix group, 3.0 MB), fewer than 4 is
-# 1,832,332 (the joined one 4.7 MB), fewer than 10 is 1,778,380 in 6 groups (one of 10 MB), and one solid blob is 1,744,920.
-# A table's unpacking decodes each group it reaches whole, so the choice is the largest group this keeps at 3.0 MB.
-MERGE_BELOW = 3
-
-
-def raw_groups(files, groups):
-    """[(blob name, raw bytes, file count)] for `groups`, and the place of each file: {name: (group index, offset, length)}."""
-    blobs, places = [], {}
-    for number, (_, names) in enumerate(groups):
-        raw = b""
-        for name in names:
-            places[name] = (number, len(raw), len(files[name]))
-            raw += files[name]
-        blobs.append((GROUP_NAME % number, raw, len(names)))
-    return blobs, places
-
-
-def build_index(the_plan, groups, places, liblouis_version):
+def build_index(the_plan, offsets, liblouis_version):
     """The index document of a pack, as JSON-ready data:
     {"v": 1, "liblouis": "3.39.0", "files": [...]}, each file {"n": name, "g": group, "o": offset, "l": length,
     "h": the SHA-256 of its bytes in lowercase hexadecimal, "i": [included files] when it includes any, "m": {catalog fields}
-    when it is a table, "t": [targets] when it only includes others}. Files are in name order. Beside "files" is "f", the names
-    of the release's literary tables that write braille only (`release_directions`), which the Mac judges VoiceOver's older
-    tables by."""
+    when it is a table, "t": [targets] when it only includes others}. Files are in name order, and `offsets` says where each
+    begins. Beside "files" is "f", the names of the release's literary tables that write braille only (`release_directions`),
+    which the Mac judges VoiceOver's older tables by."""
     entries = []
-    for name in sorted(the_plan.files):
-        group, offset, length = places[name]
-        entry = {"n": name, "g": group, "o": offset, "l": length, "h": hashlib.sha256(the_plan.files[name]).hexdigest()}
+    for name, data in sorted(the_plan.files.items()):
+        entry = {"n": name, "g": GROUP, "o": offsets[name], "l": len(data), "h": hashlib.sha256(data).hexdigest()}
         if the_plan.includes[name]:
             entry["i"] = the_plan.includes[name]
-        fields = catalog_fields(the_plan.files[name])
+        fields = catalog_fields(data)
         if fields:
             entry["m"] = fields
-        only = include_only_targets(the_plan.files[name])
+        only = include_only_targets(data)
         if only:
             entry["t"] = only
         entries.append(entry)
@@ -513,16 +484,14 @@ def liblouis_version(config_h=CONFIG_H):
     return match.group(1)
 
 
-def build_bytes(the_plan, version, merge_below=None, windowed=True):
-    """The pack's bytes for `the_plan`: the index and one LZMA blob for each group."""
-    groups = make_groups(the_plan.files, MERGE_BELOW if merge_below is None else merge_below)
-    blobs, places = raw_groups(the_plan.files, groups)
-    index = index_bytes(build_index(the_plan, groups, places, version))
-    methods = {name: packfile.METHOD_LZMA for name, _, _ in blobs}
-    methods[INDEX_BLOB] = packfile.METHOD_LZMA
+def build_bytes(the_plan, version):
+    """The pack's bytes for `the_plan`: the index and the group of every file, each an LZMA blob."""
+    raw, offsets = joined(the_plan.files)
+    index = index_bytes(build_index(the_plan, offsets, version))
+    blobs = [(INDEX_BLOB, index, 1), (GROUP_NAME % GROUP, raw, len(the_plan.files))]
     return packfile.assemble(
-        MAGIC, FORMAT_VERSION, source_digest(the_plan.files), len(the_plan.files),
-        [(INDEX_BLOB, index, 1)] + blobs, windowed, methods,
+        MAGIC, FORMAT_VERSION, source_digest(the_plan.files), len(the_plan.files), blobs,
+        methods={name: packfile.METHOD_LZMA for name, _, _ in blobs},
     )
 
 
@@ -705,21 +674,6 @@ def command_licenses(args):
     return 0
 
 
-def command_measure(args):
-    """`measure`: the size of the iPhone's pack for each grouping choice, and each group's size, for the report."""
-    the_plan = plan(args.tables, "iphone")
-    raw = sum(len(data) for data in the_plan.files.values())
-    print(f"{len(the_plan.files)} files, {raw:,} bytes raw, {len(the_plan.excluded)} left out")
-    for merge_below in (0, 2, 3, 4, 6, 10):
-        print(f"merge groups under {merge_below} files: {len(build_bytes(the_plan, liblouis_version(), merge_below)):,} bytes")
-    groups = make_groups(the_plan.files, MERGE_BELOW)
-    blobs, _ = raw_groups(the_plan.files, groups)
-    print(f"{len(groups)} groups; the five biggest raw:")
-    for (key, names), (_, blob, _) in sorted(zip(groups, blobs), key=lambda pair: -len(pair[1][1]))[:5]:
-        print(f"  {key}: {len(names)} files, {len(blob):,} bytes raw, {len(packfile.compress(blob)):,} compressed")
-    return 0
-
-
 def parser():
     """The command line's parser."""
     main = argparse.ArgumentParser(description="Build TextMouth's braille-table pack from liblouis's tables.")
@@ -737,8 +691,6 @@ def parser():
     group = licenses.add_mutually_exclusive_group()
     group.add_argument("--write")
     group.add_argument("--check")
-    measure = sub.add_parser("measure", help="the sizes of the grouping choices")
-    measure.add_argument("--tables", default=str(DEFAULT_TABLES))
     return main
 
 
@@ -746,7 +698,7 @@ def main(argv=None):
     """Runs the command line; the exit status is 0 on success, 1 for a refusal."""
     args = parser().parse_args(argv)
     try:
-        return {"build": command_build, "licenses": command_licenses, "measure": command_measure}[args.command](args)
+        return {"build": command_build, "licenses": command_licenses}[args.command](args)
     except packfile.PackError as error:
         print(f"braille_tables.py: {error}", file=sys.stderr)
         return 1

@@ -14,39 +14,39 @@ enum RemovalText {
     /// Why nothing was removed or changed: the library no longer holds what
     /// the command or its question named. Both apps say it.
     static var libraryChanged: String {
-        // Translators: A Library command stopped because the books selected or their status changed before confirmation. Ask the listener to review the selection.
+        // Translators: Stopped Library command when selection or status changed before confirmation.
         InterfaceText.line("phoneLibraryEdit.changed", "The library changed. Check your selection and try again.")
     }
 
     /// What the question before a removal says of the book titled `title`,
     /// whose files are another book's too: they stay, and what goes.
     static func filesStay(title: String) -> String {
-        // Translators: Two sentences of the question before books are removed, about one of them: two books in the library are kept in one folder on the disk, so removing this one leaves the files for the other. The place is where the listener stopped reading. %@ is the title of the book that is removed.
+        // Translators: In removal alert: two books share one disk folder, so files stay. %@: removed book title.
         InterfaceText.line("removal.filesStay", "The reading position and bookmarks of “\(title)” will be deleted. The files will stay because another book in your library uses them.")
     }
 
     /// Only the final owner is recoverable with the package.
     static func losesPlaces(_ title: String) -> String {
-        // Translators: Several books share one package. This book's row goes before the files move with another book. %@ is its title.
+        // Translators: Several books share one package; this book's row goes before files move with another. %@: book title.
         InterfaceText.line("removal.losesPlaces", "You cannot recover the reading position or bookmarks of “\(title)”.")
     }
 
     /// No removal receipt goes to a Mac that might delete the shared package.
     static func staysLocal(_ title: String) -> String {
-        // Translators: A book with shared files is removed locally only. %@ is the book's title.
+        // Translators: Local-only removal notice for book with shared files. %@: book title.
         InterfaceText.line("removal.staysLocal", "Only this device removes “\(title)”. Sync may bring it back.")
     }
 
     /// Identify the items that do go on other devices in a mixed selection.
     static func syncRemoves(_ items: String) -> String {
-        // Translators: %@ is a list of one or more quoted book or folder names. The other books selected share files and their removal stays local.
+        // Translators: In removal alert when other selected items stay local. %@: quoted book or folder names.
         InterfaceText.line("removal.syncRemoves", "Sync also removes \(items) from your other devices.")
     }
 
     /// Why the files of a book that was removed were not deleted: they are
     /// another book's too.
     static var filesAreShared: String {
-        // Translators: Why a removed book's files were not deleted, after the sentence that says that the book was removed: two books in the library are kept in one folder on the disk, so deleting the files of one would delete the other too.
+        // Translators: Follows book-removed sentence: two books share one disk folder, so files stay.
         InterfaceText.line("removal.filesAreShared", "Another book in your library uses the same files, so they were not deleted.")
     }
 
@@ -54,7 +54,7 @@ enum RemovalText {
     /// `title`, or removes its download, adds while it plays: "“Ep. 368”
     /// stops playing."
     static func playbackStops(title: String) -> String {
-        // Translators: Last sentence of the VoiceOver hint of two buttons, Replace Existing and Remove Download, while the book in question is playing. %@ is the title of the one that is playing.
+        // Translators: Last sentence of hint for Replace Existing and Remove Download when playing. %@: book title.
         InterfaceText.line("removal.playbackStops", "“\(title)” stops playing.")
     }
 
@@ -69,14 +69,14 @@ enum RemovalText {
 
     /// The clause for the book or episode titled `title`, which plays.
     static func playingCloses(title: String) -> String {
-        // Translators: Clause of the last sentence of the question before books, podcast episodes, or a whole podcast feed are removed, while one of them is playing: removing it stops the playback and closes its reader. The sentence may go on after a semicolon. %@ is the title of the one that is playing.
+        // Translators: Clause in removal alert; may continue after a semicolon. %@: title of playing item.
         InterfaceText.line("removal.playingCloses", "“\(title)” stops playing and closes")
     }
 
     /// The clause for the one book or episode removed, titled `title`, when
     /// it is open and doesn't play.
     static func openCloses(title: String) -> String {
-        // Translators: Clause of the last sentence of the question before a book or podcast episode is removed, while it is open, in a reader or the audio editor, and doesn't play: removing it closes it. The sentence may go on after a semicolon. %@ is its title.
+        // Translators: Clause in removal alert; may continue after a semicolon (open, not playing). %@: book or episode title.
         InterfaceText.line("removal.openCloses", "“\(title)”, which is open, closes")
     }
 
@@ -84,21 +84,21 @@ enum RemovalText {
     /// `besidesPlaying` when the clause for the one that plays comes first.
     static func openBooksClose(_ count: Int, besidesPlaying: Bool) -> String {
         besidesPlaying
-            // Translators: Clause of the last sentence of the question before several books are removed, after a clause that says that one of them stops playing and closes, and a semicolon: how many of the others are open, and close. The sentence may go on after a semicolon. %lld is a count.
+            // Translators: Clause in removal alert, after playing-closes clause and semicolon; semicolon may follow. %lld: count.
             ? InterfaceText.line("removal.otherOpenBooksClose", "\(number: count) other open books close")
-            // Translators: Clause of the last sentence of the question before several books are removed: how many of them are open, and close. The sentence may go on after a semicolon. %lld is a count.
+            // Translators: Clause in removal alert; may continue after a semicolon. %lld: open books that close.
             : InterfaceText.line("removal.openBooksClose", "\(number: count) open books close")
     }
 
     /// An open episode or article closes when its download goes.
     static func openDownloadsClose(_ count: Int) -> String {
-        // Translators: Part of a removal question. %lld is the number of downloaded episodes or articles that are open in readers and will close.
+        // Translators: Clause in removal alert. %lld: open downloaded episodes or articles that close.
         InterfaceText.line("removal.openDownloadsClose", "\(number: count) open downloads close")
     }
 
     /// A conversion of a downloaded episode stops only if its files go.
     static func downloadConversionsStop(_ count: Int) -> String {
-        // Translators: Clause of a removal question. %lld counts the downloaded episodes whose audio conversion stops if the listener deletes their files.
+        // Translators: Clause in removal alert. %lld: downloaded episodes whose audio conversion stops.
         InterfaceText.line("removal.downloadConversionsStop", "audio conversion stops for \(number: count) downloads")
     }
 
@@ -106,21 +106,21 @@ enum RemovalText {
     /// one book is removed, `ofOneBook`, of that one's.
     static func conversionsStop(_ count: Int, ofOneBook: Bool) -> String {
         ofOneBook
-            // Translators: Clause of the last sentence of the question before a book is removed, while TextMouth converts the book's audio to a format it plays: removing the book stops that. It may stand alone, or follow another clause and a semicolon.
+            // Translators: Clause in removal alert; stands alone or after a semicolon.
             ? InterfaceText.line("removal.conversionStops", "the conversion of its audio stops")
-            // Translators: Clause of the last sentence of the question before several books are removed, while TextMouth converts the audio of some of them to a format it plays: removing them stops that. It may stand alone, or follow another clause and a semicolon. %lld is how many of the books are being converted, or wait for it.
+            // Translators: Clause in removal alert; stands alone or after a semicolon. %lld: books converting or queued.
             : InterfaceText.line("removal.conversionsStop", "the conversion of the audio of \(number: count) books stops")
     }
 
     /// `title` as a question: "Move Book to Trash?".
     static func question(_ title: String) -> String {
-        // Translators: Makes a title into a question, such as the title of a removal confirmation: "Move Book to Trash?". %@ is the title without its question mark.
+        // Translators: Makes a title a question ("Move Book to Trash?"). %@: title without question mark.
         InterfaceText.line("removal.question", "\(title)?")
     }
 
     /// `title` followed by an ellipsis, which says a question follows.
     static func withEllipsis(_ title: String) -> String {
-        // Translators: Adds an ellipsis to the title of a command, which says a question follows the command: "Delete Download…". %@ is the title without the ellipsis.
+        // Translators: Adds ellipsis to command title showing a question follows ("Delete Download…"). %@: title.
         InterfaceText.line("removal.withEllipsis", "\(title)…")
     }
 
@@ -129,47 +129,47 @@ enum RemovalText {
     /// until the Trash is emptied."
     static func sentence(_ clause: String) -> String {
         let capitalized = clause.capitalizingFirstLetter
-        // Translators: Makes a clause into a whole sentence by adding its full stop. %@ is the clause, already starting with a capital letter.
+        // Translators: Ends sentence or spoken clause with a period. %@: text without period. Use target language's period.
         return InterfaceText.line("common.valuePeriod", "\(capitalized).")
     }
 
     /// The title-case object of a button that removes `count` books:
     /// "3 Books".
     static func booksObject(_ count: Int) -> String {
-        // Translators: The object of a removal button's title, in title case, as in "Move 3 Books to Trash". %lld is how many books, a count.
+        // Translators: Object in removal button title. Title case ("Move 3 Books to Trash"). %lld: book count.
         InterfaceText.line("removal.booksObject", "\(number: count) Books")
     }
 
     /// The title-case object of a button that removes the books selected in
     /// a list: "3 Selected".
     static func selectedObject(_ count: Int) -> String {
-        // Translators: The object of a removal button's title, in title case, as in "Move 3 Selected to Trash". %lld is how many books are selected, a count.
+        // Translators: Object in removal button title. Title case ("Move 3 Selected to Trash"). %lld: selected books.
         InterfaceText.line("removal.selectedObject", "\(number: count) Selected")
     }
 
     /// The title-case object for one book in a confirmation's title: "Book".
     static var bookObject: String {
-        // Translators: The object of a removal confirmation's title for one book, in title case, as in "Move Book to Trash?".
+        // Translators: Object in removal alert title. Title case ("Move Book to Trash?").
         InterfaceText.line("removal.bookObject", "Book")
     }
 
     /// The title-case object of the button that deletes a folder with its
     /// contents: "Everything".
     static var everythingObject: String {
-        // Translators: The object of the button that deletes a folder with its contents, in title case, as in "Move Everything to Trash".
+        // Translators: Object in folder-delete button title. Title case ("Move Everything to Trash").
         InterfaceText.line("removal.everythingObject", "Everything")
     }
 
     /// The title-case object of the second confirmation that deletes a
     /// folder: "Everything in “Fiction”".
     static func everythingInObject(_ quotedName: String) -> String {
-        // Translators: The object of the title of the second confirmation that deletes a folder with its contents, in title case, as in "Move Everything in “Fiction” to Trash?". %@ is the folder's name in quotation marks.
+        // Translators: Object in folder-delete alert title. Title case ("Move Everything in “Fiction” to Trash?"). %@: quoted folder name.
         InterfaceText.line("removal.everythingInObject", "Everything in \(quotedName)")
     }
 
     /// A name in quotation marks: “Notes”.
     static func quoted(_ name: String) -> String {
-        // Translators: Puts a book's, folder's, or feed's title in quotation marks inside a sentence. %@ is the title.
+        // Translators: Puts a book, folder, or feed title in quotes inside a sentence. %@: title.
         InterfaceText.line("removal.quoted", "“\(name)”")
     }
 }
@@ -210,25 +210,25 @@ enum RemovalMode: Equatable, CaseIterable {
         if object.isEmpty {
             switch self {
             case .keepFiles:
-                // Translators: Title of the button that removes books from the library and keeps their files, in title case.
+                // Translators: Button to remove books from library and keep files. Title case.
                 return InterfaceText.line("removalMode.buttonTitle.keepFiles.removeLibrary", "Remove from Library Only")
             case .moveToTrash:
-                // Translators: Title of the button that removes books and moves their files to the Trash, in title case.
+                // Translators: Button to remove books and move files to Trash. Title case.
                 return InterfaceText.line("removalMode.buttonTitle.moveToTrash.plain", "Move to Trash")
             case .deletePermanently:
-                // Translators: Title of the button that removes books and deletes their files permanently, in title case.
+                // Translators: Button to remove books and delete files permanently. Title case.
                 return InterfaceText.line("removalMode.buttonTitle.deletePermanently.plain", "Delete Permanently")
             }
         }
         switch self {
         case .keepFiles:
-            // Translators: Title of a button that removes the named books from the library and keeps their files, in title case. %@ is the object, such as "3 Books" or "3 Selected".
+            // Translators: Button. Title case. %@: object ("3 Books", "3 Selected").
             return InterfaceText.line("removalMode.buttonTitle.keepFiles.named", "Remove \(object) from Library Only")
         case .moveToTrash:
-            // Translators: Title of a button that moves the named books' files to the Trash, in title case. %@ is the object, such as "3 Books", "3 Selected", or "Everything".
+            // Translators: Button. Title case. %@: object ("3 Books", "3 Selected", "Everything").
             return InterfaceText.line("removalMode.buttonTitle.moveToTrash.named", "Move \(object) to Trash")
         case .deletePermanently:
-            // Translators: Title of a button that deletes the named books' files permanently, in title case. %@ is the object, such as "3 Books", "3 Selected", or "Everything".
+            // Translators: Button. Title case. %@: object ("3 Books", "3 Selected", "Everything").
             return InterfaceText.line("removalMode.buttonTitle.deletePermanently.named", "Delete \(object) Permanently")
         }
     }
@@ -238,13 +238,13 @@ enum RemovalMode: Equatable, CaseIterable {
     func spokenLabel(_ object: String) -> String {
         switch self {
         case .keepFiles:
-            // Translators: VoiceOver label of a removal button that keeps the files. %@ is what is removed, such as "“Notes”" or "3 selected books".
+            // Translators: VoiceOver label of keep-files removal button. %@: target ("“Notes”", "3 selected books").
             return InterfaceText.line("removalMode.spokenLabel.keepFiles", "Remove \(object) from the library and keep the files")
         case .moveToTrash:
-            // Translators: VoiceOver label of a removal button that moves files to the Trash. %@ is what is moved, such as "“Notes”", "3 selected books", or "the original file".
+            // Translators: VoiceOver label of move-to-Trash button. %@: target ("“Notes”", "3 selected books", "the original file").
             return InterfaceText.line("removalMode.spokenLabel.moveToTrash", "Move \(object) to the Trash")
         case .deletePermanently:
-            // Translators: VoiceOver label of a removal button that deletes files permanently. %@ is what is deleted, such as "“Notes”", "3 selected books", or "the original file".
+            // Translators: VoiceOver label of delete-permanently button. %@: target ("“Notes”", "3 selected books", "the original file").
             return InterfaceText.line("removalMode.spokenLabel.deletePermanently", "Delete \(object) permanently")
         }
     }
@@ -254,22 +254,22 @@ enum RemovalMode: Equatable, CaseIterable {
     func filesClause(plural: Bool) -> String {
         switch (self, plural) {
         case (.keepFiles, false):
-            // Translators: A clause about one book's files when it is removed from the library only, inside a sentence of a removal confirmation.
+            // Translators: Clause in removal alert about one book's files kept in library.
             return InterfaceText.line("removalMode.filesClause.stayLibraryFolder", "its files stay in the TextMouth library folder")
         case (.keepFiles, true):
-            // Translators: A clause about several books' files when they are removed from the library only, inside a sentence of a removal confirmation.
+            // Translators: Clause in removal alert about several books' files kept in library.
             return InterfaceText.line("removalMode.filesClause.theirStayLibraryFolder", "their files stay in the TextMouth library folder")
         case (.moveToTrash, false):
-            // Translators: A clause about one book's files when it is moved to the Trash, inside a sentence of a removal confirmation.
+            // Translators: Clause in removal alert about one book's files moved to Trash.
             return InterfaceText.line("removalMode.filesClause.trashWhereRecoverEmptied", "its files go to the Trash, where you can recover them until the Trash is emptied")
         case (.moveToTrash, true):
-            // Translators: A clause about several books' files when they are moved to the Trash, inside a sentence of a removal confirmation.
+            // Translators: Clause in removal alert about several books' files moved to Trash.
             return InterfaceText.line("removalMode.filesClause.trashRecoverEmptied", "their files go to the Trash, where you can recover them until the Trash is emptied")
         case (.deletePermanently, false):
-            // Translators: A clause about one book's files when it is deleted permanently, inside a sentence of a removal confirmation.
+            // Translators: Clause in removal alert about one book's files deleted permanently.
             return InterfaceText.line("removalMode.filesClause.permanentlyRecovered", "its files are deleted permanently and cannot be recovered")
         case (.deletePermanently, true):
-            // Translators: A clause about several books' files when they are deleted permanently, inside a sentence of a removal confirmation.
+            // Translators: Clause in removal alert about several books' files deleted permanently.
             return InterfaceText.line("removalMode.filesClause.permanently", "their files are deleted permanently and cannot be recovered")
         }
     }
@@ -277,7 +277,7 @@ enum RemovalMode: Equatable, CaseIterable {
     /// The first sentence of the report on books that left the library while
     /// their files stayed: "Removed “Notes” from the library."
     static func removedSentence(_ subject: String) -> String {
-        // Translators: Report that books were removed from the library only. %@ is what was removed, such as "“Notes”" or "3 books". A sentence about their files follows.
+        // Translators: Report after library-only removal; file sentence follows. %@: item removed ("“Notes”", "3 books").
         InterfaceText.line("removalMode.completionSentence.keepFiles", "Removed \(subject) from the library.")
     }
 
@@ -295,10 +295,10 @@ enum RemovalMode: Equatable, CaseIterable {
         case .keepFiles:
             return SentenceWording.joined([Self.removedSentence(subject), filesSentence(plural: plural)])
         case .moveToTrash:
-            // Translators: Report that books' files were moved to the Trash. %@ is what was moved, such as "“Notes”" or "3 books".
+            // Translators: Report after moving to Trash. %@: item moved ("“Notes”", "3 books").
             return InterfaceText.line("removalMode.completionSentence.moveToTrash", "Moved \(subject) to the Trash.")
         case .deletePermanently:
-            // Translators: Report that books' files were deleted permanently. %@ is what was deleted, such as "“Notes”" or "3 books".
+            // Translators: Report after permanent deletion. %@: item deleted ("“Notes”", "3 books").
             return InterfaceText.line("removalMode.completionSentence.deletePermanently", "Deleted \(subject) permanently.")
         }
     }
@@ -311,40 +311,40 @@ enum RemovalMode: Equatable, CaseIterable {
         let plural = count != 1
         switch (self, noun, plural) {
         case (.keepFiles, .book, true):
-            // Translators: Heading over the books that could not be removed from the library, several of them. One line for each book follows.
+            // Translators: Alert heading over several books that could not be removed; one line per book follows.
             return InterfaceText.line("common.theseBooksCouldNotBeRemoved", "These books could not be removed from the library and remain in it:")
         case (.keepFiles, .book, false):
-            // Translators: Heading over the one book that could not be removed from the library. A line about it follows.
+            // Translators: Alert heading over one book that could not be removed; one line about it follows.
             return InterfaceText.line("common.thisBookCouldNotBeRemoved", "This book could not be removed from the library and remains in it:")
         case (.keepFiles, .item, true):
-            // Translators: Heading over the items of a folder that could not be removed from the library, several of them. One line for each follows.
+            // Translators: Heading over folder items that failed to leave library; list follows.
             return InterfaceText.line("removalMode.failureHeading.itemsRemoved", "These items could not be removed from the library and remain in it:")
         case (.keepFiles, .item, false):
-            // Translators: Heading over the one item of a folder that could not be removed from the library. A line about it follows.
+            // Translators: Heading over one folder item that failed to leave library; one line follows.
             return InterfaceText.line("removalMode.failureHeading.itemRemoved", "This item could not be removed from the library and remains in it:")
         case (.moveToTrash, .book, true):
-            // Translators: Heading over the books that could not be moved to the Trash, several of them. One line for each book follows.
+            // Translators: Heading over books that failed to move to Trash; list follows.
             return InterfaceText.line("removalMode.failureHeading.booksMoved", "These books could not be moved to the Trash and remain in the library:")
         case (.moveToTrash, .book, false):
-            // Translators: Heading over the one book that could not be moved to the Trash. A line about it follows.
+            // Translators: Heading over one book that failed to move to Trash; one line follows.
             return InterfaceText.line("removalMode.failureHeading.bookMoved", "This book could not be moved to the Trash and remains in the library:")
         case (.moveToTrash, .item, true):
-            // Translators: Heading over the items of a folder that could not be moved to the Trash, several of them. One line for each follows.
+            // Translators: Heading over folder items that failed to move to Trash; list follows.
             return InterfaceText.line("removalMode.failureHeading.itemsMoved", "These items could not be moved to the Trash and remain in the library:")
         case (.moveToTrash, .item, false):
-            // Translators: Heading over the one item of a folder that could not be moved to the Trash. A line about it follows.
+            // Translators: Heading over one folder item that failed to move to Trash; one line follows.
             return InterfaceText.line("removalMode.failureHeading.itemMoved", "This item could not be moved to the Trash and remains in the library:")
         case (.deletePermanently, .book, true):
-            // Translators: Heading over the books that could not be deleted permanently, several of them. One line for each book follows.
+            // Translators: Heading over books that failed to delete permanently; list follows.
             return InterfaceText.line("removalMode.failureHeading.booksDeleted", "These books could not be deleted and remain in the library:")
         case (.deletePermanently, .book, false):
-            // Translators: Heading over the one book that could not be deleted permanently. A line about it follows.
+            // Translators: Heading over one book that failed to delete permanently; one line follows.
             return InterfaceText.line("removalMode.failureHeading.bookDeleted", "This book could not be deleted and remains in the library:")
         case (.deletePermanently, .item, true):
-            // Translators: Heading over the items of a folder that could not be deleted permanently, several of them. One line for each follows.
+            // Translators: Heading over folder items that failed to delete permanently; list follows.
             return InterfaceText.line("removalMode.failureHeading.itemsDeleted", "These items could not be deleted and remain in the library:")
         case (.deletePermanently, .item, false):
-            // Translators: Heading over the one item of a folder that could not be deleted permanently. A line about it follows.
+            // Translators: Heading over one folder item that failed to delete permanently; one line follows.
             return InterfaceText.line("removalMode.failureHeading.itemDeleted", "This item could not be deleted and remains in the library:")
         }
     }
@@ -389,7 +389,7 @@ struct RemovalWording: Equatable {
     /// otherwise "3 books".
     var subject: String {
         if let title { return RemovalText.quoted(title) }
-        // Translators: What a removal sentence calls the books it removes when none is named: a count of books, as in "Moved 3 books to the Trash." %lld is how many.
+        // Translators: Book count standing alone or in removal sentences like "Moved 3 books to the Trash.". %lld: count.
         return InterfaceText.line("common.countBooks", "\(number: count) books")
     }
 
@@ -413,7 +413,7 @@ struct RemovalWording: Equatable {
     /// What VoiceOver says for `selectionButtonTitle`: "Move 3 selected
     /// books to the Trash".
     var selectionAccessibilityLabel: String {
-        // Translators: What a removal button's VoiceOver label calls the books selected in a list, as in "Move 3 selected books to the Trash". %lld is how many are selected, a count.
+        // Translators: Books phrase in removal button VoiceOver label ("Move 3 selected books to the Trash"). %lld: count.
         mode.spokenLabel(InterfaceText.line("removal.selectionAccessibilityLabel", "\(number: count) selected books"))
     }
 
@@ -433,14 +433,14 @@ struct RemovalWording: Equatable {
     /// Shared with phone confirmations, where a recovery period follows.
     var removalSentence: String {
         let named = subject
-        // Translators: First sentence of a removal confirmation. %@ is what is removed, such as "“Notes”" or "3 books". A sentence about the files follows.
+        // Translators: First sentence of removal alert; file sentence follows. %@: item removed ("“Notes”", "3 books").
         return InterfaceText.line("removal.confirmationMessage", "\(named) will be removed from the library.")
     }
 
     /// A listener may switch confirmation off before setting up sync.
     /// Shared packages can keep a removal local, so say what can happen.
     static var syncExplanation: String {
-        // Translators: In Settings on both devices, warn that removing a book can also delete the other devices' copies if the library syncs.
+        // Translators: Settings warning on Mac and iPhone about deleting synced copies.
         InterfaceText.line("removal.settings.sync", "When sync is on, removing a book here can delete it on your other devices.")
     }
 
@@ -453,10 +453,10 @@ struct RemovalWording: Equatable {
     static func syncSentences(syncIsOn: Bool, besideDownloads: Bool = false) -> [String] {
         guard syncIsOn else { return [] }
         if besideDownloads {
-            // Translators: Sentence of a question that removes books and also deletes the downloads of episodes or articles, while sync between devices is on. Only the books, one or more, are deleted on the listener's other devices; the downloads there stay.
+            // Translators: In removal alert when sync is on: books delete on other devices, downloads stay.
             return [InterfaceText.line("removal.syncSentences.books", "Sync is on, so books you remove here are also deleted on your other devices.")]
         }
-        // Translators: Last sentence of a question that removes books, folders or feeds, while sync between devices is on. Whatever the listener removes from this library is deleted on their other devices too.
+        // Translators: Last sentence of removal alert for books, folders, or feeds when sync is on.
         return [InterfaceText.line("removal.syncSentences", "Sync is on, so what you remove here is also deleted on your other devices.")]
     }
 
@@ -531,10 +531,10 @@ struct RemovalChoiceWording: Equatable {
     /// The question a selection of library books asks, including duplicates.
     static func bookTitle(_ count: Int) -> String {
         if count == 1 {
-            // Translators: Title of the confirmation that asks how to remove one book.
+            // Translators: Title of alert asking how to remove one book.
             return InterfaceText.line("removalChoice.title.book", "Remove Book?")
         }
-        // Translators: Title of the confirmation that asks how to remove several books. %lld is how many, a count.
+        // Translators: Title of alert asking how to remove books. %lld: book count.
         return InterfaceText.line("removalChoice.title.books", "Remove \(number: count) Books?")
     }
 
@@ -575,7 +575,7 @@ struct RemovalChoiceWording: Equatable {
         let plural = deletion.count != 1
         let subject = deletion.subject
         var choices = [
-            // Translators: First sentence of the confirmation that asks how to remove books. %@ is what is removed, such as "“Notes”" or "3 books".
+            // Translators: First sentence of removal choice alert. %@: item removed ("“Notes”", "3 books").
             InterfaceText.line("removalChoice.message", "Choose how to remove \(subject) from the library."),
             RemovalChoiceWording.optionSentence(deleteButtonTitle, deletion.mode.filesClause(plural: plural)),
             RemovalChoiceWording.optionSentence(keepButtonTitle, keeping.mode.filesClause(plural: plural)),
@@ -591,7 +591,7 @@ struct RemovalChoiceWording: Equatable {
     /// "With <button>, <what happens>.": one choice of the question and its
     /// effect, shared by the confirmation and Storage settings.
     static func optionSentence(_ button: String, _ effect: String) -> String {
-        // Translators: A sentence that explains one button of a removal question. %1$@ is the button's title, such as "Move to Trash", and %2$@ says what it does, such as "its files go to the Trash, where you can recover them until the Trash is emptied".
+        // Translators: Explains a removal alert button. %1$@: button title ("Move to Trash"). %2$@: file effect clause.
         InterfaceText.line("removalChoice.optionSentence", "With \(button), \(effect).")
     }
 }
@@ -634,10 +634,10 @@ struct FeedDownloadRemovalWording: Equatable {
     /// "1 download" when its title is not known, or "3 downloads".
     private var subject: String {
         if let title {
-            // Translators: What a sentence calls one feed item's downloaded files, inside a sentence, in lower case. %@ is the episode's or article's title.
+            // Translators: Inline noun phrase. %@: episode or article title. Lowercase.
             return InterfaceText.line("feedDownloadRemoval.subject.ofName", "the download of “\(title)”")
         }
-        // Translators: What a sentence calls several feed items' downloaded files, inside a sentence, as in "Deleted 3 downloads permanently." %lld is how many, a count.
+        // Translators: Inline noun phrase ("Deleted 3 downloads permanently."). %lld: count.
         return InterfaceText.line("feedDownloadRemoval.subject.downloads", "\(number: count) downloads")
     }
 
@@ -650,10 +650,10 @@ struct FeedDownloadRemovalWording: Equatable {
     /// that names how many.
     private var deleteDownloadsTitle: String {
         if isPlural {
-            // Translators: Title in title case of the command that deletes several feed items' downloads. %lld is how many, a count.
+            // Translators: Command to delete feed downloads. %lld: count. Title case.
             return InterfaceText.line("feedDownloadRemoval.deleteDownloadsTitle", "Delete \(number: count) Downloads")
         }
-        // Translators: Title in title case of the command that deletes one feed item's download.
+        // Translators: Command deleting a feed item's downloaded book while keeping the item. Title case.
         return InterfaceText.line("common.deleteDownload", "Delete Download")
     }
 
@@ -661,9 +661,9 @@ struct FeedDownloadRemovalWording: Equatable {
     /// title says how many.
     var buttonTitle: String {
         isPlural
-            // Translators: Title in title case of the button that deletes several feed items' downloads. The confirmation's title says how many.
+            // Translators: Confirm button to delete feed downloads (title gives count). Title case.
             ? InterfaceText.line("feedDownloadRemoval.buttonTitle", "Delete Downloads")
-            // Translators: Title in title case of the command that deletes one feed item's download.
+            // Translators: Command deleting a feed item's downloaded book while keeping the item. Title case.
             : InterfaceText.line("common.deleteDownload", "Delete Download")
     }
 
@@ -674,10 +674,10 @@ struct FeedDownloadRemovalWording: Equatable {
     var confirmationMessage: String {
         let willBeDeleted: String
         if let title {
-            // Translators: First sentence of the confirmation that deletes one feed item's download. %@ is the episode's or article's title.
+            // Translators: First sentence of delete-download confirmation. %@: item title.
             willBeDeleted = InterfaceText.line("feedDownloadRemoval.confirmationMessage.deleted", "The download of “\(title)” will be deleted.")
         } else {
-            // Translators: First sentence of the confirmation that deletes several feed items' downloads. %lld is how many, a count.
+            // Translators: First sentence of delete-downloads confirmation. %lld: count.
             willBeDeleted = InterfaceText.line("feedDownloadRemoval.confirmation.downloads", "\(number: count) downloads will be deleted.")
         }
         return SentenceWording.joined([willBeDeleted, mode.filesSentence(plural: isPlural), keptSentence])
@@ -685,7 +685,7 @@ struct FeedDownloadRemovalWording: Equatable {
 
     /// Remove from Library Only leaves the selected downloads in their feeds.
     func besideBooks(_ button: String) -> String {
-        // Translators: A Mac question about removing books and downloads together. %1$@ is a button name, Move to Trash or Delete Permanently. %2$@ is "the download of “Title”" or "3 downloads". The other button leaves downloads alone.
+        // Translators: Mac remove-books-and-downloads prompt. %1$@: button (Move to Trash or Delete Permanently). %2$@: downloads ("3 downloads").
         let choice = InterfaceText.line("feedDownloadRemoval.besideBooks", "Only \(button) removes \(subject).")
         return SentenceWording.joined([choice, keptSentence])
     }
@@ -694,9 +694,9 @@ struct FeedDownloadRemovalWording: Equatable {
     /// transcript, if it has any, are kept, and it can be downloaded again."
     private var keptSentence: String {
         isPlural
-            // Translators: Sentence about several deleted downloads: what the listener left in them is kept, and they can be downloaded again.
+            // Translators: Confirmation sentence for several deleted feed downloads.
             ? InterfaceText.line("feedDownloadRemoval.keptSentence.transcripts", "Their places, bookmarks, and transcripts, if they have any, are kept, and they can be downloaded again.")
-            // Translators: Sentence about one deleted download: what the listener left in it is kept, and it can be downloaded again.
+            // Translators: Confirmation sentence for one deleted feed download.
             : InterfaceText.line("feedDownloadRemoval.keptSentence.transcript", "Its place, bookmarks, and transcript, if it has any, are kept, and it can be downloaded again.")
     }
 
@@ -722,7 +722,7 @@ struct FeedDownloadRemovalWording: Equatable {
     /// “Ep. 368”", or "Delete 3 downloads".
     var accessibilityLabel: String {
         let named = subject
-        // Translators: VoiceOver label of the command that deletes feed items' downloads. %@ is what is deleted, such as "the download of “Ep. 368”" or "3 downloads".
+        // Translators: Label of delete-download command. %@: target ("the download of “Ep. 368”", "3 downloads").
         return InterfaceText.line("feedDownloadRemoval.accessibilityLabel", "Delete \(named)")
     }
 
@@ -732,7 +732,7 @@ struct FeedDownloadRemovalWording: Equatable {
     /// transcript, if it has any, are kept, and it can be downloaded again."
     func accessibilityHint(asksFirst: Bool) -> String {
         let first = asksFirst
-            // Translators: First sentence of the VoiceOver hint of a delete command that asks before it deletes.
+            // Translators: First sentence of hint for a confirming delete command.
             ? InterfaceText.line("feedDownloadRemoval.accessibilityHint", "Asks before deleting.")
             : mode.filesSentence(plural: isPlural)
         return SentenceWording.joined([first, keptSentence])
@@ -758,11 +758,11 @@ struct FeedDownloadRemovalWording: Equatable {
         }
         let nouns = CountWording.list(parts.nouns(several: true))
         if holding.count >= count {
-            // Translators: Sentence that says what is kept of every one of several deleted downloads. %@ is a list of parts, such as "places and bookmarks".
+            // Translators: After deleting downloads (all kept same). %@: kept parts ("places and bookmarks").
             return SentenceWording.joined([deleted, InterfaceText.line("feedDownloadRemoval.completionMessage.their", "Their \(nouns) are kept.")])
         }
         let some = holding.count
-        // Translators: Sentence that says what is kept of some of several deleted downloads. %1$@ is a list of parts, such as "places and bookmarks", and %2$lld is how many of the downloads keep them, a count.
+        // Translators: After deleting downloads (some kept data). %1$@: kept parts ("places and bookmarks"). %2$lld: count.
         return SentenceWording.joined([deleted, InterfaceText.line("feedDownloadRemoval.completionMessage.them", "The \(nouns) of \(number: some) of them are kept.")])
     }
 }
@@ -822,7 +822,7 @@ struct LibraryRemoveCommandWording: Equatable {
     /// The command's title when it asks how to remove before removing
     /// anything; the ellipsis says that a choice follows.
     private static var askFirstTitle: String {
-        // Translators: Title of the Remove command when it asks how to remove before it removes anything. The three dots say a choice follows.
+        // Translators: Remove command title when asking first. Three dots: choice follows.
         InterfaceText.line("libraryRemoveCommand.askFirstTitle", "Remove from Library...")
     }
 
@@ -837,7 +837,7 @@ struct LibraryRemoveCommandWording: Equatable {
         guard preferences.confirmsFirst else { return removal.buttonTitle }
         if removal.count == 1 { return Self.askFirstTitle }
         let count = removal.count
-        // Translators: Title of the Remove command in a context menu when several books are chosen and it asks how to remove them first. %lld is how many books, a count. The three dots say a choice follows.
+        // Translators: Context menu Remove title when asking first. %lld: book count. Three dots: choice follows.
         return InterfaceText.line("libraryRemoveCommand.menuTitle", "Remove \(number: count) Books from Library...")
     }
 
@@ -864,7 +864,7 @@ struct LibraryRemoveCommandWording: Equatable {
             return feedDownloads.shortTitle(asksFirst: preferences.confirmsFirst)
         }
         return preferences.confirmsFirst
-            // Translators: Short title of the edit bar's Remove button when it asks how to remove before it removes anything. The three dots say a choice follows.
+            // Translators: Edit bar Remove button title when asking first. Three dots: choice follows.
             ? InterfaceText.line("libraryRemoveCommand.shortTitle", "Remove...")
             : removal.mode.buttonTitle()
     }
@@ -878,7 +878,7 @@ struct LibraryRemoveCommandWording: Equatable {
         }
         guard preferences.confirmsFirst else { return removal.accessibilityLabel }
         let subject = removal.subject
-        // Translators: VoiceOver label of the Remove button when it asks how to remove before it removes anything. %@ is what is removed, such as "“Notes”" or "3 books".
+        // Translators: VoiceOver label of Remove button when asking first. %@: target (like “Notes” or "3 books").
         return InterfaceText.line("libraryRemoveCommand.accessibilityLabel", "Remove \(subject) from the library")
     }
 
@@ -894,7 +894,7 @@ struct LibraryRemoveCommandWording: Equatable {
             return removal.mode.filesSentence(plural: removal.count != 1)
         }
         let deleting = preferences.deletingTheFiles
-        // Translators: VoiceOver hint of the Remove button when it asks first. %@ is what deleting the files does, such as "move the files to the Trash" or "delete the files permanently".
+        // Translators: Hint of Remove button when asking first. %@: delete action (like "move the files to the Trash").
         return InterfaceText.line("libraryRemoveCommand.accessibilityHint", "Asks whether to \(deleting) or keep them in the TextMouth library folder.")
     }
 }
@@ -981,9 +981,9 @@ struct FolderRemovalWording: Equatable {
         let name = quotedName
         let button = buttonTitle
         var sentences = [
-            // Translators: First sentence of the dialog that asks how to delete a folder. %1$@ is the folder's name in quotation marks and %2$lld is how many books the folder and its subfolders hold, a count.
+            // Translators: First sentence of delete-folder dialog. %1$@: quoted folder name. %2$lld: book count.
             InterfaceText.line("folderRemoval.choiceMessage.subfolders", "\(name) contains \(number: bookCount) books and may have subfolders."),
-            // Translators: Sentence of the dialog that asks how to delete a folder. "Move Contents Out" is the name of one of its buttons.
+            // Translators: Delete-folder dialog sentence. Match "Move Contents Out" button.
             InterfaceText.line("folderRemoval.choiceMessage.contents", "With Move Contents Out, they stay in the library and only the folder is deleted."),
         ]
         if let retention {
@@ -991,7 +991,7 @@ struct FolderRemovalWording: Equatable {
             if bookCount > 0 { sentences.append(RecentlyDeletedWording.warning(retention)) }
         } else {
             let clause = mode.filesClause(plural: true)
-            // Translators: Sentence of the dialog that asks how to delete a folder. %1$@ is the title of its button that deletes everything, such as "Move Everything to Trash", and %2$@ says what happens to the files, such as "their files go to the Trash, where you can recover them until the Trash is emptied".
+            // Translators: Delete-folder dialog. %1$@: delete-all button ("Move Everything to Trash"). %2$@: file fate ("their files go to the Trash…").
             sentences.append(InterfaceText.line("folderRemoval.choiceMessage.everything", "With \(button), the folder and everything in it leave the library, and \(clause)."))
         }
         sentences += ownFeedsChoiceSentences + feedsChoiceSentences + keptBooksChoiceSentences
@@ -1005,7 +1005,7 @@ struct FolderRemovalWording: Equatable {
         guard keptBookCount > 0 else { return [] }
         let name = quotedName
         let count = keptBookCount
-        // Translators: Last sentence of the dialog that asks how to delete a folder, when the folder holds books that a newer TextMouth added. %1$@ is the folder's name in quotation marks and %2$lld is how many books, a count.
+        // Translators: Delete-folder dialog, last sentence. %1$@: quoted folder name. %2$lld: book count.
         return [InterfaceText.line("folderRemoval.keptBooksChoiceSentences", "\(name) also holds \(number: count) books a newer TextMouth added, which are kept.")]
     }
 
@@ -1018,7 +1018,7 @@ struct FolderRemovalWording: Equatable {
         guard keptBookCount > 0 else { return [] }
         let name = quotedName
         let count = keptBookCount
-        // Translators: Last sentence of the second confirmation that deletes a folder, when the folder holds books that a newer TextMouth added. %1$@ is the folder's name in quotation marks and %2$lld is how many books, a count.
+        // Translators: Second delete-folder confirmation, last sentence. %1$@: quoted folder name. %2$lld: book count.
         return [InterfaceText.line("folderRemoval.keptBooksConfirmationSentences", "But \(name) also holds \(number: count) books a newer TextMouth added: they are kept where they are, and so is every folder that holds one.")]
     }
 
@@ -1030,9 +1030,9 @@ struct FolderRemovalWording: Equatable {
     private var ownFeedsChoiceSentences: [String] {
         guard let feeds = Self.quoted(ownFeedTitles) else { return [] }
         return [ownFeedTitles.count == 1
-            // Translators: Sentence of the dialog that asks how to delete a folder, when it is the folder of one feed. %@ is the feed's title in quotation marks. "Feed Settings" and "Delete Feed…" name a sheet and a command.
+            // Translators: Delete-folder dialog (a feed's folder). %@: quoted feed title. "Feed Settings": sheet; "Delete Feed…": command.
             ? InterfaceText.line("folderRemoval.ownFeedChoice", "It is the folder of the feed \(feeds). Either way, the feed and its downloads stay, listed in no folder until Feed Settings gives the feed another; Delete Feed… on its row deletes it.")
-            // Translators: Sentence of the dialog that asks how to delete a folder, when it is the folder of several feeds. %@ is a list of the feeds' titles in quotation marks. "Feed Settings" and "Delete Feed…" name a sheet and a command.
+            // Translators: Delete-folder dialog (feeds' folder). %@: list of quoted feed titles. "Feed Settings": sheet; "Delete Feed…": command.
             : InterfaceText.line("folderRemoval.ownFeedsChoice", "It is the folder of the feeds \(feeds). Either way, the feeds and their downloads stay, listed in no folder until Feed Settings gives each another; Delete Feed… on a feed's row deletes it.")]
     }
 
@@ -1043,20 +1043,20 @@ struct FolderRemovalWording: Equatable {
         let button = buttonTitle
         if feedTitles.count == 1 {
             return [
-                // Translators: Sentence of the dialog that asks how to delete a folder that holds one feed's folder. %@ is the feed's title in quotation marks.
+                // Translators: Delete-folder dialog (one feed). %@: quoted feed title.
                 InterfaceText.line("folderRemoval.feedsChoiceSentences.holds", "It holds the folder of the feed \(feeds)."),
-                // Translators: Sentence of the dialog that asks how to delete a folder that holds one feed's folder. "Move Contents Out" is the name of one of its buttons.
+                // Translators: Delete-folder dialog (one feed). "Move Contents Out": button name.
                 InterfaceText.line("folderRemoval.feedsChoiceSentences.moves", "With Move Contents Out, the feed's folder moves with the rest."),
-                // Translators: Sentence of the dialog that asks how to delete a folder that holds one feed's folder. %@ is the title of the button that deletes everything, such as "Move Everything to Trash". "Feed Settings" and "Delete Feed…" name a sheet and a command.
+                // Translators: Delete-folder dialog (one feed). %@: delete-all button title ("Move Everything to Trash"). "Feed Settings": sheet; "Delete Feed…": command.
                 InterfaceText.line("folderRemoval.feedChoice", "With \(button), the feed and its downloads stay, listed in no folder until Feed Settings gives the feed another; Delete Feed… on its row deletes it."),
             ]
         }
         return [
-            // Translators: Sentence of the dialog that asks how to delete a folder that holds several feeds' folders. %@ is a list of the feeds' titles in quotation marks.
+            // Translators: Delete-folder dialog (several feeds). %@: list of quoted feed titles.
             InterfaceText.line("folderRemoval.feedsChoiceSentences.folders", "It holds the folders of the feeds \(feeds)."),
-            // Translators: Sentence of the dialog that asks how to delete a folder that holds several feeds' folders. "Move Contents Out" is the name of one of its buttons.
+            // Translators: Delete-folder dialog (several feeds). "Move Contents Out": button name.
             InterfaceText.line("folderRemoval.feedsChoiceSentences.contents", "With Move Contents Out, their folders move with the rest."),
-            // Translators: Sentence of the dialog that asks how to delete a folder that holds several feeds' folders. %@ is the title of the button that deletes everything, such as "Move Everything to Trash". "Feed Settings" and "Delete Feed…" name a sheet and a command.
+            // Translators: Delete-folder dialog (several feeds). %@: delete-all button title ("Move Everything to Trash"). "Feed Settings": sheet; "Delete Feed…": command.
             InterfaceText.line("folderRemoval.feedsChoice", "With \(button), the feeds and their downloads stay, listed in no folder until Feed Settings gives each another; Delete Feed… on a feed's row deletes it."),
         ]
     }
@@ -1094,13 +1094,13 @@ struct FolderRemovalWording: Equatable {
         let willBeRemoved: String
         switch bookCount {
         case 0:
-            // Translators: First sentence of the second confirmation that deletes an empty folder. %@ is the folder's name in quotation marks.
+            // Translators: Second empty-folder delete confirmation, first sentence. %@: quoted folder name.
             willBeRemoved = InterfaceText.line("folderRemoval.confirmationMessage.subfolders", "\(name) and any subfolders will be removed from the library.")
         case 1:
-            // Translators: First sentence of the second confirmation that deletes a folder holding one book. %@ is the folder's name in quotation marks.
+            // Translators: First sentence of second delete-folder confirmation (one book). %@: quoted folder name.
             willBeRemoved = InterfaceText.line("folderRemoval.confirmationMessage.inside", "\(name), any subfolders, and the book inside will be removed from the library.")
         default:
-            // Translators: First sentence of the second confirmation that deletes a folder holding several books. %1$@ is the folder's name in quotation marks and %2$lld is how many books, a count.
+            // Translators: First sentence of second delete-folder confirmation. %1$@: quoted folder name. %2$lld: book count.
             willBeRemoved = InterfaceText.line("folderRemoval.confirmationMessage.other", "\(name), any subfolders, and the \(number: count) books inside will be removed from the library.")
         }
         var sentences = [willBeRemoved]
@@ -1113,9 +1113,9 @@ struct FolderRemovalWording: Equatable {
         let staying = ownFeedTitles + feedTitles
         if let feeds = Self.quoted(staying) {
             sentences.append(staying.count == 1
-                // Translators: Sentence of the second confirmation that deletes a folder: one feed stays. %@ is the feed's title in quotation marks. "Feed Settings" names a sheet.
+                // Translators: Second delete-folder confirmation. %@: quoted feed title. "Feed Settings": sheet.
                 ? InterfaceText.line("folderRemoval.feedStays", "The feed \(feeds) stays, with its downloads, without a folder until Feed Settings gives it another.")
-                // Translators: Sentence of the second confirmation that deletes a folder: several feeds stay. %@ is a list of the feeds' titles in quotation marks. "Feed Settings" names a sheet.
+                // Translators: Second delete-folder confirmation. %@: list of quoted feed titles. "Feed Settings": sheet.
                 : InterfaceText.line("folderRemoval.feedsStay", "The feeds \(feeds) stay, with their downloads, without folders until Feed Settings gives each another."))
         }
         return SentenceWording.joined(sentences + keptBooksConfirmationSentences)
@@ -1169,9 +1169,9 @@ struct RemovalPreferences: Equatable {
     /// to the Trash" or "delete the files permanently".
     var deletingTheFiles: String {
         movesToTrash
-            // Translators: What deleting a book's files does when they go to the Trash, as a verb phrase in lower case inside a sentence: "asks whether to move the files to the Trash or keep them".
+            // Translators: Verb phrase in lower case ("asks whether to move the files to the Trash or keep them").
             ? InterfaceText.line("removalPreferences.deletingTheFiles.trash", "move the files to the Trash")
-            // Translators: What deleting a book's files does when they are deleted permanently, as a verb phrase in lower case inside a sentence: "asks whether to delete the files permanently or keep them".
+            // Translators: Verb phrase in lower case ("asks whether to delete the files permanently or keep them").
             : InterfaceText.line("removalPreferences.deletingTheFiles.permanently", "delete the files permanently")
     }
 
@@ -1183,7 +1183,7 @@ struct RemovalPreferences: Equatable {
         let keeping = RemovalMode.keepFiles
         let deleted = deletionMode.filesClause(plural: false)
         return SentenceWording.joined([
-            // Translators: First sentence of the explanation in Storage settings of what removing a book does. %@ says what happens to the book's files, such as "its files go to the Trash, where you can recover them until the Trash is emptied".
+            // Translators: First sentence of Storage settings removal explanation. %@: file outcome clause.
             InterfaceText.line("removalPreferences.deletionSummary", "When a book is deleted, \(deleted)."),
             RemovalChoiceWording.optionSentence(keeping.buttonTitle(), keeping.filesClause(plural: false)),
             RemovalWording.syncExplanation,
@@ -1195,9 +1195,9 @@ struct RemovalPreferences: Equatable {
     var confirmationExplanation: String {
         let deleting = deletingTheFiles
         return SentenceWording.joined([
-            // Translators: First sentence of the hint of the setting that confirms before removing a book. %@ is what deleting does, such as "move the files to the Trash".
+            // Translators: First sentence of confirm-removal setting hint. %@: action phrase ("move the files to the Trash").
             InterfaceText.line("removalPreferences.confirmation.whether", "When on, removing a book first asks whether to \(deleting) or keep them in the TextMouth library folder."),
-            // Translators: Second sentence of the hint of the setting that confirms before removing a book. %@ is what deleting does, such as "move the files to the Trash".
+            // Translators: Second sentence of confirm-removal setting hint. %@: action phrase ("move the files to the Trash").
             InterfaceText.line("removalPreferences.confirmationExplanation.once", "When off, removing a book will \(deleting) at once."),
             RemovalWording.syncExplanation,
         ])
@@ -1207,9 +1207,9 @@ struct RemovalPreferences: Equatable {
     /// deleted book's files with the preference on and off.
     static var trashPreferenceExplanation: String {
         SentenceWording.joined([
-            // Translators: First sentence of the hint of the setting that moves deleted files to the Trash: what happens with the setting on.
+            // Translators: First sentence of move-to-Trash setting hint (when on).
             InterfaceText.line("removalPreferences.trashPreference.recover", "When on, a deleted book's files go to the Trash, where you can recover them until the Trash is emptied."),
-            // Translators: Second sentence of the hint of the setting that moves deleted files to the Trash: what happens with the setting off.
+            // Translators: Second sentence of move-to-Trash setting hint (when off).
             InterfaceText.line("removalPreferences.trashPreference.permanently", "When off, its files are deleted permanently and cannot be recovered."),
         ])
     }

@@ -8,8 +8,10 @@ import TextMouthSearch
 /// tracks. No URL supplied by a caller can become a row, and a replacement
 /// at the same path isn't the file we offered.
 struct PhoneKeptCopy: Identifiable, Sendable {
-    enum Kind: Sendable {
+    enum Kind: Hashable, Sendable {
         case text, transcript, descriptions, details, index, download
+        /// What starting over in Edit Audio put aside (FR127).
+        case audio(AudioEditSetAside.Item)
     }
 
     /// What each of TextMouth's own files in a package holds. Any other file is one of the book's.
@@ -21,6 +23,8 @@ struct PhoneKeptCopy: Identifiable, Sendable {
 
     /// One file as the list found it.
     private struct File: Sendable {
+        /// Its path inside the package.
+        let path: String
         let url: URL
         let kind: Kind
         let date: Date
@@ -41,21 +45,31 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     private(set) var label: String
     /// The row's files, in the order of their old names.
     private let files: [File]
+    /// A replacement can bring the very same audioEdits folder along.
+    private let audioPackage: FileIdentity?
     /// The size of all of them. Logical bytes, even for sparse or cloned files.
     let bytes: Int64
+    /// What starting over in Edit Audio put aside; nil for any other copy.
+    var audio: AudioEditSetAside.Item? {
+        if case .audio(let item) = kind { item } else { nil }
+    }
+    /// The first file's path inside the package.
+    var path: String { files[0].path }
 
     /// The row of `files`; nil for none.
-    private init?(_ files: [File]) {
-        let files = files.sorted { ($0.note?.path ?? "").localizedStandardCompare($1.note?.path ?? "") == .orderedAscending }
+    private init?(_ files: [File], audioPackage: FileIdentity? = nil, bookTitle: String? = nil) {
+        let files = files.sortedStably { ($0.note?.path ?? "").localizedStandardCompare($1.note?.path ?? "") == .orderedAscending }
         guard let first = files.first else { return nil }
         self.files = files
+        self.audioPackage = audioPackage
         id = first.url
         kind = first.kind
         date = files.map(\.date).max() ?? first.date
         bytes = Self.sum(files.map(\.identity.byteCount))
-        label = KeptCopyWording.label(
-            name: KeptCopyWording.name(first.kind, oldName: first.oldName, count: files.count), date: date, bytes: bytes
-        )
+        let name = KeptCopyWording.name(first.kind, oldName: first.oldName, count: files.count)
+        // The listener can hear the question away from Book Settings.
+        let subject = bookTitle.map { SentenceWording.commaJoined([name, $0]) } ?? name
+        label = KeptCopyWording.label(name: subject, date: date, bytes: bytes)
     }
 
     /// The sum of `sizes`, or the largest number where it is larger still.
@@ -67,17 +81,40 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     }
 
     /// The copies kept of `book`, read off the main actor; none for a book without a package.
-    static func list(of book: Book) async -> [Self] {
+    /// - Parameter isAwaitingVersion: As in `AudioEditSetAside.found(in:isAwaitingVersion:)`, for whoever offers to delete one.
+    static func list(of book: Book, isAwaitingVersion: Bool = false) async -> [Self] {
         guard !book.tmbDirectoryName.isEmpty else { return [] }
         let package = book.tmbDirectory, source = book.bookFileURL
-        return await OffMainWork.run { (try? list(in: package, excluding: source)) ?? [] }
+        return await OffMainWork.run {
+            DatalessFiles.withoutDownloading {
+                arranged(((try? rows(in: package, excluding: source)) ?? []) + rows(setAsideIn: book, isAwaitingVersion: isAwaitingVersion))
+            }
+        }
+    }
+
+    /// The copies at the top level of `package` alone.
+    static func list(in package: URL, excluding source: URL? = nil) throws -> [Self] {
+        try arranged(rows(in: package, excluding: source))
+    }
+
+    /// What starting over in Edit Audio put aside in `book`. Each file is a row of its own, so that a deletion takes just what
+    /// its question names.
+    private static func rows(setAsideIn book: Book, isAwaitingVersion: Bool) -> [Self] {
+        let package = book.tmbDirectory
+        guard let owner = FileIdentity(itemAt: package) else { return [] }
+        return AudioEditSetAside.found(in: book, isAwaitingVersion: isAwaitingVersion).compactMap { found in
+            let url = package.appendingPathComponent(found.path, isDirectory: false)
+            guard let identity = regularFile(url) else { return nil }
+            if case .edits = found.item, found.identity != identity { return nil }
+            let date = found.date ?? modificationDate(of: identity)
+            let file = File(path: found.path, url: url, kind: .audio(found.item), date: date, identity: identity, note: nil)
+            return Self([file], audioPackage: owner, bookTitle: book.title)
+        }
     }
 
     /// Read just the top level, off the main actor. The timestamp in a
     /// kept name survives copying the package, even for a same-second retry.
-    static func list(in package: URL, excluding source: URL? = nil) throws -> [Self] {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withYear, .withMonth, .withDay, .withTime, .withTimeZone]
+    private static func rows(in package: URL, excluding source: URL?) throws -> [Self] {
         let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
         let original = sourceName(in: package, source: source)
         let files = names.compactMap { name -> File? in
@@ -90,20 +127,30 @@ struct PhoneKeptCopy: Identifiable, Sendable {
             var kind = ownFiles[note?.path ?? parts[0]] ?? .download
             // The book's own file can be called so too.
             if let note, PackageFileNames.isSource(note.path, of: original) { kind = .download }
-            let parsed = isDownload ? nil : parts.dropFirst().first.flatMap { formatter.date(from: String($0.prefix(16))) }
-            let date = parsed ?? Date(timeIntervalSince1970: Double(identity.modificationTimeNanoseconds) / 1e9)
+            let parsed = isDownload ? nil : LibraryIndexQuarantine.date(ofCopyNamed: name, marker: PackageFileNames.keptTextCopyMarker)
+            let date = parsed ?? modificationDate(of: identity)
             // TextMouth's own file is called by what it holds, and is a row of its own whatever else went with it.
-            return File(url: url, kind: kind, date: date, identity: identity, note: kind == .download ? note : nil)
+            return File(path: name, url: url, kind: kind, date: date, identity: identity, note: kind == .download ? note : nil)
         }
         // Files of one version went together, and are one row. Without a note, nothing tells that of two files.
-        var rows = Dictionary(grouping: files) { $0.note?.version ?? $0.url.path }.values.compactMap(Self.init).sorted {
+        return files.grouped { $0.note?.version ?? $0.url.path }.values.compactMap { Self($0) }
+    }
+
+    /// When the file `identity` tells of was last changed.
+    private static func modificationDate(of identity: ContentFileIdentity) -> Date {
+        Date(timeIntervalSince1970: Double(identity.modificationTimeNanoseconds) / 1e9)
+    }
+
+    /// `rows` in the order the list shows them, the newest first, each with a name of its own.
+    private static func arranged(_ rows: [Self]) -> [Self] {
+        var rows = rows.sortedStably {
             if $0.date != $1.date { return $0.date > $1.date }
             // Same-second retries have numeric suffixes, newest last on disk.
             return $0.id.lastPathComponent.compare($1.id.lastPathComponent, options: .numeric) == .orderedDescending
         }
         // Rounded sizes and times can coincide, even for different files.
         // Number the matching rows before offering any destructive action.
-        for group in Dictionary(grouping: rows.indices, by: { rows[$0].label }).values where group.count > 1 {
+        for group in rows.indices.grouped(by: { rows[$0].label }).values where group.count > 1 {
             for (offset, index) in group.enumerated() {
                 rows[index].label = SentenceWording.commaJoined([(offset + 1).interfaceFormatted(), rows[index].label])
             }
@@ -135,8 +182,14 @@ struct PhoneKeptCopy: Identifiable, Sendable {
 
     /// Check the package again too, since the book can move or be replaced.
     func check(in package: URL) throws {
+        // Through a link in the place of a folder, the file could be another book's.
+        if let audioPackage {
+            guard FileIdentity(itemAt: package) == audioPackage, !AudioEditPackage.holdsLink(in: package) else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+        }
         for file in files {
-            let current = package.appendingPathComponent(file.url.lastPathComponent, isDirectory: false)
+            let current = package.appendingPathComponent(file.path, isDirectory: false)
             guard current.path == file.url.path, Self.regularFile(current) == file.identity else {
                 throw CocoaError(.fileNoSuchFile)
             }
@@ -173,8 +226,32 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         return text
     }
 
+    /// Whether the sync sends the copy to the listener's other devices, so that a deletion here reaches them too.
+    var travels: Bool { files.contains { !StoreBackup.isDeviceCopy($0.path) } }
+
     /// Unlink just the row's files, never a directory tree or the active file.
-    func delete(in package: URL, preserving source: URL) throws {
+    /// - Parameter isAwaitingVersion: As in `list(of:isAwaitingVersion:)`, asked again just now.
+    /// - Throws: An `AudioEditSetAside.Hold` where an edit may need the sound by now, or why the file stayed.
+    func delete(
+        in package: URL, preserving source: URL, isAwaitingVersion: Bool = false, lease: AudioEditActivity.Lease? = nil
+    ) throws {
+        guard audio != nil else { return try remove(in: package, preserving: source) }
+        // The lock covers the dependency scan as well as the unlink. Do
+        // not use update here, since it can settle a save or retire takes.
+        try DatalessFiles.withoutDownloading {
+            try AudioEditHistoryStore.writing(in: package, bookFile: source.lastPathComponent) {
+                try check(in: package)
+                if case .sound = audio, let hold = AudioEditSetAside.hold(on: path, in: package, isAwaitingVersion: isAwaitingVersion) {
+                    throw hold
+                }
+                try lease?.requireOnlyUse()
+                try remove(in: package, preserving: source)
+            }
+        }
+    }
+
+    /// Check identity after all the reads, immediately before unlinking.
+    private func remove(in package: URL, preserving source: URL) throws {
         let original = Self.sourceName(in: package, source: source)
         guard !files.contains(where: { PackageFileNames.isSource($0.url.lastPathComponent, of: original) }) else {
             throw CocoaError(.fileWriteNoPermission)
@@ -183,6 +260,8 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         for file in files {
             guard unlink(file.url.path) == 0 else { throw POSIXError(errno: errno) }
         }
+        // Untold, the sync would take a file that it sends for lost, and bring it back.
+        if travels { StoreFetch.noteDeleted(files.map(\.path), in: package) }
     }
 
     /// Share independent temporary files. FileManager can clone even a
@@ -236,7 +315,8 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     private static func fileExtension(of file: File) throws -> String {
         switch file.kind {
         case .text: return "md"
-        case .transcript, .descriptions, .details, .index: return "json"
+        case .transcript, .descriptions, .details, .index, .audio(.edits): return "json"
+        case .audio(.sound): return file.url.pathExtension
         case .download:
             let file = try FileHandle(forReadingFrom: file.url)
             defer { try? file.close() }
@@ -299,37 +379,37 @@ extension LibraryViewModel {
 /// Words shared by the list, its questions and the messages that lead here.
 enum KeptCopyWording {
     static var title: String {
-        // Translators: Row and list title in Book Settings. These are earlier versions retained on this device.
+        // Translators: Book Settings row and list title for earlier copies kept on this device.
         InterfaceText.line("keptCopy.title", "Kept Copies")
     }
 
     static var kept: String {
-        // Translators: After a save or replacement, where to find the text. Book Settings and Kept Copies are screen names.
+        // Translators: Notice after saving or replacing text. "Book Settings" and "Kept Copies": screen names.
         InterfaceText.line("keptCopy.kept.settings", "A copy of the text was saved in Book Settings under Kept Copies.")
     }
 
     static var keeps: String {
-        // Translators: Before replacing text, where the user's edit will go. Book Settings and Kept Copies are screen names.
+        // Translators: Notice before replacing edited text. "Book Settings" and "Kept Copies": screen names.
         InterfaceText.line("keptCopy.keeps.settings", "TextMouth saves the edited text in Book Settings under Kept Copies. It won’t apply those edits to the new text.")
     }
 
     static var putBack: String {
-        // Translators: Button to use an earlier copy as the book's text again.
+        // Translators: Button to restore an earlier copy as book text.
         InterfaceText.line("keptCopy.putBack", "Put Back")
     }
 
     static var unchanged: String {
-        // Translators: Put Back found the book's text already identical to the selected copy.
+        // Translators: Message when Put Back finds current text matches selected copy.
         InterfaceText.line("keptCopy.unchanged", "The current text is already the same as this copy.")
     }
 
     static var replace: String {
-        // Translators: Confirmation for Put Back. The name of the earlier copy is given separately.
+        // Translators: Put Back confirmation; earlier copy's name is given separately.
         InterfaceText.line("keptCopy.replace", "Replace the current text with this copy? TextMouth will keep a copy of the current text.")
     }
 
     static var unavailable: String {
-        // Translators: A file changed, disappeared or is busy while the list was open.
+        // Translators: Error when a kept copy changed, vanished, or is busy.
         InterfaceText.line("keptCopy.unavailable", "This copy is unavailable. Try again later.")
     }
 
@@ -343,7 +423,7 @@ enum KeptCopyWording {
         case .text: return PhoneFileEditorWording.textLabel
         case .transcript: return TranscriptionWording.bookInfoLabel
         case .descriptions:
-            // Translators: Row in Kept Copies: an earlier version of the descriptions of the book's pictures, the ones Describe Pictures wrote or the listener corrected.
+            // Translators: Kept Copies row: earlier Describe Pictures or user-edited descriptions.
             return InterfaceText.line("keptCopy.descriptions", "Picture descriptions")
         case .details:
             // Translators: A saved record of the book's details.
@@ -353,15 +433,25 @@ enum KeptCopyWording {
             return InterfaceText.line("keptCopy.index", "Book index")
         case .download:
             guard let oldName else {
-                // Translators: Row in Kept Copies: an earlier file of the book, kept by an older version of the app, which didn't note what it was called.
+                // Translators: Kept Copies row: earlier book file saved by older app without name.
                 return InterfaceText.line("keptCopy.file.unnamed", "Earlier file, name not known")
             }
             return count > 1
-                // Translators: Row in Kept Copies: earlier files of one book that were replaced together, such as an audiobook's tracks. %1$lld is how many, always more than one, and %2$@ the first one's file name.
+                // Translators: Kept Copies row: replaced book files (such as tracks). %1$lld: count (more than 1). %2$@: first file name.
                 ? InterfaceText.line("keptCopy.files", "\(number: count) earlier files, the first is “\(oldName)”")
-                // Translators: Row in Kept Copies: an earlier file of the book. %@ is the name it had, such as alice.epub.
+                // Translators: Kept Copies row: earlier book file. %@: file name (alice.epub).
                 : InterfaceText.line("keptCopy.file.named", "Earlier file “\(oldName)”")
+        case .audio(let item): return name(item)
         }
+    }
+
+    /// The whole row, as the list shows it and VoiceOver reads it: the copy's label, and why it can't be deleted, if it can't.
+    static func row(_ copy: PhoneKeptCopy) -> String {
+        if case .edits(let edits) = copy.audio, edits.isReadable, copy.audio?.canBeHeard == false {
+            return SentenceWording.joined([SentenceWording.endingSentence(copy.label), editsDoNotFit])
+        }
+        guard let hold = copy.audio?.hold else { return copy.label }
+        return SentenceWording.joined([SentenceWording.endingSentence(copy.label), reason(hold)])
     }
 
     /// The row disappears with the final file.
@@ -370,7 +460,7 @@ enum KeptCopyWording {
         return SentenceWording.commaJoined([copies.count.interfaceFormatted(), ImportProgressWording.size(PhoneKeptCopy.sum(copies.map(\.bytes)))])
     }
 
-    /// The whole row, also spoken in the deletion question.
+    /// What tells a copy from the others, also spoken in the deletion question.
     static func label(name: String, date: Date, bytes: Int64) -> String {
         SentenceWording.commaJoined([name, date.interfaceFormatted(date: .abbreviated, time: .standard), ImportProgressWording.size(bytes)])
     }
@@ -382,7 +472,99 @@ enum KeptCopyWording {
 
     /// The last sentence of every question before a file or a removed book is gone for good.
     static var noUndo: String {
-        // Translators: Warning before something is deleted for good: a removed book, or a kept copy of a book's text or another file.
+        // Translators: Warning before permanent deletion of a book, kept text, or file.
         InterfaceText.line("storageSettings.redoMessage.noUndo", "You can't undo this.")
+    }
+}
+
+/// The words for what starting over in Edit Audio put aside (FR127).
+extension KeptCopyWording {
+    /// What a row of edits or of a sound is called: what it is, and the title of its track. Never the name of its file.
+    static func name(_ item: AudioEditSetAside.Item) -> String {
+        switch item {
+        case .edits(let edits):
+            guard edits.isReadable else {
+                // Translators: Kept Copies row: a damaged copy of changes to the book's sound.
+                return InterfaceText.line("keptCopy.edits.unreadable", "Audio edits that can't be read")
+            }
+            guard let track = edits.track else {
+                // Translators: Kept Copies row: changes to the book's sound, set aside in Edit Audio.
+                return InterfaceText.line("keptCopy.edits", "Audio edits")
+            }
+            // Translators: Kept Copies row: changes to one track's sound, set aside in Edit Audio. %@: track title.
+            return InterfaceText.line("keptCopy.edits.track", "Audio edits of “\(track)”")
+        case .sound(let sound):
+            guard let track = sound.track else {
+                // Translators: Kept Copies row: a sound recorded or pasted in Edit Audio, set aside there.
+                return InterfaceText.line("keptCopy.sound", "Recorded or pasted sound")
+            }
+            // Translators: Kept Copies row: a sound recorded or pasted into one track in Edit Audio. %@: track title.
+            return InterfaceText.line("keptCopy.sound.track", "Recorded or pasted sound for “\(track)”")
+        }
+    }
+
+    /// The command that lets a copy be heard, or stops it.
+    static func playOrStop(isPlaying: Bool) -> String { isPlaying ? CommonWording.stop : PhoneAppWording.playButton(isPlaying: false) }
+
+    /// The question already names the file and its logical size. A clone
+    /// may share all its storage, so promise no amount of free space.
+    static func deletion(_ copy: PhoneKeptCopy, isSynced: Bool) -> String {
+        guard copy.audio != nil else { return noUndo }
+        var sentences: [String] = []
+        if case .edits = copy.audio {
+            // Translators: Question before deleting a copy of audio edits: first sentence.
+            sentences.append(InterfaceText.line("keptCopy.edits.delete", "This deletes all the edits in this copy, including any for other tracks. The sound files stay."))
+        }
+        if isSynced {
+            // Translators: Question before deleting audio edits or a sound, with sync on: second sentence.
+            sentences.append(InterfaceText.line("keptCopy.audio.sync", "TextMouth will send this deletion to your other devices. A device can keep a sound its edits still need."))
+        }
+        return SentenceWording.joined(sentences + [noUndo])
+    }
+
+    static var putEditsBack: String {
+        // Translators: Question with the button Put Back, in Kept Copies. Edit Audio: the audio editor's name.
+        InterfaceText.line("keptCopy.edits.question", "Put these edits back in Edit Audio? TextMouth will keep a copy of any edits you have there now. The book won't sound different until you save in Edit Audio.")
+    }
+
+    /// What putting edits back came to.
+    static func putBack(_ outcome: AudioEditSession.PutBackOutcome) -> String {
+        guard case .done(let setAside) = outcome else {
+            // Translators: Announced after Put Back when nothing changed. Edit Audio: the audio editor's name.
+            return InterfaceText.line("keptCopy.edits.unchanged", "Edit Audio already has the same edits as this copy.")
+        }
+        // Translators: Announced after Put Back in Kept Copies. Edit Audio: the audio editor's name.
+        let done = InterfaceText.line("keptCopy.edits.putBack", "The edits are back in Edit Audio.")
+        guard setAside else { return done }
+        // Translators: Announced after Put Back in Kept Copies, second sentence. This list: Kept Copies.
+        return SentenceWording.joined([done, InterfaceText.line("keptCopy.edits.setAside", "The edits that were there are now in this list.")])
+    }
+
+    static var editsDoNotFit: String {
+        // Translators: Kept Copies: why these audio edits can't be played or put back.
+        InterfaceText.line("keptCopy.edits.doNotFit", "TextMouth can't match these edits to the book's current audio.")
+    }
+
+    static var soundIsMissing: String {
+        // Translators: Kept Copies: why these audio edits can't be played or put back.
+        InterfaceText.line("keptCopy.edits.missingSound", "A sound that these edits need is no longer in the book, so they can't be used.")
+    }
+
+    /// Why a sound can't be deleted now, after its row's own words.
+    static func reason(_ hold: AudioEditSetAside.Hold) -> String {
+        switch hold {
+        case .kept:
+            // Translators: Kept Copies row of a recorded or pasted sound, second sentence.
+            return InterfaceText.line("keptCopy.hold.kept", "It can't be deleted while a kept copy of audio edits may need it.")
+        case .inUse:
+            // Translators: Kept Copies row of a recorded or pasted sound, second sentence. Edit Audio: the audio editor's name.
+            return InterfaceText.line("keptCopy.hold.inUse", "It can't be deleted, because edits in Edit Audio still use it.")
+        case .arriving:
+            // Translators: Kept Copies row of a recorded or pasted sound, second sentence.
+            return InterfaceText.line("keptCopy.hold.arriving", "It can't be deleted yet, because changes from your other devices may still be on their way.")
+        case .unknown:
+            // Translators: Kept Copies row of a recorded or pasted sound, second sentence. Edit Audio: the audio editor's name.
+            return InterfaceText.line("keptCopy.hold.unknown", "It can't be deleted, because the edits in Edit Audio can't be read, and may use it.")
+        }
     }
 }

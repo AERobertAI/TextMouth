@@ -365,33 +365,43 @@ final class AudioEditorEditingTests: XCTestCase {
     }
 
     /// Where the audio ends there is no sound for a chapter. Insert Chapter
-    /// Marker says so before it asks for a title, and again when the audio,
-    /// playing on behind the sheet, has come to its end meanwhile; the sheet
-    /// then stays, with the title typed (B181).
+    /// Marker says so before it asks for a title (B181).
     func testAChapterMarkerIsRefusedAtTheVeryEnd() async throws {
         let harness = try await openRamp(seconds: 10)
         let model = harness.model
-        let refusal = "A chapter marker can't be at the very end of the audio."
         model.goToEnd()
         model.perform(.editorInsertChapter)
         XCTAssertNil(model.sheet, "a title was asked for that no marker could take")
-        XCTAssertEqual(harness.announcements.sentences.last, refusal)
+        XCTAssertEqual(harness.announcements.sentences.last, "A chapter marker can't be at the very end of the audio.")
+        InterfaceLanguage.withScope(language: "de", region: "DE") { model.perform(.editorInsertChapter) }
+        XCTAssertEqual(harness.announcements.sentences.last, "Eine Kapitelmarke kann nicht ganz am Ende des Audios stehen.")
+    }
 
-        model.move(to: 9)
+    /// The audio plays on behind the sheet, to its very end even, while a
+    /// title or a length is typed, and the marker and the silence go where
+    /// they were asked for. Until December 29, 2026, they went to where the
+    /// audio had got to.
+    func testAMarkerAndASilenceGoWhereTheyWereAskedFor() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        model.move(to: 4)
         model.togglePlay()
         model.perform(.editorInsertChapter)
-        XCTAssertEqual(model.prompt, .insertChapter)
         harness.player.finishPlaying(at: 10)
-        XCTAssertEqual(model.answer(.insertChapter, with: "Quay"), refusal)
-        let isSaidAgain = await eventuallyHolds { harness.announcements.sentences.filter { $0 == refusal }.count == 2 }
-        XCTAssertTrue(isSaidAgain, "\(harness.announcements.sentences)")
-        XCTAssertEqual(model.prompt, .insertChapter, "the sheet closed on a title that wasn't taken")
-        XCTAssertTrue(model.chapters.isEmpty)
-        XCTAssertFalse(model.session.canUndo)
-        XCTAssertEqual(
-            InterfaceLanguage.withScope(language: "de", region: "DE") { model.answer(.insertChapter, with: "Hafen") },
-            "Eine Kapitelmarke kann nicht ganz am Ende des Audios stehen."
-        )
+        XCTAssertNil(model.answer(.insertChapter, with: "Quay"))
+        let isSet = await eventuallyHolds { !model.isWorking && model.chapters.map(\.start) == [4] }
+        XCTAssertTrue(isSet, "\(model.chapters)")
+        XCTAssertEqual(harness.announcements.sentences.last, "Chapter marker “Quay” set at 4 seconds.")
+
+        model.move(to: 6)
+        model.togglePlay()
+        model.perform(.editorInsertSilence)
+        harness.player.tick(to: 9)
+        XCTAssertNil(model.answer(.insertSilence, with: "2"))
+        let isInserted = await eventuallyHolds { !model.isWorking && model.duration == 12 }
+        XCTAssertTrue(isInserted, "\(model.duration)")
+        XCTAssertEqual(model.session.list.nextUndo?.edit, .insertSilence(at: 6, duration: 2))
+        XCTAssertEqual(model.cursor, 8, "the cursor is past the silence")
     }
 
     /// Markers follow the sound through an edit and back through its undo.

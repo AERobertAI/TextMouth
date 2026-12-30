@@ -486,6 +486,11 @@ final class LibrarySearchJumpTests: XCTestCase {
         // Offsets are UTF-16 units: the emoji counts two.
         XCTAssertTrue(holds(request(chapter: 2, offset: 13)), "match after an emoji")
 
+        // A search for "don't" finds the book's "don’t", at its place.
+        let curly = ["🙂 I don\u{2019}t."]
+        XCTAssertTrue(holds(request(chapter: 0, offset: 5, query: "don't", text: "don\u{2019}t"), curly), "another apostrophe")
+        XCTAssertFalse(holds(request(chapter: 0, offset: 4, query: "don't", text: "don\u{2019}t"), curly), "one character back")
+
         // Match Case: "Word" is not "word".
         let matchCase = TextSearchOptions(matchCase: true, isRegularExpression: false)
         XCTAssertFalse(

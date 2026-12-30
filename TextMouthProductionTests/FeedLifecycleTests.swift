@@ -207,7 +207,7 @@ final class FeedLifecycleTests: XCTestCase {
         world.stats.markBookFinished(bookID: book.id, title: book.title)
         // Other tests delete an "Episode One" too, so the lines are counted
         // before and after.
-        let deleted = "FEED_DOWNLOAD_DELETED: Episode One"
+        let deleted = "FEED_DOWNLOAD_DELETED: \(book.feedLogTag)"
         let deletedBefore = debugLogLines(containing: deleted).count
 
         world.advance(by: 86_400 - 60)
@@ -336,6 +336,26 @@ final class FeedLifecycleTests: XCTestCase {
         await waitFor("the download goes once it has played again") { world.library.bookByID(again.id) == nil }
     }
 
+    /// A device whose clock is ahead of this one's marked the episode played. A download that arrives here after its mark
+    /// waits to be heard all the same, whatever the two dates say (FR56).
+    func testADownloadStaysAfterAPlayedMarkFromAClockAhead() async throws {
+        let world = try FeedTestWorld(self, label: "FeedPlayedByAClockAhead")
+        let (feed, book) = try await downloadedEpisode(in: world)
+        world.center.setDeleteDownloadsDaysAfterPlayed(0, of: feed.id)
+        world.center.markPlayed("guid:ep-1", of: feed.id)
+        var report = await world.center.sweepPlayedDownloads()
+        XCTAssertEqual(report.deletedBookIDs, [book.id])
+
+        let ahead = world.clock.value.addingTimeInterval(600)
+        world.center.store.updateItem("guid:ep-1", of: feed.id) { $0.playedDate = ahead }
+        world.center.download("guid:ep-1", of: feed.id)
+        let again = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
+        world.advance(by: 86_400)
+        report = await world.center.sweepPlayedDownloads()
+        XCTAssertEqual(report.deletedBookIDs, [])
+        XCTAssertFalse(world.center.downloadIsDue(ofBook: again.id))
+    }
+
     /// An unplayed download is never deleted, however old.
     func testAnUnplayedDownloadStays() async throws {
         let world = try FeedTestWorld(self, label: "FeedUnplayedStays")
@@ -457,7 +477,7 @@ final class FeedLifecycleTests: XCTestCase {
 
         let waiting = await deletion.value
 
-        XCTAssertEqual(waiting, [feed.id])
+        XCTAssertEqual(waiting.feeds, [feed.id])
         XCTAssertFalse(world.center.downloads.isClosed(feed.id))
         XCTAssertNotNil(world.center.store.record(of: feed.id))
         XCTAssertNotNil(world.library.bookByID(book.id))
@@ -465,7 +485,7 @@ final class FeedLifecycleTests: XCTestCase {
         XCTAssertTrue(world.library.oggConversion.isAskedFor(book.id))
         await world.library.oggConversion.stop(book.id)
         let next = await world.center.applySync(removal)
-        XCTAssertTrue(next.isEmpty)
+        XCTAssertEqual(next, SyncFeedRefusals())
         XCTAssertNil(world.center.store.record(of: feed.id))
         XCTAssertFalse(FileManager.default.fileExists(atPath: book.tmbDirectory.path))
     }

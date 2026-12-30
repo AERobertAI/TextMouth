@@ -25,16 +25,16 @@ package enum DAISYParserError: LocalizedError, LogDescribing {
     package var errorDescription: String? {
         switch self {
         case .fileNotFound(let path):
-            // Translators: Why a DAISY book could not be imported: there is no file at its path. %@ is the path.
+            // Translators: DAISY import error. %@: file path.
             return InterfaceText.line("daisyParserError.fileNotFound", "DAISY file not found at: \(path)")
         case .invalidArchive:
-            // Translators: Why a DAISY book could not be imported: it could not be opened as a ZIP archive.
+            // Translators: DAISY import error (ZIP archive couldn't open).
             return InterfaceText.line("daisyParserError.invalidArchive", "The DAISY file could not be opened as a ZIP archive.")
         case .notDAISYBook:
-            // Translators: Why a file could not be imported as a DAISY book: it holds neither a package file (.opf) nor a navigation file (ncc.html). OPF and ncc.html are file names and stay as they are.
+            // Translators: DAISY import error. OPF and ncc.html: file names, keep as is.
             return InterfaceText.line("daisyParserError.notDAISYBook", "Not a valid DAISY book (no OPF or ncc.html found).")
         case .missingContent(let msg):
-            // Translators: Why a DAISY book could not be imported: a part it needs is missing. %@ is what is missing, a phrase in English.
+            // Translators: DAISY import error. %@: missing part, English phrase.
             return InterfaceText.line("daisyParserError.missingContent", "Missing DAISY content: \(msg)")
         case .malformedXML(let file, let reason):
             return PackageDamage.message(file: file, reason: reason, container: .daisyBook)
@@ -651,7 +651,7 @@ package enum DAISYParser {
     /// Internal, since an NLS BARD braille book's package, which has the form
     /// of a DAISY 3 package, is read through the same providers
     /// (`BardBraillePackage`, FMT56).
-    package static func makeFileProvider(from url: URL) throws -> DAISYFileProvider {
+    package static func makeFileProvider(from url: URL, holdingToDeclaredSizes: Bool = false) throws -> DAISYFileProvider {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw DAISYParserError.fileNotFound(url.path)
         }
@@ -668,7 +668,7 @@ package enum DAISYParser {
                 // ZIP archive; one with a password is refused in words that say so (B27).
                 try UnlockedSources.refuseIfLocked(at: url)
                 let archive = try UnlockedSources.openArchive(at: url) { _ in DAISYParserError.invalidArchive }
-                base = try ArchiveFileProvider(wholeArchive: archive)
+                base = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: holdingToDeclaredSizes)
             } else if ext == "xml", XMLDocumentSniffer.rootKind(ofFileAt: url) == .dtbook {
                 // A DTBook file on its own (FMT04): the book is that file
                 // and nothing beside it.
@@ -686,7 +686,7 @@ package enum DAISYParser {
             } else {
                 // Try opening as ZIP anyway (some DAISY files don't have .zip extension)
                 let archive = try UnlockedSources.openArchive(at: url) { _ in DAISYParserError.notDAISYBook }
-                base = try ArchiveFileProvider(wholeArchive: archive)
+                base = try ArchiveFileProvider(wholeArchive: archive, holdingToDeclaredSizes: holdingToDeclaredSizes)
             }
         }
 
@@ -716,45 +716,29 @@ package enum DAISYParser {
 
     // MARK: - DAISY 3 Extraction
 
+    /// Select the same text files for the import and the one-time
+    /// equation check. Only the import needs their timing order.
+    static func dtbookPaths(in provider: DAISYFileProvider, orderingBySMIL: Bool) throws -> [String] {
+        let allFiles = provider.listFiles()
+        let entry = opfPath(in: allFiles)
+        if let entry {
+            let opf = try DAISYOPFParser(path: entry, in: provider).parse()
+            let paths = try orderedDTBookPaths(of: opf, opfPath: entry, in: provider, orderingBySMIL: orderingBySMIL)
+            if !paths.isEmpty { return paths }
+        }
+        // A standalone DTBook, or a package with no declared text.
+        if let path = try findDTBookXML(in: allFiles, provider: provider) { return [path] }
+        if entry == nil { throw DAISYParserError.missingContent("No OPF or DTBook XML found") }
+        throw DAISYParserError.missingContent("No DTBook XML found in DAISY package")
+    }
+
     /// Extract Markdown from a DAISY 3 book (DTBook XML content)
     private static func extractDAISY3Markdown(
         from provider: DAISYFileProvider,
         includesPages: Bool,
         reportIncompleteContent: (DAISYParserError) -> Void
     ) throws -> String {
-        // Find the OPF file
-        let allFiles = provider.listFiles()
-        guard let opfPath = opfPath(in: allFiles) else {
-            // Try to find a standalone DTBook XML
-            guard let xmlPath = try findDTBookXML(in: allFiles, provider: provider) else {
-                throw DAISYParserError.missingContent("No OPF or DTBook XML found")
-            }
-            return try convertDTBook(
-                at: xmlPath,
-                in: provider,
-                includesPages: includesPages,
-                pagesBefore: 0,
-                reportIncompleteContent: reportIncompleteContent
-            ).markdown
-        }
-
-        // Parse OPF to find the DTBook XML file
-        let opfResult = try DAISYOPFParser(path: opfPath, in: provider).parse()
-
-        // Collect DTBook content files, in the one order every launch reads them in
-        var dtbookPaths = try orderedDTBookPaths(of: opfResult, opfPath: opfPath, in: provider)
-
-        // Last resort: find any .xml file that looks like DTBook
-        if dtbookPaths.isEmpty {
-            if let xmlPath = try findDTBookXML(in: allFiles, provider: provider) {
-                dtbookPaths.append(xmlPath)
-            }
-        }
-
-        guard !dtbookPaths.isEmpty else {
-            throw DAISYParserError.missingContent("No DTBook XML found in DAISY package")
-        }
-
+        let dtbookPaths = try Self.dtbookPaths(in: provider, orderingBySMIL: true)
         // Convert each content file and concatenate in reading order
         // The pages of the files before each, so that the ordinal a page with no
         // words is labelled by counts through the whole book, not each file.
@@ -871,9 +855,11 @@ package enum DAISYParser {
         pagesBefore: Int,
         reportIncompleteContent: (DAISYParserError) -> Void
     ) throws -> DTBookConversion {
-        let conversion = try DTBookToMarkdownConverter(
-            path: path, in: provider, includesPages: includesPages, pagesBefore: pagesBefore
-        ).convert()
+        let conversion = try PictureMarkdown.$daisyDocument.withValue(path) {
+            try DTBookToMarkdownConverter(
+                path: path, in: provider, includesPages: includesPages, pagesBefore: pagesBefore
+            ).convert()
+        }
         if let diagnostic = conversion.diagnostic {
             reportIncompleteContent(diagnostic)
         }
@@ -1132,26 +1118,21 @@ package enum DAISYParser {
             guard !ledger.isRead(target) else { continue }
 
             if includesPages, !split.fragment.isEmpty, isPhrase(target) {
-                text.add(sentence: target, reading: inlineText(of: target, ledger: ledger, includesPages: true), in: doc)
+                let words = PictureMarkdown.$daisyDocument.withValue(split.path) {
+                    inlineText(of: target, ledger: ledger, includesPages: true)
+                }
+                text.add(sentence: target, reading: words, in: doc)
                 ledger.markRead(target)
                 continue
             }
 
-            let fragmentMarkdown: String
-            if split.fragment.isEmpty {
-                fragmentMarkdown = convertDAISY202WholeFile(
-                    html,
-                    document: doc,
-                    body: target,
-                    ledger: ledger,
-                    includesPages: includesPages
-                )
-            } else {
-                fragmentMarkdown = try convertDAISY202FragmentElement(
-                    target,
-                    ledger: ledger,
-                    includesPages: includesPages
-                )
+            let fragmentMarkdown = try PictureMarkdown.$daisyDocument.withValue(split.path) {
+                if split.fragment.isEmpty {
+                    return convertDAISY202WholeFile(
+                        html, document: doc, body: target, ledger: ledger, includesPages: includesPages
+                    )
+                }
+                return try convertDAISY202FragmentElement(target, ledger: ledger, includesPages: includesPages)
             }
             ledger.markRead(target)
 
@@ -1270,7 +1251,8 @@ package enum DAISYParser {
     private static func appendInlineWords(of node: Node, to words: inout String, ledger: DAISY202ReadingLedger, includesPages: Bool) {
         for child in node.getChildNodes() {
             if let text = child as? TextNode {
-                words += text.getWholeText()
+                let plain = text.getWholeText()
+                words += includesPages && PictureMarkdown.includeNames ? MarkdownLiteral.escaped(plain) : plain
                 continue
             }
             guard let element = child as? SwiftSoup.Element,
@@ -1285,7 +1267,12 @@ package enum DAISYParser {
             case "img":
                 // An image reads as its description, as block conversion renders it.
                 let description = includesPages ? HTMLReadingText.alternativeText(of: element) : try? element.attr("alt")
-                words += " \(description ?? "") "
+                if includesPages, PictureMarkdown.includeNames {
+                    let source = (try? element.attr("src")) ?? ""
+                    words += " " + PictureMarkdown.image(description ?? "", source: source) + " "
+                } else {
+                    words += " \(description ?? "") "
+                }
             default:
                 // A block nested in an inline element, invalid but seen in
                 // real books, must not run its first or last word into its
@@ -1359,7 +1346,7 @@ private extension SwiftSoup.Element {
     /// nil for one that stands alone. SwiftSoup keeps its own way there to
     /// itself.
     var document: SwiftSoup.Document? {
-        sequence(first: self, next: { $0.parent() }).lazy.compactMap { $0 as? SwiftSoup.Document }.first
+        sequence(first: self, next: { $0.parent() }).firstResult { $0 as? SwiftSoup.Document }
     }
 }
 
@@ -1420,7 +1407,9 @@ private struct DAISY202Text {
         let words = DAISY202NCCParser.normalizedWhitespace(text)
         guard !words.isEmpty else { return }
         // As Markdown literals, or "1. a person who is blind" would lose its number (B201).
-        let markdown = MarkdownLiteral.escaped(words)
+        // A sentence retaining images has already escaped each text
+        // node. Escaping the whole would turn its image into spoken syntax.
+        let markdown = PictureMarkdown.includeNames ? words : MarkdownLiteral.escaped(words)
         let key = ObjectIdentifier(page)
         // The page is walked through once, at its first sentence.
         let known = places[key] ?? DAISY202SentencePlaces(in: page)

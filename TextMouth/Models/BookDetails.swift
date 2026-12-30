@@ -135,7 +135,7 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
 extension NamedDetails {
     /// The details named here, by field; one left empty is absent.
     var values: Book.MetadataValues {
-        Book.MetadataField.values(in: self).filter { !$0.value.isEmpty }
+        Book.MetadataField.values(in: self).keepingEntries { !$0.value.isEmpty }
     }
 }
 

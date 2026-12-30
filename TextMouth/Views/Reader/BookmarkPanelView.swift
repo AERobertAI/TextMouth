@@ -8,7 +8,9 @@ import TextMouthParsers
 /// chain, trapping keyboard focus and making escape / Cmd+W unresponsive.
 enum BookmarkPanelMode: Equatable {
     case list
-    case add
+    /// Writing the note of a new bookmark, which goes here: where the book
+    /// was as Add Bookmark was pressed, since it may play on meanwhile.
+    case add(TextPlace)
     case edit(Bookmark)
 }
 
@@ -108,8 +110,8 @@ struct BookmarkPanelView: View {
             switch mode {
             case .list:
                 listContent
-            case .add:
-                addContent
+            case .add(let place):
+                addContent(at: place)
             case .edit(let bookmark):
                 editContent(bookmark)
             }
@@ -138,7 +140,7 @@ struct BookmarkPanelView: View {
 
                 Button {
                     noteText = ""
-                    mode = .add
+                    mode = .add(viewModel.cursorPlace)
                 } label: {
                     Label(Self.addBookmarkTitle, systemImage: "plus")
                 }
@@ -273,7 +275,7 @@ struct BookmarkPanelView: View {
 
     // MARK: - Add Bookmark (Inline)
 
-    private var addContent: some View {
+    private func addContent(at place: TextPlace) -> some View {
         VStack(spacing: 16) {
             Text(Self.addBookmarkTitle).sectionHeading()
 
@@ -290,7 +292,7 @@ struct BookmarkPanelView: View {
                 Spacer()
 
                 Button(Self.addTitle) {
-                    let target = Self.add(note: noteText, to: viewModel)
+                    let target = Self.add(note: noteText, at: place, to: viewModel)
                     noteText = ""
                     mode = .list
                     requestFocus(target)
@@ -358,26 +360,26 @@ extension BookmarkPanelView {
 extension BookmarkPanelView {
     /// The panel's title, read as its heading, and the name of its rotor.
     nonisolated static var title: String {
-        // Translators: The name of the bookmarks, wherever it is named: the title of the Bookmarks list over a book's reader (read by VoiceOver as its heading, and the name of its rotor), the reader's Bookmarks toolbar button, and the Bookmarks menu in the menu bar.
+        // Translators: Bookmarks menu, toolbar button, sheet/rotor title, Export checkbox, shortcut group heading.
         InterfaceText.line("common.bookmarks", "Bookmarks")
     }
 
     /// The Add Bookmark button's visible words, and the Add panel's heading.
     nonisolated static var addBookmarkTitle: String {
-        // Translators: Button of the Bookmarks list that adds a bookmark at the reading position, and the heading of the panel where its note is written.
+        // Translators: Button in Bookmarks list and heading of its add-note panel.
         InterfaceText.line("bookmarkPanelView.addBookmarkTitle", "Add Bookmark")
     }
 
     /// What VoiceOver says the Add Bookmark button does: where the bookmark
     /// goes, which its title does not say.
     nonisolated static var addBookmarkHint: String {
-        // Translators: VoiceOver hint of the Bookmarks list's Add Bookmark button: it opens the step where an optional note is written, then the bookmark is added where the book is being read.
+        // Translators: VoiceOver hint of Add Bookmark button in Bookmarks list.
         InterfaceText.line("bookmarkPanelView.addBookmarkHint", "Asks for an optional note, then marks the reading position.")
     }
 
     /// What the panel says while the book has no bookmark.
     nonisolated static var emptyList: String {
-        // Translators: Shown and read in the Bookmarks list of a book with no bookmark. A sentence saying how to add one follows it.
+        // Translators: Empty Bookmarks list text; followed by how-to-add sentence.
         InterfaceText.line("bookmarkPanelView.emptyList", "No bookmarks yet.")
     }
 
@@ -389,25 +391,25 @@ extension BookmarkPanelView {
 
     /// The Edit panel's note field, as it shows while empty.
     nonisolated static var editNoteField: String {
-        // Translators: Placeholder of the note field when editing a bookmark's note.
+        // Translators: Placeholder of note field when editing a bookmark's note.
         InterfaceText.line("bookmarkPanelView.editNoteField", "Note")
     }
 
     /// What VoiceOver calls either panel's note field.
     nonisolated static var noteLabel: String {
-        // Translators: VoiceOver label of the note field when adding a bookmark or editing its note.
+        // Translators: VoiceOver label of bookmark note field (add or edit).
         InterfaceText.line("bookmarkPanelView.noteLabel", "Bookmark note")
     }
 
     /// The Add panel's button that adds the bookmark.
     nonisolated static var addTitle: String {
-        // Translators: Button of the panel for adding a bookmark: adds it, with the note written.
+        // Translators: Button in Add from URL, Add Bookmark, and substitution rule editor.
         InterfaceText.line("common.add", "Add")
     }
 
     /// The Edit panel's heading, as in "Edit Bookmark 3".
     nonisolated static func editTitle(number: Int) -> String {
-        // Translators: Heading of the panel for editing a bookmark's note. %@ is the bookmark's number, an identifier written without digit grouping.
+        // Translators: Heading of edit-bookmark-note panel. %@: bookmark number, no grouping.
         InterfaceText.line("bookmarkPanelView.editTitle", "Edit Bookmark \(String(number))")
     }
 }
@@ -424,10 +426,10 @@ extension BookmarkPanelView {
     /// key was (TODO A10).
     nonisolated static func emptyListHelp(keys: [KeyBinding]) -> String {
         guard !keys.isEmpty else {
-            // Translators: Help under "No bookmarks yet." in the Bookmarks list, when the add command has no keyboard shortcut. %@ is the name of the Add Bookmark button above the list.
+            // Translators: Help under "No bookmarks yet." when no shortcut is set. %@: Add Bookmark button name.
             return InterfaceText.line("bookmarkPanelView.emptyListHelp.onePosition", "\(addBookmarkTitle) adds one at the current position.")
         }
-        // Translators: Help under "No bookmarks yet." in the Bookmarks list. %@ is the keyboard shortcut that adds a bookmark, spelled out in words, such as Command + B.
+        // Translators: Help under "No bookmarks yet.". %@: spoken shortcut, such as Command + B.
         return InterfaceText.line("bookmarkPanelView.emptyListHelp.position", "\(KeyBinding.accessibleDisplayString(for: keys)) adds a bookmark at the current position.")
     }
 
@@ -462,10 +464,10 @@ extension BookmarkPanelView {
         return focusTarget(after: opening, in: viewModel)
     }
 
-    /// Add a bookmark with `note` at `viewModel`'s reading position, and
+    /// Add a bookmark with `note` at `place` in `viewModel`'s book, and
     /// return where focus goes: to the new bookmark.
-    static func add(note: String, to viewModel: ReaderViewModel) -> BookmarkPanelFocusTarget {
-        let added = viewModel.addBookmarkAtCurrentPosition(label: note)
+    static func add(note: String, at place: TextPlace, to viewModel: ReaderViewModel) -> BookmarkPanelFocusTarget {
+        let added = viewModel.addBookmark(at: place, label: note)
         return focusTarget(after: .add(added?.id), in: viewModel)
     }
 
@@ -610,10 +612,10 @@ enum BookmarkCommand: CaseIterable {
     var title: String {
         switch self {
         case .goTo:
-            // Translators: A command on a bookmark of the Bookmarks list, as a VoiceOver action and a context menu item: moves the book to the bookmark.
+            // Translators: Context menu/VoiceOver action on bookmarks and headings; button on audio markers/pauses.
             return InterfaceText.line("common.goTo", "Go To")
         case .editNote:
-            // Translators: A command on a bookmark of the Bookmarks list, as a button beside its row, a VoiceOver action, and a context menu item: edits the bookmark's note.
+            // Translators: Button, VoiceOver action, and context menu item in Bookmarks list.
             return InterfaceText.line("bookmarkCommand.title.editNote", "Edit Note")
         case .delete:
             return CommonWording.delete
@@ -641,13 +643,13 @@ enum BookmarkCommand: CaseIterable {
     func buttonLabel(forBookmarkNumber number: Int) -> String {
         switch self {
         case .goTo:
-            // Translators: VoiceOver label of a button that moves the book to a bookmark. %@ is the bookmark's number, an identifier written without digit grouping.
+            // Translators: VoiceOver label of go-to-bookmark button. %@: bookmark number, no grouping.
             return InterfaceText.line("bookmarkCommand.buttonLabel.goTo", "Go to bookmark \(String(number))")
         case .editNote:
-            // Translators: VoiceOver label of the button beside a bookmark's row that edits its note. %@ is the bookmark's number, an identifier written without digit grouping.
+            // Translators: VoiceOver label of edit-note button. %@: bookmark number, no grouping.
             return InterfaceText.line("bookmarkCommand.buttonLabel.editNote", "Edit note for bookmark \(String(number))")
         case .delete:
-            // Translators: VoiceOver label of the button beside a bookmark's row that deletes it. %@ is the bookmark's number, an identifier written without digit grouping.
+            // Translators: VoiceOver label of delete-bookmark button. %@: bookmark number, no grouping.
             return InterfaceText.line("bookmarkCommand.buttonLabel.delete", "Delete bookmark \(String(number))")
         }
     }

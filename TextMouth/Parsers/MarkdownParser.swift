@@ -40,12 +40,15 @@ package enum MarkdownDocParser {
     ///   headings, and page markers (PG01), which add pages. Everywhere else
     ///   they are ordinary comments, unseen. The marks of columns' names are
     ///   read as `tables` says, since the reading text depends on them.
+    /// - Parameter prepared: Notes numbered across a book's chapters, or
+    ///   the original bytes when recovering places from before notes.
     /// - Throws: `MarkupRefusal.nestedTooDeeply` when the Markdown nests past the limit.
     package static func parseChapter(
         markdown: String,
         title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
         includeNavigationHeadings: Bool = false,
-        tables: ContentMarkdown.TableLines? = nil
+        tables: ContentMarkdown.TableLines? = nil,
+        prepared: MarkdownFootnotes? = nil
     ) throws -> Chapter {
         // The limits in force are task-local, which a thread of its own does not
         // inherit, so they are read here and handed on.
@@ -57,7 +60,7 @@ package enum MarkdownDocParser {
         return try MarkupGuard.onLargeStack {
             try readChapter(
                 markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings,
-                tables: tables, limits: limits, cancellation: cancellation
+                tables: tables, limits: limits, cancellation: cancellation, prepared: prepared
             ).chapter
         }
     }
@@ -75,7 +78,8 @@ package enum MarkdownDocParser {
         markdown: String,
         title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
         includeNavigationHeadings: Bool = false,
-        tables: ContentMarkdown.TableLines? = nil
+        tables: ContentMarkdown.TableLines? = nil,
+        prepared: MarkdownFootnotes? = nil
     ) throws -> (chapter: Chapter, structure: MarkdownStructure) {
         let limits = MarkupGuard.limits
         let cancellation = ImportCancellation.current
@@ -86,7 +90,7 @@ package enum MarkdownDocParser {
             let recorder = MarkdownStructureRecorder()
             let read = try readChapter(
                 markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings,
-                tables: tables, limits: limits, cancellation: cancellation,
+                tables: tables, limits: limits, cancellation: cancellation, prepared: prepared,
                 observer: recorder
             )
             let structure = recorder.structure(
@@ -113,15 +117,17 @@ package enum MarkdownDocParser {
         tables: ContentMarkdown.TableLines?,
         limits: MarkupGuard.Limits,
         cancellation: ImportCancellation?,
+        prepared: MarkdownFootnotes?,
         observer: (any MarkdownWalkObserver)? = nil
     ) throws -> (chapter: Chapter, trimmedPrefixLength: Int) {
         // Capture headings while emitting their text. Searching for their
         // labels afterwards can bind a heading to an earlier body paragraph.
+        let notes = try prepared ?? MarkdownFootnotes(markdown, limits: limits)
         var textExtractor = PlainTextExtractor(
             includeNavigationHeadings: includeNavigationHeadings,
-            tables: tables, limits: limits, observer: observer
+            tables: tables, limits: limits, observer: observer, notes: notes
         )
-        MarkdownTree.read(markdown) { document in textExtractor.visit(document) }
+        MarkdownTree.read(notes.markdown) { document in textExtractor.visit(document) }
         // A tree deeper than the limit was not walked past it: the text read is partial, so refuse it.
         if textExtractor.exceededDepth { throw MarkupRefusal.nestedTooDeeply(limit: limits.deepestNesting) }
         let readingText = textExtractor.result
@@ -192,8 +198,13 @@ package enum MarkdownDocParser {
             PageBreak(label: page.label, characterOffset: start, printLabel: page.printLabel)
         }
 
+        let equations = textExtractor.equations.compactMap { mark -> EquationMark? in
+            let end = mark.end - trimmedPrefixLength
+            return end > 0 && end <= textLength ? EquationMark(end: end, payload: mark.payload) : nil
+        }
         let chapter = Chapter(
-            title: docTitle, text: plainText, headings: headings, pages: pages, pictures: pictures, columnNames: columnNames
+            title: docTitle, text: plainText, headings: headings, pages: pages, pictures: pictures,
+            equations: equations, columnNames: columnNames
         )
         return (chapter, trimmedPrefixLength)
     }
@@ -237,6 +248,8 @@ private struct PlainTextExtractor {
     /// the pictures; the markers are read under the same rule as navigation
     /// headings, so elsewhere each picture's words are taken for the author's.
     var pictures: [(start: Int, end: Int, text: String, marker: MarkdownPictureMarker?)] = []
+    /// The same untrimmed coordinates as the pictures beside them.
+    var equations: [EquationMark] = []
     /// The length of the text so far in UTF-16 units, which every offset is in.
     private var utf16Length = 0
     /// Start of the heading being walked, if any. Caches written before format
@@ -294,17 +307,21 @@ private struct PlainTextExtractor {
     /// the headings, the pages, and the pictures are the same with one as
     /// without.
     private let observer: (any MarkdownWalkObserver)?
+    /// The marks this reading made, so an observer can link them without
+    /// writing anything into the reading text.
+    private let notes: MarkdownFootnotes
 
     /// Only generated cache/EPUB Markdown opts into navigation annotations
     /// and page markers (PG01).
     init(
         includeNavigationHeadings: Bool, tables: ContentMarkdown.TableLines?, limits: MarkupGuard.Limits,
-        observer: (any MarkdownWalkObserver)? = nil
+        observer: (any MarkdownWalkObserver)?, notes: MarkdownFootnotes
     ) {
         self.includeNavigationHeadings = includeNavigationHeadings
         self.tables = tables
         self.limits = limits
         self.observer = observer
+        self.notes = notes
     }
 
     /// The reading text the walk made, built from its bytes: ask once and
@@ -346,10 +363,14 @@ private struct PlainTextExtractor {
     mutating func visit(_ node: MarkdownNode) {
         guard enterLevel() else { return }
         defer { leaveLevel() }
+        if let observer, let note = notes.note(at: node) {
+            observer.note(note.number, at: utf16Length, isDefinition: note.isDefinition)
+            return
+        }
         // An observer hears an element open before anything of it is read
         // and close after everything of it was. The element is made only
         // for an observer, so a walk without one does no more than before.
-        guard let observer, let element = MarkdownWalkElement(node) else {
+        guard let observer, let element = MarkdownWalkElement(node, notes: notes) else {
             read(node)
             return
         }
@@ -365,10 +386,14 @@ private struct PlainTextExtractor {
             // Text leaves provide ordinary prose and inline formatting
             // contents; inline code is read as its characters.
             append(node.literalBytes, isBookText: true)
+            if let payload = node.equationPayload {
+                equations.append(EquationMark(end: utf16Length, payload: payload))
+                if let observer, let equation = node.endingEquation(payload) { observer.equation(equation, endingAt: utf16Length) }
+            }
         case .softBreak:
             // A wrapped Markdown source line is a space in the spoken
             // paragraph, but not inside Chinese or Japanese.
-            if node.isReadAsSpace { append(" ", isBookText: true) }
+            if node.isReadAsSpace(skipping: notes) { append(" ", isBookText: true) }
         case .lineBreak:
             // Explicit Markdown hard breaks retain a newline.
             append("\n", isBookText: true)
@@ -713,7 +738,8 @@ private struct PlainTextExtractor {
         // refused whole, so the label is never seen, and making a label
         // never goes deeper than the walk did. Nothing else adds to
         // `headings` meanwhile, so their order is the order of reading.
-        headings.append((heading.headingLevel, exceededDepth ? "" : Self.visibleLabel(of: heading), offset))
+        let label = exceededDepth ? "" : visibleLabel(of: heading)
+        headings.append((heading.headingLevel, label, offset))
         append("\n\n")
     }
 
@@ -724,7 +750,7 @@ private struct PlainTextExtractor {
     /// heading IDs built from them hold; that includes a label whose literal
     /// text merely spells "<!--", which is not trimmed of characters such as
     /// U+200B at its ends.
-    private static func visibleLabel(of heading: MarkdownNode) -> String {
+    private func visibleLabel(of heading: MarkdownNode) -> String {
         let label = plainText(ofChildrenOf: heading, style: .plain)
         guard label.contains("<!--") else { return label }
         let visible = plainText(ofChildrenOf: heading, style: .withoutComments)
@@ -743,7 +769,7 @@ private struct PlainTextExtractor {
 
     /// The plain text of `node`'s children, joined, as swift-markdown's
     /// `InlineContainer.plainText` joined them.
-    private static func plainText(ofChildrenOf node: MarkdownNode, style: LabelStyle) -> String {
+    private func plainText(ofChildrenOf node: MarkdownNode, style: LabelStyle) -> String {
         var text = ""
         for child in node.children {
             text += plainText(of: child, style: style)
@@ -758,14 +784,14 @@ private struct PlainTextExtractor {
     /// emphasis, strong text, a link, an image, and inline attributes as what
     /// they hold; and struck-through text as what it holds between tildes.
     /// A block, which a heading never holds, has none.
-    private static func plainText(of node: MarkdownNode, style: LabelStyle) -> String {
+    private func plainText(of node: MarkdownNode, style: LabelStyle) -> String {
         switch node.kind {
         case .text:
             return node.literal
         case .inlineCode:
             return "`\(node.literal)`"
         case .softBreak:
-            return node.isReadAsSpace ? " " : ""
+            return node.isReadAsSpace(skipping: notes) ? " " : ""
         case .lineBreak:
             return "\n"
         case .inlineHTML:

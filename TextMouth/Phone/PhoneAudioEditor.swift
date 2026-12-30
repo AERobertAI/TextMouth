@@ -84,19 +84,19 @@ enum PhoneAudioEditorWording {
     /// names no gesture, as no hint does: VoiceOver adds its own words
     /// about adjusting.
     static var timeHint: String {
-        // Translators: Hint of the time display of the iPhone's audio editor. Activating it plays or pauses the audio, and adjusting it moves the cursor. "The step" is the length chosen with the Step control after it.
+        // Translators: Hint of iPhone audio editor time display. "the step" refers to the Step control.
         InterfaceText.line("phoneAudioEditor.timeHint", "Plays or pauses. Moves back or forward by the step.")
     }
 
     /// The label of the control that chooses the step.
     static var stepLabel: String {
-        // Translators: Label of the control of the iPhone's audio editor that chooses how far the time display moves at each swipe: 0.1 seconds, 1 second, or 10 seconds.
+        // Translators: iPhone audio editor control choosing swipe step (0.1, 1, or 10 seconds).
         InterfaceText.line("phoneAudioEditor.stepLabel", "Step")
     }
 
     /// The step control's hint.
     static var stepHint: String {
-        // Translators: Hint of the Step control of the iPhone's audio editor. "Position" is the label of the editor's time display.
+        // Translators: Hint of iPhone audio editor Step control. Match the "Position" label.
         InterfaceText.line("phoneAudioEditor.stepHint", "Chooses how far Position moves.")
     }
 }
@@ -208,23 +208,32 @@ enum PhoneAudioEditorRotor: CaseIterable, Sendable {
         return allCases.filter { rotor in
             switch rotor {
             case .chapters: return !model.chapters.isEmpty
-            case .markers: return !model.markers.isEmpty
+            case .markers: return model.hasMarkers
             case .pauses: return !model.pauses.isEmpty
             }
         }
     }
 
-    /// Where this rotor lands from `model`'s cursor, forward or back: the
-    /// first of its kind after the cursor, or the last before it, by the
-    /// model's own tolerance, so a place the cursor is on is never landed on
-    /// again. Nil with nothing that way, which is VoiceOver's boundary sound.
+    /// Where this rotor lands from `model`'s cursor, forward or back: a flick
+    /// back soon after another goes one further while the audio plays, as the
+    /// Mac's commands do. Nil with nothing that way, which is VoiceOver's
+    /// boundary sound.
     @MainActor
     func target(in model: AudioEditorModel, forward: Bool) -> Target? {
-        let cursor = model.cursor
+        forward
+            ? target(in: model, from: model.cursor, forward: true)
+            : model.targetOfMoveBack { target(in: model, from: $0, forward: false) }
+    }
+
+    /// The first of its kind after `place`, or the last before it, by the
+    /// model's own tolerance, so a place the cursor is on is never landed on
+    /// again.
+    @MainActor
+    private func target(in model: AudioEditorModel, from place: TimeInterval, forward: Bool) -> Target? {
         let tolerance = AudioEditorModel.timeTolerance
-        /// Whether a place at `time` lies the way asked from the cursor.
+        /// Whether `time` lies the way asked from `place`.
         func lies(_ time: TimeInterval) -> Bool {
-            forward ? time > cursor + tolerance : time < cursor - tolerance
+            forward ? time > place + tolerance : time < place - tolerance
         }
         switch self {
         case .chapters:

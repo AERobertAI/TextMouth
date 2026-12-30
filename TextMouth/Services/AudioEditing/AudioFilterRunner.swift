@@ -19,14 +19,17 @@ enum AudioFilterRunner {
     ///   audio (a frequency above half its sample rate, or a biquad's width
     ///   too wide to make a filter at its frequency), `CancellationError`
     ///   when the task running it is cancelled, or AVFoundation's errors.
-    static func run(_ filters: [AudioBuiltInFilter], input: URL, output: URL, scratch: URL) throws {
+    static func run(
+        _ filters: [AudioBuiltInFilter], input: URL, output: URL, scratch: URL,
+        removedSilence: ([Range<Int64>]) -> Void = { _ in }
+    ) throws {
         var current = input
         var made: [URL] = []
         defer { made.forEach { try? FileManager.default.removeItem(at: $0) } }
         for (index, filter) in filters.enumerated() {
             let next = index == filters.count - 1 ? output : scratch.appendingPathComponent(".pass-\(UUID().uuidString).caf")
             if next != output { made.append(next) }
-            try apply(filter, from: current, to: next)
+            try apply(filter, from: current, to: next, removedSilence: removedSilence)
             current = next
         }
         if filters.isEmpty {
@@ -35,7 +38,9 @@ enum AudioFilterRunner {
     }
 
     /// Runs one filter from `input` to `output`.
-    private static func apply(_ filter: AudioBuiltInFilter, from input: URL, to output: URL) throws {
+    private static func apply(
+        _ filter: AudioBuiltInFilter, from input: URL, to output: URL, removedSilence: ([Range<Int64>]) -> Void
+    ) throws {
         switch filter {
         case .volume(let gain):
             try stream(from: input, to: output) { buffer, _ in scale(buffer, by: Float(gain)) }
@@ -48,7 +53,7 @@ enum AudioFilterRunner {
         case .loudness(let target, let truePeak):
             try normalize(toLoudness: target, truePeak: truePeak, from: input, to: output)
         case .silenceRemoval(let removal):
-            try removeSilence(removal, from: input, to: output)
+            removedSilence(try removeSilence(removal, from: input, to: output))
         case .compressor(let compressor):
             try compress(compressor, from: input, to: output)
         case .reverse:
@@ -130,7 +135,7 @@ enum AudioFilterRunner {
         guard frequency < sampleRate / 2 else {
             throw AudioFilterError.badValue(
                 filter: filterName(parameters.kind), option: "frequency", value: String(frequency),
-                // Translators: What a frequency option of a filter accepts, said at the end of a refusal such as "The highpass filter's frequency can't be “x”: <this>." Written without its full stop. %@ is half the audio's sample rate, in hertz, written without digit grouping.
+                // Translators: Filter error suffix (no full stop). %@: half sample rate in Hz (no digit grouping).
                 expected: InterfaceText.line("audioFilterRunner.coefficients.frequency", "give a frequency below half the audio's sample rate, \(String(Int(sampleRate / 2))) Hz")
             )
         }
@@ -171,7 +176,7 @@ enum AudioFilterRunner {
         guard normalized.isFinite else {
             throw AudioFilterError.badValue(
                 filter: filterName(parameters.kind), option: "width", value: AudioBuiltInFilter.written(parameters.width),
-                // Translators: What a width option of a filter accepts, said at the end of a refusal such as "The equalizer filter's width can't be “x”: <this>." Written without its full stop. %@ is the filter's frequency in hertz, already written.
+                // Translators: Filter error suffix (no full stop). %@: formatted filter frequency in Hz.
                 expected: InterfaceText.line("audioFilterRunner.coefficients.narrower", "give a narrower width, since this one makes no usable filter at \(AudioBuiltInFilter.written(frequency)) Hz")
             )
         }
@@ -430,7 +435,9 @@ enum AudioFilterRunner {
 
     /// Removes silence as `removal` says: a pass measures the level of every
     /// window, then a pass copies all but the silences removed.
-    private static func removeSilence(_ removal: AudioBuiltInFilter.SilenceRemoval, from input: URL, to output: URL) throws {
+    private static func removeSilence(
+        _ removal: AudioBuiltInFilter.SilenceRemoval, from input: URL, to output: URL
+    ) throws -> [Range<Int64>] {
         let source = try openInput(input)
         let rate = source.processingFormat.sampleRate
         let window = max(1, Int64((removal.window * rate).rounded()))
@@ -455,6 +462,8 @@ enum AudioFilterRunner {
             }
             position = max(position, range.upperBound)
         }
+        // The editor needs exactly the spans omitted from this render.
+        return removed
     }
 
     /// The level of each `window`-frame window of `source`: its loudest

@@ -24,6 +24,12 @@ extension InterfaceText {
         return line(id, english, state: current.language == language ? current : InterfaceLanguage.state(forScope: language))
     }
 
+    /// The validated pattern of the line `id` in the language in use, without formatting its arguments, for callers
+    /// that join a list of parts with one lookup instead of invoking Foundation's formatter for each separator.
+    package nonisolated static func pattern(_ id: StaticString, _ english: Format) -> String {
+        InterfaceTextEngine.shared.pattern(id: id, english: english, language: InterfaceLanguage.current.language)
+    }
+
     /// The one place a lookup meets the shared engine.
     private nonisolated static func line(_ id: StaticString, _ english: Format, state: InterfaceLanguage.State) -> String {
         InterfaceTextEngine.shared.text(id: id, english: english, language: state.language, locale: state.locale)

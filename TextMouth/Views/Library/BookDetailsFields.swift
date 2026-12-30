@@ -56,19 +56,19 @@ struct BookDetailsFields<Line: View>: View {
 enum BookDetailsWording {
     /// The line for the name of the book's series.
     static var seriesField: String {
-        // Translators: Name of Edit Details' field for the series a book belongs to, such as the name of a set of novels; VoiceOver reads it as the field's label.
+        // Translators: Edit Details field label for book series (spoken by VoiceOver).
         InterfaceText.line("bookDetails.series", "Series")
     }
 
     /// The line for the book's number in its series.
     static var seriesNumberField: String {
-        // Translators: Name of Edit Details' field for a book's number in its series, such as 2 for the second book; VoiceOver reads it as the field's label.
+        // Translators: Edit Details field label for book's number in series (such as 2).
         InterfaceText.line("bookDetails.seriesNumber", "Number in Series")
     }
 
     /// The line for who reads the book aloud.
     static var narratorField: String {
-        // Translators: Name of Edit Details' field for the person who reads an audiobook aloud; VoiceOver reads it as the field's label.
+        // Translators: Edit Details field label for audiobook narrator (spoken by VoiceOver).
         InterfaceText.line("bookDetails.narrator", "Narrator")
     }
 
@@ -78,30 +78,30 @@ enum BookDetailsWording {
     /// there when it has one: "Series: Harbour Tales, number 2".
     static func seriesPart(_ series: String, number: String?) -> String {
         guard let number else {
-            // Translators: Speak Full Info: the part of a book's summary that names the series it belongs to. %@ is the series' name.
+            // Translators: Speak Full Info summary part. %@: series name.
             return InterfaceText.line("bookDetails.seriesPart", "Series: \(series)")
         }
-        // Translators: Speak Full Info: the part of a book's summary that names the series it belongs to and its place there. %1$@ is the series' name, %2$@ the book's number in it, as written, such as 2 or 1.5.
+        // Translators: Speak Full Info summary part. %1$@: series name. %2$@: series number ("2", "1.5").
         return InterfaceText.line("bookDetails.seriesPart.numbered", "Series: \(series), number \(number)")
     }
 
     /// Who reads a book aloud, as a summary and an audiobook's row say it:
     /// "Narrated by Ines Vale".
     static func narratedBy(_ narrator: String) -> String {
-        // Translators: Names the person who reads an audiobook aloud, in the spoken summary of a book and in its row of the Library list, right after the author. %@ is the narrator's name.
+        // Translators: Audiobook narrator in summary and Library row. %@: narrator name.
         InterfaceText.line("bookDetails.narratedBy", "Narrated by \(narrator)")
     }
 
     /// The Library setting that adds the narrator to audiobooks' rows
     /// (FR121).
     static var showsNarratorTitle: String {
-        // Translators: A switch in the Library settings. An audiobook's row in the Library list then also says who reads it aloud.
+        // Translators: Library settings switch: show audiobook narrator in Library list.
         InterfaceText.line("bookDetails.showsNarratorTitle", "Show the narrator of audiobooks")
     }
 
     /// What the switch does.
     static var showsNarratorHint: String {
-        // Translators: The hint of the switch "Show the narrator of audiobooks" in the Library settings.
+        // Translators: Hint of "Show the narrator of audiobooks" switch in Library settings.
         InterfaceText.line("bookDetails.showsNarratorHint", "An audiobook's row in the Library names its narrator, right after the author.")
     }
 }

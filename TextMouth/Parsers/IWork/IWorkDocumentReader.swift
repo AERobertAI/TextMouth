@@ -243,13 +243,13 @@ package enum IWorkWording {
     /// table with more rows. A Numbers table ends with the sheets'
     /// sentence instead (`SheetBookWording.rowLimitNotice`).
     package static var tableContinues: String {
-        // Translators: Read aloud after the last row TextMouth reads of a very long table in a Keynote or Pages document: the table has more rows, which are not read.
+        // Translators: Read aloud at cutoff of a very long Keynote or Pages table.
         InterfaceText.line("iWork.tableContinues", "The table continues; this reading stops here.")
     }
 
     /// The first sentence of the refusal of a document that cannot be read.
     package static var unreadable: String {
-        // Translators: Why a Pages, Keynote, or Numbers file was refused at import: TextMouth could not read its text. Advice on exporting it from its app follows.
+        // Translators: Import error for unreadable Pages, Keynote, or Numbers file; export advice follows.
         InterfaceText.line("iWork.unreadable", "TextMouth could not read the text of this document.")
     }
 

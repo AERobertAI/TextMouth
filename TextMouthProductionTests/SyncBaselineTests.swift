@@ -1,7 +1,8 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
-/// The baseline, kept through its two ways in; the launch hold (R7); the stamps
+/// The baseline, kept through its ways in; the launch hold (R7); the stamps
 /// of a joining device; and the clock's limits (FR43, the early review's items 1, 3, 6, 7).
 final class SyncBaselineTests: XCTestCase {
     private typealias Fixtures = SyncTestFixtures
@@ -72,6 +73,73 @@ final class SyncBaselineTests: XCTestCase {
         XCTAssertTrue(baseline.byHand.contains(.book(book.id, .title)))
         XCTAssertEqual(baseline.values[.readingList(book: book.id)], .string("V"))
         XCTAssertNil(baseline.values[.book(book.id, .rate)], "a key not applied stays out")
+    }
+
+    /// A merge changes the recording of a bookmark, renames a book, turns the reading list round, removes a book and adds
+    /// one. Then nothing can be saved, and the library has any part of that, as the listener was busy with the rest. None
+    /// of it is a change made here, but every bookmark that the listener takes out is (B379). The next start, which finds
+    /// each book as its own record has it, saved or not, and the list as the baseline's file has it (B120), sends nothing
+    /// but those.
+    func testAnUnsavedMergeIsKnownAsFarAsTheLibraryHasIt() throws {
+        let place = ReadingPosition(characterOffset: 40).place
+        let marks = ["before", "song"].map { AudioEditPlaces.Mark(file: .init(book: $0), at: place) }
+        var before = Fixtures.library(books: (1...4).map { number in
+            var book = Fixtures.book(id: Fixtures.id(number), format: .audio, md5: "song")
+            book.bookmarks = [Bookmark(id: Fixtures.id(10 + number), number: 1, chapterIndex: 0, characterOffset: 40)]
+            return book
+        })
+        before.books[0].bookmarks[0].audioPlace = marks[0]
+        let ids = before.books.map(\.id), listed = Array(ids.prefix(3))
+        before.readingList = ReadingList(bookIDs: listed)
+        let bookmarks = before.books.map { SyncKey.bookmark(book: $0.id, id: $0.bookmarks[0].id) }
+        var baseline = recorded(before)
+        // The engine records the recording that a bookmark is of under a key of its own (B213).
+        let bookmark = bookmarks[0].wireValue(try XCTUnwrap(baseline.values[bookmarks[0]]))
+        let recording = try XCTUnwrap(bookmarks[0].audioPlaceKey)
+        let ofRecordings = marks.map {
+            [Fixtures.entry(bookmarks[0], bookmark, wall: 2), Fixtures.entry(recording, SyncValueCoding.json($0), wall: 2)]
+        }
+        baseline.absorb(ofRecordings[0])
+        let winners = Fixtures.registers(ofRecordings[1] + Fixtures.presence(of: Fixtures.book(id: Fixtures.id(5)), wall: 2) + [
+            Fixtures.entry(.book(ids[2], .title), .string("Renamed"), wall: 2, byHand: true),
+            Fixtures.entry(.readingList(book: ids[1]), .string("B"), wall: 2),
+            Fixtures.entry(.readingList(book: ids[2]), .string("A"), wall: 2),
+            Fixtures.entry(.book(ids[3], .presence), .null, wall: 2),
+        ])
+        let merge = SyncMerge.apply(winners, to: before, voices: nil)
+        XCTAssertEqual(merge.library.books.first?.bookmarks.first?.audioPlace, marks[1])
+        XCTAssertEqual(merge.library.readingList.bookIDs, listed.reversed())
+        XCTAssertEqual(merge.booksToAdd.count, 1)
+        var noted = baseline
+        noted.noteUnsaved(merge.appliedKeys, from: winners, own: merge.ownValues)
+        for part in 0..<32 {
+            let has = { (step: Int) in part >> step & 1 == 1 }
+            var library = before
+            for step in [0, 2] where has(step) {
+                library.edit(ids[step]) { row in row = merge.library.books.first { $0.id == row.id } ?? row }
+            }
+            if has(1) { library.readingList = merge.library.readingList }
+            if has(3) { library.removeBook(id: ids[3]) }
+            if has(4) { library.books += merge.booksToAdd.map(\.book) }
+            var emptied = library
+            for index in emptied.books.indices { emptied.books[index].bookmarks = [] }
+            let removals = Dictionary(uniqueKeysWithValues: bookmarks.prefix(has(3) ? 3 : 4).map { ($0, JSONValue.null) })
+            // The listener takes the bookmarks out after the next recording, or before it.
+            for (looked, now, made) in [(library, library, [:]), (library, emptied, removals), (emptied, emptied, removals)] {
+                for unsaved in [SyncUnsavedRecords(index: true), SyncUnsavedRecords(index: true, books: Set(ids))] {
+                    var known = noted
+                    XCTAssertTrue(known.absorbUnsaved(in: SyncProjection.of(looked, contents: [:]), removed: [], unsaved: unsaved))
+                    XCTAssertEqual(SyncMerge.changes(from: known, to: SyncProjection.of(now, contents: [:]), atLaunch: false), made, "\(part)")
+                    var start = looked
+                    if !unsaved.books.isEmpty {
+                        start.books = looked.books.map { row in before.books.first { $0.id == row.id } ?? row }
+                    }
+                    start = known.saved.restoringArrangement(ofOlder: start)
+                    let sent = SyncMerge.changes(from: known.saved, to: SyncProjection.of(start, contents: [:]), atLaunch: true)
+                    XCTAssertEqual(sent, looked == emptied && unsaved.books.isEmpty ? made : [:], "\(part)")
+                }
+            }
+        }
     }
 
     /// A folder's removal mark, naming its survivor, is a removal in a baseline too.

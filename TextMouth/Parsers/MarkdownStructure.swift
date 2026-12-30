@@ -47,13 +47,13 @@ package enum MarkdownWalkElement: Equatable, Sendable {
     /// The element `node` is, or nil for a node that is none: a text, a
     /// break, raw HTML, the document, and what the walk reads only as what
     /// it holds.
-    init?(_ node: MarkdownNode) {
+    init?(_ node: MarkdownNode, notes: MarkdownFootnotes) {
         switch node.kind {
         case .paragraph: self = .paragraph
         case .heading: self = .heading(level: node.headingLevel)
         case .codeBlock: self = .codeBlock
         case .blockQuote: self = .blockQuote
-        case .list: self = .list(ordered: node.isOrderedList, start: node.listStart, style: node.numberStyle)
+        case .list: self = .list(ordered: node.isOrderedList, start: notes.listStart(of: node), style: node.numberStyle)
         case .listItem: self = .listItem(task: node.isTaskListItem ? node.isCheckedTask : nil)
         case .table: self = .table
         case .tableHeader: self = .tableRow(isHeader: true)
@@ -101,6 +101,10 @@ package protocol MarkdownWalkObserver: AnyObject {
     /// of the walk's reading text before its ends are trimmed. What the
     /// walk writes between blocks and cells to keep them apart is no run.
     func text(_ range: Range<Int>)
+    /// A formula ends at this UTF-16 offset of the text just written.
+    func equation(_ equation: Equation, endingAt end: Int)
+    /// A silent footnote mark or the beginning of the words it points to.
+    func note(_ number: Int, at offset: Int, isDefinition: Bool)
 }
 
 // MARK: - A Chapter's Structure
@@ -109,7 +113,7 @@ package protocol MarkdownWalkObserver: AnyObject {
 /// elements, and where each run of the book's text stands in the chapter's
 /// reading text. With the reading text itself it is all the formatted Book
 /// content needs to write the chapter's lists, tables, emphasis, code, and
-/// quotations, since every character it shows is taken from the reading
+/// quotations, since every mapped character is taken from the reading
 /// text at these offsets.
 package struct MarkdownStructure: Equatable, Sendable {
     /// One step of the walk.
@@ -121,10 +125,31 @@ package struct MarkdownStructure: Equatable, Sendable {
         /// A run of the book's text, at UTF-16 offsets of the chapter's
         /// reading text (`Chapter.text`), never empty.
         case text(Range<Int>)
+        /// A mark or its destination, between characters of the chapter.
+        case note(Int, at: Int, isDefinition: Bool)
     }
 
     /// The walk's steps, in reading order.
     package var events: [Event]
+    /// The last part of a text run can be a formula. The run itself
+    /// remains plain text in every reader of the walk.
+    package var equations: [Int: Equation] = [:]
+
+    /// A mark's destination in reading coordinates. A chapter that has no
+    /// need to know its own index leaves it nil for a note on its own page.
+    package struct Note: Equatable, Sendable {
+        package let chapter: Int?
+        package let offset: Int
+
+        /// A note in the current chapter unless given another one.
+        package init(chapter: Int? = nil, offset: Int) {
+            self.chapter = chapter
+            self.offset = offset
+        }
+    }
+
+    /// Destinations that the events of this chapter alone cannot give.
+    package var otherNotes: [Int: Note] = [:]
 
     /// A structure of `events`.
     package init(events: [Event]) {
@@ -136,6 +161,12 @@ package struct MarkdownStructure: Equatable, Sendable {
 final class MarkdownStructureRecorder: MarkdownWalkObserver {
     /// The steps so far, their text runs in the walk's untrimmed offsets.
     private var events: [MarkdownStructure.Event] = []
+    private var equations: [Int: Equation] = [:]
+
+    /// Keep the end in the same units as the run it belongs to.
+    func equation(_ equation: Equation, endingAt end: Int) {
+        equations[end] = equation
+    }
 
     func open(_ element: MarkdownWalkElement) {
         events.append(.open(element))
@@ -149,6 +180,11 @@ final class MarkdownStructureRecorder: MarkdownWalkObserver {
         events.append(.text(range))
     }
 
+    /// Keep only the number and place, never a source label or address.
+    func note(_ number: Int, at offset: Int, isDefinition: Bool) {
+        events.append(.note(number, at: offset, isDefinition: isDefinition))
+    }
+
     /// The structure in the chapter's own offsets. The chapter's text is
     /// the walk's with the white space at its ends trimmed
     /// (`MarkdownDocParser.readChapter`), so each run moves back by
@@ -157,12 +193,19 @@ final class MarkdownStructureRecorder: MarkdownWalkObserver {
     /// alone is dropped.
     func structure(trimmingPrefix prefix: Int, textLength: Int) -> MarkdownStructure {
         let kept = 0..<textLength
-        return MarkdownStructure(events: events.compactMap { event in
+        var structure = MarkdownStructure(events: events.compactMap { event in
+            if case let .note(number, offset, definition) = event {
+                return .note(number, at: min(max(0, offset - prefix), textLength), isDefinition: definition)
+            }
             guard case .text(let range) = event else { return event }
             let lower = min(max(range.lowerBound - prefix, kept.lowerBound), kept.upperBound)
             let upper = min(max(range.upperBound - prefix, lower), kept.upperBound)
             return upper > lower ? .text(lower..<upper) : nil
         })
+        for (end, equation) in equations where end <= prefix + textLength && end - prefix >= equation.reading.utf16.count {
+            structure.equations[end - prefix] = equation
+        }
+        return structure
     }
 }
 

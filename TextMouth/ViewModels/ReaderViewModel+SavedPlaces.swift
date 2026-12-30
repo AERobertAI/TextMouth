@@ -171,8 +171,8 @@ extension ReaderViewModel {
     /// The skipped headings come too because a skip changed here saves this
     /// reader's whole list over the row's (`toggleHeadingSkip(_:)`), and so
     /// took back, on every device, a skip that had come while the book was
-    /// open. As after a skip changed here, the chapter being spoken plays on
-    /// as it was prepared, and the ones after it follow the new list.
+    /// open. The chapter being spoken plays on as it was prepared, and the
+    /// ones after it follow the new list.
     ///
     /// Marks saved in another version of the text go to their words, as a
     /// place does (`placesInShownText(_:)`); one whose words aren't found for
@@ -181,6 +181,7 @@ extension ReaderViewModel {
         let skippedBefore = skippedHeadingIDs
         var standing = book.readingState
         standing.bookmarks = state.bookmarks
+        if let pause = state.localHeadingPause { standing.localHeadingPause = pause }
         standing.skippedHeadingIDs = state.skippedHeadingIDs
         standing.skippedHeadings = state.skippedHeadings
         standing.waitingSkippedHeadings = state.waitingSkippedHeadings
@@ -189,7 +190,7 @@ extension ReaderViewModel {
         var marks = book.relocatablePlaces
         marks.position = nil
         takeMoves(MovedPlaces(bookID: book.id, original: marks, moved: placesInShownText(marks) ?? marks, snapshot: nil))
-        if skippedHeadingIDs != skippedBefore { refreshLookAhead() }
+        if skippedHeadingIDs != skippedBefore { followSkipsAhead() }
     }
 
     /// Moves the reader to the place of `synced` when the reader is at rest

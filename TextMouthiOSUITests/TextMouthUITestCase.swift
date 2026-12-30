@@ -703,6 +703,16 @@ class TextMouthUITestCase: XCTestCase {
         return limit
     }
 
+    /// Moves the list on screen on by a quarter of the screen, toward its end or back, with no momentum: the press before the
+    /// drag keeps it from flinging the list on. The finger goes along the margin beside the rows. A row under it could keep the
+    /// drag for itself, as a slider does, and the list would stand still as if it had ended (Book Settings, once its Pause between
+    /// headings came to lie at that height).
+    func dragTheList(in app: XCUIApplication, towardTheEnd: Bool = true, from lower: CGFloat = 0.70, to higher: CGFloat = 0.45) {
+        let (start, end) = towardTheEnd ? (lower, higher) : (higher, lower)
+        func margin(at height: CGFloat) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: height)) }
+        margin(at: start).press(forDuration: 0.1, thenDragTo: margin(at: end))
+    }
+
     /// Swipes the list on screen to `row`, toward its end or its start, and on until the whole row stands below the screen's bar, for
     /// a press or a look at it. Fails, with the tree, when the list has no such row (`scrollToTheRun`).
     func swipe(to row: XCUIElement, towardTheEnd: Bool, in app: XCUIApplication) throws {
@@ -740,15 +750,9 @@ class TextMouthUITestCase: XCTestCase {
             return frame.minY >= top() && frame.maxY <= app.windows.firstMatch.frame.maxY
         }
         try swipeThroughTheList(of: app, towardTheEnd: true) { showing(first) }
-        // From 70% of the screen's height to 45%, which brings up the rows below; the other way when `last` stands
-        // partly above that room, where a swipe's momentum can leave it. The press before the drag keeps it from
-        // flinging the list on.
-        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
-        let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         let showsLast = try Self.repeatUntil(showingWhole(last), atMost: 10) {
-            let above = last.exists && last.frame.minY < top()
-            let (from, to) = above ? (higher, lower) : (lower, higher)
-            from.press(forDuration: 0.1, thenDragTo: to)
+            // On to the rows below, or back when `last` stands partly above that room, where a swipe's momentum can leave it.
+            dragTheList(in: app, towardTheEnd: !(last.exists && last.frame.minY < top()))
             try waitUntilStill(app)
         }
         XCTAssertTrue(
@@ -784,15 +788,13 @@ class TextMouthUITestCase: XCTestCase {
     /// by a quarter of the screen, with no momentum, so that none is passed by unseen.
     func assertReachedAboveTheKeyboard(_ controls: [XCUIElement], in app: XCUIApplication) throws {
         let room = try roomAboveTheKeyboard(in: app)
-        let lower = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        let higher = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
         for control in controls {
             /// Whether the control's middle, where a touch lands, is in the room.
             func isReached() -> Bool {
                 control.exists && control.isHittable && room.contains(CGPoint(x: control.frame.midX, y: control.frame.midY))
             }
             let wasReached = try Self.repeatUntil(isReached(), atMost: 12) {
-                lower.press(forDuration: 0.1, thenDragTo: higher)
+                dragTheList(in: app, from: 0.45, to: 0.2)
                 try waitUntilStill(app)
             }
             XCTAssertTrue(wasReached, "\(control) can't be reached above the keyboard, in \(room):\n\(app.debugDescription)")
@@ -1001,22 +1003,19 @@ class TextMouthUITestCase: XCTestCase {
     /// times. A form makes its rows lazily, so one snapshot holds only the rows near the screen. Each new element
     /// joins at the end, so the whole is in the order the sheet was met.
     ///
-    /// Each move is a drag that carries no momentum (the press before it keeps it from flinging the form on, as in
-    /// `scrollToTheRun`), and shorter than the screen, so no row passes between two reads unread. A swipe's momentum
-    /// ends in a different place from run to run, and can carry a row past the screen before it is ever read, which
-    /// the order would then report as missing. The end is known by the screen standing still, never by a read that
-    /// adds nothing: a move across a tall row, the description, adds nothing and is not the end.
+    /// Each move is a drag that carries no momentum (`dragTheList`), and shorter than the screen, so no row passes
+    /// between two reads unread. A swipe's momentum ends in a different place from run to run, and can carry a row
+    /// past the screen before it is ever read, which the order would then report as missing. The end is known by the
+    /// screen standing still, never by a read that adds nothing: a move across a tall row, the description, adds
+    /// nothing and is not the end.
     func elementsOfLongSheet(in app: XCUIApplication, limit: Int = 40, read: () throws -> [Element]) throws -> [Element] {
         /// What tells two elements apart, by kind and label: a moved sheet shows most of its rows in the next read too.
         func key(_ element: Element) -> String { "\(element.type.rawValue)|\(element.label)" }
         var all = try read()
         var met = Set(all.map(key))
-        // From 70% of the screen's height to 45%, as `scrollToTheRun` drags.
-        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
-        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
         var still = try waitUntilStill(app)
         for _ in 0..<limit {
-            from.press(forDuration: 0.1, thenDragTo: to)
+            dragTheList(in: app)
             let moved = try waitUntilStill(app)
             if moved == still { break }
             still = moved

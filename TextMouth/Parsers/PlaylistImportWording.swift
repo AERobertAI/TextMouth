@@ -42,19 +42,19 @@ package enum PlaylistImportWording {
 
     /// The refusal of an HLS stream.
     package static var streaming: String {
-        // Translators: Refusal of a playlist that is an HLS stream, a list of pieces of one broadcast on the web. "It" is the playlist. Follows the sentence naming the file.
+        // Translators: Refusal of an HLS streaming playlist, after file name; "It" is the playlist.
         InterfaceText.line("playlistImport.streaming", "It is a streaming playlist for web audio, which TextMouth does not import.")
     }
 
     /// The refusal of an XSPF playlist that is no readable XML playlist.
     package static func notReadable(fileName: String) -> String {
-        // Translators: Refusal of an XSPF playlist that is not a readable XML playlist. %@ is the playlist's file name.
+        // Translators: Refusal of an invalid XSPF XML playlist. %@: file name.
         InterfaceText.line("playlistImport.notReadable", "The playlist “\(fileName)” is not a complete, valid playlist file.")
     }
 
     /// The refusal of an XSPF playlist that declares XML entities.
     package static func declaresEntities(fileName: String) -> String {
-        // Translators: Refusal of an XSPF playlist that declares XML entities of its own. %@ is the playlist's file name.
+        // Translators: Refusal of an XSPF playlist declaring XML entities. %@: file name.
         InterfaceText.line("playlistImport.declaresEntities", "The playlist “\(fileName)” uses XML entities of its own, which TextMouth does not read.")
     }
 
@@ -81,7 +81,7 @@ package enum PlaylistImportWording {
     /// (`PronunciationLexiconWording.importButton`) and where it is in
     /// `place`: the Mac's Text tab (FMT08), or the iPhone's Text row (DR32).
     package static func pronunciationLexicon(fileName: String, importedIn place: LexiconImportPlace = .current) -> String {
-        // Translators: Refusal of a .pls file that is a pronunciation lexicon, not a playlist. %@ is the file's name.
+        // Translators: Refusal of a .pls pronunciation lexicon imported as a playlist. %@: file name.
         let refusal = InterfaceText.line("playlistImport.pronunciationLexicon.notPlaylist", "“\(fileName)” is a pronunciation lexicon, not a playlist.")
         return SentenceWording.joined([refusal, lexiconAdvice(importedIn: place)])
     }
@@ -91,10 +91,10 @@ package enum PlaylistImportWording {
         let button = PronunciationLexiconWording.importButton
         switch place {
         case .macTextTab:
-            // Translators: Advice after the refusal of a pronunciation lexicon on the Mac. %@ is the title of the import button on the Text tab of Settings, which is another string of the app.
+            // Translators: Advice after lexicon refusal on Mac. %@: import button title on Settings Text tab.
             return InterfaceText.line("playlistImport.pronunciationLexicon.settings", "To use it, choose \(button) on the Text tab in Settings.")
         case .phoneTextRow:
-            // Translators: Advice after the refusal of a pronunciation lexicon on the iPhone. %@ is the title of the import button, which is another string of the app. Text is the name of the row in iPhone Settings that opens the screen with that button: use this language's name of the Text tab of Settings.
+            // Translators: Advice after lexicon refusal on iPhone. %@: import button title. Match "Text" to Settings Text tab.
             return InterfaceText.line("playlistImport.pronunciationLexicon.phone", "To use it, choose \(button) in Settings, under Text.")
         }
     }
@@ -102,10 +102,10 @@ package enum PlaylistImportWording {
     /// The refusal of a playlist that lists only web addresses.
     package static var onlyWebAddresses: String {
         if ThisDevice.isPhone {
-            // Translators: A playlist of web addresses on iPhone. TextMouth imports only local tracks in the playlist's folder.
+            // Translators: iPhone refusal of a web-only playlist (needs local files in its folder).
             return InterfaceText.line("playlistImport.onlyWebAddresses.phone", "It lists only web addresses. TextMouth needs audio files in the playlist’s folder.")
         }
-        // Translators: Refusal of a playlist that lists only web addresses. "It" is the playlist. Follows the sentence naming the file.
+        // Translators: Playlist refusal after file name; "It" is the playlist.
         return InterfaceText.line("playlistImport.onlyWebAddresses", "It lists only web addresses, and TextMouth imports only files on this Mac.")
     }
 
@@ -117,10 +117,10 @@ package enum PlaylistImportWording {
         skipped: [M3UPlaylist.Skipped],
         listedIn kind: String = PlaylistImportWording.playlistKind
     ) -> String {
-        // Translators: Refusal of a playlist or cue sheet with no track left to import. "It" is the playlist. A sentence about the skipped entries may follow.
+        // Translators: Playlist refusal (no valid tracks); "It" is the playlist. Skipped-entries line may follow.
         let refusal = InterfaceText.line("playlistImport.refusal", "It names no audio file in its own folder that TextMouth can import.")
         guard !skipped.isEmpty else { return refusal }
-        // Translators: Sentence after the refusal of a playlist: how many entries it skipped, and which. %1$lld is the number of entries and %2$@ the list of them, each with its reason in parentheses.
+        // Translators: Follows playlist refusal. %1$lld: skipped count. %2$@: entries with reasons in parentheses.
         let skippedSentence = InterfaceText.line("playlistImport.skippedSentence", "It skipped \(number: skipped.count) entries: \(skippedList(skipped, listedIn: kind)).")
         return SentenceWording.joined([refusal, skippedSentence])
     }
@@ -134,7 +134,7 @@ package enum PlaylistImportWording {
         listedIn kind: String = PlaylistImportWording.playlistKind
     ) -> String? {
         guard !skipped.isEmpty else { return nil }
-        // Translators: Notice after a playlist imported with entries left out. %1$lld is the number of entries skipped, %2$@ the playlist's name, and %3$@ the list of the entries, each with its reason in parentheses.
+        // Translators: Notice after partial playlist import. %1$lld: skipped count. %2$@: playlist name. %3$@: entries with reasons.
         return InterfaceText.line("playlistImport.skippedEntries", "TextMouth skipped \(number: skipped.count) entries of “\(playlistName)”: \(skippedList(skipped, listedIn: kind)).")
     }
 
@@ -185,7 +185,7 @@ package enum PlaylistImportWording {
         // many the playlist skipped.
         for entry in skipped.prefix(namedLimit) {
             // The reason is a parser's English (question 3).
-            // Translators: One skipped entry of a playlist in a list: its location in curly quotes, then its reason in parentheses. %1$@ is the location and %2$@ the reason.
+            // Translators: One skipped playlist entry in a list. %1$@: location in curly quotes. %2$@: reason in parentheses.
             let item = InterfaceText.line("playlistImport.skippedList", "“\(shortened(entry.location))” (\(entry.reason.words(listedIn: kind)))")
             // Two characters for the ", " that joins it to the one before.
             if !items.isEmpty, length + item.count + 2 > listLimit { break }
@@ -193,7 +193,7 @@ package enum PlaylistImportWording {
             length += item.count + 2
         }
         if skipped.count > items.count {
-            // Translators: Last item of a list of skipped playlist entries, counting the entries not named. %lld is how many more there are.
+            // Translators: Last item of a truncated list of file names, playlist entries, or names. %lld: remaining count.
             items.append(InterfaceText.line("common.countMore", "\(number: skipped.count - items.count) more"))
         }
         return CountWording.list(items)

@@ -30,6 +30,16 @@ enum PhoneReaderSheet: String, Identifiable, CaseIterable, Sendable {
     /// details typed over Book Settings, not yet saved, or an export under way.
     var holdsWork: Bool { self == .bookInfo || self == .export }
 
+    /// Whether the sheet lists places of the book it was opened over, and so closes as the next book takes the screen: a
+    /// place chosen in it would be gone to in that one. The sleep timer goes on with the next book, and Book Settings and
+    /// Export finish with the book they were opened for.
+    var closesWithItsBook: Bool {
+        switch self {
+        case .bookmarks, .headings, .search, .goTo: return true
+        case .sleepTimer, .bookInfo, .export, .navigationUnit: return false
+        }
+    }
+
     /// What this sheet, in front, does at the key for `asked`.
     func answer(toKeyFor asked: PhoneReaderSheet) -> KeyAnswer {
         if holdsWork { return .stays }

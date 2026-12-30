@@ -22,13 +22,13 @@ enum FeedItemMoveError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .packageNotManaged:
-            // Translators: Why a downloaded feed item could not be moved between its feed's folder and the library, after "“Title” stays in its feed:". Lower case, without a full stop.
+            // Translators: Feed-item move error after "“Title” stays in its feed:". Lowercase, no full stop.
             return InterfaceText.line("feedItemMoveError.packageNotManaged", "its row names no package the library manages")
         case .packageMissing:
-            // Translators: Why a downloaded feed item could not be moved between its feed's folder and the library: its files are in neither folder. Lower case, without a full stop.
+            // Translators: Feed-item move error clause. Lowercase, no full stop.
             return InterfaceText.line("feedItemMoveError.packageMissing", "its package is in neither its library folder nor its feed's")
         case .packageInBothPlaces:
-            // Translators: Why a downloaded feed item could not be moved between its feed's folder and the library: its files are in both folders. Lower case, without a full stop.
+            // Translators: Feed-item move error clause. Lowercase, no full stop.
             return InterfaceText.line("feedItemMoveError.packageInBothPlaces", "a package of its name is in both its library folder and its feed's")
         }
     }
@@ -222,8 +222,7 @@ extension LibraryViewModel {
             guard FileImportService.namesManagedPackage(book) else {
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.title)\": its row names no package the library manages "
-                        + "(package name \"\(book.tmbDirectoryName)\", folder \"\(book.folderPath)\"); "
+                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.feedLogTag)\": its row names no package the library manages; "
                         + "it stays a book where it is"
                 )
                 continue
@@ -235,14 +234,14 @@ extension LibraryViewModel {
             case .movedToLibrary(let movedAt):
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.title)\": its record says Move to Library made it a book "
+                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.feedLogTag)\": its record says Move to Library made it a book "
                         + "of the library's own on \(movedAt.formatted(.iso8601)), though its feed's record names it "
                         + "as a download; it stays a book where it is"
                 )
             case .onlyInTheCloud:
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.title)\": its record is only in the cloud, so whether "
+                    "FEED_DOWNLOAD_MOVE_REFUSED: \"\(book.feedLogTag)\": its record is only in the cloud, so whether "
                         + "Move to Library made it the library's own can't be read; it stays where it is, "
                         + "and a later launch looks again"
                 )
@@ -321,7 +320,7 @@ extension LibraryViewModel {
             } catch {
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_DOWNLOAD_MOVE_FAILED: \"\(book.title)\": \(error.localizedDescription); "
+                    "FEED_DOWNLOAD_MOVE_FAILED: \"\(book.feedLogTag)\": \(type(of: error)); "
                         + "it stays where it is, and the next launch tries again"
                 )
             }

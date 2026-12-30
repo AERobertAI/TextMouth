@@ -8,6 +8,11 @@ import TextMouthBase
 /// type, a number too large to represent, or a value its rule rejects is
 /// replaced and logged once, instead of failing the whole object: one bad
 /// field must never discard the fields around it.
+///
+/// The reading and repair routines are kept generic, as in StableSort: one
+/// copy serves every record's keys and every field's validator. An index of
+/// thousands of rows goes through them, so a field that is missing or fine
+/// takes no step that only a repair needs.
 struct LenientFields<Key: CodingKey> {
     /// The object being decoded.
     private let container: KeyedDecodingContainer<Key>
@@ -35,6 +40,8 @@ struct LenientFields<Key: CodingKey> {
     ///     file never asked for.
     ///   - supported: Describes the accepted values in log lines.
     ///   - validate: Maps a decoded value to a supported one.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func value<T: Decodable & Equatable>(
         _ key: Key,
         default fallback: T,
@@ -42,6 +49,7 @@ struct LenientFields<Key: CodingKey> {
         supported: String? = nil,
         validate: (T) -> T = { $0 }
     ) -> T {
+        guard container.contains(key) else { return fallback }
         switch read(T.self, forKey: key) {
         case .missing:
             return fallback
@@ -57,10 +65,13 @@ struct LenientFields<Key: CodingKey> {
 
     /// Decodes an optional `key`. `validate` returns nil to drop a value the
     /// field can never hold; a missing, null, or unreadable field is nil too.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func optionalValue<T: Decodable & Equatable>(
         _ key: Key,
         validate: (T) -> T?
     ) -> T? {
+        guard container.contains(key) else { return nil }
         switch read(T.self, forKey: key) {
         case .missing:
             return nil
@@ -190,6 +201,8 @@ extension LenientFields {
     /// value; a usable value is kept as TextMouth writes it. A missing or
     /// null field holds no entries, and so does one that is not an object,
     /// which is logged.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     func entries<Case, FileValue: Decodable & Equatable, Value>(
         _ key: Key,
         rule: KeyedSettingRule<Case, FileValue, Value>
@@ -318,18 +331,21 @@ extension KeyedEncodingContainer {
 /// or a reading position that changed while loading can be traced to the
 /// value that was on disk.
 enum StoredValueRepair {
-    /// Returns `validate(value)`, logging one line when validation changed it.
+    /// Returns `validate(value)`, logging one line when validation changed it,
+    /// and only then working out `codingPath`.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     static func validated<T: Equatable>(
         _ value: T,
         source: String,
-        codingPath: [CodingKey],
+        codingPath: @autoclosure () -> [CodingKey],
         supported: String? = nil,
         validate: (T) -> T?
     ) -> T? {
         let validated = validate(value)
         if validated != value {
             let replacement = validated.map { describe($0) } ?? "no value" // l10n: no (debug log text)
-            log(source: source, codingPath: codingPath,
+            log(source: source, codingPath: codingPath(),
                 detail: "replaced unsupported value \(describe(value)) with \(replacement)",
                 supported: supported)
         }

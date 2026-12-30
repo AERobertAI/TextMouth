@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Two devices that change the file of one book before either has the other's change (B161): the later version wins on
@@ -41,6 +42,41 @@ final class SyncBothFilesKeptTests: XCTestCase {
             try await device.fetch.fetch(package: device.package)
         }
         return devices
+    }
+
+    /// A download that finishes while Put Back holds the package
+    /// must leave the files alone until that writer has finished.
+    private func expectDeferred(on device: Device, bookFile: String, _ operation: () async throws -> Void) async throws {
+        let descriptor = try AudioEditHistoryStore.lockPackage(device.package, bookFile: bookFile)
+        defer { close(descriptor) }
+        do {
+            try await operation()
+            XCTFail("The download changed a package in use")
+        } catch is StoreFetch.UpdateDeferred {}
+    }
+
+    /// Both an ordinary sync and repair of an interrupted download
+    /// can replace a recording another process has just checked.
+    func testAnAudioUpdateWaitsForPutBack() async throws {
+        let file = "minutes.wav", devices = try await makeDevices(texts: [file: "book"], source: file)
+        let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.last)
+        let path = AudioEditPackage.takesFolder + "/correction.caf", sound = phone.package.appendingPathComponent(path)
+        let original = mac.package.appendingPathComponent(path)
+        try FileManager.default.createDirectory(at: original.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try PowerCut.whole.write(to: original)
+        let version = try send(from: mac, source: file)
+        try await expectDeferred(on: phone, bookFile: file) { try await self.take(version, on: phone, source: file) }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: sound.path))
+        try await take(version, on: phone, source: file)
+        XCTAssertEqual(try Data(contentsOf: sound), PowerCut.whole)
+
+        try PowerCut.cutShort.strike(sound)
+        try await expectDeferred(on: phone, bookFile: file) {
+            try await phone.fetch.restoreRemnants(in: phone.package, mayFetch: { _ in true }, mayReplace: { true })
+        }
+        XCTAssertEqual(try Data(contentsOf: sound), PowerCut.cutShort.left)
+        try await phone.fetch.restoreRemnants(in: phone.package, mayFetch: { _ in true }, mayReplace: { true })
+        XCTAssertEqual(try Data(contentsOf: sound), PowerCut.whole)
     }
 
     /// Writes `text` as the file `path` of the book on `device`.
@@ -120,6 +156,105 @@ final class SyncBothFilesKeptTests: XCTestCase {
     }
 
     // MARK: - Both changes were sent
+
+    /// A name reused for another recording can reach an ordinary
+    /// download, a device with an unsent change, or a resumed fetch.
+    /// In each case the other bytes must be exportable from Kept Copies.
+    func testASecondSoundUnderTheSameNamePreservesBothRecordings() async throws {
+        let file = "minutes.wav", path = AudioEditPackage.setAsideTakesFolder + "/voice.caf"
+        let devices = try await makeDevices(4, texts: [file: "book", path: "first"], source: file)
+        let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.dropFirst().first)
+        let edited = try XCTUnwrap(devices.dropFirst(2).first), stopped = try XCTUnwrap(devices.last)
+        try write("unsent recording", as: path, on: edited)
+        var pointer = try XCTUnwrap(StoreFetch.pointer(in: stopped.package))
+        let index = try XCTUnwrap(pointer.files.firstIndex { $0.path == path })
+        pointer.files[index].onThisDevice = false
+        try StoreFetch.write(pointer, in: stopped.package)
+
+        try write("second recording", as: path, on: mac)
+        let next = try send(from: mac, source: file)
+        for device in [phone, edited, stopped] {
+            try await take(next, on: device, source: file)
+            if device.package == stopped.package { try await device.fetch.fetch(package: device.package) }
+            let keepsEdit = device.package == edited.package
+            XCTAssertEqual(text(of: path, on: device), keepsEdit ? "unsent recording" : "second recording")
+            XCTAssertEqual(try keptFiles(in: device.package), [keepsEdit ? "second recording" : "first"])
+        }
+    }
+
+    /// One device has a damaged history the sync never sees. The other
+    /// takes the very same deletions because no local edit depends on them.
+    func testADeviceOnlyHistoryKeepsItsSoundsWhenADeletionArrives() async throws {
+        let file = "minutes.wav", live = AudioEditPackage.takesFolder + "/live.caf"
+        let kept = AudioEditPackage.setAsideTakesFolder + "/stored.caf", original = AudioEditPackage.originalFile(forAudioFile: file)
+        let nested = AudioEditPackage.takesFolder + "/earlier/live.caf"
+        let texts = [file: "book", live: "live", kept: "stored", original: "original", nested: "earlier"]
+        let devices = try await makeDevices(3, texts: texts, source: file)
+        let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.dropFirst().first), other = try XCTUnwrap(devices.last)
+        let local = AudioEditPackage.historyPath + LibraryIndexQuarantine.nameMarker + "20261220T121100Z"
+        try write("damaged", as: local, on: phone)
+        let removed = [kept, live, original, nested]
+        try deleteInTextMouth(removed, in: mac.package)
+        let version = try send(from: mac, source: file)
+        let held = try await take(version, on: phone, source: file)
+        let accepted = try await take(version, on: other, source: file)
+        XCTAssertTrue(held.keptLocalChanges)
+        for path in removed {
+            XCTAssertEqual(try Data(contentsOf: phone.package.appendingPathComponent(path)), Data(try XCTUnwrap(texts[path]).utf8))
+            XCTAssertFalse(held.changedPaths.contains(path))
+            XCTAssertFalse(FileManager.default.fileExists(atPath: other.package.appendingPathComponent(path).path))
+            XCTAssertTrue(accepted.changedPaths.contains(path))
+        }
+    }
+
+    /// Before the first edit, the recording's origin record alone
+    /// identifies its take. It can be private to this device so far.
+    func testAnUnsentOriginKeepsTheOriginalRecording() async throws {
+        let book = "minutes.m4a", take = BookOrigin.originalTakeFileName
+        let devices = try await makeDevices(3, texts: [book: "rendered", take: "original"], source: book)
+        let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.dropFirst().first), other = try XCTUnwrap(devices.last)
+        let origin = BookOrigin(kind: .recording, recordedAt: Date(), duration: 1, inputDeviceName: "Test",
+                                originalTake: .init(fileName: take, lastEditedAt: Date(), policyOverride: .keep))
+        try origin.save(toPackage: phone.package)
+        try write("unreadable", as: BookOrigin.fileName, on: other)
+        try deleteInTextMouth([take], in: mac.package)
+        let version = try send(from: mac, source: book)
+        for device in [phone, other] {
+            let held = try await self.take(version, on: device, source: book)
+            XCTAssertTrue(held.keptLocalChanges)
+            XCTAssertEqual(try Data(contentsOf: device.package.appendingPathComponent(take)), Data("original".utf8))
+        }
+    }
+
+    #if DEBUG
+    /// An older app can add a history without taking the package lock.
+    /// Test both sides of sync's move to a private name (B350).
+    func testAHistoryArrivingDuringRemovalGetsItsSoundBack() async throws {
+        let file = "minutes.wav", sound = AudioEditPackage.setAsideTakesFolder + "/voice.caf"
+        for step in [StoreFetch.Step.lookedAt, .setAside] {
+            let devices = try await makeDevices(texts: [file: "book", sound: "recording"], source: file)
+            let mac = try XCTUnwrap(devices.first), phone = try XCTUnwrap(devices.last)
+            try deleteInTextMouth([sound], in: mac.package)
+            let version = try send(from: mac, source: file)
+            let path = phone.package.appendingPathComponent(sound)
+            let copy = LibraryIndexQuarantine.copyURL(for: AudioEditPackage.historyURL(in: phone.package), at: Date())
+            let incoming = Data("a list this device cannot read".utf8)
+            var fetch = phone.fetch
+            fetch.atStep = { reached, place in
+                if reached == step, place == path { try? incoming.write(to: copy) }
+            }
+            do {
+                _ = try await fetch.update(package: phone.package, to: version, takesDerivedText: false, source: file)
+                XCTFail("A late edit went unnoticed at \(step)")
+            } catch is StoreFetch.UpdateDeferred {}
+            XCTAssertEqual(try Data(contentsOf: copy), incoming)
+            XCTAssertEqual(try Data(contentsOf: path), Data("recording".utf8))
+            let retry = try await take(version, on: phone, source: file)
+            XCTAssertTrue(retry.keptLocalChanges)
+            XCTAssertEqual(try Data(contentsOf: path), Data("recording".utf8))
+        }
+    }
+    #endif
 
     /// Start Over puts the sound aside on one device. An unsent edit on
     /// the second still needs the take at its old path. A third device
@@ -2135,6 +2270,109 @@ final class SyncBothFilesKeptTests: XCTestCase {
         XCTAssertEqual(try keptFiles(in: devices[0].package), ["Track 2, from the Mac.", "Track 3, from the Mac."])
         XCTAssertEqual(try PhoneKeptCopy.list(in: devices[0].package).count, 1)
     }
+
+    /// A talking book of two tracks: how long each is and what it sounds like, and the name of its chapters.
+    private struct TalkingBook {
+        var seconds = [10, 20], sound = ["as read", "as read"], name = "Chapter"
+
+        /// Its files. As for a DAISY book, manifest.json gives each section's times in the tracks.
+        func files() throws -> [String: String] {
+            let sections = seconds.enumerated().map { index, end in
+                AudioSegment(title: "\(name) \(index + 1)", file: "0\(index + 1).mp3", startTime: 0, endTime: Double(end))
+            }
+            // The same book is always the same bytes.
+            let manifest = try StoredJSON.encoder(.sortedKeys).encode(AudioManifest(segments: sections))
+            var files = ["audio/manifest.json": String(decoding: manifest, as: UTF8.self)]
+            for (index, end) in seconds.enumerated() { files["audio/0\(index + 1).mp3"] = "\(end) seconds, \(sound[index])" }
+            return files
+        }
+
+        /// Whether the times in the manifest of `files` are those of the tracks beside it.
+        static func isWhole(_ files: [String: String]) throws -> Bool {
+            let manifest = try AudioManifest.decoded(from: Data((files["audio/manifest.json"] ?? "").utf8))
+            return try XCTUnwrap(manifest.segments).allSatisfy { section in
+                files["audio/" + section.file]?.hasPrefix("\(Int(section.endTime)) seconds") == true
+            }
+        }
+    }
+
+    /// What two devices change in a talking book before either has the other's change, in every combination, sent or not: the
+    /// names of its chapters, or the sound of a track, with the length it had or a shorter one, or all of it, for the same
+    /// new files. Both devices end with the same book, whose times are those of its tracks. New names never put an edited
+    /// track aside, and what isn't in use is a kept copy. Before, one device's manifest could come to lie beside the other's
+    /// tracks.
+    func testTheTimesOfATalkingBookStayWithItsSound() async throws {
+        let changes: [(told: String, make: (inout TalkingBook, _ device: String) -> Void)] = [
+            ("names", { $0.name = $1 }),
+            ("cuts track 1", { $0.seconds[0] -= $1.count; $0.sound[0] = $1 }), ("cuts track 2", { $0.seconds[1] -= $1.count; $0.sound[1] = $1 }),
+            ("filters track 1", { $0.sound[0] = $1 }), ("filters track 2", { $0.sound[1] = $1 }),
+            ("replaces all", { book, _ in book = TalkingBook(seconds: [5, 6], sound: ["new", "new"], name: "Part") }),
+        ]
+        let before = try TalkingBook().files()
+        for first in changes {
+            for second in changes {
+                for isSent in [true, false] {
+                    let told = "the Mac \(first.told), the iPhone \(second.told), \(isSent ? "sent" : "not sent")"
+                    let devices = try await makeDevices(texts: before, source: "audio")
+                    var made: [[String: String]] = []
+                    for (device, (change, name)) in zip(devices, [(first, "Mac"), (second, "iPhone")]) {
+                        var book = TalkingBook()
+                        change.make(&book, name)
+                        made.append(try book.files())
+                        for (path, text) in try book.files() where text != self.text(of: path, on: device) { try write(text, as: path, on: device) }
+                    }
+                    let mine = try send(from: devices[0], source: "audio")
+                    if isSent {
+                        try await take(try send(from: devices[1], source: "audio"), on: devices[0], source: "audio")
+                    } else {
+                        try await take(mine, on: devices[1], source: "audio")
+                    }
+                    // Each sends what it still has to, and the other takes it.
+                    for (from, to) in [(0, 1), (1, 0)] {
+                        try await take(try send(from: devices[from], source: "audio"), on: devices[to], source: "audio")
+                    }
+                    let book = try files(on: devices[0])
+                    XCTAssertEqual(book, try files(on: devices[1]), told)
+                    XCTAssertTrue(try TalkingBook.isWhole(book), told)
+                    // The same files, or changes to different ones that go together, are all in the book.
+                    let goTogether = made[0] == made[1] || before.allSatisfy { made[0][$0] == $1 || made[1][$0] == $1 }
+                    for (device, files) in zip(devices, made) {
+                        let kept = try keptFiles(in: device.package)
+                        if goTogether { XCTAssertEqual(kept, [], told) }
+                        for (path, text) in files where before[path] != text && book[path] != text {
+                            XCTAssertTrue(kept.contains(text), "\(told): \(path)")
+                            XCTAssertFalse(path.hasSuffix("mp3") && first.told != second.told && [first.told, second.told].contains("names"), told)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #if DEBUG
+    /// The update that brings another device's edit of a talking book is stopped as any of its files moves in, and goes on
+    /// later. The names changed here must not stay beside the sound that came first.
+    func testATalkingBookIsWholeAfterAStop() async throws {
+        let edited = TalkingBook(seconds: [7, 14], sound: ["cut", "cut"])
+        for (own, isSent) in [(TalkingBook(name: "Part"), false), (TalkingBook(name: "Part"), true), (TalkingBook(seconds: [10, 19]), true)] {
+            for path in try edited.files().keys.sorted() {
+                for step in [StoreFetch.Step.lookedAt, .setAside] {
+                    let devices = try await makeDevices(texts: TalkingBook().files(), source: "audio")
+                    for (device, book) in zip(devices, [own, edited]) {
+                        for (path, text) in try book.files() where text != self.text(of: path, on: device) { try write(text, as: path, on: device) }
+                    }
+                    if isSent { try send(from: devices[0], source: "audio") }
+                    let version = try send(from: devices[1], source: "audio"), told = "\(own), \(isSent), \(step) \(path)"
+                    let name = (path as NSString).lastPathComponent
+                    let stopped = try await left(devices[0], by: version, at: step, of: name, source: "audio")
+                    try await take(version, on: stopped, source: "audio")
+                    for (path, text) in try edited.files() { XCTAssertEqual(self.text(of: path, on: stopped), text, told) }
+                    XCTAssertTrue(try keptFiles(in: stopped.package).contains(XCTUnwrap(own.files()["audio/manifest.json"])), told)
+                }
+            }
+        }
+    }
+    #endif
 
     /// Replace Existing gave a whole audiobook other tracks here, while the other device gave one of its tracks a new name
     /// and left the rest as they were. The two have no track in common then: the audiobook here stays, and the package never

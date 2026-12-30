@@ -46,6 +46,7 @@ A book opened from the Reading List also has Previous in Reading List and Next i
 - VoiceOver says which book, once: "Starting: Dune" from a book that was playing, which then plays, or "Opening: Dune" from one that wasn't.
 - With no book that way nothing changes, and VoiceOver says why, as in "No more books in folder." or "No next book in the reading list."
 - The book you leave is saved at its place and closed, and its row in the Library shows that place.
+  If its Bookmarks, Headings, Go To, or Search in Book is open as the next book starts, the sheet closes; a bookmark's note stays open until you finish it.
 - A running sleep timer goes on with the move, as on the Mac, and with a book you open from the Library once it plays.
   If you leave that book unplayed, the timer stays with the book still open.
   A timer that already fades the sound out ends as the other book plays, and VoiceOver says so.
@@ -100,7 +101,6 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   A bookmark with a note is removed only after a question, here and with Remove bookmark in the reader.
   Remove takes only the bookmark the question named: if it changed meanwhile, as when a sync brings another note, VoiceOver says "Bookmark 3 changed.
   Nothing was removed."
-  To search every book at once, use Search Library on the Library screen (see [Search Library](search-library.md#on-the-iphone)).
 - In a text book, Go to Spoken Passage follows Export this book and opens no sheet: it takes VoiceOver to the paragraph being spoken (see Show text as, below).
 - [Move to Library…](feeds-on-iphone.md#move-to-library) appears for an episode or article downloaded in its feed.
   The book stays open.
@@ -108,10 +108,13 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
 - Edit Audio… follows Export this book, for the audiobooks whose Library row offers it.
   It closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
   See [Editing audio](editing-audio.md).
-- [The transcript commands](transcribing.md#on-the-iphone) follow for an audiobook, [Describe Pictures…](describing-pictures.md) for an EPUB or FictionBook, and [Reload from Web](book-information.md#web-address-and-reading) for a book added from a web address.
+- [The transcript commands](transcribing.md#on-the-iphone) follow for an audiobook, [Describe Pictures…](describing-pictures.md) for books whose pictures TextMouth can use, and [Reload from Web](book-information.md#web-address-and-reading) for a book added from a web address.
 - Edit Text… is for a text book that is no feed's article and has no password, and for a transcribed audiobook.
   Edit Manifest… is for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
+- [Search Library…](search-library.md#on-the-iphone) searches the text of all your books, or just the folder or view you came from.
+- [Release Media Controls](reader-media-and-sleep-timer.md#stop-and-release-media-controls) stops the book and lets other apps take the controls, and appears only while this book holds them.
+- [Sync Now](syncing-on-iphone.md#sync-now) syncs without leaving the book when sync is on and no removals are held for you to check.
 - Just before Speak Info, [Speak Import Progress](import-progress-and-errors.md#cancel-and-speaking-the-overlay) appears while files are being copied or imported, and Speak Download Progress while a feed download runs.
   VoiceOver reads the latest progress after the menu closes.
 
@@ -200,7 +203,7 @@ Plain text, until you choose, is the text described under Book content above.
   The book goes on playing, and Plain text shows it as before.
 
 ## The formatted text's structure
-<!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift -->
+<!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/FormattedTextTreeUITests.swift -->
 
 Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
 The words are the same as in Plain text, and so are the speech and the highlight that follows it.
@@ -220,7 +223,7 @@ The words are the same as in Plain text, and so are the speech and the highlight
   VoiceOver's list of form controls shows the boxes without their words.
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
-  A link to a web or mail address is a link (see the next section); any other link is shown as its words, and only its words.
+  TextMouth's page has links for Markdown footnotes, web and mail addresses, and shows only the words of other links.
 - A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book whose saved text can't be read just then show paragraphs, headings, and page breaks.
   An audiobook has no text to format.
 - For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
@@ -239,14 +242,29 @@ Limits today:
 - VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, however TextMouth marks that cell.
   No other cell has extra words.
 
+### Equations
+<!-- id: iphone-formatted-equations; keys: VoiceOver, MathML, fraction; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Views/Reader/FormattedTextScript.swift -->
+
+TextMouth's page keeps the parts of a complete [equation](what-textmouth-reads.md#equations) for VoiceOver to explore.
+The highlight follows the equation as a whole, even when the voice is reading just the top of a fraction.
+
+### Markdown footnotes
+<!-- id: iphone-markdown-footnotes; keys: Footnote 1, Return to previous reading position, Go To; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthiOSUITests/FormattedTextTreeUITests.swift -->
+
+Double-tap a [Markdown footnote](reads-text-files.md#footnotes-in-markdown) link, such as "Footnote 1", to move the text and VoiceOver to the note.
+Speech keeps its place.
+Return, after Go To, brings you back to the very link you pressed.
+VoiceOver calls the button "Return to previous reading position".
+On a hardware keyboard, press Command-Left Bracket.
+
 ## Web links in formatted text
 <!-- id: iphone-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, touch and hold; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift -->
 
 A link in a chapter to a web address (http or https) or to a mail address (mailto) is a link in the formatted text.
-In TextMouth's own page any other link stays its words; in a book's own pages a link to another place in the book moves the text there (see the next section).
+A link within the book can also take you to a Markdown footnote or to another place in the book's own pages (see the next section).
 A link changes nothing about the speech or the highlight.
 
-- VoiceOver reads a link's words and then "Link".
+- VoiceOver reads a web or mail link's words and then "Link".
   A double tap on it asks "Open example.com in your browser?", naming only the site; a mail link asks "Write to someone@example.com in your mail app?"
 - The question has two buttons, Cancel and Open.
   Cancel comes first and is the default; Open opens the link in your browser or mail app.
@@ -345,6 +363,7 @@ An audiobook's [Book Settings](book-information.md) begins with its speed and pi
 The controls are the Mac's, with the same words (see [Reader windows](reader-windows.md#a-books-own-settings)):
 - Audio speed, which VoiceOver reads as "Audio speed, 1.25 times speed", and Audio pitch under it, "Audio pitch, 1.25 times pitch", each a slider that moves by 0.05 times, the pitch from 0.5 to 2 times.
   The pitch changes the sound of the recording without changing its speed, and its costs are in [Speed and pitch](reads-audiobooks.md#speed-and-pitch).
+- [Pause between headings](book-information.md#pause-between-headings), the same slider as in a text book.
 - When this book ends, a row that opens its choices.
 - Save to Global Settings, which makes the book's speed and pitch the defaults of every audiobook without its own, and Reset.
   Its words are Reset to Normal Speed and Pitch while both defaults are normal, and Reset to Global Settings once either is another.

@@ -129,6 +129,36 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         XCTAssertFalse(button(beginning: StandInFeed.title, in: app).exists)
     }
 
+    /// Both ways into Paste open the ordinary sheet. Cancel returns to the
+    /// same button without a transfer. The clipboard belongs to this launch.
+    func testPasteWebAddressFromAddToLibraryAndTheKeyboard() throws {
+        try requireSound("Command-V and the Web address field")
+        let address = "news.example/daily"
+        let app = try launch(sendingBookAt: nil, environment: [
+            "TEXTMOUTH_UI_WEB_CLIPBOARD": address, "TEXTMOUTH_UI_KEYBOARD": "1",
+        ])
+        let add = app.buttons["Add to Library"]
+        XCTAssertTrue(add.becomesHittable(within: Self.patience))
+        pressFirstCommandKey(in: app)
+        let sheet = app.navigationBars["Add from URL"]
+        /// Read what the listener can review, then leave without adding it.
+        func checkAndCancel() {
+            XCTAssertTrue(sheet.appears(within: Self.patience), "Paste left the Library unchanged:\n\(app.debugDescription)")
+            let field = app.textFields["Web address"]
+            XCTAssertTrue(field.appears(within: Self.patience))
+            XCTAssertEqual(field.value as? String, "https://" + address)
+            XCTAssertTrue(app.buttons["Add"].isEnabled)
+            closeSheet(titled: "Add from URL", with: "Cancel", in: app)
+            XCTAssertTrue(add.becomesHittable(within: Self.patience))
+        }
+        add.press(forDuration: 1.5)
+        tap(app.buttons["Paste Web Address"], until: sheet, in: app, what: "Paste Web Address")
+        checkAndCancel()
+        try waitUntilStill(app)
+        app.typeKey("v", modifierFlags: .command)
+        checkAndCancel()
+    }
+
     /// Only a book with a saved address offers Reload from Web. Add a page
     /// from the in-process server, then check both menus on that same book.
     func testWebPageOffersReloadInTheLibraryAndReader() throws {
@@ -452,7 +482,9 @@ final class ScreenOpeningUITests: TextMouthUITestCase {
         }
         try press("/")
         assertStaysOpen(shortcuts, in: app)
-        for (name, key) in [("Settings", "Comma"), ("Search Library: Stop", "Period"), ("Edit Details: Save", "Return")] {
+        for (name, key) in [
+            ("Settings", "Comma"), ("Paste Web Address", "V"), ("Search Library: Stop", "Period"), ("Edit Details: Save", "Return"),
+        ] {
             let row = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", name, "Command + \(key)")).firstMatch
             XCTAssertTrue(row.exists, "The Library's list has no \(name):\n\(app.debugDescription)")

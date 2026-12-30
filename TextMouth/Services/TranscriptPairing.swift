@@ -309,7 +309,7 @@ enum TranscriptPairing: Sendable, Equatable {
         }
         // The plan lists the same tracks the files were found beside, each
         // once, in the same order.
-        let foundByTrack = Dictionary(found.map { ($0.trackPath, $0) }, uniquingKeysWith: { earlier, _ in earlier })
+        let foundByTrack = found.dictionaryKeepingFirst { ($0.trackPath, $0) }
         var outcomes = plan.files.compactMap { track in
             foundByTrack[track.path].map { read($0, fitting: track) }
         }
@@ -317,10 +317,7 @@ enum TranscriptPairing: Sendable, Equatable {
         guard let first = kept.first else { return outcomes }
         do {
             let transcript = try OutsideTranscript.transcript(
-                sentencesByFile: Dictionary(
-                    kept.map { ($0.file.trackPath, $0.sentences) },
-                    uniquingKeysWith: { earlier, _ in earlier }
-                ),
+                sentencesByFile: kept.dictionaryKeepingFirst { ($0.file.trackPath, $0.sentences) },
                 plan: plan,
                 source: TranscriptSource(
                     origin: .imported,
@@ -445,7 +442,7 @@ extension TranscriptionWording {
     /// but wasn't attached as the book's transcript: The file isn't a WebVTT
     /// transcript TextMouth can read."
     static func transcriptNotAttached(fileName: String, reason: String) -> String {
-        // Translators: Notice after an import: a transcript file found beside the audio was not attached. %1$@ is the file's name; %2$@ is the reason, a sentence.
+        // Translators: Post-import notice: transcript file beside audio not attached. %1$@: file name. %2$@: reason sentence.
         InterfaceText.line("transcription.transcriptNotAttached", "“\(fileName)” beside the audio wasn't attached: \(reason)")
     }
 
@@ -457,7 +454,7 @@ extension TranscriptionWording {
     /// “03.vtt”, “07.vtt”, and “09.srt”. The debug log says why."
     static func transcriptsNotAttached(fileNames: [String]) -> String {
         let list = transcriptFileList(fileNames)
-        // Translators: Notice after an import: several transcript files found beside the audio were not attached. %@ is their names as a list, such as "“03.vtt”, “07.vtt”, and “09.srt”".
+        // Translators: Post-import notice. %@: file name list, such as "“03.vtt”, “07.vtt”, and “09.srt”".
         return InterfaceText.line("transcription.transcriptsNotAttached", "These transcript files beside the audio weren't attached: \(list). The debug log says why.")
     }
 
@@ -465,7 +462,7 @@ extension TranscriptionWording {
     static func transcriptFileList(_ fileNames: [String]) -> String {
         let named = fileNames.prefix(transcriptFilesNamedAtMost).map { "“\($0)”" }
         let rest = fileNames.count - named.count
-        // Translators: The last item of a list of file names, standing for the files not named. %lld is how many more files there are.
+        // Translators: Last item of a truncated list of file names, playlist entries, or names. %lld: remaining count.
         let more = InterfaceText.line("common.countMore", "\(number: rest) more")
         return CountWording.list(rest > 0 ? named + [more] : named)
     }
@@ -491,10 +488,10 @@ extension TranscriptionWording {
     ///   - isPhone: Whether the words are the iPhone's; a test passes either,
     ///     so both are pinned on the Mac.
     static func broughtTranscriptNotUsed(fileName: String?, isPhone: Bool = ThisDevice.isPhone) -> String {
-        // Translators: The reason, in a notice after an import, that a transcript file beside the audio was not attached: Replace Existing kept the existing copy's own transcript.
+        // Translators: Post-import notice reason: Replace Existing kept existing transcript.
         let reason = InterfaceText.line("transcription.broughtTranscriptNotUsed.replacing", "Replacing kept the existing copy's transcript.")
         guard let fileName else {
-            // Translators: Notice after an import: the transcript files beside each track's audio were not attached. %@ is the reason, a sentence.
+            // Translators: Post-import notice: transcript files beside audio not attached. %@: reason sentence.
             return InterfaceText.line("transcription.broughtTranscriptNotUsed.attached", "The transcript files beside the audio weren't attached: \(reason)")
         }
         return SentenceWording.joined([transcriptNotAttached(fileName: fileName, reason: reason), howToAttach(isPhone: isPhone)])
@@ -503,9 +500,9 @@ extension TranscriptionWording {
     /// Where to attach an unused caption on this device.
     static func howToAttach(isPhone: Bool = ThisDevice.isPhone) -> String {
         isPhone
-            // Translators: Last sentence of a notice after an import on the iPhone, saying how to attach the transcript file by hand. %@ is the name of the Attach Transcript command, which is in Book Actions, a button of the iPhone's reader: keep that name the same as the button's.
+            // Translators: Last sentence of iPhone post-import notice. %@: Attach Transcript command. Match Book Actions button name.
             ? InterfaceText.line("transcription.broughtTranscriptNotUsed.phone", "To use it, open the book and choose \(attachCommandTitle) in Book Actions.")
-            // Translators: Last sentence of a notice after an import, saying how to attach the transcript file by hand. %@ is the name of the Attach Transcript command in the Book menu.
+            // Translators: Last sentence of post-import notice. %@: Attach Transcript command in Book menu.
             : InterfaceText.line("transcription.broughtTranscriptNotUsed.choose", "To use it, open the book and choose \(attachCommandTitle) from the Book menu.")
     }
 }

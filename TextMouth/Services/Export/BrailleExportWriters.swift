@@ -72,7 +72,7 @@ struct BRFExportWriter: TextExportWriter {
     /// The picker's hint. It says "braille", not "braille ASCII": the options
     /// may write a BRF in Eurobraille or in Unicode braille patterns.
     var hint: String {
-        // Translators: The hint of the Convert to picker in the Export dialog while BRF is chosen. Braille Ready Format is the name of the file format.
+        // Translators: Hint of Export Convert to picker for BRF. Braille Ready Format: file format name.
         InterfaceText.line("brfExportWriter.hint", "Braille Ready Format: pages of braille, for braille displays and embossers.")
     }
     let fileExtension = "brf"
@@ -112,7 +112,7 @@ struct PEFExportWriter: TextExportWriter {
     let id = "pef"
     let name = "PEF"
     var hint: String {
-        // Translators: The hint of the Convert to picker in the Export dialog while PEF is chosen. Portable Embosser Format is the name of the file format.
+        // Translators: Hint of Export's Convert to picker (PEF). Portable Embosser Format is a format name.
         InterfaceText.line("pefExportWriter.hint", "Portable Embosser Format: pages of Unicode braille in XML, for embossers.")
     }
     let fileExtension = "pef"

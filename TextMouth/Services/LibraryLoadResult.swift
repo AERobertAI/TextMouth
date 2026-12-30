@@ -70,13 +70,13 @@ struct LibraryIndexReadFailure {
         }
         switch (error as? CocoaError)?.code {
         case .fileReadNoPermission?:
-            // Translators: Why the library index could not be loaded: macOS refused TextMouth permission to read it.
+            // Translators: Library index load error: macOS refused read permission.
             return InterfaceText.line("libraryIndexReadFailure.fileReadNoPermission", "TextMouth does not have permission to read the file.")
         case .fileReadNoSuchFile?:
-            // Translators: Why the library index could not be loaded: the file vanished during the read.
+            // Translators: Library index load error: file disappeared during read.
             return InterfaceText.line("libraryIndexReadFailure.fileReadNoSuchFile", "The file disappeared while TextMouth was reading it.")
         default:
-            // Translators: Why the library index could not be loaded: a read error. %@ is the system's own description of the error.
+            // Translators: Library index load error. %@: system error description.
             return InterfaceText.line("libraryIndexReadFailure.other", "The file could not be read. \(error.localizedDescription)")
         }
     }
@@ -131,25 +131,25 @@ enum LibraryIndexRecoveryError: LocalizedError {
     func description(isPhone: Bool) -> String {
         switch self {
         case .indexUnreadable:
-            // Translators: Why a command that acts on the library index was refused: the index can't be read yet. Try Again and Rebuild Library Index are button names in the Library window.
+            // Translators: Error when index command is refused. "Try Again" and "Rebuild Library Index": button names.
             return InterfaceText.line("libraryIndexRecoveryError.indexUnreadable", "The library index can't be read. Choose Try Again or Rebuild Library Index in the Library window first.")
         case .couldNotPreserve(let url):
             let file = LibraryIndexReadFailure.name(of: url, isPhone: isPhone)
             return SentenceWording.joined([
-                // Translators: First sentence of why Rebuild Library Index replaced nothing. %@ is the file's path on a Mac, and its name on an iPhone.
+                // Translators: Rebuild Library Index refusal, first sentence. %@: file path (Mac) or name (iPhone).
                 InterfaceText.line("libraryIndexRecoveryError.couldNotPreserve", "TextMouth could not save a copy of \(file), so it left that file unchanged."),
                 // Only TextMouth writes in its folder on an iPhone, so what
                 // stops a copy there is a full iPhone.
                 isPhone
-                    // Translators: Last sentence of why Rebuild Library Index replaced nothing on an iPhone: what to do.
+                    // Translators: iPhone Rebuild Library Index refusal, last sentence.
                     ? InterfaceText.line("libraryIndexRecoveryError.freeSpacePhone", "Free some space on this iPhone, then try again.")
-                    // Translators: Last sentence of why Rebuild Library Index replaced nothing: what to do.
+                    // Translators: Rebuild Library Index refusal, last sentence.
                     : InterfaceText.line("libraryIndexRecoveryError.couldNotPreserveFix", "Make sure its folder can be written to, then try again."),
             ])
         case .indexReadableAgain:
             // Said after "The library index was not rebuilt." (the recovery
             // sheet's outcome), so it names the index once.
-            // Translators: Why Rebuild Library Index replaced nothing: the library index can be read again. It follows the sentence "The library index was not rebuilt.", so "It" is the index. Try Again is a button name.
+            // Translators: Rebuild Library Index refusal (follows "not rebuilt"). "It": index. "Try Again": button name.
             return InterfaceText.line("libraryIndexRecoveryError.indexReadableAgain", "It can be read again now. Choose Try Again to use it.")
         }
     }

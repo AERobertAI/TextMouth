@@ -23,6 +23,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
     case voice
     case navigation
     case rewindOnResume
+    case playback
     case punctuationPauses
     /// The text rules, Repeated Symbols, and pronunciation lexicons (DR32): the Mac's Text tab, after the other
     /// setting of how text is prepared for the voice.
@@ -69,6 +70,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
         case .voice: return Words.voice.title
         case .navigation: return Words.navigation.title
         case .rewindOnResume: return Words.rewindOnResume.title
+        case .playback: return SettingsWording.playbackTab
         case .punctuationPauses: return Words.punctuationPauses.title
         case .text: return SettingsWording.textTab
         case .endOfBook: return Words.endOfBook.title
@@ -223,6 +225,9 @@ struct PhoneGestureStepChange: Equatable {
 
 // MARK: - Sliders and Steppers
 
+/// Existing phone controls use the shared adjustment under their original name.
+typealias PhoneSettingsAdjustment = SettingsAdjustment
+
 /// A setting changed in steps, by a slider or a stepper: what it says, and
 /// what one step does.
 ///
@@ -230,7 +235,7 @@ struct PhoneGestureStepChange: Equatable {
 /// flick up or down moves one step, so the step isn't left to the control: a
 /// slider's flick commonly moves 10 percent otherwise (REPORTED, AppleVis, in
 /// the spec's research).
-struct PhoneSettingsAdjustment: Sendable {
+struct SettingsAdjustment: Sendable {
     /// Which way a step goes.
     enum Direction: Sendable {
         case up
@@ -271,6 +276,16 @@ struct PhoneSettingsAdjustment: Sendable {
     /// `value` to six decimal places, far finer than any step here.
     private static func tidied(_ value: Double) -> Double {
         (value * 1_000_000).rounded() / 1_000_000
+    }
+
+    /// Book Settings offers one more stop below None for the global pause.
+    static func headingPause(following global: Double? = nil) -> Self {
+        let range = SettingsPolicy.headingPauseSeconds.range
+        return Self(
+            label: SettingsWording.headingPause, hint: SettingsWording.headingPauseHint,
+            range: global == nil ? range : SettingsPolicy.inheritHeadingPause...range.upperBound,
+            step: SettingsPolicy.headingPauseStep, words: { SettingsWording.headingPauseValue($0, following: global) }
+        )
     }
 
     /// New Recording uses the same five-second steps as the Mac.
@@ -769,6 +784,8 @@ struct PhoneSettingsVoiceOffer {
 
     /// - Parameters:
     ///   - current: The voice chosen, or nil when it names no voice here.
+    ///   - unoffered: What is said of a voice chosen that isn't here
+    ///     (`SettingsViewModel.unofferedVoiceLabel`).
     ///   - forLanguage: The voices of the language chosen.
     ///   - installed: Every voice, of any language.
     ///   - hasListed: Whether the voices have been listed yet. Before the
@@ -776,6 +793,7 @@ struct PhoneSettingsVoiceOffer {
     ///     opens, and its sheet fills as the list arrives.
     init(
         current: VoiceOption?,
+        unoffered: String? = nil,
         forLanguage: [VoiceOption],
         installed: [VoiceOption],
         hasListed: Bool
@@ -789,7 +807,7 @@ struct PhoneSettingsVoiceOffer {
 
         choices = offered.map { PhoneChoice(id: $0.identifier, label: $0.choiceLabel) }
         canOpen = !hasNothingToOffer
-        rowValue = hasNothingToOffer ? BookSettingsWording.noVoices : current?.choiceLabel ?? ""
+        rowValue = hasNothingToOffer ? BookSettingsWording.noVoices : current?.choiceLabel ?? unoffered ?? ""
     }
 }
 
@@ -1078,19 +1096,19 @@ final class PhoneFeedPermission: ObservableObject {
 extension PhoneSettingsWording {
     /// The phone combines all feeds from one background check.
     static var backgroundNotifications: String {
-        // Translators: Switch in Feeds. Turning it on may prompt for permission to send notifications while TextMouth is in the background.
+        // Translators: Switch in Feeds; may prompt for notification permission.
         InterfaceText.line("phoneFeed.backgroundNotifications", "Allow notifications about new episodes while TextMouth is in the background")
     }
 
     /// Spoken as part of the switch label and visible below the switch.
     static var notificationsOff: String {
-        // Translators: A switch and caption in Feeds when iOS won't show notifications. Settings is the iPhone's Settings app.
+        // Translators: Switch and caption in Feeds. Settings is the iPhone Settings app.
         InterfaceText.line("phoneFeed.notificationsOff", "Notifications for TextMouth are off in iPhone Settings.")
     }
 
     /// Direct link to the notification settings for this app.
     static var openNotificationSettings: String {
-        // Translators: Button opening TextMouth's notification settings in the iPhone Settings app.
+        // Translators: Button opening notification settings in iPhone Settings app.
         InterfaceText.line("phoneFeed.openNotificationSettings", "Open Notification Settings")
     }
 }

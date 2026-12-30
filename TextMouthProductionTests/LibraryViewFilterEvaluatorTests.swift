@@ -796,8 +796,8 @@ final class LibraryViewFilterEvaluatorTests: XCTestCase {
     // MARK: - Helpers
 
     /// "Series contains" and "narrator contains" (FU100) match the book's
-    /// own line, ignoring case; a book without one matches neither, and
-    /// meets "does not contain".
+    /// own line, ignoring case and the kind of apostrophe; a book without one
+    /// matches neither, and meets "does not contain".
     func testSeriesAndNarratorConditionsMatchTheBooksLines() {
         func book(_ title: String, series: String?, narrator: String?) -> Book {
             var book = Book(title: title, format: .audio, filePath: "/nonexistent/\(title)", md5Hash: title)
@@ -806,7 +806,7 @@ final class LibraryViewFilterEvaluatorTests: XCTestCase {
             return book
         }
         let books = [
-            book("Ferry", series: "Harbor Tales", narrator: "Ines Vale"),
+            book("Ferry", series: "Harbor Tales", narrator: "Ines O\u{2019}Vale"),
             book("Mast", series: nil, narrator: nil),
             book("Vale of Harbor", series: "", narrator: "Ott")
         ]
@@ -817,6 +817,7 @@ final class LibraryViewFilterEvaluatorTests: XCTestCase {
         XCTAssertEqual(listed(.seriesContains("HARBOR")), ["Ferry"])
         XCTAssertEqual(listed(.seriesContains("harbor"), not: true), ["Mast", "Vale of Harbor"])
         XCTAssertEqual(listed(.narratorContains("vale")), ["Ferry"])
+        XCTAssertEqual(listed(.narratorContains("o'vale")), ["Ferry"])
         XCTAssertEqual(listed(.narratorContains("vale"), not: true), ["Mast", "Vale of Harbor"])
     }
 

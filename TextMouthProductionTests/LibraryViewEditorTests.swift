@@ -431,6 +431,17 @@ extension LibraryViewEditorTests {
         XCTAssertEqual(model.conditions.count, 20)
     }
 
+    /// Add Condition names what it added. On the Mac it said nothing, and
+    /// the new controls stand above its button.
+    @MainActor
+    func testAnAddedConditionIsSaid() throws {
+        let added = try XCTUnwrap(LibraryViewEditorModel().addCondition())
+        XCTAssertEqual(
+            LibraryViewEditorSheet.saidAdded(added, number: 1, folders: LibraryFolderChoices([])),
+            "Condition 1: format is EPUB"
+        )
+    }
+
     /// Cancel asks for changes to any field, and not after undoing them.
     @MainActor
     func testDiscardComparesAllEditorInputs() throws {

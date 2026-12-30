@@ -12,6 +12,29 @@ import XCTest
 /// it speaks.
 @MainActor
 final class FeedItemUIRowsTests: XCTestCase {
+    /// VoiceOver, braille and the visible row give the same elapsed time
+    /// without a local download, its duration or its content index.
+    func testWaitingEpisodeSaysNotDownloadedAndTwelveMinutesIn() async throws {
+        let world = try FeedTestWorld(self, label: "SyncWaitingEpisodeRow")
+        let feed = try await subscribe(world, items: [
+            FeedXML.Item(guid: "one", title: "Part One", published: world.day(-2), enclosure: "https://media.example/1.mp3")
+        ])
+        let item = try XCTUnwrap(world.center.store.record(of: feed.id)?.item("guid:one"))
+        let episode = SyncEpisode(feedID: feed.id, itemID: item.id)
+        let position = ReadingPosition(characterOffset: 10, globalCharacterOffset: Int(720 * ReaderViewModel.audioCharsPerSecond))
+        let mark = Bookmark(number: 1, chapterIndex: 0, characterOffset: 1)
+        world.library.setWaitingEpisodes([episode: SyncEpisodeState(position: position, bookmarks: [mark])])
+        let row = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: 1)
+        XCTAssertEqual(row.label, "Part One, Not Downloaded, 12 minutes in, 1 bookmark, \(FeedWording.itemDate(world.day(-2)))")
+        XCTAssertEqual(row.kept?.shownParts, ["12 minutes in", "1 bookmark"])
+        XCTAssertEqual(row.kept?.shownParts.first, HeadingNavigatorView.timeIn(720))
+        let phone = PhoneFeedRows.itemRow(row)
+        XCTAssertEqual(phone.label, row.label)
+        XCTAssertTrue(phone.detail?.contains("12 minutes in, 1 bookmark") == true)
+        let saved = SyncEpisodeState(position: position)
+        XCTAssertEqual(FeedKeptProgress(saved, isArticle: true, isPlayed: false).spokenParts, ["In Progress"])
+        XCTAssertTrue(FeedKeptProgress(saved, isArticle: false, isPlayed: true).spokenParts.isEmpty)
+    }
 
     // MARK: - A Kept Record's Place
 
@@ -209,6 +232,7 @@ final class FeedItemUIRowsTests: XCTestCase {
             ("a voice", { $0.localVoiceID = "com.apple.voice.compact.en-GB.Daniel" }),
             ("a speed", { $0.localWPM = 220 }),
             ("a pitch", { $0.localPitch = 1.1 }),
+            ("no pause between headings", { $0.localHeadingPause = 0 }),
             ("headings skipped", { $0.skippedHeadingIDs = ["chapter-2"] }),
             ("an end of its own", { $0.localEndOfBookBehavior = "stop" }),
             ("a skip forward", { $0.localSkipForwardUnit = "30s" }),
@@ -226,6 +250,7 @@ final class FeedItemUIRowsTests: XCTestCase {
         // Gone back to a chapter at a time, as every book shows (FR95).
         var goneBack = plain
         goneBack.formattedTextScope = "chapter"
+        goneBack.localHeadingPause = SettingsPolicy.inheritHeadingPause
         XCTAssertFalse(goneBack.hasOwnSettings)
     }
 

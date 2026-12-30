@@ -28,7 +28,7 @@ enum PhoneHeadingsVocabulary {
     /// A heading row's hint: what choosing it does, never a gesture.
     static var rowHint: String {
         // The Mac's row says the same words from its own view, so the key is shared.
-        // Translators: Hint of a heading's row in the headings list: what choosing it does.
+        // Translators: VoiceOver hint of a heading row in Headings list.
         InterfaceText.line("common.goesToThisHeadingAndCloses", "Goes to this heading and closes the list.")
     }
 }

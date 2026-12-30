@@ -58,16 +58,20 @@ final class SyncSettingsUITests: TextMouthUITestCase {
         leaveSettings(in: app)
     }
 
-    /// Set Up through a sandbox folder, then Stop, as VoiceOver reads them: the Debug seam (TEXTMOUTH_SYNC_FOLDER) takes the
-    /// test's folder for the one the picker would give, since a test can't drive the system's picker. Sync turns on, the
-    /// controls become Sync Now and Stop Syncing…, the status stops saying "Sync is off.", and Stop Syncing… asks first and
-    /// puts the section back. Nothing here touches iCloud Drive or the person's library: the folder is made in the test's
-    /// own temporary folder.
-    func testSetUpAndStopThroughASandboxFolder() throws {
+    /// Use a temporary folder in place of the system picker. Where a book
+    /// is wanted, import it before setting up sync. Nothing touches iCloud.
+    private func setUpInSandbox(withBook: Bool) throws -> XCUIApplication {
         let parent = FileManager.default.temporaryDirectory.appendingPathComponent("sync-ui-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true)
-        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_SYNC_FOLDER": parent.path], settingsAt: .sync)
-        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
+        let environment = ["TEXTMOUTH_SYNC_FOLDER": parent.path]
+        let app: XCUIApplication
+        if withBook {
+            app = try launchIntoTheReader(environment: environment, settingsAt: .sync)
+            tap(app.navigationBars.buttons.element(boundBy: 0), until: app.buttons["Settings"], in: app, what: "Back")
+        } else {
+            app = try launch(sendingBookAt: nil, environment: environment, settingsAt: .sync)
+        }
+        openSettings(in: app)
         let setUp = app.buttons[Self.setUp]
         // Scrolled with the screen left still: a tap while the list still coasts from a swipe only stops the scroll, and
         // Set Up Sync… is never pressed (train 1129-0333, where the section still said "Sync is off." after the tap).
@@ -80,13 +84,36 @@ final class SyncSettingsUITests: TextMouthUITestCase {
 
         // Sync is on: its two buttons are there, and the section no longer says it is off.
         let syncNow = app.buttons["Sync Now"]
-        let stop = app.buttons["Stop Syncing…"]
         // Sync's two settings (Books on this device, and the days) now come before the buttons, which a list may not have
         // drawn yet: scroll until Sync Now is there.
         Self.repeatUntil(syncNow.waitForExistence(timeout: 3), atMost: 20) {
             app.swipeUp()
         }
         XCTAssertTrue(syncNow.appears(within: 60), "Sync Now never appeared:\n\(app.debugDescription)")
+        return app
+    }
+
+    /// Once sync is on, a reader without a keyboard can ask for a sync
+    /// without leaving the book or starting playback.
+    func testSyncNowInBookActionsLeavesTheBookOpen() throws {
+        let app = try setUpInSandbox(withBook: true)
+        let row = button(beginning: Self.bookTitle, in: app)
+        tap(app.navigationBars["Settings"].buttons.element(boundBy: 0), until: row, in: app, what: "Back")
+        tap(row, until: app.buttons["Play"], in: app, what: Self.bookTitle)
+        waitForTheReader(in: app)
+        let sync = app.buttons["Sync Now"]
+        openBookActions(until: sync, in: app)
+        assertOrder(["Search Library…", "Sync Now", "Speak Info"], in: try elementsInOrder(of: app))
+        sync.tap()
+        XCTAssertTrue(sync.disappears(within: Self.patience), "The menu stayed open")
+        XCTAssertTrue(app.buttons["Play"].becomesHittable(within: Self.patience), "Sync Now left the paused book")
+    }
+
+    /// The controls become Sync Now and Stop Syncing…, the status stops
+    /// saying "Sync is off.", and Stop Syncing… asks before stopping.
+    func testSetUpAndStopThroughASandboxFolder() throws {
+        let app = try setUpInSandbox(withBook: false)
+        let stop = app.buttons["Stop Syncing…"]
         // The reading list's Keep switch came with sync (FU08), directly before Sync Now, and is on, as the choice starts.
         // A list makes its rows as they near the screen, so a switch just above it is scrolled back to.
         let keep = app.switches[Self.keepReadingList]

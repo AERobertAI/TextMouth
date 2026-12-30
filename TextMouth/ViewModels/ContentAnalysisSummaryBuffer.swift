@@ -17,10 +17,10 @@ import TextMouthParsers
 /// move, so a row holding one the record refused would look newer than the
 /// other Mac's save, and the next launch would keep the stale place.
 ///
-/// Small, so it can wait: the full chapter and heading index is already on
-/// disk, released after each book instead of pinning the parser's memory
-/// for the whole batch.
-struct ContentAnalysisSummary: Sendable {
+/// The full chapter and heading index is already on disk, released after
+/// each book. TextCacheUpdate, TextReread and the buffer share this immutable
+/// snapshot so that none needs its own code to copy every field (TL125).
+final class ContentAnalysisSummary: Sendable {
     let bookID: UUID
     /// The package whose record took the analysis, by name. A row whose
     /// package is another took no part in it, even under the same ID, as
@@ -181,7 +181,7 @@ struct ContentAnalysisSummary: Sendable {
 
         // Each bookmark the record also holds, where only its place and
         // words differ.
-        let recordedBookmarks = Dictionary(recorded.bookmarks.map { ($0.id, $0) }) { first, _ in first }
+        let recordedBookmarks = recorded.bookmarks.firstByID
         moved.bookmarks = original.bookmarks.map { held in
             guard let there = recordedBookmarks[held.id] else { return held }
             var relocated = held

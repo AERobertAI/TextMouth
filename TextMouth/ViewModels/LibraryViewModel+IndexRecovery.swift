@@ -43,7 +43,7 @@ struct LibraryIndexArrangement: OptionSet, Equatable, Sendable {
     /// that say it: the recovery sheet, before a rebuild, and the outcome.
     var restoredFromSyncSentence: String? {
         guard contains(.listedFeedItems) else { return nil }
-        // Translators: Part of the library index recovery sheet, and of the outcome of saving a rebuilt library index: where the reading list came from, and what may be missing from it.
+        // Translators: Library index recovery sheet and rebuild outcome: reading list restored from sync.
         return InterfaceText.line("libraryIndexArrangement.restoredFromSync", "TextMouth restored the books on the reading list from the last sync, but not any episodes or articles.")
     }
 
@@ -56,22 +56,22 @@ struct LibraryIndexArrangement: OptionSet, Equatable, Sendable {
         // One whole sentence for each set of parts and each way the index is named.
         switch (contains(.readingList), contains(.sortSettings), index) {
         case (true, false, .previous):
-            // Translators: Part of the outcome of saving a rebuilt library index: the reading list could not be kept from the old index.
+            // Translators: Rebuilt library index outcome: old reading list could not be kept.
             return InterfaceText.line("libraryIndexArrangement.previous", "TextMouth could not read the reading list in the previous index.")
         case (false, true, .previous):
-            // Translators: Part of the outcome of saving a rebuilt library index: the sort settings could not be kept from the old index.
+            // Translators: Rebuilt library index outcome: old sort settings could not be kept.
             return InterfaceText.line("libraryIndexArrangement.notRead.previous", "TextMouth could not read the sort settings in the previous index.")
         case (true, true, .previous):
-            // Translators: Part of the outcome of saving a rebuilt library index: neither the reading list nor the sort settings could be kept from the old index.
+            // Translators: Rebuilt library index outcome: old reading list and sort settings could not be kept.
             return InterfaceText.line("libraryIndexArrangement.notRead.settingsPrevious", "TextMouth could not read the reading list or the sort settings in the previous index.")
         case (true, false, .unreadable):
-            // Translators: Part of the library index recovery sheet: the reading list could not be read from the unreadable index.
+            // Translators: Library index recovery sheet: reading list unreadable.
             return InterfaceText.line("libraryIndexArrangement.notRead.unreadable", "TextMouth could not read the reading list in the unreadable index.")
         case (false, true, .unreadable):
-            // Translators: Part of the library index recovery sheet: the sort settings could not be read from the unreadable index.
+            // Translators: Library index recovery sheet: sort settings unreadable.
             return InterfaceText.line("libraryIndexArrangement.sortSettingsUnreadable", "TextMouth could not read the sort settings in the unreadable index.")
         case (true, true, .unreadable):
-            // Translators: Part of the library index recovery sheet: neither the reading list nor the sort settings could be read from the unreadable index.
+            // Translators: Library index recovery sheet: reading list and sort settings unreadable.
             return InterfaceText.line("libraryIndexArrangement.readingAndSortUnreadable", "TextMouth could not read the reading list or the sort settings in the unreadable index.")
         case (false, false, _):
             return nil
@@ -110,32 +110,32 @@ enum LibraryIndexRecoveryOutcome: Equatable {
     var message: String {
         switch self {
         case .restored(let bookCount):
-            // Translators: Outcome of Try Again on the library index recovery sheet: the index could be read. %@ is a count of books, such as "743 books".
+            // Translators: Recovery sheet Try Again success outcome. %@: book count ("743 books").
             return InterfaceText.line("libraryIndexRecoveryOutcome.restored", "The library index was read successfully. Your library has \(CountWording.books(bookCount)), and changes are being saved again.")
         case .savedProvisionalLibrary(let bookCount, let preservedCopy, let notKept):
             return SentenceWording.joined([
-                // Translators: Outcome of the library index recovery when the unreadable index had gone and the rebuilt library was saved as the new index. %@ is a count of books, such as "743 books".
+                // Translators: Recovery outcome when unreadable index disappeared and rebuilt index was saved. %@: book count ("743 books").
                 InterfaceText.line("libraryIndexRecoveryOutcome.savedProvisional", "The unreadable library index is no longer there, so TextMouth saved the library rebuilt from your books as the new index, with \(CountWording.books(bookCount)).")
             ] + Self.followingSentences(notKept: notKept, preservedCopy: preservedCopy))
         case .stillUnreadable(let reason):
             return SentenceWording.joined([
-                // Translators: First sentence of the outcome of Try Again on the library index recovery sheet when the index is still unreadable. The reason follows.
+                // Translators: Recovery sheet Try Again failure, first sentence; reason follows.
                 InterfaceText.line("libraryIndexRecoveryOutcome.stillUnreadable", "The library index still could not be read."),
                 reason,
             ])
         case .rebuilt(let bookCount, let preservedCopy, let notKept):
             return SentenceWording.joined([
-                // Translators: Outcome of Rebuild Library Index. %@ is a count of books, such as "743 books".
+                // Translators: Rebuild Library Index outcome. %@: book count ("743 books").
                 InterfaceText.line("libraryIndexRecoveryOutcome.rebuilt", "The library index was rebuilt with \(CountWording.books(bookCount)).")
             ] + Self.followingSentences(notKept: notKept, preservedCopy: preservedCopy))
         case .rebuildFailed(let reason):
             return SentenceWording.joined([
-                // Translators: First sentence of the outcome of Rebuild Library Index when it replaced nothing. The reason follows.
+                // Translators: Rebuild Library Index failure outcome, first sentence; reason follows.
                 InterfaceText.line("libraryIndexRecoveryOutcome.rebuildFailed", "The library index was not rebuilt."),
                 reason,
             ])
         case .notRecovering:
-            // Translators: Outcome of a library index recovery command when no recovery was in progress.
+            // Translators: Recovery command outcome when index is already readable.
             return InterfaceText.line("libraryIndexRecoveryOutcome.notRecovering", "The library index is already readable.")
         }
     }
@@ -153,7 +153,7 @@ enum LibraryIndexRecoveryOutcome: Equatable {
     /// Names the preserved copy of the old index, when there is one.
     private static func keptCopySentence(_ preservedCopy: URL?) -> String? {
         guard let preservedCopy else { return nil }
-        // Translators: Part of the outcome of saving a rebuilt library index: where the old index's copy is kept. %@ is the copy's path on a Mac, and its name on an iPhone.
+        // Translators: Rebuild Library Index outcome: where old copy stays. %@: path (Mac) or name (iPhone).
         return InterfaceText.line("libraryIndexRecoveryOutcome.keptCopySentence", "The previous index is kept at \(LibraryIndexReadFailure.name(of: preservedCopy)).")
     }
 }
@@ -638,10 +638,7 @@ extension LibraryViewModel {
         into loaded: Library,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> Library {
-        let sessionBooks = Dictionary(
-            provisional.libraryBooks.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
+        let sessionBooks = provisional.libraryBooks.firstByID
         var merged = loaded
         merged.feedShelf = feedItems(of: provisional, over: loaded)
         for index in merged.books.indices {

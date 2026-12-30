@@ -21,10 +21,10 @@ extension BookSearchWording {
     ///     so both are pinned on the Mac.
     static func noTranscript(bookTitle: String, isPhone: Bool = ThisDevice.isPhone) -> String {
         if isPhone {
-            // Translators: Said on the iPhone instead of opening Search in Book for an audiobook that has no transcript yet. %@ is the book's title. Transcribe Audio is the name of a command in Book Actions, a button of the iPhone's reader: keep both names the same as the command's and the button's.
+            // Translators: iPhone, shown instead of Search in Book. %@: book title. Match Transcribe Audio and Book Actions names.
             return InterfaceText.line("bookSearch.noTranscriptPhone", "\(bookTitle) has no transcript to search. Transcribe it first, with Transcribe Audio in Book Actions.")
         }
-        // Translators: Said instead of opening Search in Book for an audiobook that has no transcript yet. %@ is the book's title. Transcribe Audio is the name of a command in the Book menu.
+        // Translators: Shown instead of Search in Book. %@: book title. Transcribe Audio: Book menu command.
         return InterfaceText.line("bookSearch.noTranscript", "\(bookTitle) has no transcript to search. Transcribe it first, with Transcribe Audio.")
     }
 
@@ -62,33 +62,33 @@ extension BookSearchWording {
         guard hasTranscript else {
             return canTranscribe
                 ? noTranscript(bookTitle: bookTitle, isPhone: isPhone)
-                // Translators: Said instead of opening Search in Book for an audiobook that has no transcript, where TextMouth cannot make one. %@ is the book's title.
+                // Translators: Shown instead of Search in Book when no transcript can be made. %@: book title.
                 : InterfaceText.line("bookSearch.value", "\(bookTitle) has no transcript to search.")
         }
         switch withheld {
         case nil:
-            // Translators: Said instead of opening Search in Book when a book's transcript text cannot be searched and no reason is known. %@ is the book's title.
+            // Translators: Shown instead of Search in Book, unknown reason. %@: book title.
             return InterfaceText.line("bookSearch.noTranscriptTextNow", "\(bookTitle) has no transcript text to search now.")
         case .transcriptInCloud?:
             return SentenceWording.joined([
-                // Translators: Said instead of opening Search in Book when a book's transcript text cannot be searched and no reason is known. %@ is the book's title.
+                // Translators: Shown instead of Search in Book, unknown reason. %@: book title.
                 InterfaceText.line("bookSearch.noTranscriptTextNow", "\(bookTitle) has no transcript text to search now."),
                 TranscriptionWording.transcriptInCloud,
             ])
         case .textInCloud?:
             return SentenceWording.joined([
-                // Translators: Said instead of opening Search in Book when a book's transcript text cannot be searched and no reason is known. %@ is the book's title.
+                // Translators: Shown instead of Search in Book, unknown reason. %@: book title.
                 InterfaceText.line("bookSearch.noTranscriptTextNow", "\(bookTitle) has no transcript text to search now."),
                 TranscriptionWording.textInCloud,
             ])
         case .audioChanged?:
-            // Translators: Said instead of opening Search in Book when the book's audio changed after its transcript was made. %1$@ is the book's title and %2$@ is the reason, a whole sentence that ends with its own full stop.
+            // Translators: Shown instead of Search in Book when audio changed. %1$@: book title. %2$@: reason sentence with period.
             let because = InterfaceText.line("bookSearch.because.audioChanged", "\(bookTitle) has no transcript text to search now, because \(BookTextEditWording.transcriptStaleReason)")
             return SentenceWording.joined([because, transcribeAgainAdvice])
         case .editHeld(let refusal, let keptCopy)?:
             let why = BookTextEditWording.heldReason(refusal, forAudiobook: true)
             return SentenceWording.joined([
-                // Translators: Said instead of opening Search in Book when the book's edited transcript text was held back. %1$@ is the book's title and %2$@ is the reason, a whole sentence that ends with its own full stop.
+                // Translators: Shown instead of Search in Book, edited text held back. %1$@: book title. %2$@: reason sentence with period.
                 InterfaceText.line("bookSearch.noTranscriptTextNowBecause", "\(bookTitle) has no transcript text to search now, because its edited text can't be used: \(why)"),
                 BookTextEditWording.kept(keptCopy),
             ])
@@ -98,7 +98,7 @@ extension BookSearchWording {
     /// The advice that follows a stale transcript's reason: Retranscribe
     /// Audio… makes the transcript again, on the Mac and the iPhone alike.
     private static var transcribeAgainAdvice: String {
-        // Translators: Advice after the reason a book's transcript cannot be searched because its audio changed: make the transcript again.
+        // Translators: Advice after audio-changed search error.
         InterfaceText.line("bookSearch.transcribeAgainAdvice", "Transcribe it again, then search the new transcript.")
     }
 
@@ -106,34 +106,34 @@ extension BookSearchWording {
     /// time the reader moved to and, when it names one, where that is.
     static func movedTo(time: TimeInterval, location: String?) -> String {
         guard let location else {
-            // Translators: Announcement after the reader moved to a search result in a transcribed audiobook. %@ is the time moved to, spoken, such as "1 minute, 5 seconds".
+            // Translators: Announced after jumping to audiobook search result. %@: spoken time, such as "1 minute, 5 seconds".
             return InterfaceText.line("bookSearch.movedTo.toTime", "Moved to \(TimeFormatting.spoken(time)).")
         }
-        // Translators: Announcement after the reader moved to a search result in a transcribed audiobook. %1$@ is the time moved to, spoken, and %2$@ is where that is, such as a chapter's title.
+        // Translators: Announced after jumping to audiobook search result. %1$@: spoken time. %2$@: place, such as chapter title.
         return InterfaceText.line("bookSearch.movedTo.toTimeInChapter", "Moved to \(TimeFormatting.spoken(time)), \(location).")
     }
 
     /// Said by Go Back in a reader that has no saved position to return to.
     static var nothingToGoBackTo: String {
-        // Translators: Announcement of Go Back when the reader has no saved position to return to.
+        // Translators: Announced by Go Back when no saved position exists.
         InterfaceText.line("bookSearch.nothingToGoBackTo", "No previous position to return to.")
     }
 
     /// The search field's hint when the book searched is a transcript.
     static var transcriptFieldHint: String {
-        // Translators: VoiceOver hint of the search field in Search in Book when the book searched is a transcribed audiobook.
+        // Translators: VoiceOver hint of search field in Search in Book, transcribed audiobooks.
         InterfaceText.line("bookSearch.transcriptFieldHint", "Type to search the book's transcript")
     }
 
     /// The search field's label.
     static var fieldLabel: String {
-        // Translators: Title and VoiceOver label of the search field in Search in Book.
+        // Translators: Title and VoiceOver label of search field in Search in Book.
         InterfaceText.line("bookSearch.fieldLabel", "Search text")
     }
 
     /// The search field's hint when the book searched is a text book.
     static var fieldHint: String {
-        // Translators: VoiceOver hint of the search field in Search in Book when the book searched is a text book.
+        // Translators: VoiceOver hint of search field in Search in Book, text books.
         InterfaceText.line("bookSearch.fieldHint", "Type to search within the book")
     }
 
@@ -152,7 +152,7 @@ extension BookSearchWording {
     /// The Match Case checkbox's title and VoiceOver label, which Search
     /// Library's checkbox shares.
     static var matchCaseLabel: String {
-        // Translators: Title and VoiceOver label of the checkbox in Search in Book and Search Library that makes a match need the search text's capital and small letters.
+        // Translators: Title and VoiceOver label of Match Case checkbox in Search in Book and Search Library.
         InterfaceText.line("bookSearch.matchCaseLabel", "Match Case")
     }
 
@@ -170,43 +170,43 @@ extension BookSearchWording {
 
     /// The hint of the button that closes the sheet.
     static var backToBookHint: String {
-        // Translators: VoiceOver hint of the Back to Book button of Search in Book.
+        // Translators: VoiceOver hint of Back to Book in Search in Book.
         InterfaceText.line("bookSearch.backToBookHint", "Close search and return to the book")
     }
 
     /// The sheet's heading and navigation title.
     static var sheetTitle: String {
-        // Translators: Heading and navigation title of the Search in Book sheet, and the name of its command.
+        // Translators: Search in Book sheet title, menu item, and Playback shortcut action.
         InterfaceText.line("common.searchInBook", "Search in Book")
     }
 
     /// The button that closes the sheet.
     static var backToBookTitle: String {
-        // Translators: Title of the button that closes the Search in Book sheet and returns to the book.
+        // Translators: Button closing Headings or Search in Book sheet.
         InterfaceText.line("common.backToBook", "Back to Book")
     }
 
     /// The Use Regex switch's title.
     static var useRegexTitle: String {
-        // Translators: Title of the switch in Search in Book that makes the search text a regular expression. Regex is short for regular expression.
+        // Translators: Switch title in Search in Book. Regex: regular expression.
         InterfaceText.line("bookSearch.useRegexTitle", "Use Regex")
     }
 
     /// The display picker's title.
     static var displayTitle: String {
-        // Translators: Title of the picker in Search in Book that chooses how each result's position in the book is shown, as a percentage or as a time.
+        // Translators: Picker label in Headings and Search in Book for heading detail or result position.
         InterfaceText.line("common.display", "Display")
     }
 
     /// The display picker's VoiceOver label.
     static var displayModeLabel: String {
-        // Translators: VoiceOver label of the picker in Search in Book that chooses how each result's position is shown.
+        // Translators: VoiceOver label of result position picker in Search in Book.
         InterfaceText.line("bookSearch.displayModeLabel", "Position display mode")
     }
 
     /// The name of the rotor that moves between results.
     static var resultsRotor: String {
-        // Translators: Name of the VoiceOver rotor in Search in Book that moves between the search results.
+        // Translators: VoiceOver rotor name for results in Search in Book.
         InterfaceText.line("bookSearch.resultsRotor", "Search Results")
     }
 
@@ -224,23 +224,23 @@ extension BookSearchWording {
 
     /// The status line while a search waits for typing to pause or runs.
     static var statusSearching: String {
-        // Translators: Status line of Search in Book while a search waits for typing to pause or runs.
+        // Translators: Status line while Search in Book or Search Library is running.
         InterfaceText.line("common.searching", "Searching…")
     }
 
     /// The status line of a finished search: "No matches", "1 match", "212 matches".
     static func statusFound(count: Int) -> String {
         guard count > 0 else {
-            // Translators: Status line of Search in Book when a search found nothing.
+            // Translators: Status line in Search in Book and Search Library when nothing matched.
             return InterfaceText.line("common.noMatches", "No matches")
         }
-        // Translators: Status line of Search in Book when a search finished and lists every match. %lld is the number of matches.
+        // Translators: Status line in Search in Book listing all matches. %lld: match count.
         return InterfaceText.line("bookSearch.statusFound", "\(number: count) matches")
     }
 
     /// The status line of a search that stopped at the result limit.
     static func statusTruncated(shown: Int) -> String {
-        // Translators: Status line of Search in Book when a search stopped at the result limit. %lld is the number of matches listed.
+        // Translators: Status line in Search in Book at result limit. %lld: matches shown.
         InterfaceText.line("bookSearch.statusTruncated", "Showing the first \(number: shown) matches; refine your search")
     }
 
@@ -248,14 +248,14 @@ extension BookSearchWording {
     /// a percentage: "<context>, at 50.0 percent of book".
     static func percentLabel(_ context: String, percent: Double) -> String {
         let number = percent.interfaceFormatted(fractionDigits: 1)
-        // Translators: VoiceOver label of a search result placed by percentage. %1$@ is the match with its context and place, and %2$@ is the percentage through the book with one decimal digit, such as 12.5.
+        // Translators: VoiceOver label of search result. %1$@: match with context. %2$@: percentage with one decimal, such as 12.5.
         return InterfaceText.line("bookSearch.percentLabel", "\(context), at \(number) percent of book")
     }
 
     /// A row's label when the match is placed by an estimated time: "<context>,
     /// at 1 hour, 2 minutes into book".
     static func estimatedTimeLabel(_ context: String, spokenTime: String) -> String {
-        // Translators: VoiceOver label of a search result placed by an estimated time. %1$@ is the match with its context and place, and %2$@ is the time into the book, spoken.
+        // Translators: VoiceOver label of search result. %1$@: match with context. %2$@: spoken time into book.
         InterfaceText.line("bookSearch.estimatedTimeLabel", "\(context), at \(spokenTime) into book")
     }
 }
@@ -374,10 +374,10 @@ struct BookSearchView: View {
         var title: String {
             switch self {
             case .percentage:
-                // Translators: A segment of the display picker in Search in Book: each result's position is shown as a percentage of the book.
+                // Translators: Display picker choice in Search in Book and Headings (position as percent).
                 return InterfaceText.line("common.percentage", "Percentage")
             case .time:
-                // Translators: A segment of the display picker in Search in Book: each result's position is shown as an estimated time into the book.
+                // Translators: Search display segment (estimated time); speech refusal time label; audio editor field label.
                 return InterfaceText.line("common.time", "Time")
             case .page:
                 return ReaderPageWording.fieldLabel
@@ -536,7 +536,7 @@ struct SearchResultRow: View {
         // Counted, so a test can tell when the list draws its rows (TODO A10).
         let _ = ViewBodyCounter.record("SearchResultRow")
         VStack(alignment: .leading, spacing: 4) {
-            Text(result.contextSnippet)
+            Text(BookTextSearch.displayedSnippet(result.contextSnippet))
                 .font(.body)
                 .lineLimit(2)
 

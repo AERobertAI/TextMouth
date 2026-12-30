@@ -15,7 +15,7 @@ import XCTest
 ///
 /// Every call is written as it returns, on a line that begins
 /// `VOPROBE duplicates`, `VOPROBE not-imported`, `VOPROBE presets`,
-/// `VOPROBE redo`, `VOPROBE scan`, or `VOPROBE scan-redo`
+/// `VOPROBE redo`, `VOPROBE rebuild`, `VOPROBE scan`, or `VOPROBE scan-redo`
 /// (`VoiceOverProbeRecord`). The service has no rotor, so the actions of a
 /// duplicate's row and of a preset's row stay hand checks.
 final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
@@ -209,21 +209,35 @@ final class PhoneLibraryStorageVoiceOverUITests: TextMouthUITestCase {
     /// button, and so does the answer that starts it, after which the end of
     /// the work is heard.
     func testRedoTextExtractionKeepsVoiceOversPlaceAndSaysItIsDone() throws {
+        try checkMaintenanceButton(
+            StorageScreen.redoExtraction, question: StorageScreen.redoQuestion, start: StorageScreen.redoAnswer, place: "redo"
+        )
+    }
+
+    /// A rebuild must be heard even when it finishes as the question closes.
+    func testRebuildDirectoryKeepsVoiceOversPlaceAndSaysItIsDone() throws {
+        try checkMaintenanceButton(
+            StorageScreen.rebuild, question: StorageScreen.rebuildQuestion, start: StorageScreen.rebuildAnswer, place: "rebuild"
+        )
+    }
+
+    /// Exercise both answers to a maintenance question on the same book.
+    private func checkMaintenanceButton(_ title: String, question prompt: String, start: String, place: String) throws {
         guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
         try skipUnlessVoiceOverMayStart()
-        let app = try launchIntoTheReader()
+        let app = try launchIntoTheReader(settingsAt: .storage)
         tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars["Library"], in: app, what: "Back")
         openSettings(in: app)
-        let redo = app.buttons[StorageScreen.redoExtraction]
-        try swipe(to: redo, towardTheEnd: true, in: app)
+        let button = app.buttons[title]
+        try swipeSettings(to: button, in: app)
 
-        let record = try turnOnVoiceOver(at: "redo")
-        let question = app.alerts[StorageScreen.redoQuestion]
-        for (answer, starts) in [("Cancel", false), (StorageScreen.redoAnswer, true)] {
-            try press(redo, called: StorageScreen.redoExtraction, until: { question.exists }, record: record)
+        let record = try turnOnVoiceOver(at: place)
+        let question = app.alerts[prompt]
+        for (answer, starts) in [("Cancel", false), (start, true)] {
+            try press(button, called: title, until: { question.exists }, record: record)
             let heard = try press(
                 question.buttons[answer], called: answer, until: { !question.exists },
-                leavesVoiceOverOn: StorageScreen.redoExtraction, record: record
+                leavesVoiceOverOn: title, record: record
             )
             XCTAssertEqual(heard.contains { $0.contains("Done.") }, starts, "After \(answer), VoiceOver said: \(heard)")
         }

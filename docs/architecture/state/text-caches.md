@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## content.md, the text cache
-<!-- id: content-md-text-cache; keys: Markdown cache, regenerate, cache version, update queue, hidden elements, slow import, outdated cache; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Models/SemanticVersion.swift, TextMouth/Services/BookTextEditing.swift -->
+<!-- id: content-md-text-cache; keys: Markdown cache, regenerate, cache version, update queue, hidden elements, slow import, outdated cache, Markdown footnotes; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Models/SemanticVersion.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/MarkdownFootnotes.swift, TextMouthProductionTests/MarkdownFootnoteTests.swift -->
 
 content.md: each text book's text cache, its text as Markdown.
 A transcribed audiobook's content.md is its transcript's text instead (see [Transcripts](package-records-places-and-files.md)).
@@ -21,7 +21,11 @@ An eBraille book's `EBrailleReader.markdown(of:table:)` writes both its cache an
   The extraction a cache is written from parses each EPUB document once: EPUBParser converts a document to Markdown from the DOM its contents scan parsed, and again only when a contents page later in the book names a new destination in it.
   It asks whether an element is hidden only in markup that holds the word (PublicationSemantics.mayCarryHiddenAttribute(_:)).
   HTMLToMarkdownConverter wraps emphasis and links in time that grows with what they wrap, not with what was converted before them.
-- How others observe it: BookContentAnalysisService.load reads it and parses it into DocumentContent, splitting it into chapters over Substrings of the cache, one copy per chapter (MarkdownCacheService.splitChapters(_:)).
+- `BookContentAnalysisService.load` reads it into `DocumentContent`, splitting it over substrings of the cache, one copy per chapter (`MarkdownCacheService.splitChapters(_:)`).
+  A Markdown book keeps the author's labels and definitions in `content.md`.
+  `MarkdownFootnotes` uses cmark to distinguish references in prose from code and links.
+  In a temporary copy for reading and export, empty links mark the references and the first nonempty definition of each cited note begins a numbered item.
+  No generated address is saved.
 
 ## Encoding a text file is read in
 <!-- id: encoding-text-file-read; keys: character set, charset, mojibake, wrong characters, decoding failure, code page, UTF-8; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Models/BookInfo.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
@@ -105,6 +109,24 @@ A segmented audiobook's sections restored from the index (restoredAudioSegments(
   It reads as the undescribed-picture note (FR62), unless it is decorative or an ornament, until Describe Pictures gives it words (B171).
   Markdown pipe tables also skip blank cells.
 - When Redo must move places and the previous content.md is only in the cloud, it skips that book and counts it; a later Redo reads it again.
+
+## Checking a book for equations
+<!-- id: text-cache-equations; keys: FR83, maintenance, equationReaders, pageReaderVersion, EPUB spine, DTBook, KFX, Office; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/EquationSource.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/OfficePartPaths.swift, TextMouth/Parsers/PPTXDeckReader.swift, TextMouth/Parsers/KFXParser.swift, TextMouthModuleTests/EquationTests.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
+
+An earlier reader could leave no trace of an equation.
+Each affected format advances its [page reader version](page-markers.md#the-page-readers-version) one step, leaving the cache format alone.
+`changeToldByText(of:)` first gives earlier changes their own tests.
+If one already needs a new reading, the source check would be wasted.
+
+Otherwise `EquationSource.contains(in:format:)` checks the source once on the maintenance queue.
+It follows the EPUB spine, the DTBook selection, Word's document, notes, comments and linked margins, and the presentation's slide list and related text parts.
+An unused OpenDocument object is no reason to read the book again.
+An HTML comment or script mentioning math is no reason either.
+The Kindle check distinguishes a KFX container named .azw from a MOBI book.
+
+A match asks for the usual reread, with its checks for edits and its relocation of places, bookmarks and notes by their words.
+Without a match the stamp alone advances, so the next launch has no search to do.
+A missing or unreadable part alone never asks to replace a cache.
 
 ## Text cache fingerprints
 <!-- id: text-cache-fingerprints; keys: change detection, mtime, iCloud placeholder, evicted file, file size; src: TextMouth/Parsers/TextCacheFingerprint.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/BookTextEditing.swift -->

@@ -206,7 +206,7 @@ enum AudioExportJob {
         }
         return AudioEditTimeline(
             sampleRate: base.sampleRate,
-            takes: zip(source.tracks, spans).map { (path: $0.path, frames: $1.length) },
+            takes: source.tracks.mapPairs(with: spans) { (path: $0.path, frames: $1.length) },
             chapters: chapters
         )
     }

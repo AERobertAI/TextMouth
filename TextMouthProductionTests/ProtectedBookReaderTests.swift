@@ -227,6 +227,19 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertTrue(book.isLocked)
     }
 
+    /// A password that opens the book after its reader has gone, the window closed meanwhile, leaves it locked.
+    func testAPasswordTriedAsTheReaderGoesLeavesTheBookLocked() throws {
+        try prepare()
+        let password = Secret("secret")
+        try UnlockedSources.unlock(fileAt: book.bookFileURL, format: .pdf, password: password)
+        XCTAssertTrue(UnlockedSources.isUnlocked(book.bookFileURL))
+        let choice = UnlockChoice(password: password, remember: true, removePassword: true)
+        ReaderViewModel.unlockEnded(.failure(.wrongPassword), choice: choice, book: book, for: nil)
+        XCTAssertTrue(UnlockedSources.isUnlocked(book.bookFileURL), "a wrong one lets go of another window's hold")
+        ReaderViewModel.unlockEnded(.success(()), choice: choice, book: book, for: nil)
+        XCTAssertFalse(UnlockedSources.isUnlocked(book.bookFileURL))
+    }
+
     // MARK: - Removing the Password
 
     /// Remove the password rewrites the book's own file, in place, with no second copy,
@@ -258,6 +271,14 @@ final class ProtectedBookReaderTests: XCTestCase {
     func testTheCommandRemovesThePasswordOfAnOpenBook() throws {
         try prepare(hasPackage: true)
         let reader = openWithRememberedPassword()
+        // Releasing the iPhone's background hold can suspend the app. At
+        // that instant the library must already describe the plain file.
+        let library = reader.libraryViewModel
+        let id = book.id
+        var checksumAtRelease: String?
+        library.textRereads.beginHold = { [weak library] _ in
+            { checksumAtRelease = library?.bookByID(id)?.md5Hash }
+        }
         XCTAssertTrue(reader.canRemovePassword)
         reader.removePassword()
         XCTAssertFalse(reader.canRemovePassword, "not offered again while it runs")
@@ -268,7 +289,9 @@ final class ProtectedBookReaderTests: XCTestCase {
         XCTAssertEqual(try listing(), listingAtStart, "the same one file, and no copy")
         CredentialStores.waitForWrites()
         XCTAssertNil(store.password(forBook: book.md5Hash))
-        XCTAssertEqual(reader.libraryViewModel.bookByID(book.id)?.md5Hash, try FileImportService.importHash(of: book.bookFileURL))
+        let plainHash = try FileImportService.importHash(of: book.bookFileURL)
+        XCTAssertEqual(checksumAtRelease, plainHash)
+        XCTAssertEqual(library.bookByID(id)?.md5Hash, plainHash)
         XCTAssertEqual(reader.libraryViewModel.textRereads.begun, 1, "nothing else was kept off the book meanwhile")
         XCTAssertFalse(reader.libraryViewModel.textRereads.isReadingAgain(), "the book was left marked")
         assertSaid(ProtectionWording.removed)
@@ -376,6 +399,39 @@ final class ProtectedBookReaderTests: XCTestCase {
         library.syncDidUpdateContent(bookID: book.id, content: content, outcome: outcome)
         XCTAssertTrue(waitUntil(timeout: 10) { !self.book.isLockedForDisplay }, "the row still says Locked")
         XCTAssertTrue(waitUntil(timeout: 10) { phoneSaysLocked() == false }, "the iPhone's row still says Locked")
+    }
+
+    /// Word removal changes the checksum but preserves every stream
+    /// length. Sync may also restore the old date. Both changes of the
+    /// Locked note must reach the iPhone without a launch in between.
+    func testSyncRefreshesALockedWordRowEvenWhenSizeAndDateMatch() throws {
+        let restore = CredentialStores.use(store)
+        defer { restore() }
+        let source = try copyOfFormatSample("protected/poi-rc4.doc")
+        book = try FileImportService.importFileWithReport(from: source).book
+        let package = book.tmbDirectory
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        let file = book.bookFileURL
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+        XCTAssertTrue(book.isLocked)
+        let library = makeLibrary()
+        let phone = PhoneLibraryFixture.rows(of: library)
+        let encrypted = try Data(contentsOf: file)
+        let plain = try LegacyWordEncryption.decrypt(encrypted, password: Secret("tika"))
+        XCTAssertEqual(plain.count, encrypted.count)
+        let outcome = StoreUpdateOutcome(contentPath: file.lastPathComponent, changedPaths: [file.lastPathComponent], changedContent: true)
+        for (bytes, locked) in [(plain, false), (encrypted, true)] {
+            try bytes.write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: file.path)
+            var content = SyncContent(manifest: "manifest", of: book)
+            content.md5Hash = try FileImportService.importHash(of: file)
+            library.syncDidUpdateContent(bookID: book.id, content: content, outcome: outcome)
+            XCTAssertTrue(waitUntil(timeout: 10) {
+                self.book.isLockedForDisplay == locked
+                    && phone.row(.book(self.book.id))?.label.contains(ProtectionWording.lockedState) == locked
+            })
+        }
     }
 
     /// A book that another window unlocked stays unlocked in this one after

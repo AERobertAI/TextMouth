@@ -16,12 +16,11 @@ Each carries its tables in one file, BrailleTables.pack, in its resources, and u
   The header's SHA-256 is of the shipped files' names and bytes.
 - The blobs:
   - `index`, one JSON document;
-  - `g000`, `g001`, and so on, one LZMA stream for each group of files, the files' bytes one after another in name order.
-- A group is the files whose names share a prefix (`group_key`: the name up to its first `-`, `_`, or `.`, in lower case), so a language's files lie together and compress best.
-  Groups of fewer than `MERGE_BELOW` files (3) join one last group, a choice the comment above `MERGE_BELOW` gives the measured sizes of.
-  Unpacking a file decodes the whole group that holds it.
-- Every blob is LZMA, the index included, since bzip2 measured larger on tables.
-  `braille_tables.py measure` prints the sizes of the grouping choices.
+  - `g000`, one LZMA stream of all the files, one after another in name order.
+- All the files are one group, since tables of different languages share much.
+  The comment above `GROUP` in `braille_tables.py` has the sizes of other choices.
+  Unpacking a file decodes the whole group, which takes 0.1 s on an M3 at a table's first use.
+- Every blob is LZMA, with settings for text (`lc=4`, `pb=0`), the index included, since bzip2 measured larger on tables.
 - `BrailleTablePack` is the reader.
   It opens the pack by reading and checking the index alone, and decodes no group until a file of it is wanted.
 

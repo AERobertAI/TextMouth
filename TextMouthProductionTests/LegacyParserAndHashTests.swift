@@ -237,7 +237,8 @@ final class LegacyHTMLToMarkdownTests: XCTestCase {
                     }
                     isList.append(opensList)
                 case .close: if isList.removeLast() { next.removeLast() }
-                case .text: break
+                // A footnote's list item already counts its number above.
+                case .text, .note: break
                 }
             }
             XCTAssertEqual(shown.joined(separator: " "), page.shown, page.html, line: line)

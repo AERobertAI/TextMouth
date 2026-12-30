@@ -31,7 +31,7 @@ It changes nothing in a title: Book Settings, a reader window, Now Playing, Spea
   - H goes to The Hobbit, as do "ho" and "hobbit".
     "the h" goes to it too: once you have typed more than the article and its space, the letters may be the title as written.
     "the" alone goes only to titles that file under those letters, such as Theory of Everything, since more letters may follow.
-    Letter case, accents, and the kind of apostrophe never matter.
+    Letter case, accents, and the kind of apostrophe or space never matter.
     In Ignored When Typing and Sorting, whose rows show "Hobbit, The", "hobbit, t" reaches it too.
   - Letters typed within about a second and a quarter of each other (1.25 seconds) add up to one search, and a letter typed later begins another.
     A key you hold types its letter once.
@@ -54,9 +54,9 @@ It changes nothing in a title: Book Settings, a reader window, Now Playing, Spea
     A folder's manual order stays as you arranged it, and books you have not placed in it follow the order of their titles as this choice reads them; the Reading List keeps the order you gave it, in every choice.
   - A row's VoiceOver label, a braille display, and the Books rotor read the title as the row shows it, and so does the Folders rotor's entry for a feed whose row stands for its folder.
     A folder's name is shown and typed as written.
-  - The search field finds a title as it is written or as the row shows it: in Ignored When Typing and Sorting, "hobbit, the" and "The Hobbit" both find it; it also finds the author, series, and narrator.
-- A change of the setting takes effect at once in every open Library window.
-  The iPhone's Library shows and sorts titles by the same setting.
+  - The search field finds a title as it is written or as the row shows it: in Ignored When Typing and Sorting, "hobbit, the" and "The Hobbit" both find it; it also finds the author, series, and narrator, ignoring case, the kind of apostrophe or space, and spaces around the words.
+    Once you stop typing for a second, VoiceOver says how many it finds, as in "3 books".
+- A change of the setting takes effect at once in every open Library window; the iPhone's Library shows and sorts titles by the same setting.
 
 ## Letter keys on the iPhone
 <!-- id: letter-keys-iphone; keys: hardware keyboard, title typing, type to find, Command-Slash, Quick Nav, FR92; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Models/TitleTyping.swift -->
@@ -142,7 +142,8 @@ With no Play pressed, the book the announcement paused stays paused, and Play/Pa
 
 Play/Pause during Where Am I? also pauses, without the pause sound, a book waiting to start, as it does without the announcement: one waiting for its chapter's speech, for a chapter's files to download, or for the library to finish moving it.
 A Play pressed while Where Am I?'s end sound plays changes nothing: the book, or a chapter whose files arrived during the announcement, starts once the end sound has played, with no play sound.
-A pause between two chapters of an audiobook that ends during the end sound, or speech that a Play was waiting for becoming ready then, is held for the sound as well: the book goes on counting as playing, and plays once the sound has passed.
+If a [pause between headings](book-information.md#pause-between-headings) ends or the voice is ready to read during the end sound, the book waits for the sound to finish.
+It counts as playing while it waits.
 
 ### Sound output, Edit Text, the sleep timer, and the cloud
 <!-- id: sound-output-edit-text-sleep; keys: AirPods connect, library move, cloud download, Edit Text, sleep timer; src: TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift -->

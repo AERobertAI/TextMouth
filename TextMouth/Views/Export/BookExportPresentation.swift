@@ -1,6 +1,51 @@
 import SwiftUI
 import TextMouthExport
 
+/// Collect the books at the press and keep that list while Export is open.
+struct LibraryFolderExport {
+    /// The row keeps only what it knows already. A menu or rotor action
+    /// can outlast its folder or the count it announced.
+    struct Offer: Hashable, Sendable {
+        let id: UUID
+        let path: String
+        let count: Int
+
+        /// An empty tree has no Export command on either device.
+        init?(_ folder: BookFolder, count: Int) {
+            guard count > 0 else { return nil }
+            id = folder.id
+            path = folder.fullPath
+            self.count = count
+        }
+
+        /// One label for the menu and VoiceOver, from the count we check.
+        var title: String { BookExportWording.commandTitle(count: count) }
+
+        /// A changed row must not collect a different number of books.
+        func selection(in library: Library) -> LibraryFolderExport? {
+            guard library.folders.contains(where: { $0.id == id && $0.fullPath == path }) else { return nil }
+            let books = library.booksInFolderTree(path)
+            guard books.count == count else { return nil }
+            return LibraryFolderExport(offer: self, books: books)
+        }
+    }
+
+    let offer: Offer
+    let books: [Book]
+
+    /// Recheck membership and file identity just before Export or Share
+    /// writes. A changed selection gets the same refusal as Edit Mode.
+    func check(in library: LibraryViewModel) -> BookExportModel.SelectionCheck {
+        { [offer] expected in
+            guard let current = offer.selection(in: library.library),
+                  current.books.elementsEqual(expected, by: LibrarySelectionPolicy.sameBook) else {
+                return .failure(LibraryEditFailure(message: RemovalText.libraryChanged))
+            }
+            return .success(current.books)
+        }
+    }
+}
+
 /// What a Library window does for Export (FR05): File > Export… exports the
 /// books selected in the window that takes the command, and the Export
 /// dialog opens as a sheet on that window. The rows' context menus open the
@@ -24,6 +69,35 @@ struct LibraryExportSupport: ViewModifier {
     /// The window, which VoiceOver hears a refusal from.
     let hostWindow: PlatformWindow?
 
+    /// File > Export and a row's Export must offer the same sharing choice
+    /// and use the same voice and speed for a Reading List selection.
+    static func model(
+        for books: [Book], in library: LibraryViewModel, fromReadingList: Bool,
+        checkSelection: BookExportModel.SelectionCheck? = nil
+    ) -> BookExportModel {
+        BookExportModel(
+            books: books, library: library, fromReadingList: fromReadingList,
+            sharing: .live, checkSelection: checkSelection
+        )
+    }
+
+    /// Count from the list cache while drawing each row. Only collect a
+    /// folder's books at the press, and refuse a stale count or folder.
+    static func folderAction(
+        for folder: BookFolder, in library: LibraryViewModel, from window: PlatformWindow?,
+        show: @escaping (BookExportModel) -> Void
+    ) -> VoiceOverAction? {
+        let count = library.bookCount(inFolderTree: folder.fullPath)
+        guard let offer = LibraryFolderExport.Offer(folder, count: count) else { return nil }
+        return VoiceOverAction(offer.title) { [weak window] in
+            guard let selection = offer.selection(in: library.library) else {
+                VoiceOverAnnouncer.announce(RemovalText.libraryChanged, from: window)
+                return
+            }
+            show(model(for: selection.books, in: library, fromReadingList: false, checkSelection: selection.check(in: library)))
+        }
+    }
+
     func body(content: Content) -> some View {
         content
             .onReceive(NotificationCenter.default.publisher(for: .exportBooks)) { notification in
@@ -33,9 +107,7 @@ struct LibraryExportSupport: ViewModifier {
                     VoiceOverAnnouncer.announce(LibraryCloudWording.noBooksSelected, from: hostWindow)
                     return
                 }
-                exportModel = BookExportModel(
-                    books: books, library: library, fromReadingList: fromReadingList, sharing: .live
-                )
+                exportModel = Self.model(for: books, in: library, fromReadingList: fromReadingList)
             }
             .sheet(item: $exportModel) { model in
                 BookExportSheet(model: model, close: { exportModel = nil })

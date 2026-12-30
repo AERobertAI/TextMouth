@@ -30,7 +30,7 @@ enum RecentlyDeletedWording {
     }
 
     static var eraseAll: String {
-        // Translators: The command to empty Recently Deleted after confirmation.
+        // Translators: Command emptying Recently Deleted after confirmation.
         InterfaceText.line("recent.eraseAll", "Delete All Permanently")
     }
 
@@ -45,7 +45,7 @@ enum RecentlyDeletedWording {
     }
 
     static var syncing: String {
-        // Translators: Last sentence of why an operation was refused while something else finishes.
+        // Translators: Last sentence of refused-action error.
         let retry = InterfaceText.line("storageBusyError.tryAgainWhen", "Try again when that finishes.")
         return SentenceWording.joined([SyncWording.announceSyncing, retry])
     }
@@ -61,12 +61,12 @@ enum RecentlyDeletedWording {
         if let refusal = error as? MoveToLibraryError { return refusal.localizedDescription }
         if let refusal = error as? StorageBusyError { return refusal.localizedDescription }
         if error is DecodingError { return damaged }
-        // Translators: A storage failure while listing, moving or erasing removed books.
+        // Translators: Storage error listing, moving, or erasing removed books.
         return InterfaceText.line("recent.access", "TextMouth can’t access the files in Recently Deleted. Try again later.")
     }
 
     static var missing: String {
-        // Translators: Recently Deleted can return the library row and notes, but the book file was absent before removal.
+        // Translators: Notice in Recently Deleted when the book file was missing before removal.
         InterfaceText.line("recent.missing", "The book file was already missing.")
     }
 
@@ -79,17 +79,17 @@ enum RecentlyDeletedWording {
     static var finalWarning: String { KeptCopyWording.noUndo }
 
     static var everything: String {
-        // Translators: Folder action that removes the books and deletes the folder.
+        // Translators: Folder action removing books and deleting the folder.
         InterfaceText.line("recent.everything", "Delete Everything")
     }
 
     static var folders: String {
-        // Translators: Explains the Delete Everything button. Books have their own recovery period.
+        // Translators: Explains Delete Everything button; books keep their recovery period.
         InterfaceText.line("recent.folders", "Delete Everything permanently deletes the folder and its subfolders.")
     }
 
     static var remove: String {
-        // Translators: Removes a book or a folder from the library.
+        // Translators: Button/action removing marker, bookmark, voice overrides, book/folder, or view filter.
         InterfaceText.line("common.remove", "Remove")
     }
 
@@ -101,17 +101,17 @@ enum RecentlyDeletedWording {
     /// The consequence shared by all the phone's book removal questions.
     static func warning(_ retention: BookRetention) -> String {
         if retention == .indefinitely {
-            // Translators: Confirmation with no automatic expiry. Recently Deleted is a list.
+            // Translators: Confirmation with no expiry. Recently Deleted is a list.
             return InterfaceText.line("recent.unlimited", "Books stay in Recently Deleted until you recover or permanently delete them. Their files still take up space.")
         }
-        // Translators: Confirmation. %@ is a duration such as 30 days. Recently Deleted is a list.
+        // Translators: Confirmation. %@: duration ("30 days"). Recently Deleted is a list.
         return InterfaceText.line("recent.limited", "You can recover books from Recently Deleted for \(duration(retention)). Their files still take up space.")
     }
 
     /// What remains of this entry's original duration, independent of Settings.
     static func timeLeft(_ days: Int?) -> String {
         guard let days else { return indefinitely }
-        // Translators: Value of a book row. %@ is a duration such as 1 day or 23 days.
+        // Translators: Book row value. %@: duration ("1 day", "23 days").
         return InterfaceText.line("recent.remaining", "\(SyncWording.daysPhrase(days)) left")
     }
 
@@ -125,7 +125,7 @@ enum RecentlyDeletedWording {
     /// three copies, as on the Mac, and give the command on the phone.
     static func unansweredCopies(_ titles: [String]) -> String {
         let subject = titles.count <= 3 ? CountWording.list(titles.map(RemovalText.quoted)) : CountWording.books(titles.count)
-        // Translators: After moving new duplicate copies to Recently Deleted on iPhone. Recover is the command on a book in that list.
+        // Translators: Notice after moving duplicates to Recently Deleted on iPhone. Match Recover command.
         let next = InterfaceText.line("recent.unansweredCopies", "TextMouth closed before you chose which copies to keep. Choose Recover to add a copy to your library.")
         return SentenceWording.joined([moved(subject), next])
     }
@@ -146,13 +146,13 @@ extension RecentlyDeletedWording {
     static func row(_ entry: RecentlyDeleted.Entry, at date: Date) -> String {
         var fields: [String] = []
         if let record = entry.record {
-            fields += [record.book.title, record.book.author, timeLeft(record.daysLeft(at: date))]
+            fields += [record.book.title, Book.displayAuthor(record.book.author), timeLeft(record.daysLeft(at: date))]
         } else {
             fields.append(damaged)
         }
         if let note = availability(entry) { fields.append(note) }
         fields.append(StorageWording.size(entry.bytes))
-        return fields.filter { !$0.isEmpty }.joined(separator: ", ")
+        return SentenceWording.commaJoined(fields.filter { !$0.isEmpty })
     }
 
     /// Distinguish a download the listener can request from a missing file.

@@ -37,29 +37,29 @@ enum SpeechExportError: LocalizedError, Equatable {
         switch self {
         case .personalVoice(let name):
             if onPhone {
-                // Translators: Why a spoken audio export was refused on the iPhone: the book's voice is a Personal Voice. %1$@ is the voice's name and %2$@ the name of the reader's Book Settings button, where the voice is chosen.
+                // Translators: Spoken export refusal on iPhone: Personal Voice. %1$@: voice name. %2$@: reader Book Settings button.
                 return InterfaceText.line("speechExportError.personalVoice.iphone", "“\(name)” is a Personal Voice, which the iPhone can't record to a file. Choose another voice with the \(BookSettingsWording.name) button in the reader, then export again.")
             }
-            // Translators: Why a spoken audio export was refused: the book's voice is a Personal Voice. %1$@ is the voice's name and %2$@ the name of the reader's Book Settings button, where the voice is chosen.
+            // Translators: Spoken export refusal: Personal Voice. %1$@: voice name. %2$@: reader Book Settings button.
             return InterfaceText.line("speechExportError.personalVoice", "“\(name)” is a Personal Voice, which macOS can't record to a file. Choose another voice with the \(BookSettingsWording.name) button in the reader, then export again.")
         case .noVoice:
             if onPhone {
-                // Translators: Why a spoken audio export was refused on the iPhone: no voice is installed. Settings, Accessibility, and Spoken Content are the names of iOS settings.
+                // Translators: Spoken export refusal on iPhone. Match iOS names: Settings, Accessibility, Spoken Content.
                 return InterfaceText.line("speechExportError.noVoice.iphone", "No voice is installed. Add one in Settings, Accessibility, Spoken Content, then export again.")
             }
-            // Translators: Why a spoken audio export was refused: no voice is installed. System Settings, Accessibility, and Spoken Content are the names of macOS settings.
+            // Translators: Spoken export refusal. Match macOS names: System Settings, Accessibility, Spoken Content.
             return InterfaceText.line("speechExportError.noVoice", "No voice is installed. Add one in System Settings, Accessibility, Spoken Content, then export again.")
         case .notEnoughSpace(let needed):
-            // Translators: Why a spoken audio export was refused: the disk is too full. %1$@ is the space the export needs and %2$@ the space TextMouth always keeps free, each a size such as 1 GB.
+            // Translators: Spoken export refusal: low disk space. %1$@: needed size. %2$@: free reserve (such as 1 GB).
             return InterfaceText.line("speechExportError.notEnoughSpace", "The disk lacks room: this needs about \(needed.interfaceFileSize()), and TextMouth keeps \(ArchiveLimits.standard.freeSpaceReserve.interfaceFileSize()) free. Free some space, then export again.")
         case .busy:
-            // Translators: Why a spoken audio export was refused: another one is running.
+            // Translators: Spoken export refusal: another export is running.
             return InterfaceText.line("speechExportError.busy", "TextMouth exports one spoken audio file at a time. Export this once the current one has finished.")
         case .nothingToSpeak:
-            // Translators: Why a spoken audio export was refused: the chosen part of the book has no words.
+            // Translators: Spoken export refusal: chosen range has no words.
             return InterfaceText.line("speechExportError.nothingToSpeak", "The part of the book chosen has no words to speak.")
         case .headingsChanged:
-            // Translators: Why a spoken audio export was refused: the book's headings changed after the Export dialog opened.
+            // Translators: Spoken export refusal: headings changed since Export dialog opened.
             return InterfaceText.line("speechExportError.headingsChanged", "The book's headings changed after the dialog opened. Reopen it and choose the range again.")
         }
     }

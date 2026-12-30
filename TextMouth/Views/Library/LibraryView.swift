@@ -93,6 +93,14 @@ enum LibraryFocusTarget: Equatable {
 /// Pure selection rules shared by mouse, keyboard, context-menu, and
 /// accessibility-driven library actions.
 enum LibrarySelectionPolicy {
+    /// A replacement import can reuse an ID and a title. A change in
+    /// reading progress alone must never invalidate a check.
+    static func sameBook(_ now: Book, _ then: Book) -> Bool {
+        now.id == then.id && now.feedLink == then.feedLink && now.title == then.title
+            && now.folderPath == then.folderPath && now.tmbDirectoryName == then.tmbDirectoryName
+            && now.md5Hash == then.md5Hash && now.dateAdded == then.dateAdded
+    }
+
     static func toggled(_ selection: Set<UUID>, id: UUID) -> Set<UUID> {
         var result = selection
         if result.remove(id) == nil { result.insert(id) }
@@ -120,6 +128,15 @@ enum LibrarySelectionPolicy {
             return effectiveSelection
         }
         return [clickedID]
+    }
+
+    /// Whether a removal ends the selection, and Edit Mode with it: once every
+    /// book `asked` about has left the library's `books`, unless the window
+    /// lists other books that are `selected`. So Cancel, a refusal, and a book
+    /// whose files couldn't be deleted keep the checks, as on the iPhone, and
+    /// so does removing a book from a row that isn't one of those checked.
+    static func removalEndsSelection(asked: Set<UUID>, selected: [Book], in books: [Book]) -> Bool {
+        !asked.isEmpty && selected.isEmpty && !books.contains { asked.contains($0.id) }
     }
 
     static func clear(
@@ -283,6 +300,8 @@ struct LibraryView: View {
     @State private var isEditMode = false
     /// Books selected via edit mode (persists through VoiceOver navigation)
     @State private var editSelection: Set<UUID> = []
+    /// The books whose removal this window asked for last (`remove(_:)`).
+    @State private var booksAskedToRemove: Set<UUID> = []
     /// The book whose Book Settings show.
     @State private var bookSettingsTarget: Book?
     /// What Book Settings show of `bookSettingsTarget`'s file: read off the
@@ -471,11 +490,7 @@ struct LibraryView: View {
                         moveToFolder(selectedBooks)
                     },
                     onRemove: {
-                        let books = selectedBooks
-                        if !books.isEmpty {
-                            libraryViewModel.removeBooks(books)
-                            clearAllSelections()
-                        }
+                        remove(selectedBooks)
                     },
                     // Add to and Remove from Reading List beside Move (FR09).
                     readingListCommands: editBarReadingListCommands,
@@ -544,6 +559,7 @@ struct LibraryView: View {
                 }
             }
             .searchable(text: $searchText, prompt: LibraryListWording.searchPrompt)
+            .modifier(SpokenSearchCount(search: searchText, found: { searchCount }, say: { announceToVoiceOver($0) }))
             .modifier(LibraryRotors(
                 books: { libraryViewModel.booksRotorEntries(of: books, articles: articles) },
                 folders: { shownFolderRows(of: folders).rotorEntries }
@@ -551,13 +567,12 @@ struct LibraryView: View {
             #if os(macOS)
             .onDeleteCommand {
                 // Delete key removes all selected books (either selection mechanism)
-                let books = selectedBooks
-                if !books.isEmpty {
-                    libraryViewModel.removeBooks(books)
-                    clearAllSelections()
-                }
+                remove(selectedBooks)
             }
             #endif
+            .onChange(of: libraryViewModel.library.books.count) { _, _ in
+                endSelectionAfterRemoval()
+            }
             .onChange(of: currentFolderPath) { _, _ in
                 // Clear selections when navigating to a different folder
                 editSelection = []
@@ -807,7 +822,7 @@ struct LibraryView: View {
             case .speakFullInfo:
                 speakSelectedInfo(.full)
             case nil:
-                break
+                announceToVoiceOver(LibraryInfoWording.nothingSelected)
             }
         }
         .onReceive(
@@ -828,11 +843,7 @@ struct LibraryView: View {
         .onReceive(NotificationCenter.default.publisher(for: .removeFromLibrary)) { notification in
             // Cmd+Delete: remove selected books from library
             guard takesCommand(notification) else { return }
-            let books = selectedBooks
-            if !books.isEmpty {
-                libraryViewModel.removeBooks(books)
-                clearAllSelections()
-            }
+            remove(selectedBooks)
         }
         .onReceive(NotificationCenter.default.publisher(for: .newFolder)) { notification in
             // Cmd+Shift+N: create new folder
@@ -1319,6 +1330,9 @@ struct LibraryView: View {
             ForEach(subfolders) { folder in
                 let feedID = feedFolders.feedID(inFolder: folder.id)
                 let feedActions = feedActions(forFolder: folder)
+                let export = LibraryExportSupport.folderAction(for: folder, in: libraryViewModel, from: hostWindow) { model in
+                    if exportModel == nil { exportModel = model }
+                }
                 Button {
                     currentFolderPath = folder.fullPath
                 } label: {
@@ -1340,9 +1354,9 @@ struct LibraryView: View {
                 }
                 .voiceOverActions(feedActions.map { action in
                     VoiceOverAction(action.title, shortcut: action.shortcut) { performFeedAction(action) }
-                })
+                } + [export].compactMap { $0 })
                 .contextMenu {
-                    folderMenu(folder)
+                    folderMenu(folder, export: export)
                     if !feedActions.isEmpty {
                         Divider()
                         ForEach(feedActions) { action in
@@ -1358,15 +1372,12 @@ struct LibraryView: View {
         }
     }
 
-    /// A folder's commands: Rename, Move, and Delete, in its row's context
-    /// menu, and, for a feed's folder, in its feed's row's, which stands for
-    /// the folder where the Feeds section lists the feed (FR03). A feed's
-    /// own folder holding nothing more than its items offers no Delete
-    /// Folder…: its feed's commands beside these offer Delete Feed… there,
-    /// so a feed has one delete (FR14); one holding more offers it, its
-    /// question naming the feed (REV14 feeds 7).
+    /// A folder row exports the books it counts. A feed row standing for
+    /// its folder shares Rename, Move and Delete (FR03). It leaves out
+    /// Delete Folder when the folder holds only its feed's items, since
+    /// Delete Feed already covers them (FR14).
     @ViewBuilder
-    private func folderMenu(_ folder: BookFolder) -> some View {
+    private func folderMenu(_ folder: BookFolder, export: VoiceOverAction? = nil) -> some View {
         Button(LibraryListWording.renameFolder) {
             renameFolderText = folder.name
             folderToRename = folder
@@ -1374,6 +1385,7 @@ struct LibraryView: View {
         Button(LibraryListWording.moveFolder) {
             folderToMove = folder
         }
+        if let export { Button(export.name, action: export.perform) }
         if libraryViewModel.offersDeleteFolder(folder) {
             Divider()
             Button(LibraryListWording.deleteFolder, role: .destructive) {
@@ -1637,15 +1649,10 @@ struct LibraryView: View {
             },
             moveSayingPlace: moveSayingPlace,
             performCloudCommand: performCloudCommand,
-            remove: { books in
-                libraryViewModel.removeBooks(books)
-                clearAllSelections()
-            },
+            remove: remove,
             export: { books in
                 if exportModel == nil {
-                    exportModel = BookExportModel(
-                        books: books, library: libraryViewModel, fromReadingList: showsReadingList
-                    )
+                    exportModel = LibraryExportSupport.model(for: books, in: libraryViewModel, fromReadingList: showsReadingList)
                 }
             },
             editText: { book, choosingApp in
@@ -1784,9 +1791,9 @@ struct LibraryView: View {
     /// one is a feed item, which Move to Folder never moves (FR11):
     /// VoiceOver then hears at once that they stay where they are, and no
     /// request is made. A mixed selection opens the sheet, and its move says
-    /// which items it left.
+    /// which items it left. With no book selected, VoiceOver hears so.
     private func moveToFolder(_ books: [Book]) {
-        guard !books.isEmpty else { return }
+        guard !books.isEmpty else { return announceToVoiceOver(LibraryCloudWording.noBooksSelected) }
         guard books.contains(where: { !$0.isFeedItem }) else {
             if let left = LibraryTransitionWording.feedItemsLeft(titles: books.map(\.title)) {
                 VoiceOverAnnouncer.announce(left, from: hostWindow)
@@ -1856,6 +1863,26 @@ struct LibraryView: View {
         isEditMode
             ? LibraryListWording.exitsEditMode(selectedCount: selectedCount)
             : LibraryListWording.entersEditMode
+    }
+
+    /// Asks to remove `books`, or removes them at once where no question is
+    /// asked. The selection and Edit Mode wait for what becomes of it
+    /// (`endSelectionAfterRemoval`): they ended here at once until December
+    /// 29, 2026, so Cancel in the question lost every check.
+    private func remove(_ books: [Book]) {
+        guard !books.isEmpty else { return announceToVoiceOver(LibraryCloudWording.noBooksSelected) }
+        booksAskedToRemove = Set(books.map(\.id))
+        libraryViewModel.removeBooks(books)
+    }
+
+    /// Ends the selection and Edit Mode once the books this window asked to
+    /// remove have left the library (`LibrarySelectionPolicy.removalEndsSelection`).
+    private func endSelectionAfterRemoval() {
+        guard LibrarySelectionPolicy.removalEndsSelection(
+            asked: booksAskedToRemove, selected: selectedBooks, in: libraryViewModel.library.books
+        ) else { return }
+        booksAskedToRemove = []
+        clearAllSelections()
     }
 
     /// Clear all selections (both native and edit mode) and exit edit mode
@@ -2253,6 +2280,17 @@ struct LibraryView: View {
         libraryViewModel.displayedBooks(at: location, matching: searchText)
     }
 
+    /// How many books the search finds here, or, in a feed's folder, items,
+    /// for VoiceOver to say. Nil in a view that lists feeds alone, which a
+    /// search leaves as it is.
+    private var searchCount: String? {
+        guard listsItems else { return nil }
+        guard let feedID = shownFeedID else { return CountWording.books(filteredBooks.count) }
+        let articles = libraryViewModel.leadingArticles
+        let rows = booksSectionRows(filteredBooks, orderedBy: displayedBooks, feedID: feedID, articles: articles)
+        return FeedWording.count(rows.count, .item)
+    }
+
     private func navigateUp() {
         let parts = currentFolderPath.components(separatedBy: "/")
         if parts.count > 1 {
@@ -2530,103 +2568,103 @@ extension LibraryView {
 enum LibraryListWording {
     /// What VoiceOver calls the View pop-up, whose items are the views' names.
     static var viewPickerLabel: String {
-        // Translators: Spoken label of the View pop-up of a Library window, which chooses the view of the library shown, such as Unopened.
+        // Translators: Spoken label of Library View pop-up (like Unopened).
         InterfaceText.line("libraryList.viewPickerLabel", "Library view")
     }
 
     /// The View pop-up's title.
     static var view: String {
-        // Translators: Title of the pop-up in a Library window that chooses the view of the library shown.
+        // Translators: Title of Library View pop-up.
         InterfaceText.line("libraryList.view", "View")
     }
 
     /// The search field's prompt.
     static var searchPrompt: String {
-        // Translators: Prompt of the Library window's search field, which narrows the listed books.
+        // Translators: Prompt of Library search field.
         InterfaceText.line("libraryList.searchPrompt", "Search books")
     }
 
     /// The rotor that moves between books.
     static var booksRotor: String {
-        // Translators: Name of the VoiceOver rotor that moves between the books of the Library list.
+        // Translators: Library and Search Library VoiceOver rotor; Folder Settings label; view filter checkbox.
         InterfaceText.line("common.books", "Books")
     }
 
     /// The Folders section's header and the rotor that moves between folders.
     static var foldersHeader: String {
-        // Translators: Header of the Library list's section of folders, and name of the VoiceOver rotor that moves between them.
+        // Translators: Library Folders section header and VoiceOver rotor name.
         InterfaceText.line("libraryList.foldersHeader", "Folders")
     }
 
     /// The toolbar button that goes to the parent folder.
     static var upOneLevel: String {
-        // Translators: Toolbar button of a Library window that goes up to the folder that holds the folder shown.
+        // Translators: Library toolbar button and Navigation shortcut action going to parent folder.
         InterfaceText.line("common.upOneLevel", "Up One Level")
     }
 
     /// What VoiceOver calls it.
     static var goUpOneFolderLevel: String {
-        // Translators: Spoken label of the toolbar button that goes up to the folder that holds the folder shown.
+        // Translators: Spoken label of parent-folder toolbar button.
         InterfaceText.line("libraryList.goUpOneFolderLevel", "Go up one folder level")
     }
 
     /// What VoiceOver calls the button while edit mode is on.
     static var exitEditMode: String {
-        // Translators: Spoken label of the toolbar button that leaves edit mode in the Library list.
+        // Translators: Spoken label of Library edit mode exit button.
         InterfaceText.line("libraryList.exitEditMode", "Exit edit mode")
     }
 
     /// What VoiceOver calls the button while edit mode is off.
     static var enterEditMode: String {
-        // Translators: Spoken label of the toolbar button that enters edit mode in the Library list.
+        // Translators: Spoken label of Library list toolbar button entering edit mode.
         InterfaceText.line("libraryList.enterEditMode", "Enter edit mode")
     }
 
     /// The edit button's hint while edit mode is on.
     static func exitsEditMode(selectedCount: Int) -> String {
-        // Translators: Hint of the toolbar's edit mode button while edit mode is on. %lld is how many books are selected.
+        // Translators: Hint of edit mode toolbar button when on. %lld: selected books.
         InterfaceText.line("libraryList.exitsEditMode", "Exits edit mode. \(number: selectedCount) books selected.")
     }
 
     /// The edit button's hint while edit mode is off.
     static var entersEditMode: String {
-        // Translators: Hint of the toolbar's edit mode button while edit mode is off.
+        // Translators: Hint of edit mode toolbar button when off.
         InterfaceText.line("libraryList.entersEditMode", "Enters edit mode, for selecting several books to move or remove.")
     }
 
     /// What VoiceOver calls the toolbar's New Folder button.
     static var createNewFolder: String {
-        // Translators: Spoken label of the toolbar button that opens the sheet that makes a new folder.
+        // Translators: Spoken label of toolbar button opening new-folder sheet.
         InterfaceText.line("libraryList.createNewFolder", "Create new folder")
     }
 
     /// The title of the question about deleting a folder that holds books.
     static var deleteFolderQuestion: String {
-        // Translators: Title of the question asked before a folder that holds books or folders is deleted.
+        // Translators: Confirmation dialog title before deleting a non-empty folder.
         InterfaceText.line("libraryList.deleteFolderQuestion", "Delete Folder?")
     }
 
     /// The answer that moves a folder's contents out before it is deleted.
     static var moveContentsOut: String {
-        // Translators: Button of the question about deleting a folder: it moves the folder's books and subfolders to another place, then deletes the folder.
+        // Translators: Button in delete-folder alert; moves contents out first.
         InterfaceText.line("libraryList.moveContentsOut", "Move Contents Out")
     }
 
     /// The Sort menu's title.
     static var sort: String {
-        // Translators: Title of the Library window's toolbar menu that chooses how the books are sorted.
+        // Translators: Title of Library toolbar Sort menu.
         InterfaceText.line("libraryList.sort", "Sort")
     }
 
     /// The Sort menu's item that gives every subfolder this sort.
     static var applySortToSubfolders: String {
-        // Translators: Item of the Sort menu that gives every subfolder of the folder shown the sort chosen here.
+        // Translators: Sort menu item: applies current sort to all subfolders.
         InterfaceText.line("libraryList.applySortToSubfolders", "Apply Sort to All Subfolders")
     }
 
     /// The Continue button's visible text.
     static func continueVisible(_ title: String) -> String {
-        // Translators: Text of the Continue button at the top of the Library list. %@ is the title of the book last read.
+        // Translators: Visible label of Library list Continue button. %@: last-read book title.
         InterfaceText.line("libraryList.continueVisible", "Continue: \(title)")
     }
 
@@ -2638,31 +2676,31 @@ enum LibraryListWording {
 
     /// What VoiceOver calls the Continue button, before its time.
     static func continueListeningTo(_ title: String) -> String {
-        // Translators: Spoken label of the Continue button at the top of the Library list. %@ is the title of the book last read. The time left may follow it.
+        // Translators: Spoken label of Library list Continue button; time left may follow. %@: last-read book title.
         InterfaceText.line("libraryList.continueListeningTo", "Continue listening to \(title)")
     }
 
     /// The folder menu's item that renames the folder.
     static var renameFolder: String {
-        // Translators: Item of a folder's menu that opens the sheet that renames the folder. The three dots mean a sheet opens.
+        // Translators: Folder menu item. Three dots: opens a sheet.
         InterfaceText.line("libraryList.renameFolder", "Rename Folder...")
     }
 
     /// The folder menu's item that moves the folder.
     static var moveFolder: String {
-        // Translators: Item of a folder's menu that opens the sheet that moves the folder under another folder. The three dots mean a sheet opens.
+        // Translators: Folder menu item. Three dots: opens a sheet.
         InterfaceText.line("libraryList.moveFolder", "Move Folder...")
     }
 
     /// The folder menu's item that deletes the folder.
     static var deleteFolder: String {
-        // Translators: Item of a folder's menu that deletes the folder. The three dots mean a question follows.
+        // Translators: Folder menu item deleting folder. Keep three dots.
         InterfaceText.line("libraryList.deleteFolder", "Delete Folder...")
     }
 
     /// The Open Book choice's hint, which the Add to Library sheet reuses.
     static var importBookHint: String {
-        // Translators: Hint of the choice that opens a file picker to import books, in the Add to Library sheet.
+        // Translators: Hint of Import choice in Add to Library sheet.
         InterfaceText.line("libraryList.importBookHint", "Opens a file picker to import books in any format TextMouth reads.")
     }
 }

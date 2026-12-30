@@ -4,6 +4,97 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.20 (December 30, 2026)
+
+Update TextMouth on every device together.
+The iPhone app takes about 1 MB less space.
+
+### Listening
+
+- Choose how long TextMouth waits before headings and between an audiobook's tracks with the new slider "Pause between headings" in Settings, Playback, up to five seconds.
+  Book Settings has the same slider for one book, and spoken exports keep the pauses.
+- An audiobook that is one file now plays straight on at its chapter marks instead of stopping and starting again.
+- Skip Section in Headings now works in audiobooks too: a chapter you skip is passed over, also one you marked in an earlier version.
+  In any book the choice holds at once for a section ahead of you in the same chapter, and Skip Backward no longer gets stuck behind a skipped section.
+- Go Back returns to the words or the track you left, also when you have edited or reloaded the text or reordered the tracks since.
+- The lock screen, Control Center and the Mac's Now Playing no longer read "Unknown" as the author of a book that has none.
+
+### Reading
+
+- Equations in Word (.docx), PowerPoint (.pptx), OpenDocument text and presentations, EPUB, HTML, DAISY 3 and Kindle (KFX) books are now read where they stand, such as "x² + y² = r²".
+  TextMouth's voice says them in words, in each of TextMouth's 25 languages, such as "x squared plus y squared equals r squared", and so do spoken exports.
+  In Formatted Text you can explore their parts with VoiceOver, and exports to EPUB and HTML keep them.
+  In Edit Text a short numbered mark stands after each equation: move or copy the two together.
+- In a Markdown book the voice no longer reads the marks of footnotes, such as "[^1]".
+  In Formatted Text each is a link, "Footnote 1", that takes you to the note, and you can go back to the same link.
+- In Arabic, Hebrew, Persian and Urdu more now runs from right to left: lists and tables in Formatted Text, a web page made from a book, Plain Text on the Mac, the Mac's sliders with their arrow keys, and lines that mix two scripts keep their order.
+  Go to Page also takes the digits of your own script.
+- Searches, text rules and Find Duplicate Books now find a word whichever apostrophe or space the book uses, such as O'Brien, don't or Mr. Darcy.
+  The Library's search also ignores a space before or after what you type.
+- A protected book stays locked when you close it while its password is still being checked.
+- In languages other than English, more lists use your language's own comma, and an unknown author is named in your language.
+
+### Pictures
+
+- Describe Pictures now works in more books, including Word documents, Kindle books, PDFs and comics, and you can use it after editing a book's text without losing your changes.
+
+### Adding books
+
+- Numbered lists in older Word documents (.doc) keep their own numbers, letters and Roman numerals in Formatted Text, braille and exports, also where a list starts at 5 or goes on after other text.
+- You can now unlock Word 97-2003 documents and OpenDocument text, spreadsheets and presentations that have a password, LibreOffice's newest protection included, on Mac and iPhone, and take the password off with Remove Password…
+
+### Exporting
+
+- An EPUB or a tagged PDF made from a Word, OpenDocument or RTF document, slides, a saved web page, a DAISY book or a Kindle book in the KFX or older MOBI format now keeps the pictures with their descriptions, as one made from an EPUB or AZW3 book already did.
+  Pictures in formats that reading apps can't show, such as TIFF, become PNG.
+  If some pictures have to be left out, the Export dialog usually tells you before you start.
+- Export a book to Word 97-2003 (.doc) on iPhone too.
+  On both Mac and iPhone, Word's navigation pane now lists the book's headings.
+- On the Mac you can now export all the books in a folder at once: the folder's context menu and VoiceOver's Actions menu have the command, such as "Export 3 Books…".
+  Export from a book's context menu now offers Share too, as File, Export… does.
+- In Terminal on your Mac, the new command `tmouth` reads books, converts them (without their pictures), finds passages and bookmarks, unpacks archives and inspects saved feeds without moving your place.
+  To set it up, open the Help menu and choose the submenu "Copy tmouth Installation Command for Terminal".
+  (The iPhone has no Terminal.)
+
+### Syncing
+
+- Pick up a podcast episode or feed article on another device: your place, bookmarks and Mark Played or Mark Read now follow it, while each device keeps its own downloads.
+- Delete Episode… and Delete Article… now remove the item on your other devices too, and say so before they do.
+- If TextMouth can't save your library during a sync, for example because the disk is full, it no longer takes what came from another device for a change of your own, also after a restart.
+  Before, a bookmark or a book you had removed on one device could come back.
+
+### On the Mac
+
+- A bookmark with a note stays where you pressed Add Bookmark, also when the book plays on while you write.
+- With Headings, Bookmarks, the Sleep Timer or Search in Book open, the key of another one switches to it.
+- In the Library, cancelling Remove keeps your books selected, and Go Back and Go Forward pass over folders that are gone.
+  Return in Search Library goes only to a match of what you typed.
+- VoiceOver now says how many books the Library's search finds, that Edit Details has saved, and what Test finds in a text rule.
+  It also says when a key can do nothing because no book is selected, and when what you paste in the Library is no web address.
+- In Settings, Voice still names your voice after you choose another language there.
+
+### On the iPhone
+
+- In the reader, Book Actions now has Search Library…, Sync Now and Release Media Controls, which lets another app take over the playback controls.
+- Paste a web address in the Library to add a book, audio file or page: touch and hold Add to Library and choose Paste Web Address, press Command-V on a hardware keyboard, or drop the address on the Library.
+- You can now make a new folder while you choose where a feed goes, in Add Feed, Import OPML… and Feed Settings.
+- In Settings, Storage, the section Library Maintenance now has Rebuild Directory, and Retry Saving for a failed save whose notice you have dismissed.
+- Headings, Bookmarks, Go To and Search in Book close when the next book starts.
+  Before, a row you chose there moved your place in the new book.
+- When a book is deleted on another device, its open Book Settings, Export or Move to Folder screen no longer goes blank, and saving its details says that nothing was saved.
+- A shortcut on a hardware keyboard that can do nothing at the moment now says why, such as Shift-Command-Up Arrow in the Library or Command-S in Edit Audio.
+- The keyboard no longer corrects what you type into the Library's search or the podcast search.
+
+### Editing audio
+
+- You can now edit the audio of a DAISY talking book on Mac and iPhone: cut, paste, silence and filters, with markers that take you to each section's start.
+  The headings, pages, words and notes stay with their sound, and Revert to Original… brings the first recording back.
+  Update TextMouth on your other devices before you edit a book that syncs.
+- Kept Copies now lists the audio edits and recordings that Start Over in Edit Audio put aside: play them, put edits back, export or share them, or delete them.
+- A chapter marker or a silence goes where you chose the command, also when the audio plays on while you type.
+- Previous Chapter Marker and Previous Pause, pressed again while the audio plays, go one further back.
+  Apply Filter also works with the cursor at the end of the audio.
+
 ## 0.6.19 (December 29, 2026)
 
 Update TextMouth on every device together.

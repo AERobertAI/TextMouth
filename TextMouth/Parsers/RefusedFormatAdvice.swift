@@ -19,12 +19,12 @@ package enum RefusedFormatAdvice {
     /// Pages documents: for one that cannot be read (an old one without a
     /// PDF of its pages, a package folder, a damaged file).
     package static var pages: String {
-        // Translators: Advice after the refusal of a Pages document: how to get the book out of Pages.
+        // Translators: Advice after refusing a Pages document.
         InterfaceText.line("refusedFormatAdvice.pages", "Export Pages documents from Pages as Word documents or EPUB books, then import those.")
     }
     /// Keynote presentations that cannot be read, in the same way.
     package static var keynote: String {
-        // Translators: Advice after the refusal of a Keynote presentation, which TextMouth reads in no slide format.
+        // Translators: Advice after refusing a Keynote presentation.
         InterfaceText.line("refusedFormatAdvice.keynote", "Export Keynote presentations from Keynote as PDF files, then import those.")
     }
     /// Numbers spreadsheets, for the same reason.
@@ -34,12 +34,12 @@ package enum RefusedFormatAdvice {
     }
     /// WordPerfect documents, which no part of macOS reads.
     package static var wordPerfect: String {
-        // Translators: Advice after the refusal of a WordPerfect document, which no part of macOS reads. LibreOffice is a program's name.
+        // Translators: Advice after refusing a WordPerfect document. LibreOffice is a program name.
         InterfaceText.line("refusedFormatAdvice.wordPerfect", "Save WordPerfect documents as Word or HTML files in a program that reads them, such as LibreOffice, then import those.")
     }
     /// Compiled HTML Help files.
     package static var compiledHelp: String {
-        // Translators: Advice after the refusal of a Compiled HTML Help file.
+        // Translators: Advice after refusing a Compiled HTML Help file.
         InterfaceText.line("refusedFormatAdvice.compiledHelp", "Convert Compiled HTML Help files to HTML files or PDF files, then import those.")
     }
     /// DjVu scans.
@@ -54,7 +54,7 @@ package enum RefusedFormatAdvice {
     }
     /// Audio that is locked to a store's own player.
     package static var copyProtected: String {
-        // Translators: Advice after the refusal of audio that is locked to a store's own player, such as Audible's .aa and .aax files.
+        // Translators: Advice after refusing store-locked audio (such as Audible .aa, .aax).
         InterfaceText.line("refusedFormatAdvice.copyProtected", "TextMouth cannot open copy-protected files.")
     }
 

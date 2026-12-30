@@ -100,7 +100,7 @@ final class ReadOnceTests: XCTestCase {
         defer { reader.close() }
         try withA10HostedControls(ReaderBookSettingsSheet(viewModel: reader)) { controls in
             let sliders = controls.filter { $0.role == .slider }
-            XCTAssertEqual(sliders.map(\.label), ["Speed", "Pitch"])
+            XCTAssertEqual(sliders.map(\.label), ["Speed", "Pitch", "Pause between headings"])
             XCTAssertFalse(controls.contains { $0.label.localizedCaseInsensitiveContains("slider") }, "\(controls.map(\.label))")
         }
     }

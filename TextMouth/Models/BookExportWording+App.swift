@@ -21,34 +21,34 @@ extension BookExportWording {
     static func name(of kind: BookExportKind) -> String {
         switch kind {
         case .audio:
-            // Translators: The name of the Audio checkbox in the Export dialog: the book's audio.
+            // Translators: Audiobook format name; Export checkbox; spoken-audio file name suffix ("Title - Audio").
             return InterfaceText.line("common.audio", "Audio")
         case .headings:
-            // Translators: The name of the Headings checkbox in the Export dialog: a list of the book's headings and where each begins.
+            // Translators: Headings sheet title, reader toolbar button, and Export dialog checkbox.
             return InterfaceText.line("common.headings", "Headings")
         case .bookmarks:
-            // Translators: The name of the Bookmarks checkbox in the Export dialog: a list of the book's bookmarks.
+            // Translators: Bookmarks menu, toolbar button, sheet/rotor title, Export checkbox, shortcut group heading.
             return InterfaceText.line("common.bookmarks", "Bookmarks")
         case .originalRecording:
-            // Translators: The name of a checkbox in the Export dialog: a recording as it was made, before any edits.
+            // Translators: Export dialog checkbox: recording before edits.
             return InterfaceText.line("bookExport.name.originalRecording", "Original recording")
         case .originalAudio:
-            // Translators: The name of a checkbox in the Export dialog: the book's audio as it was before its first edit.
+            // Translators: Export dialog checkbox: audio before first edit.
             return InterfaceText.line("bookExport.name.originalAudio", "Original audio (before edits)")
         case .transcript:
-            // Translators: The name of the Transcript checkbox in the Export dialog: the book's transcript.
+            // Translators: Book Settings transcript-source row label; Export dialog checkbox.
             return InterfaceText.line("common.transcript", "Transcript")
         case .originalFile:
-            // Translators: The name of a checkbox in the Export dialog: the book's own file as it was imported.
+            // Translators: Export dialog checkbox: book file as imported.
             return InterfaceText.line("bookExport.name.originalFile", "Original file")
         case .markdown:
-            // Translators: The name of a checkbox in the Export dialog: the book's text written as Markdown.
+            // Translators: Export dialog checkbox: book text as Markdown.
             return InterfaceText.line("bookExport.name.markdown", "Text as Markdown")
         case .plainText:
-            // Translators: The name of a checkbox in the Export dialog: the words TextMouth reads aloud, as plain text.
+            // Translators: Export dialog checkbox: spoken text as plain text.
             return InterfaceText.line("bookExport.name.plainText", "Text as plain text")
         case .spokenAudio:
-            // Translators: The name of a checkbox in the Export dialog: the book's text spoken by its voice into one audio file.
+            // Translators: Export dialog checkbox: text spoken into one audio file.
             return InterfaceText.line("bookExport.name.spokenAudio", "Text as spoken audio")
         }
     }
@@ -69,16 +69,16 @@ extension BookExportWording {
         case .markdown:
             return markdownChoiceHint
         case .plainText:
-            // Translators: The hint of the Text as plain text checkbox in the Export dialog.
+            // Translators: Export dialog: Text as plain text checkbox hint.
             return InterfaceText.line("bookExport.hint.plainText", "The words TextMouth reads aloud, as plain text, each chapter under its title.")
         case .spokenAudio:
-            // Translators: The hint of the Text as spoken audio checkbox in the Export dialog.
+            // Translators: Export dialog: Text as spoken audio checkbox hint.
             return InterfaceText.line("bookExport.hint.spokenAudio", "The book's text spoken by its voice into one audio file, with a chapter for each heading.")
         case .originalRecording:
-            // Translators: The hint of the Original recording checkbox in the Export dialog.
+            // Translators: Export dialog: Original recording checkbox hint.
             return InterfaceText.line("bookExport.hint.originalRecording", "The recording as it was made, before any edits.")
         case .originalAudio:
-            // Translators: The hint of the Original audio checkbox in the Export dialog. "Original audio" is the name of a setting.
+            // Translators: Export Original audio checkbox hint. "Original audio": setting name.
             return InterfaceText.line("bookExport.hint.originalAudio", "The book's audio as it was before its first edit, which TextMouth keeps while the Original audio setting does.")
         case .transcript:
             // Translators: The hint of the Transcript checkbox in the Export dialog.
@@ -91,7 +91,7 @@ extension BookExportWording {
     /// The name of the Convert to picker beside the Text as Markdown
     /// checkbox.
     static var convertToLabel: String {
-        // Translators: The name of the picker beside a checkbox in the Export dialog that chooses the format the text is written in.
+        // Translators: Export dialog: text format picker label beside checkbox.
         InterfaceText.line("bookExport.convertToLabel", "Convert to")
     }
 
@@ -104,10 +104,10 @@ extension BookExportWording {
     static func convertToLabel(for kind: BookExportKind) -> String {
         switch kind {
         case .transcript:
-            // Translators: The name of the picker beside the Transcript checkbox in the Export dialog that chooses the format of the transcript.
+            // Translators: Export dialog: transcript format picker label beside Transcript.
             return InterfaceText.line("bookExport.convertToLabel.transcript", "Convert transcript to")
         case .headings:
-            // Translators: The name of the picker beside the Headings checkbox in the Export dialog that chooses the format of the headings list.
+            // Translators: Export dialog: headings format picker label beside Headings.
             return InterfaceText.line("bookExport.convertToLabel.headings", "Convert headings to")
         case .audio: return AudioExportWording.convertToLabel
         default: return convertToLabel
@@ -123,14 +123,14 @@ extension BookExportWording {
             return nameAs(name(of: kind), conversionName)
         }
         guard kind.convertsText else { return name(of: kind) }
-        // Translators: The name of a text checkbox in the Export dialog while its text is converted. %@ is the name of the format, such as HTML or RTF.
+        // Translators: Export text checkbox label (converted). %@: format ("HTML", "RTF").
         return InterfaceText.line("bookExport.name", "Text as \(conversionName)")
     }
 
     /// `kindName` written as `conversionName`: "Headings as CUE sheet",
     /// "Transcript as WebVTT", "Audio as MP3".
     private static func nameAs(_ kindName: String, _ conversionName: String) -> String {
-        // Translators: The name of a checkbox in the Export dialog while its list or transcript is written in a format. %1$@ is the checkbox's name, such as Headings or Transcript, and %2$@ the name of the format, such as CUE sheet or WebVTT.
+        // Translators: Export checkbox label. %1$@: item ("Headings", "Transcript"). %2$@: format ("CUE sheet", "WebVTT").
         InterfaceText.line("bookExport.nameAs", "\(kindName) as \(conversionName)")
     }
 
@@ -139,7 +139,7 @@ extension BookExportWording {
     /// conversion (nil), keeps `hint(for:)`.
     static func hint(for kind: BookExportKind, convertedTo conversionName: String?) -> String {
         guard let conversionName, kind.convertsText else { return hint(for: kind) }
-        // Translators: The hint of a text checkbox in the Export dialog while its text is converted. %@ is the name of the format, such as HTML or RTF.
+        // Translators: Export text checkbox hint (converted). %@: format ("HTML", "RTF").
         return InterfaceText.line("bookExport.hint", "The book's text as \(conversionName), made from its Markdown.")
     }
 
@@ -150,10 +150,10 @@ extension BookExportWording {
     static func chapterListChoiceHint(for format: ChapterListFormat, source: ChapterListSource) -> String {
         switch (format, source) {
         case (.cueSheet, _):
-            // Translators: The hint of the Headings checkbox in the Export dialog while CUE sheet is chosen. "Audio" is the name of the Audio checkbox.
+            // Translators: Export dialog Headings hint (CUE sheet). "Audio": checkbox name.
             return InterfaceText.line("bookExport.chapterListChoiceHint.exports", "Each heading's title and start, as a CUE sheet naming the audio as Audio exports it.")
         case (.audacityLabels, .headings):
-            // Translators: The hint of the Headings checkbox in the Export dialog while Audacity labels are chosen.
+            // Translators: Export dialog Headings checkbox hint (Audacity labels).
             return InterfaceText.line("bookExport.chapterListChoiceHint.audacity", "Each heading's title and start, as Audacity labels, for a book with one audio file.")
         case (.audacityLabels, .bookmarks):
             // Translators: The hint of the Bookmarks checkbox in the Export dialog.
@@ -165,7 +165,7 @@ extension BookExportWording {
     /// "Bookmark 3", as the reader announces it.
     static func untitledBookmark(number: Int) -> String {
         // The number names the bookmark, so it is written without grouping.
-        // Translators: The name of a bookmark that has no name of its own, written into an exported list of labels. %@ is the bookmark's number, an identifier written without digit grouping.
+        // Translators: Bookmark name in list, VoiceOver move, and exported labels. %@: number, no grouping.
         InterfaceText.line("common.bookmarkValue", "Bookmark \(String(number))")
     }
 
@@ -173,32 +173,32 @@ extension BookExportWording {
 
     /// The two transcript formats that show a paragraph's start time.
     static var timedMarkdown: String {
-        // Translators: An export format for an audiobook transcript. Markdown is the file format.
+        // Translators: Transcript export format. Markdown: format name.
         InterfaceText.line("bookExport.timedMarkdown", "Markdown with times")
     }
 
     /// The plain text choice with paragraph times included.
     static var timedPlainText: String {
-        // Translators: An export format for an audiobook transcript. The file is plain text (.txt).
+        // Translators: Transcript export format (plain text, .txt).
         InterfaceText.line("bookExport.timedPlainText", "Plain text with times")
     }
 
     /// What the times in a transcript export mean.
     static var paragraphTimeHint: String {
-        // Translators: Hint for the transcript export choices that include start times when available.
+        // Translators: Hint for timed transcript export choices.
         InterfaceText.line("bookExport.paragraphTimeHint", "Shows each available paragraph start time from the beginning of the audiobook.")
     }
 
     /// What the Transcript checkbox's picker calls its first choice, its
     /// default: the transcript as TextMouth keeps it, today's export.
     static var transcriptJSONChoiceName: String {
-        // Translators: The first choice of the Transcript's Convert to picker in the Export dialog: the transcript as TextMouth keeps it, a JSON file and a Markdown file.
+        // Translators: Export Transcript picker first choice (JSON and Markdown files).
         InterfaceText.line("bookExport.transcriptJSONChoiceName", "JSON and Markdown")
     }
 
     /// What the picker's hint says while JSON and Markdown is chosen.
     static var transcriptJSONChoiceHint: String {
-        // Translators: The hint of the Transcript's Convert to picker in the Export dialog while JSON and Markdown is chosen.
+        // Translators: Export Transcript picker hint (JSON and Markdown).
         InterfaceText.line("bookExport.transcriptJSONChoiceHint", "The transcript as TextMouth keeps it, in JSON, with its text as Markdown.")
     }
 
@@ -206,25 +206,25 @@ extension BookExportWording {
     /// times, only its text (S4): "The book has no timed transcript to write
     /// as captions.", after the file's name in the export's failure sentence.
     static var noTimedTranscriptReason: String {
-        // Translators: Why a book's captions could not be exported, after the file's name in a failure sentence.
+        // Translators: Export failure reason for captions (after file name).
         InterfaceText.line("bookExport.noTimedTranscriptReason", "The book has no timed transcript to write as captions.")
     }
 
     /// A text writer needs the transcript's Markdown even if its JSON is here.
     static var noTranscriptTextReason: String {
-        // Translators: Why the transcript could not be exported as text. Markdown is the name of the source format.
+        // Translators: Transcript text export error. Markdown: format name.
         InterfaceText.line("bookExport.noTranscriptTextReason", "The transcript's Markdown text is unavailable.")
     }
 
     /// The selection was still on the screen when the book lost this item.
     static var noLongerAvailable: String {
-        // Translators: The Export dialog has just named the file or list. It was available when the dialog opened.
+        // Translators: Export error after item name (gone since dialog opened).
         InterfaceText.line("bookExport.noLongerAvailable", "This item is no longer available to export.")
     }
 
     /// A sheet must never refer to another recording after a failed export.
     static var missingCueAudio: String {
-        // Translators: Why an audiobook's list of chapters could not be exported. CUE is the file format.
+        // Translators: Chapter list export error. CUE: file format name.
         InterfaceText.line("bookExport.missingCueAudio", "An audio file this CUE sheet needs wasn't exported.")
     }
 
@@ -233,10 +233,10 @@ extension BookExportWording {
     static func transcriptChoiceHint(for format: TranscriptExportFormat) -> String {
         switch format {
         case .webVTT:
-            // Translators: The hint of the Transcript's Convert to picker in the Export dialog while WebVTT is chosen. %@ is the format's name, WebVTT.
+            // Translators: Export Transcript picker hint (WebVTT). %@: "WebVTT".
             return InterfaceText.line("bookExport.transcriptChoiceHint.webVTT", "Captions in \(format.name), which web browsers and most players read: one file, timed from the start of the audio.")
         case .subRip:
-            // Translators: The hint of the Transcript's Convert to picker in the Export dialog while SubRip is chosen. %1$@ is the format's name, SubRip, and %2$@ its file extension, srt.
+            // Translators: Export Transcript picker hint (SubRip). %1$@: "SubRip". %2$@: extension ("srt").
             return InterfaceText.line("bookExport.transcriptChoiceHint.subRip", "Captions in \(format.name) (.\(format.fileExtension)), which nearly every player reads: one file, timed from the start of the audio.")
         }
     }
@@ -251,7 +251,7 @@ extension BookExportWording {
     /// What the Transcript checkbox exports while its transcript is written
     /// as captions in `format`: its hint.
     static func transcriptHint(as format: TranscriptExportFormat) -> String {
-        // Translators: The hint of the Transcript checkbox in the Export dialog while its transcript is written as captions. %@ is the format's name, such as WebVTT or SubRip.
+        // Translators: Export Transcript checkbox hint (captions). %@: format ("WebVTT", "SubRip").
         InterfaceText.line("bookExport.transcriptHint", "The transcript as \(format.name) captions, one file timed from the start of the audio.")
     }
 
@@ -260,7 +260,7 @@ extension BookExportWording {
     /// transcript's text as HTML, made from the Markdown TextMouth reads it
     /// from."
     static func transcriptTextHint(as writerName: String) -> String {
-        // Translators: The hint of the Transcript checkbox in the Export dialog while its text is written by a text writer. %@ is the writer's name, such as HTML or RTF.
+        // Translators: Export Transcript checkbox hint (text). %@: format ("HTML", "RTF").
         InterfaceText.line("bookExport.transcriptTextHint", "The transcript's text as \(writerName), made from its Markdown.")
     }
 
@@ -268,7 +268,7 @@ extension BookExportWording {
 
     /// The commands' title in the File menu and the reader's toolbar.
     static var commandTitle: String {
-        // Translators: The title of the Export command in the File menu, the library's context menu, and the reader's toolbar.
+        // Translators: Export command in menus, reader toolbar, audio editor shortcut, and Export Audio sheet.
         InterfaceText.line("common.export", "Export…")
     }
 
@@ -276,7 +276,7 @@ extension BookExportWording {
     /// "Export…" for one, "Export 3 Books…" for a selection of several.
     static func commandTitle(count: Int) -> String {
         count > 1
-            // Translators: The title of the library's context-menu command that exports a selection of several books. %lld is the number of books selected.
+            // Translators: Library context menu item (multi-book export). %lld: book count.
             ? InterfaceText.line("bookExport.commandTitle", "Export \(number: count) Books…")
             : commandTitle
     }
@@ -284,14 +284,14 @@ extension BookExportWording {
     /// What File > Export… says when no Library window or book is open, as
     /// when only Settings is, so there is nothing it could export.
     static var noWindowOpen: String {
-        // Translators: What choosing File, Export says when no Library window or book is open.
+        // Translators: File, Export notice when no Library or book window is open.
         InterfaceText.line("bookExport.noWindowOpen", "No Library window or book is open, so there is nothing to export.")
     }
 
     /// What File > Export… says when a Library window or a book is open, but
     /// another window, such as Settings, is in front.
     static var noWindowInFront: String {
-        // Translators: What choosing File, Export says when another window, such as Settings, is in front of the Library and book windows.
+        // Translators: File, Export notice when neither Library nor book window is in front.
         InterfaceText.line("bookExport.noWindowInFront", "Switch to a Library or book window, then choose Export again.")
     }
 
@@ -299,16 +299,16 @@ extension BookExportWording {
     /// Books" for several.
     static func title(bookTitles: [String]) -> String {
         guard bookTitles.count == 1, let title = bookTitles.first else {
-            // Translators: The title of the Export dialog for several books. %lld is the number of books.
+            // Translators: Export dialog title (multiple books). %lld: book count.
             return InterfaceText.line("bookExport.title.books", "Export \(number: bookTitles.count) Books")
         }
-        // Translators: The title of the Export dialog for one book. %@ is the book's title.
+        // Translators: Export dialog title (one book). %@: book title.
         return InterfaceText.line("bookExport.title.named", "Export \(title)")
     }
 
     /// What the dialog shows while it finds what the books hold.
     static var listing: String {
-        // Translators: Shown in the Export dialog while it finds what the books hold.
+        // Translators: Export dialog loading message while scanning books.
         InterfaceText.line("bookExport.listing", "Finding what can be exported…")
     }
 
@@ -320,7 +320,7 @@ extension BookExportWording {
 
     /// What the dialog says when the books hold nothing to export.
     static var nothingToExport: String {
-        // Translators: Shown in the Export dialog when the books hold nothing to export.
+        // Translators: Export dialog empty message when nothing can be exported.
         InterfaceText.line("bookExport.nothingToExport", "There is nothing to export.")
     }
 
@@ -396,38 +396,38 @@ extension BookExportWording {
 
     /// `count` files: "2 files", as a checkbox's label counts a book's audio.
     private static func files(_ count: Int) -> String {
-        // Translators: A count of files, part of a checkbox's label in the Export dialog. %lld is the number of files.
+        // Translators: File count in Export checkbox, missing playlist/CUE files, iPhone deletes, or downloads. %lld: count.
         InterfaceText.line("common.countFiles", "\(number: count) files")
     }
 
     /// `size` of a text that is sized by its Markdown: "about 12 KB".
     private static func aboutSize(_ size: String) -> String {
-        // Translators: Part of a checkbox's label in the Export dialog for text whose size is only close. %@ is a size such as 12 KB.
+        // Translators: Time estimate or approximate Export text size. %@: duration like "6 minutes" or size like "12 KB".
         InterfaceText.line("common.aboutValue", "about \(size)")
     }
 
     /// `count` books held only in the cloud: "2 books in the cloud".
     private static func booksInTheCloud(_ count: Int) -> String {
-        // Translators: Part of a checkbox's label in the Export dialog: how many books hold this item only in the cloud. %@ is a count of books, such as 2 books.
+        // Translators: Export checkbox label part. %@: book count ("2 books").
         InterfaceText.line("bookExport.booksInTheCloud", "\(CountWording.books(count)) in the cloud")
     }
 
     /// The part of a checkbox's label for the one book whose item is only in
     /// the cloud.
     private static var inTheCloud: String {
-        // Translators: Part of a checkbox's label in the Export dialog: the one book's item is only in the cloud.
+        // Translators: Export checkbox label part (single book item only in cloud).
         InterfaceText.line("bookExport.inTheCloud", "in the cloud")
     }
 
     /// The line naming the folder the items go to: "Export to: Documents".
     static func destination(folderName: String) -> String {
-        // Translators: The line in the Export dialog naming the folder the items go to. %@ is the folder's name as Finder shows it.
+        // Translators: Export dialog destination line. %@: folder name (as in Finder).
         InterfaceText.line("bookExport.destination", "Export to: \(folderName)")
     }
 
     /// The button that chooses the folder, and its hint.
     static var chooseFolderTitle: String {
-        // Translators: The button in the Export dialog that chooses the folder to export to.
+        // Translators: Export dialog button to pick destination folder.
         InterfaceText.line("bookExport.chooseFolderTitle", "Choose Folder…")
     }
     static var chooseFolderHint: String {
@@ -437,7 +437,7 @@ extension BookExportWording {
 
     /// The button that exports, and its hint.
     static var exportTitle: String {
-        // Translators: The button in the Export dialog that exports the checked items.
+        // Translators: Export dialog confirm button; reader toolbar Export button title.
         InterfaceText.line("bookExport.export", "Export")
     }
     static var exportHint: String {
@@ -447,7 +447,7 @@ extension BookExportWording {
     /// The Export button's hint while a braille table just chosen in the
     /// options is still being checked, which an export waits for (review R5).
     static var exportWaitsHint: String {
-        // Translators: The hint of the Export button in the Export dialog while a braille table just chosen in the braille options is still being checked.
+        // Translators: Export button hint while a chosen braille table is being checked.
         InterfaceText.line("bookExport.exportWaitsHint", "Exports the checked items once the braille table just chosen is checked.")
     }
 
@@ -455,37 +455,37 @@ extension BookExportWording {
 
     /// The choice at the top of the Export screen between sharing and saving: its label, the name of each value, and its hint.
     static var modeLabel: String {
-        // Translators: The label of the choice at the top of the Export screen between sharing the exported files and saving them to a folder.
+        // Translators: Export screen: Share or save picker label.
         InterfaceText.line("bookExport.modeLabel", "Share or save")
     }
     static var modeShare: String {
-        // Translators: One value of the choice at the top of the Export screen: the exported files go to the share sheet.
+        // Translators: Export screen Share or save choice: open share sheet.
         InterfaceText.line("bookExport.modeShare", "Share")
     }
     static var modeSave: String {
-        // Translators: One value of the choice at the top of the Export screen: the exported files are saved into a folder.
+        // Translators: Export screen Share or save choice: save to folder.
         InterfaceText.line("bookExport.modeSave", "Save to a Folder")
     }
     static var modeHint: String {
-        // Translators: The hint of the choice at the top of the Export screen between sharing and saving.
+        // Translators: Export screen: hint of Share or save picker.
         InterfaceText.line("bookExport.modeHint", "Share opens the share sheet after exporting. Save to a Folder writes into a folder.")
     }
 
     /// The Export button's title when the choice is Share: it exports, then opens the share sheet.
     static var shareTitle: String {
-        // Translators: The title of the Export button when the files are shared; it exports, then opens the share sheet.
+        // Translators: Export button title when sharing files.
         InterfaceText.line("bookExport.shareTitle", "Share…")
     }
 
     /// The Export button's hint when the choice is Share.
     static var shareHint: String {
-        // Translators: The hint of the Export button in the Export dialog when the files are shared.
+        // Translators: Export dialog Share button hint.
         InterfaceText.line("bookExport.shareHint", "Exports the checked items, then opens the share sheet.")
     }
 
     /// What the dialog says when it cannot make the folder an export is written to before it is shared.
     static var shareFolderFailed: String {
-        // Translators: What the Export dialog says when it cannot make a temporary folder to write the files to before sharing them.
+        // Translators: Export dialog error: temporary share folder failed.
         InterfaceText.line("bookExport.shareFolderFailed", "Couldn't prepare the files to share.")
     }
 
@@ -499,9 +499,9 @@ extension BookExportWording {
     /// "Exporting…" before it has counted them.
     static func progress(done: Int, total: Int) -> String {
         total > 0
-            // Translators: The progress of an export under way. %1$lld is how many items are written and %2$@ is the total as a count of items, such as 40 items.
+            // Translators: Export progress. %1$lld: items written. %2$@: total count ("40 items").
             ? InterfaceText.line("bookExport.progress.exportingCount", "Exporting \(number: done) of \(items(total))…")
-            // Translators: The progress of an export under way before it has counted its items.
+            // Translators: Export progress before items are counted.
             : InterfaceText.line("bookExport.progress.exporting", "Exporting…")
     }
 
@@ -509,35 +509,35 @@ extension BookExportWording {
     /// of 12…", naming the chapter being read into the file.
     static func chapterProgress(number: Int, of total: Int) -> String {
         // Chapter numbers name places in the book, so they are written without grouping.
-        // Translators: The progress of an export of one book's text, naming the chapter it has reached. %1$@ is the chapter's number and %2$@ the number of chapters, both written without digit grouping.
+        // Translators: Text export progress. %1$@: chapter number. %2$@: total chapters (no digit grouping).
         InterfaceText.line("bookExport.progress.chapter", "Exporting chapter \(String(number)) of \(String(total))…")
     }
 
     /// The progress of one book's text conversion once its chapters are read
     /// (DR23), which a long book's pictures or braille can take a while.
     static var writingFile: String {
-        // Translators: The progress of an export of one book's text after "Exporting chapter 12 of 12…": all chapters are read, and the exported file is being written.
+        // Translators: Text export progress after all chapters are read.
         InterfaceText.line("bookExport.progress.writingFile", "Writing the file…")
     }
 
     /// Why Export refuses the folder chosen: it is TextMouth's own data
     /// directory, or inside it.
     static var destinationInLibrary: String {
-        // Translators: Why the Export dialog refuses the folder chosen: it is TextMouth's own library folder or inside it.
+        // Translators: Export dialog folder error (inside TextMouth library).
         InterfaceText.line("bookExport.destinationInLibrary", "Export can't write into TextMouth's library folder. Choose another folder.")
     }
 
     /// The folder chooser's title, message, and button.
     static var panelTitle: String {
-        // Translators: The title of the folder chooser that the Export dialog opens.
+        // Translators: Export folder chooser title.
         InterfaceText.line("bookExport.panelTitle", "Export To")
     }
     static var panelMessage: String {
-        // Translators: The message of the folder chooser that the Export dialog opens. "New Folder" is the chooser's own button.
+        // Translators: Export folder chooser message. "New Folder": chooser button.
         InterfaceText.line("bookExport.panelMessage", "Choose the folder to export to. New Folder makes one.")
     }
     static var panelPrompt: String {
-        // Translators: The confirm button of the folder chooser that the Export dialog opens.
+        // Translators: Export folder chooser confirm button.
         InterfaceText.line("bookExport.panelPrompt", "Choose")
     }
 
@@ -546,7 +546,7 @@ extension BookExportWording {
     /// The reader toolbar's Export button: its title, its spoken label, and
     /// its hint.
     static var toolbarTitle: String {
-        // Translators: The title of the Export button in a reader's toolbar.
+        // Translators: Export dialog confirm button; reader toolbar Export button title.
         InterfaceText.line("bookExport.export", "Export")
     }
     static var toolbarLabel: String {
@@ -562,19 +562,19 @@ extension BookExportWording {
     /// and its checkbox showing the Export button: the title on screen, the
     /// label VoiceOver speaks, and the hint.
     static var settingSection: String {
-        // Translators: The heading of the Playback settings section that holds the options of the reader's toolbar.
+        // Translators: Playback settings section heading for reader toolbar options.
         InterfaceText.line("bookExport.settingSection", "Reader Toolbar")
     }
     static var settingTitle: String {
-        // Translators: The title of the Playback settings checkbox that shows the Export button in the reader's toolbar.
+        // Translators: Playback settings: title of reader toolbar Export checkbox.
         InterfaceText.line("bookExport.settingTitle", "Show Export in the reader toolbar")
     }
     static var settingLabel: String {
-        // Translators: The spoken label of the Playback settings checkbox that shows the Export button in the reader's toolbar.
+        // Translators: Playback settings: spoken label of reader toolbar Export checkbox.
         InterfaceText.line("bookExport.settingLabel", "Show the Export button in the reader toolbar")
     }
     static var settingHint: String {
-        // Translators: The hint of the Playback settings checkbox that shows the Export button in the reader's toolbar. "File, Export" is the menu command.
+        // Translators: Playback settings Export button checkbox hint. "File, Export": menu command.
         InterfaceText.line("bookExport.settingHint", "Adds an Export button to each reader's toolbar. File, Export works either way.")
     }
 
@@ -587,14 +587,14 @@ extension BookExportWording {
     /// The name of the file holding a book's original recording, as it is
     /// exported: "Moby-Dick - Original Recording.m4a".
     static func originalRecordingFileName(stem: String, fileExtension: String) -> String {
-        // Translators: The name of an exported file holding a recording as it was made. %1$@ is the book's title made safe for a file name and %2$@ the file's extension, such as m4a.
+        // Translators: Exported recording file name. %1$@: filename-safe book title. %2$@: extension ("m4a").
         InterfaceText.line("bookExport.originalRecordingFileName", "\(stem) - Original Recording.\(fileExtension)")
     }
 
     /// The name of the folder holding a book's audio from before its first
     /// edit, as it is exported: "Moby-Dick - Original Audio".
     static func originalAudioFolderName(stem: String) -> String {
-        // Translators: The name of an exported folder holding a book's audio as it was before its first edit. %@ is the book's title made safe for a file name.
+        // Translators: Exported folder name (pre-edit audio). %@: filename-safe book title.
         InterfaceText.line("bookExport.originalAudioFolderName", "\(stem) - Original Audio")
     }
 
@@ -602,7 +602,7 @@ extension BookExportWording {
     /// imported with, before TextMouth converted them, as it is exported:
     /// "Moby-Dick - Original Files".
     static func originalFilesFolderName(stem: String) -> String {
-        // Translators: The name of an exported folder holding an audiobook's audio files as they were before TextMouth converted them. %@ is the book's title made safe for a file name.
+        // Translators: Exported folder name (pre-conversion audio). %@: filename-safe book title.
         InterfaceText.line("bookExport.originalFilesFolderName", "\(stem) - Original Files")
     }
 
@@ -633,21 +633,21 @@ extension BookExportWording {
         let count = outcome.exported.count
         if count > 0 {
             if let folderName {
-                // Translators: What an export says once it ends. %1$@ is a count of items, such as 3 items, and %2$@ the folder's name as Finder shows it.
+                // Translators: Export done summary. %1$@: count ("3 items"). %2$@: Finder folder name.
                 sentences.append(InterfaceText.line("bookExport.finished.exported", "Exported \(items(count)) to \(folderName)."))
             } else {
-                // Translators: What an export says once it ends when the files are shared. %@ is a count of items, such as 3 items.
+                // Translators: Export done summary (shared). %@: count ("3 items").
                 sentences.append(InterfaceText.line("bookExport.finished.shared", "Exported \(items(count)) to the share sheet."))
             }
         } else if outcome.failures.isEmpty && outcome.booksInCloud.isEmpty {
             sentences.append(outcome.wasCancelled
-                // Translators: What an export says once it ends when it was stopped before it wrote anything.
+                // Translators: Export summary when stopped before writing anything.
                 ? InterfaceText.line("bookExport.finished.stopped", "Export stopped. Nothing was exported.")
-                // Translators: What an export says once it ends when it wrote nothing.
+                // Translators: Export summary when nothing was written.
                 : InterfaceText.line("bookExport.finished.nothing", "Nothing was exported."))
         }
         if outcome.wasCancelled && count > 0 {
-            // Translators: A sentence of what an export says once it ends: it was stopped after it wrote some items.
+            // Translators: Export summary sentence when stopped mid-export.
             sentences.append(InterfaceText.line("bookExport.finished.before", "The export was stopped before the rest."))
         }
         sentences += picturesLeftOut(outcome.pictureLosses)
@@ -657,7 +657,7 @@ extension BookExportWording {
             // earlier in the export. Count books, not chapters or files.
             let books = outcome.booksWithPlainChapters
             let titles = CountWording.list(books.map { $0.title.nonBlank ?? untitled })
-            // Translators: Export finished. %1$lld counts books and %2$@ lists their titles. In chapters nested too deeply, signs such as > for a quote or * for emphasis remain as characters in plain paragraphs.
+            // Translators: Export finished notice (deep nesting flattened). %1$lld: book count. %2$@: book titles.
             sentences.append(InterfaceText.line("bookExport.finished.asWritten", "In \(number: books.count) books (\(titles)), deeply nested text was saved as plain paragraphs with its formatting marks."))
         }
         if let failures = failureSentence(outcome.failures) {
@@ -680,14 +680,14 @@ extension BookExportWording {
         }
         switch failures.count {
         case 1:
-            // Translators: A sentence of what an export says once it ends: one file could not be written. %@ is the file's name and the reason, such as "Headings: TextMouth has not read this book's headings yet".
+            // Translators: Export summary (1 failure). %@: item name and reason.
             return InterfaceText.line("bookExport.failureSentence.oneFile", "Couldn't export \(described(first)).")
         case 2...3:
             let all = SentenceWording.semicolonJoined(failures.map(described))
-            // Translators: A sentence of what an export says once it ends: two or three files could not be written. %1$@ is a count of items, such as 2 items, and %2$@ the files' names with their reasons, separated by semicolons.
+            // Translators: Export summary (2–3 failures). %1$@: count ("2 items"). %2$@: semicolon-separated items and reasons.
             return InterfaceText.line("bookExport.failureSentence.severalFiles", "Couldn't export \(items(failures.count)): \(all).")
         default:
-            // Translators: A sentence of what an export says once it ends: several files could not be written. %1$@ is a count of items, such as 5 items, and %2$@ the first file's name and reason.
+            // Translators: Export summary (several failures). %1$@: count ("5 items"). %2$@: first item and reason.
             return InterfaceText.line("bookExport.failureSentence.other", "Couldn't export \(items(failures.count)). The first was \(described(first)).")
         }
     }
@@ -701,7 +701,7 @@ extension BookExportWording {
     /// files, one that names them.
     static func picturesLeftOut(_ losses: [BookExportPictureLoss]) -> [String] {
         guard losses.count > namesGiven else { return losses.map(pictureSentence) }
-        // Translators: A sentence of what an export says once it ends: several exported files were written without some of their books' pictures. %@ is the files' names as a list, such as "A.epub, B.epub, C.epub, and 4 more".
+        // Translators: Export summary (pictures omitted). %@: file list ("A.epub, … and 4 more").
         return [InterfaceText.line("bookExport.picturesLeftOut.files", "Left pictures out of \(shortList(losses.map(\.fileName))).")]
     }
 
@@ -709,16 +709,16 @@ extension BookExportWording {
     private static func pictureSentence(_ loss: BookExportPictureLoss) -> String {
         switch loss.missing {
         case .allInCloud:
-            // Translators: A sentence of what an export says once it ends: an exported file has no pictures, because the file the book was imported from is only in the cloud. %@ is the exported file's name.
+            // Translators: Export summary (pictures skipped; source in cloud). %@: exported file name.
             return InterfaceText.line("bookExport.picturesLeftOut.inCloud", "Left the pictures out of \(loss.fileName): the book's own file isn't downloaded.")
         case .allUnreadable:
-            // Translators: A sentence of what an export says once it ends: an exported file has no pictures, because the file the book was imported from is damaged. %@ is the exported file's name.
+            // Translators: Export summary (source file damaged). %@: exported file name.
             return InterfaceText.line("bookExport.picturesLeftOut.unreadable", "Left the pictures out of \(loss.fileName): the book's own file couldn't be read.")
         case .allOfTheirKind:
-            // Translators: A sentence of what an export says once it ends: an exported file has no pictures, because TextMouth reads pictures only from some kinds of books, and not, for example, from a Word document. %@ is the exported file's name.
+            // Translators: Export summary (book format pictures unsupported). %@: exported file name.
             return InterfaceText.line("bookExport.picturesLeftOut.ofTheirKind", "Left the pictures out of \(loss.fileName): TextMouth can't export pictures from this kind of book yet.")
         case .pictures(let pictures):
-            // Translators: A sentence of what an export says once it ends: an exported file was written without some of the book's pictures, which are damaged, missing, or of a kind reading apps can't show. %1$lld is how many, %2$@ the exported file's name, and %3$@ the pictures' file names as a list, such as "map.tif and chart.bmp".
+            // Translators: Export summary (pictures skipped). %1$lld: count. %2$@: file name. %3$@: picture list ("a.tif and b.bmp").
             return InterfaceText.line("bookExport.picturesLeftOut.named", "Left \(number: pictures.count) pictures out of \(loss.fileName): \(shortList(pictures.map(\.name))).")
         }
     }
@@ -729,11 +729,11 @@ extension BookExportWording {
     static func chaptersLeftOut(_ losses: [BookExportChapterLoss]) -> [String] {
         let without = losses.filter { $0.kept == 0 }.map(\.fileName)
         let short = losses.filter { $0.kept > 0 }.prefix(namesGiven).map { loss in
-            // Translators: A sentence of what an export says once it ends: an audio format holds only so many chapters. %1$@ is the file's name, %2$@ how many chapters it has, such as 255, and %3$@ how many it was to have, always more than that.
+            // Translators: Export summary (chapter cap). %1$@: file name. %2$@: kept count ("255"). %3$@: total chapters.
             InterfaceText.line("audioExport.chaptersLeftOut.some", "\(loss.fileName) has only the first \(loss.kept.interfaceFormatted()) of \(loss.total.interfaceFormatted()) chapters, the most its format holds.")
         }
         guard !without.isEmpty else { return short }
-        // Translators: A sentence of what an export says once it ends: audio files were written, but their chapters could not be. %@ is the files' names as a list, such as "A.wav, B.wav, C.wav, and 4 more".
+        // Translators: Export summary (chapters omitted). %@: file list ("A.wav, … and 4 more").
         return [InterfaceText.line("audioExport.chaptersLeftOut.all", "Couldn't write the chapters of \(shortList(without)).")] + short
     }
 
@@ -742,7 +742,7 @@ extension BookExportWording {
     static func tracksMissing(_ tracks: [String]) -> String {
         guard let first = tracks.first else { return "" }
         if tracks.count == 1 { return AudioExportError.missingTrack(first).localizedDescription }
-        // Translators: A notice in the Export dialog. %@ lists two or more missing audio track filenames, possibly shortened to the first three and a count of the rest.
+        // Translators: Export dialog notice. %@: missing track file names (two or more).
         return InterfaceText.line("audioExport.missingTracks", "The tracks \(shortList(tracks)) are missing from the book.")
     }
 
@@ -750,13 +750,13 @@ extension BookExportWording {
     static func shortList(_ names: [String]) -> String {
         guard names.count > namesGiven else { return CountWording.list(names) }
         let given = SentenceWording.commaJoined(Array(names.prefix(namesGiven)))
-        // Translators: A list of names cut short, inside a sentence. %1$@ is the first names, with commas between them, and %2$lld how many more there are.
+        // Translators: Shortened list of names or skipped quoted titles in a sentence. %1$@: comma-separated items. %2$lld: remaining count.
         return InterfaceText.line("libraryTransition.feedItemsLeft.more", "\(given), and \(number: names.count - namesGiven) more")
     }
 
     /// `count` items: "1 item", "3 items".
     static func items(_ count: Int) -> String {
-        // Translators: A count of items an export wrote or could not write, inside a sentence. %lld is the number of items.
+        // Translators: Count in feed conflict, mixed feed, export, or archive total (after "120 of"). %lld: count.
         InterfaceText.line("common.countItems", "\(number: count) items")
     }
 

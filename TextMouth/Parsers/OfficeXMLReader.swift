@@ -47,6 +47,8 @@ package struct OfficeNameScope {
     /// Opens an element whose attributes are `attributes`, noting any
     /// namespace declarations they hold.
     package mutating func enter(_ attributes: [String: String]) {
+        // EquationXML requests the literal names. No declaration can change them.
+        guard !usualPrefixes.isEmpty else { return }
         var made: [Change] = []
         for (name, uri) in attributes {
             if name == "xmlns" {
@@ -81,6 +83,7 @@ package struct OfficeNameScope {
     /// The name of an element, as written, with its prefix translated to the
     /// usual one; a name without a prefix is in the default namespace.
     package func usualElement(_ name: String) -> String {
+        guard !usualPrefixes.isEmpty else { return name }
         guard let colon = name.firstIndex(of: ":") else {
             return defaultPrefix.map { $0 + ":" + name } ?? name
         }
@@ -139,6 +142,10 @@ package class OfficeXMLReader: PackageSAXParser {
 
     /// How many elements are open.
     package private(set) var depth = 0
+
+    /// A stable position within this part, even when one reader skips
+    /// hidden elements that another visits to find embedded pictures.
+    private(set) var elementNumber = 0
 
     /// The depth of the element whose subtree is being skipped, if any.
     private var skippedDepth: Int?
@@ -258,6 +265,7 @@ package class OfficeXMLReader: PackageSAXParser {
     ) {
         running = parser
         depth += 1
+        elementNumber += 1
         // Asked at every element: the ask costs about 16 ns (a task-local and
         // a lock), a tenth of what XMLParser spends on an element with nothing
         // done to it, and so under 1% of the reading. A part of few, slow

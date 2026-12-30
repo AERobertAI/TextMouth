@@ -361,17 +361,25 @@ struct AudioClipChain: Equatable, Sendable {
     }
 
     /// The chain `segment` plays, each clip's file found in `folder`, the
-    /// book's audio folder. A clip whose end is not after its start (an end
-    /// of 0 means just this) plays to the end of its file, as a segment's
-    /// clip always has.
+    /// book's audio folder. A zero end plays to the end of the file
+    /// unless the editor marked this clip empty.
     init(segment: AudioSegment, folder: URL) {
         self.init(nonEmpty: segment.clips.map { clip in
             Clip(
                 url: folder.appendingPathComponent(clip.file),
                 start: clip.startTime,
-                end: clip.endTime > clip.startTime ? clip.endTime : nil
+                end: clip.empty == true || clip.endTime > clip.startTime ? clip.endTime : nil
             )
         })
+    }
+
+    /// Drop cut-away clips only when handing the chapter to the player.
+    /// The transcript still needs every clip's original ordinal.
+    var playable: AudioClipChain? {
+        guard clips.contains(where: { $0.end == $0.start }) else { return self }
+        var chain = AudioClipChain(clips: clips.filter { $0.end != $0.start })
+        chain?.isCut = isCut
+        return chain
     }
 
     /// The chain of `clips`, which holds at least one.
@@ -538,7 +546,7 @@ enum AudioSpeed {
     /// e.g. "1.25 times speed". A bare "1.25x" is read ambiguously.
     static func spokenLabel(for speed: Double) -> String {
         let number = formattedNumber(normalized(speed))
-        // Translators: What VoiceOver and braille say for the playback speed of an audiobook, such as "1.25 times speed". %@ is the speed's number, such as 1.25.
+        // Translators: VoiceOver and braille audio speed. %@: speed number ("1.25").
         return InterfaceText.line("audioSpeed.spokenLabel", "\(number) times speed")
     }
 
@@ -547,10 +555,10 @@ enum AudioSpeed {
     static func stepButtonLabel(increasing: Bool, by step: Double) -> String {
         let number = formattedNumber(step)
         if increasing {
-            // Translators: Accessibility label of the button that raises the audio speed. %@ is the size of one step, such as 0.1.
+            // Translators: Audio speed increase button accessibility label. %@: step size ("0.1").
             return InterfaceText.line("audioSpeed.stepButtonLabel.increase", "Increase audio speed by \(number) times")
         }
-        // Translators: Accessibility label of the button that lowers the audio speed. %@ is the size of one step, such as 0.1.
+        // Translators: Audio speed decrease button accessibility label. %@: step size ("0.1").
         return InterfaceText.line("audioSpeed.stepButtonLabel.decrease", "Decrease audio speed by \(number) times")
     }
 
@@ -558,7 +566,7 @@ enum AudioSpeed {
     /// `step`, e.g. "Changes the speed in steps of 0.05 times".
     static func stepHint(_ step: Double) -> String {
         let number = formattedNumber(step)
-        // Translators: Accessibility hint of the audio speed control that adjusts in steps. %@ is the size of one step, such as 0.05.
+        // Translators: Audio speed control accessibility hint. %@: step size ("0.05").
         return InterfaceText.line("audioSpeed.stepHint", "Changes the speed in steps of \(number) times")
     }
 }
@@ -612,6 +620,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// Called on the main queue once each time playback runs to the end of
     /// what it was asked to play, never while it is paused.
     var onPlaybackFinished: (() -> Void)?
+    /// True when this mark only changes the chapter label on the current item.
+    var onChapterMark: (() -> Bool)?
+    /// A listener's pause or sleep timer may end a chapter inside a clip's file.
+    var stopsAfterLastClip: (() -> Bool)?
     var onPositionUpdate: ((TimeInterval) -> Void)?
     /// Called on the main queue once for each failure, after `failure` is
     /// set and playback has halted. A file that fails never also reports
@@ -680,7 +692,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// on to the next clip instead, until the last.
     private var clipEndTime: TimeInterval?
 
-    /// The file time where a voice must speak before the next recorded
+    /// The file time where speech or silence must precede the next recorded
     /// words. Stop the player itself there. Waiting for a boundary callback
     /// on the main thread lets those words play when the thread is busy.
     /// Clear the limit on reuse, leaving ordinary clips as they were.
@@ -1832,12 +1844,22 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// - Returns: False when the clip's file failed its check, which
     ///   `load(url:)` has reported, naming that file, after halting
     ///   playback.
-    private func loadClip(_ index: Int, of chain: AudioClipChain) -> Bool {
+    func loadClip(_ index: Int, of chain: AudioClipChain) -> Bool {
+        guard chain.clips.indices.contains(index) else { return false }
         let clip = chain.clips[index]
         guard load(url: clip.url) else { return false }
         chained = ChainedPlayback(chain: chain, clipIndex: index)
-        setClipEndTime(clip.end, beforePassage: chain.isCut && index == chain.clips.count - 1)
+        refreshClipBoundary()
         return true
+    }
+
+    /// Only the final clip needs to stop for a heading. Recheck it if the
+    /// listener changes the pause or the timer while the chapter plays.
+    func refreshClipBoundary() {
+        guard let chained else { return }
+        let chain = chained.chain, index = chained.clipIndex
+        let stop = index == chain.clips.count - 1 && (chain.isCut || stopsAfterLastClip?() == true)
+        setClipEndTime(chain.clips[index].end, beforePassage: stop)
     }
 
     /// Move a chain's playback to `chapterTime` seconds into the chapter.
@@ -2150,7 +2172,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             // into.
             break
         case .finishClip:
-            reachedEnd()
+            // The continuous file keeps its player, its clock and its pitch tap.
+            if chained != nil || passageEnd != nil || onChapterMark?() != true { reachedEnd() }
         case .publish(let position):
             recordPosition(atFileTime: position)
             onPositionUpdate?(currentTime)
@@ -2545,7 +2568,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         }
         DiagnosticLog.event(
             .playback,
-            "AUDIO_PLAYBACK_STALLED: file=\(DiagnosticLog.loggablePath(url)) "
+            "AUDIO_PLAYBACK_STALLED: file=\(FeedItemPackage.logPath(of: url)) "
                 + "time=\(String(format: "%.2f", lastProgress.fileTime ?? fileTime)) "
                 + "secondsWithoutProgress=\(String(format: "%.1f", secondsWithoutProgress)) rate=\(rate)"
         )

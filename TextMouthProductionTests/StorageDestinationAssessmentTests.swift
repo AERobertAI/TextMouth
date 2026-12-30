@@ -9,6 +9,17 @@ import XCTest
 /// confirmation says what that means.
 final class StorageDestinationAssessmentTests: XCTestCase {
 
+    /// Both bridges return the whole result, including a successful nil.
+    /// Check the default queue from the main actor so the two are distinct.
+    @MainActor
+    func testOffMainWorkPreservesValuesAndSuccessfulAbsence() async throws {
+        let result = await OffMainWork.run { (onMain: Thread.isMainThread, files: ["A", "B"]) }
+        XCTAssertFalse(result.onMain)
+        XCTAssertEqual(result.files, ["A", "B"])
+        let missing: String? = try await OffMainWork.runThrowing { nil }
+        XCTAssertNil(missing)
+    }
+
     /// Use the main queue only for a thread check, to distinguish an
     /// explicit queue from the default without depending on timing.
     @MainActor

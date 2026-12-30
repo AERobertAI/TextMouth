@@ -24,9 +24,15 @@ import XCTest
     var pauseApply: (@MainActor () async -> Void)?
     /// What a test does as the center reads the library for a record, once it has looked whether it may.
     var whileRecording: (@MainActor () -> Void)?
+    /// Optional catalogue and last waiting marks for an episode-only exchange.
+    var syncFeedRecords: [UUID: FeedRecord] = [:]
+    var waitingEpisodes: [SyncEpisode: SyncEpisodeState] = [:]
+    /// The snapshot the center has finished recording, until Stop Syncing.
+    var recordedFeeds: [UUID: FeedRecord]?
+    func syncDidRecordFeeds(_ records: [UUID: FeedRecord]?) { recordedFeeds = records }
     var syncFeeds: [Feed]? {
         whileRecording?()
-        return nil
+        return syncFeedRecords.isEmpty ? nil : syncFeedRecords.values.map(\.feed)
     }
     /// The lists of rules the host keeps (FR117).
     var syncRules = SyncRuleFiles()
@@ -59,6 +65,10 @@ import XCTest
 
     /// Return the save result chosen for this run.
     func syncSaveRows() async -> Bool { savesRows }
+    /// Without a save, neither library.json nor a book's own record has what the host holds.
+    var syncUnsavedRecords: SyncUnsavedRecords {
+        savesRows ? SyncUnsavedRecords() : SyncUnsavedRecords(index: true, books: Set(library.books.map(\.id)))
+    }
 
     /// Carry out a reading choice in the row so the next recording can see it.
     func syncApplySharedValue(_ update: SyncSharedValueUpdate) async -> SyncSharedValueOutcome {
@@ -74,6 +84,7 @@ import XCTest
         lastAdded = application.addedBookIDs
         if let pauseApply { await pauseApply() }
         guard !defersEverything else { return [] }
+        waitingEpisodes = application.feeds.waiting
         // Carry out the text rules so the next record finds them (FR117).
         for merged in application.rules.changed where merged.list == .text {
             syncRules.text = merged.textRules(keeping: syncRules.text ?? [])
@@ -81,6 +92,9 @@ import XCTest
         return application.appliedKeys
     }
     func syncDidApply(keptBookIDs: Set<UUID>, mayDownload: Bool) { lastKept = keptBookIDs }
+    /// The books in use now, whose files the center then leaves alone.
+    var booksInUse: Set<UUID> = []
+    func isBookBusyForSync(_ id: UUID) -> Bool { booksInUse.contains(id) }
 }
 
 /// The app's one sync (FR43): inert until a folder is chosen (R1), refusals
@@ -835,6 +849,41 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertNil(recordedDuring, "put off while the merge was applied")
     }
 
+    /// A local deletion must reach the waiting marks even if the other
+    /// device sends nothing before the catalogue forgets the old listing.
+    func testAnOutgoingEpisodeDeletionWaitsForRelistingWithoutAnotherWriter() async throws {
+        let world = try makeWorld()
+        let center = world.center, host = world.host
+        let folder = BookFolder(name: "Show")
+        let date = Date(timeIntervalSince1970: 20)
+        let feed = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/items")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        var item = FeedItem(id: "episode", title: "Report", firstSeen: feed.subscribedDate)
+        let episode = SyncEpisode(feedID: feed.id, itemID: item.id)
+        host.library.folders = [folder]
+        host.syncFeedRecords = [feed.id: FeedRecord(feed: feed, items: [item])]
+        center.install(host: host, dataDirectory: world.dataDirectory)
+        try await center.setUp(in: world.parent)
+        await center.waitUntilIdle()
+        center.moment(.active)
+        await center.waitUntilIdle()
+        XCTAssertNil(host.waitingEpisodes[episode])
+
+        item.deletedDate = date
+        host.syncFeedRecords[feed.id] = FeedRecord(feed: feed, items: [item])
+        await center.recordNow()
+        XCTAssertEqual(host.recordedFeeds?[feed.id]?.item(item.id)?.deletedDate, date)
+        center.moment(.active)
+        await center.waitUntilIdle()
+        XCTAssertEqual(host.waitingEpisodes[episode]?.mark, .deleted(date))
+        let count = host.appliedCount
+        center.moment(.active)
+        await center.waitUntilIdle()
+        XCTAssertEqual(host.appliedCount, count, "A recorded deletion needs only one extra apply")
+        center.stop()
+        XCTAssertNil(host.recordedFeeds)
+    }
+
     /// The host asks for the merge again while one is still being applied, as when it finds just then that a row hid a new
     /// book (B269). The end of that apply forgot it. The next sync makes the merge, and the one after it has none to make.
     func testAMergeAskedForDuringAnApplyIsMadeByTheNextSync() async throws {
@@ -1262,6 +1311,30 @@ final class SyncCenterTests: XCTestCase {
         await world.center.waitUntilIdle()
         XCTAssertEqual(world.host.lastStart?.books.map(\.id), [removed.id])
         XCTAssertEqual(world.host.lastAdded, [new.id])
+    }
+
+    /// Kept Copies deletes no recorded sound while another device's version of the book is still to come, whose edits may use it
+    /// (FR127). The center knows of one once it has read the folder, here with the book in use, so that it takes none.
+    func testTheCenterKnowsWhetherAnotherDevicesVersionIsStillToCome() async throws {
+        let world = try makeWorld(), book = SyncTestFixtures.book()
+        world.host.library = library([book])
+        world.host.booksInUse = [book.id]
+        world.center.install(host: world.host, dataDirectory: world.dataDirectory)
+        let whileOff = await world.center.awaitsVersion(of: book.id)
+        XCTAssertFalse(whileOff, "sync is off")
+        try await world.center.setUp(in: world.parent)
+        await world.center.waitUntilIdle()
+        let ofItsOwn = await world.center.awaitsVersion(of: book.id)
+        XCTAssertFalse(ofItsOwn, "no other device has the book")
+
+        let (other, folder) = try anotherDevice(in: world)
+        _ = try await other.exchange(in: folder)
+        try await other.recordContent(SyncTestFixtures.content(of: book, manifest: "m2"), for: book.id)
+        _ = try await other.exchange(in: folder)
+        world.center.syncNow()
+        await world.center.waitUntilIdle()
+        let ofTheOther = await world.center.awaitsVersion(of: book.id)
+        XCTAssertTrue(ofTheOther, "the other device's version")
     }
 
     /// A sync that reads has the host look for lost packages (B173) before the merge, which may move a book: among the

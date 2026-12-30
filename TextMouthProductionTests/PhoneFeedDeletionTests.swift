@@ -413,6 +413,11 @@ final class PhoneFeedDeletionTests: XCTestCase {
 
             XCTAssertEqual(reopened, PhoneLifeCycle.LaunchReopened(showsReader: !isDue, lowPriorityWords: nil))
             XCTAssertEqual(model.session.reader?.book.id, isDue ? nil : episode.book.id)
+            if !isDue {
+                let lines = debugLogLines(containing: "PHONE_REOPEN_READER: \(episode.book.feedLogTag)")
+                XCTAssertEqual(lines.count, 1)
+                XCTAssertFalse(lines.contains { $0.contains(episode.book.title) })
+            }
             await waitFor("a reopened episode loads") { model.session.reader?.isLoading != true }
         }
         let report = await episode.sweep()

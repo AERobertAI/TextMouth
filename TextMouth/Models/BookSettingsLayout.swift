@@ -28,6 +28,7 @@ struct BookSettingsLayout: Equatable, Sendable {
         case ownSettings
         case language, voice, preview
         case slider(PlaybackScopeSlider)
+        case headingPause
         case endOfBook
         case saveToGlobal, reset
         /// Why a feed's episode or article can't be edited, and the way out.
@@ -102,7 +103,7 @@ struct BookSettingsLayout: Equatable, Sendable {
         (liesInAPlace ? [.ownSettings] : [])
             + (kind == .speech ? [.language, .voice, .preview] : [])
             + PlaybackScopeSlider.of(kind).map(Row.slider)
-            + [.endOfBook, .saveToGlobal]
+            + [.headingPause, .endOfBook, .saveToGlobal]
             + (liesInAPlace ? [] : [.reset])
     }
 
@@ -129,7 +130,7 @@ struct BookSettingsLayout: Equatable, Sendable {
         func common(author: BookInfoDetail, _ details: NamedDetails) -> [BookInfoDetail] {
             [
                 BookInfoDetail(label: Words.titleField, value: book.title),
-                author,
+                BookInfoDetail(label: author.label, value: Book.displayAuthor(author.value)),
                 BookInfoDetail(label: BookSettingsWording.feedLabel, value: feedTitle ?? ""),
                 BookInfoDetail(label: BookDetailsWording.seriesField, value: details.series),
                 BookInfoDetail(label: BookDetailsWording.seriesNumberField, value: details.seriesNumber),

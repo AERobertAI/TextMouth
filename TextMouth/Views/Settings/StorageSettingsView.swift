@@ -21,16 +21,16 @@ enum StorageOperation: Equatable {
     var runningMessage: String {
         switch self {
         case .rebuild:
-            // Translators: Storage settings status line while Rebuild Directory runs.
+            // Translators: Storage settings status during Rebuild Directory.
             return InterfaceText.line("storageOperation.runningMessage.rebuild", "Rebuilding the data directory...")
         case .resetToDefault:
-            // Translators: Storage settings status line while Reset to Default Location runs.
+            // Translators: Storage settings status during Reset to Default Location.
             return InterfaceText.line("storageOperation.runningMessage.resetToDefault", "Moving data to the default location...")
         case .move(let destination):
-            // Translators: Storage settings status line while the library moves to a chosen folder. %@ is the folder's path.
+            // Translators: Storage settings status while moving library. %@: folder path.
             return InterfaceText.line("storageOperation.runningMessage.move", "Moving data to \(destination.path)...")
         case .useLibrary(let folder):
-            // Translators: Storage settings status line while TextMouth switches to the library in a chosen folder. %@ is the folder's path.
+            // Translators: Storage settings status while switching libraries. %@: folder path.
             return InterfaceText.line("storageOperation.runningMessage.useLibrary", "Switching to the library in \(folder.path)...")
         }
     }
@@ -54,7 +54,7 @@ struct StorageStatus: Equatable {
     /// looked at before anything is offered (FR02).
     static func checking(_ folder: URL) -> StorageStatus {
         StorageStatus(
-            // Translators: Storage settings status line while a chosen folder is looked at. %@ is the folder's path.
+            // Translators: Storage settings status while checking folder. %@: folder path.
             message: InterfaceText.line("storageStatus.checking", "Checking \(folder.path)..."),
             isFailure: false
         )
@@ -94,10 +94,10 @@ enum StorageLocationWording {
         guard count > 0 else { return nil }
         // One sentence for each count: "It is kept" for one book, "They are kept" for more.
         if count == 1 {
-            // Translators: Storage settings note: one book of the library was added by a newer TextMouth, which this one keeps but can't show.
+            // Translators: Storage settings note.
             return InterfaceText.line("storageLocation.booksNeedingNewerTextMouth.needs", "1 book in this library needs a newer version of TextMouth. It is kept as it is, but not shown.")
         }
-        // Translators: Storage settings note: several books of the library were added by a newer TextMouth, which this one keeps but can't show. %lld is how many books.
+        // Translators: Storage settings note. %lld: book count.
         return InterfaceText.line("storageLocation.booksNeedingNewerTextMouth.need", "\(number: count) books in this library need a newer version of TextMouth. They are kept as they are, but not shown.")
     }
 
@@ -105,53 +105,53 @@ enum StorageLocationWording {
     /// library is available, Choose Another Library while it isn't.
     static func chooserTitle(isLibraryAvailable: Bool) -> String {
         isLibraryAvailable
-            // Translators: Button in Storage settings that opens a folder chooser to move the library. The three dots show that a chooser opens.
+            // Translators: Button in Storage settings to move library. Three dots: opens a chooser.
             ? InterfaceText.line("storageLocation.chooserTitle.change", "Change Location...")
-            // Translators: Button in Storage settings, shown while the library isn't available, that opens a folder chooser to pick another library. The three dots show that a chooser opens.
+            // Translators: Button in Storage settings when library is unavailable. Three dots: opens a chooser.
             : InterfaceText.line("storageLocation.chooserTitle.another", "Choose Another Library...")
     }
 
     /// What VoiceOver calls that button.
     static func chooserLabel(isLibraryAvailable: Bool) -> String {
         isLibraryAvailable
-            // Translators: VoiceOver label of the Change Location button in Storage settings.
+            // Translators: VoiceOver label of Change Location in Storage settings.
             ? InterfaceText.line("storageLocation.chooserLabel.newLibrary", "Choose a new location for the library")
-            // Translators: VoiceOver label of the Choose Another Library button in Storage settings.
+            // Translators: VoiceOver label of Choose Another Library in Storage settings.
             : InterfaceText.line("storageLocation.chooserLabel.another", "Choose another library")
     }
 
     /// What that button does.
     static func chooserHint(isLibraryAvailable: Bool) -> String {
         isLibraryAvailable
-            // Translators: VoiceOver hint of the Change Location button in Storage settings.
+            // Translators: Hint of Change Location in Storage settings.
             ? InterfaceText.line("storageLocation.chooserHint.receives", "Opens a folder chooser. An empty folder receives a copy of the library; a folder that holds a TextMouth library can be used as it is.")
-            // Translators: VoiceOver hint of the Choose Another Library button in Storage settings.
+            // Translators: Hint of Choose Another Library in Storage settings.
             : InterfaceText.line("storageLocation.chooserHint.instead", "Opens a folder chooser to pick a folder that holds a TextMouth library, which TextMouth then opens instead.")
     }
 
     /// The button, shown while the library isn't available, that opens the
     /// library in the default location, or starts a new one there.
     static var useDefaultTitle: String {
-        // Translators: Button in Storage settings, shown while the library isn't available, that opens the library in the default location or starts a new one there. The three dots show that a question follows.
+        // Translators: Button in Storage settings when library is unavailable. Three dots: asks a question.
         InterfaceText.line("storageLocation.useDefaultTitle", "Use Default Location...")
     }
     /// What VoiceOver calls it.
     static var useDefaultLabel: String {
-        // Translators: VoiceOver label of the Use Default Location button in Storage settings.
+        // Translators: VoiceOver label of Use Default Location in Storage settings.
         InterfaceText.line("storageLocation.useDefaultLabel", "Use the default location")
     }
     /// What it does.
     static var useDefaultHint: String {
-        // Translators: VoiceOver hint of the Use Default Location button in Storage settings. ~/.TextMouth is the default folder's path and stays as written.
+        // Translators: Hint of Use Default Location in Storage settings. Keep ~/.TextMouth unchanged.
         InterfaceText.line("storageLocation.useDefaultHint", "Opens the library in the default location, ~/.TextMouth, or starts a new one there, instead of the library that isn't available.")
     }
 
     /// The folder chooser's title.
     static func panelTitle(isLibraryAvailable: Bool) -> String {
         isLibraryAvailable
-            // Translators: Title of the folder chooser that Change Location opens.
+            // Translators: Title, Change Location folder chooser.
             ? InterfaceText.line("storageLocation.panelTitle.library", "Choose a Location for the Library")
-            // Translators: Title of the folder chooser that Choose Another Library opens.
+            // Translators: Title, Choose Another Library folder chooser.
             : InterfaceText.line("storageLocation.panelTitle.another", "Choose Another Library")
     }
 
@@ -159,21 +159,21 @@ enum StorageLocationWording {
     static func panelMessage(isLibraryAvailable: Bool) -> String {
         isLibraryAvailable
             ? SentenceWording.joined([
-                // Translators: First sentence of the message of the folder chooser that Change Location opens.
+                // Translators: First sentence, Change Location folder chooser.
                 InterfaceText.line("storageLocation.panelMessage.empty", "Choose an empty folder to move the library into, or a folder that holds a TextMouth library to use it."),
-                // Translators: Last sentence of the message of the folder chooser that Change Location opens: the chooser has a button that makes a folder.
+                // Translators: Last sentence, Change Location chooser; has a New Folder button.
                 InterfaceText.line("storageLocation.panelMessage.make", "You can make a new folder here."),
             ])
-            // Translators: Message of the folder chooser that Choose Another Library opens.
+            // Translators: Message of Choose Another Library folder chooser.
             : InterfaceText.line("storageLocation.panelMessage.instead", "Choose a folder that holds a TextMouth library to use it instead.")
     }
 
     /// The folder chooser's button, which names the action.
     static func panelPrompt(isLibraryAvailable: Bool) -> String {
         isLibraryAvailable
-            // Translators: Button of the folder chooser that Change Location opens: picks the folder.
+            // Translators: Confirm button, Change Location folder chooser.
             ? InterfaceText.line("storageLocation.panelPrompt.choose", "Choose Location")
-            // Translators: Button of the folder chooser that Choose Another Library opens: picks the folder.
+            // Translators: Confirm button, Choose Another Library folder chooser.
             : InterfaceText.line("storageLocation.panelPrompt.library", "Choose Library")
     }
 }
@@ -183,215 +183,215 @@ enum StorageLocationWording {
 enum StorageSettingsWording {
     /// Books stored in a TextMouth package, out of all books.
     static var packagesLabel: String {
-        // Translators: Library Statistics row counting books kept in TextMouth packages. Keep TMB unchanged.
+        // Translators: Library Statistics row: books in TextMouth packages. Keep TMB unchanged.
         InterfaceText.line("storageSettings.packagesLabel", "TMB Packages")
     }
 
     /// The status after an operation that has nothing more to say.
     static var done: String {
-        // Translators: Storage settings status line after an operation finished and has nothing more to say.
+        // Translators: First sentence after Redo Text Extraction or library move; Storage settings status.
         InterfaceText.line("common.doneSentence", "Done.")
     }
 
     /// The status's words for each state of the data directory.
     static var changesNotSaved: String {
-        // Translators: Storage settings status: some changes could not be saved.
+        // Translators: Storage settings status.
         InterfaceText.line("storageSettings.changesNotSaved", "Changes not saved")
     }
     static var active: String {
-        // Translators: Storage settings status: the data directory exists and is working.
+        // Translators: Storage settings status: data directory works.
         InterfaceText.line("storageSettings.active", "Active")
     }
     static var notCreated: String {
-        // Translators: Storage settings status: the data directory does not exist yet.
+        // Translators: Storage settings status: directory not created.
         InterfaceText.line("storageSettings.notCreated", "Not Created")
     }
 
     /// Begins the message when moving the data directory failed; the reason follows after a colon.
     static var moveFailureContext: String {
-        // Translators: Begins the message when moving the data directory failed; the reason follows after a colon.
+        // Translators: Prefix for directory-move error; reason follows after a colon.
         InterfaceText.line("storageSettings.moveFailureContext", "Failed to move directory")
     }
 
     // MARK: The Storage Directory Section
     static var storageDirectoryHeader: String {
-        // Translators: Heading of the first section of Storage settings, about where the library lives.
+        // Translators: First section heading in Storage settings.
         InterfaceText.line("storageSettings.storageDirectoryHeader", "Storage Directory")
     }
     static var customLocation: String {
-        // Translators: Under the data directory's path in Storage settings: the library is not in the default location.
+        // Translators: Sublabel under data directory path in Storage settings.
         InterfaceText.line("storageSettings.customLocation", "Custom location")
     }
     static var defaultLocation: String {
-        // Translators: Under the data directory's path in Storage settings: the library is in the default location.
+        // Translators: Sublabel under data directory path in Storage settings.
         InterfaceText.line("storageSettings.defaultLocation", "Default location")
     }
     static func dataDirectoryLabel(path: String) -> String {
-        // Translators: VoiceOver label of the data directory's row in Storage settings. %@ is the folder's path.
+        // Translators: VoiceOver label of data directory row in Storage settings. %@: folder path.
         InterfaceText.line("storageSettings.dataDirectoryLabel", "Data directory: \(path)")
     }
     static var statusLabel: String {
-        // Translators: Label of the data directory's status row in Storage settings.
+        // Translators: Label of audio editor status line and data directory status row in Storage settings.
         InterfaceText.line("common.status", "Status")
     }
     static var retrySavingTitle: String {
-        // Translators: Button in Storage settings that tries again to save changes that could not be saved.
+        // Translators: Button in Storage settings.
         InterfaceText.line("storageSettings.retrySavingTitle", "Retry Saving")
     }
     static var retrySavingHint: String {
-        // Translators: VoiceOver hint of the Retry Saving button in Storage settings.
+        // Translators: Hint of Retry Saving in Storage settings.
         InterfaceText.line("storageSettings.retrySavingHint", "Tries again to save every change that could not be saved")
     }
     static var rebuildDirectoryTitle: String {
-        // Translators: Button in Storage settings that rebuilds the data directory's structure. Also the title of its confirmation.
+        // Translators: Button in Storage settings; also its confirmation title.
         InterfaceText.line("storageSettings.rebuildDirectoryTitle", "Rebuild Directory")
     }
     static var rebuildDirectoryLabel: String {
-        // Translators: VoiceOver label of the Rebuild Directory button in Storage settings.
+        // Translators: VoiceOver label of Rebuild Directory in Storage settings.
         InterfaceText.line("storageSettings.rebuildDirectoryLabel", "Rebuild TextMouth directory")
     }
     static var rebuildDirectoryHint: String {
-        // Translators: VoiceOver hint of the Rebuild Directory button in Storage settings.
+        // Translators: Hint of Rebuild Directory in Storage settings.
         InterfaceText.line("storageSettings.rebuildDirectoryHint", "Recreates the directory structure and migrates any books using old storage")
     }
     static var resetToDefaultTitle: String {
-        // Translators: Button in Storage settings that moves the library back to the default location.
+        // Translators: Button/action resetting a setting, library location, one shortcut, or Repeated Symbols list.
         InterfaceText.line("common.resetToDefault", "Reset to Default")
     }
     static var resetToDefaultLabel: String {
-        // Translators: VoiceOver label of the Reset to Default button in Storage settings.
+        // Translators: VoiceOver label of Reset to Default in Storage settings.
         InterfaceText.line("storageSettings.resetToDefaultLabel", "Reset to default location")
     }
     static var resetToDefaultHint: String {
-        // Translators: VoiceOver hint of the Reset to Default button in Storage settings. ~/.TextMouth is the default folder's path and stays as written.
+        // Translators: Hint of Reset to Default in Storage settings. Keep ~/.TextMouth unchanged.
         InterfaceText.line("storageSettings.resetToDefaultHint", "Moves data back to the default location at ~/.TextMouth")
     }
 
     // MARK: The Import and Removal Sections
     static var afterImportingTitle: String {
-        // Translators: Label of the pop-up in Storage settings that says what to do with a book's original file after importing it.
+        // Translators: Pop-up label in Storage settings: original file handling.
         InterfaceText.line("storageSettings.afterImportingTitle", "After Importing a Book")
     }
     static var originalFileLabel: String {
-        // Translators: VoiceOver label of the After Importing a Book pop-up in Storage settings.
+        // Translators: VoiceOver label of After Importing a Book in Storage settings.
         InterfaceText.line("storageSettings.originalFileLabel", "Original file handling")
     }
     static var originalFileHint: String {
-        // Translators: VoiceOver hint of the After Importing a Book pop-up in Storage settings.
+        // Translators: Hint of After Importing a Book in Storage settings.
         InterfaceText.line("storageSettings.originalFileHint", "What to do with the original file after importing a book")
     }
     static var originalRemains: String {
-        // Translators: Caption in Storage settings when the original file is kept after an import.
+        // Translators: Caption in Storage settings when original file is kept.
         InterfaceText.line("storageSettings.originalRemains", "The original file will remain untouched after import.")
     }
     static var importBehaviorHeader: String {
-        // Translators: Heading of the section of Storage settings about what an import does.
+        // Translators: Section heading in Storage settings.
         InterfaceText.line("storageSettings.importBehaviorHeader", "Import Behavior")
     }
     static var confirmBeforeRemovingTitle: String {
-        // Translators: Checkbox in Storage settings: ask before a book is removed.
+        // Translators: Checkbox in Storage settings.
         InterfaceText.line("storageSettings.confirmBeforeRemovingTitle", "Confirm before removing a book")
     }
     static var moveToTrashTitle: String {
-        // Translators: Checkbox in Storage settings: removed books' files go to the Trash instead of being deleted at once.
+        // Translators: Checkbox in Storage settings.
         InterfaceText.line("storageSettings.moveToTrashTitle", "Move to Trash instead of deleting")
     }
     static var removalBehaviorHeader: String {
-        // Translators: Heading of the section of Storage settings about what removing a book does.
+        // Translators: Section heading in Storage settings.
         InterfaceText.line("storageSettings.removalBehaviorHeader", "Removal Behavior")
     }
     static var libraryStatisticsHeader: String {
-        // Translators: Heading of the section of Storage settings that lists counts about the library.
+        // Translators: Section heading in Storage settings.
         InterfaceText.line("storageSettings.libraryStatisticsHeader", "Library Statistics")
     }
 
     // MARK: The Maintenance Section
     static var findDuplicatesTitle: String {
-        // Translators: Button in Storage settings that opens the duplicate finder. The three dots show that a window opens.
+        // Translators: Button in Storage settings. Three dots: opens a window.
         InterfaceText.line("storageSettings.findDuplicatesTitle", "Find Duplicate Books...")
     }
     static var findDuplicatesLabel: String {
-        // Translators: VoiceOver label of the Find Duplicate Books button in Storage settings.
+        // Translators: VoiceOver label of Find Duplicate Books in Storage settings.
         InterfaceText.line("storageSettings.findDuplicatesLabel", "Find duplicate books")
     }
     static var findDuplicatesHint: String {
-        // Translators: VoiceOver hint of the Find Duplicate Books button in Storage settings.
+        // Translators: Hint of Find Duplicate Books in Storage settings.
         InterfaceText.line("storageSettings.findDuplicatesHint", "Scans the library for books with matching files, titles, or authors")
     }
     static var findDuplicatesCaption: String {
-        // Translators: Caption under the Find Duplicate Books button in Storage settings.
+        // Translators: Caption under Find Duplicate Books in Storage settings.
         InterfaceText.line("storageSettings.findDuplicatesCaption", "Finds duplicate books in all folders by file content, title, or author.")
     }
     static var redoExtractionTitle: String {
-        // Translators: Button in Storage settings that reads every book's text again. The three dots show that a question follows.
+        // Translators: Button in Storage settings. Three dots: asks a question.
         InterfaceText.line("storageSettings.redoExtractionTitle", "Redo Text Extraction...")
     }
     static var redoExtractionLabel: String {
-        // Translators: VoiceOver label of the Redo Text Extraction button in Storage settings.
+        // Translators: VoiceOver label of Redo Text Extraction in Storage settings.
         InterfaceText.line("storageSettings.redoExtractionLabel", "Redo text extraction")
     }
     static var redoExtractionHint: String {
-        // Translators: VoiceOver hint of the Redo Text Extraction button in Storage settings.
+        // Translators: Hint of Redo Text Extraction in Storage settings.
         InterfaceText.line("storageSettings.redoExtractionHint", "Re-extracts cached text from all books. Useful after parser fixes or format improvements.")
     }
     static func extractionProgress(current: Int, total: Int) -> String {
-        // Translators: How far Redo Text Extraction has got, beside its progress bar. %1$lld is how many books are done; %2$lld is how many books there are.
+        // Translators: Progress beside Redo Text Extraction bar. %1$lld: done books. %2$lld: total books.
         InterfaceText.line("storageSettings.extractionProgress", "\(number: current)/\(number: total)")
     }
     static func extractionProgressLabel(current: Int, total: Int) -> String {
-        // Translators: VoiceOver label of the progress of Redo Text Extraction. %1$lld is how many books are done; %2$lld is how many books there are.
+        // Translators: VoiceOver label of Redo Text Extraction progress. %1$lld: done books. %2$lld: total books.
         InterfaceText.line("storageSettings.extractionProgressLabel", "Text extraction progress: \(number: current) of \(number: total)")
     }
     static var redoExtractionCaption: String {
         SentenceWording.joined([
-            // Translators: First sentence of the caption under the Redo Text Extraction button in Storage settings.
+            // Translators: First sentence under Redo Text Extraction in Storage settings.
             InterfaceText.line("storageSettings.redoExtractionCaption.extracts", "Re-extracts every book's cached text."),
-            // Translators: Last sentence of the caption under the Redo Text Extraction button in Storage settings. "It" is Redo Text Extraction.
+            // Translators: Last sentence under Redo Text Extraction. "It": Redo Text Extraction.
             InterfaceText.line("storageSettings.redoExtractionCaption.updates", "Use it after parser updates."),
         ])
     }
     static var libraryMaintenanceHeader: String {
-        // Translators: Heading of the section of Storage settings with the duplicate finder and Redo Text Extraction.
+        // Translators: Section heading in Storage settings.
         InterfaceText.line("storageSettings.libraryMaintenanceHeader", "Library Maintenance")
     }
 
     // MARK: The Alerts
     static var rebuildButtonTitle: String {
-        // Translators: Button of the Rebuild Directory confirmation that rebuilds the directory.
+        // Translators: Confirm button, Rebuild Directory.
         InterfaceText.line("storageSettings.rebuildButtonTitle", "Rebuild")
     }
     static var rebuildMessage: String {
         SentenceWording.joined([
-            // Translators: First sentence of the Rebuild Directory confirmation.
+            // Translators: First sentence, Rebuild Directory confirmation.
             InterfaceText.line("storageSettings.rebuildMessage.recreates", "This recreates the directory structure and migrates books using old storage."),
-            // Translators: Last sentence of the Rebuild Directory confirmation.
+            // Translators: Last sentence, Rebuild Directory confirmation.
             InterfaceText.line("storageSettings.rebuildMessage.positions", "Your books and reading positions are kept."),
         ])
     }
     static var resetAlertTitle: String {
-        // Translators: Title of the question asked before moving the library back to the default location.
+        // Translators: Confirmation title, Reset to Default Location.
         InterfaceText.line("storageSettings.resetAlertTitle", "Reset to Default Location?")
     }
     static var resetAndMoveTitle: String {
-        // Translators: Button of the Reset to Default Location question that moves the library.
+        // Translators: Confirm button, Reset to Default Location.
         InterfaceText.line("storageSettings.resetAndMoveTitle", "Reset & Move")
     }
     static func resetMessage(from root: String, to defaultRoot: String) -> String {
-        // Translators: Message of the question asked before moving the library back to the default location. %1$@ is the current folder's path; %2$@ is the default folder's path.
+        // Translators: Reset to Default Location confirmation. %1$@: current folder path. %2$@: default folder path.
         InterfaceText.line("storageSettings.resetMessage", "This moves all data from \(root) back to the default location, \(defaultRoot).")
     }
     static var redoAlertTitle: String {
-        // Translators: Title of the question asked before Redo Text Extraction.
+        // Translators: Confirmation title, Redo Text Extraction.
         InterfaceText.line("storageSettings.redoAlertTitle", "Redo Text Extraction?")
     }
     static var reExtractAllTitle: String {
-        // Translators: Button of the Redo Text Extraction question that starts the extraction.
+        // Translators: Confirm button, Redo Text Extraction.
         InterfaceText.line("storageSettings.reExtractAllTitle", "Re-extract All")
     }
     /// The phone may suspend a batch between any two writes. The next
     /// launch recovers interrupted books but does not requeue the rest.
     static var phoneInterruption: String {
-        // Translators: Redo Text Extraction on iPhone. Work may pause in the background. If iOS ends the app, run the command again.
+        // Translators: Redo Text Extraction note on iPhone.
         InterfaceText.line("storageSettings.phoneInterruption", "Locking your iPhone or switching apps may pause the work until you return. If TextMouth quits, run it again. Completed books are saved.")
     }
 
@@ -403,15 +403,15 @@ enum StorageSettingsWording {
     /// - Parameter isPhone: Which app asks; a test passes each.
     static func redoMessage(editedBooks: Int, isPhone: Bool = ThisDevice.isPhone) -> String {
         var sentences = [
-            // Translators: First sentence of the Redo Text Extraction question.
+            // Translators: First sentence, Redo Text Extraction confirmation.
             InterfaceText.line("storageSettings.redoMessage.extracts", "This re-extracts the cached text of every book, which may take a while for a large library."),
         ]
         if editedBooks > 0 {
-            // Translators: Sentence of the Redo Text Extraction question, said when the user changed the text of some books. Edit Text is the name of the command they used; write it as that command is written in your language. %lld is how many books. A sentence follows that says whether the changes can be had back.
+            // Translators: In Redo Text Extraction confirmation. Match Edit Text command name. %lld: books. Undo sentence follows.
             sentences.append(InterfaceText.line("storageSettings.redoMessage.edited", "The changes you made with Edit Text in \(number: editedBooks) books are replaced by the text of the books' files."))
             sentences.append(KeptCopyWording.keeps)
         }
-        // Translators: Last sentence of the Redo Text Extraction question.
+        // Translators: Last sentence, Redo Text Extraction confirmation.
         sentences.append(InterfaceText.line("storageSettings.redoMessage.positions", "Reading positions are kept, but character offsets may shift slightly if the text changes."))
         if isPhone { sentences.append(phoneInterruption) }
         return SentenceWording.joined(sentences)
@@ -1054,12 +1054,7 @@ struct StorageSettingsView: View {
         runningOperation = operation
         status = .running(operation)
         Task { @MainActor in
-            // Rebuild Directory runs on the main actor and holds the
-            // interface while it works; a move copies off it (FR02). A short
-            // pause first lets the run loop draw the running status and the
-            // unavailable buttons before either begins.
-            await letTheStatusBeDrawn()
-            let outcome = libraryViewModel.outcomeConfirmingSaves(await perform(operation))
+            let outcome = await Self.run(operation, in: libraryViewModel) { status = $0.announced() }
             status = .announced(after: outcome)
             runningOperation = nil
             // The operation may have made, moved, or replaced the directory.
@@ -1067,19 +1062,28 @@ struct StorageSettingsView: View {
         }
     }
 
-    /// Does the work of `operation` through the library model, which
-    /// returns its outcome instead of raising an alert in the Library window.
-    private func perform(_ operation: StorageOperation) async -> OperationOutcome {
+    /// Both apps draw the running status before the main actor can be busy
+    /// rebuilding. Report each wait and confirm the queued writes before
+    /// telling the listener the operation succeeded.
+    static func run(
+        _ operation: StorageOperation, in library: LibraryViewModel, waiting: (StorageStatus) -> Void
+    ) async -> OperationOutcome {
+        try? await Task.sleep(for: .milliseconds(50))
+        let outcome: OperationOutcome
         switch operation {
         case .rebuild:
-            return await libraryViewModel.rebuildDirectoryReturningOutcome(waiting: showWait(of: operation))
+            outcome = await library.rebuildDirectoryReturningOutcome { work in
+                // A final nil restores the running message once work can begin.
+                waiting(StorageStatus(message: work?.waitingMessage ?? operation.runningMessage, isFailure: false))
+            }
         case .resetToDefault:
-            return await libraryViewModel.rebuildToDefaultReturningOutcome()
+            outcome = await library.rebuildToDefaultReturningOutcome()
         case .move(let destination):
-            return await libraryViewModel.moveDataDirectoryReturningOutcome(to: destination)
+            outcome = await library.moveDataDirectoryReturningOutcome(to: destination)
         case .useLibrary(let folder):
-            return await libraryViewModel.useLibraryReturningOutcome(at: folder)
+            outcome = await library.useLibraryReturningOutcome(at: folder)
         }
+        return library.outcomeConfirmingSaves(outcome)
     }
 
     /// Whether a folder exists at `path`, asked through `directoryCheck` off
@@ -1088,25 +1092,6 @@ struct StorageSettingsView: View {
     static func directoryExists(at path: String) async -> Bool {
         let check = directoryCheck
         return await Task.detached(priority: .userInitiated) { check(path) }.value
-    }
-
-    /// Pauses briefly, so the run loop draws the status line, and the
-    /// buttons' state, before work that holds the interface begins.
-    private func letTheStatusBeDrawn() async {
-        try? await Task.sleep(for: .milliseconds(50))
-    }
-
-    /// What `operation`, which waits for the storage work under way before
-    /// it changes anything, tells the status line: each kind of work it
-    /// waits for, such as "Waiting for the current import to finish...",
-    /// and its own running status again once it waits for nothing more,
-    /// each announced once, as every status that changes while the user
-    /// waits is. A move shows its waits in its progress instead.
-    private func showWait(of operation: StorageOperation) -> (StorageWork?) async -> Void {
-        { work in
-            let message = work?.waitingMessage ?? operation.runningMessage
-            status = StorageStatus(message: message, isFailure: false).announced()
-        }
     }
 }
 

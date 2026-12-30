@@ -30,6 +30,9 @@ package enum HTMLReadingBoundary: Equatable {
     /// doesn't know most of a DAISY 3 book's elements, such as the line of a
     /// poem, so there they separate words as in the book's text.
     package static func of(_ element: Element, tag: String, daisy: DAISYVersion? = nil) -> HTMLReadingBoundary {
+        // SwiftSoup calls even inline math a block. Only display math
+        // separates paragraphs, and never in the middle of a sentence.
+        if Equation.isMath(tag) { return Equation.isBlock(try? element.attr("display")) ? .paragraph : .none }
         if daisy == .daisy3, let own = DTBookToMarkdownConverter.boundary(
             of: tag, isCited: sequence(first: element, next: { $0.parent() }).contains { $0.tagName().lowercased() == "cite" }
         ) {
@@ -93,6 +96,9 @@ package struct HTMLReadingText {
     /// text of their own: headings, `pre`, and `code`. A heading inside one
     /// of them is part of that text, so it is not a heading of the reading.
     private var flattenedDepth = 0
+    /// In the Markdown of a heading, escape only the words. An equation
+    /// keeps its comment there too, even inside a span or emphasis.
+    private var writesLabel = false
     /// Whether this reading, of one table cell read with commas (B26), notes
     /// whether the cell holds a block needing lines of its own.
     private var notesOwnLineBlocks = false
@@ -203,7 +209,7 @@ package struct HTMLReadingText {
             let preservesSpace = daisy == .daisy3 ? DTBookToMarkdownConverter.preservesSpace(
                 tag, xmlSpace: element.hasAttr("xml:space") ? try? element.attr("xml:space") : nil
             ) : element.tag().preserveWhitespace()
-            if tag == "img" || preservesSpace {
+            if tag == "img" || Equation.isMath(tag) || preservesSpace {
                 run.finish(write)
                 continue
             }
@@ -289,8 +295,8 @@ package struct HTMLReadingText {
     /// text is only their page's number: a heading "Part <page 9>Two" is the
     /// label "Part Two", the number being the page's, not the heading's, and
     /// the page itself written before the heading.
-    package static func label(of element: Element, leavingOut: [Element] = []) -> String {
-        words(of: inlineText(of: element, leavingOut: leavingOut)).text
+    package static func label(of element: Element, leavingOut: [Element] = [], markdown: Bool = false) -> String {
+        words(of: inlineText(of: element, leavingOut: leavingOut, markdown: markdown)).text
     }
 
     /// `text` without the whitespace (Unicode White_Space) at either end,
@@ -310,8 +316,9 @@ package struct HTMLReadingText {
     /// ends the element, so a caller can keep it apart from its neighbors.
     /// The elements in `leavingOut`, wherever they stand below `element`,
     /// add no words.
-    package static func inlineText(of element: Element, leavingOut: [Element] = []) -> String {
+    package static func inlineText(of element: Element, leavingOut: [Element] = [], markdown: Bool = false) -> String {
         var reading = HTMLReadingText(leavingOut: leavingOut)
+        reading.writesLabel = markdown
         // Words read inline are plain text of their own, as a heading's
         // label or a code span is, so no block among them needs lines of its
         // own: a table's cells in them are joined as `appendElement(_:tag:)`
@@ -372,6 +379,14 @@ package struct HTMLReadingText {
             breakLine()
         case "img":
             appendFlowing(Self.alternativeText(of: element) ?? "")
+        case _ where Equation.isMath(tag):
+            let boundary = HTMLReadingBoundary.of(element, tag: tag)
+            separate(at: boundary)
+            if let equation = EquationReader.read(element) {
+                write(equation.reading)
+                if writesLabel { text += equation.marker }
+            }
+            separate(at: boundary)
         case "table" where namedFlow != nil && flattenedDepth == 0:
             // Those of the table this one stands in go on after it.
             let outer = columnNames
@@ -524,7 +539,7 @@ package struct HTMLReadingText {
 
     /// Append to the text and advance its UTF-16 length.
     private mutating func write(_ value: String) {
-        text += value
+        text += writesLabel ? MarkdownLiteral.escaped(value) : value
         utf16Length += value.utf16.count
     }
 }

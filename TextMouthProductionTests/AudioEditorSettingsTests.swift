@@ -150,6 +150,28 @@ final class AudioEditorSettingsTests: XCTestCase {
         XCTAssertEqual(harness.announcements.sentences.last, "Applied Louder to all of the audio. Now 6 seconds long.")
     }
 
+    /// Once the audio has played to its end, a filter for all of it is
+    /// previewed from the start. Until December 29, 2026, there was nothing
+    /// after the cursor to preview, so Apply, which previews first, said so
+    /// at every press and never applied it.
+    func testApplyAtTheVeryEndPreviewsFromTheStart() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 6, for: self)
+        fixture.library.audioFilterEngine = { .builtIn }
+        let harness = try await EditorHarness.open(fixture, for: self)
+        let model = harness.model
+        addTeardownBlock { @MainActor in model.windowClosed() }
+        await model.loadPreview()
+        let louder = AudioFilterPreset(id: UUID(), name: "Louder", chain: "volume=6dB")
+        model.goToEnd()
+        model.perform(.editorApplyFilter)
+
+        await model.chooseApply(louder, to: .wholeFile)
+        XCTAssertEqual(model.playing, .previewing, "\(harness.announcements.sentences)")
+        XCTAssertEqual(harness.player.plays.last?.from, 0)
+        await model.chooseApply(louder, to: .wholeFile)
+        XCTAssertEqual(model.undoName, "Apply Filter")
+    }
+
     /// Apply's hint says what a press does: with the preview first, that it
     /// plays the filtered audio first, until that preset has been previewed
     /// on that target, through Apply or through Preview, a preview that has

@@ -76,6 +76,43 @@ final class BookSettingsModelTests: XCTestCase {
 
     // MARK: - Before the Book Is Opened
 
+    /// Two rows with the same title still have independent settings.
+    /// A delayed command for a row no longer present must do nothing.
+    func testAnUpdateFindsOnlyTheRequestedIDInTheCurrentOrder() throws {
+        let shelf = try makeShelf()
+        let other = shelf.book.withID(UUID())
+        shelf.library.library.books = [other, shelf.book]
+        shelf.library.updateBook(id: shelf.book.id) { $0.localHeadingPause = 3 }
+        XCTAssertEqual(shelf.row?.localHeadingPause, 3)
+        let unchanged = try XCTUnwrap(shelf.library.bookByID(other.id))
+        XCTAssertEqual(unchanged.localHeadingPause, other.localHeadingPause)
+
+        shelf.library.library.books = [other]
+        shelf.library.updateBook(id: shelf.book.id) { _ in XCTFail("The removed book was edited") }
+        XCTAssertEqual(shelf.library.library.books, [other])
+    }
+
+    /// Zero overrides a longer global pause. The first stop follows Settings again,
+    /// even if a reader opened after the sheet did.
+    func testTheBookCanTurnOffTheGlobalHeadingPauseAndReturnToIt() throws {
+        let shelf = try makeShelf(.audio)
+        shelf.settings.headingPauseSeconds = 1.25
+        let sheet = shelf.sheet()
+        XCTAssertEqual(sheet.shown.globalHeadingPause, 1.25)
+        XCTAssertEqual(sheet.headingPause, SettingsPolicy.inheritHeadingPause)
+        sheet.headingPause = 0
+        XCTAssertEqual(shelf.row?.ownHeadingPause, 0)
+        let reader = try openReader(on: shelf)
+        XCTAssertEqual(reader.book.ownHeadingPause, 0)
+        sheet.headingPause = 4.75
+        XCTAssertEqual(reader.book.ownHeadingPause, 4.75)
+        XCTAssertEqual(shelf.row?.ownHeadingPause, 4.75)
+        sheet.headingPause = SettingsPolicy.inheritHeadingPause
+        XCTAssertNil(reader.book.ownHeadingPause)
+        XCTAssertEqual(shelf.row?.localHeadingPause, SettingsPolicy.inheritHeadingPause)
+        XCTAssertEqual(shelf.settings.headingPauseSeconds, 1.25)
+    }
+
     /// A speed and pitch set from the Library, with no reader open, are the
     /// book's own, and the reader opened afterwards plays at them.
     func testASpeedSetInTheLibraryIsReadByTheReaderOpenedLater() throws {

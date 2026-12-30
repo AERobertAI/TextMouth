@@ -39,6 +39,27 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertEqual(projection.values[.book(book.id, .content)]?["manifest"], .string("m1"))
     }
 
+    /// A backup made during baseline recovery must retain every uploaded
+    /// manifest, without reviving any of the old library's fields.
+    func testKeepingOnlyContentPreservesEachManifestAndTheOriginalProjection() throws {
+        var first = Fixtures.book()
+        first.markEditedByHand([.title])
+        let other = Fixtures.book()
+        let original = SyncProjection.of(Fixtures.library(books: [first, other]), contents: [
+            first.id: Fixtures.content(of: first, manifest: "first"),
+            other.id: Fixtures.content(of: other, manifest: "other")
+        ])
+        let a = SyncKey.book(first.id, .content), b = SyncKey.book(other.id, .content)
+        let firstContent = try XCTUnwrap(original.values[a])
+        let otherContent = try XCTUnwrap(original.values[b])
+        var backup = original
+        backup.keepOnlyContent()
+        XCTAssertEqual(backup.values, [a: firstContent, b: otherContent])
+        XCTAssertTrue(backup.byHand.isEmpty)
+        XCTAssertTrue(original.byHand.contains(.book(first.id, .title)))
+        XCTAssertNotNil(original.values[.book(other.id, .presence)])
+    }
+
     /// Changing the manifest alone keeps the file's fields. A new edition
     /// must supply its own, without replacing the listener's editable fields.
     func testAnotherEditionForgetsOnlyTheDetailsDerivedFromItsFile() {
@@ -448,7 +469,7 @@ final class SyncProjectionTests: XCTestCase {
             XCTAssertEqual(read.readingPosition?.characterOffset, 90, name)
             XCTAssertEqual(try decoder.decode([String: JSONValue].self, from: encoder.encode(read))[name], future, "\(name), at a later place")
         }
-        let ofTheReadingState: Set = ["localWPM", "localPitch", "skippedHeadings", "waitingSkippedHeadings", "formattedTextScope"]
+        let ofTheReadingState: Set = ["localWPM", "localPitch", "localHeadingPause", "skippedHeadings", "waitingSkippedHeadings", "formattedTextScope"]
         XCTAssertTrue(kept.isSuperset(of: ofTheReadingState.union(["details", "handEdits", "webSource"])), "kept: \(kept.sorted())")
     }
 

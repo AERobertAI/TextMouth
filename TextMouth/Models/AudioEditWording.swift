@@ -6,6 +6,12 @@ import TextMouthBase
 /// display, so each says the same thing the same way. Times keep tenths of
 /// a second, which an edit needs and `TimeFormatting.spoken` leaves out.
 enum AudioEditWording {
+    /// Refuse an uncertain timing change before writing any sound.
+    static var sectionTiming: String {
+        // Translators: Audio edit refused to keep sections in sync.
+        InterfaceText.line("audioEdit.sectionTiming", "This edit could put the book’s sections out of sync with the recording.")
+    }
+
     /// `seconds` as spoken and brailled, to the tenth: "2.5 seconds",
     /// "1 second", "1 minute, 4.2 seconds". A length under a twentieth of a
     /// second keeps hundredths, so it never reads as nothing. With
@@ -15,9 +21,9 @@ enum AudioEditWording {
         // overflow the whole numbers below.
         guard seconds.isFinite, seconds >= 0, seconds < 3.6e9 else {
             return titleCase
-                // Translators: A length of audio that is no length (not a finite number of seconds), as a menu item's title-cased words, such as the Undo item's "Cut Unknown Length".
+                // Translators: Unknown audio length in title case (such as Undo's "Cut Unknown Length").
                 ? InterfaceText.line("audioEdit.duration.unknownLengthTitle", "Unknown Length")
-                // Translators: A length of audio that is no length (not a finite number of seconds), said in a sentence, such as "Cut unknown length."
+                // Translators: Unknown audio length in a sentence (such as "Cut unknown length.").
                 : InterfaceText.line("audioEdit.duration.unknownLengthSentence", "unknown length")
         }
         // Whole hundredths, so the words hold exactly the length rounded here.
@@ -42,37 +48,37 @@ enum AudioEditWording {
     static func actionName(_ edit: AudioEdit) -> String {
         switch edit {
         case .trimStart:
-            // Translators: Name of an edit, as the Undo and Redo menu items and VoiceOver say it after "Undo" or "Redo": trimming the start of the audio.
+            // Translators: After "Undo" or "Redo" in menu and VoiceOver.
             return InterfaceText.line("audioEdit.actionName.trimStart", "Trim Start")
         case .trimEnd:
-            // Translators: Name of an edit, as the Undo and Redo menu items and VoiceOver say it after "Undo" or "Redo": trimming the end of the audio.
+            // Translators: After "Undo" or "Redo" in menu and VoiceOver.
             return InterfaceText.line("audioEdit.actionName.trimEnd", "Trim End")
         case .cut(let range):
-            // Translators: Name of an edit, as the Undo and Redo menu items say it after "Undo" or "Redo": cutting a stretch of audio. %@ is its length in title-cased words, such as "2.5 Seconds".
+            // Translators: After "Undo" or "Redo" in menu. %@: title-cased length ("2.5 Seconds").
             return InterfaceText.line("audioEdit.actionName.cut", "Cut \(duration(range.duration, titleCase: true))")
         case .move(let range, _):
-            // Translators: Name of an edit, as the Undo and Redo menu items say it after "Undo" or "Redo": moving a stretch of audio. %@ is its length in title-cased words, such as "2.5 Seconds".
+            // Translators: After "Undo" or "Redo" (moving audio). %@: title-cased length ("2.5 Seconds").
             return InterfaceText.line("audioEdit.actionName.move", "Move \(duration(range.duration, titleCase: true))")
         case .insertSilence(_, let length):
-            // Translators: Name of an edit, as the Undo and Redo menu items say it after "Undo" or "Redo": inserting silence. %@ is its length in title-cased words, such as "1 Second".
+            // Translators: After "Undo" or "Redo" in menu. %@: title-cased length ("1 Second").
             return InterfaceText.line("audioEdit.actionName.insertSilence", "Insert \(duration(length, titleCase: true)) of Silence")
         case .replace(let range, _):
-            // Translators: Name of an edit, as the Undo and Redo menu items say it after "Undo" or "Redo": replacing a stretch of audio with a new recording. %@ is the replaced length in title-cased words, such as "2.5 Seconds".
+            // Translators: After "Undo" or "Redo" (replacing audio). %@: title-cased length ("2.5 Seconds").
             return InterfaceText.line("audioEdit.actionName.replace", "Replace \(duration(range.duration, titleCase: true))")
         case .insert(_, let take):
-            // Translators: Name of an edit, as the Undo and Redo menu items say it after "Undo" or "Redo": inserting a new recording. %@ is its length in title-cased words, such as "2.5 Seconds".
+            // Translators: After "Undo" or "Redo" (new recording). %@: title-cased length ("2.5 Seconds").
             return InterfaceText.line("audioEdit.actionName.insert", "Insert \(duration(take.range.duration, titleCase: true)) of Audio")
         case .setChapter:
-            // Translators: Name of an edit, as the Undo and Redo menu items and VoiceOver say it after "Undo" or "Redo": setting a chapter marker.
+            // Translators: After "Undo" or "Redo" in menu and VoiceOver.
             return InterfaceText.line("audioEdit.actionName.setChapter", "Set Chapter Marker")
         case .removeChapter:
-            // Translators: Name of an edit, as the Undo and Redo menu items and VoiceOver say it after "Undo" or "Redo": removing a chapter marker.
+            // Translators: After "Undo" or "Redo" in menu and VoiceOver.
             return InterfaceText.line("audioEdit.actionName.removeChapter", "Remove Chapter Marker")
         case .filter:
-            // Translators: Name of an edit, as the Undo and Redo menu items say it after "Undo" or "Redo"; also the title of the audio editor's filter sheet.
+            // Translators: Audio editor Undo/Redo edit name and filter sheet title.
             return InterfaceText.line("common.applyFilter", "Apply Filter")
         case .gain(let decibels, _):
-            // Translators: Name of an edit, as the Undo and Redo menu items say it after "Undo" or "Redo": changing the volume. %@ is the change with its sign, such as "+3 dB".
+            // Translators: After "Undo" or "Redo" in menu. %@: signed volume change ("+3 dB").
             return InterfaceText.line("audioEdit.actionName.gain", "Change Volume by \(signedDecibels(decibels))")
         }
     }
@@ -82,14 +88,14 @@ enum AudioEditWording {
     static func signedDecibels(_ decibels: Double) -> String {
         let sign = decibels > 0 ? "+" : (decibels < 0 ? "-" : "")
         let size = abs(decibels).interfaceFormatted(fractionDigits: 0...2)
-        // Translators: A level change in decibels with its sign, such as "+3 dB" or "-6 dB". %1$@ is the sign, "+" or "-" or nothing, and %2$@ the number, already formatted.
+        // Translators: Signed decibel change ("+3 dB"). %1$@: "+", "-", or empty. %2$@: formatted number.
         return InterfaceText.line("audioEdit.signedDecibels", "\(sign)\(size) dB")
     }
 
     /// Why a filter that leaves nothing, as trimming the silence off a
     /// stretch of silence does, can't be previewed or applied.
     static var filterLeftNoSound: String {
-        // Translators: Said by the audio editor when a filter would leave nothing of the audio it runs over, as one that trims silence does over a stretch of silence. The audio stays as it was.
+        // Translators: Audio editor error when a filter leaves no audio.
         InterfaceText.line("audioEdit.filterLeftNoSound", "The filter left no sound at all.")
     }
 
@@ -101,13 +107,13 @@ enum AudioEditWording {
         case .canUndo:
             return nil
         case .nothingToUndo:
-            // Translators: Said when Undo is asked for and there is no edit to undo, and the hint of a dimmed Undo in the audio editor.
+            // Translators: Audio editor Undo error and dimmed Undo hint.
             return InterfaceText.line("audioEdit.undoLimit.nothingToUndo", "There's nothing to undo.")
         case .originalDeleted(let date):
-            // Translators: Said when Undo can't reach edits already saved, and the hint of a dimmed Undo in the audio editor: the book's original audio was deleted. %@ is the date it was deleted, in long form.
+            // Translators: Audio editor Undo error and dimmed Undo hint. %@: deletion date (long form).
             return InterfaceText.line("audioEdit.undoLimit.originalDeleted", "The original audio was deleted on \(date.interfaceFormatted(date: .long, time: .omitted)), so edits saved before then can't be undone.")
         case .editedInPlace:
-            // Translators: Said when Undo can't reach edits already saved, and the hint of a dimmed Undo in the audio editor: the book keeps no original audio.
+            // Translators: Audio editor Undo error and dimmed Undo hint (no original kept).
             return InterfaceText.line("audioEdit.undoLimit.editedInPlace", "No original audio is kept for this book, so saved edits can't be undone.")
         }
     }

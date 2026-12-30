@@ -34,6 +34,24 @@ final class PhoneBookmarksModelTests: XCTestCase {
         XCTAssertEqual(entries.map(\.label), rows.map(\.label))
     }
 
+    /// A note begun as its book ended is typed on while the next book starts, whose reader has closed the last one's. The
+    /// bookmark goes into the book it was begun in, at the place taken then, and VoiceOver hears so.
+    @MainActor
+    func testANoteFinishedAfterItsReaderClosedStaysWithItsBook() throws {
+        let reader = makeLongBookReader(parts: 2, openAt: 120)
+        let place = PhoneBookmarkPlace(readingIn: reader)
+        XCTAssertEqual(place.chapterIndex, 1)
+        reader.close()
+
+        var added: Bookmark?
+        let said = VoiceOverAnnouncer.collectingAnnouncements { added = reader.addBookmark(at: place, note: "Ask the ferryman") }
+        XCTAssertEqual(said.map(\.message), ["Bookmark 1 added"])
+        let kept = try XCTUnwrap(reader.libraryViewModel.bookmarksForBook(reader.book.id).first)
+        XCTAssertEqual(kept.id, added?.id)
+        XCTAssertEqual(kept.label, "Ask the ferryman")
+        XCTAssertEqual([kept.chapterIndex, kept.characterOffset], [place.chapterIndex, place.characterOffset])
+    }
+
     /// Two bookmarks at one place go by their numbers.
     func testTwoAtOnePlaceGoByNumber() {
         let later = Bookmark(number: 5, chapterIndex: 0, characterOffset: 10)

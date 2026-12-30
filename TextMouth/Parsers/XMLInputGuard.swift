@@ -93,15 +93,15 @@ package enum XMLInputGuard {
             return SentenceWording.joined([
                 firstSentence(ofRefusalFor: problem, file: file, in: container),
                 isBook(container)
-                    // Translators: Last sentence of why a file inside an EPUB or DAISY book was refused because it defines entities of its own: what to do.
+                    // Translators: Last sentence, EPUB or DAISY custom-entities refusal.
                     ? InterfaceText.line("xmlInputGuard.refusal.ownDefinitions.book", "Open the book in the program that made it, save it again, then import it again.")
-                    // Translators: Last sentence of why a file inside a Word or OpenDocument document was refused because it defines entities of its own: what to do.
+                    // Translators: Last sentence, Word or OpenDocument custom-entities refusal.
                     : InterfaceText.line("xmlInputGuard.refusal.ownDefinitions.document", "Open the document in the program that made it, save it again, then import it again."),
             ])
         case .encoding:
             return SentenceWording.joined([
                 firstSentence(ofRefusalFor: problem, file: file, in: container),
-                // Translators: Last sentence of why a file was refused because of its text encoding: what to do. UTF-8 is an encoding's name and stays as it is.
+                // Translators: Last sentence of encoding-refusal error. UTF-8: encoding name, keep as is.
                 InterfaceText.line("common.saveItAsUtf8ThenImport", "Save it as UTF-8, then import it again."),
             ])
         }
@@ -112,16 +112,16 @@ package enum XMLInputGuard {
     private static func firstSentence(ofRefusalFor problem: Problem, file: String, in container: PackageDamage.Container) -> String {
         switch (problem, isBook(container)) {
         case (.encoding(let name), true):
-            // Translators: First sentence of why a file inside an EPUB or DAISY book was refused: it is in a text encoding TextMouth cannot see through. %1$@ is the file's path inside the book and %2$@ the encoding's name as the file declares it.
+            // Translators: First sentence, EPUB or DAISY refusal. %1$@: inner file path. %2$@: declared encoding.
             return InterfaceText.line("xmlInputGuard.firstSentence.encoding", "TextMouth can't safely read the file “\(file)” in this book, because it is written in the \(name) encoding.")
         case (.encoding(let name), false):
-            // Translators: First sentence of why a file inside a Word or OpenDocument document was refused: it is in a text encoding TextMouth cannot see through. %1$@ is the file's path inside the document and %2$@ the encoding's name as the file declares it.
+            // Translators: First sentence, Word or OpenDocument refusal. %1$@: inner file path. %2$@: declared encoding.
             return InterfaceText.line("xmlInputGuard.firstSentence.documentEncoding", "TextMouth can't safely read the file “\(file)” in this document, because it is written in the \(name) encoding.")
         case (_, true):
-            // Translators: First sentence of why a file inside an EPUB or DAISY book was refused: it defines XML entities of its own, which could make it far larger when read. %@ is the file's path inside the book.
+            // Translators: First sentence, EPUB or DAISY XML-entity refusal. %@: inner file path.
             return InterfaceText.line("xmlInputGuard.firstSentence.entities", "TextMouth can't safely read the file “\(file)” in this book, because it defines entities of its own.")
         case (_, false):
-            // Translators: First sentence of why a file inside a Word or OpenDocument document was refused: it defines XML entities of its own, which could make it far larger when read. %@ is the file's path inside the document.
+            // Translators: First sentence, Word or OpenDocument XML-entity refusal. %@: inner file path.
             return InterfaceText.line("xmlInputGuard.firstSentence.documentEntities", "TextMouth can't safely read the file “\(file)” in this document, because it defines entities of its own.")
         }
     }
@@ -589,6 +589,8 @@ package enum XMLInputGuard {
     package static func problem(throwingWhenCancelled data: Data, isDecodedText: Bool = false) throws -> Problem? {
         if let encoding = encodingProblem(of: data, isDecodedText: isDecodedText) { return encoding }
         if declaresInternalSubset(data) { return .ownDefinitions }
+        // Even in a short MathML part each counted attribute needs its own "=" byte.
+        guard data.count > mostAttributesInATag else { return nil }
         var stoppedByCancel = false
         let tooMany = hasTag(withMoreAttributesThan: mostAttributesInATag, in: data) {
             let cancelled = ImportCancellation.current?.isCancelled == true

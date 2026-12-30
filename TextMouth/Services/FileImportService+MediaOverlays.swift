@@ -184,26 +184,26 @@ enum NarrationImportWording {
     /// Said when the narration failed, before the sentence that says why, or
     /// alone when the book holds none of its audio.
     static func notUsed(bookTitle: String) -> String {
-        // Translators: Notice after an EPUB book with a recorded narration was imported as an ordinary text book, since the recording is missing or failed to import. %@ is the book's title. A sentence that says why may follow.
+        // Translators: Notice after importing EPUB as text (narration unusable); reason may follow. %@: book title.
         InterfaceText.line("narrationImport.notUsed", "“\(bookTitle)” was imported as text, because its recorded narration couldn't be used.")
     }
 
     /// Said when the narration reads only a small part of the book.
     static func readsTooLittle(bookTitle: String) -> String {
-        // Translators: Notice after an EPUB book with a recorded narration of only a small part of its text was imported as an ordinary text book. %@ is the book's title.
+        // Translators: Notice after importing EPUB as text because narration covers little text. %@: book title.
         InterfaceText.line("narrationImport.readsTooLittle", "“\(bookTitle)” was imported as text, because its recorded narration reads less than half of it.")
     }
 
     /// Said when the audiobook lacks a good deal of the book's text.
     static func leavesTextOut(bookTitle: String) -> String {
-        // Translators: Notice after an EPUB book was imported as an audiobook of the publisher's recorded narration, which doesn't read all of the book. %@ is the book's title.
+        // Translators: Notice after importing EPUB recorded narration that omits some text. %@: book title.
         InterfaceText.line("narrationImport.leavesTextOut", "“\(bookTitle)” was imported as an audiobook of its recorded narration, which leaves out some of the text.")
     }
 
     /// Said when "After Importing a Book" would have deleted the EPUB, or
     /// asked, and it was kept.
     static func originalKept(bookTitle: String) -> String {
-        // Translators: Notice after an EPUB book was imported as an audiobook of its recorded narration: the EPUB file was kept, though a setting would have deleted it. %@ is the book's title.
+        // Translators: Notice after EPUB narration import kept original file despite delete-after-import setting. %@: book title.
         InterfaceText.line("narrationImport.originalKept", "The original file was kept: TextMouth imported the recorded narration of “\(bookTitle)” with its words, and the file is the only copy of its pictures and layout.")
     }
 }

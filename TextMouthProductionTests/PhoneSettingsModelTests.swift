@@ -21,7 +21,7 @@ final class PhoneSettingsModelTests: XCTestCase {
             // Text (DR32) is placed by a test of its own, `PhoneTextRulesModelTests.testTheTextSectionFollowsPunctuationPauses`.
             PhoneSettingsSection.allCases.filter { $0 != .text }.map(\.title),
             [
-                "Voice", "Navigation", "Rewind on Resume", "Punctuation Pauses", "End of Book", "Audiobooks", "Sleep Timer",
+                "Voice", "Navigation", "Rewind on Resume", "Playback", "Punctuation Pauses", "End of Book", "Audiobooks", "Sleep Timer",
                 "Reading", "Braille", "Times", "Pages", "Documents", "Tables and Spreadsheets", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Storage", "Library", "Titles", "Statistics",
                 "Interface Language", "About", "Sync",
             ]
@@ -137,6 +137,23 @@ final class PhoneSettingsModelTests: XCTestCase {
         XCTAssertEqual(PhoneSettingsAdjustment.fadeOutDuration.words(0), "Off")
         XCTAssertEqual(PhoneSettingsAdjustment.fadeOutDuration.words(1), "1 second")
         XCTAssertEqual(PhoneSettingsAdjustment.fadeOutDuration.words(5), "5 seconds")
+    }
+
+    /// Each quarter of a second is one adjustment. Only a book has a stop below None.
+    func testTheHeadingPauseSaysWhatTheBookWillDo() {
+        let global = PhoneSettingsAdjustment.headingPause()
+        XCTAssertEqual(global.label, "Pause between headings")
+        XCTAssertEqual(global.hint, "Pauses before headings and between audio tracks. Time left counts only the book’s text or audio.")
+        XCTAssertEqual(global.range, 0...5)
+        XCTAssertEqual(global.value(after: 0, going: .up), 0.25)
+        XCTAssertEqual(global.words(0), "None")
+        XCTAssertEqual(global.words(0.25), "0.25 seconds")
+        XCTAssertEqual(global.words(1), "1 second")
+        let local = PhoneSettingsAdjustment.headingPause(following: 1.25)
+        let inherit = local.value(after: 0, going: .down)
+        XCTAssertEqual(local.words(inherit), "Same as in Settings (1.25 seconds)")
+        XCTAssertEqual(local.value(after: inherit, going: .up), 0)
+        XCTAssertEqual(local.value(after: 5, going: .up), 5)
     }
 
     /// The hints are the Mac's captions, which the spec gives word for word.
@@ -545,6 +562,19 @@ final class PhoneSettingsModelTests: XCTestCase {
         )
         XCTAssertEqual(offer.rowValue, "Thomas, Standard quality")
         XCTAssertEqual(offer.choices.map(\.id), ["samantha"])
+    }
+
+    /// A voice deleted in iOS's own settings leaves words in the row, not nothing, and the others are offered.
+    func testTheRowSaysThatTheVoiceChosenIsNotInstalled() {
+        let offer = PhoneSettingsVoiceOffer(
+            current: nil,
+            unoffered: PlaybackScopeWording.missingVoice,
+            forLanguage: [Self.samantha],
+            installed: [Self.samantha],
+            hasListed: true
+        )
+        XCTAssertEqual(offer.rowValue, "A voice that isn't installed here")
+        XCTAssertTrue(offer.canOpen)
     }
 
     /// With no voices at all, the row says so, and doesn't open an empty sheet.

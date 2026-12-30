@@ -38,8 +38,10 @@ How a Release build is made smaller, which settings it takes, how GitHub measure
 - **Turn one off.**
   - For one build, give the Makefile an empty list: `make build SIZE_SETTINGS=`.
     That build also takes the optimizer's faulty step again (below), so it's for measuring only.
-  - For good, delete its entry from `SETTINGS`, `FRONTEND_FLAGS`, or `LIGHT_FLAGS` in `Scripts/size_settings.py`, and both apps follow; `Scripts/agents/tests/test_size_settings.py` checks the list.
-  - `python3 -I -B Scripts/size_settings.py --list --without NAME[,NAME]` leaves out settings by name or flags by flag.
+  - For good, delete its entry from its list in `Scripts/size_settings.py` (`SETTINGS`, `FRONTEND_FLAGS`, `LIGHT_FLAGS`, `LLVM_OPTIONS`, `LEFT_OUT_FOR_SIZE` or `LINKER_OPTIONS`), and both apps follow.
+    `Scripts/agents/tests/test_size_settings.py` checks the lists.
+  - `python3 -I -B Scripts/size_settings.py --list --without NAME[,NAME]` leaves out settings by name, and flags and options as they are written.
+    The name of a step that the optimizer goes without brings the step back.
     A name it does not know, or any other argument, is refused with exit status 2, so a typo cannot leave a setting in; `--help` prints the usage.
 
 ### The optimizer's step that is left out
@@ -52,6 +54,26 @@ It reached arrays and values such as `Boxed` and `Book`, which copy their storag
 - `test_size_settings.py` builds a small program with the settings and asks it; `CopyInClosureTests` asks a release candidate.
 - The first is skipped, with a note, once an Xcode is right by itself; then the step can come back.
 - To measure a build with the step, name it: `size_settings.py --list --without compute-escape-effects`.
+
+### Code that functions share
+<!-- id: shared-code-settings; keys: LLVM_OPTIONS, enable-linkonceodr-outlining, LEFT_OUT_FOR_SIZE, closure-specialization, MODULES_WITH_EVERY_STEP, LINKER_OPTIONS, objc_stubs_small, TL125; src: Scripts/size_settings.py, Scripts/agents/tests/test_size_settings.py -->
+
+Three more settings have functions share their code (TL125).
+The comments beside them in the script hold what each saved and cost.
+Together with shorter code in the libraries they took the light iPhone app from 28,373,647 bytes to 28,014,639.
+
+- **`-enable-linkonceodr-outlining`** (`LLVM_OPTIONS`) lets LLVM share repeated instructions between generic functions too, and between the copies and releases of a type's values.
+  Clang passes it to every link by itself, so a full build has had it all along, and only a light build changes.
+  LLVM refuses an option that it is given twice, so never add it to the linker's flags.
+- **Without `closure-specialization`** (`LEFT_OUT_FOR_SIZE`) functions share one copy of a sort or a search in place of one for each closure.
+  Every module goes without it but those in `MODULES_WITH_EVERY_STEP`, which gives each one's reason: the app's own module, because of its sorts and audio callbacks.
+  Build settings named after each module carry that choice to it (`SIZE_STEPS_OF_MODULE` in the script).
+- **`-objc_stubs_small`** (`LINKER_OPTIONS`) makes the piece of code behind each Objective-C message 12 bytes instead of 32.
+- **What a setting may cost.**
+  One that costs time stays only if it saves 0.5 % or more and no reader needs over 3 % more processor time.
+  Printing HTML, which TextMouth does for single passages only, may take 4.6 % more.
+  A loop that a setting slows gets repaired, as the True Audio reader's (`@_optimize(speed)`), or its module goes without the setting.
+  Measure both again with each new Xcode, and after any change to these settings.
 
 ### Comparing sizes
 <!-- id: comparing-build-sizes; keys: --compare-sizes, light, full, 30 MB, 40 MB, SIZE_PROFILE; src: Makefile, Scripts/check.sh, Scripts/check-selftest.sh, Scripts/ios/app-size.py -->
@@ -76,7 +98,7 @@ A light build has no link-time optimization, so its link takes about 0.2 GB of m
 - **Its own flag,** `-enable-single-module-llvm-emission`, generates each module's machine code as one unit rather than one for each file, so the code every file would repeat is there once.
   A full build's link joins the files anyway, so a full build does without it.
 - **What the flags save.**
-  With the full build's two flags beside it, the light iPhone app is 25,693,769 bytes, where it was 32,033,417 without the three.
+  With the full build's two flags beside it, it took the light iPhone app of 0.6.12 from 32,033,417 bytes to 25,693,769.
   Some of that difference is the stripped symbol table and SwiftSoup's reflection metadata.
 - **What the flag costs in memory.**
   The compiler of the app's module reaches 9.3 GB at its peak, where it reached 7.1 GB without the flag; the Parsers module's reaches 4.1 GB, from 3.0.

@@ -41,25 +41,25 @@ enum PersistenceSubsystem: CaseIterable, Comparable, Sendable {
     var topic: String {
         switch self {
         case .libraryIndex:
-            // Translators: What the library's saving failure is about, as a noun phrase inside a sentence, with no capital letter, such as "Dismiss the notice about library changes".
+            // Translators: Failure topic noun phrase in a sentence ("Dismiss the notice about …"); lowercase.
             return InterfaceText.line("persistenceSubsystem.topic.libraryIndex", "library changes")
         case .bookRecord:
-            // Translators: What the saving failure of books' records is about, as a noun phrase inside a sentence, with no capital letter.
+            // Translators: Failure topic noun phrase inside a sentence; lowercase.
             return InterfaceText.line("persistenceSubsystem.topic.bookRecord", "changes to books")
         case .statistics:
-            // Translators: What the saving failure of the listening statistics is about, as a noun phrase inside a sentence, with no capital letter.
+            // Translators: Failure topic noun phrase inside a sentence; lowercase.
             return InterfaceText.line("persistenceSubsystem.topic.statistics", "listening statistics")
         case .configuration:
-            // Translators: What the saving failure of the settings is about, as a noun phrase inside a sentence, with no capital letter.
+            // Translators: Failure topic noun phrase inside a sentence; lowercase.
             return InterfaceText.line("persistenceSubsystem.topic.configuration", "settings")
         case .substitutions:
-            // Translators: What the saving failure of the text substitution rules is about, as a noun phrase inside a sentence, with no capital letter.
+            // Translators: Failure topic noun phrase inside a sentence; lowercase.
             return InterfaceText.line("persistenceSubsystem.topic.substitutions", "text substitution rules")
         case .feedRecords:
-            // Translators: What the saving failure of the feed subscriptions is about, as a noun phrase inside a sentence, with no capital letter.
+            // Translators: Failure topic noun phrase inside a sentence; lowercase.
             return InterfaceText.line("persistenceSubsystem.topic.feedRecords", "feed subscriptions")
         case .originalFileCleanup:
-            // Translators: What the failure to remove the original files of imported books is about, as a noun phrase inside a sentence, with no capital letter.
+            // Translators: Failure topic noun phrase (imported books' original files) in a sentence; lowercase.
             return InterfaceText.line("persistenceSubsystem.topic.originalFileCleanup", "original files")
         }
     }
@@ -74,16 +74,16 @@ enum PersistenceSubsystem: CaseIterable, Comparable, Sendable {
     /// user sees beside the sentence it retries: "Retry saving settings".
     var retryLabel: String {
         self == .originalFileCleanup
-            // Translators: VoiceOver label of the failure banner's Retry button for the original files. %@ is what failed, as a noun phrase, such as "original files".
+            // Translators: VoiceOver label of failure banner Retry button. %@: noun phrase such as "original files".
             ? InterfaceText.line("persistenceSubsystem.retryLabel.removing", "Retry removing \(topic)")
-            // Translators: VoiceOver label of the failure banner's Retry button. %@ is what failed to save, as a noun phrase, such as "settings".
+            // Translators: VoiceOver label of failure banner Retry button. %@: noun phrase such as "settings".
             : InterfaceText.line("persistenceSubsystem.retryLabel.saving", "Retry saving \(topic)")
     }
 
     /// What VoiceOver says for the banner's Dismiss button: "Dismiss the
     /// notice about settings".
     var dismissLabel: String {
-        // Translators: VoiceOver label of the failure banner's Dismiss button. %@ is what the notice is about, as a noun phrase, such as "settings".
+        // Translators: VoiceOver label of failure banner Dismiss button. %@: noun phrase such as "settings".
         InterfaceText.line("persistenceSubsystem.dismissLabel", "Dismiss the notice about \(topic)")
     }
 
@@ -92,25 +92,25 @@ enum PersistenceSubsystem: CaseIterable, Comparable, Sendable {
     var retriedAnnouncement: String {
         switch self {
         case .libraryIndex:
-            // Translators: Announcement after a retry saved the library changes that had failed to save.
+            // Translators: Announced after a retry saves library changes.
             return InterfaceText.line("persistenceSubsystem.retried.libraryIndex", "Library changes saved.")
         case .bookRecord:
-            // Translators: Announcement after a retry saved the changes to books' records that had failed to save.
+            // Translators: Announced after a retry saves book records.
             return InterfaceText.line("persistenceSubsystem.retried.bookRecord", "Changes to books saved.")
         case .statistics:
-            // Translators: Announcement after a retry saved the listening statistics that had failed to save.
+            // Translators: Announced after a retry saves listening statistics.
             return InterfaceText.line("persistenceSubsystem.retried.statistics", "Listening statistics saved.")
         case .configuration:
-            // Translators: Announcement after a retry saved the settings that had failed to save.
+            // Translators: Announced after a retry saves settings.
             return InterfaceText.line("persistenceSubsystem.retried.configuration", "Settings saved.")
         case .substitutions:
-            // Translators: Announcement after a retry saved the text substitution rules that had failed to save.
+            // Translators: Announced after a retry saves text substitution rules.
             return InterfaceText.line("persistenceSubsystem.retried.substitutions", "Text substitution rules saved.")
         case .feedRecords:
-            // Translators: Announcement after a retry saved the feed subscriptions that had failed to save.
+            // Translators: Announced after a retry saves feed subscriptions.
             return InterfaceText.line("persistenceSubsystem.retried.feedRecords", "Feed subscriptions saved.")
         case .originalFileCleanup:
-            // Translators: Announcement after a retry removed the original files of imported books that had failed to be removed.
+            // Translators: Announced when a retry removes imported books' original files.
             return InterfaceText.line("persistenceSubsystem.originalFilesRemoved", "Original files removed.")
         }
     }
@@ -123,13 +123,13 @@ enum PersistenceSubsystem: CaseIterable, Comparable, Sendable {
         guard count > 0 else { return nil }
         switch self {
         case .bookRecord:
-            // Translators: Sentence after a failure notice: more books' records failed to save too. %lld is how many more.
+            // Translators: Follows a failure notice. %lld: count of other books.
             return InterfaceText.line("persistenceSubsystem.othersSentence.bookRecord", "Changes to \(number: count) other books could not be saved either.")
         case .feedRecords:
-            // Translators: Sentence after a failure notice: more feeds' records failed to save too. %lld is how many more.
+            // Translators: Follows a failure notice. %lld: count of other feeds.
             return InterfaceText.line("persistenceSubsystem.othersSentence.feedRecords", "Changes to \(number: count) other feeds could not be saved either.")
         case .originalFileCleanup:
-            // Translators: Sentence after a failure notice: more original files could not be removed too. %lld is how many more.
+            // Translators: Follows a failure notice. %lld: count of other files.
             return InterfaceText.line("persistenceSubsystem.others.originalFileCleanup", "\(number: count) other original files could not be removed either.")
         case .libraryIndex, .statistics, .configuration, .substitutions:
             return nil
@@ -227,13 +227,28 @@ struct PersistenceFailure: Identifiable, Sendable {
     /// folder “.TextMouth”."
     var sentence: String { subject.sentence(reason: reason) }
 
+    /// An episode's title can also appear in the path and provider's reason.
+    /// Keep the full notice for the listener and identify its package in logs.
+    private var episodeTag: String? {
+        FeedItemPackage.logTag(forFile: URL(fileURLWithPath: path, isDirectory: false))
+    }
+
+    /// The same identifier throughout a retry, recovery or withdrawal.
+    var logName: String { episodeTag ?? subject.logName }
+
+    /// Include the error code when the diagnostic cannot quote the reason.
+    var logDetail: String {
+        if let episodeTag { return "\(episodeTag): \(error.logSummary)" }
+        return "\(sentence) Path: \(DiagnosticLog.loggablePath(path))" // l10n: no (debug log text)
+    }
+
     /// `text` without surrounding white space, ending as a sentence ends:
     /// a full stop is added unless it already ends with one, a question
     /// mark, or an exclamation mark.
     static func sentence(_ text: String) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let last = trimmed.last else {
-            // Translators: Said in place of a reason when the system gave no reason a file could not be saved.
+            // Translators: Fallback reason when the system gives none for a save failure.
             return InterfaceText.line("persistenceFailure.sentence", "No reason was given.")
         }
         return ".!?".contains(last) ? trimmed : trimmed + "."
@@ -288,25 +303,25 @@ extension PersistenceFailure.Subject {
     func sentence(reason: String) -> String {
         switch self {
         case .libraryIndex:
-            // Translators: Failure notice: the library's changes could not be saved. %@ is the reason, a sentence from the system.
+            // Translators: Save-failure notice. %@: system error sentence.
             return InterfaceText.line("subject.sentence.libraryIndex", "Library changes could not be saved: \(reason)")
         case .bookRecord(_, let title):
-            // Translators: Failure notice: a book's changes could not be saved. %1$@ is the book's title; %2$@ is the reason, a sentence from the system.
+            // Translators: Save-failure notice. %1$@: book title. %2$@: system error sentence.
             return InterfaceText.line("subject.sentence.bookRecord", "Changes to “\(title)” could not be saved: \(reason)")
         case .strandedPackage(_, let title, let location, let home):
-            // Translators: Failure notice: a book's files could not be put back after a move failed. %1$@ is the book's title; %2$@ is where its files are now; %3$@ is where they belong; %4$@ is the reason, a sentence from the system.
+            // Translators: Move-failure notice. %1$@: book title. %2$@: current path. %3$@: expected path. %4$@: system error sentence.
             return InterfaceText.line("subject.sentence.strandedPackage", "“\(title)” could not be moved back after a failed move, so its files are at \(location) instead of \(home): \(reason)")
         case .statistics:
-            // Translators: Failure notice: the listening statistics could not be saved. %@ is the reason, a sentence from the system.
+            // Translators: Save-failure notice. %@: system error sentence.
             return InterfaceText.line("subject.sentence.statistics", "Listening statistics could not be saved: \(reason)")
         case .configuration:
-            // Translators: Failure notice: the settings could not be saved. %@ is the reason, a sentence from the system.
+            // Translators: Save-failure notice. %@: system error sentence.
             return InterfaceText.line("subject.sentence.configuration", "Settings could not be saved: \(reason)")
         case .substitutions:
-            // Translators: Failure notice: the text substitution rules could not be saved. %@ is the reason, a sentence from the system.
+            // Translators: Save-failure notice. %@: system error sentence.
             return InterfaceText.line("subject.sentence.substitutions", "Text substitution rules could not be saved: \(reason)")
         case .feedRecord(_, let title):
-            // Translators: Failure notice: a feed's changes could not be saved. %1$@ is the feed's title; %2$@ is the reason, a sentence from the system.
+            // Translators: Save-failure notice. %1$@: feed title. %2$@: system error sentence.
             return InterfaceText.line("subject.sentence.feedRecord", "Changes to the feed “\(title)” could not be saved: \(reason)")
         case .originalFile(let path, let movesToTrash):
             return OriginalFileDeletionWording(
@@ -365,30 +380,30 @@ enum StorageWorkWaitWording {
         // One whole sentence for each action and each operation that holds the work.
         switch (operation, action) {
         case (.movingDataDirectory, .save):
-            // Translators: Why a failed save waits: it runs when the move of the data directory ends. "Them" is the changes that could not be saved.
+            // Translators: Why a failed save waits. "Them": unsaved changes.
             return InterfaceText.line("storageWorkWait.sentence.savesMoveEnds", "TextMouth saves them once the move of its data directory ends.")
         case (.movingDataDirectory, .moveBack):
-            // Translators: Why a failed move of files waits: it runs when the move of the data directory ends. "Them" is the files.
+            // Translators: Why a failed file move waits. "Them": the files.
             return InterfaceText.line("storageWorkWait.sentence.movesMoveEnds", "TextMouth moves them back once the move of its data directory ends.")
         case (.rebuildingDirectory, .save):
-            // Translators: Why a failed save waits: it runs when the data directory has been rebuilt. "Them" is the changes that could not be saved.
+            // Translators: Why a failed save waits. "Them": unsaved changes.
             return InterfaceText.line("storageWorkWait.sentence.savesRebuilding", "TextMouth saves them once it has finished rebuilding its data directory.")
         case (.rebuildingDirectory, .moveBack):
-            // Translators: Why a failed move of files waits: it runs when the data directory has been rebuilt. "Them" is the files.
+            // Translators: Why a failed file move waits. "Them": the files.
             return InterfaceText.line("storageWorkWait.sentence.movesRebuilding", "TextMouth moves them back once it has finished rebuilding its data directory.")
         case (.movingBooksBetweenFolders, .save):
-            // Translators: Why a failed save waits: it runs when books have been moved between folders. "Them" is the changes that could not be saved.
+            // Translators: Why a failed save waits. "Them": unsaved changes.
             return InterfaceText.line("storageWorkWait.sentence.betweenFolders", "TextMouth saves them once it has finished moving books between folders.")
         case (.movingBooksBetweenFolders, .moveBack):
-            // Translators: Why a failed move of files waits: it runs when books have been moved between folders. "Them" is the files.
+            // Translators: Why a failed file move waits. "Them": the files.
             return InterfaceText.line("storageWorkWait.sentence.movingBetweenFolders", "TextMouth moves them back once it has finished moving books between folders.")
         // A switch ends with TextMouth opening again on the other library,
         // not with the retry: the words say what stays here.
         case (.switchingLibraries, .save):
-            // Translators: Why a failed save stays unsaved: TextMouth is switching to another library. "They" is the changes that could not be saved.
+            // Translators: Why a failed save stays unsaved. "They": unsaved changes.
             return InterfaceText.line("storageWorkWait.sentence.unsaved", "TextMouth is opening again on another library, so they stay unsaved in this one.")
         case (.switchingLibraries, .moveBack):
-            // Translators: Why a failed move of files stays undone: TextMouth is switching to another library. "They" is the files.
+            // Translators: Why a failed file move stays undone. "They": the files.
             return InterfaceText.line("storageWorkWait.sentence.where", "TextMouth is opening again on another library, so they stay where they are in this one.")
         }
     }
@@ -426,15 +441,15 @@ struct PersistenceBannerRow: Identifiable, Equatable {
         let action: String
         if isPhone {
             action = canRetry
-                // Translators: Where to find the Retry button after a failed save on iPhone. Library is the name of the screen.
+                // Translators: Announced after a failed save on iPhone. Retry: button; Library: screen.
                 ? InterfaceText.line("persistenceBannerRow.announcement.retryPhone", "Retry is at the top of the Library.")
-                // Translators: Where to find the notice of a failed save on iPhone. Library is the name of the screen.
+                // Translators: Announced after a failed save on iPhone. Library is the screen name.
                 : InterfaceText.line("persistenceBannerRow.announcement.detailsPhone", "Details are at the top of the Library.")
         } else {
             action = canRetry
-                // Translators: Said after a failure notice: where to find the Retry button.
+                // Translators: Announced after a failure notice, pointing to Retry.
                 ? InterfaceText.line("persistenceBannerRow.announcement.retry", "Retry is at the top of the Library window.")
-                // Translators: Said after a failure notice: where to find its details.
+                // Translators: Announced after a failure notice.
                 : InterfaceText.line("persistenceBannerRow.announcement.details", "Details are at the top of the Library window.")
         }
         return SentenceWording.joined(rows.map(\.text) + [action])
@@ -443,7 +458,7 @@ struct PersistenceBannerRow: Identifiable, Equatable {
     /// The rows for `failures`, one for each subsystem among them, in
     /// subsystem order. Each row leads with its subsystem's latest failure.
     static func rows(for failures: [PersistenceFailure]) -> [PersistenceBannerRow] {
-        let bySubsystem = Dictionary(grouping: failures, by: \.subsystem)
+        let bySubsystem = failures.grouped(by: \.subsystem)
         return bySubsystem.keys.sortedStably().compactMap { subsystem in
             guard let group = bySubsystem[subsystem],
                   let latest = group.max(by: { $0.id < $1.id }) else { return nil }
@@ -630,7 +645,7 @@ final class PersistenceFailureCenter: ObservableObject {
             subject, path: path, error: error, waitsForStorageWork: waitsForStorageWork, retry: retry
         )
         if !replaced {
-            Self.log("PERSISTENCE_FAILURE: \(failure.sentence) Path: \(DiagnosticLog.loggablePath(path))")
+            Self.log("PERSISTENCE_FAILURE: \(failure.logDetail)")
         }
         schedulePublish()
     }
@@ -639,7 +654,7 @@ final class PersistenceFailureCenter: ObservableObject {
     /// outstanding for it, if any.
     nonisolated func recordSuccess(_ key: PersistenceFailure.Key) {
         guard let settled = ledger.remove(key) else { return }
-        Self.log("PERSISTENCE_RECOVERED: \(settled.subject.logName) is \(settled.subsystem.outcomeWord)")
+        Self.log("PERSISTENCE_RECOVERED: \(settled.logName) is \(settled.subsystem.outcomeWord)")
         schedulePublish()
     }
 
@@ -648,7 +663,7 @@ final class PersistenceFailureCenter: ObservableObject {
     nonisolated func withdraw(_ key: PersistenceFailure.Key) {
         guard let withdrawn = ledger.remove(key) else { return }
         Self.log(
-            "PERSISTENCE_WITHDRAWN: \(withdrawn.subject.logName) no longer needs to be "
+            "PERSISTENCE_WITHDRAWN: \(withdrawn.logName) no longer needs to be "
                 + withdrawn.subsystem.outcomeWord
         )
         forgetKeptRetry(for: key)
@@ -851,7 +866,7 @@ final class PersistenceFailureCenter: ObservableObject {
             retry: retry
         )
         if retriesKeptForStorageWork.updateValue(failure.subsystem, forKey: failure.key) == nil {
-            Self.log("PERSISTENCE_RETRY_WAITS: \(failure.subject.logName) waits for \(operation) to end")
+            Self.log("PERSISTENCE_RETRY_WAITS: \(failure.logName) waits for \(operation) to end")
         }
         waitForStorageWorkToBeFree()
     }
@@ -908,7 +923,7 @@ final class PersistenceFailureCenter: ObservableObject {
         let stillFailing = PersistenceBannerRow.rows(for: failures).filter { subsystems.contains($0.subsystem) }
         let message = stillFailing.isEmpty
             ? subsystems.sortedStably().map(\.retriedAnnouncement)
-            // Translators: Announcement when retrying a failed save failed again. The failure notices follow.
+            // Translators: Announced when a save retry fails; failure notices follow.
             : [InterfaceText.line("persistenceFailureCenter.announceRetryOutcome", "Retry did not succeed.")] + stillFailing.map(\.text)
         VoiceOverAnnouncer.announce(SentenceWording.joined(message))
     }
@@ -950,7 +965,7 @@ final class PersistenceFailureCenter: ObservableObject {
 /// The same warning applies when typing continues during a book save.
 enum OperationOutcomeWording {
     static var unsavedChanges: String {
-        // Translators: Sentence that replaces a claim of success when some changes could not be saved. The failure notices follow.
+        // Translators: Replaces success notice when some saves failed; failure notices follow.
         InterfaceText.line("operationOutcome.confirmingSaves", "Some changes are not saved.")
     }
 }

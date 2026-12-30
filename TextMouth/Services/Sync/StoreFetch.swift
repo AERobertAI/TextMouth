@@ -167,7 +167,8 @@ extension StorePointer {
         guard let first = here.min(), new.subtracting(here).allSatisfy({ hereByStem[stem(of: $0)] != nil }) else { return [:] }
 
         let audio = Set(BookFormat.audio.fileExtensions), noted = Set((deleted ?? [:]).values)
-        let goneByStem = Dictionary(grouping: gone.filter { audio.contains(($0.path as NSString).pathExtension.lowercased()) }) { stem(of: $0.path) }
+        let goneByStem = gone.filter { audio.contains(($0.path as NSString).pathExtension.lowercased()) }
+            .grouped { stem(of: $0.path) }
         var replaced: [String: String] = [:]
         for (stem, files) in goneByStem where files.count == 1 {
             if let new = hereByStem[stem], !noted.contains(new) { replaced[files[0].path] = new }
@@ -306,7 +307,7 @@ extension StorePointer {
         func isOfBook(_ file: StoreManifest.File) -> Bool {
             file.isBookFile ? !StoreBackup.couldBeCacheNamedSource(file.path) : StoreBackup.isReadFromContent(file.path)
         }
-        let listed = Dictionary(files.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let listed = files.dictionaryKeepingFirst { ($0.path, $0) }
         var version = version
         // Its line is of that file as well, and not of the one here (B370).
         for file in version.files where file.isBookFile { version.carriedFrom?[file.path] = nil }
@@ -387,7 +388,7 @@ extension StoreManifest {
     /// each would pass for a change to the other, or for its deletion, on every device (B176). Of such files the one that
     /// `pointer` says is here is taken, else the one that opens the book, else the first.
     func split(forVolumeOf package: URL, holding pointer: StorePointer) -> (held: StoreManifest, unheld: [File]) {
-        let sameName = Dictionary(grouping: files) { $0.path.folding(options: .caseInsensitive, locale: nil) }
+        let sameName = files.grouped { $0.path.folding(options: .caseInsensitive, locale: nil) }
         // Hardly any book has such names, and then the volume isn't asked.
         guard sameName.count < files.count,
               (try? package.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey]))?.volumeSupportsCaseSensitiveNames != true
@@ -605,12 +606,12 @@ struct StoreFetch: Sendable {
     /// that was replaced meanwhile would pass for lost, and come back in the place of the new one (B236).
     private static func write(_ pointer: StorePointer, in package: URL, noting noted: inout [String: [String: String]]) throws {
         let key = package.standardizedFileURL.path
-        noted[key] = noted[key]?.filter { isGone($0.key, in: package) }
+        noted[key] = noted[key]?.keepingEntries { isGone($0.key, in: package) }
         var pointer = pointer
         var deleted = (pointer.deleted ?? [:]).merging(noted[key] ?? [:]) { _, new in new }
         if !deleted.isEmpty {
             let here = Set(pointer.files.lazy.filter(\.onThisDevice).map(\.path))
-            deleted = deleted.filter { (pointer.recording != nil || here.contains($0.key)) && isGone($0.key, in: package) }
+            deleted = deleted.keepingEntries { (pointer.recording != nil || here.contains($0.key)) && isGone($0.key, in: package) }
         }
         pointer.deleted = deleted.isEmpty ? nil : deleted
         try SavedFile.write(SyncFormats.encode(pointer), to: package.appendingPathComponent(StorePointer.fileName))
@@ -737,7 +738,9 @@ struct StoreFetch: Sendable {
         if file.role == "content", StoreBackup.couldBeCacheNamedSource(file.path) {
             return .keepBeforeInstalling(digest)
         }
-        if digest == previous { return .install }
+        // Sync never edits a take in place. Save the previous bytes
+        // even when this device saw their version before the download.
+        if digest == previous { return AudioEditPackage.isEditSound(file.path) ? .keepBeforeInstalling(digest) : .install }
         // A book with many interrupted tracks needs just one listing.
         if listed == nil { listed = Set(try folder.access.list(bookFolder).map(\.name)) }
         let blob = SyncNames.blobName(sha256: digest, pathExtension: url.pathExtension)
@@ -892,6 +895,8 @@ struct StoreFetch: Sendable {
                 }
                 defer { try? FileManager.default.removeItem(at: staged) }
                 // A download may have taken minutes. Recheck before replacing anything.
+                let writer = try Self.lockAudio(in: package, changing: [file.path])
+                defer { if let writer { close(writer) } }
                 try Self.requirePackage(package, holding: pointer)
                 state = try self.destination(package, for: file, replacing: previous, in: bookFolder, listed: &listed)
                 if try isDoubtful(), try StoreBackup.isRemnant(destination, of: staged) { state = .install }
@@ -915,7 +920,7 @@ struct StoreFetch: Sendable {
                 modified = 0
                 // Whoever wrote words here while these were away never saw them. They stay beside those here (B369). A damaged
                 // copy leaves nothing to keep, and the book must not stay away for it.
-                if StorePointer.correctableFiles.contains(file.path) {
+                if StorePointer.correctableFiles.contains(file.path) || AudioEditPackage.isEditSound(file.path) {
                     do {
                         try await keepCopies(of: [file], from: pointer.manifest, of: pointer.bookID, in: package, holding: pointer)
                     } catch SyncProblem.damaged {}
@@ -978,6 +983,18 @@ struct StoreFetch: Sendable {
 
     // MARK: The steps a fetch and an update share
 
+    /// Edit Audio and Kept Copies use this same package lock. Take it
+    /// only for the synchronous check and install, never over a download.
+    /// An update that finds an editor writing can try again later.
+    static func lockAudio(in package: URL, changing paths: [String]) throws -> Int32? {
+        guard paths.contains(where: {
+            $0.hasPrefix(AudioEditPackage.folderName + "/") || $0 == BookOrigin.originalTakeFileName || $0 == BookOrigin.fileName
+        }) else { return nil }
+        do { return try AudioEditHistoryStore.lockPackage(package, bookFile: package.lastPathComponent) }
+        catch AudioEditError.missingAudio { throw PackageGone() }
+        catch { throw UpdateDeferred() }
+    }
+
     /// The package went away while its files arrived: the book was deleted, or moved to another folder. The work
     /// stops there, and a book that moved goes on at its new place the next time it is fetched or updated.
     struct PackageGone: Error {}
@@ -1035,6 +1052,9 @@ struct StoreFetch: Sendable {
             }
             defer { try? FileManager.default.removeItem(at: staged) }
             guard await mayReplace() else { throw UpdateDeferred() }
+            // Repair can replace an edit or take just as a fetch can.
+            let writer = try Self.lockAudio(in: package, changing: [known.path])
+            defer { if let writer { close(writer) } }
             try Self.requirePackage(package, holding: pointer)
             guard try isDoubtful(), try StoreBackup.isRemnant(url, of: staged) else { continue }
             try Self.moveIn(staged, to: known.path, in: package)
@@ -1095,8 +1115,7 @@ struct StoreFetch: Sendable {
         // It calls the safety copies it doesn't know content, too, on a
         // device someone went back to it on: those are told by their names.
         lazy var source = recorded ?? StoredBookRecord.sourceName(in: package)
-        lazy var known = Dictionary(pointer.files.map { ($0.path, $0) },
-                                    uniquingKeysWith: { first, _ in first })
+        lazy var known = pointer.files.dictionaryKeepingFirst { ($0.path, $0) }
         // It also sent the temporary file of a save it was stopped in.
         manifest.files.removeAll { SaveTemporaryNames.isTemporary(($0.path as NSString).lastPathComponent) }
         let listed = manifest.files

@@ -82,16 +82,16 @@ package enum OPMLReadError: Error, Equatable, Sendable, SelfDescribingCase {
     package var message: String {
         switch self {
         case .empty:
-            // Translators: Why an OPML file of subscriptions could not be imported: it is empty.
+            // Translators: OPML import error: file is empty.
             return InterfaceText.line("opmlReadError.message.empty", "That file is empty.")
         case .notOPML:
-            // Translators: Why an OPML file of subscriptions could not be imported: it is another kind of file.
+            // Translators: OPML import error: not an OPML subscription list.
             return InterfaceText.line("opmlReadError.message.notOPML", "That file isn't an OPML list of subscriptions.")
         case let .damaged(problem, line):
-            // Translators: Why an OPML file of subscriptions could not be imported: its markup is damaged. The first %@ is the line number of the fault, an identifier written without digit grouping. The second is a short technical reason in English, from the parser, kept English as detail for a bug report.
+            // Translators: OPML import error: damaged markup. First %@: line number (no digit grouping). Second %@: English parser reason.
             return InterfaceText.line("opmlReadError.message.damaged", "That OPML file is damaged at line \(String(line)): \(problem).")
         case .noFeeds:
-            // Translators: Why an OPML file of subscriptions could not be imported: it lists no feed TextMouth can subscribe to.
+            // Translators: OPML import error: no subscribable feeds listed.
             return InterfaceText.line("opmlReadError.message.noFeeds", "That OPML file lists no feeds.")
         }
     }
@@ -140,6 +140,16 @@ package enum FeedOPML {
         }
         return contents
     }
+
+    #if os(macOS)
+    /// Terminal needs an all-or-nothing result. The app's import sheet
+    /// can show a repaired list for review before the user subscribes.
+    package static func completeSubscriptions(in data: Data) -> [OPMLSubscription]? {
+        guard data.count <= maximumBytes, XMLInputGuard.problem(with: data) == nil,
+              case .read(let rows) = OPMLStrictReading(data: data).read(), !rows.isEmpty else { return nil }
+        return rows
+    }
+    #endif
 
     /// The subscriptions the OPML document `data` lists.
     /// - Throws: `OPMLReadError`.

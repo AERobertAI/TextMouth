@@ -2,6 +2,127 @@ import Foundation
 import TextMouthBase
 import TextMouthFeeds
 
+/// Copies made before two devices met keep their local IDs, indexes and packages.
+/// Derive aliases from the live subscriptions, so an old app still sees ordinary
+/// presence and removal marks. No extra file or second clock is needed.
+struct SyncFeedAliases {
+    private var owner: [UUID: UUID] = [:]
+    private var copies: [UUID: [UUID]] = [:]
+    /// The same priority for every folder that lists a copy of the same feed.
+    private(set) var folders: [UUID: (date: Date, feed: String)] = [:]
+
+    /// The earliest subscription, then the lowest ID, is the shared writer.
+    /// A deleted subscription never lends its settings or places to a new one.
+    init(_ registers: SyncRegisters) {
+        let entries = registers.entries
+        var addresses: [String: [(Date, UUID)]] = [:]
+        for (key, entry) in entries {
+            guard case .feed(let id, .address) = key, entries[.feed(id, .presence)]?.value == .bool(true),
+                  let text = entry.value.stringValue, let url = URL(string: text), FeedTransport.isWebAddress(url),
+                  let value = entries[.feed(id, .subscribed)]?.value, let date = SyncValueCoding.date(from: value) else { continue }
+            addresses[FeedAddress.comparisonKey(url), default: []].append((date, id))
+        }
+        for group in addresses.values {
+            guard let (date, first) = group.min(by: { ($0.0, $0.1.uuidString) < ($1.0, $1.1.uuidString) }) else { continue }
+            for (_, id) in group {
+                guard let value = entries[.feed(id, .folder)]?.value, let folder = SyncValueCoding.uuid(from: value) else { continue }
+                let rank = (date, first.uuidString)
+                if let earlier = folders[folder], earlier <= rank { continue }
+                folders[folder] = rank
+            }
+            guard group.count > 1 else { continue }
+            copies[first] = group.map { $0.1 }
+            for (_, id) in group { owner[id] = first }
+        }
+    }
+
+    /// Earlier copies may have received edits under either ID. Use the ordinary
+    /// registers to choose each field, including bookmark removals. Offer each
+    /// winner under the local ID so the recorder and the host see the same key.
+    /// It replaces the copy's own entry, which it outranks or which spoke for
+    /// that copy alone (`isOfOneCopy`).
+    func sharing(_ registers: SyncRegisters, with local: Set<UUID> = []) -> SyncRegisters {
+        guard !owner.isEmpty else { return registers }
+        // Keep the oldest ID for a possible new subscription, and only the
+        // other IDs this device holds. Never multiply a catalogue by every copy.
+        let targets = copies.mapValues { $0.filter { owner[$0] == $0 || local.contains($0) } }
+        var common = SyncRegisters()
+        common.merge(registers.entries.values.compactMap { entry in
+            guard let id = entry.key.subscription, let first = owner[id], !isOfOneCopy(entry, in: registers) else { return nil }
+            return mapped(entry, to: first)
+        })
+        var shared = registers.entries
+        for entry in common.entries.values {
+            guard let id = entry.key.subscription else { continue }
+            for copy in targets[id, default: []] { if let own = mapped(entry, to: copy) { shared[own.key] = own } }
+        }
+        return SyncRegisters(entries: shared, throughSeq: registers.throughSeq)
+    }
+
+    /// Whether `entry` says something of its own copy alone: that nothing was chosen for it when it was subscribed, or that
+    /// it was unsubscribed. Neither is a word against the choice made for another copy, whose played downloads would go by
+    /// the global setting then, nor against another subscription, whose new episodes would stay away. Since the copies have
+    /// met, taking a choice back and Unsubscribe go to each of them (`sending`).
+    private func isOfOneCopy(_ entry: SyncEntry, in registers: SyncRegisters) -> Bool {
+        guard case .feed(let id, let field) = entry.key else { return false }
+        switch field {
+        case .itemPolicy, .deleteAfterPlayed, .listening:
+            // `subscribed` never changes, and comes after these in the first record of a feed, which goes by the keys' text.
+            guard entry.value == .null, let first = registers.entries[.feed(id, .subscribed)] else { return false }
+            return entry.stamp <= first.stamp
+        case .unsubscribed: return entry.value != .null
+        case .presence, .address, .subscribed, .folder, .speechPlayback, .audioPlayback: return false
+        }
+    }
+
+    /// After the first exchange send each edit of an episode just once. A change of the feed itself goes to every ID:
+    /// a permanent address keeps the copies linked across a redirect, and a setting changed after the feed was deleted
+    /// on another device brings back the copy that this device has, with its downloads, not only the shared one.
+    func sending(_ entries: [SyncEntry]) -> [SyncEntry] {
+        guard !owner.isEmpty else { return entries }
+        return entries.flatMap { entry -> [SyncEntry] in
+            guard let id = entry.key.subscription, let first = owner[id] else { return [entry] }
+            switch entry.key {
+            case .feed(_, .presence), .feed(_, .subscribed): return [entry]
+            case .feed(_, let field):
+                return copies[first, default: [id]].map { copy in
+                    var moved = entry
+                    moved.key = .feed(copy, field)
+                    return moved
+                }
+            default: return [mapped(entry, to: first) ?? entry]
+            }
+        }.sorted(byKey: \.key)
+    }
+
+    /// Each copy keeps its own identity, subscription date and deletion.
+    private func mapped(_ entry: SyncEntry, to id: UUID) -> SyncEntry? {
+        var result = entry
+        switch entry.key {
+        case .feed(_, .presence), .feed(_, .subscribed), .feed(_, .address): return nil
+        case .feed(_, let field): result.key = .feed(id, field)
+        case .feedItem(let episode, let field):
+            result.key = .feedItem(SyncEpisode(feedID: id, digest: episode.digest), field)
+        case .feedBookmark(let episode, let mark):
+            result.key = .feedBookmark(SyncEpisode(feedID: id, digest: episode.digest), id: mark)
+        default: return nil
+        }
+        return result
+    }
+}
+
+extension SyncKey {
+    /// The subscription behind either a setting or an episode. An episode
+    /// alone is never evidence for adding or reviving a feed.
+    var subscription: UUID? { feedID ?? episode?.feedID }
+
+    /// Whether this is the mark of an episode deleted with Delete Episode….
+    var isEpisodeDeletion: Bool {
+        if case .feedItem(_, .deleted) = self { return true }
+        return false
+    }
+}
+
 // SyncFeedValues.swift: how each field of a feed that syncs is read from a
 // subscription and written to it (FR56). Pure: no file, no clock. The
 // projection reads through these, and the applier reads (to see whether a

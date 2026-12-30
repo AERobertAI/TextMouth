@@ -131,11 +131,10 @@ The feed reader's interface in a Library window (FR03).
 ### Interface: who may write it
 <!-- id: feed-interface-writers; keys: Subscribe, Unsubscribe, Resubscribe, Delete Feed, Mark All Played, OPML, Add Feed; src: TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift, TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Models/Feed.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Views/Feeds/FeedLibraryPresentation.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Views/Feeds/FeedWording.swift -->
 
-- Who may write it: the listener, through the rows' context menus and VoiceOver actions, under the same names: FeedAction, for a feed, on its row and on its folder's row, where it has one, and FeedItemAction, for an item, on its row or, beside the book's own commands, on its book's row.
-  LibraryFeedsWindowSupport also takes the Library menu's:
-  - Add Feed… (Shift-Command-F unless changed, ShortcutAction.addFeed, a menu command's key that works in Library windows),
-  - Refresh All Feeds, Import OPML…, and Export OPML…,
-  - which post addFeed, refreshAllFeeds, importOPML, and exportOPML, for the window that takes commands (WindowCommandRouting, through LibraryView's takesCommand(_:)).
+- Context menus and VoiceOver use the same names for `FeedAction` on feed and folder rows and `FeedItemAction` on item and book rows.
+  `LibraryFeedsWindowSupport` takes Add Feed…, Refresh All Feeds, Import OPML… and Export OPML… from the Library menu.
+  Add Feed… uses Shift-Command-F unless changed (`ShortcutAction.addFeed`).
+  `WindowCommandRouting` sends `addFeed`, `refreshAllFeeds`, `importOPML` and `exportOPML` to the window taking commands (`LibraryView.takesCommand(_:)`).
   Subscribing makes the feed's folder only once the feed has been read.
   FeedCenter.subscribe(to:into:), with FeedFolderChoice.newFolder(inParentPath:), asks FeedLibraryHost.makeFeedFolder, which LibraryViewModel answers with createFolderReturningFolder, naming the folder after the feed and numbering it while the name is taken (FeedFolderNaming).
   The call subscribe(to:folderID:) remains for an existing folder.
@@ -164,7 +163,8 @@ The feed reader's interface in a Library window (FR03).
   Both refuse(message:) and the OPML notices set notice only, as an alert speaks for itself.
   Resubscribe (FeedCenter.resubscribe(_:)) clears the date and checks the feed at once, as Check Feed does (FEED_RESUBSCRIBED, FeedWording.resubscribed(title:)); FeedAction.actions(for:in:) offers one or the other by the feed's state, and Check Feed only while subscribed.
   Add Feed with an unsubscribed feed's address is refused with FeedSubscribeError.unsubscribedAlready, which points to Resubscribe.
-  Delete Episode's question (deleteItemMessage(isArticle:keepsListenerState:isInLibrary:)) says when the kept place goes too, or, for an item In Library, that its book stays (itemDeleted(title:isInLibrary:) says so again after).
+  `FeedWording.deleteItemMessage` says when a place goes or an In Library book stays and adds the sync warning.
+  `FeedCommandRunner` rechecks sync and Trash choices after confirmation.
   FeedOPML reads OPML with XMLParser, loading no external entity, repairs a damaged file as FeedParser does (B300), and writes OPML 2.0.
   OPMLImportModel subscribes to each feed it lists in turn, as Add Feed does, and names apart those in the library already that the listener unsubscribed from, leaving them unsubscribed (FeedWording.importFoundUnsubscribed(_:)).
   Export OPML writes only the feeds subscribed to, saying how many it left out (FeedWording.exported(count:fileName:unsubscribedCount:), or nothingSubscribedToExport when none is left).
@@ -186,9 +186,10 @@ The feed reader's interface in a Library window (FR03).
   Feed Settings adds the date it was unsubscribed (unsubscribedLabel) and offers Resubscribe in place of Unsubscribe.
   An item In Library says "In Library" (FeedItemState.visibleNote), and its row's hint is "Opens its book in your library" (itemRowHint(_:keptPlace:)).
   FeedWording.sectionTitle(_:count:total:) heads an open feed's items, "Episodes (10 of 381 listed)", given FeedFolderListing.total, which is nil while a search narrows them: "Episodes (2)".
-  An item's row content (FeedItemRowContent) carries the item's kept row as FeedKeptProgress (from feedItemRows(of:).kept, by item identity):
-  - its progress and time left in the book row's own words (BookRow.progressText, spokenProgress, remainingText, and timeRemaining(for:wpm:defaultAudioSpeed:), which are nonisolated), so a kept item at its end says "Finished" alone, unless the item is played,
-  - and its bookmark count (CountWording.bookmarks).
+  `FeedItemRowContent` takes `FeedKeptProgress` from the kept row, using book progress, time left and bookmark count.
+  Before a first download it uses the [waiting place](library-sync-devices.md#a-feed-item-on-two-devices) and bookmarks.
+  An unplayed episode says the elapsed time (`HeadingNavigatorView.timeIn`), an article "In Progress".
+  A played item gives only the bookmark count.
   Its itemRowLabel adds FeedItemState.reason, a failure's or a wait's, and the kept parts, and itemRowHint(_:keptPlace:) gives the hint.
   FeedFolderSections and FeedFolderListing.make take SettingsViewModel.wordsPerMinute, at which book rows estimate an article's time left.
   FeedItemAction.actions offers Download and Cancel Download for a waiting item.
@@ -256,7 +257,7 @@ A podcast episode's own transcript and chapters (FMT25; 0.4.2).
 - A podcast's own transcript does not keep an aged-out download's package (2a398017).
   When an episode downloads again, TranscriptInstallation replaces an untouched podcast transcript (givingWayToAnUntouchedPodcastTranscript); a transcript recognition made, or that the listener edited or cleaned up, is kept.
   This is one commit that can be dropped on its own (fda87492, with 42daa613).
-- How others observe it: the debug log has one line for a file left out, naming the episode, its feed, the server by its host alone, and why, never a word of the file.
+- A file left out gets one log line with the episode tag and reason, omitting title, address, host and file text.
   Nothing here can fail the episode's download.
 - Not done: a switch for each feed, HTML and text transcripts, and the audio's checksum stamped in the kept chapters file, so that a later re-analysis can't reuse chapters a failed removal left.
   A quit during the fetch downloads the episode again at the next launch.

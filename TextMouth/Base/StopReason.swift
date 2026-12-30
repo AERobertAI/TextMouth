@@ -40,28 +40,28 @@ package enum StopReason: Equatable, Sendable, SelfDescribingCase {
     package var clause: String {
         switch self {
         case let .tookTooLong(seconds):
-            // Translators: Why TextMouth stopped work on a file, after "because": the work ran too long. "It" is that work: the conversion of an audio file, the reading of a document, a braille translation, or a helper program. %lld is a whole number of seconds. Starts with a lowercase letter and has no full stop.
+            // Translators: Work stop reason (audio, document, braille, helper) after "because". Lower case, no period. %lld: seconds.
             return InterfaceText.line("stopReason.tookTooLong", "it ran longer than \(number: Self.whole(seconds)) seconds")
         case let .usedTooMuchMemory(bytes):
-            // Translators: Why TextMouth stopped work on a file, after "because": it used too much memory. %@ is a number of megabytes. Starts with a lowercase letter and has no full stop.
+            // Translators: File work stop reason after "because". Lower case, no period. %@: megabytes.
             return InterfaceText.line("stopReason.usedTooMuchMemory", "it held more than \(Self.megabytes(bytes)) MB of memory")
         case let .madeNoProgress(seconds):
-            // Translators: Why TextMouth stopped work on a file, after "because": the file it writes stopped growing. %lld is a whole number of seconds. Starts with a lowercase letter and has no full stop.
+            // Translators: File work stop reason after "because". Lower case, no period. %lld: seconds without output growth.
             return InterfaceText.line("stopReason.madeNoProgress", "its output did not grow for \(number: Self.whole(seconds)) seconds")
         case let .usedTooMuchProcessorTime(seconds):
-            // Translators: Why TextMouth stopped work on a file, after "because": it kept the processor busy too long. %lld is a whole number of seconds. Starts with a lowercase letter and has no full stop.
+            // Translators: File work stop reason after "because". Lower case, no period. %lld: seconds of processor time.
             return InterfaceText.line("stopReason.usedTooMuchProcessorTime", "it used more than \(number: Self.whole(seconds)) seconds of processor time")
         case let .wroteTooMuch(bytes):
-            // Translators: Why TextMouth stopped work on a file, after "because": the file it writes grew too large. %@ is a number of megabytes. Starts with a lowercase letter and has no full stop.
+            // Translators: File work stop reason after "because". Lower case, no period. %@: megabytes.
             return InterfaceText.line("stopReason.wroteTooMuch", "its output passed \(Self.megabytes(bytes)) MB")
         case .neededTooMuchMemory:
-            // Translators: Why TextMouth stopped converting an audio file, after "because": the conversion asked for more memory than it is allowed. Starts with a lowercase letter and has no full stop.
+            // Translators: iPhone audio conversion stop reason after "because". Lower case, no period.
             return InterfaceText.line("stopReason.neededTooMuchMemory", "it needed more memory than it may use")
         case let .memoryGrew(bytes):
-            // Translators: Why TextMouth stopped converting an audio file on the iPhone, after "because": the app's memory grew too much during the conversion. %@ is a number of megabytes. Starts with a lowercase letter and has no full stop.
+            // Translators: iPhone audio conversion stop reason after "because". Lower case, no period. %@: megabytes of growth.
             return InterfaceText.line("stopReason.memoryGrew", "the app's memory grew by more than \(Self.megabytes(bytes)) MB while it ran")
         case let .beganShortOfMemory(freeBytes):
-            // Translators: Why TextMouth stopped converting an audio file on the iPhone, after "because": little memory was free when the conversion began, and half of it must stay free. %@ is the number of megabytes that were free. Starts with a lowercase letter, unless the language writes "iPhone" first, and has no full stop.
+            // Translators: iPhone audio conversion stop reason after "because". Lower case (unless "iPhone" starts), no period. %@: free megabytes.
             return InterfaceText.line("stopReason.beganShortOfMemory", "the iPhone had only \(Self.megabytes(freeBytes)) MB of memory free when it began, and TextMouth keeps half of that free")
         }
     }

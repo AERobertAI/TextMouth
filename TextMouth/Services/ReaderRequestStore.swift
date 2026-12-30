@@ -151,7 +151,7 @@ final class ReaderRequestStore<Request: ReaderRequest> {
 
     /// Throws away every waiting request that `isUnwanted`, whatever its age.
     func discard(where isUnwanted: (Request) -> Bool) {
-        waiting = waiting.filter { !isUnwanted($0.value) }
+        waiting = waiting.keepingEntries { !isUnwanted($0.value) }
     }
 
     // MARK: Holding Requests While a Book Downloads (FR02)
@@ -193,7 +193,7 @@ final class ReaderRequestStore<Request: ReaderRequest> {
     /// later and the store never holds more than the fresh ones.
     private func discardUnusableRequests() {
         let date = now()
-        waiting = waiting.filter { isUsable($0.value, at: date) }
+        waiting = waiting.keepingEntries { isUsable($0.value, at: date) }
     }
 }
 

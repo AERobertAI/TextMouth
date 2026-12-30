@@ -15,10 +15,10 @@ enum TMBPackageImportError: LocalizedError, LogDescribing {
         switch self {
         case .invalidPackage(let reason):
             // The reason is an internal phrase in English.
-            // Translators: Why a TextMouth package (.tmb) was refused at import. %@ is the reason, a phrase in English.
+            // Translators: TextMouth package (.tmb) import error. %@: English reason.
             return InterfaceText.line("tmbPackageImportError.invalidPackage", "Invalid TextMouth package: \(reason)")
         case .destinationExists(let name):
-            // Translators: Why a TextMouth package could not be imported: the library already holds a package of that name. %@ is the package's name.
+            // Translators: TextMouth package import error. %@: package name.
             return InterfaceText.line("tmbPackageImportError.destinationExists", "A managed package named \(name) already exists.")
         }
     }
@@ -206,12 +206,12 @@ struct ImportedBook {
             return NarrationImportWording.originalKept(bookTitle: book.title)
         }
         if isFromFolder, book.format == .rtfd {
-            // Translators: Notice after a book was imported from a folder, such as an RTFD: the original was kept because an import never deletes a folder.
+            // Translators: Notice after importing a folder (such as RTFD): folders are never deleted.
             return InterfaceText.line("importedBook.originalKeptNotice", "The original file was kept: it is a folder, and an import never deletes a folder.")
         }
         // `notice` says which sound the book lacks.
         if lacksSound, !isFromFolder {
-            // Translators: Notice after an audiobook was imported: the original file was kept, though a setting would have deleted it, because some of its sound could not be read and is not in the book. "TextMouth" is the app's name.
+            // Translators: Notice after audiobook import: original kept because some audio was unreadable. Keep "TextMouth".
             return InterfaceText.line("importedBook.originalKeptNotice.sound", "The original file was kept: TextMouth could not read all of it.")
         }
         return nil
@@ -326,7 +326,7 @@ final class SMILTextSources: NSObject, XMLParserDelegate {
         guard let markup = String(data: data, encoding: .isoLatin1),
               let expression = sourcePatterns[element, default: sourcePattern(of: element)] else { return [] }
         return expression.matches(in: markup, range: NSRange(markup.startIndex..., in: markup)).compactMap { match in
-            [1, 2].lazy.compactMap { Range(match.range(at: $0), in: markup) }.first.map { String(markup[$0]) }
+            [1, 2].firstResult { Range(match.range(at: $0), in: markup) }.map { String(markup[$0]) }
         }
     }
 }
@@ -787,7 +787,7 @@ struct ImportedBookNotice: Equatable {
     /// each may be part of another.
     private var namings: [Range<String.Index>] {
         [name, title, (name as NSString).deletingPathExtension]
-            .sorted { $0.count > $1.count }
+            .sortedStably { $0.count > $1.count }
             .map(places(of:))
             .first { !$0.isEmpty } ?? []
     }
@@ -921,19 +921,19 @@ struct ZipImportResult {
             if !entries.isEmpty { sections.append(heading(entries.count) + "\n" + Self.lines(entries)) }
         }
         addSection(of: failures.filter { !$0.isCompanion }) { count in
-            // Translators: Heading in the alert about a ZIP batch: how many files failed to import. One line for each file follows. %lld is the number of files.
+            // Translators: ZIP import alert heading; file list follows. %lld: file count.
             InterfaceText.line("zipImportResult.failureSummary.failed", "\(number: count) files failed:")
         }
         addSection(of: incompleteBooks.filter { $0.missing == .chapters }) { count in
-            // Translators: Heading in the alert about a ZIP batch: how many books were imported without some of their chapters. One line for each book follows. %lld is the number of books.
+            // Translators: ZIP import alert heading; book list follows. %lld: book count.
             InterfaceText.line("zipImportResult.failureSummary.chapters", "\(number: count) books are missing chapters:")
         }
         addSection(of: incompleteBooks.filter { $0.missing == .otherParts }) { count in
-            // Translators: Heading in the alert about a ZIP batch: how many books were imported with all of their chapters but without some of their pictures or their own contents list. One line for each book follows. %lld is the number of books.
+            // Translators: ZIP alert heading: missing images or table of contents; list follows. %lld: books.
             InterfaceText.line("zipImportResult.failureSummary.otherParts", "\(number: count) books are incomplete:")
         }
         addSection(of: incompleteBooks.filter { $0.missing == .pages }) { count in
-            // Translators: Heading in the alert about a ZIP batch: how many books have pages that text recognition could not read. One line for each book follows. %lld is the number of books.
+            // Translators: ZIP alert heading: unreadable pages; book list follows. %lld: book count.
             InterfaceText.line("zipImportResult.failureSummary.pages", "\(number: count) books have pages that could not be read:")
         }
         guard hasSummary else { return nil }
@@ -943,7 +943,7 @@ struct ZipImportResult {
             sentences.append(cancellation.sentence)
         }
         if !sections.isEmpty {
-            // Translators: Sentence of the alert about a ZIP batch that left something out. %1$lld is the number of books imported and %2$@ the sections that say what failed or is missing, each a heading and a line for each entry.
+            // Translators: Partial ZIP import alert. %1$lld: imported books. %2$@: failure and missing sections.
             sentences.append(InterfaceText.line("zipImportResult.failureSummary.importedCount", "Imported \(number: books.count) books, but \(sections.joined(separator: "\n"))"))
         } else if cancellation != .whileExtracting {
             // Nothing left out: say what came in, before a cancel or before
@@ -975,13 +975,13 @@ struct ZipImportResult {
 
     /// The sentence that says an import kept the original file.
     static var originalKeptSentence: String {
-        // Translators: Sentence of an import's notice or alert: the original file was kept because something was left out of the book or the batch.
+        // Translators: Import notice or alert when original file was kept due to partial import.
         InterfaceText.line("zipImportResult.originalKeptSentence", "The original file was kept.")
     }
 
     /// The sentence that says why an import kept the original file though it found all its books in the library.
     static var originalKeptUnprovenSentence: String {
-        // Translators: Last sentence of the alert about a ZIP batch: the ZIP file was neither deleted nor offered for deletion, although the setting After Importing a Book asks for that, because a book in it was skipped as already in the library and TextMouth could not check that the library really has all of it.
+        // Translators: Last sentence, ZIP import alert: ZIP kept because skipped books weren't verified in library.
         InterfaceText.line("zipImportResult.originalKeptUnproven", "The original file was kept, because TextMouth couldn't make sure that your library already has everything in it.")
     }
 
@@ -1050,10 +1050,10 @@ enum ZipImportCancellation: Equatable, Sendable {
     var sentence: String {
         switch self {
         case .whileExtracting:
-            // Translators: Sentence of the alert about a ZIP batch the reader cancelled while its archive was still being extracted.
+            // Translators: Alert when ZIP import is cancelled during extraction.
             return InterfaceText.line("zipImportCancellation.sentence.whileExtracting", "Import cancelled while extracting the archive, before any book was imported.")
         case let .afterBooks(completed, total):
-            // Translators: Sentence of the alert about a ZIP batch the reader cancelled partway. %@ is how many of how many books were done, such as "3 of 10 books".
+            // Translators: Cancelled ZIP import alert. %@: progress, such as "3 of 10 books".
             return InterfaceText.line("zipImportCancellation.sentence.afterBooks", "Import cancelled after \(ImportProgressWording.part(completed, of: CountWording.books(total))).")
         }
     }
@@ -1193,7 +1193,7 @@ struct NestedArchiveUnpacking {
 
     /// Why an archive lying deeper than `maximumDepth` levels is not searched.
     static func tooDeep(_ maximumDepth: Int) -> String {
-        // Translators: Why an archive found inside an archive was not extracted: it lies deeper than TextMouth searches. %lld is the number of levels TextMouth goes into.
+        // Translators: Error when archive inside archive lies too deep. %lld: nesting level limit.
         InterfaceText.line("nestedArchiveUnpacking.tooDeep", "Not extracted: TextMouth extracts archives within an archive only \(number: maximumDepth) levels deep.")
     }
 }
@@ -1464,6 +1464,9 @@ enum FileImportService {
         if repaired.localSkipBackwardUnit == nil {
             repaired.localSkipBackwardUnit = managedPackageBook.localSkipBackwardUnit
         }
+        if repaired.localHeadingPause == nil, repaired.unreadableFields["localHeadingPause"] == nil {
+            repaired.localHeadingPause = managedPackageBook.localHeadingPause
+        }
         if repaired.formattedTextScope == nil {
             repaired.formattedTextScope = managedPackageBook.formattedTextScope
         }
@@ -1581,15 +1584,22 @@ enum FileImportService {
             let directory = try ArchiveExtractionDirectory.make()
             scratch = directory
             try FileManager.default.createDirectory(at: directory.archiveDirectory, withIntermediateDirectories: true)
-            let link = directory.archiveDirectory.appendingPathComponent(folder.lastPathComponent, isDirectory: false)
-            try FileManager.default.createSymbolicLink(at: link, withDestinationURL: messages)
-            return link
+            return try mailboxLink(to: messages, in: directory.archiveDirectory)
         }
         var imported = try importFileWithReport(
             from: link, checksum: checksum, standingInFor: folder, toFolder: folderPath, observer: observer, web: web
         )
         imported.isFromFolder = true
         return imported
+    }
+
+    /// Give Mail's extensionless message file the enclosing mailbox's name
+    /// in the caller's private scratch folder. The reader needs the suffix.
+    static func mailboxLink(to messages: URL, in directory: URL) throws -> URL {
+        let name = messages.deletingLastPathComponent().lastPathComponent
+        let link = directory.appendingPathComponent(name, isDirectory: false)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: messages)
+        return link
     }
 
     /// Imports the file at `sourceURL` as `importFileWithReport(from:toFolder:observer:)`
@@ -1817,7 +1827,7 @@ enum FileImportService {
                 // An unlocked copy contains only the counted entries. Check
                 // here, since a locked import skips the book's ordinary reader
                 // and an older copy must still open as far as it goes.
-                if scheme == .zip {
+                if scheme == .zip || scheme == .openDocument {
                     guard try ZipCentralDirectory.records(
                         ofFileAt: stagedFile, checkingCancellation: ImportCancellation.throwIfCancelled, listingFollows: false,
                         onUncounted: { throw FileImportError.unreadableArchive }
@@ -1888,20 +1898,7 @@ enum FileImportService {
             try TextMouthPaths.ensureDirectoryStructure()
             let directory = try ArchiveExtractionDirectory.make()
             extraction = directory
-            // The packed file is written in full, never cloned, on the
-            // library's disk: a folder too big for it is refused before a
-            // byte is written, in the words of a full disk, as a folder of
-            // tracks is (`copyTracks(_:into:)`), not after minutes of packing.
-            let packed = directory.directory.appendingPathComponent(publication.packedFileName(for: folder))
-            try publication.pack(folder, into: packed) { bytes in
-                try requireRoom(forWriting: bytes, onVolumeOf: directory.directory)
-            }
-            // A chapter can change without changing the folder's date.
-            // Check the packed pages against the duplicate check, just as
-            // opening this book's package elsewhere will check them.
-            guard try PublicationFolder.contentHash(ofPackedFileAt: packed) == checksum else {
-                throw OriginalFileChanged()
-            }
+            let packed = try packPublication(publication, at: folder, checksum: checksum, into: directory.directory)
             return (packed, checksum)
         }
         var imported = try importFileWithReport(
@@ -1910,6 +1907,19 @@ enum FileImportService {
         // The folder holds more than the book's file, and is the reader's own.
         imported.isFromFolder = true
         return imported
+    }
+
+    /// Pack the same checked book for an import and for a standalone read.
+    /// The file is written in full, never cloned, so check the destination
+    /// volume before writing a byte, even for a temporary copy.
+    static func packPublication(_ publication: PublicationFolder, at folder: URL, checksum: String, into directory: URL) throws -> URL {
+        let packed = directory.appendingPathComponent(publication.packedFileName(for: folder))
+        try publication.pack(folder, into: packed) { bytes in
+            try requireRoom(forWriting: bytes, onVolumeOf: directory)
+        }
+        // A chapter can change without changing the folder's date.
+        guard try PublicationFolder.contentHash(ofPackedFileAt: packed) == checksum else { throw OriginalFileChanged() }
+        return packed
     }
 
     /// The braille file characters the import of the braille book whose file
@@ -2178,7 +2188,7 @@ enum FileImportService {
     /// nothing stands beside it, so the refusal is made here, on the source
     /// (an `.azw` that holds KFX is one, as Kindle's apps name KFX books).
     /// - Throws: `MOBIError.copyProtected`.
-    private static func refuseProtectedKindleBook(at source: URL, format: BookFormat) throws {
+    static func refuseProtectedKindleBook(at source: URL, format: BookFormat) throws {
         var holdsKFX = format == .kfx
         if format == .mobi, let kind = try? KFXSignature.kind(ofFileAt: source) {
             holdsKFX = kind == .container || kind == .protected
@@ -2918,7 +2928,7 @@ enum FileImportService {
             guard let written = reading else {
                 // Only a book without a package gets no cache, and every
                 // import gives its book one before reading it.
-                // Translators: Why an import failed: the book has no package folder to hold its text. Follows "Import failed: ".
+                // Translators: Import error, after "Import failed: ".
                 throw FileImportError.importFailed(InterfaceText.line("fileImportService.bookNoPackage", "The book has no package to hold its text."))
             }
             generated = written
@@ -3398,10 +3408,10 @@ enum FileImportService {
         return Int64(size)
     }
 
-    /// Import files discovered inside a ZIP while retaining individual errors
+    /// Import files discovered in a folder or archive while retaining individual errors
     /// and the books imported without all they hold.
-    /// This is separate from archive discovery so partial-import behavior is
-    /// deterministic and independently testable.
+    /// Keep one generic batch loop separate from discovery. Each source
+    /// supplies its own checksum and importer, and progress starts at one.
     ///
     /// A TextMouth package (`isTMBPackageFolder(_:)`) is identified once, by
     /// its record or its removal marker (`identifyTMBPackage(at:)`), whose
@@ -3442,8 +3452,10 @@ enum FileImportService {
     ///     checksum the duplicate check read, nil when it could not, so the
     ///     file's bytes are read once for it, and telling the observer it is
     ///     given as each step on the book's package begins.
+    @inline(never)
+    @_semantics("optimize.sil.specialize.generic.never")
     static func importSupportedFiles(
-        _ supportedFiles: [URL],
+        _ supportedFiles: some Collection<URL>,
         companionFiles: [URL] = [],
         sourceFolder: FolderSource? = nil,
         toFolder folderPath: String,
@@ -3742,7 +3754,7 @@ enum FileImportService {
         let name = book.tmbDirectoryName
         guard namesManagedPackage(book) else {
             throw FileImportError.importFailed(
-                // Translators: Why a book's files were not deleted: it has no package inside the library. Follows "Import failed: ". "Remove it from the library only" is a choice of the removal commands.
+                // Translators: Book-delete error, after "Import failed: ". Match removal choice "Remove it from the library only".
                 InterfaceText.line("fileImportService.bookNoValid", "This book has no valid managed package. Remove it from the library only, or repair its storage before deleting it.")
             )
         }
@@ -3753,7 +3765,7 @@ enum FileImportService {
         // Deleting a package alias must not delete the other book it points
         // to, even when both happen to live inside the managed library.
         guard !isSymbolicLink(requestedPackage) else {
-            // Translators: Why a book's files were not deleted: its package is a symbolic link, and deleting it could delete another book. Follows "Import failed: ".
+            // Translators: Book-delete error, after "Import failed: ".
             throw FileImportError.importFailed(InterfaceText.line("fileImportService.symbolicLinkCannot", "A symbolic link cannot be deleted as a managed book package."))
         }
         let package = requestedPackage.resolvingSymlinksInPath()
@@ -3761,7 +3773,7 @@ enum FileImportService {
               !book.filePath.isEmpty,
               URL(fileURLWithPath: book.filePath).standardizedFileURL.resolvingSymlinksInPath()
                 .path.hasPrefix(package.path + "/") else {
-            // Translators: Why a book's files were not deleted: its paths do not lie inside the library. Follows "Import failed: ".
+            // Translators: Book-delete error, after "Import failed: ".
             throw FileImportError.importFailed(InterfaceText.line("fileImportService.bookPackageContent", "The book's package and content paths do not match a managed library location."))
         }
         return package
@@ -4929,7 +4941,7 @@ enum FileImportService {
             book.totalCharacterCount = nil
             book.audioDuration = nil
         }
-        let packageReferences = Dictionary(grouping: library.books.indices) { LibraryPackageKey(library.books[$0]) }
+        let packageReferences = library.books.indices.grouped { LibraryPackageKey(library.books[$0]) }
 
         let kept = library.keptRowPackages
         lazy var root = libraryDirectory.resolvingSymlinksInPath()
@@ -5509,7 +5521,7 @@ enum FileImportService {
         let libraryDir = libraryDirectory
 
         // The rows currently tracked in the library, by their .tmb directory names
-        let rowsByPackage = Dictionary(grouping: library.books.indices) { library.books[$0].tmbDirectoryName }
+        let rowsByPackage = library.books.indices.grouped { library.books[$0].tmbDirectoryName }
         /// Whether the package of `book`, one of the library's own, is gone from where its row says it is.
         func isAstray(_ book: Book) -> Bool {
             guard !book.tmbDirectoryName.isEmpty, !book.isFeedItem else { return false }

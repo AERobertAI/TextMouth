@@ -234,7 +234,9 @@ struct GesturePattern {
 }
 
 /// Lets the user build the event sequence on the Mac: a list of pickers, one
-/// per pattern step, plus + / – buttons to grow or shrink the sequence.
+/// per pattern step, plus + / – buttons to grow or shrink the sequence. Each
+/// button says the pattern as it is then, as on the iPhone: a new step comes
+/// above the button pressed, and nothing else tells of one that has gone.
 private struct GesturePatternEditor: View {
     @Binding var patternString: String
 
@@ -262,6 +264,7 @@ private struct GesturePatternEditor: View {
 
                     Button(role: .destructive) {
                         editor.removeStep(index)
+                        VoiceOverAnnouncer.announce(editor.summary)
                     } label: {
                         Image(systemName: "minus.circle")
                     }
@@ -272,6 +275,7 @@ private struct GesturePatternEditor: View {
 
             Button {
                 editor.addStep()
+                VoiceOverAnnouncer.announce(editor.summary)
             } label: {
                 Label(MiscellaneousSettingsWording.addStepTitle, systemImage: "plus.circle")
             }
@@ -295,93 +299,93 @@ private struct GesturePatternEditor: View {
 enum MiscellaneousSettingsWording {
     /// The Bluetooth switch's title and label.
     static var bluetoothTitle: String {
-        // Translators: Title and VoiceOver label of the switch in the Miscellaneous settings that turns on Bluetooth monitoring.
+        // Translators: Title and VoiceOver label of switch in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.bluetoothTitle", "Enable Bluetooth monitoring")
     }
     /// The Bluetooth switch's hint.
     static var bluetoothHint: String {
-        // Translators: VoiceOver hint of the Enable Bluetooth monitoring switch in the Miscellaneous settings.
+        // Translators: Hint of Enable Bluetooth monitoring switch in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.bluetoothHint", "Stops playback resuming when headphones disconnect")
     }
     /// The text under the Bluetooth switch.
     static var bluetoothExplanation: String {
-        // Translators: Explanation under the Enable Bluetooth monitoring switch in the Miscellaneous settings. macOS is the name of the operating system.
+        // Translators: Text under Enable Bluetooth monitoring switch in Miscellaneous. Keep "macOS".
         InterfaceText.line("miscellaneousSettings.bluetoothExplanation", "Blocks the spurious play command macOS sends when Bluetooth headphones are removed.")
     }
     /// The delay as the screen shows it, beside its slider.
     static func disconnectDelayText(_ delay: String) -> String {
-        // Translators: The Bluetooth disconnect delay shown above its slider in the Miscellaneous settings. %@ is the delay in seconds, such as "3 seconds".
+        // Translators: Value above Bluetooth disconnect delay slider. %@: seconds (like "3 seconds").
         InterfaceText.line("miscellaneousSettings.disconnectDelayText", "Disconnect delay: \(delay)")
     }
     /// The slider's title.
     static var disconnectDelayTitle: String {
-        // Translators: Title of the slider in the Miscellaneous settings that sets how long media commands are suppressed after a Bluetooth device disconnects.
+        // Translators: Slider title in Miscellaneous settings for Bluetooth disconnect delay.
         InterfaceText.line("miscellaneousSettings.disconnectDelayTitle", "Disconnect delay")
     }
     /// The slider's VoiceOver label.
     static var disconnectDelayLabel: String {
-        // Translators: VoiceOver label of the Bluetooth disconnect delay slider in the Miscellaneous settings.
+        // Translators: VoiceOver label of Bluetooth disconnect delay slider in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.disconnectDelayLabel", "Bluetooth disconnect delay")
     }
     /// The text under the slider.
     static var disconnectDelayExplanation: String {
-        // Translators: Explanation under the Bluetooth disconnect delay slider in the Miscellaneous settings.
+        // Translators: Text under Bluetooth disconnect delay slider in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.disconnectDelayExplanation", "How long media commands are blocked after a Bluetooth device disconnects. Raise it if playback resumes after removing headphones.")
     }
     /// The Bluetooth group's heading.
     static var bluetoothHeader: String {
-        // Translators: Heading of the Bluetooth group in the Miscellaneous settings. Bluetooth is a trademark and stays as written in most languages.
+        // Translators: Group heading in Miscellaneous settings. Bluetooth is a trademark.
         InterfaceText.line("miscellaneousSettings.bluetoothHeader", "Bluetooth")
     }
 
     /// The restart gesture switch's title.
     static var restartGestureTitle: String {
-        // Translators: Title of the switch in the Miscellaneous settings that turns on the experimental gesture that restarts the sleep timer.
+        // Translators: Switch title in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.restartGestureTitle", "Enable restart-timer gesture")
     }
     /// The restart gesture switch's hint.
     static var restartGestureHint: String {
-        // Translators: VoiceOver hint of the Enable restart-timer gesture switch in the Miscellaneous settings.
+        // Translators: Hint of Enable restart-timer gesture switch in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.restartGestureHint", "Restarts the most recent sleep timer with a sequence of media-control presses")
     }
     /// The text under the restart gesture switch.
     static var restartGestureExplanation: String {
-        // Translators: Explanation under the Enable restart-timer gesture switch in the Miscellaneous settings. AirPods is a product name and stays as written.
+        // Translators: Text under Enable restart-timer gesture switch in Miscellaneous. Keep "AirPods".
         InterfaceText.line("miscellaneousSettings.restartGestureExplanation", "Experimental. A sequence of media keys or AirPods controls within a short time window re-arms the last sleep timer, handy after one expires.")
     }
     /// The restart gesture group's heading.
     static var restartGestureHeader: String {
-        // Translators: Heading of the experimental restart gesture group in the Miscellaneous settings.
+        // Translators: Group heading in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.restartGestureHeader", "Restart Sleep Timer Gesture")
     }
     /// The pattern's heading.
     static var patternHeading: String {
-        // Translators: Heading of the list of steps that make up the restart gesture, in the Miscellaneous settings.
+        // Translators: Heading of restart gesture step list in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.patternHeading", "Gesture pattern")
     }
     /// The text under the pattern's heading.
     static var patternExplanation: String {
-        // Translators: Explanation under the restart gesture's pattern heading in the Miscellaneous settings.
+        // Translators: Text under Gesture pattern heading in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.patternExplanation", "Media-control events that trigger the restart. The last one is consumed, not passed to playback, so it can't start audio.")
     }
     /// The time window as the screen shows it, above its slider.
     static func timeWindowText(_ window: String) -> String {
-        // Translators: The restart gesture's time window shown above its slider in the Miscellaneous settings. %@ is the window in seconds, such as "2 seconds".
+        // Translators: Value above restart gesture time window slider. %@: seconds (like "2 seconds").
         InterfaceText.line("miscellaneousSettings.timeWindowText", "Time window: \(window)")
     }
     /// The time window slider's title.
     static var timeWindowTitle: String {
-        // Translators: Title of the slider in the Miscellaneous settings that sets how long the restart gesture's sequence may take.
+        // Translators: Slider title in Miscellaneous settings for restart gesture time window.
         InterfaceText.line("miscellaneousSettings.timeWindowTitle", "Time window")
     }
     /// The time window slider's VoiceOver label.
     static var timeWindowLabel: String {
-        // Translators: VoiceOver label of the restart gesture's time window slider in the Miscellaneous settings.
+        // Translators: VoiceOver label of restart gesture time window slider in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.timeWindowLabel", "Gesture time window")
     }
     /// The text under the time window slider.
     static var timeWindowExplanation: String {
-        // Translators: Explanation under the restart gesture's time window slider in the Miscellaneous settings.
+        // Translators: Text under restart gesture time window slider in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.timeWindowExplanation", "The most time the whole sequence may take. Shorter windows mean fewer accidental matches but quicker presses.")
     }
 
@@ -390,43 +394,43 @@ enum MiscellaneousSettingsWording {
     /// key in words: "Set its shortcut with Restart Sleep Timer in the
     /// Shortcuts tab; the default is Shift + Command + R."
     nonisolated static func restartShortcutNote(action: String, tab: String, defaultKeys: String) -> String {
-        // Translators: Note under the restart gesture in the Miscellaneous settings. %1$@ is the name of the shortcut's action, %2$@ is the name of the Settings tab where shortcuts are set, and %3$@ is the default key in words, such as "Shift + Command + R".
+        // Translators: Note under restart gesture in Miscellaneous. %1$@: action name. %2$@: Settings tab. %3$@: default key.
         InterfaceText.line("miscellaneousSettings.restartShortcutNote", "Set its shortcut with \(action) in the \(tab) tab; the default is \(defaultKeys).")
     }
 
     /// A step's place in the pattern editor, as the screen shows it beside its pop-up.
     static func stepNumbered(_ number: Int) -> String {
-        // Translators: The number of a step of the restart gesture in the Miscellaneous settings, shown beside its pop-up, ending with a colon. %@ is the step's number, an identifier written without digit grouping.
+        // Translators: Label beside a restart gesture step pop-up; ends with colon. %@: step number (no digit grouping).
         InterfaceText.line("miscellaneousSettings.stepNumbered", "Step \(String(number)):")
     }
     /// A step pop-up's VoiceOver label.
     static func stepLabel(_ number: Int) -> String {
-        // Translators: VoiceOver label of one step's pop-up of the restart gesture in the Miscellaneous settings. %@ is the step's number, an identifier written without digit grouping.
+        // Translators: VoiceOver label of a restart gesture step pop-up. %@: step number (no digit grouping).
         InterfaceText.line("miscellaneousSettings.stepLabel", "Step \(String(number))")
     }
     /// A step's remove button's VoiceOver label.
     static func removeStepLabel(_ number: Int) -> String {
-        // Translators: VoiceOver label of the button that removes one step of the restart gesture in the Miscellaneous settings. %@ is the step's number, an identifier written without digit grouping.
+        // Translators: VoiceOver label of button removing a restart gesture step. %@: step number (no digit grouping).
         InterfaceText.line("miscellaneousSettings.removeStepLabel", "Remove step \(String(number))")
     }
     /// The button that adds a step.
     static var addStepTitle: String {
-        // Translators: Title of the button that adds a step to the restart gesture in the Miscellaneous settings.
+        // Translators: Button title adding a restart gesture step in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.addStepTitle", "Add step")
     }
     /// The same button's VoiceOver label.
     static var addStepLabel: String {
-        // Translators: VoiceOver label of the button that adds a step to the restart gesture in the Miscellaneous settings.
+        // Translators: VoiceOver label of button adding a restart gesture step.
         InterfaceText.line("miscellaneousSettings.addStepLabel", "Add gesture step")
     }
     /// The same button's VoiceOver hint.
     static var addStepHint: String {
-        // Translators: VoiceOver hint of the Add gesture step button in the Miscellaneous settings.
+        // Translators: Hint of Add gesture step button in Miscellaneous settings.
         InterfaceText.line("miscellaneousSettings.addStepHint", "Appends a new step to the gesture sequence")
     }
     /// The summary line under the steps, shown and spoken alike.
     static func currentPattern(_ summary: String) -> String {
-        // Translators: A summary of the restart gesture's steps under its editor in the Miscellaneous settings, shown and read by VoiceOver. %@ is the steps in order, such as "Previous track, then Play".
+        // Translators: Shown and spoken summary of restart gesture steps. %@: steps (like "Previous track, then Play").
         InterfaceText.line("miscellaneousSettings.currentPattern", "Current pattern: \(summary)")
     }
     /// The steps' names in order, as a summary reads them: "Previous
@@ -434,11 +438,11 @@ enum MiscellaneousSettingsWording {
     /// the editor does not normally allow.
     static func steps(_ names: [String]) -> String {
         guard let first = names.first else {
-            // Translators: The restart gesture's summary when it has no steps, which the editor does not normally allow.
+            // Translators: Restart gesture summary when empty.
             return InterfaceText.line("miscellaneousSettings.steps.none", "(none)")
         }
         return names.dropFirst().reduce(first) { summary, next in
-            // Translators: Joins two steps of the restart gesture's summary in the Miscellaneous settings. %1$@ is the steps so far and %2$@ is the next step, such as "Previous track, then Play".
+            // Translators: Joins restart gesture steps in summary. %1$@: earlier steps. %2$@: next step.
             InterfaceText.line("miscellaneousSettings.steps.then", "\(summary), then \(next)")
         }
     }

@@ -73,6 +73,8 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertEqual(words(for: .togglePlayback, on: reader), "Space or K")
         XCTAssertEqual(words(for: .whereAmIFull, on: reader), "W twice")
         XCTAssertEqual(words(for: .goBack, on: reader), "Command + Left Bracket")
+        XCTAssertEqual(words(for: .searchLibrary, on: reader), "Option + Command + F")
+        XCTAssertEqual(words(for: .searchLibrary, on: library), words(for: .searchLibrary, on: reader))
         XCTAssertNil(words(for: .whereAmIFull, on: library))
         XCTAssertNil(words(for: .moveBookUp, on: reader))
         // Not a letter alone, which VoiceOver's Quick Nav takes in a list (FR120).
@@ -174,6 +176,18 @@ final class PhoneShortcutKeysTests: XCTestCase {
     }
 
     // MARK: - Which Key Runs a Command
+
+    /// Sync Now's key answers with sync off, where it can do nothing: its silence would pass for a sync.
+    func testTheKeyForSyncNowSaysThatSyncIsOff() throws {
+        XCTAssertFalse(SyncCenter.shared.status.isOn, "No test syncs the app's own library")
+        let press = try XCTUnwrap(
+            PhoneShortcuts.commonHandler(.syncNow, library: LibraryViewModel(initializeServices: false)), "The key does nothing"
+        )
+        let schedule = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = schedule }
+        XCTAssertEqual(VoiceOverAnnouncer.collectingAnnouncements { press() }.map(\.message), [SyncWording.statusOff])
+    }
 
     /// On every kind of row, each key the row takes is named by the command
     /// it runs there: Book Settings', by Feed Settings on a feed and by Speak Full
@@ -363,6 +377,48 @@ final class PhoneShortcutKeysTests: XCTestCase {
         XCTAssertNotNil(ShortcutAction.newFolder.refusal(of: PhoneShortcuts.settings))
     }
 
+    /// UIKit asks whether Paste is possible before any press. Only the press
+    /// may ask for a web address, and a sheet keeps its own Paste.
+    func testOnlyPasteInTheFrontLibraryAsksForAnAddress() throws {
+        var requests = 0
+        var commands = screen(.library, [])
+        commands.pasteAddress = { requests += 1 }
+        let window = try windowTakingKeys(of: commands)
+        let paste = #selector(MagicTapWindow.paste(_:))
+        XCTAssertTrue(MagicTapWindow.current === window)
+        XCTAssertTrue(window.rootIsInFront)
+        XCTAssertTrue(window.canPerformAction(paste, withSender: nil))
+        XCTAssertEqual(requests, 0)
+        window.paste(nil)
+        XCTAssertEqual(requests, 1)
+
+        let host = try XCTUnwrap(window.shortcutHosts.anyObject)
+        XCTAssertTrue(host.press(PhoneShortcuts.help, at: 1))
+        XCTAssertTrue(waitUntil(within: 20) { !host.belongsToFrontScreen })
+        XCTAssertFalse(window.rootIsInFront, "An outstanding address could still cover the shortcut list")
+        XCTAssertFalse(window.canPerformAction(paste, withSender: nil))
+        window.paste(nil)
+        XCTAssertEqual(requests, 1)
+    }
+
+    /// A field keeps Paste even when the host still names a Library
+    /// action. Ask the window alone so the test never reads the clipboard.
+    func testAnEditingFieldKeepsPasteFromTheLibrary() throws {
+        var commands = screen(.library, [])
+        var requests = 0
+        commands.pasteAddress = { requests += 1 }
+        let window = try windowTakingKeys(of: commands)
+        let owner = try XCTUnwrap(window.rootViewController)
+        let field = UITextField(frame: CGRect(x: 10, y: 10, width: 200, height: 40))
+        field.inputView = UIView()
+        owner.view.addSubview(field)
+        defer { field.removeFromSuperview() }
+        XCTAssertTrue(field.becomeFirstResponder())
+        XCTAssertFalse(window.canPerformAction(#selector(MagicTapWindow.paste(_:)), withSender: nil))
+        window.paste(nil)
+        XCTAssertEqual(requests, 0)
+    }
+
     /// Progress can begin or end without rebuilding the Library's shortcut host. Only a live card on the front
     /// screen answers Command-Period, including the physical period key on another keyboard layout.
     func testCommandPeriodReachesOnlyAnActiveLibraryCardInFront() throws {
@@ -480,7 +536,9 @@ final class PhoneShortcutKeysTests: XCTestCase {
         try press(save, in: window)
         XCTAssertEqual([saves, cancels], [1, 0])
 
-        let question = UIHostingController(rootView: Color.clear.phoneSheetEscape {})
+        // The same Escape bridge serves different concrete sheet types.
+        // The second sheet must never inherit the first sheet's Save.
+        let question = UIHostingController(rootView: Text("Discard changes?").phoneSheetEscape {})
         editor.present(question, animated: false)
         XCTAssertTrue(waitUntil(within: 20) { question.view.belongsToFrontScreen }, "The second sheet didn't open")
         XCTAssertNil(menuCommand("\r", of: window), "The covered sheet kept the key")
@@ -524,18 +582,21 @@ final class PhoneShortcutKeysTests: XCTestCase {
 
     /// The list a screen shows at Command-Slash names the keys that can't be
     /// changed: its own, and those of the screens it opens, which have no list
-    /// (FR123). Each is a key a button can have.
+    /// (FR123). Each is a key a button can have, but for Paste, which UIKit answers.
     func testTheListNamesTheKeysThatCannotBeChanged() {
         var library = screen(.library, PhoneShortcuts.library)
         library.openSettings = {}
         library.cancelProgress = { nil }
+        XCTAssertFalse(library.fixedKeys.contains { $0.name == "Paste Web Address" }, "No Add to Library in Edit Mode")
+        library.pasteAddress = {}
         XCTAssertEqual(library.fixedKeys.map { "\($0.name): \($0.key.accessibleDisplayString)" }, [
-            "Settings: Command + Comma", "Cancel Import: Command + Period", "Cancel Audio Conversion: Command + Period",
+            "Settings: Command + Comma", "Paste Web Address: Command + V",
+            "Cancel Import: Command + Period", "Cancel Audio Conversion: Command + Period",
             "Search Library: Stop: Command + Period", "Edit Details: Save: Command + Return",
         ])
-        XCTAssertTrue(library.fixedKeys.allSatisfy { $0.key.keyboardShortcut != nil })
+        XCTAssertEqual(library.fixedKeys.filter { $0.key.keyboardShortcut == nil }.map(\.name), ["Paste Web Address"])
 
-        XCTAssertEqual(screen(.reader, PhoneShortcuts.reader).fixedKeys.map(\.name), ["Edit Details: Save"])
+        XCTAssertEqual(screen(.reader, PhoneShortcuts.reader).fixedKeys.map(\.name), ["Search Library: Stop", "Edit Details: Save"])
         XCTAssertEqual(screen(.recording, PhoneShortcuts.recording).fixedKeys.map(\.name), [])
     }
 

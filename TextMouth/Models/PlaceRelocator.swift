@@ -1321,7 +1321,7 @@ extension PlaceRelocator {
 
         // Each skip found names the heading of the new text that stands where
         // its heading does in the other.
-        let named = zip(found.places.skippedHeadings, found.skippedHeadingFindings).map { skip, finding in
+        let named = found.places.skippedHeadings.mapPairs(with: found.skippedHeadingFindings) { skip, finding in
             cells.heading(withFormerID: skip.id, among: headings).map {
                 HeadingResult(heading: $0, finding: finding.isGuess || $0.id == skip.id ? finding : .followedItsCell)
             }
@@ -1337,7 +1337,9 @@ extension PlaceRelocator {
             position: places.position.flatMap { saved in
                 found.places.position.map { result(saved, in: $0, found.positionFinding ?? .unchanged) }
             },
-            bookmarks: zip(places.bookmarks, zip(found.places.bookmarks, found.bookmarkFindings)).map { result($0, in: $1.0, $1.1) },
+            bookmarks: places.bookmarks.mapPairs(with: zip(found.places.bookmarks, found.bookmarkFindings)) {
+                result($0, in: $1.0, $1.1)
+            },
             skips: unmoved + named,
             in: new,
             headings: headings
@@ -1362,8 +1364,10 @@ extension PlaceRelocator {
             zip(first.places.skippedHeadings.map(\.id), first.skippedHeadingFindings), uniquingKeysWith: { found, _ in found }
         )
         let position = second.positionFinding.map { finding(first.positionFinding ?? .unchanged, $0) }
-        let bookmarks = zip(first.bookmarkFindings, second.bookmarkFindings).map(finding)
-        let headings = zip(second.places.skippedHeadings, second.skippedHeadingFindings).map { finding(skips[$0.id] ?? .unchanged, $1) }
+        let bookmarks = first.bookmarkFindings.mapPairs(with: second.bookmarkFindings, finding)
+        let headings = second.places.skippedHeadings.mapPairs(with: second.skippedHeadingFindings) {
+            finding(skips[$0.id] ?? .unchanged, $1)
+        }
         var counts = Counts()
         for found in [position].compactMap({ $0 }) + bookmarks + headings { counts.count(found) }
         for _ in second.places.waitingSkippedHeadings { counts.count(nil) }
@@ -1471,7 +1475,7 @@ extension PlaceRelocator {
                 followingItsCell($0)
                     ?? resultAtLoad(for: $0, savedGlobalOffset: nil, startsTheBook: false, in: content, texts: texts, finder: finder)
             },
-            skips: zip(places.skippedHeadings, standing).map { skip, standing -> HeadingResult? in
+            skips: places.skippedHeadings.mapPairs(with: standing) { skip, standing -> HeadingResult? in
                 if standing == nil, let map,
                    let former = standingHeading(of: skip, among: map.former.allHeadings, in: formerTexts, requiringWords: true),
                    let heading = map.heading(withFormerID: former.id, among: headings) {
@@ -1508,7 +1512,7 @@ extension PlaceRelocator {
         if let position = saved.position, staysAsSaved(position.anchor, found: outcome.positionFinding) {
             places.position = position
         }
-        places.bookmarks = zip(zip(saved.bookmarks, places.bookmarks), outcome.bookmarkFindings).map { pair, finding in
+        places.bookmarks = zip(saved.bookmarks, places.bookmarks).mapPairs(with: outcome.bookmarkFindings) { pair, finding in
             staysAsSaved(pair.0.anchor, found: finding) ? pair.0 : pair.1
         }
         return Outcome(
@@ -1672,7 +1676,7 @@ extension PlaceRelocator {
             moved.position = Self.movedPosition(saved, to: result, in: new)
             counts.count(result.finding)
         }
-        moved.bookmarks = zip(places.bookmarks, bookmarks).map { bookmark, result in
+        moved.bookmarks = places.bookmarks.mapPairs(with: bookmarks) { bookmark, result in
             counts.count(result.finding)
             return Self.moved(bookmark, to: result, in: new)
         }
@@ -1680,7 +1684,7 @@ extension PlaceRelocator {
         // Each skip as it now is, with how it was found (nil while it
         // waits): the skips that named a heading first, as found; then the
         // skips that were waiting, each by the waiting rule.
-        var kept = zip(places.skippedHeadings, skips).map { skipped, result -> (skip: SkippedHeading, finding: Finding?) in
+        var kept = places.skippedHeadings.mapPairs(with: skips) { skipped, result -> (skip: SkippedHeading, finding: Finding?) in
             (result.map { skip(of: $0.heading, keeping: skipped, in: new) } ?? skipped, result?.finding)
         }
         kept += places.waitingSkippedHeadings.map { waiting -> (skip: SkippedHeading, finding: Finding?) in

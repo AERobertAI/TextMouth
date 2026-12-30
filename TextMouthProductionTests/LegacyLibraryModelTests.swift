@@ -1,9 +1,74 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 final class LegacyLibraryModelTests: XCTestCase {
     private func book(_ title: String, hash: String, folder: String = "") -> Book {
         Book(title: title, format: .txt, filePath: "/tmp/\(hash).txt", md5Hash: hash, folderPath: folder)
+    }
+
+    /// A repeated ID must resolve to the same book as a forward search,
+    /// whether the index holds whole rows or just their positions.
+    func testRowAndPositionIndexesKeepTheSameFirstBook() {
+        let first = book("Original", hash: "one")
+        var repeated = first
+        repeated.title = "Repeated"
+        let other = book("Other", hash: "two")
+        let books = [first, other, repeated]
+        let rows = books.firstByID
+        let positions = books.enumerated().dictionaryKeepingFirst { ($0.element.id, $0.offset) }
+        XCTAssertEqual(rows.count, 2)
+        XCTAssertEqual(rows[first.id]?.title, first.title)
+        XCTAssertEqual(rows[other.id]?.title, other.title)
+        XCTAssertEqual(positions.count, 2)
+        XCTAssertEqual(positions[first.id], 0)
+        XCTAssertEqual(positions[other.id], 1)
+    }
+
+    /// Moving or restoring places must consult the first bookmark even
+    /// when a later one has its ID and a different location and label.
+    func testBookmarkLookupKeepsTheFirstPlaceAndLabelForAnID() {
+        let first = Bookmark(number: 1, chapterIndex: 1, characterOffset: 32, label: "Start")
+        let later = Bookmark(id: first.id, number: 2, chapterIndex: 2, characterOffset: 15, label: "End")
+        XCTAssertEqual([first, later].firstByID, [first.id: first])
+        XCTAssertEqual([later, first].firstByID, [first.id: later])
+    }
+
+    /// The unnamed tracks form a group too. A repeated track keeps all
+    /// of its sections in their input order, including repeated sections.
+    func testGroupingPreservesDuplicatesAndAGroupWithoutAName() {
+        let tracks: [String?] = ["skip", nil, "part", nil, "part", "part"]
+        let sections = tracks.enumerated().dropFirst().grouped(by: \.element).mapValues { $0.map(\.offset) }
+        XCTAssertEqual(sections.count, 2)
+        XCTAssertEqual(sections[nil], [1, 3])
+        XCTAssertEqual(sections["part"], [2, 4, 5])
+    }
+
+    /// Every save compares the encoded feed with the previous file. Tied
+    /// dates must give the very same bytes even in a different input order.
+    func testFeedIndexSavesEqualDatesInIDOrder() throws {
+        let feedID = UUID()
+        let rows = ["a", "b", "c"].map { name in
+            Book(
+                title: name, format: .txt, filePath: "/feeds/\(name).txt", md5Hash: name,
+                dateAdded: Date(timeIntervalSince1970: 100), feedLink: FeedBookLink(feedID: feedID, itemID: name)
+            )
+        }
+        let forward = try FeedIndexFiles.encoded(FeedIndex(feedID: feedID, books: rows))
+        let reversed = try FeedIndexFiles.encoded(FeedIndex(feedID: feedID, books: rows.reversed()))
+        XCTAssertEqual(forward, reversed)
+        XCTAssertEqual(try FeedIndexFiles.decoded(forward).books.map(\.id.uuidString), rows.map(\.id.uuidString).sorted())
+    }
+
+    /// A feed whose only row was written by a newer version must keep its
+    /// index. An empty list of unreadable rows does not create a new one.
+    func testTheShelfIndexesExactlyTheUnreadableRowsItKeeps() {
+        let existing = UUID(), later = UUID(), empty = UUID()
+        let row = UnreadableLibraryRow(json: .object(["format": .string("later")]))
+        let shelf = FeedShelf(indexedFeedIDs: [existing], unreadableRows: [later: [row], empty: []])
+        XCTAssertEqual(shelf.indexedFeedIDs, [existing, later])
+        XCTAssertEqual(shelf.unreadableRows, [later: [row]])
+        XCTAssertEqual(shelf.unreadableRowCount, 1)
     }
 
     func testBookFolderDepthAndFullPath() {
@@ -12,6 +77,63 @@ final class LegacyLibraryModelTests: XCTestCase {
         XCTAssertEqual(BookFolder(name: "Hard", parentPath: "Fiction/SciFi").depth, 3)
         XCTAssertEqual(BookFolder(name: "Space", parentPath: "Fiction/SciFi/Hard").depth, 4)
         XCTAssertEqual(BookFolder.maxDepth, 4)
+    }
+
+    /// Two records use different key and value types. Editing a field must
+    /// preserve a future object in one and a saved null in the other.
+    func testChoosingAnOptionReplacesOnlyThatUnreadableField() throws {
+        let options: JSONValue = .object([
+            "later": .object(["setting": .bool(false)]),
+            "continuation": .string("anotherOrder"), "skipsFinished": .null
+        ])
+        var listening = try XCTUnwrap(SyncValueCoding.decode(ListeningOptions.self, from: options))
+        XCTAssertNil(listening.continuation)
+        XCTAssertTrue(listening.skipsFinished)
+        listening.continuation = .stop
+        XCTAssertEqual(SyncValueCoding.json(listening), .object([
+            "later": .object(["setting": .bool(false)]),
+            "continuation": .string("stop"), "skipsFinished": .null
+        ]))
+        let choices: JSONValue = .object(["speed": .string("fast"), "pitch": .null])
+        var playback = try XCTUnwrap(SyncValueCoding.decode(PlaybackChoices.self, from: choices))
+        XCTAssertNil(playback.speed)
+        XCTAssertEqual(SyncValueCoding.json(playback), choices)
+        playback.speed = 1.5
+        XCTAssertEqual(SyncValueCoding.json(playback), .object(["speed": .number(1.5), "pitch": .null]))
+    }
+
+    /// A record may need a different fallback for a damaged field and must
+    /// keep its original for sync. Missing, null and repaired values stay distinct.
+    func testOnlyUnreadableFieldsKeepTheirOriginalForSync() throws {
+        struct Row: Decodable {
+            enum Key: String, CodingKey { case missing, empty, bad, title, offset, count }
+            let missing, empty, bad, offset: Int
+            let title: String?
+            let count: Int?
+            let kept: [Key: JSONValue]
+
+            /// Exercise both forms of repair with the same container and keep callback.
+            init(from decoder: Decoder) throws {
+                var saved: [Key: JSONValue] = [:]
+                let fields = LenientFields(try decoder.container(keyedBy: Key.self), source: "row") { saved[$0] = $1 }
+                missing = fields.value(.missing, default: 1, ifUnreadable: 2)
+                empty = fields.value(.empty, default: 3, ifUnreadable: 4)
+                bad = fields.value(.bad, default: 5, ifUnreadable: 6)
+                title = fields.optionalValue(.title) { $0 }
+                offset = fields.position(.offset)
+                count = fields.count(.count)
+                kept = saved
+            }
+        }
+        let json = #"{"empty":null,"bad":"many","title":42,"offset":-1,"count":7}"#
+        let row = try JSONDecoder().decode(Row.self, from: Data(json.utf8))
+        XCTAssertEqual(row.missing, 1)
+        XCTAssertEqual(row.empty, 3)
+        XCTAssertEqual(row.bad, 6)
+        XCTAssertNil(row.title)
+        XCTAssertEqual(row.offset, 0)
+        XCTAssertEqual(row.count, 7)
+        XCTAssertEqual(row.kept, [.bad: .string("many"), .title: .integer(42)])
     }
 
     /// A saved bookmark at a place no bookmark can have (a negative chapter

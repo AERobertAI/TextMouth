@@ -475,14 +475,11 @@ final class ReaderViewModel: ObservableObject {
     /// folder, as one chain (see `audioClipChain(forChapterAt:)`).
     var audioSegments: [AudioSegment] = []
 
-    /// The silence the reader keeps after each chapter before it starts the
-    /// next, while the book plays on from one chapter into the next
-    /// (`ChapterPauses`): for now, the pauses a multi-file audiobook's
-    /// manifest puts between its tracks; none for every other book, which
-    /// plays straight on as it always has. Set as the book loads, from the
-    /// manifest, never from the saved index (`LoadedContent.chapterPauses`).
-    /// Accessed from the Playback extension.
+    /// The manifest alone. The reader combines it with the current setting at each boundary.
     var chapterPauses = ChapterPauses.none
+
+    /// Only a listener's pause keeps text and VoiceOver on the words just heard.
+    var headingAfterPause: TextPlace?
 
     /// The start of the cursor's chapter, waiting out the pause after the
     /// chapter that played to its end (`chapterPauses`); nil the rest of
@@ -513,6 +510,8 @@ final class ReaderViewModel: ObservableObject {
     /// Composed offset map covering the full text pipeline (filter → pause → substitution).
     /// Used to convert between original-text offsets and modified-text offsets for seeking.
     var currentOffsetMap: ComposedOffsetMap?
+    /// A chapter with equations but no supported voice still needs a restart when one arrives.
+    var spokenEquations = (present: false, language: String?.none)
 
     /// Saved position before heading/bookmark navigation (for "go back to where I was").
     /// Accessed from Bookmarks extension.
@@ -800,8 +799,8 @@ final class ReaderViewModel: ObservableObject {
     /// by `announcePendingJump()`.
     var pendingJumpAnnouncement: String?
 
-    /// Base offset for word-spoken callback tracking
-    var utteranceBaseOffset: Int = 0
+    /// The part of the prepared chapter handed to the voice, or nil for a whole chapter.
+    var utteranceRange: Range<Int>?
     private var cancellables = Set<AnyCancellable>()
     /// Coalesces rapid playback cursor changes into a single UI refresh.
     private var playbackUIRefreshWorkItem: DispatchWorkItem?
@@ -1105,6 +1104,24 @@ final class ReaderViewModel: ObservableObject {
     /// arrives before it), so the refresh waits for the main queue's next
     /// turn, by which time it is.
     private func observeSpokenAudioSettings() {
+        // Update queued tracks immediately. Recut whole speech once the slider settles.
+        settingsViewModel.objectWillChange.merge(with: $book.map(\.localHeadingPause).removeDuplicates().map { _ in () })
+            .receive(on: DispatchQueue.main)
+            .map { [weak self] in self?.headingPause }
+            .prepend(headingPause)
+            .removeDuplicates().dropFirst()
+            .handleEvents(receiveOutput: { [weak self] _ in self?.nameFileAfterCurrentChapter() })
+            .debounce(for: .milliseconds(300), scheduler: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, !self.hasClosed, !self.isAudioBook, self.utteranceRange == nil, self.headingPause > 0,
+                      self.speechService.isSpeaking, !self.speechService.isPaused, !self.sleepTimerIsFadingOutHere,
+                      let start = self.speechStartFromCursor(), start.speech.chapterIndex == self.currentChapterIndex,
+                      start.speech.text == self.speechService.currentText,
+                      self.pauseHeading(in: start, atOpening: false) != nil else { return }
+                self.startSpeaking(start)
+            }
+            .store(in: &cancellables)
+
         substitutionService.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.refreshLookAhead() }
@@ -1212,7 +1229,7 @@ final class ReaderViewModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             // A late Stop from speech cannot silence the next recording's UI.
             .filter { [weak self] _ in self?.usesAudioPlayer == false }
-            .map { [weak self] isSpeaking in isSpeaking || self?.isWaitingForChapterSpeech == true }
+            .map { [weak self] in $0 || self?.isWaitingForChapterSpeech == true || self?.isWaitingOutChapterPause == true }
             .assign(to: &$isCurrentlyPlaying)
         speechService.$isPaused
             .receive(on: DispatchQueue.main)
@@ -1254,8 +1271,10 @@ final class ReaderViewModel: ObservableObject {
         if let duration = book.audioDuration, duration > 0 {
             return duration
         }
-        if let indexedDuration = content?.contentIndex.totalAudioDuration,
-           indexedDuration > 0 {
+        // A section may retain a heading after every clip has been
+        // cut. Its placeholder gives the cursor a place, never time.
+        if let index = content?.contentIndex, let indexedDuration = index.totalAudioDuration,
+           indexedDuration > 0 || index.audioLayout == .segmented {
             return indexedDuration
         }
         return Double(content?.totalCharacterCount ?? 0) / Self.audioCharsPerSecond
@@ -1293,6 +1312,12 @@ final class ReaderViewModel: ObservableObject {
         let charCount = estimatedCharsInHeading(heading)
 
         if isAudioBook {
+            // A whole section has a measured duration of its own. A
+            // part heading at the same start still spans no characters.
+            let index = content.contentIndex
+            if index.audioLayout == .segmented, index.chapters.indices.contains(heading.chapterIndex),
+               charCount == index.chapters[heading.chapterIndex].characterCount,
+               let duration = index.chapters[heading.chapterIndex].audio?.duration { return duration / audioSpeed }
             guard content.totalCharacterCount > 0 else { return 0 }
             return totalEstimatedTime
                 * Double(charCount)
@@ -1311,7 +1336,8 @@ final class ReaderViewModel: ObservableObject {
         speechService.localVoiceIDs = { [weak self] in self?.localVoiceIDs ?? [] }
         speechService.onLateVoice = { [weak self] in self?.prepareCurrentVoice() }
         speechService.onWordSpoken = { [weak self] range, _ in
-            guard let self = self else { return }
+            // A trailing word report must not move the cursor during a listener's pause.
+            guard let self, self.headingAfterPause == nil else { return }
             if self.isAudioBook {
                 self.followNarrationWord(at: range.location)
                 return
@@ -1319,11 +1345,8 @@ final class ReaderViewModel: ObservableObject {
             // Map from modified-text (speech service) offset back to original-text offset
             // using the full composed offset map that tracks all transformation stages
             // (filtering, punctuation pauses, substitutions).
-            if let map = self.currentOffsetMap, map.hasChanges {
-                self.currentCharacterOffset = map.toOriginal(range.location)
-            } else {
-                self.currentCharacterOffset = range.location
-            }
+            let offset = range.location.clampedPlus(self.utteranceRange?.lowerBound ?? 0)
+            self.currentCharacterOffset = self.currentOffsetMap?.toOriginal(offset) ?? offset
         }
 
         // Each chapter's speech, once it starts, reports its end for its own
@@ -1624,18 +1647,49 @@ final class ReaderViewModel: ObservableObject {
     // MARK: - Content Loading
 
     /// What reading a book's files produced, handed from the background read
-    /// to the reader on the main actor.
-    struct LoadedContent {
+    /// to the reader on the main actor. A partial download can change the
+    /// decision to save and the note to show, but never the reading itself.
+    struct LoadedContent: Sendable {
+        /// The large values travel together through Result and DownloadedBookRead.
+        /// One immutable reference keeps both from copying every field of the
+        /// document, several indexes and the saved reading state (TL125).
+        private final class Reading: Sendable {
+            let content: DocumentContent
+            let index: BookContentIndex
+            let audioTags: AudioMetadata?
+            let transcriptWithheld: TranscriptTextWithheld?
+            let manifestLook: BookManifestEditCheck?
+            let recordedState: Book.ReadingState?
+            let audioEdition: AudioEditPlaces.Edition?
+
+            /// Keep the index for the record separate from the reader's index.
+            /// A reader can show recovered audio pages before they can be saved.
+            init(
+                content: DocumentContent, index: BookContentIndex, audioTags: AudioMetadata?,
+                transcriptWithheld: TranscriptTextWithheld?, manifestLook: BookManifestEditCheck?,
+                recordedState: Book.ReadingState?, audioEdition: AudioEditPlaces.Edition?
+            ) {
+                self.content = content
+                self.index = index
+                self.audioTags = audioTags
+                self.transcriptWithheld = transcriptWithheld
+                self.manifestLook = manifestLook
+                self.recordedState = recordedState
+                self.audioEdition = audioEdition
+            }
+        }
+
+        private let reading: Reading
         /// The book's chapters, with their index.
-        let content: DocumentContent
+        var content: DocumentContent { reading.content }
         /// The index to save with the book when `shouldPersistContentIndex`.
-        let index: BookContentIndex
+        var index: BookContentIndex { reading.index }
         /// A multi-file audiobook's chapter files, where the book was read.
         let audioFiles: [String]?
         /// A segmented audiobook's clips, chapter by chapter.
         let audioSegments: [AudioSegment]?
         /// An audiobook's tags.
-        let audioTags: AudioMetadata?
+        var audioTags: AudioMetadata? { reading.audioTags }
         /// Whether the index, or the version of the cache it was measured
         /// from, is new and must be saved with the book.
         var shouldPersistContentIndex: Bool
@@ -1648,31 +1702,55 @@ final class ReaderViewModel: ObservableObject {
         /// the book's record; then the check at load's (branch E), whose
         /// places the reader saves as any change is, each move starting from
         /// where the one before it ended. Empty when nothing moved.
-        var movedPlaces: [MovedPlaces] = []
+        let movedPlaces: [MovedPlaces]
         /// The pauses the book keeps between its chapters, from its
         /// manifest, read afresh at every load, from the index or not
         /// (`ChapterPauses.betweenTracks(of:inAudioFolder:)`).
-        var chapterPauses = ChapterPauses.none
+        let chapterPauses: ChapterPauses
         /// Why an audiobook with a transcript shows none of its text, when
         /// the load knows (`TranscriptTextWithheld`); nil otherwise.
-        var transcriptWithheld: TranscriptTextWithheld? = nil
+        var transcriptWithheld: TranscriptTextWithheld? { reading.transcriptWithheld }
         /// What the look at an audiobook of tracks' manifest found before
         /// the book was read (FR18): an edit made outside Edit Manifest,
         /// taken or refused, for the manifest editor once the book shows;
         /// nil for every other book.
-        var manifestLook: BookManifestEditCheck? = nil
+        var manifestLook: BookManifestEditCheck? { reading.manifestLook }
         /// The reading state that stood between the reader's copy of the
         /// book and its record, when the record held the later place, as
         /// another Mac sharing the library writes one while this Mac's row
         /// lags behind (risk 2; `Book.readingState(standingAgainst:)`): the
         /// load read the book from it, and the reader takes it first of all
         /// (`takeNewerRecordedState(_:)`). Nil when the row's stood.
-        var recordedState: Book.ReadingState? = nil
+        var recordedState: Book.ReadingState? { reading.recordedState }
         /// The saved routes, loaded with the recording on the background queue.
-        var audioEdition: AudioEditPlaces.Edition?
+        var audioEdition: AudioEditPlaces.Edition? { reading.audioEdition }
         /// What a text book was read without, from the text TextMouth saved
         /// from its file (FR115); nil when its files are here.
-        var missingFiles: MissingBookFiles? = nil
+        var missingFiles: MissingBookFiles?
+
+        /// Each copy keeps its own answer about a partial download. Updating
+        /// either answer costs no copy of the chapters or the book's places.
+        init(
+            content: DocumentContent, index: BookContentIndex, audioFiles: [String]?,
+            audioSegments: [AudioSegment]?, audioTags: AudioMetadata?,
+            shouldPersistContentIndex: Bool, cacheFormatVersion: String?,
+            movedPlaces: [MovedPlaces] = [], chapterPauses: ChapterPauses = .none,
+            transcriptWithheld: TranscriptTextWithheld? = nil, manifestLook: BookManifestEditCheck? = nil,
+            recordedState: Book.ReadingState? = nil, audioEdition: AudioEditPlaces.Edition? = nil,
+            missingFiles: MissingBookFiles? = nil
+        ) {
+            reading = Reading(
+                content: content, index: index, audioTags: audioTags, transcriptWithheld: transcriptWithheld,
+                manifestLook: manifestLook, recordedState: recordedState, audioEdition: audioEdition
+            )
+            self.audioFiles = audioFiles
+            self.audioSegments = audioSegments
+            self.shouldPersistContentIndex = shouldPersistContentIndex
+            self.cacheFormatVersion = cacheFormatVersion
+            self.movedPlaces = movedPlaces
+            self.chapterPauses = chapterPauses
+            self.missingFiles = missingFiles
+        }
     }
 
     /// Start getting the book ready to read, showing Loading meanwhile.
@@ -1873,7 +1951,7 @@ final class ReaderViewModel: ObservableObject {
                 // each open.
                 if outcome.places != before {
                     if outcome.counts.anythingMoved {
-                        DiagnosticLog.event(.storage, outcome.counts.logLine(title: book.title))
+                        DiagnosticLog.event(.storage, outcome.counts.logLine(title: book.diagnosticTitle))
                     }
                     movedPlaces.append(MovedPlaces(bookID: book.id, original: before, moved: outcome.places, snapshot: nil))
                 }
@@ -2437,31 +2515,31 @@ final class ReaderViewModel: ObservableObject {
 
         /// The retry button's title for audio that could not be played.
         static var retryWording: String {
-            // Translators: Button of the reader's error alert that tries to play the audio again.
+            // Translators: Button retrying audio playback in reader error alert, or retrying a failed save.
             InterfaceText.line("common.retry", "Retry")
         }
 
         /// The retry button's title for a chapter that could not be fetched from the cloud.
         static var tryAgainWording: String {
-            // Translators: Button of the reader's alert about a chapter that could not be downloaded; it tries the download again.
+            // Translators: Button retrying index read (name cited in text), cloud download, or library folder check.
             InterfaceText.line("common.tryAgain", "Try Again")
         }
 
         /// The title of the alert about a chapter that could not be fetched from the cloud.
         static var chapterNotDownloadedTitle: String {
-            // Translators: Title of the reader's alert shown when a chapter of an audiobook could not be downloaded from the cloud.
+            // Translators: Reader alert title when an audiobook chapter fails to download.
             InterfaceText.line("errorAlert.chapterNotDownloadedTitle", "Chapter Not Downloaded")
         }
 
         /// The title of the alert about an error that is not an audio failure.
         static var errorTitle: String {
-            // Translators: Title of the reader's alert about a problem that is not an audio failure.
+            // Translators: Generic alert title for errors in the app or reader.
             InterfaceText.line("common.error", "Error")
         }
 
         /// The title of the alert about audio that could not be played.
         static var playbackProblemTitle: String {
-            // Translators: Title of the reader's alert shown when the audio could not be played.
+            // Translators: Reader alert title when audio fails to play.
             InterfaceText.line("errorAlert.playbackProblemTitle", "Playback Problem")
         }
     }
@@ -2839,6 +2917,8 @@ final class ReaderViewModel: ObservableObject {
         speechService.releaseSpeech()
         currentTransformation = nil
         currentOffsetMap = nil
+        spokenEquations = (false, nil)
+        utteranceRange = nil
         pendingPlaybackUIRefresh = nil
         visibleTextWindowState = nil
         displayVisibleTextWindow = ""

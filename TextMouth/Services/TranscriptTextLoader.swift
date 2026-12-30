@@ -490,7 +490,7 @@ enum TranscriptTextLoader {
         guard Set(locations.map(\.path)) == Set(files.map(\.path)) else {
             return .changed("the book's audio files are not the ones transcribed")  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
         }
-        let urls = Dictionary(locations.map { ($0.path, $0.url) }) { first, _ in first }
+        let urls = locations.dictionaryKeepingFirst { ($0.path, $0.url) }
         var checked: [TranscriptAudioFile] = []
         for file in files {
             guard let url = urls[file.path] else { return .changed("\(file.path) is not in the book") }  // l10n: no (a reason for the debug log and inside a translated sentence, English by question 3)
@@ -608,7 +608,7 @@ enum TranscriptTextLoader {
     /// Records `<tag>: <title>: <detail>` as a storage event. A detail names
     /// files by their places in the book, never quotes the transcript.
     private static func logLine(_ tag: String, about book: Book, _ detail: String) {
-        DiagnosticLog.event(.storage, "\(tag): \(book.title): \(detail)")
+        DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle): \(detail)")
     }
 }
 
@@ -679,13 +679,13 @@ enum TranscriptTextError: LocalizedError, Equatable {
             // transcription begins.
             return TranscriptionWording.textInCloud
         case .textNotKept:
-            // Translators: Error shown when a transcript could not replace a book's text because the text's unsaved changes could not be copied first.
+            // Translators: Error when transcript can't replace book text because unsaved edits couldn't be copied.
             return InterfaceText.line("transcriptTextError.textNotKept", "The book's text has changes TextMouth couldn't copy, so it leaves the text as it is.")
         case .chaptersNotReadBack:
-            // Translators: Error shown when the text written from a transcript did not have one chapter for each chapter of the audiobook.
+            // Translators: Error when transcript text chapters don't match audiobook chapters.
             return InterfaceText.line("transcriptTextError.chaptersNotReadBack", "The transcript's text didn't read back as one chapter per chapter of the book.")
         case .notFingerprinted:
-            // Translators: Error shown when TextMouth could not check the audio files after writing a transcript for them.
+            // Translators: Error when audio files couldn't be checked after writing transcript.
             return InterfaceText.line("transcriptTextError.notFingerprinted", "The transcript's files could not be examined once they were written.")
         }
     }

@@ -210,83 +210,83 @@ package enum FeedFetchError: Error, Equatable, Sendable, SelfDescribingCase {
             return Self.offlineMessage(for: subject, isPhone: isPhone)
         case .hostNotFound(let host):
             if case .file = subject {
-                // Translators: Why a feed item's download failed: no server answers at its address. %@ is the server's host name.
+                // Translators: Feed download error. %@: server host name.
                 return InterfaceText.line("feedFetchError.downloadMessage.hostNotFound", "The server \(host) couldn't be found.")
             }
-            // Translators: Why a feed could not be fetched: no server answers at its address. %@ is the server's host name, such as example.com.
+            // Translators: Feed fetch error. %@: host name (example.com).
             return InterfaceText.line("feedFetchError.message.hostNotFound", "The server \(host) couldn't be found. Check the address.")
         case .timedOut(let host):
-            // Translators: Why a feed could not be fetched: the server took too long. The first %@ is the server's host name; %lld is the number of seconds waited.
+            // Translators: Feed fetch timeout error. %@: host name. %lld: seconds waited.
             return InterfaceText.line("feedFetchError.didntAnswerSeconds", "\(host) didn't answer for \(number: Int(FeedNetwork.requestTimeout)) seconds.")
         case .notFound:
             switch subject {
             case .feed:
-                // Translators: Why a feed could not be fetched: the address answers that nothing is there (error 404).
+                // Translators: Feed fetch error (error 404).
                 return InterfaceText.line("feedFetchError.message.notFound", "There's no feed at that address any more.")
             case .file:
-                // Translators: Why a feed item's download failed: the server says nothing is at the address (error 404).
+                // Translators: Feed download error (error 404).
                 return InterfaceText.line("feedFetchError.downloadMessage.notFound", "The server says the file is gone.")
             case .address:
-                // Translators: Why a web address could not be added or reloaded: the server says nothing is there (error 404).
+                // Translators: Web add or reload error.
                 return InterfaceText.line("feedFetchError.addressMessage.notFound", "The server says nothing is at that address (error 404).")
             }
         case .needsPassword:
             if case .feed = subject {
-                // Translators: Why a feed could not be fetched: the server asks for a password.
+                // Translators: Feed fetch error.
                 return InterfaceText.line("feedFetchError.message.needsPassword", "This feed needs a password, which TextMouth can't send yet.")
             }
-            // Translators: Why a feed item's download failed: the server asks for a password.
+            // Translators: Feed download error.
             return InterfaceText.line("feedFetchError.downloadMessage.needsPassword", "This file needs a password, which TextMouth can't send yet.")
         case .forbidden(let host):
-            // Translators: Why a feed, a file, or a web page could not be fetched: the server refused (error 403), which for a web page usually means the site blocks apps. %@ is the server's host name.
+            // Translators: Feed/file/web fetch error (error 403). %@: host name.
             return InterfaceText.line("feedFetchError.forbidden", "\(host) refused the request (error 403). Some sites block apps like TextMouth.")
         case .tooManyRequests(let host, let retryAfter):
             if let retryAfter {
                 let time = retryAfter.formatted(
                     Date.FormatStyle(date: .omitted, time: .shortened).locale(InterfaceLanguage.current.locale)
                 )
-                // Translators: Why a feed, a file, or a web page could not be fetched: the server says it gets too many requests (error 429) and when to try again. The first %@ is the server's host name; the second is a time of day, such as 3:45 PM.
+                // Translators: Feed/file/web fetch error (error 429). First %@: host name; second: time of day (3:45 PM).
                 return InterfaceText.line("feedFetchError.tooManyRequestsUntil", "\(host) is getting too many requests (error 429). Try again after \(time).")
             }
-            // Translators: Why a feed, a file, or a web page could not be fetched: the server says it gets too many requests (error 429). %@ is the server's host name.
+            // Translators: Feed/file/web fetch error (error 429). %@: host name.
             return InterfaceText.line("feedFetchError.tooManyRequests", "\(host) is getting too many requests (error 429). Try again later.")
         case .gone:
             if case .feed = subject {
-                // Translators: Why a feed could not be fetched: the server says the publisher removed it for good (error 410).
+                // Translators: Feed fetch error (error 410).
                 return InterfaceText.line("feedFetchError.message.gone", "The publisher has removed this feed.")
             }
-            // Translators: Why a feed item's download failed: the server says the publisher removed the file for good (error 410).
+            // Translators: Feed download error (error 410).
             return InterfaceText.line("feedFetchError.downloadMessage.gone", "The publisher has removed this file.")
         case .serverError(let status, let host):
             if case .feed = subject {
-                // Translators: Why a feed could not be fetched: the server answered with an error. The first %@ is the server's host name; the second is the error's number, an identifier written without digit grouping, such as 503.
+                // Translators: Feed fetch error. First %@: host name; second: error code, no digit grouping (503).
                 return InterfaceText.line("feedFetchError.message.serverError", "\(host) couldn't send the feed (error \(String(status))). Try again later.")
             }
-            // Translators: Why a feed item's download failed: the server answered with an error. The first %@ is the server's host name; the second is the error's number, an identifier written without digit grouping, such as 503.
+            // Translators: Feed download error. First %@: host name; second: error code, no digit grouping (503).
             return InterfaceText.line("feedFetchError.downloadMessage.serverError", "\(host) couldn't send the file (error \(String(status))). Try again later.")
         case .tooLarge(let host):
             if case .feed = subject {
                 let megabytes = FeedParser.maximumBytes / 1_048_576
-                // Translators: Why a feed could not be read: it is too large. %@ is the server's host name; %lld is the size limit in megabytes.
+                // Translators: Feed fetch error. %@: host name. %lld: limit in MB.
                 return InterfaceText.line("feedFetchError.message.tooLarge", "The feed at \(host) is larger than the \(number: megabytes) MB TextMouth reads.")
             }
-            // Translators: Why a feed article's download failed: the web page is too large. %@ is the server's host name.
+            // Translators: Feed article download error. %@: host name.
             return InterfaceText.line("feedFetchError.downloadMessage.tooLarge", "The page at \(host) is larger than TextMouth reads.")
         case .connectionFailed(let host, let reason):
-            // Translators: Why a feed could not be fetched: the connection failed. The first %@ is the server's host name; the second is the reason, a phrase from the system or from TextMouth, such as "the server sent no answer".
+            // Translators: Feed fetch error. First %@: host name; second: reason phrase ("the server sent no answer").
             return InterfaceText.line("feedFetchError.couldntReached", "\(host) couldn't be reached: \(reason)")
         case .notAWebAddress:
             if case .file = subject {
-                // Translators: Why a feed item's download failed: its address is not an http or https address.
+                // Translators: Feed download error (not http or https).
                 return InterfaceText.line("feedFetchError.downloadMessage.notAWebAddress", "The file's address isn't a web address TextMouth can open.")
             }
-            // Translators: Why a feed could not be fetched: its address is not an http or https address.
+            // Translators: Feed fetch error (not http or https).
             return InterfaceText.line("feedFetchError.message.notAWebAddress", "That address isn't a web address TextMouth can open.")
         case .constrainedNetwork:
             return Self.constrainedNetworkMessage(for: subject, isPhone: isPhone)
         case .cancelled:
             if case .feed(let name) = subject {
-                // Translators: Why a feed's refresh ended: it was stopped. %@ is the feed's title or server.
+                // Translators: Feed refresh stopped. %@: feed title or server.
                 return InterfaceText.line("feedFetchError.message.cancelled", "The refresh of \(name) was stopped.")
             }
             // Translators: Why a feed item's download ended: it was stopped.
@@ -300,17 +300,17 @@ package enum FeedFetchError: Error, Equatable, Sendable, SelfDescribingCase {
         switch subject {
         case .feed(let name):
             if isPhone {
-                // Translators: Why a feed could not be refreshed on an iPhone: the iPhone has no internet. %@ is the feed's title or server.
+                // Translators: iPhone feed refresh error. %@: feed title or server.
                 return InterfaceText.line("feedFetchError.message.offlinePhone", "This iPhone is offline, so \(name) can't be refreshed. Connect to the internet and try again.")
             }
-            // Translators: Why a feed could not be refreshed: this Mac has no internet. %@ is the feed's title or server.
+            // Translators: Feed refresh error. %@: feed title or server.
             return InterfaceText.line("feedFetchError.message.offline", "This Mac is offline, so \(name) can't be refreshed. Connect to the internet and try again.")
         case .file(let title), .address(let title):
             if isPhone {
-                // Translators: Why a feed item's download failed on an iPhone: the iPhone has no internet. %@ is the item's title.
+                // Translators: iPhone feed download error. %@: item title.
                 return InterfaceText.line("feedFetchError.downloadMessage.offlinePhone", "This iPhone is offline, so “\(title)” can't be downloaded. Connect to the internet and try again.")
             }
-            // Translators: Why a feed item's download failed: this Mac has no internet. %@ is the item's title.
+            // Translators: Feed download error. %@: item title.
             return InterfaceText.line("feedFetchError.downloadMessage.offline", "This Mac is offline, so “\(title)” can't be downloaded. Connect to the internet and try again.")
         }
     }
@@ -320,14 +320,14 @@ package enum FeedFetchError: Error, Equatable, Sendable, SelfDescribingCase {
     private static func constrainedNetworkMessage(for subject: FeedFetchSubject, isPhone: Bool) -> String {
         switch subject {
         case .feed(let name):
-            // Translators: Why a feed's automatic refresh did not run now: the network has data limits. %@ is the feed's title or server.
+            // Translators: Automatic feed refresh deferred. %@: feed title or server.
             return InterfaceText.line("feedFetchError.message.constrainedNetwork", "\(name) waits for a network without data limits to refresh by itself.")
         case .file(let title), .address(let title):
             if isPhone {
-                // Translators: Why a feed item's download did not run now on an iPhone: the network has data limits. Says the same as the row's wait reason. %@ is the item's title.
+                // Translators: iPhone feed download deferred; match row wait reason. %@: item title.
                 return InterfaceText.line("feedFetchError.download.constrainedNetworkPhone", "“\(title)” downloads once this iPhone is on a network without data limits.")
             }
-            // Translators: Why a feed item's download did not run now: the network has data limits. Says the same as the row's wait reason. %@ is the item's title.
+            // Translators: Feed download deferred; match row wait reason. %@: item title.
             return InterfaceText.line("feedFetchError.download.constrainedNetwork", "“\(title)” downloads once this Mac is on a network without data limits.")
         }
     }
@@ -391,7 +391,7 @@ package enum FeedFetchError: Error, Equatable, Sendable, SelfDescribingCase {
     /// follows (FR67): the reason of a `connectionFailed`, after
     /// "<server> couldn't be reached:".
     package static var redirectedToLocalNetworkReason: String {
-        // Translators: The reason a connection to a server failed: the server on the internet redirected TextMouth to an address on the listener's own home or office network, such as 192.168.1.1, which TextMouth refuses to follow. Follows "<server> couldn't be reached:". Lower case, without a full stop.
+        // Translators: Follows "<server> couldn't be reached:"; redirected to local network. Lowercase, no full stop.
         InterfaceText.line("feedNetwork.redirectedToLocalNetwork", "it redirected to an address on your own network, which TextMouth doesn't follow")
     }
 
@@ -400,7 +400,7 @@ package enum FeedFetchError: Error, Equatable, Sendable, SelfDescribingCase {
     /// reached:". A download in the app's own session and one in the
     /// iPhone's background session (FR53, phase F3) both say it.
     package static var endedWithoutAFileReason: String {
-        // Translators: The reason a download from a feed's server failed: it ended and left no file. Follows "<server> couldn't be reached:". Lower case, without a full stop.
+        // Translators: Follows "<server> couldn't be reached:". Lowercase, no full stop.
         InterfaceText.line("feedDownloadTaskDelegate.urlSession", "the download ended without a file")
     }
 
@@ -784,7 +784,7 @@ extension FeedNetwork {
         }
 
         guard let response = outcome.response else {
-            // Translators: The reason a connection to a feed's server failed: it sent nothing back. Follows "<server> couldn't be reached:". Lower case, without a full stop.
+            // Translators: Follows "<server> couldn't be reached:". Lowercase, no full stop.
             throw FeedFetchError.connectionFailed(host: host, reason: InterfaceText.line("feedNetwork.serverSentNo", "the server sent no answer"))
         }
         let finalHost = response.url.map(FeedHost.of) ?? host

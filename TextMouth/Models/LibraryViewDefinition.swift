@@ -552,11 +552,12 @@ extension LibraryViewCondition.Test {
         }
     }
 
-    /// This test with the text it looks for, if it has one, in lowercase.
-    var lowercased: Self {
+    /// This test with the text it looks for, if it has one, folded
+    /// (`foldingCaseApostrophesAndSpaces()`).
+    var folded: Self {
         switch self {
         case .titleOrAuthorContains(let text), .seriesContains(let text), .narratorContains(let text):
-            return Self(textKind: kind, text: text.lowercased()) ?? self
+            return Self(textKind: kind, text: text.foldingCaseApostrophesAndSpaces()) ?? self
         case .format, .folder, .readingState, .inReadingList, .addedWithin, .openedWithin, .hasNewItems, .subscribed:
             return self
         }
@@ -690,7 +691,7 @@ extension LibraryViewDefinition {
             name: name,
             visibility: visibility,
             filter: filter,
-            extraFields: members.filter { !Self.fileKeys.contains($0.key) }
+            extraFields: members.keepingEntries { !Self.fileKeys.contains($0.key) }
         )
         // Every member shown otherwise than it was read is kept as read, to
         // be written back exactly so (review of October 31, 2026, finding 2).

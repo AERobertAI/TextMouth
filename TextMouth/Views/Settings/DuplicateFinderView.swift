@@ -22,16 +22,16 @@ enum DuplicateFilter: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .md5Hash:
-            // Translators: A match criterion of Find Duplicate Books: the files' contents are exactly the same. MD5 is the name of the checksum used to compare them.
+            // Translators: Match criterion in Find Duplicate Books. MD5: checksum name.
             return InterfaceText.line("duplicateFilter.title.md5Hash", "Identical File (MD5)")
         case .isbn:
-            // Translators: A match criterion of Find Duplicate Books: the books have the same ISBN, the book's international number. ISBN stays as written.
+            // Translators: Match criterion in Find Duplicate Books. ISBN: international book number, keep as is.
             return InterfaceText.line("duplicateFilter.title.isbn", "Same ISBN")
         case .title:
-            // Translators: A match criterion of Find Duplicate Books: the books have the same title.
+            // Translators: Match criterion in Find Duplicate Books.
             return InterfaceText.line("duplicateFilter.title.sameName", "Same Title")
         case .author:
-            // Translators: A match criterion of Find Duplicate Books: the books have the same author.
+            // Translators: Match criterion in Find Duplicate Books.
             return InterfaceText.line("duplicateFilter.title.author", "Same Author")
         }
     }
@@ -40,10 +40,10 @@ enum DuplicateFilter: String, CaseIterable, Identifiable {
     var hint: String {
         switch self {
         case .md5Hash:
-            // Translators: Hint of the Identical File criterion of Find Duplicate Books.
+            // Translators: Hint of Identical File criterion in Find Duplicate Books.
             return InterfaceText.line("duplicateFilter.hint.md5Hash", "Exact file content match — the strongest indicator")
         case .isbn:
-            // Translators: Hint of the Same ISBN criterion of Find Duplicate Books. EPUB is a book format and ISBN is the book's international number; both stay as written.
+            // Translators: Hint of Same ISBN in Find Duplicate Books. EPUB, ISBN: keep as is.
             return InterfaceText.line("duplicateFilter.hint.isbn", "EPUB books with the same ISBN identifier")
         case .title:
             // Translators: Hint of the Same Title criterion of Find Duplicate Books.
@@ -104,7 +104,7 @@ enum DuplicateFinderEngine {
         }
 
         return buckets
-            .filter { $0.value.count >= 2 }
+            .keepingEntries { $0.value.count >= 2 }
             .map { key, matchingBooks in
                 DuplicateGroup(
                     matchKey: displayKey(
@@ -167,8 +167,10 @@ enum DuplicateFinderEngine {
         }
     }
 
+    /// Neither case nor the kind of apostrophe makes a value another: a file's name has the straight one, an EPUB's title
+    /// the curly one.
     private static func normalize(_ value: String) -> String {
-        value.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        value.foldingCaseApostrophesAndSpaces().trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// The group's heading: what its books share, one value for each
@@ -325,8 +327,8 @@ struct DuplicateISBNCache {
         for book in read {
             entries[book.id] = Entry(book: book, isbn: isbns[book.id])
         }
-        let files = Dictionary(books.map { ($0.id, $0.md5Hash) }, uniquingKeysWith: { first, _ in first })
-        entries = entries.filter { files[$0.key] == $0.value.book.md5Hash }
+        let files = books.dictionaryKeepingFirst { ($0.id, $0.md5Hash) }
+        entries = entries.keepingEntries { files[$0.key] == $0.value.book.md5Hash }
     }
 }
 
@@ -421,26 +423,26 @@ struct DuplicateGroupPages: Equatable {
 enum DuplicateFinderWording {
     /// The folder named for a book at the library's top level.
     static var libraryRoot: String {
-        // Translators: The folder name Find Duplicate Books gives a book at the top level of the library, in a duplicate's spoken label.
+        // Translators: Top-level library name in folder choices, messages, and Find Duplicate Books spoken label.
         InterfaceText.line("common.libraryRoot", "Library Root")
     }
 
     /// A group's value for the ISBN criterion: "ISBN: 9780000000000".
     static func isbnValue(_ isbn: String) -> String {
-        // Translators: The shared value of a group of duplicate books that match by ISBN, in the group's heading. %@ is the ISBN. ISBN stays as written.
+        // Translators: Duplicate group heading when matched by ISBN. %@: ISBN. Keep "ISBN" as is.
         InterfaceText.line("common.isbnValue", "ISBN: \(isbn)")
     }
 
     /// A group's value when title and author are matched together: "Atlas by
     /// Dorothy Vance".
     static func titleByAuthor(_ title: String, author: String) -> String {
-        // Translators: The shared title and author of a group of duplicate books that match by both, in the group's heading. %1$@ is the title and %2$@ is the author.
+        // Translators: Book in Compare Libraries row or Duplicate Books group heading. %1$@: title. %2$@: author.
         InterfaceText.line("common.valueByValue", "\(title) by \(author)")
     }
 
     /// Removing the selection would leave only rows whose files are gone.
     static func noFilesToKeep(in group: String) -> String {
-        // Translators: Find Duplicate Books refused a removal. %@ is the group's name, such as a title, author or ISBN.
+        // Translators: Removal refusal in Find Duplicate Books. %@: group name (title, author, or ISBN).
         InterfaceText.line("duplicateFinder.noFilesToKeep", "Nothing was removed. In the group “\(group)”, keep a copy whose files are here or can be downloaded.")
     }
 
@@ -449,10 +451,10 @@ enum DuplicateFinderWording {
     static func emptiedGroups(_ groups: [DuplicateGroup]) -> String? {
         guard let first = groups.first else { return nil }
         guard groups.count > 1 else {
-            // Translators: First sentence of Find Duplicate Books' question before it removes the selected books, when the listener selected every book of one group, so that no copy is left. %@ is the group's heading, such as a title, "ISBN: 9780000000000", or an author.
+            // Translators: Delete confirmation in Find Duplicate Books, sentence 1 (one group). %@: group heading (title, author, or ISBN).
             return InterfaceText.line("duplicateFinder.emptiedGroup", "You selected every book in the group “\(first.matchKey)”, so none of them stays in your library.")
         }
-        // Translators: First sentence of Find Duplicate Books' question before it removes the selected books, when the listener selected every book of two or more groups, so that no copy is left. %lld is how many groups.
+        // Translators: Delete confirmation in Find Duplicate Books, sentence 1 (2 or more groups). %lld: group count.
         return InterfaceText.line("duplicateFinder.emptiedGroups", "You selected every book in \(number: groups.count) groups, so none of them stays in your library.")
     }
 
@@ -462,8 +464,8 @@ enum DuplicateFinderWording {
     /// shown. What goes with this copy and no other comes last
     /// (`ownWork(in:isTranscribed:)`).
     static func bookLabel(_ book: Book, isTranscribed: Bool) -> String {
-        // Translators: A duplicate book's row, spoken and shown as one label in Find Duplicate Books. %1$@ is the title, %2$@ the author, %3$@ the format, %4$@ the library folder it is in, and %5$@ the date it was added.
-        let row = InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(book.author), \(book.format.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
+        // Translators: Duplicate book row label in Find Duplicate Books. %1$@: title. %2$@: author. %3$@: format. %4$@: folder. %5$@: date added.
+        let row = InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(Book.displayAuthor(book.author)), \(book.format.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
         return SentenceWording.commaJoined([row] + ownWork(in: book, isTranscribed: isTranscribed))
     }
 
@@ -472,7 +474,7 @@ enum DuplicateFinderWording {
     /// a transcript, which took hours to make, in the word of the Library's
     /// rows. Two copies of one audiobook are the same file with or without it.
     static func ownWork(in book: Book, isTranscribed: Bool) -> [String] {
-        // Translators: Said and shown last in a book's row in Find Duplicate Books: the listener changed the text of this copy with the command Edit Text, so it is not the same as the other copies. Lower case, after a comma: "Atlas, by Dorothy Vance, EPUB, in Travel, added October 6, 2026, 2 bookmarks, edited text".
+        // Translators: Suffix after comma in Find Duplicate Books row (edited via Edit Text). Lowercase.
         let editedText = InterfaceText.line("duplicateFinder.editedText", "edited text")
         return (book.bookmarks.isEmpty ? [] : [CountWording.bookmarks(book.bookmarks.count)])
             + (book.editedText == nil ? [] : [editedText])
@@ -513,7 +515,7 @@ enum DuplicateFinderWording {
     /// What a book's switch does on the iPhone, where a switch among books
     /// to delete could seem to delete at once.
     static var phoneSelectionHint: String {
-        // Translators: VoiceOver hint of a duplicate book's switch in the iPhone's Find Duplicate Books. The switch only selects the book: a button deletes the selected books, and asks first.
+        // Translators: VoiceOver hint of iPhone Find Duplicate Books selection switch (selects only, doesn't delete).
         InterfaceText.line("duplicateFinder.phoneSelectionHint", "Selects this book for deletion. Nothing is deleted until you confirm.")
     }
 
@@ -525,7 +527,7 @@ enum DuplicateFinderWording {
 
     /// The scan button's title.
     static var scanTitle: String {
-        // Translators: Title of the button in Find Duplicate Books that scans the library for duplicates.
+        // Translators: Button in Find Duplicate Books.
         InterfaceText.line("duplicateFinder.scanTitle", "Scan for Duplicates")
     }
 
@@ -533,7 +535,7 @@ enum DuplicateFinderWording {
     /// by its title, which reads as what to do; it said "press Scan", a
     /// button with another name (TODO A10).
     static var notScannedYet: String {
-        // Translators: What Find Duplicate Books shows before its first scan. %@ is the title of the scan button.
+        // Translators: Shown in Find Duplicate Books before first scan. %@: scan button title.
         InterfaceText.line("duplicateFinder.notScannedYet", "Check the criteria above, then \(scanTitle).")
     }
 
@@ -545,13 +547,13 @@ enum DuplicateFinderWording {
     static func scanResult(groupCount: Int, compared: Bool = true, skipped: Int = 0) -> String {
         let found: String
         if groupCount > 0 {
-            // Translators: Spoken and read when a scan of Find Duplicate Books ends. %lld is the number of groups of duplicate books found.
+            // Translators: Result of a Find Duplicate Books scan, shown and spoken. %lld: duplicate groups found.
             found = InterfaceText.line("duplicateFinder.scanResult.groups", "\(number: groupCount) duplicate groups found")
         } else if compared {
-            // Translators: Spoken and read when a scan of Find Duplicate Books ends having found nothing.
+            // Translators: Result of a Find Duplicate Books scan, shown and spoken.
             found = InterfaceText.line("duplicateFinder.scanResult.duplicates", "No duplicates found with the selected criteria")
         } else {
-            // Translators: Spoken and read when a scan of Find Duplicate Books ends without having compared a single book, such as a scan for the same ISBN when no book has an ISBN. A sentence saying how many books in the cloud were skipped can follow.
+            // Translators: Find Duplicate Books result, shown and spoken. A skipped cloud-books sentence may follow.
             found = InterfaceText.line("duplicateFinder.scanResult.nothingCompared", "No books could be compared by the selected criteria")
         }
         return LibraryCloudWording.result(found, skipping: skipped)
@@ -566,31 +568,31 @@ enum DuplicateFinderWording {
     /// "Showing group 12 of 116". `range` is a page's group indices.
     static func pageLine(groups range: Range<Int>, of total: Int) -> String {
         if range.count == 1 {
-            // Translators: The line over a page of one group of duplicate books. %1$@ is the group's place and %2$@ is how many groups were found.
+            // Translators: Page header in Find Duplicate Books (one group). %1$@: group number. %2$@: total groups.
             return InterfaceText.line("duplicateFinder.pageLine.group", "Showing group \(range.upperBound.interfaceFormatted()) of \(total.interfaceFormatted())")
         }
-        // Translators: The line over a page of groups of duplicate books. %1$@ is the place of the first group shown, %2$@ is the place of the last, and %3$@ is how many groups were found.
+        // Translators: Page header in Find Duplicate Books. %1$@: first group. %2$@: last group. %3$@: total groups.
         return InterfaceText.line("duplicateFinder.pageLine.groups", "Showing groups \((range.lowerBound + 1).interfaceFormatted()) to \(range.upperBound.interfaceFormatted()) of \(total.interfaceFormatted())")
     }
 
     /// The title of the button turning to the page of groups before.
     static var previousPageTitle: String {
-        // Translators: Title of the button in Find Duplicate Books that shows the page of groups before the current one.
+        // Translators: Button in Find Duplicate Books for the previous page.
         InterfaceText.line("duplicateFinder.previousPageTitle", "Previous Groups")
     }
     /// What that button does.
     static var previousPageHint: String {
-        // Translators: VoiceOver hint of the Previous Groups button of Find Duplicate Books.
+        // Translators: VoiceOver hint of Previous Groups button in Find Duplicate Books.
         InterfaceText.line("duplicateFinder.previousPageHint", "Shows the groups before these.")
     }
     /// The title of the button turning to the page of groups after.
     static var nextPageTitle: String {
-        // Translators: Title of the button in Find Duplicate Books that shows the page of groups after the current one.
+        // Translators: Button title in Find Duplicate Books showing next page of groups.
         InterfaceText.line("duplicateFinder.nextPageTitle", "Next Groups")
     }
     /// What that button does.
     static var nextPageHint: String {
-        // Translators: VoiceOver hint of the Next Groups button of Find Duplicate Books.
+        // Translators: VoiceOver hint of Next Groups button in Find Duplicate Books.
         InterfaceText.line("duplicateFinder.nextPageHint", "Shows the groups after these.")
     }
 
@@ -617,25 +619,25 @@ enum DuplicateFinderWording {
 
     /// The line over the match criteria's checkboxes.
     static var criteriaHeading: String {
-        // Translators: The line over the checkboxes of Find Duplicate Books that choose how books are matched. Checked criteria must all match together.
+        // Translators: Heading over match-criterion checkboxes in Find Duplicate Books (all checked must match).
         InterfaceText.line("duplicateFinder.criteriaHeading", "Match criteria (checked filters are combined):")
     }
 
     /// The scan button's title while the ISBNs load.
     static var loadingISBNsTitle: String {
-        // Translators: Title of the scan button in Find Duplicate Books while the books' ISBNs are being read first. ISBN stays as written.
+        // Translators: Scan button title in Find Duplicate Books while reading ISBNs. Keep ISBN as is.
         InterfaceText.line("duplicateFinder.loadingISBNsTitle", "Loading ISBNs...")
     }
 
     /// What the sheet shows and VoiceOver hears while a scan reads files.
     static var comparingFiles: String {
-        // Translators: What Find Duplicate Books shows and VoiceOver says while it compares the files of books that may be the same, which can take a while for long audiobooks. Ends with an ellipsis written as three full stops.
+        // Translators: Shown and spoken while Find Duplicate Books compares files. Ends with three periods.
         InterfaceText.line("duplicateFinder.comparingFiles", "Comparing files...")
     }
 
     /// The scan button's hint.
     static var scanHint: String {
-        // Translators: VoiceOver hint of the Scan for Duplicates button of Find Duplicate Books.
+        // Translators: Hint of the Scan for Duplicates button in Find Duplicate Books.
         InterfaceText.line("duplicateFinder.scanHint", "Searches the entire library for books matching the selected criteria")
     }
 }
@@ -942,7 +944,7 @@ struct DuplicateBookLabel: View {
                     .fontWeight(.medium)
 
                 HStack(spacing: 8) {
-                    Text(book.author).secondaryCaption()
+                    Text(Book.displayAuthor(book.author)).secondaryCaption()
 
                     Text(book.format.displayName)
                         .font(.caption2)

@@ -36,4 +36,5 @@ This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight e
   You can have one to eight steps.
   VoiceOver stays on Add or on the next step's Remove button and reads the pattern.
   Remove the last step and focus goes to the step before it instead.
+- [Pause between headings](book-information.md#pause-between-headings), under Playback between Rewind on Resume and Punctuation Pauses.
 - Text, in its own section after Punctuation Pauses: the rules that change what the voice says, and Repeated Symbols (see [Text rules on the iPhone](settings.md#text-rules-on-the-iphone)).

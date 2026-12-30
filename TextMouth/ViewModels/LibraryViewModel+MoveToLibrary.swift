@@ -21,16 +21,16 @@ enum MoveToLibraryError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .nothingToMove:
-            // Translators: Why Move to Library did nothing: none of the chosen items is an episode or article downloaded in its feed. Follows "Could not move to the library: ".
+            // Translators: Error after "Could not move to the library: " when no downloaded feed item is chosen.
             return InterfaceText.line("moveToLibraryError.nothingToMove", "Only an episode or article downloaded in its feed can move into the library.")
         case .folderMissing:
-            // Translators: Why Move to Library did nothing: the folder chosen was removed from the library. Follows "Could not move to the library: ".
+            // Translators: Error after "Could not move to the library: " when chosen folder is gone.
             return InterfaceText.line("moveToLibraryError.folderMissing", "The folder chosen is no longer in the library. Choose another folder.")
         case .libraryUnavailable:
-            // Translators: Why Move to Library did nothing: the library's index is being recovered or the data directory is away or moving. Follows "Could not move to the library: ".
+            // Translators: Error after "Could not move to the library: " when library is unavailable.
             return InterfaceText.line("moveToLibraryError.libraryUnavailable", "The library can't move books now. Try again once it is available.")
         case .recordNotSaved:
-            // Translators: Why Move to Library did nothing: the feed's record could not be saved. Follows "Could not move to the library: ".
+            // Translators: Error after "Could not move to the library: " when feed record failed to save.
             return InterfaceText.line("moveToLibraryError.recordNotSaved", "TextMouth couldn't save the feed's list of its items, so nothing moved.")
         }
     }
@@ -52,7 +52,7 @@ extension LibraryViewModel {
     /// The context of every failure's words: "Could not move to the
     /// library: …".
     static var moveToLibraryFailureContext: String {
-        // Translators: Starts every failure of Move to Library, followed by a colon and the reason. Has no full stop.
+        // Translators: Start of Move to Library errors; colon and reason follow. No period.
         InterfaceText.line("libraryViewModel.moveToLibraryFailureContext", "Could not move to the library")
     }
 
@@ -179,7 +179,7 @@ extension LibraryViewModel {
                 stayed.append((title: row.title, reason: error.localizedDescription))
                 DiagnosticLog.event(
                     .storage,
-                    "FEED_MOVE_TO_LIBRARY_FAILED: \"\(row.title)\": \(error.localizedDescription); it stays in its feed"
+                    "FEED_MOVE_TO_LIBRARY_FAILED: \"\(row.feedLogTag)\": \(type(of: error)); it stays in its feed"
                 )
             }
         }
@@ -199,7 +199,7 @@ extension LibraryViewModel {
         for row in moved {
             DiagnosticLog.event(
                 .storage,
-                "FEED_ITEM_MOVED_TO_LIBRARY: \"\(row.title)\" became a book of the library's own "
+                "FEED_ITEM_MOVED_TO_LIBRARY: \"\(row.feedLogTag)\" became a book of the library's own "
                     + (path.isEmpty ? "at the library's top level" : "in the folder chosen")
             )
         }

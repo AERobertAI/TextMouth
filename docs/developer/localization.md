@@ -13,12 +13,13 @@ The design and its measurements are in `research/STRINGS-SYSTEM-DESIGN-2026-11-2
 
 Every line is a call, written in a `…Wording` enum so that a test can name it:
 
-    // Translators: Title of the group in Settings where the person picks the language of TextMouth's own words (menus, windows, messages), and the label of its pop-up. Appears on the Mac in the Miscellaneous tab and on the iPhone in its own section.
+    // Translators: Settings group title and pop-up label (Mac Miscellaneous tab, iPhone section).
     InterfaceText.line("interfaceLanguage.title", "Interface Language")
 
 - The ID is a plain string literal, so the sync can read it; the English is the line as the code holds it.
 - The note for the translators is one `// Translators: <note>` line directly above the line that holds the call, at its indentation.
-  It says where the text appears and what each placeholder holds.
+  It names the line's role in about 50 characters (several roles: about 50 each), then what each placeholder holds: `%@: track title.`
+  Leave out what the English says already; `make lint-l10n` refuses a note of more than 200 characters.
   A call starts on a line of its own, so a note belongs to one call.
 - A value inside the English is one of two forms: `\(number: n)` for an integer (`%lld`), and `\(text)` for any string (`%@`).
   Nothing else compiles (a `Double`, an enum, an `Int` without `number:`): format a value first, then interpolate the text.
@@ -84,7 +85,7 @@ It knows only the framing: the header, the directory, the bounds, and the compre
 Each pack gives it a format (its magic, its version, and the limits that stop a hostile header) and says what its blobs hold, and a pack can check each directory record in file order (`recordCheck`).
 The header's count is the number of IDs here and the number of table files in the braille pack.
 This pack's magic is `TMSP` and its format is 2: the header's version is 2, and each blob's 32-byte directory record ends with its method.
-- Method 0 is an xz stream (LZMA2), which Apple's Compression framework decodes (`COMPRESSION_LZMA`).
+- Method 0 is an xz stream (LZMA2), written with settings for text (`lc=4`, `pb=0`), which Apple's Compression framework decodes (`COMPRESSION_LZMA`).
 - Method 1 is a bzip2 stream, which the system's `libbz2` decodes in one call.
 - `pack.py build` compresses each blob both ways and keeps the smaller, LZMA on a tie, so the two can mix in one pack.
 - The reader refuses any other version, format 1 included, right after the magic, and any other method.
@@ -142,13 +143,16 @@ Under hosted tests System is English with `en_US`, and both schemes (`TextMouth`
 
 Each app ships one `Strings.pack` and no table of Apple's.
 The build phase "Pack interface text" (`project.yml`) builds the pack from the catalog with `Scripts/l10n/pack.py`, writes each language's `InfoPlist.strings`, and removes any Localizable table of Apple's that an earlier build left (`--remove-apple-tables`).
+For `build`, `verify` and `corrupt-fixture`, pass the same `--platform` as the app's build phase.
+The default is `macosx`.
+Both `iphoneos` and `iphonesimulator` leave out the [Mac Terminal commands](../architecture/terminal.md#one-request).
 A Debug build, the tests' host, is named TextMouth Test: the phase writes `TEXTMOUTH_TEST_DISPLAY_NAME` (`project.yml`) into each `InfoPlist.strings` as `CFBundleDisplayName`, so the Dock, the app switcher, and VoiceOver tell it from the installed app.
 A Release build keeps the name TextMouth, and `make check` fails one that a test name reached.
 Three checks hold it:
 - `make l10n-check` runs `verify_packs.py`, with the probe in `Scripts/l10n/pack-probe/`.
   It compiles the catalog with `xcstringstool` in a folder of its own and compares the engine with Apple's lookup there, for every ID in every language at 13 counts.
   It also checks the system's choice of language for 52 preference lists;
-- `InterfaceTextShippedPackTests`, on both apps, compares the shipped pack with the catalog, and checks that the bundle holds the 25 languages and no table of Apple's;
+- `InterfaceTextShippedPackTests` compares the shipped pack with the catalog entries for that platform and checks that the bundle holds the 25 languages and no table of Apple's.
 - `make check` fails an app that ships a table of Apple's, or a `.lproj` folder without its `InfoPlist.strings`.
 
 A new language needs its plural rule in `PluralRules`, which `InterfaceTextTests` checks against Apple's own rule.

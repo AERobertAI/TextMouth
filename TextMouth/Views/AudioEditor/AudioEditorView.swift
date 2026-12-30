@@ -27,7 +27,7 @@ struct AudioEditorView: View {
                     cursor: model.cursor,
                     selection: model.selection,
                     chapters: model.chapters.map(\.start),
-                    markers: model.markers.map(\.time)
+                    markers: model.markerTimes
                 )
                 ForEach(Self.groups) { group in
                     AudioEditorCommandGroup(heading: group.heading, actions: group.actions, model: model)

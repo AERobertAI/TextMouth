@@ -153,6 +153,36 @@ final class FeedStore: ObservableObject {
 
     /// Every subscription's record, by feed ID.
     @Published private(set) var records: [UUID: FeedRecord] = [:]
+    /// The last merge's places for episodes not here yet. They remain in the
+    /// registers, never in a second file, and arrive before a synced feed refreshes.
+    @Published var waitingEpisodes: [SyncEpisode: SyncEpisodeState] = [:]
+
+    /// A short listing can drop a newly unplayed item before the recorder
+    /// sees it. Only a row still here can tell sync the date was cleared.
+    private(set) var unplayedForSync: [UUID: Set<FeedItem.ID>] = [:]
+
+    /// Release a row when its cleared date reached the recorder, or when
+    /// sync stops. An older recording can finish after Mark Unplayed.
+    func releaseUnplayed(in snapshot: [UUID: FeedRecord]?) {
+        guard let snapshot else {
+            unplayedForSync.removeAll()
+            return
+        }
+        for (id, pending) in unplayedForSync {
+            guard let recorded = snapshot[id] else { continue }
+            let remaining = pending.filter { itemID in
+                guard let earlier = recorded.item(itemID) else { return true }
+                return earlier.playedDate != nil && records[id]?.item(itemID)?.playedDate == nil
+            }
+            unplayedForSync[id] = remaining.isEmpty ? nil : remaining
+        }
+    }
+
+    /// Most feeds have nothing waiting. Avoid hashing an entire listing in that case.
+    func waitingState(of itemID: FeedItem.ID, in feedID: UUID) -> SyncEpisodeState? {
+        guard !waitingEpisodes.isEmpty else { return nil }
+        return waitingEpisodes[SyncEpisode(feedID: feedID, itemID: itemID)]
+    }
     /// Built on first use after a bulk read. Item and title changes do
     /// not invalidate the address and folder of every other subscription.
     private var lookup: SubscriptionLookup?
@@ -182,6 +212,9 @@ final class FeedStore: ObservableObject {
     /// subscription until its record file has actually gone (B128).
     private var removing: [UUID: Feed] = [:]
     let removalSaved = PassthroughSubject<Void, Never>()
+
+    /// Only a played or deleted mark needs a record. Download progress and refreshes do not.
+    let episodeMarksChanged = PassthroughSubject<Void, Never>()
 
     /// A queued or failed deletion must never appear in a sync as an absence.
     var feedsForSync: [Feed]? {
@@ -467,7 +500,7 @@ final class FeedStore: ObservableObject {
 
     /// A read cannot reinstate a removal or overwrite a newer local edit.
     private func merge(_ read: ReadResult) {
-        records = read.records.filter { !isRemoving($0.key) }.merging(records) { _, kept in kept }
+        records = read.records.keepingEntries { !isRemoving($0.key) }.merging(records) { _, kept in kept }
         lookup = nil
     }
 
@@ -498,6 +531,7 @@ final class FeedStore: ObservableObject {
     /// save, and it no longer holds back what VoiceOver hears of the others.
     func remove(_ feedID: UUID) {
         guard let feed = records[feedID]?.feed else { return }
+        unplayedForSync[feedID] = nil
         removing[feedID] = feed
         unsavedFeedIDs.insert(feedID)
         retriesWaiting.remove(feedID)
@@ -536,15 +570,40 @@ final class FeedStore: ObservableObject {
     /// Publish only a changed item. Its feed's address and folder stay the same,
     /// so neither the subscription lookup nor the other items need comparing.
     func updateItem(_ itemID: FeedItem.ID, of feedID: UUID, _ change: (inout FeedItem) -> Void) {
-        guard let index = records[feedID]?.index(of: itemID),
-              let before = records[feedID]?.items[index] else { return }
+        guard let (index, before) = itemForChange(itemID, of: feedID) else { return }
         var item = before
         change(&item)
+        publishItem(item, replacing: before, at: index, id: itemID, of: feedID)
+    }
+
+    /// Look up the item and position together, without retaining the whole
+    /// record across the edit. Share the lookup across all change closures.
+    @inline(never)
+    private func itemForChange(_ itemID: FeedItem.ID, of feedID: UUID) -> (Int, FeedItem)? {
+        guard let record = records[feedID], let index = record.index(of: itemID) else { return nil }
+        return (index, record.items[index])
+    }
+
+    /// Every item edit uses the same checks before publication and writing.
+    @inline(never)
+    private func publishItem(
+        _ item: FeedItem, replacing before: FeedItem, at index: Int, id itemID: FeedItem.ID, of feedID: UUID
+    ) {
         // The closure can call back into the store. Never replace a different row.
         guard item != before, records[feedID]?.items.indices.contains(index) == true,
               records[feedID]?.items[index].id == itemID else { return }
         records[feedID]?.items[index] = item
         if item.durable != before.durable { write(feedID) }
+        // Keep Mark Unplayed through a refresh, then through any later
+        // return of the item before a fresh merge replaces the waiting date.
+        if before.playedDate != nil, item.playedDate == nil {
+            if SyncActivity.isOn { unplayedForSync[feedID, default: []].insert(itemID) }
+            if !waitingEpisodes.isEmpty {
+                let episode = SyncEpisode(feedID: feedID, itemID: itemID)
+                if case .setPlayedDate = waitingEpisodes[episode]?.mark { waitingEpisodes[episode]?.mark = .setPlayedDate(nil) }
+            }
+        }
+        if item.playedDate != before.playedDate || item.deletedDate != before.deletedDate { episodeMarksChanged.send() }
     }
 
     // MARK: Writing
@@ -557,14 +616,24 @@ final class FeedStore: ObservableObject {
 
     /// Both the first attempt and every retry use the same operation.
     /// Only a pending Delete Feed has no record. Unsubscribe writes one.
-    private struct Change: Sendable {
-        let feed: Feed
+    private final class Change: Sendable {
+        let feedID: UUID
+        let title: String
         let record: FeedRecord?
+
+        /// Both queues can share the same immutable snapshot. A write
+        /// already holds its feed in the record, and a deletion needs
+        /// only the ID for the file and the title for a failure.
+        init(feed: Feed, record: FeedRecord?) {
+            feedID = feed.id
+            title = feed.title
+            self.record = record
+        }
 
         /// Never recursively delete a directory mistaken for a record file.
         func perform(in folder: URL) -> WriteFailure? {
             if let record { return FeedStore.writeRecord(record, in: folder) }
-            let file = FeedPaths.recordFile(of: feed.id, in: folder)
+            let file = FeedPaths.recordFile(of: feedID, in: folder)
             guard unlink(file.path) != 0, errno != ENOENT else { return nil }
             let error = POSIXError(errno: errno)
             DiagnosticLog.event(.feeds, "FEED_RECORD_SAVE_FAILED: could not delete \(file.lastPathComponent): \(error.localizedDescription)")
@@ -591,7 +660,7 @@ final class FeedStore: ObservableObject {
             return
         }
         let location = location
-        noteChangeQueued(of: feedID, title: change.feed.title)
+        noteChangeQueued(of: feedID, title: change.title)
         // The store is kept until the write ends, which reports back to it
         // on the main queue.
         writeQueue.async {
@@ -610,8 +679,8 @@ final class FeedStore: ObservableObject {
     /// waited for the storage work, that its wait is over
     /// (`noteEndOfWaitingRetry(of:)`).
     private func noteWrite(_ change: Change, failure: WriteFailure?) {
-        let feedID = change.feed.id
-        let title = change.feed.title
+        let feedID = change.feedID
+        let title = change.title
         // A queued write may report after Delete Feed. Its success must
         // not settle the deletion, nor can its failure retry the old write.
         guard isRemoving(feedID) == (change.record == nil) else { return }
@@ -697,7 +766,7 @@ final class FeedStore: ObservableObject {
             // Recorded as an outcome only: the wait has just begun.
             recordOutcome(
                 of: feedID,
-                title: change.feed.title,
+                title: change.title,
                 failure: WriteFailure(error: RetryWaitsForStorageWork(operation: operation, action: .save), path: file.path)
             )
             retriesWaiting.insert(feedID)
@@ -863,7 +932,7 @@ enum FeedRecordQuitWording {
     /// What the quit is finishing, after "TextMouth is finishing up before
     /// it quits:" (`QuitHoldWording`).
     static var finishing: String {
-        // Translators: What the app is finishing before it quits, after "TextMouth is finishing up before it quits:". Lower case, without a full stop.
+        // Translators: Follows "TextMouth is finishing up before it quits:". Lowercase, no full stop.
         InterfaceText.line("feedRecordQuit.finishing", "saving the changes to your feed subscriptions")
     }
 
@@ -871,7 +940,7 @@ enum FeedRecordQuitWording {
     /// the reason that ends "Changes to the feed “Planet Money” could not be
     /// saved:" in the quit's prompt and the banner.
     static var stillSaving: String {
-        // Translators: The reason that ends "Changes to the feed “Planet Money” could not be saved:" in the quit prompt and banner. Them are the feed's changes.
+        // Translators: Ends quit prompt/banner after "Changes to the feed … could not be saved:". "Them": the changes.
         InterfaceText.line("feedRecordQuit.stillSaving", "TextMouth is still saving them.")
     }
 }

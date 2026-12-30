@@ -17,6 +17,28 @@ final class PhoneAddFromURLHub: BookImportSheetHub<AddFromURLModel> {
             model = AddFromURLModel(library: library, folderPath: folder, addsToReadingList: adds)
         }
     }
+
+    /// A paste or drop can finish after another address sheet opened.
+    /// Never replace its contents or start a download on the listener's behalf.
+    func offer(_ address: URL, in library: LibraryViewModel, at location: LibraryLocation) {
+        guard model == nil else { return }
+        let request = PhoneAddToLibraryRequest(location: location)
+        model = AddFromURLModel(
+            library: library, folderPath: request.folderPath,
+            addsToReadingList: request.addsToReadingList, address: address
+        )
+    }
+
+    /// Called only for an explicit Paste. Use the Mac's provider reader for
+    /// links as well as text, without ever reading a test host's clipboard.
+    static func clipboard() -> [NSItemProvider] {
+        #if DEBUG
+        if let text = PhoneLaunchRequest.webClipboard(ProcessInfo.processInfo.environment) {
+            return text.isEmpty ? [] : [NSItemProvider(object: text as NSString)]
+        }
+        #endif
+        return UIPasteboard.general.itemProviders
+    }
 }
 
 /// The Add from URL sheet on the iPhone (FR67), over the Mac's own

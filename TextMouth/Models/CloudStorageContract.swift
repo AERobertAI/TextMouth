@@ -40,14 +40,14 @@ enum CloudProvider: Equatable, Sendable {
     /// `provider`'s name inside a sentence, or "the cloud service" when the
     /// service is unknown.
     static func nameInSentence(_ provider: CloudProvider?) -> String {
-        // Translators: How a sentence names the cloud service when it is unknown, in the middle of the sentence, so it has no capital letter.
+        // Translators: Unknown cloud service name mid-sentence (lowercase, such as after "Check that").
         provider?.displayName ?? InterfaceText.line("common.theCloudService", "the cloud service")
     }
 
     /// `provider`'s name where a sentence begins, or "The cloud service" when
     /// the service is unknown, capitalized as a braille display shows it.
     static func nameStartingSentence(_ provider: CloudProvider?) -> String {
-        // Translators: How a sentence names the cloud service when it is unknown, at the start of the sentence, so it has a capital letter.
+        // Translators: Unknown cloud service name at start of sentence (capitalized).
         provider?.displayName ?? InterfaceText.line("cloudProvider.nameStartingSentence", "The cloud service")
     }
 }
@@ -320,19 +320,19 @@ enum BookCloudState: Equatable, Sendable {
         switch self {
         case .local: return nil
         case .downloaded:
-            // Translators: Note in the library list: every file of the book is on this Mac.
+            // Translators: Library and feed row status when book/item files are on this Mac. Title case.
             return InterfaceText.line("common.downloaded", "Downloaded")
         case .inCloud:
-            // Translators: Note in the library list: some of the book's files are only in the cloud.
+            // Translators: Library list note: some book files are only in the cloud.
             return InterfaceText.line("bookCloudState.visibleNote.inCloud", "In Cloud")
         case .downloading(let progress):
-            // Translators: Note in the library list while a book downloads. %lld is the percent done, from 0 to 100; the percent sign follows it.
+            // Translators: Library list note while downloading. %lld: percent (0–100), followed by %.
             return InterfaceText.line("bookCloudState.visibleNote.downloading", "Downloading \(number: progress.percent)%")
         case .downloadFailed:
-            // Translators: Note in the library list: the book's last download failed.
+            // Translators: Library and feed row status when last download failed; reason may follow. Title case.
             return InterfaceText.line("common.downloadFailed", "Download Failed")
         case .waitingForSync:
-            // Translators: Note in the library list: the book's files have not arrived on this Mac from the sync service yet.
+            // Translators: Library list note: book files haven't synced to this Mac yet.
             return InterfaceText.line("bookCloudState.visibleNote.waitingForSync", "Waiting for Sync")
         }
     }
@@ -341,7 +341,7 @@ enum BookCloudState: Equatable, Sendable {
     var spokenNote: String? {
         switch self {
         case .downloading(let progress):
-            // Translators: What VoiceOver says of a book that is downloading, in the library list. %lld is the percent done, from 0 to 100.
+            // Translators: VoiceOver library list status while downloading. %lld: percent (0–100).
             return InterfaceText.line("bookCloudState.spokenNote.downloading", "Downloading, \(number: progress.percent) percent")
         default: return visibleNote
         }
@@ -441,7 +441,7 @@ enum BookCloudError: Error, Equatable, Sendable {
     /// The sentence that sends the listener to the command `command` first (Stop Keeping on This Mac, or Stop
     /// Keeping on All Devices).
     private static func stopKeepingFirst(_ command: String) -> String {
-        // Translators: Sentence of why Remove Download was refused: the listener must first choose a command. %@ is the command's name, Stop Keeping on This Mac, as the Library menu shows it.
+        // Translators: Remove Download error sentence. %@: Library menu command ("Stop Keeping on This Mac").
         InterfaceText.line("bookCloudError.stopKeepingFirst", "Choose \(command) first.")
     }
 
@@ -455,30 +455,30 @@ enum BookCloudError: Error, Equatable, Sendable {
         case .offline:
             return SentenceWording.joined([
                 isPhone
-                    // Translators: First sentence of why a book can't be downloaded on an iPhone: the iPhone is offline. %@ is the cloud service's name, or "the cloud service" when it is unknown.
+                    // Translators: iPhone download error, first sentence. %@: cloud service (or "the cloud service").
                     ? InterfaceText.line("bookCloudError.offline.downloadedPhone", "This iPhone is offline, so the book can't be downloaded from \(service).")
-                    // Translators: First sentence of why a book can't be downloaded: the Mac is offline. %@ is the cloud service's name, or "the cloud service" when it is unknown.
+                    // Translators: Mac download error, first sentence. %@: cloud service (or "the cloud service").
                     : InterfaceText.line("bookCloudError.offline.downloaded", "This Mac is offline, so the book can't be downloaded from \(service)."),
-                // Translators: Second sentence of why a book can't be downloaded: what to do about being offline.
+                // Translators: Download error, second sentence (offline).
                 InterfaceText.line("bookCloudError.offline.internet", "Connect to the internet and try again."),
             ])
         case .stalled(let seconds):
             return SentenceWording.joined([
-                // Translators: First sentence of why a book download stopped: the cloud service made no progress. %1$@ is the cloud service's name, or "The cloud service" when it is unknown; %2$lld is the number of seconds.
+                // Translators: Stalled download, sentence 1. %1$@: cloud service (or "The cloud service"). %2$lld: seconds.
                 InterfaceText.line("bookCloudError.stalled.downloaded", "\(serviceStartingSentence) hasn't downloaded anything for \(number: seconds) seconds."),
-                // Translators: Second sentence of why a book download stopped: the likely causes. "It" is the cloud service.
+                // Translators: Stalled download error, second sentence. "It": the cloud service.
                 InterfaceText.line("bookCloudError.stalled.running", "It may be paused, signed out, or not running."),
             ])
         case .provider(let message):
-            // Translators: Why a book download failed. %1$@ is the cloud service's name, or "The cloud service" when it is unknown; %2$@ is the service's own message.
+            // Translators: Download error. %1$@: cloud service (or "The cloud service"). %2$@: service message.
             return InterfaceText.line("bookCloudError.provider", "\(serviceStartingSentence) couldn't download the book: \(message)")
         case .webAddress(let reason):
             return reason
         case .notUploaded:
             return SentenceWording.joined([
-                // Translators: First sentence of why Remove Download was refused: some changes are not uploaded. %@ is the cloud service's name, or "the cloud service" when it is unknown.
+                // Translators: Remove Download error, first sentence. %@: cloud service (or "the cloud service").
                 InterfaceText.line("bookCloudError.notUploaded", "Some changes to this book haven't been uploaded to \(service) yet, so its download can't be removed."),
-                // Translators: Last sentence of why a cloud operation was refused for now: wait and try again.
+                // Translators: Last sentence of temporary cloud-operation refusal.
                 InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment."),
             ])
         case .cloudCopyNotProven(let doubt):
@@ -489,36 +489,36 @@ enum BookCloudError: Error, Equatable, Sendable {
                 provider: provider
             )
         case .bookIsOpen:
-            // Translators: Why Remove Download was refused: the book is open in a reader.
+            // Translators: Remove Download error: book is open in a reader.
             return InterfaceText.line("bookCloudError.bookIsOpen", "The book is open, so its download can't be removed. Close it first.")
         case .keptOnThisMac:
             return SentenceWording.joined([
-                // Translators: First sentence of why Remove Download was refused: the listener chose Keep on This Mac for the book.
+                // Translators: Remove Download error, first sentence (Keep on This Mac is on).
                 InterfaceText.line("bookCloudError.keptOnThisMac", "The book is kept on this Mac, so its download can't be removed."),
                 Self.stopKeepingFirst,
             ])
         case .keptForReadingList:
             return SentenceWording.joined([
-                // Translators: First sentence of why Remove Download was refused: the reading list keeps the book downloaded.
+                // Translators: Remove Download error, first sentence (kept by reading list).
                 InterfaceText.line("bookCloudError.keptForReadingList", "The book is on the reading list, which this Mac keeps downloaded, so its download can't be removed."),
                 LibraryCloudWording.letGoOfOneBookFirst,
             ])
         case .keptOnThisMacAndForReadingList:
             return SentenceWording.joined([
-                // Translators: First sentence of why Remove Download was refused: the listener keeps the book and the reading list keeps it too.
+                // Translators: Remove Download error, first sentence (kept on Mac and reading list).
                 InterfaceText.line("bookCloudError.keptOnThisMacAndForReadingList", "The book is kept on this Mac, and is on the reading list, which this Mac keeps downloaded, so its download can't be removed."),
                 Self.stopKeepingFirst,
                 LibraryCloudWording.thenLetGoOfOneBook,
             ])
         case .removalFailed(let message):
-            // Translators: Why Remove Download failed. %1$@ is the cloud service's name, or "The cloud service" when it is unknown; %2$@ is the service's own message.
+            // Translators: Remove Download error. %1$@: cloud service (or "The cloud service"). %2$@: service message.
             return InterfaceText.line("bookCloudError.removalFailed", "\(serviceStartingSentence) couldn't remove the book's download: \(message)")
         case .packageMissing:
             if isPhone {
-                // Translators: Why a book can't be used yet on an iPhone: its files have not arrived. %@ is the cloud service's name, or "The cloud service" when it is unknown.
+                // Translators: iPhone book unavailable error. %@: cloud service (or "The cloud service").
                 return InterfaceText.line("bookCloudError.packageMissingPhone", "The book's files aren't on this iPhone yet. \(serviceStartingSentence) may still be syncing them.")
             }
-            // Translators: Why a book can't be used yet: its files have not arrived. %@ is the cloud service's name, or "The cloud service" when it is unknown.
+            // Translators: Mac book unavailable error. %@: cloud service (or "The cloud service").
             return InterfaceText.line("bookCloudError.packageMissing", "The book's files aren't on this Mac yet. \(serviceStartingSentence) may still be syncing them.")
         case .keptOnAllDevices:
             return SentenceWording.joined([SyncWording.removeKeptOnAllDevices, Self.stopKeepingFirst(SyncWording.stopKeepingTitle)])
@@ -528,7 +528,7 @@ enum BookCloudError: Error, Equatable, Sendable {
             return SyncWording.removalRefusal(refusal, isPhone: isPhone)
         case .sharedFiles(let title, let reason):
             return SentenceWording.joined([
-                // Translators: First sentence of why Remove Download was refused: two books in the library are kept in one folder on the disk, and the other one's files must stay. %@ is the title of that other book. The sentences that follow say why, and "the book" in them is that other one: "The book is open, so its download can't be removed. Close it first."
+                // Translators: Remove Download error, first sentence. %@: other book sharing files ("the book" next).
                 InterfaceText.line("bookCloudError.sharedFiles", "“\(title)” uses the same files."),
                 reason.explanation(in: provider, isPhone: isPhone),
             ])
@@ -552,41 +552,41 @@ enum BookCloudWording {
         switch doubt {
         case .uploadNotReported:
             return SentenceWording.joined([
-                // Translators: First sentence of why Remove Download was refused: the cloud service gave no upload state. %@ is the cloud service's name, or "The cloud service" when it is unknown.
+                // Translators: Remove Download error, first sentence. %@: cloud service (or "The cloud service").
                 InterfaceText.line("bookCloud.hasntSaidEvery", "\(serviceStartingSentence) hasn't said that every file of this book is uploaded, so its download can't be removed: the only copy might be on this Mac."),
-                // Translators: Last sentence of why a cloud operation was refused for now: wait and try again.
+                // Translators: Last sentence of temporary cloud-operation refusal.
                 InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment."),
             ])
         case .uploadFailed(let message):
             // The drive's own words end a sentence, whether or not they end in a period.
             let reason = message.hasSuffix(".") || message.hasSuffix("!") || message.hasSuffix("?") ? message : message + "."
             return SentenceWording.joined([
-                // Translators: First sentence of why Remove Download was refused: the upload failed. %1$@ is the cloud service's name, or "The cloud service" when it is unknown; %2$@ is the service's own message, which ends with a full stop.
+                // Translators: Remove Download error, sentence 1. %1$@: cloud service (or "The cloud service"). %2$@: service message (with full stop).
                 InterfaceText.line("bookCloud.couldntUpload", "\(serviceStartingSentence) couldn't upload this book: \(reason)"),
-                // Translators: Last sentence of why Remove Download was refused after a failed upload.
+                // Translators: Remove Download error, last sentence (after upload failure).
                 InterfaceText.line("bookCloud.downloadCantRemoved", "Its download can't be removed until it has uploaded."),
             ])
         case .inConflict:
             return SentenceWording.joined([
-                // Translators: First sentence of why Remove Download was refused: the cloud service holds conflicting versions. %@ is the cloud service's name, or "The cloud service" when it is unknown.
+                // Translators: Remove Download error, first sentence. %@: cloud service (or "The cloud service").
                 InterfaceText.line("bookCloud.holdsTwoVersions", "\(serviceStartingSentence) holds two versions of a file of this book, so its download can't be removed."),
-                // Translators: Last sentence of why Remove Download was refused over a conflict. %@ is the cloud service's name, or "the cloud service" when it is unknown.
+                // Translators: Remove Download conflict, last sentence. %@: cloud service (or "the cloud service").
                 InterfaceText.line("bookCloud.settleConflictFirst", "Settle the conflict in \(service) first."),
             ])
         case .notCurrent:
             return SentenceWording.joined([
-                // Translators: First sentence of why Remove Download was refused: the cloud service has not said the copy here is current. %@ is the cloud service's name, or "The cloud service" when it is unknown.
+                // Translators: Remove Download error, first sentence. %@: cloud service (or "The cloud service").
                 InterfaceText.line("bookCloud.hasntSaidCopy", "\(serviceStartingSentence) hasn't said that the copy of this book on this Mac is the latest, so its download can't be removed."),
-                // Translators: Last sentence of why a cloud operation was refused for now: wait and try again.
+                // Translators: Last sentence of temporary cloud-operation refusal.
                 InterfaceText.line("common.tryAgainInAMoment", "Try again in a moment."),
             ])
         case .currentNotReported:
             return SentenceWording.joined([
-                // Translators: First sentence of why Remove Download was refused: the cloud service never says whether the copy here is current. %@ is the cloud service's name, or "The cloud service" when it is unknown.
+                // Translators: Remove Download error, first sentence. %@: cloud service (or "The cloud service").
                 InterfaceText.line("bookCloud.doesntSayWhether", "\(serviceStartingSentence) doesn't say whether the copy of this book on this Mac is the latest, so its download can't be removed, and waiting won't change that."),
-                // Translators: Second sentence of why Remove Download was refused: how to free the space by hand. Show in Finder is a command's name. %@ is a clause that tells what to do in the cloud service's own app, such as "choose Remove Download".
+                // Translators: Remove Download error, sentence 2. "Show in Finder": command. %@: cloud step ("choose Remove Download").
                 InterfaceText.line("bookCloud.freeSpaceAnyway", "To free the space anyway, choose Show in Finder, then \(onlineOnlyCommand(of: provider))."),
-                // Translators: Last sentence of why Remove Download was refused: what the service's own command does.
+                // Translators: Remove Download error, last sentence (after manual cloud step).
                 InterfaceText.line("bookCloud.keepsCopy", "That keeps the book's copy in the cloud."),
             ])
         }
@@ -598,16 +598,16 @@ enum BookCloudWording {
     static func onlineOnlyCommand(of provider: CloudProvider?) -> String {
         switch provider {
         case .googleDrive:
-            // Translators: A clause that follows "then" in a sentence that tells how to free a book's space: what to do in Google Drive. Offline Access is Google Drive's own menu name.
+            // Translators: Clause after "then" in free-space tip. "Offline Access": Google Drive menu.
             return InterfaceText.line("bookCloud.onlineOnlyCommand.googleDrive", "use Google Drive's Offline Access menu")
         case .dropbox:
-            // Translators: A clause that follows "then" in a sentence that tells how to free a book's space: what to do in Dropbox. Make online-only is Dropbox's own command name.
+            // Translators: Clause after "then" in free-space tip. "Make online-only": Dropbox command.
             return InterfaceText.line("bookCloud.onlineOnlyCommand.dropbox", "choose Make online-only")
         case .iCloudDrive:
-            // Translators: A clause that follows "then" in a sentence that tells how to free a book's space: what to do in the Finder for iCloud Drive. Remove Download is the Finder's own command name.
+            // Translators: Clause after "then" in free-space tip. "Remove Download": Finder command.
             return InterfaceText.line("bookCloud.onlineOnlyCommand.iCloudDrive", "choose Remove Download")
         case .other, nil:
-            // Translators: A clause that follows "then" in a sentence that tells how to free a book's space: what to do when the cloud drive is not known.
+            // Translators: Clause after "then" in free-space tip (unknown cloud drive).
             return InterfaceText.line("bookCloud.onlineOnlyCommand.other", "use the drive's own command to keep the book only online")
         }
     }
