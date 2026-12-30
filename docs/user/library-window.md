@@ -242,7 +242,7 @@ It is a pop-up button that names the encoding the book's file is read in and rea
 <!-- id: command-i; keys: Info shortcut, Feed Info, folder summary, showBookInfo; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift -->
 
 Command-I opens Book Settings for the selected book and Feed Settings for a feed's row, and, for a folder, speaks the folder's full summary, as Speak Full Info does (see [Letter keys and Speak Info](library-typing-and-speak-info.md#speak-full-info)).
-With several rows selected it acts on the first in the list's order, in Edit Mode on the first book selected, and with none it does nothing.
+With several rows selected it acts on the first in the list's order, in Edit Mode on the first book selected, and with none VoiceOver says "Nothing is selected."
 
 ## Commands in a book's context menu
 <!-- id: commands-book-context-menu; keys: right-click menu, Actions menu, Download Now, Remove Download, Edit Text With, Transcribe Audio, Edit Audio; src: TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Models/LibraryCloudWording.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/Models/BookTextEditWording.swift -->
@@ -309,7 +309,7 @@ The toolbar's buttons for adding and for settings:
 On the iPhone, leave Edit Mode first.
 Choose Paste Web Address in the Actions rotor on Add to Library, or touch and hold Add to Library and choose Paste Web Address.
 If the clipboard has no address TextMouth can use, VoiceOver says "No web address was pasted."
-On the Mac, choose Paste in the Edit menu.
+On the Mac, choose Paste in the Edit menu; it says the same.
 
 On either device, you can also drag a web address onto the Library or press Command-V while you are in the list, outside a text field.
 [Add from URL](adding-books.md#add-from-url) opens with the address filled in.

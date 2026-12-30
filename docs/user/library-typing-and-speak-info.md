@@ -55,8 +55,8 @@ It changes nothing in a title: Book Settings, a reader window, Now Playing, Spea
   - A row's VoiceOver label, a braille display, and the Books rotor read the title as the row shows it, and so does the Folders rotor's entry for a feed whose row stands for its folder.
     A folder's name is shown and typed as written.
   - The search field finds a title as it is written or as the row shows it: in Ignored When Typing and Sorting, "hobbit, the" and "The Hobbit" both find it; it also finds the author, series, and narrator, ignoring case, the kind of apostrophe or space, and spaces around the words.
-- A change of the setting takes effect at once in every open Library window.
-  The iPhone's Library shows and sorts titles by the same setting.
+    Once you stop typing for a second, VoiceOver says how many it finds, as in "3 books".
+- A change of the setting takes effect at once in every open Library window; the iPhone's Library shows and sorts titles by the same setting.
 
 ## Letter keys on the iPhone
 <!-- id: letter-keys-iphone; keys: hardware keyboard, title typing, type to find, Command-Slash, Quick Nav, FR92; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Models/TitleTyping.swift -->

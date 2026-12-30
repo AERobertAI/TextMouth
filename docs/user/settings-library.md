@@ -137,7 +137,7 @@ From the top, it has these controls, and Escape presses Cancel and Return presse
 - "Conditions" is a heading above one row for each condition, or, with none, the sentence "No conditions: the view lists every item of the kinds chosen."
   A condition's row has a test pop-up, which VoiceOver calls "Condition 2"; a relation pop-up, "Condition 2 relation"; "Remove", which VoiceOver calls "Remove condition 2"; and the control the test needs.
   A pop-up is read value first, as in "Reading State, Condition 2, pop-up button".
-  "Add Condition" adds "Format is EPUB" at the end, up to 20; at 20 it is dimmed, with the hint "A view holds at most 20 conditions."
+  "Add Condition" adds "Format is EPUB" at the end, which VoiceOver says, up to 20; at 20 it is dimmed, with the hint "A view holds at most 20 conditions."
 
 - The tests, with the relations each offers and the control it needs, are these.
   "Format": "Is" or "Is Not", and a pop-up of the formats, "Condition 2 format".
