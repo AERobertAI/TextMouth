@@ -183,6 +183,32 @@ final class SoftHyphenEffectTests: XCTestCase {
         }
     }
 
+    /// A word report inside a long pronunciation still belongs to the
+    /// mark. Starting inside a shortened spelling must not jump past it.
+    @MainActor
+    func testAChangedPronunciationStaysInsideItsMarkedSpelling() {
+        let many = "a" + String(repeating: "\u{AD}", count: 15) + "b"
+        let service = TextSubstitutionService(rules: [
+            SubstitutionRule(pattern: "ab", replacement: "x", wholeWord: true),
+            SubstitutionRule(pattern: "\u{AD}", replacement: "soft break")
+        ])
+        for (written, said) in [("\u{AD}", "soft break"), (many, "x")] {
+            let text = written + " go"
+            let speech = inputs(text, rules: service.substitutionPass).prepare()
+            XCTAssertEqual(speech.text, said + " go")
+            for map in [speech.offsetMap, service.transform(text).offsetMap] {
+                for offset in 0..<written.utf16.count {
+                    XCTAssertEqual(map.toModified(offset), 0)
+                }
+                for offset in 0..<said.utf16.count {
+                    XCTAssertEqual(map.toOriginal(offset), 0)
+                }
+                XCTAssertEqual(map.toModified(written.utf16.count + 1), said.utf16.count + 1)
+                XCTAssertEqual(map.toOriginal(said.utf16.count + 1), written.utf16.count + 1)
+            }
+        }
+    }
+
     /// Restoring an explicit spelling must account for the pauses that
     /// precede it, without skipping the rule at either end of the word.
     @MainActor

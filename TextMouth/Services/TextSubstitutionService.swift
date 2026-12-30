@@ -160,10 +160,12 @@ struct SubstitutionPass: Equatable, Sendable {
             } else {
                 edits = replacements(of: rule, in: &current)
             }
-            guard !edits.isEmpty, let stage = Self.applying(edits, to: current.text) else { continue }
+            guard !edits.isEmpty else { continue }
+            let usesMarks = omissions.hasChanges || rule.rule.replacement.hasSoftHyphens
+            guard let stage = Self.applying(edits, to: current.text, keepMarkedSpans: usesMarks) else { continue }
             current = SearchedText(stage.text)
             stages.append(stage.offsetMap)
-            if omissions.hasChanges || rule.rule.replacement.hasSoftHyphens {
+            if usesMarks {
                 let plain = stage.text.joiningSoftHyphens
                 joined = SearchedText(plain.text)
                 omissions = plain.map
@@ -250,17 +252,16 @@ struct SubstitutionPass: Equatable, Sendable {
     /// here.
     static func applying(
         _ replacements: [Replacement],
-        to text: String
+        to text: String,
+        keepMarkedSpans: Bool = false
     ) -> (text: String, offsetMap: OffsetMap)? {
         var result = ""
         // Most rules change little, so the result is about as long as `text`.
         result.reserveCapacity(text.utf8.count)
         var copiedUpTo = text.startIndex
-        // The map has a breakpoint after each replacement, in the result:
-        // there, a result offset plus the total change in length so far is
-        // the offset in `text`. `shift` is how far the result's offsets have
-        // moved from `text`'s by then.
-        var shift = 0
+        // After a replacement, a result offset plus the cumulative
+        // difference in length gives its offset in the source.
+        var madeReplacement = false
         var totalDelta = 0
         var points: [(targetPos: Int, cumulativeDelta: Int)] = []
         points.reserveCapacity(replacements.count)
@@ -271,17 +272,24 @@ struct SubstitutionPass: Equatable, Sendable {
             result += text[copiedUpTo..<bounds.lowerBound]
             result += replacement.replacement
             copiedUpTo = bounds.upperBound
+            madeReplacement = true
 
             let replacementLength = replacement.replacement.utf16Length
             let lengthChange = replacement.range.length - replacementLength
+            let start = replacement.range.location - totalDelta
+            // A mark can become several words, or a run of marks can
+            // disappear inside a match. Keep both directions within it.
+            if keepMarkedSpans {
+                guard lengthChange != 0 else { continue }
+                points.append((start, totalDelta))
+            }
             totalDelta += lengthChange
-            points.append((targetPos: replacement.range.location + shift + replacementLength, cumulativeDelta: totalDelta))
-            shift -= lengthChange
+            points.append((start + replacementLength, totalDelta))
         }
 
-        guard !points.isEmpty else { return nil }
+        guard madeReplacement else { return nil }
         result += text[copiedUpTo...]
-        return (result, OffsetMap(points: points))
+        return (result, OffsetMap(points: points, mapsWholeSpans: keepMarkedSpans))
     }
 }
 
