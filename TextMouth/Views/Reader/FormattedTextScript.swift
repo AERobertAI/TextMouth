@@ -936,7 +936,9 @@ enum FormattedTextScript {
       function goToAnchor(name) {
         if (!aligned || blocks.length === 0) { return {found: false, block: -1}; }
         const target = anchorElement(name);
-        if (name && !target) { return {found: false, block: -1}; }
+        // A link to `#`, or to `#top` where nothing has that name, goes to
+        // the page's beginning (the HTML standard, "scroll to the fragment").
+        if (!target && !/^(top)?$/i.test(name)) { return {found: false, block: -1}; }
         // A place in a part of the document that is not shown is no place of
         // this page's; it is one of another page or another chapter, as is
         // one whose first words are there: a paragraph that began on the

@@ -381,6 +381,22 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(places, ["true,2,Two", "true,3,The end."])
     }
 
+    /// "Back to top" in a web page goes to `#top`, which is its beginning though no element has that name.
+    @MainActor
+    func testALinkToTheTopGoesToThePagesBeginning() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("<html><body><p>One.</p><p>Two.</p></body></html>", reading: "One.\n\nTwo.", in: page)
+        let places = await page.script("""
+            textmouth.focusBlock(1);
+            return ['nowhere', 'Top'].map((name) => {
+              const {found, block} = textmouth.goToAnchor(name);
+              return [found, block, document.activeElement.textContent].join();
+            });
+            """) as? [String]
+        XCTAssertEqual(places, ["false,-1,Two.", "true,0,One."])
+    }
+
     /// The last word of a shared chapter can end inside an inline element.
     /// Keep its ending and the next picture when trimming both page edges.
     @MainActor

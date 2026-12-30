@@ -54,6 +54,7 @@ Phase 5: a link of a book's own document ([A book's own document](formatted-text
 - The script posts `link` with the pressed link's number before the navigation, so the coordinator knows which link it was (`pressedLink`, if the navigation comes within 2 seconds).
 - A place in the document shown is the page's to find (`goToAnchor`): by id or name, it is scrolled to, and focus goes to the block that holds it or the first after it.
   Where words right in the body make all of it a block, focus goes to the block inside it that has the place's first words.
+  `#`, and `#top` where nothing has that name, are the page's beginning, as in HTML.
   A place on another page of the book, or in a part of the document read as another chapter, is shown there (`turnPage`, `showChapter`), and one the document does not hold goes nowhere.
 - Another file is shown as the chapter read from it (`chapterIndex(forDocument:of:)`), with focus at the place once it is set up; a file that is no one chapter's (a picture, a document outside the reading order, one several chapters share) goes nowhere.
 - On TextMouth's page, `FormattedMarkdownWriter` writes each Markdown mark as a `doc-noteref` link with the same localized name as an EPUB footnote (`BookContentWording.footnoteLink`).
