@@ -8,6 +8,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: pdf-files; keys: scanned image, OCR, Vision, text recognition, image-only page; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PDFRecognitionPlan.swift, TextMouth/Parsers/PDFPageImageScanner.swift, TextMouth/Parsers/VisionTextRecognition.swift -->
 
 - TextMouth uses the PDF's outline and the size and position of the print to find headings.
+  A heading such as “2.1 Fares” can keep its printed number even when the outline calls it “Fares”.
+  The reader keeps the numbers of steps and the words inside angle brackets, such as `<return>`.
+- On some pages, lines from different columns can run together.
   A footnote can interrupt a sentence that runs from one column to the next, and a page number can sound like part of a table.
   On a line that mixes right-to-left and left-to-right text, words can come in the wrong order.
 - When an update checks the order of the print in a PDF already in your library, it leaves edits and text from recognition alone.
