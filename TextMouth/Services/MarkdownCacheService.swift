@@ -120,8 +120,8 @@ enum MarkdownCacheService {
 
         /// Book Settings must keep both files or refuse the re-read.
         private let requiresJournal: Bool
-        /// A change of a library switch must leave a hand edit in place,
-        /// including one saved during extraction. It never drops a synced edit.
+        /// A change of a library switch or printed PDF must leave a hand
+        /// edit in place, including one saved during extraction or synced.
         fileprivate let leavesEditedText: Bool
         /// Describe Pictures alone can add to a saved edit, after checking
         /// the same bytes it used to identify the surviving references.
@@ -129,15 +129,19 @@ enum MarkdownCacheService {
         /// Whether the book is read again only to say its tables' column names
         /// (FR25), so a text without any to say stays as it is.
         fileprivate let isForColumnNames: Bool
+        /// A print upgrade must keep each marked word or leave the old text alone.
+        fileprivate let checksPDFPlaces: Bool
 
         /// Redo may deliberately replace a dataless cache without downloading it (FR02).
         init(
             access: MaintenanceFileAccess, requiresJournal: Bool = false, leavesEditedText: Bool = false,
-            isForColumnNames: Bool = false, expectedEdit: String? = nil
+            isForColumnNames: Bool = false, expectedEdit: String? = nil, checksPDFPlaces: Bool = false
         ) {
             self.access = access
-            self.requiresJournal = requiresJournal || leavesEditedText || expectedEdit != nil
-            self.leavesEditedText = leavesEditedText || expectedEdit != nil
+            self.checksPDFPlaces = checksPDFPlaces
+            let protect = leavesEditedText || expectedEdit != nil || checksPDFPlaces
+            self.leavesEditedText = protect
+            self.requiresJournal = requiresJournal || protect
             self.expectedEdit = expectedEdit
             self.isForColumnNames = isForColumnNames
         }
@@ -179,7 +183,7 @@ enum MarkdownCacheService {
             baseline = BookTextEditSessions.shared.baseline(of: book.id)
         }
 
-        /// A switch may not leave a place at its old offset in a different
+        /// A verified write may not leave a place at its old offset in a different
         /// text. Finish the move before the write, while we still have both
         /// texts. A missing cache or a failed snapshot waits for a retry.
         fileprivate func movePlaces(
@@ -187,6 +191,9 @@ enum MarkdownCacheService {
         ) throws -> MovedPlaces? {
             guard book.holdsPlacesToMove, previous?.text.keptBytes != bytes else { return nil }
             guard let snapshot else { throw RereadJournal.NotBegun() }
+            if checksPDFPlaces {
+                return try snapshot.movingPrintedPDFPlaces(to: content, isFeedItem: book.isFeedItem)
+            }
             do {
                 return try snapshot.movingPlaces(to: content, episode: book.feedLink)
             } catch {
@@ -206,7 +213,7 @@ enum MarkdownCacheService {
         /// Even a save during the exchange wins. This checks the file
         /// actually displaced against the bytes the journal kept, and
         /// returns the staged file's own stamp for the index and rollback.
-        fileprivate func installPictureText(_ bytes: Data, of book: Book) throws -> FileStamp {
+        fileprivate func installVerifiedText(_ bytes: Data, of book: Book) throws -> FileStamp {
             guard leavesEditedText, let text = previous?.text, text.isKept,
                   let stamp = try TranscriptStore.installText(bytes, replacing: text.keptFile, for: book, at: text.url)
             else { throw EditedTextKept(bookTitle: book.title) }
@@ -635,7 +642,7 @@ enum MarkdownCacheService {
         // never replaced (FR05). Asked only now, after extraction, so a save
         // made while the source was read is not missed.
         let edits = BookTextEditSessions.shared
-        // A switch checks the journal's bytes below instead. Copying an
+        // A verified write checks the journal's bytes below. Copying an
         // edit aside is only for a replacement the listener requested.
         let followsSwitch = batch?.leavesEditedText == true
         let dropsEdit = followsSwitch ? false : try edits.permitTextRebuild(of: book, writing: bytes)
@@ -655,9 +662,9 @@ enum MarkdownCacheService {
                 movedPlaces = try batch.movePlaces(of: book, from: snapshot, to: next, writing: bytes)
             }
             try batch?.checkForLateSave(of: book)
-            if source.isAddingPictures {
+            if source.isAddingPictures || batch?.checksPDFPlaces == true {
                 guard let batch else { throw RereadJournal.NotBegun() }
-                written = try batch.installPictureText(bytes, of: book)
+                written = try batch.installVerifiedText(bytes, of: book)
             } else {
                 try SavedFile.write(bytes, to: cachePath)
                 written = FileStamp(of: cachePath)
@@ -688,7 +695,7 @@ enum MarkdownCacheService {
         )
         content.tableCells = tableCells
         logIncompleteContent(extracted.report, of: book)
-        // A switch already moved these before writing. An ordinary rebuild
+        // A verified write already moved these. An ordinary rebuild
         // can go ahead even if the old text is unavailable.
         if !followsSwitch { movedPlaces = snapshot?.movePlaces(to: content, episode: book.feedLink) }
         // A run for the pages that failed records no pages as read (PG16),
@@ -717,6 +724,9 @@ enum MarkdownCacheService {
     /// (FR25): no table of the book's file declares a header with any. Even
     /// spaces between its cells stay, as in a text from before B26.
     struct NoColumnNames: Error {}
+
+    /// A move cannot vouch for a saved word on its printed page (T10).
+    struct MarkedPDFWordRemoved: Error {}
 
     /// A repeated request must not create a newer edit with unchanged words.
     struct NoPictureChanges: Error {}

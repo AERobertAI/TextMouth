@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import PDFKit
 #if os(macOS)
@@ -162,17 +163,21 @@ package enum PDFTextParser {
         // before the document is released (`takeApartOutline(of:)`).
         defer { takeApartOutline(of: document) }
 
-        // Try outline-based chapter extraction first
-        let outline = extractOutline(from: document)
+        return try readDocument(document, recognizer: recognizer, includesPages: includesPages, keeping: earlierMarkdown)
+    }
 
-        // When the PDF has an outline, use that for headings and extract
-        // page text without font-based heading detection (avoids false positives
-        // from LaTeX/design fonts that use slightly different sizes for first
-        // paragraphs, drop caps, etc.). Only use font heuristics when there's
-        // no outline to provide structure.
-        let hasOutline = !outline.isEmpty
+    /// Read an already opened document. The caller takes the outline apart.
+    private static func readDocument(
+        _ document: PDFDocument, recognizer: (any PDFPageTextRecognizer)?, includesPages: Bool, keeping earlierMarkdown: String?
+    ) throws -> Extraction {
+        // Prefer the outline to guesses from type. The opening titles
+        // also identify a printed contents list omitted from the outline.
+        let entries = extractOutline(from: document)
+        let outline = Dictionary(grouping: entries, by: \.pageIndex)
+        let titles = Set(entries.prefix(32).map { titleWords($0.title) }.filter { !$0.isEmpty })
         // Each page's Markdown, empty for a page without text.
         var pageTexts: [String] = []
+        var margins: [Int: [MarginLine]] = [:]
         var diagnoses: [PDFPageDiagnosis] = []
         var ocr = OCRSession(recognizer: recognizer)
         // Every page's label as PDFKit gives it, in page order, whether or
@@ -191,10 +196,11 @@ package enum PDFTextParser {
             // Each page's text, attributes, and pictures are temporary;
             // draining them page by page keeps a long PDF's memory flat.
             let reading = autoreleasepool {
-                readPage(page, number: i + 1, detectsHeadings: !hasOutline, ocr: &ocr)
+                readPage(page, number: i + 1, outline: outline, titles: titles, ocr: &ocr)
             }
             diagnoses.append(reading.diagnosis)
             pageTexts.append(reading.markdown)
+            if !reading.margins.isEmpty { margins[i] = reading.margins }
         }
 
         var diagnostics = PDFExtractionDiagnostics(
@@ -204,7 +210,8 @@ package enum PDFTextParser {
             try diagnostics.checkLastPageStop { number in
                 guard let page = document.page(at: number - 1) else { return false }
                 return autoreleasepool {
-                    readPage(page, number: number, detectsHeadings: !hasOutline, ocr: &ocr).diagnosis.recognition == .recognizedText
+                    readPage(page, number: number, outline: outline, titles: titles, ocr: &ocr)
+                        .diagnosis.recognition == .recognizedText
                 }
             }
         }
@@ -218,7 +225,8 @@ package enum PDFTextParser {
             throw PDFParserError.noTextContent
         }
 
-        if hasOutline { insertHeadings(of: outline, into: &pageTexts) }
+        omitMargins(margins, in: &pageTexts)
+        joinDividedWords(in: &pageTexts, on: diagnostics.pagesWithEmbeddedTextOnly)
         // A page OCR read keeps the text its book has where that is clearly
         // more, and one OCR stopped on (B252) wherever it has any.
         let ownTexts = pageTexts
@@ -273,6 +281,7 @@ package enum PDFTextParser {
     private struct PageReading {
         var markdown: String
         var diagnosis: PDFPageDiagnosis
+        var margins: [MarginLine] = []
     }
 
     /// Reads one page. Its embedded text is always kept, however short. A
@@ -280,19 +289,28 @@ package enum PDFTextParser {
     /// with some has OCR read only the pictures that may hold more
     /// (`PDFRecognitionPlan`), and what OCR finds there is merged in
     /// reading order without repeating embedded text (`PDFPageTextMerger`).
+    /// Only a PDF with no outline needs headings guessed from type alone.
     private static func readPage(
-        _ page: PDFPage,
-        number: Int,
-        detectsHeadings: Bool,
-        ocr: inout OCRSession
+        _ page: PDFPage, number: Int, outline: [Int: [OutlineEntry]], titles: Set<String>, ocr: inout OCRSession
     ) -> PageReading {
-        let lines = embeddedLines(of: page, detectsHeadings: detectsHeadings)
-        guard !lines.isEmpty else {
-            return readScannedPage(page, number: number, ocr: &ocr)
-        }
+        var lines = embeddedLines(of: page, detectsHeadings: outline.isEmpty)
+        let entries = outline[number - 1] ?? []
+        if entries.isEmpty { findContentsTitle(in: &lines, matching: titles) }
+        let unmatched = placeHeadings(entries, on: page, in: &lines)
+        var reading = lines.isEmpty
+            ? readScannedPage(page, number: number, ocr: &ocr)
+            : readEmbeddedPage(page, number: number, lines: lines, detectsHeadings: outline.isEmpty, ocr: &ocr)
+        reading.markdown = addingHeadings(unmatched, to: reading.markdown)
+        return reading
+    }
 
-        // Pictures are found from the page's drawing operators. Only a page
-        // that draws some needs to know where its lines are.
+    /// The text and pictures on a page that has at least one printed line.
+    private static func readEmbeddedPage(
+        _ page: PDFPage, number: Int, lines printed: [TextLine], detectsHeadings: Bool, ocr: inout OCRSession
+    ) -> PageReading {
+        var lines = printed
+        // Only the picture planner needs every line's bounds up front.
+        // On other pages ask for the few positions the print rules need.
         let images = page.pageRef.map(PDFPageImageScanner.imageRects(on:)) ?? []
         let lineBounds = images.isEmpty ? [] : bounds(of: lines, on: page)
         let regions = images.isEmpty ? [] : PDFRecognitionPlan.regions(
@@ -301,12 +319,29 @@ package enum PDFTextParser {
             embeddedLines: lineBounds.compactMap { $0 },
             rotation: page.rotation
         )
-        guard !regions.isEmpty else {
-            let diagnosis = PDFPageDiagnosis(pageNumber: number, source: .embedded, recognition: .notNeeded)
-            return PageReading(markdown: joinLinesIntoParagraphs(lines), diagnosis: diagnosis)
+        var layout = Layout(page: page, count: lines.count, known: lineBounds)
+        if detectsHeadings {
+            joinTitles(in: &lines, layout: &layout)
+            findSectionTitles(in: &lines, layout: &layout)
+        } else if number == 1 {
+            findCoverTitle(in: &lines, layout: &layout)
+            findSectionTitles(in: &lines, layout: &layout, opening: true)
         }
 
-        let recognition = ocr.recognize(regions, on: page)
+        let recognition = regions.isEmpty ? nil : ocr.recognize(regions, on: page)
+        guard let recognition, !recognition.lines.isEmpty else {
+            let diagnosis = PDFPageDiagnosis(pageNumber: number, source: .embedded, recognition: recognition?.outcome ?? .notNeeded)
+            // Use the original line numbers for bounds before moving any
+            // note. A page with recognized lines keeps the merger's order.
+            let margins = marginLines(of: lines, number: number, detectsHeadings: detectsHeadings, layout: &layout)
+            if !alignLabels(in: &lines, layout: &layout) {
+                finishColumn(in: &lines, layout: &layout)
+                alignContents(in: &lines, layout: &layout)
+            }
+            let text = joinLinesIntoParagraphs(lines, keepingDivisions: true)
+            return PageReading(markdown: text, diagnosis: diagnosis, margins: margins)
+        }
+
         let merged = PDFPageTextMerger.merge(
             lines: lines, lineBounds: lineBounds, recognized: recognition.lines, rotation: page.rotation
         )
@@ -330,6 +365,52 @@ package enum PDFTextParser {
             recognition: recognition.outcome
         )
         return PageReading(markdown: recognition.lines.map(\.text).joined(separator: "\n"), diagnosis: diagnosis)
+    }
+
+    /// For a launch upgrade, require every page to have its own text and
+    /// no picture that could have contributed words. Checking a sample as
+    /// isScan does for the optional offer would miss a single scanned page.
+    /// Keep the result for the cache writer so no page is extracted twice.
+    package static func revisedPrint(at url: URL, replacing markdown: String) throws -> Extraction? {
+        let saved = PageImageText.pageTexts(in: markdown)
+        guard !saved.isEmpty,
+              let document = UnlockedSources.openPDF(at: url), !document.isLocked else { return nil }
+        defer { takeApartOutline(of: document) }
+        guard saved.count == document.pageCount else { return nil }
+
+        var mayChange = false
+        for index in saved.indices {
+            try ImportCancellation.throwIfCancelled()
+            let printed = autoreleasepool {
+                guard let page = document.page(at: index), let ref = page.pageRef,
+                      let text = page.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+                      PDFPageImageScanner.checkedImageRects(on: ref)?.isEmpty == true else { return false }
+                // Old body letters must occur in print in their old order.
+                // An outline can add headings, runs can add spaces, and
+                // the old duplicate check could have dropped whole lines.
+                var remaining = text[...]
+                for line in saved[index].split(separator: "\n") where !line.hasPrefix("#") {
+                    guard !PictureMarkdown.isPagePicture(line) else { return false }
+                    for letter in line where letter.isLetter || letter.isNumber {
+                        guard let found = remaining.firstIndex(of: letter) else { return false }
+                        remaining = remaining[remaining.index(after: found)...]
+                    }
+                }
+                // A single unchanged line can still have an item number
+                // or a label that the Markdown reader would have dropped.
+                if text.contains("\n") || text != saved[index] || literalLine(text) != text {
+                    mayChange = true
+                }
+                return true
+            }
+            if !printed { return nil }
+        }
+        guard mayChange else { return nil }
+        let reading = try readDocument(document, recognizer: nil, includesPages: true, keeping: nil)
+        guard reading.markdown != markdown, let pages = reading.report.pdf?.pages,
+              pages.count == saved.count, pages.allSatisfy({ $0.source == .embedded && $0.recognition == .notNeeded })
+        else { return nil }
+        return reading
     }
 
     /// Whether the PDF at `url`, whose book has the text `markdown`, is a scan:
@@ -366,7 +447,7 @@ package enum PDFTextParser {
             // should it not, the text is still kept, as body text.
             return unformattedLines(in: text)
         }
-        return detectsHeadings ? formattedLines(in: attributed) : plainLines(in: attributed)
+        return formattedLines(in: attributed, detectsHeadings: detectsHeadings)
     }
 
     /// The part of `page` that is shown: its crop box within its media box.
@@ -415,16 +496,18 @@ package enum PDFTextParser {
         }
     }
 
+    /// How a line of plain print would read as a paragraph on its own.
+    private static func literalLine(_ text: String) -> String {
+        MarkdownLiteral.guardingLineStart(MarkdownLiteral.minimallyEscaped(text))
+    }
+
     /// The lines of plain text, each trimmed of spaces and tabs, as body
     /// text in the default body size: how a page is read in the unexpected
     /// case that PDFKit gives its text without attributes.
     private static func unformattedLines(in text: String) -> [TextLine] {
         let bodySize = mostCommonFontSize(in: [:])
         return nonBlankLineRanges(in: text as NSString).map { range in
-            TextLine(
-                text: (text as NSString).substring(with: range),
-                isHeading: false, headingLevel: 0, fontSize: bodySize
-            )
+            TextLine(text: MarkdownLiteral.minimallyEscaped((text as NSString).substring(with: range)), fontSize: bodySize)
         }
     }
 
@@ -504,180 +587,662 @@ package enum PDFTextParser {
         }
     }
 
-    // MARK: - Plain Text Extraction (for PDFs with outline)
+    /// Bounds for the few printed lines whose positions can settle a break.
+    /// Reuse the image planner's rectangles if it asked for them. Otherwise
+    /// make no selection at all until a possible break calls for one.
+    private struct Layout {
+        let page: PDFPage
+        let count: Int
+        let known: [CGRect?]
+        lazy var ranges = nonBlankLineRanges(in: (page.string ?? "") as NSString)
 
-    /// The lines of a PDF page's text (`attrString`) with bold/italic inline
-    /// formatting but no heading detection. Used when the PDF has an outline
-    /// that provides reliable chapter structure, avoiding false heading
-    /// positives from font size variations. `joinLinesIntoParagraphs` turns
-    /// the lines into the page's Markdown.
-    private static func plainLines(in attrString: NSAttributedString) -> [TextLine] {
-        var lines: [TextLine] = []
-        var currentLineText = ""
-        let bodyFontSize = detectBodyFontSize(in: attrString)
-        let fullRange = NSRange(location: 0, length: attrString.length)
-
-        attrString.enumerateAttributes(in: fullRange, options: []) { attrs, range, _ in
-            let text = attrString.attributedSubstring(from: range).string
-            guard !text.trimmingCharacters(in: .whitespaces).isEmpty || text.contains("\n") else {
-                return
-            }
-
-            let font = attrs[.font] as? PlatformFont
-            let fontSize = font?.pointSize ?? bodyFontSize
-            let isBold = font?.fontDescriptor.symbolicTraits.contains(.bold) ?? false
-            let isItalic = font?.fontDescriptor.symbolicTraits.contains(.italic) ?? false
-
-            let segments = text.components(separatedBy: "\n")
-            for (segIndex, segment) in segments.enumerated() {
-                if segIndex > 0 {
-                    let trimmed = currentLineText.trimmingCharacters(in: .whitespaces)
-                    if !trimmed.isEmpty {
-                        lines.append(TextLine(text: trimmed, isHeading: false,
-                                              headingLevel: 0, fontSize: fontSize))
-                    }
-                    currentLineText = ""
-                }
-
-                let trimmed = segment.trimmingCharacters(in: .whitespaces)
-                guard !trimmed.isEmpty else { continue }
-
-                var formatted = trimmed
-                if isBold && isItalic {
-                    formatted = "***\(formatted)***"
-                } else if isBold {
-                    formatted = "**\(formatted)**"
-                } else if isItalic {
-                    formatted = "*\(formatted)*"
-                }
-
-                if !currentLineText.isEmpty { currentLineText += " " }
-                currentLineText += formatted
-            }
+        /// The same displayed coordinate system as the page's pictures.
+        var visible: CGRect {
+            PDFPageGeometry.upright(visibleBounds(of: page), rotation: page.rotation)
         }
 
-        let finalTrimmed = currentLineText.trimmingCharacters(in: .whitespaces)
-        if !finalTrimmed.isEmpty {
-            lines.append(TextLine(text: finalTrimmed, isHeading: false,
-                                  headingLevel: 0,
-                                  fontSize: detectBodyFontSize(in: attrString)))
+        /// Locate words by text selection. The page's raw glyph indices
+        /// omit line breaks present in the string. Reject styling or any
+        /// disagreement with the plain text, and require a complete section
+        /// number, title, leader and destination at every height.
+        mutating func contentsRows(in lines: ArraySlice<TextLine>) -> [TextLine]? {
+            guard ranges.count == count, let source = page.string as NSString?,
+                  let size = lines.first?.fontSize, size > 0 else { return nil }
+            var words: [(text: String, box: CGRect)] = []
+            for index in lines.indices {
+                let range = ranges[index]
+                guard range.length <= 4096 else { return nil }
+                let raw = source.substring(with: range)
+                guard MarkdownLiteral.minimallyEscaped(raw.whitespaceCollapsed) == lines[index].text else { return nil }
+                for word in raw.split(whereSeparator: \.isWhitespace) {
+                    let at = range.location + word.startIndex.utf16Offset(in: raw)
+                    let span = NSRange(location: at, length: word.utf16.count)
+                    guard words.count < 4096, let selected = page.selection(for: span) else { return nil }
+                    let box = PDFPageGeometry.upright(selected.bounds(for: page), rotation: page.rotation)
+                    guard !box.isEmpty, !box.isInfinite else { return nil }
+                    words.append((String(word), box))
+                }
+            }
+
+            var rows: [TextLine] = []
+            var rest = words.sorted { $0.box.midY > $1.box.midY }[...]
+            while let first = rest.first {
+                let row = rest.prefix { first.box.midY - $0.box.midY < size * 0.4 }.sorted { $0.box.minX < $1.box.minX }
+                // Two lists side by side would have two leaders at one
+                // height. A row must end with its only run of dots and a page.
+                let cells = row.map(\.text)
+                guard let number = cells.first, number.contains("."),
+                      number.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ Int($0) != nil }),
+                      let last = cells.last, Int(last) != nil, let dot = cells.firstIndex(of: "."),
+                      cells[..<dot].contains(where: { $0.contains(where: \.isLetter) }),
+                      cells.count - dot >= 5, cells[dot...].dropLast().allSatisfy({ $0 == "." }) else { return nil }
+                let text = MarkdownLiteral.minimallyEscaped(cells.joined(separator: " "))
+                rows.append(TextLine(text: text, fontSize: size, startsParagraph: true))
+                rest = rest.dropFirst(row.count)
+            }
+            return rows.count >= 2 ? rows : nil
         }
 
-        return lines
+        /// Return nil if the attributed and plain strings disagree on the
+        /// line count, or PDFKit cannot place this line on the page.
+        mutating func box(_ index: Int) -> CGRect? {
+            guard index >= 0 && index < count else { return nil }
+            let rect: CGRect?
+            if known.count == count {
+                rect = known[index]
+            } else {
+                guard ranges.count == count else { return nil }
+                rect = page.selection(for: ranges[index])?.bounds(for: page)
+            }
+            guard let rect, !rect.isEmpty, !rect.isInfinite else { return nil }
+            return PDFPageGeometry.upright(rect, rotation: page.rotation)
+        }
     }
 
-    // MARK: - Text Page Extraction (with heading detection)
+    /// An outline often starts at the first section and omits the book's
+    /// title. On the opening page look for a single block of distinctly
+    /// taller print. The box height follows the whole line even when its
+    /// last letter is a superscript. Ignore vertical stamps and side labels.
+    private static func findCoverTitle(in lines: inout [TextLine], layout: inout Layout) {
+        let sample = lines.indices.prefix(8)
+        let front = sample.compactMap { index -> (index: Int, box: CGRect)? in
+            guard let box = layout.box(index), box.width > box.height * 1.5 else { return nil }
+            return (index, box)
+        }
+        guard let largest = front.max(by: { $0.box.height < $1.box.height })?.box else { return }
+        let height = largest.height
+        // A shorter word can be set larger to fill the same width. Admit
+        // that wider range of sizes only when both edges line up.
+        let tall = front.filter { _, box in
+            box.height >= height * 0.8 || (box.height >= height * 0.7
+                && max(abs(box.minX - largest.minX), abs(box.maxX - largest.maxX)) < height * 0.3)
+        }
+        guard let first = tall.first, let last = tall.last,
+              first.index < 5, tall.count == last.index - first.index + 1,
+              last.index + 1 < sample.endIndex || sample.count == lines.count,
+              !lines[...last.index].contains(where: \.isHeading),
+              let smaller = front.filter({ !(first.index...last.index).contains($0.index) }).map(\.box.height).max(),
+              tall.allSatisfy({ $0.box.height > smaller * 1.2 }) else { return }
+        for (a, b) in zip(tall, tall.dropFirst()) {
+            guard (0.7...1.8).contains((a.box.midY - b.box.midY) / height),
+                  aligned(a.box, b.box, within: height * 0.5) else { return }
+        }
+        let title = lines[first.index...last.index].map(\.withoutEmphasis).joined(separator: " ")
+        guard (5...150).contains(title.count), title.first?.isLetter == true, !title.hasSuffix(".") else { return }
+        lines[first.index].text = title
+        lines[first.index].headingLevel = 1
+        lines[first.index].followingLines = last.index - first.index
+    }
 
-    /// A single line of text extracted from the PDF with its formatting metadata
+    /// Wrapped titles can share their left edge, centre or right edge.
+    private static func aligned(_ a: CGRect, _ b: CGRect, within distance: CGFloat) -> Bool {
+        min(abs(a.midX - b.midX), abs(a.minX - b.minX), abs(a.maxX - b.maxX)) < distance
+    }
+
+    /// A title centred or aligned across several lines is one destination.
+    /// Keep nearby headings apart when the size, alignment or column changes
+    /// or a date or numbered item follows. The lines keep their indices
+    /// for picture placement.
+    private static func joinTitles(in lines: inout [TextLine], layout: inout Layout) {
+        var index = 0
+        var strongest = Int.max
+        while index < lines.count {
+            let first = index
+            index += 1
+            guard lines[first].isHeading else { continue }
+            var title = lines[first]
+            let size = title.fontSize
+            while index < lines.count && index - first < 3 {
+                let next = lines[index]
+                guard next.headingLevel == title.headingLevel,
+                      abs(size - next.fontSize) < 0.5, size > 0,
+                      title.text.count + next.text.count < 120,
+                      let start = next.text.first, start.isLetter || start == "&",
+                      !next.text.contains(where: \.isNumber),
+                      let end = title.text.last, end.isLetter || end == ",",
+                      let a = layout.box(index - 1), let b = layout.box(index),
+                      (0.7...1.45).contains((a.midY - b.midY) / size),
+                      aligned(a, b, within: size * 0.5),
+                      a.width > min(9 * size, layout.visible.width * 0.33) || start.isLowercase else { break }
+                title.text += " " + next.text
+                title.followingLines += 1
+                index += 1
+            }
+
+            // A leaflet can set a whole sentence in large type under
+            // a larger heading. Require a full stop and several ordinary
+            // words. Keep the original lines when this is prose, so the
+            // paragraph joiner reads each of them once.
+            if title.headingLevel > strongest, title.text.last == ".",
+               title.text.dropLast().last?.isLowercase == true,
+               title.text.split(separator: " ").count(where: { $0.first?.isLowercase == true }) >= 5 {
+                for row in first..<index { lines[row].headingLevel = 0 }
+                lines[first].startsParagraph = true
+            } else {
+                strongest = min(strongest, title.headingLevel)
+                lines[first] = title
+            }
+        }
+    }
+
+    /// Short section numbers, from a chapter to a label such as 2.3.14.
+    /// A year or an empty component is not a section number.
+    private static func sectionDepth(_ label: Substring) -> Int? {
+        let parts = label.split(separator: ".", maxSplits: 3, omittingEmptySubsequences: false)
+        guard (1...3).contains(parts.count), parts.allSatisfy({
+            (1...2).contains($0.count) && $0.allSatisfy(\.isWholeNumber)
+        }) else { return nil }
+        return parts.count
+    }
+
+    /// In papers the size of a section title can be within a point of
+    /// that of the prose. Look for a word centred over a full line of
+    /// text or a numbered title aligned to the left of what follows.
+    /// When the PDF has an outline, supplement it only for a centred
+    /// heading below the title on the opening page, such as an abstract.
+    private static func findSectionTitles(in lines: inout [TextLine], layout: inout Layout, opening: Bool = false) {
+        for index in lines.indices.dropLast() {
+            let line = lines[index], next = lines[index + 1]
+            guard !line.isHeading, !next.isHeading, line.fontSize > 0,
+                  (3...60).contains(line.text.utf8.count) else { continue }
+            let bold = line.text.hasPrefix("**") && line.text.hasSuffix("**")
+            guard opening || line.fontSize > next.fontSize * 1.05 || (bold && line.fontSize == next.fontSize) else { continue }
+            let title = line.withoutEmphasis
+            let parts = title.split(separator: " ", maxSplits: 1)
+            guard let first = parts.first, let words = parts.last, words.first?.isUppercase == true,
+                  words.allSatisfy({ $0.isLetter || $0 == " " }) else { continue }
+            let depth = parts.count > 1 ? sectionDepth(first) : nil
+            let numbered = depth != nil
+            guard numbered || (parts.count == 1 && next.text.count >= 32),
+                  let a = layout.box(index), let b = layout.box(index + 1),
+                  (1.4...2.4).contains((a.midY - b.midY) / line.fontSize),
+                  numbered || b.width > a.width * 1.25 else { continue }
+            if opening {
+                // A short heading may be in the same size as the body.
+                // Require open space above and a full column below.
+                guard !numbered, abs(a.midX - b.midX) < line.fontSize, b.width > a.width * 3,
+                      let above = layout.box(index - 1), above.midY - a.midY > line.fontSize * 2.5,
+                      lines[..<index].contains(where: \.isHeading) else { continue }
+            } else {
+                let difference = numbered ? abs(a.minX - b.minX) : abs(a.midX - b.midX)
+                guard difference < line.fontSize * 0.45 else { continue }
+            }
+
+            lines[index].text = title
+            lines[index].headingLevel = opening ? 1 : 3 + (depth ?? 1)
+            if opening { return }
+        }
+    }
+
+    /// A printed contents list can point at the opening sections without
+    /// having an outline entry of its own. Look for a larger title followed
+    /// by page numbers. A price list or a table needs the book's actual
+    /// titles to qualify. Only this decision ignores numbers and leaders.
+    private static func findContentsTitle(in lines: inout [TextLine], matching titles: Set<String>) {
+        guard titles.count >= 2 else { return }
+        for index in lines.indices.dropLast(3).prefix(8) {
+            let line = lines[index]
+            guard line.fontSize > lines[index + 1].fontSize * 1.15, line.text.utf8.count <= 96 else { continue }
+            let title = line.withoutEmphasis
+            guard title.first?.isLetter == true, title.last?.isLetter == true else { continue }
+            let entries = lines[(index + 1)...].prefix(6).prefix {
+                $0.text.utf8.count <= 512 && $0.text.last(where: { $0 != "*" })?.isNumber == true
+            }
+            guard entries.count >= 3, titles.intersection(entries.map { titleWords($0.text) }).count >= 2 else { continue }
+            lines[index].text = title
+            lines[index].headingLevel = 1
+            return
+        }
+    }
+
+    /// A contents row can add chapter numbers, leaders and a page number
+    /// to the title recorded in the outline.
+    private static func titleWords(_ text: String) -> String {
+        text.filter(\.isLetter).lowercased()
+    }
+
+    /// A strip of field names or line numbers can be read top to bottom
+    /// before its values, or each number can follow its line. Only attempt
+    /// a block in one size with at least four possible labels.
+    private static func alignLabels(in lines: inout [TextLine], layout: inout Layout) -> Bool {
+        var start = 0
+        while start < lines.count {
+            let size = lines[start].fontSize
+            let block = lines[start...].prefix { !$0.isHeading && $0.fontSize == size }
+            defer { start += max(1, block.count) }
+            guard size > 0, (7...96).contains(block.count),
+                  start == 0 || lines[start - 1].followingLines == 0,
+                  block.lazy.filter({ $0.text.utf8.count < 40 && ($0.text.last == ":" || Int($0.text) != nil) })
+                    .prefix(4).count == 4,
+                  let rows = labelledRows(block, size: size, layout: &layout) else { continue }
+            if block.endIndex < lines.count { lines[block.endIndex].startsParagraph = true }
+            lines.replaceSubrange(block.indices, with: rows)
+            return true
+        }
+        return false
+    }
+
+    /// The first right edge separates the labels from the values. Keep each value on
+    /// the same baseline as its label, including its continuation lines.
+    /// Do nothing unless every piece of text is accounted for.
+    private static func labelledRows(_ block: ArraySlice<TextLine>, size: CGFloat, layout: inout Layout) -> [TextLine]? {
+        var parts: [(line: TextLine, box: CGRect)] = []
+        for index in block.indices {
+            guard let box = layout.box(index) else { return nil }
+            parts.append((block[index], box))
+        }
+        guard let edge = parts.map(\.box.maxX).min() else { return nil }
+        let labels = parts.filter { $0.box.minX < edge }
+        let values = parts.filter { $0.box.minX >= edge }
+        guard labels.count >= 4, let first = labels.first,
+              let left = labels.map(\.box.maxX).max(), let right = values.map(\.box.minX).min(),
+              left + size * 0.5 < right, left - first.box.minX < layout.visible.width * 0.25 else { return nil }
+
+        var rows: [TextLine] = []
+        var placed = 0, matched = 0
+        let number = Int(first.line.text)
+        for (index, label) in labels.enumerated() {
+            var row = label.line
+            if let number {
+                guard (1...9999).contains(number), Int(row.text) == number + index else { return nil }
+            } else {
+                guard row.text.first?.isLetter == true, row.text.last == ":", row.text.utf8.count < 40 else { return nil }
+            }
+            let y = label.box.midY
+            let below = labels.dropFirst(index + 1).first?.box.midY ?? y - size * 2
+            guard (0.7...4).contains((y - below) / size) else { return nil }
+            let fields = values.filter { $0.box.midY <= y + 0.3 * size && $0.box.midY > below + 0.3 * size }
+            if let start = fields.first {
+                guard abs(start.box.midY - y) <= 0.3 * size else { return nil }
+                for field in fields { row.text += " " + field.line.text }
+                placed += fields.count
+                matched += 1
+            }
+            row.startsParagraph = true
+            rows.append(row)
+        }
+        return matched >= 3 && placed == values.count ? rows : nil
+    }
+
+    /// PDFKit can give a contents list column by column, even several
+    /// rows as one line. Consider only runs of dot leaders and numbers.
+    /// Work backwards to keep the indices of earlier lines valid.
+    private static func alignContents(in lines: inout [TextLine], layout: inout Layout) {
+        var end = lines.count
+        while end > 0 {
+            var start = end
+            var leaders = false
+            while start > 0 {
+                let line = lines[start - 1]
+                guard !line.isHeading, !line.startsParagraph else { break }
+                if line.text.utf8.contains(UInt8(ascii: ".")), line.text.contains(". . . .") {
+                    leaders = true
+                } else if line.text.utf8.count > 12 || !line.text.allSatisfy({ $0.isNumber || $0 == "." }) {
+                    break
+                }
+                start -= 1
+            }
+            let run = start..<end
+            end = start - 1
+            // Most lists already have one entry to a line. A number in
+            // a line of its own or a box several lines tall tells otherwise.
+            guard leaders, run.count <= 80, run.contains(where: { index in
+                let line = lines[index]
+                return line.text.utf8.count <= 12 || (layout.box(index)?.height ?? 0) > 1.8 * line.fontSize
+            }),
+                  let rows = layout.contentsRows(in: lines[run]) else { continue }
+            lines.replaceSubrange(run, with: rows)
+        }
+    }
+
+    /// A footnote below the left column sometimes comes between two halves
+    /// of a sentence. Only cross a clear gutter when the type gets smaller
+    /// and then resumes higher up in the same size, with a lower-case word.
+    /// Stay in PDFKit's order whenever a single rectangle fails this test.
+    private static func finishColumn(in lines: inout [TextLine], layout: inout Layout) {
+        guard lines.count >= 3 else { return }
+        for start in 1..<(lines.count - 1) {
+            let prior = lines[start - 1]
+            let size = prior.fontSize
+            guard size > 0, lines[start].fontSize < size * 0.93, !prior.isHeading,
+                  prior.text.last?.isLetter == true else { continue }
+            var end = start
+            while end < lines.count && end - start < 32 && !lines[end].isHeading && lines[end].fontSize < size * 0.93 {
+                end += 1
+            }
+            guard end > start, end < lines.count, !lines[end].isHeading,
+                  abs(lines[end].fontSize - size) < 0.5, lines[end].text.first?.isLowercase == true,
+                  let left = layout.box(start - 1), let right = layout.box(end) else { continue }
+            let page = layout.visible
+            guard left.width > page.width * 0.25, left.maxX < page.midX,
+                  left.midY < page.minY + page.height * 0.23, right.minX > page.midX,
+                  right.midY > left.midY + 4 * size else { continue }
+
+            // Some files interleave labels and a caption above the second
+            // column with the note below the first. Keep each group in order.
+            var note: [TextLine] = []
+            var figure: [TextLine] = []
+            for index in start..<end {
+                guard let box = layout.box(index) else { return }
+                if box.maxX < page.midX && box.midY < left.minY {
+                    note.append(lines[index])
+                } else if box.minX > page.midX && box.midY > right.maxY {
+                    figure.append(lines[index])
+                } else {
+                    return
+                }
+            }
+            guard !note.isEmpty else { continue }
+
+            // Read a note at the last complete sentence, or a figure and
+            // its note just after the sentence spanning its two columns.
+            // A page can itself end in the middle of the next sentence.
+            let complete: (TextLine) -> Bool = { line in
+                !line.isHeading && abs(line.fontSize - size) < 0.5 && line.text.last.map { ".!?".contains($0) } == true
+            }
+            let rest = lines[end...]
+            guard let stop = figure.isEmpty ? rest.lastIndex(where: complete) : rest.firstIndex(where: complete) else { return }
+            note[0].startsParagraph = true
+            if !figure.isEmpty { figure[0].startsParagraph = true }
+            if stop + 1 < lines.count { lines[stop + 1].startsParagraph = true }
+            lines.replaceSubrange(start...stop, with: Array(lines[end...stop]) + figure + note)
+            return
+        }
+    }
+
+    // MARK: - Running heads and folios
+
+    /// Count pages, not occurrences on one page. A folio can share its line
+    /// with a title or a page count. The page marker itself is never here.
+    private struct MarginLine {
+        /// Signed distance in points distinguishes top from bottom.
+        struct Key: Hashable {
+            let height: CGFloat
+            let pattern: String
+        }
+        let key: Key
+        let text: String
+        let atStart: Bool
+        /// Fine print below a folio, kept even if the folio goes.
+        var following = ""
+    }
+
+    /// Inspect the outer lines at either end. A PDF can draw its footer
+    /// before the first body line. Check where it is shown, including on a
+    /// turned page. Require the same place and wording on three pages.
+    private static func marginLines(
+        of lines: [TextLine], number: Int, detectsHeadings: Bool, layout: inout Layout
+    ) -> [MarginLine] {
+        guard lines.count >= 3, (layout.page.document?.pageCount ?? 0) >= 3 else { return [] }
+        let visible = layout.visible
+        guard visible.height > 0 else { return [] }
+        var result: [MarginLine] = []
+        let count = min(2, lines.count / 2)
+        var indices = Array(lines.indices.prefix(count)) + lines.indices.suffix(count).reversed()
+        // A citation of one or two lines can follow the page number.
+        if lines.count >= 5, Int(lines[lines.count - 3].text) != nil { indices.append(lines.count - 3) }
+        for index in indices {
+            let line = lines[index]
+            guard !line.isHeading || (detectsHeadings && line.followingLines == 0), line.text.utf8.count <= 240,
+                  index == 0 || lines[index - 1].followingLines == 0,
+                  let rect = layout.box(index), rect.height < visible.height * 0.035 else { continue }
+            let bottom = rect.midY - visible.minY
+            let top = visible.maxY - rect.midY
+            let distance = min(top, bottom) / visible.height
+            guard (0...0.145).contains(distance) else { continue }
+            // A footer may be larger than the tiny print in a table. Only
+            // a numbered footer may override a title inferred from type.
+            if line.isHeading && (bottom >= top || distance >= 0.06) { continue }
+
+            let text = line.withoutEmphasis
+            let ordinal = Int(text) ?? MarkdownPageMarker.romanNumeralValue(text.uppercased())
+            let pattern: String
+            if let ordinal, (1...999_999).contains(ordinal) {
+                // A book's printed numbering can begin after the preface.
+                pattern = "#\(ordinal - number)"
+            } else {
+                let words = text.split(separator: " ")
+                if bottom < top, let marker = words.firstIndex(of: Substring(String(number))) {
+                    // A form can end each page with a numbered instruction.
+                    // A footer containing words must stand apart from the
+                    // paragraph, even when its number matches the page.
+                    if text.contains(where: \.isLetter) {
+                        guard let adjacent = layout.box(index == 0 ? 1 : index - 1),
+                              adjacent.midY - rect.midY > 1.5 * rect.height else { continue }
+                    }
+                    var parts = words
+                    parts[marker] = "#"
+                    pattern = parts.joined(separator: " ")
+                } else {
+                    // A repeated sentence in the text, or a table's column
+                    // labels, can be near the edge without being outside it.
+                    let outer = index == 0 || index == lines.count - 1
+                    guard !line.isHeading, distance < (outer ? 0.06 : 0.04), text.contains(where: \.isLetter),
+                          top < bottom || abs(rect.midX - visible.midX) < visible.width * 0.02 else { continue }
+                    pattern = text
+                }
+            }
+            let key = MarginLine.Key(height: (bottom < top ? bottom : -top).rounded(), pattern: pattern)
+            // Compare the spelling used in the paragraph, including the
+            // escape before a folio between dashes.
+            let printed = line.isHeading ? line.heading : MarkdownLiteral.guardingLineStart(line.text)
+            var item = MarginLine(key: key, text: printed, atStart: index < count)
+            if !item.atStart, Int(text) != nil, index + 1 < lines.count, bottom < top, distance < 0.1 {
+                let tail = lines[(index + 1)...]
+                if tail.indices.allSatisfy({ i in
+                    !lines[i].isHeading && lines[i].fontSize <= line.fontSize && lines[i].text.utf8.count <= 512
+                        && (layout.box(i)?.midY ?? .infinity) <= rect.maxY
+                }) {
+                    item.following = joinLinesIntoParagraphs(Array(tail), keepingDivisions: true)
+                }
+            }
+            // The extra, inner candidate needs proof of the fine print too.
+            if !item.atStart, index < lines.count - count, item.following.isEmpty { continue }
+            result.append(item)
+        }
+        return result
+    }
+
+    /// Trim from the outside in. Confirm each complete line is still at an
+    /// edge after the paragraph join and never empty a page. In particular
+    /// leave alone the same words occurring again in the body.
+    private static func omitMargins(_ margins: [Int: [MarginLine]], in pages: inout [String]) {
+        var seen: [MarginLine.Key: Set<Int>] = [:]
+        for (index, lines) in margins {
+            for line in lines { seen[line.key, default: []].insert(index) }
+        }
+        for (index, lines) in margins {
+            var body = pages[index]
+            for line in lines where (seen[line.key]?.count ?? 0) >= 3 {
+                let options: String.CompareOptions = line.atStart ? .anchored : [.anchored, .backwards]
+                // Match the entire citation at the end and put it back
+                // untouched. The same number can occur in its page range.
+                var edge = body, kept = ""
+                if !line.following.isEmpty {
+                    guard let tail = body.range(of: line.following, options: options) else { continue }
+                    edge = body[..<tail.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+                    kept = "\n\n" + line.following
+                }
+                guard let range = edge.range(of: line.text, options: options) else { continue }
+                let rest = line.atStart ? edge[range.upperBound...] : edge[..<range.lowerBound]
+                guard (line.atStart ? rest.first : rest.last)?.isWhitespace == true else { continue }
+                body = rest.trimmingCharacters(in: .whitespacesAndNewlines) + kept
+            }
+            if !body.isEmpty { pages[index] = body }
+        }
+    }
+
+    // MARK: - Embedded Text and its Formatting
+
+    /// A printed line, with the type size used when joining it to its neighbours.
     package struct TextLine {
         package var text: String
-        package var isHeading: Bool
-        package var headingLevel: Int
+        /// Zero denotes ordinary text. A line can change its role as the
+        /// print and outline are compared. Only the level needs updating.
+        package var headingLevel = 0
+        package var isHeading: Bool { headingLevel > 0 }
         package var fontSize: CGFloat
+        /// Further printed lines covered by this heading. Keep the original
+        /// line numbers for inserting picture text between paragraphs.
+        var followingLines = 0
+        /// Outline entries after this title with no printed line of their own.
+        var followingHeadings = ""
+        /// A moved note or figure and the text after it stand apart.
+        var startsParagraph = false
+
+        /// A heading has its own emphasis. Keep a star preceded by a
+        /// backslash, unless that backslash is itself part of the print.
+        var withoutEmphasis: String {
+            guard text.utf8.contains(UInt8(ascii: "*")) else { return text }
+            var escaped = false
+            return String(text.unicodeScalars.filter { scalar in
+                defer { escaped = scalar == "\\" && !escaped }
+                return scalar != "*" || escaped
+            })
+        }
+
+        /// The Markdown written when the printed line starts a heading.
+        var heading: String {
+            String(repeating: "#", count: max(1, min(headingLevel, 6))) + " " + text + followingHeadings
+        }
     }
 
-    /// The lines of a text-based PDF page's text (`attrString`), using font
-    /// attribute analysis to detect headings, bold, and italic formatting.
-    /// `joinLinesIntoParagraphs` turns the lines into the page's Markdown,
-    /// joining consecutive body-text lines into paragraphs (PDFs have hard
-    /// line breaks at each visual line, which we need to unwrap).
-    private static func formattedLines(in attrString: NSAttributedString) -> [TextLine] {
-        // First pass: determine the body font size (most common size)
-        let bodyFontSize = detectBodyFontSize(in: attrString)
-
-        // Second pass: build an array of text lines with formatting metadata
+    /// A change of typeface can fall inside a word. PDFKit already reports the
+    /// spaces between words, sometimes as a run of their own. Take spaces from
+    /// that string and use the attributes only for emphasis and heading level.
+    private static func formattedLines(in attributed: NSAttributedString, detectsHeadings: Bool) -> [TextLine] {
+        let body = detectBodyFontSize(in: attributed)
+        let text = attributed.string as NSString
+        let empty = TextLine(text: "", fontSize: body)
         var lines: [TextLine] = []
-        var currentLineText = ""
-        var currentLineIsHeading = false
-        var currentHeadingLevel = 0
-        var currentFontSize: CGFloat = bodyFontSize
+        var line = empty
+        var emphasis = ""
+        var run = ""
+        var space = false
+        var lastFont: PlatformFont?
+        let offset = NSAttributedString.Key(kCTBaselineOffsetAttributeName as String)
+        var lastBaseline: CGFloat = 0
+        var previousRunHasSpace = false
+        var escapes = 0
 
-        let fullRange = NSRange(location: 0, length: attrString.length)
-
-        attrString.enumerateAttributes(in: fullRange, options: []) { attrs, range, _ in
-            let text = attrString.attributedSubstring(from: range).string
-            guard !text.trimmingCharacters(in: .whitespaces).isEmpty || text.contains("\n") else {
-                return
-            }
-
-            let font = attrs[.font] as? PlatformFont
-            let fontSize = font?.pointSize ?? bodyFontSize
-            let isBold = font?.fontDescriptor.symbolicTraits.contains(.bold) ?? false
-            let isItalic = font?.fontDescriptor.symbolicTraits.contains(.italic) ?? false
-
-            let isHeading = fontSize > bodyFontSize * 1.15 && bodyFontSize > 0
-            let headingLevel = headingLevelFromFontSize(fontSize, bodySize: bodyFontSize)
-
-            let segments = text.components(separatedBy: "\n")
-            for (segIndex, segment) in segments.enumerated() {
-                if segIndex > 0 {
-                    // Newline boundary — flush current line
-                    let trimmed = currentLineText.trimmingCharacters(in: .whitespaces)
-                    if !trimmed.isEmpty {
-                        lines.append(TextLine(
-                            text: trimmed,
-                            isHeading: currentLineIsHeading,
-                            headingLevel: currentHeadingLevel,
-                            fontSize: currentFontSize
-                        ))
-                    }
-                    currentLineText = ""
-                    currentLineIsHeading = false
-                    currentHeadingLevel = 0
-                    currentFontSize = bodyFontSize
-                }
-
-                let trimmed = segment.trimmingCharacters(in: .whitespaces)
-                guard !trimmed.isEmpty else { continue }
-
-                // Apply inline formatting — but skip bold/italic on headings
-                // since the # prefix already conveys emphasis
-                var formatted = trimmed
-                if !isHeading {
-                    if isBold && isItalic {
-                        formatted = "***\(formatted)***"
-                    } else if isBold {
-                        formatted = "**\(formatted)**"
-                    } else if isItalic {
-                        formatted = "*\(formatted)*"
-                    }
-                }
-
-                if isHeading {
-                    currentLineIsHeading = true
-                    currentHeadingLevel = max(currentHeadingLevel, headingLevel)
-                }
-                currentFontSize = fontSize
-
-                if !currentLineText.isEmpty { currentLineText += " " }
-                currentLineText += formatted
-            }
+        /// A size change can split printed code such as “&nbsp;”. Escape
+        /// the complete run once its words and emphasis are settled.
+        func finishRun() {
+            guard !run.isEmpty else { return }
+            let literal = MarkdownLiteral.minimallyEscaped(run)
+            // Escapes must not count against a title's length.
+            if literal.utf8.count != run.utf8.count { escapes += literal.count - run.count }
+            line.text += emphasis + literal + emphasis
+            run = ""
         }
 
-        // Flush final line
-        let finalTrimmed = currentLineText.trimmingCharacters(in: .whitespaces)
-        if !finalTrimmed.isEmpty {
-            lines.append(TextLine(
-                text: finalTrimmed,
-                isHeading: currentLineIsHeading,
-                headingLevel: currentHeadingLevel,
-                fontSize: currentFontSize
-            ))
+        /// End the line even when the newline has a run of its own. Outlined
+        /// pages have always used the size at the break to decide paragraphs.
+        func finishLine(at size: CGFloat) {
+            finishRun()
+            if !line.text.isEmpty {
+                if !detectsHeadings { line.fontSize = size }
+                // Long lines tend to be body text. A large ornament, quote
+                // mark or attachment is no heading either, but a number can be.
+                if line.isHeading && (line.text.count - escapes > 80 || line.text.rangeOfCharacter(from: .alphanumerics) == nil) {
+                    line.headingLevel = 0
+                }
+                lines.append(line)
+            }
+            line = empty
+            escapes = 0
+            emphasis = ""
+            space = false
+            lastFont = nil
         }
 
-        // Third pass: demote "headings" that are too long to be real headings.
-        // Real chapter/section headings are typically short — a line with 80+
-        // characters in a slightly larger font is more likely body text than a
-        // heading (common in LaTeX PDFs where first paragraphs use a different size).
-        for idx in lines.indices where lines[idx].isHeading {
-            if lines[idx].text.count > 80 {
-                lines[idx].isHeading = false
-                lines[idx].headingLevel = 0
+        /// Called only for adjacent runs without a printed space. A change
+        /// of family or a new capital can mark the start of another label.
+        func continuesWord(_ words: String, font: PlatformFont?, size: CGFloat, baseline: CGFloat, spaced: Bool) -> Bool {
+            guard let previous = run.last, previous.isLetter, let first = words.first, first.isLetter,
+                  !previous.isLowercase || !first.isUppercase,
+                  lastFont?.familyName == font?.familyName else { return false }
+            let before = run.dropLast().last
+            if size == line.fontSize {
+                // A logo can stagger its letters, but a whole line's
+                // displacement starts another word. A lone letter can
+                // be a variable. A hyphen can belong to a word.
+                return abs(baseline - lastBaseline) < size * 0.75
+                    && (!previous.isLowercase || before?.isLetter == true || before == "-")
+            }
+            // Small capitals share a baseline to within rounding. A
+            // subscript or exponent can also spell a whole word.
+            guard abs(baseline - lastBaseline) < size * 0.05 else { return false }
+            let several = words.dropFirst().first?.isLetter == true
+            if abs(size - line.fontSize) <= 1 {
+                // In prose both runs have spaces. Leave short words
+                // alone unless adding just their final letter.
+                return spaced && previous.isLowercase && before?.isLetter == true
+                    && (!several || run.dropLast(2).last?.isLetter == true)
+            }
+            // Small capitals follow a full-size initial. A lone smaller
+            // symbol might be a subscript.
+            return several && previous.isUppercase && before?.isLetter != true
+                && size < line.fontSize && size >= line.fontSize * 0.7
+        }
+
+        let range = NSRange(location: 0, length: attributed.length)
+        attributed.enumerateAttributes(in: range, options: []) { attributes, range, _ in
+            let font = attributes[.font] as? PlatformFont
+            let size = font?.pointSize ?? body
+            let large = detectsHeadings && body > 0 && size > body * 1.15
+            let baseline = (attributes[offset] as? NSNumber)?.doubleValue ?? 0
+            // Headings have their own emphasis.
+            let traits = font?.fontDescriptor.symbolicTraits
+            let bold = !large && traits?.contains(.bold) == true
+            let italic = !large && traits?.contains(.italic) == true
+            let mark = (bold ? "**" : "") + (italic ? "*" : "")
+            for (index, part) in text.substring(with: range).components(separatedBy: "\n").enumerated() {
+                if index > 0 { finishLine(at: size) }
+                guard !part.isEmpty else { continue }
+                let words = part.trimmingCharacters(in: .whitespaces)
+                guard !words.isEmpty else {
+                    space = true
+                    continue
+                }
+                let hasSpace = part.utf8.contains(UInt8(ascii: " "))
+                let separated = !run.isEmpty && (space || part.first?.isWhitespace == true
+                    || !continuesWord(words, font: font, size: size, baseline: baseline, spaced: previousRunHasSpace && hasSpace))
+                lastFont = font
+                lastBaseline = baseline
+                previousRunHasSpace = hasSpace
+                if separated || emphasis != mark {
+                    finishRun()
+                    if separated { line.text += " " }
+                    emphasis = mark
+                }
+                run += words
+                space = part.last?.isWhitespace == true
+                line.fontSize = size
+                if large { line.headingLevel = max(line.headingLevel, headingLevelFromFontSize(size, bodySize: body)) }
             }
         }
-
-        // The fourth pass, joining consecutive body-text lines into
-        // paragraphs, is `joinLinesIntoParagraphs`.
+        finishLine(at: body)
         return lines
     }
 
@@ -695,8 +1260,14 @@ package enum PDFTextParser {
 
     /// Join an array of text lines into Markdown, merging consecutive body-text
     /// lines into single paragraphs where appropriate.
-    package static func joinLinesIntoParagraphs(_ lines: [TextLine]) -> String {
-        markdown(of: paragraphBlocks(lines))
+    /// The reader of a whole book keeps divisions to settle against all its
+    /// pages together. A single page can use only the spellings it holds.
+    package static func joinLinesIntoParagraphs(_ lines: [TextLine], keepingDivisions: Bool = false) -> String {
+        let text = markdown(of: paragraphBlocks(lines, keepingDivisions: true))
+        if keepingDivisions { return text }
+        var pages = [text]
+        joinDividedWords(in: &pages, on: [1])
+        return pages[0]
     }
 
     /// The Markdown of a page's `blocks`, joined in order.
@@ -704,12 +1275,117 @@ package enum PDFTextParser {
         blocks.map(\.markdown).joined().trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// No spelling longer than this contributes evidence. Looking one letter
+    /// farther distinguishes a complete word from a truncated one.
+    private static let spellingLimit = 128
+
+    /// A hyphen at a visual line end may divide a word or belong to it. Ask
+    /// the book, since the intact word can occur many pages after the break.
+    /// One newline inside an embedded paragraph still marks such a break.
+    /// Two or more separate blocks. Never interpret a recognizer's newlines.
+    private static func joinDividedWords(in pages: inout [String], on embedded: [Int]) {
+        let divided = embedded.compactMap { number -> Int? in
+            let index = number - 1
+            guard pages.indices.contains(index) else { return nil }
+            let text = pages[index]
+            // A newline has a single byte. Check its preceding character
+            // once, avoiding a search through the page for each hyphen.
+            let hasDivision = text.utf8.indices.contains {
+                text.utf8[$0] == UInt8(ascii: "\n") && text[..<$0].last.map(isHyphen) == true
+            }
+            return hasDivision ? index : nil
+        }
+        guard !divided.isEmpty else { return }
+
+        /// This pass visits every character in the book. Check an ASCII
+        /// letter or hyphen directly, keeping accented letters intact.
+        func separatesSpellings(_ character: Character) -> Bool {
+            if let byte = character.asciiValue { return !Ascii.isLetter(byte) && byte != Ascii.dash }
+            return !character.isLetter && !isHyphen(character)
+        }
+
+        // Bound the vocabulary, like the braille reader's. Never infer a
+        // spelling from the absence of a word, even when the limit is hit.
+        var words: Set<String> = []
+        collect: for number in embedded where pages.indices.contains(number - 1) {
+            let page = pages[number - 1]
+            for word in page.split(whereSeparator: separatesSpellings) where word.utf8.count <= spellingLimit {
+                // A fragment still ends in the printer's hyphen.
+                if let last = word.last, !isHyphen(last) { words.insert(word.lowercased()) }
+                if words.count >= 200_000 { break collect }
+            }
+        }
+
+        for index in divided {
+            var text = ""
+            for (number, part) in pages[index].split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
+                if number > 0 {
+                    if let mark = division(after: text, before: part) {
+                        joinDivision(mark, between: &text, and: part, spellings: words)
+                    } else {
+                        text += "\n"
+                    }
+                }
+                text += part
+            }
+            pages[index] = text
+        }
+    }
+
+    /// The marks that can fall between letters on adjacent printed lines.
+    private static func isHyphen(_ character: Character) -> Bool {
+        if let byte = character.asciiValue { return byte == Ascii.dash }
+        return character == "‐" || character == "–" || character == "\u{AD}"
+    }
+
+    /// The paragraph and the later spelling check must agree on the break.
+    /// Walk back from the end. Counting from the start of the growing text
+    /// at every hyphen costs most on long paragraphs with accented letters.
+    private static func division(after text: String, before next: some StringProtocol) -> Character? {
+        guard let mark = text.last, isHyphen(mark), next.first?.isLetter == true,
+              text.reversed().dropFirst().first?.isLetter == true else { return nil }
+        return mark
+    }
+
+    /// Remove a soft hyphen. Otherwise require a complete spelling, keeping
+    /// its hyphen if both spellings occur. Leave the space in a suspended
+    /// compound ("short- and long-term") or before a separate table entry.
+    private static func joinDivision(
+        _ mark: Character, between text: inout String, and next: Substring, spellings: Set<String>
+    ) {
+        if mark == "\u{AD}" {
+            text.removeLast()
+            return
+        }
+        /// A sequence stops at the first non-letter without walking to
+        /// the length limit first. Both halves use the same upper bound.
+        func letters(_ part: some Sequence<Character>) -> [Character] {
+            part.prefix(spellingLimit + 1).prefix(while: \.isLetter)
+        }
+        let first = String(letters(text.reversed().dropFirst()).reversed()).lowercased()
+        let second = String(letters(next)).lowercased()
+        // A single letter can be a name's initial or a variable in a formula.
+        guard first.count > 1, second.count > 1 else {
+            text += " "
+            return
+        }
+        let compound = first + String(mark) + second
+        if spellings.contains(compound) || spellings.contains(first + "-" + second) { return }
+        if mark != "–" && spellings.contains(first + second) {
+            text.removeLast()
+        } else {
+            text += " "
+        }
+    }
+
     /// Join an array of text lines into headings and paragraphs, merging
     /// consecutive body-text lines into single paragraphs where appropriate.
     /// PDF line breaks are visual, not semantic — a line that doesn't end
     /// with sentence-ending punctuation and is followed by another body line
     /// at the same font size is likely a continuation of the same paragraph.
-    package static func paragraphBlocks(_ lines: [TextLine]) -> [ParagraphBlock] {
+    /// Keep a division until the book's vocabulary is known only for pages
+    /// where every line came from the PDF itself.
+    package static func paragraphBlocks(_ lines: [TextLine], keepingDivisions: Bool = false) -> [ParagraphBlock] {
         var blocks: [ParagraphBlock] = []
         var i = 0
 
@@ -719,9 +1395,8 @@ package enum PDFTextParser {
 
             if line.isHeading {
                 // Headings always stand alone
-                let prefix = String(repeating: "#", count: max(1, min(line.headingLevel, 6)))
-                blocks.append(ParagraphBlock(markdown: "\n\(prefix) \(line.text)\n\n", firstLine: firstLine))
-                i += 1
+                blocks.append(ParagraphBlock(markdown: "\n\(line.heading)\n\n", firstLine: firstLine))
+                i += 1 + line.followingLines
                 continue
             }
 
@@ -730,48 +1405,31 @@ package enum PDFTextParser {
             while i + 1 < lines.count {
                 let nextLine = lines[i + 1]
 
-                // Stop joining if the next line is a heading
-                if nextLine.isHeading { break }
+                // Keep headings and moves across columns separate.
+                if nextLine.isHeading || nextLine.startsParagraph { break }
 
                 // Stop joining if there's a significant font size change
                 // (suggests a different text block)
                 if abs(nextLine.fontSize - line.fontSize) > 1.0 { break }
 
-                // Stop joining if the current paragraph ends with sentence-ending
-                // punctuation followed by a blank-ish next line, or looks like a
-                // list item / standalone short line
-                let endsWithTerminator = paragraph.hasSuffix(".")
-                    || paragraph.hasSuffix("!")
-                    || paragraph.hasSuffix("?")
-                    || paragraph.hasSuffix(":")
-                    || paragraph.hasSuffix(";")
+                // Count characters only for a possible new sentence. A list
+                // marker always starts a paragraph, including a number and dot.
+                let next = nextLine.text
+                if let last = paragraph.last, ".!?:;".contains(last),
+                   next.first?.isUppercase == true, next.count < 40 { break }
+                if let first = next.first, "•-–".contains(first) { break }
+                let item = next.drop(while: \.isWhitespace)
+                if item.first?.isNumber == true, item.drop(while: \.isNumber).first == "." { break }
 
-                let nextIsShort = nextLine.text.count < 40
-                let nextStartsCapital = nextLine.text.first?.isUppercase ?? false
-
-                // If current ends with a period and next starts with a capital,
-                // it's likely a new paragraph
-                if endsWithTerminator && nextStartsCapital && nextIsShort { break }
-
-                // If the next line looks like a list item, keep it separate
-                if nextLine.text.hasPrefix("•") || nextLine.text.hasPrefix("-")
-                    || nextLine.text.hasPrefix("–") {
-                    break
-                }
-
-                // Numbered list item detection (e.g. "1.", "2.", "3.")
-                let nextTrimmed = nextLine.text.trimmingCharacters(in: .whitespaces)
-                if let firstChar = nextTrimmed.first, firstChar.isNumber {
-                    let prefix = nextTrimmed.prefix(while: { $0.isNumber })
-                    if nextTrimmed.dropFirst(prefix.count).hasPrefix(".") { break }
-                }
-
-                // Otherwise, join this line into the current paragraph
-                paragraph += " " + nextLine.text
+                let divided = keepingDivisions && division(after: paragraph, before: next) != nil
+                paragraph += (divided ? "\n" : " ") + next
                 i += 1
             }
 
-            blocks.append(ParagraphBlock(markdown: "\n\(paragraph)\n", firstLine: firstLine))
+            // A printed list number or a chart's leading number sign
+            // belongs in the reading, even at a paragraph boundary.
+            let literal = MarkdownLiteral.guardingLineStart(paragraph)
+            blocks.append(ParagraphBlock(markdown: "\n\(literal)\n", firstLine: firstLine))
             i += 1
         }
 
@@ -793,9 +1451,12 @@ package enum PDFTextParser {
         return mostCommonFontSize(in: sizeCounts)
     }
 
-    /// Select the font size accounting for the most extracted characters.
+    /// At equal counts, take the larger body size. This keeps half a
+    /// short page from becoming headings at the whim of dictionary order.
     package static func mostCommonFontSize(in sizeCounts: [CGFloat: Int]) -> CGFloat {
-        sizeCounts.max(by: { $0.value < $1.value })?.key ?? 12.0
+        sizeCounts.max { a, b in
+            a.value == b.value ? a.key < b.key : a.value < b.value
+        }?.key ?? 12
     }
 
     /// Map a font size to a heading level relative to the body font size.
@@ -819,6 +1480,18 @@ package enum PDFTextParser {
         package var title: String
         package var level: Int     // 0-based depth in the outline tree
         package var pageIndex: Int // zero-based page index
+
+        /// The literal words of the bookmark, with or without a match.
+        var printedTitle: String {
+            // A line break in the label must not start another Markdown block.
+            let line = title.contains(where: \.isNewline) ? title.whitespaceCollapsed : title
+            return MarkdownLiteral.minimallyEscaped(line)
+        }
+
+        /// An entry with no corresponding printed title.
+        var heading: String {
+            String(repeating: "#", count: min(level + 1, 6)) + " " + printedTitle
+        }
     }
 
     /// Extract the table of contents from a PDF's outline/bookmarks.
@@ -967,48 +1640,156 @@ package enum PDFTextParser {
         return digits
     }
 
-    /// Writes the headings of a PDF's `outline` into the Markdown of the pages
-    /// they lead to, `pageTexts`, each at the head of its page. A page without
-    /// text gets none.
-    private static func insertHeadings(of outline: [OutlineEntry], into pageTexts: inout [String]) {
-        let entries = Dictionary(grouping: outline, by: \.pageIndex)
-        for index in pageTexts.indices where !pageTexts[index].isEmpty {
-            var blocks: [String] = []
-            for entry in entries[index] ?? [] {
-                let level = min(entry.level + 1, 6) // outline depth 0 → h1
-                blocks.append("\n\(String(repeating: "#", count: level)) \(entry.title)")
-                // The page's text often has the heading's words as well,
-                // possibly in different case: they are read once.
-                pageTexts[index] = removeHeadingDuplicate(entry.title, from: pageTexts[index])
-            }
-            let text = pageTexts[index].trimmingCharacters(in: .whitespacesAndNewlines)
-            pageTexts[index] = (blocks + (text.isEmpty ? [] : [text])).joined(separator: "\n\n")
-        }
+    /// The outline can use straight apostrophes and quotation marks and
+    /// the page curly ones. Keep other punctuation so that C and C++ differ.
+    private static func outlineKey(_ text: String) -> String {
+        text.whitespaceCollapsed.foldingCaseApostrophesAndSpaces()
     }
 
-    /// Remove a heading's duplicate text from page content.
-    /// The outline heading is authoritative; the page text may contain the same
-    /// words in different case (e.g. "PREFACE" vs outline "Preface").
-    package static func removeHeadingDuplicate(_ heading: String, from text: String) -> String {
-        let headingLower = heading.lowercased()
-        let lines = text.components(separatedBy: "\n")
-        var result: [String] = []
+    /// Match complete printed titles before the paragraph joiner can attach a
+    /// title to what follows it. Match a given outline entry only once. Later
+    /// lines with the same words may be part of the book, e.g. in a poem.
+    private static func placeHeadings(
+        _ entries: [OutlineEntry], on page: PDFPage, in lines: inout [TextLine]
+    ) -> [OutlineEntry] {
+        guard !entries.isEmpty, let text = page.string else { return entries }
 
-        for line in lines {
-            let trimmedLower = line.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            // Remove lines that are just the heading text (case-insensitive)
-            // Also handle lines like "PART I" matching outline "Part I. The Special Theory..."
-            if trimmedLower == headingLower { continue }
-            // Check if the heading contains this short line (e.g. outline "I. Physical Meaning..."
-            // and page has standalone "I" or "PHYSICAL MEANING OF GEOMETRICAL PROPOSITIONS")
-            if !trimmedLower.isEmpty && trimmedLower.count <= headingLower.count
-                && headingLower.contains(trimmedLower) && trimmedLower.count < 60 {
-                continue
-            }
-            result.append(line)
+        // Use the plain print, without Markdown emphasis.
+        let keys = text.components(separatedBy: "\n").map(outlineKey).filter { !$0.isEmpty }
+        guard keys.count == lines.count else { return entries }
+
+        var pending = Dictionary(grouping: entries.indices.reversed()) { outlineKey(entries[$0].title) }
+        lazy var exact = Set(keys)
+        var placed: [Int: Int] = [:]
+        var layout = Layout(page: page, count: lines.count, known: [])
+        /// A shadow repeats a line almost exactly on top of itself. The
+        /// second drawing can follow each line or the title as a whole.
+        func overprinted(_ index: Int, from start: Int) -> Bool {
+            guard let original = keys[start..<index].firstIndex(of: keys[index]),
+                  let a = layout.box(original), let b = layout.box(index) else { return false }
+            let shared = a.intersection(b)
+            return shared.width > 0.9 * max(a.width, b.width) && shared.height > 0.9 * max(a.height, b.height)
         }
 
-        return result.joined(separator: "\n")
+        var start = 0
+        while start < lines.count && !pending.isEmpty {
+            // Try a whole line first. A narrow column can wrap a title
+            // over four lines. Bound the work even for a very long outline.
+            var key = ""
+            var end = start
+            let limit = min(lines.count, start + 4)
+            for index in start..<limit {
+                if index > start && overprinted(index, from: start) { continue }
+                if index > start { key += " " }
+                key += keys[index]
+                // The section number can stand on its own line with no
+                // space after its dot in the outline. Never join decimals.
+                if index > start, keys[start].last == ".", keys[start + 1].first?.isLetter == true,
+                   pending[key] == nil {
+                    let closed = keys[start] + keys[(start + 1)...index].joined(separator: " ")
+                    if pending[closed] != nil { key = closed }
+                }
+                // Different sizes on one row can come out right half first.
+                // Require the full title and a small gap on that same row.
+                if index == start + 1, pending[key] == nil {
+                    let swapped = keys[index] + " " + keys[start]
+                    if pending[swapped] != nil, let left = layout.box(index), let right = layout.box(start),
+                       max(left.minY, right.minY) < min(left.maxY, right.maxY),
+                       left.maxX <= right.minX, right.minX - left.maxX < min(left.height, right.height) {
+                        key = swapped
+                    }
+                }
+                // The outline may omit a section number printed with the
+                // title. A number on its own line could be a page number.
+                var prefix = ""
+                if index == start, key.first?.isNumber == true, pending[key] == nil,
+                   let space = key.firstIndex(of: " ") {
+                    let number = key[..<space]
+                    let title = String(key[key.index(after: space)...])
+                    // Prefer an exact line elsewhere on the page. A
+                    // quantity such as "4 Orders" can precede "Orders".
+                    if pending[title] != nil, !exact.contains(title),
+                       sectionDepth(number.last == "." ? number.dropLast() : number) != nil {
+                        prefix = String(key[...space])
+                        key = title
+                    }
+                }
+                guard let match = pending[key]?.popLast() else { continue }
+                if pending[key]?.isEmpty == true { pending[key] = nil }
+                let entry = entries[match]
+                lines[start].text = prefix + entry.printedTitle
+                lines[start].headingLevel = min(6, entry.level + 1)
+                end = index
+                while end + 1 < limit && overprinted(end + 1, from: start) { end += 1 }
+                lines[start].followingLines = end - start
+                placed[match] = start
+                break
+            }
+            start = end + 1
+        }
+        // A bookmark without a printed title belongs after its predecessor.
+        // Only the ones before the first match belong at the page's head.
+        var leading: [OutlineEntry] = []
+        var preceding: Int?
+        for (index, entry) in entries.enumerated() {
+            if let match = placed[index] {
+                preceding = match
+            } else if let preceding {
+                lines[preceding].followingHeadings += "\n\n\n" + entry.heading
+            } else {
+                leading.append(entry)
+            }
+        }
+        return leading
+    }
+
+    /// A destination without a matching printed title still belongs in
+    /// navigation, at the top of its page. Keep the blank before its marker
+    /// that a page retained from a scan also has (B225).
+    private static func addingHeadings(_ entries: [OutlineEntry], to text: String) -> String {
+        guard !entries.isEmpty, !text.isEmpty else { return text }
+        var body = text
+        var blocks: [String] = []
+        for entry in entries {
+            blocks.append("\n" + entry.heading)
+            body = removeHeadingDuplicate(entry.title, from: body)
+        }
+        body = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !body.isEmpty { blocks.append(body) }
+        return blocks.joined(separator: "\n\n")
+    }
+
+    /// A missing space at a change of type or a recognized line on a scan
+    /// can reveal a title only after the lines are joined. A numbered part may
+    /// stand alone before the subtitle that the outline adds after a colon.
+    /// A substring such as "I" or "In" is no evidence of a duplicate.
+    package static func removeHeadingDuplicate(_ heading: String, from text: String) -> String {
+        let key = outlineKey(heading)
+        // Scans supply plain words. A printed line has already been
+        // protected from the Markdown reader, including its leading sign.
+        let printed = outlineKey(literalLine(heading))
+        let label = key.prefix(while: { $0 != ":" })
+        let words = label.split(separator: " ")
+        let numbered = label.count < key.count && words.count >= 2 && words.last.map {
+            Int($0) != nil || MarkdownPageMarker.romanNumeralValue($0.uppercased()) != nil
+        } == true
+        var lines = text.components(separatedBy: "\n")
+        if let index = lines.firstIndex(where: {
+            // A bookmark can be shorter than every paragraph on its page.
+            // Reject an unlike initial before folding the whole paragraph.
+            // Use the full comparison for spaces, signs and accented letters.
+            if let first = $0.first?.asciiValue, Ascii.isLetter(first) {
+                let initial = Ascii.lowercased(first)
+                if initial != key.utf8.first && initial != printed.utf8.first { return false }
+            }
+            let line = outlineKey($0)
+            return line == key || line == printed
+        }) {
+            lines.remove(at: index)
+        } else if numbered, lines.first.map(outlineKey) == String(label) {
+            lines.removeFirst()
+        }
+        return lines.joined(separator: "\n")
     }
 }
 

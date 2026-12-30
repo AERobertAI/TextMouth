@@ -3317,6 +3317,11 @@ extension Book {
             && (waitingSkippedHeadings ?? []).elementsEqual(places.waitingSkippedHeadings, by: same)
     }
 
+    /// Whether every place of this book is as it was in `places`, as it is stored and whatever its skips measure.
+    func holds(_ places: PlaceRelocator.Places) -> Bool {
+        Self.isAsStored(readingPosition, places.position) && Self.isAsStored(bookmarks, places.bookmarks) && holdsSkips(of: places)
+    }
+
     /// Whether the place `held` is `original` as the library index and the
     /// package record keep places: equal, or equal once both are written as
     /// those files write them, with ISO 8601 dates, to the second. A place

@@ -257,8 +257,31 @@ With nil (`ReadingFlow.unknownSource`), every attribute of the element is search
 `EPUBBlankChapterTests` compares the blank test with the old regular expression on 20,000 random texts, and `PublicationSemanticsTypeNamesTests` the names with the full search.
 
 
+## Printed PDF pages
+<!-- id: printed-pdf-pages; keys: PDF, outline, columns, footnote, folio, word breaks, running head; src: TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/PDFPageTextMerger.swift, TextMouth/Parsers/MarkdownLiteral.swift, TextMouthModuleTests/PDFReadingOrderTests.swift, TextMouthModuleTests/PDFPageTextMergerTests.swift, TextMouthProductionTests/LegacyPDFParserTests.swift, TextMouthProductionTests/PDFTestFixtures.swift -->
+
+`PDFTextParser` matches an outline title to as many as four complete printed lines before joining paragraphs.
+An exact line takes precedence over the same title with a short section number.
+When only the numbered line matches, the heading keeps its number.
+Line breaks inside an outline label become spaces so that the whole title makes one heading.
+The positions of the words distinguish a shadow from a repetition and can put the two halves of a title on one row back in order.
+An entry with no match follows its preceding title or starts the page.
+Without an outline, the size and position of the type help identify headings.
+The first page can have a title missing from the outline.
+At equal character counts the larger type size sets the body size.
+The baseline distinguishes small capitals from raised or lowered labels.
+
+`MarkdownLiteral` protects the print before the reader adds emphasis and protects the start of each paragraph.
+Otherwise Markdown can swallow an item number or make a chart label into a heading.
+A printed star keeps its escape when the reader removes emphasis from a title.
+The comparison with a running head or folio uses the spelling written to the paragraph.
+
+The parser checks the positions of lines before moving a note past the continuation of a sentence, pairing labels with values or putting a contents row back together.
+It compares repeated margins across pages and checks divided words against spellings elsewhere in the book.
+The [page markers](state/page-markers.md#page-markers-in-contentmd) keep their labels even when the printed numbers go.
+
 ## VisionTextRecognition
-<!-- id: vision-text-recognition; keys: OCR, languages, VNRecognizeTextRequest, LostRows, PageScripts, LOST_ROWS_NOT_READ, LONG_LINES_LOST, UPRIGHT_LINES_LEFT_OUT; status: incomplete; issues: T10; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/RecognizedTextLine.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/LetterRows.swift, TextMouth/Parsers/RowSheet.swift -->
+<!-- id: vision-text-recognition; keys: OCR, languages, VNRecognizeTextRequest, LostRows, PageScripts, LOST_ROWS_NOT_READ, LONG_LINES_LOST, UPRIGHT_LINES_LEFT_OUT; src: TextMouth/Parsers/VisionTextRecognition.swift, TextMouth/Parsers/PDFTextRecognizer.swift, TextMouth/Parsers/PageImageReader.swift, TextMouth/Parsers/RecognizedTextLine.swift, TextMouth/Parsers/LostRows.swift, TextMouth/Parsers/LetterRows.swift, TextMouth/Parsers/RowSheet.swift -->
 
 VisionTextRecognition is the one text recognition TextMouth runs: Vision's accurate recognizer with language correction.
 It names no language, since the first one named chooses the recognizer for the whole page: with Japanese named, a German page loses letters.

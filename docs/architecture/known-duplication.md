@@ -12,9 +12,10 @@ More than a dozen messages still choose singular or plural inline, in FileImport
 A few sentences deliberately drop the number for one ("Remove Book?", "the book inside") and do not fit it.
 
 ## PDF page readers
-<!-- id: pdf-page-readers; keys: PDFKit, readPage, embeddedLines, plainLines, formattedLines, paragraph joiner, font size; src: TextMouth/Parsers/PDFTextParser.swift -->
+<!-- id: pdf-page-readers; keys: PDFKit, readPage, embeddedLines, formattedLines, paragraph joiner, font size; src: TextMouth/Parsers/PDFTextParser.swift -->
 
-PDFTextParser's two line readers, `plainLines(in:)` and `formattedLines(in:)`, which `embeddedLines(of:detectsHeadings:)` chooses between, share most of their loop, but record font sizes differently in ways that the paragraph joiner reads, so merging them would change some PDFs' paragraphs.
+With or without an outline, `PDFTextParser` now reads the printed lines in `formattedLines(in:detectsHeadings:)`.
+When the PDF has an outline, the size of the print at the line break still helps decide where the next paragraph starts.
 
 ## JSON encoder configuration
 <!-- id: json-encoder-configuration; keys: JSONEncoder, prettyPrinted, sortedKeys, iso8601, withoutEscapingSlashes, library.json; src: TextMouth/Base/JSONValue.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/AudioEditing/AudioEditHistoryStore.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/Sync/SyncValueCoding.swift -->

@@ -270,6 +270,26 @@ struct PlaceSnapshot: Equatable, Sendable {
         if outcome.counts.anythingMoved {
             DiagnosticLog.event(.storage, outcome.counts.logLine(title: episode?.logTag ?? record.title))
         }
+        return finishMove(outcome)
+    }
+
+    /// An automatic PDF upgrade needs both page maps even when the words
+    /// at the saved offsets stand. Reuse the old text if the diff needs it.
+    func movingPrintedPDFPlaces(to new: DocumentContent, isFeedItem: Bool) throws -> MovedPlaces? {
+        guard let printed = try? oldText() else { throw RereadJournal.NotBegun() }
+        let outcome = PlaceRelocator.relocate(record.places, from: { printed }, to: new)
+        guard outcome.counts.guessed == 0,
+              outcome.places.keepsPrintedWords(of: record.places, from: printed.pages, to: new.pages)
+        else { throw MarkdownCacheService.MarkedPDFWordRemoved() }
+        if outcome.counts.anythingMoved {
+            // A feed item's title can name a private subscription.
+            DiagnosticLog.event(.storage, outcome.counts.logLine(title: isFeedItem ? "PDF" : record.title))
+        }
+        return finishMove(outcome)
+    }
+
+    /// Keep the snapshot until the record has taken every changed place.
+    private func finishMove(_ outcome: PlaceRelocator.Outcome) -> MovedPlaces? {
         guard outcome.places != record.places else {
             discard()
             return nil

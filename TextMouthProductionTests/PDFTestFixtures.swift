@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import CoreText
 import PDFKit
 import XCTest
@@ -88,6 +92,34 @@ enum PDFFixtures {
         return url
     }
 
+    /// A sentence carried over a gutter, with a small note and optionally
+    /// a caption. Both the reader and the upgrade need exactly this page.
+    static func twoColumns(for test: XCTestCase, leftTop: Int, withCaption: Bool = false) throws -> URL {
+        var pdf = RawPDF()
+        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        let left = [
+            "The book lists two towns in each district.", "Each town has a number and a separate",
+            "entry for the date of the next meeting.", "The committee can change that date if",
+            "a member asks. The committee will meet"
+        ]
+        let inset = ["1 The date appears on the notice.", "Each district has its own number."]
+        let right = [
+            "on the first Sunday in May.", "Enquiries can be sent to the office.",
+            "The committee meets in the public hall.", "The office is open from ten to four."
+        ]
+        var rows: [String] = []
+        var groups = [(left, 50, leftTop, 12, 16), (inset, 50, leftTop - 86, 9, 10)]
+        if withCaption { groups.append((["Diagram 2. Public meeting rooms."], 330, leftTop + 42, 9, 10)) }
+        groups.append((right, 330, leftTop, 12, 16))
+        for (lines, x, y, size, spacing) in groups {
+            for (index, words) in lines.enumerated() {
+                rows.append("BT /F \(size) Tf \(x) \(y - spacing * index) Td (\(words)) Tj ET")
+            }
+        }
+        pdf.addPage(rows.joined(separator: "\n"), entries: "/Resources << /Font << /F \(font) 0 R >> >>")
+        return try write(pdf, for: test)
+    }
+
     /// A fresh path for a PDF, removed when `test` ends: `fileName` in a
     /// directory of its own, or a unique name when none is given.
     private static func temporaryURL(for test: XCTestCase, named fileName: String? = nil) throws -> URL {
@@ -115,7 +147,7 @@ enum PDFFixtures {
         in context: CGContext,
         mode: CGTextDrawingMode = .fill
     ) {
-        let font = NSFont(name: "Helvetica", size: size) ?? NSFont.systemFont(ofSize: size)
+        let font = PlatformFont(name: "Helvetica", size: size) ?? PlatformFont.systemFont(ofSize: size)
         let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
         context.saveGState()
         context.setTextDrawingMode(mode)
@@ -140,7 +172,7 @@ enum PDFFixtures {
         context.fill(CGRect(origin: .zero, size: size))
         context.setFillColor(CGColor(red: 0.45, green: 0.55, blue: 0.62, alpha: 1))
         context.fill(CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.1))
-        let font = NSFont(name: "Helvetica-Bold", size: fontSize) ?? NSFont.boldSystemFont(ofSize: fontSize)
+        let font = PlatformFont(name: "Helvetica-Bold", size: fontSize) ?? PlatformFont.boldSystemFont(ofSize: fontSize)
         for (index, text) in words.enumerated() {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: [.font: font]))
             context.textPosition = CGPoint(

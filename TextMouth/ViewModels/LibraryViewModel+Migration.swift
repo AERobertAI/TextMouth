@@ -1373,6 +1373,11 @@ extension LibraryViewModel {
             skips.record(book)
             pages?.record(.skippedInCloud)
             return .summaryOnly(nil)
+        } catch is MarkdownCacheService.MarkedPDFWordRemoved {
+            // A marked folio or running head takes precedence. No text
+            // was written. Settle the reader so the next launch is idle.
+            pages?.record(.keptChanged)
+            return .summaryOnly(stampedText(of: book, access: access))
         } catch is MarkdownCacheService.NoPictureChanges {
             return .summaryOnly(nil)
         } catch is BookTextEditPending {
@@ -1470,7 +1475,7 @@ extension LibraryViewModel {
     nonisolated private static func committedTextCache(
         of book: Book,
         force: Bool,
-        from source: MarkdownCacheService.TextSource,
+        from input: MarkdownCacheService.TextSource,
         adoptingTableCommas: Bool,
         reading files: MaintainedFiles,
         access: MaintenanceFileAccess,
@@ -1480,6 +1485,9 @@ extension LibraryViewModel {
         let currentVersion = MarkdownCacheService.currentCacheVersion
         // The copy kept of text the re-read for pages replaces, when it does.
         var replacedTextCopy: URL?
+        // A PDF comparison may already have the reading to commit.
+        var source = input
+        var checksPDFPlaces = false
         if !force {
             // Leave a book open in Edit Text to its session (FR05): an
             // automatic upgrade would overwrite content.md behind the editor
@@ -1535,6 +1543,9 @@ extension LibraryViewModel {
                 switch try pageUpgradeCheck(of: book, access: access) {
                 case .readAgain, .stale:
                     break
+                case .printedPDF(let reading, let report):
+                    source = .reading(reading, .whole, report: report)
+                    checksPDFPlaces = true
                 case .writtenWithPages:
                     pages?.record(.gainedPages)
                     return .summaryOnly(stampedText(of: book, access: access))
@@ -1574,7 +1585,8 @@ extension LibraryViewModel {
         }
         var updatedBook = book
         let batch = MarkdownCacheService.BatchWrite(
-            access: access, leavesEditedText: source.isAddingPictures, expectedEdit: source.expectedEdit
+            access: access, leavesEditedText: source.isAddingPictures, expectedEdit: source.expectedEdit,
+            checksPDFPlaces: checksPDFPlaces
         )
         var saved = false
         defer { batch.finish(book, committed: saved) }
@@ -1608,6 +1620,7 @@ extension LibraryViewModel {
             index: generated.content.contentIndex,
             cacheFormatVersion: currentVersion,
             movedPlaces: generated.movedPlaces,
+            checkingPrintedPlaces: checksPDFPlaces ? book.relocatablePlaces : nil,
             editedText: edit,
             addingPictures: source.isAddingPictures,
             // The content.md just written has its format's pages (PG09).
@@ -1789,15 +1802,34 @@ extension LibraryViewModel {
         // Whether the record's fingerprints say content.md and the book's
         // file are both as TextMouth last wrote or took them.
         var contentAsRecorded = false
+        let checksPrint = PageReaderVersions.checksPrintedPDF(book)
         switch try pageTextVerification(of: book, access: access) {
-        case .current:
+        case .current(let verified):
+            if checksPrint {
+                // Reuse the checked reading. The writer verifies both
+                // digests again, just as for a reading chosen by hand.
+                let bytes = try access.read(cacheURL) { try DocumentByteLimit.contents(of: cacheURL) }
+                guard access.hasher.digestOfData(bytes) == verified.cache.digest else { return .stale }
+                guard !book.isPasswordProtected, let saved = ContentMarkdown.exactText(of: bytes),
+                      let new = try PDFTextParser.revisedPrint(at: book.bookFileURL, replacing: saved),
+                      let pages = new.report.pdf?.pages else {
+                    return .writtenWithPages
+                }
+                let reading = HeldTextReading(
+                    bookID: book.id, sourceDigest: verified.source.digest, textDigest: verified.cache.digest,
+                    pagesWithLess: 0, pageCount: pages.count, whole: new.markdown, better: new.markdown
+                )
+                return .printedPDF(reading, new.report)
+            }
             contentAsRecorded = true
         case .stale(.sourceChanged):
             return .stale
         case .stale(.cacheChanged):
+            if checksPrint { return .stale }
             contentChanged = true
         case nil:
-            break
+            // No fingerprint to vouch for the source or existing reading.
+            if checksPrint { return .writtenWithPages }
         }
         // Text whose page reader has since changed only its pictures, their
         // rows, its numbered lists, its tables, and its links (FR62, B195,
@@ -2925,6 +2957,9 @@ enum PageUpgradeCheck: Equatable {
     /// it, as its record describes (V05): the file is read again, with its
     /// pages.
     case readAgain
+    /// A changed reading made solely from printed text, checked against
+    /// the very source and cache whose digests the writer will need.
+    case printedPDF(HeldTextReading, ExtractionReport)
     /// content.md is exactly the file's text with its pages, TextMouth's own
     /// from a batch that stopped before it committed the book's record, or an
     /// earlier page reader's whose words the one of now would not change: only
