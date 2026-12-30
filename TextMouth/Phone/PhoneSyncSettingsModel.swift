@@ -277,11 +277,12 @@ enum PhoneKeepOnAllDevices {
         KeptBooks.shared.isKeptOnAllDevices(bookID)
     }
 
-    /// Keeps `book` on all devices, or stops. A choice that is already so changes nothing and says nothing.
+    /// Keeps `book` on all devices, or stops. A choice that is already so changes nothing and says nothing, and so does one
+    /// for a private book, which no other device has.
     /// - Returns: Whether anything was stamped.
     @discardableResult
     static func set(_ keeping: Bool, _ book: Book) -> Bool {
-        guard isKept(book.id) != keeping else { return false }
+        guard book.belongsToSharedLibrary, isKept(book.id) != keeping else { return false }
         SyncCenter.shared.setKeep(keeping, for: [book.id])
         // The set follows at once, so the switch and the rows read the new value as VoiceOver asks, before the sync's own
         // registers say so.

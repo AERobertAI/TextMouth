@@ -635,6 +635,21 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
     }
 
+    /// No other device has a private book. Book Settings offers no switch that keeps it on all of them, and neither
+    /// device's command stamps its ID in the sync, which a book of the listener's may share.
+    @MainActor
+    func testAPrivateBookIsNeverKeptOnAllDevices() throws {
+        let book = try privateBook(), real = try XCTUnwrap(listener.books.first)
+        func rows(of book: Book) -> [BookSettingsLayout.Row] {
+            BookSettingsLayout(of: book, info: .simple, syncIsOn: true).sections.flatMap(\.rows)
+        }
+        XCTAssertTrue(rows(of: real).contains(.keptOnAllDevices))
+        XCTAssertFalse(rows(of: book).contains(.keptOnAllDevices))
+        LibraryCloudCommands.shared.setKeptOnAllDevices(true, [book], from: nil, announcing: false)
+        XCTAssertFalse(PhoneKeepOnAllDevices.set(true, book))
+        XCTAssertFalse(KeptBooks.shared.isKeptOnAllDevices(book.id))
+    }
+
     /// Only preferences changed by hand can put the data directory in the reserved folder. It is still the listener's
     /// library, whose saves would all be refused unheard, and no private home is made beside it.
     @MainActor

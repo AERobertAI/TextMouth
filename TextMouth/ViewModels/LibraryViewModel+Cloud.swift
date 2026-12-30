@@ -715,8 +715,10 @@ final class LibraryCloudCommands {
     /// Keeps `books` on all devices that sync, or stops: the choice is
     /// stamped in the sync (`SyncCenter.setKeep`), which every device reads,
     /// and VoiceOver hears which books. The downloads follow the next sync
-    /// (`LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)`).
+    /// (`LibraryViewModel.syncDidApply(keptBookIDs:mayDownload:)`). A private
+    /// book is left out: no other device has it.
     func setKeptOnAllDevices(_ keeping: Bool, _ books: [Book], from window: PlatformWindow?, announcing: Bool = true) {
+        let books = books.filter(\.belongsToSharedLibrary)
         guard !books.isEmpty else { return }
         // The books whose keep this changes: not kept yet to keep, kept to
         // stop. VoiceOver hears only those, so a stop that removed no keep
