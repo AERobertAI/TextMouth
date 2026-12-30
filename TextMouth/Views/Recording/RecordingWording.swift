@@ -670,10 +670,10 @@ enum RecordingWording {
         // Translators: Close-while-recording prompt text. %1$@: save button. %2$@: delete button. %3$@: keep-recording button.
         InterfaceText.line("recording.closeWhileRecordingExplanation", "Closing ends the recording. \(stopAndSaveButton) saves it as an audiobook, \(discardButton) deletes it, and \(CommonWording.cancel) keeps recording.")
     }
-    /// What the question explains for a recording that could not be saved.
+    /// What the question explains for a recording that could not be saved. The iPhone asks it too, and has no window.
     static var closeWithUnsavedExplanation: String {
-        // Translators: Close-with-unsaved prompt text. %1$@: save button. %2$@: delete button. %3$@: keep-open button.
-        InterfaceText.line("recording.closeWithUnsavedExplanation", "This recording isn't saved. \(CommonWording.save) tries again, \(discardButton) deletes it, and \(CommonWording.cancel) keeps the window open.")
+        // Translators: Close-with-unsaved prompt text. %1$@: save button. %2$@: delete button. %3$@: button back to the recording's window or screen.
+        InterfaceText.line("recording.closeWithUnsavedExplanation", "This recording isn't saved. \(CommonWording.save) tries again, \(discardButton) deletes it, and \(CommonWording.cancel) goes back to it.")
     }
     /// The first, default button while recording.
     static var stopAndSaveButton: String {

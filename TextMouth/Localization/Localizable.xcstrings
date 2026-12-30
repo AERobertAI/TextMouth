@@ -707906,7 +707906,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Om du stänger fönstret avslutas inspelningen. %1$@ sparar den som en ljudbok, %2$@ raderar den och %3$@ fortsätter spela in."
+            "value" : "Om du stänger avslutas inspelningen. %1$@ sparar den som en ljudbok, %2$@ raderar den och %3$@ fortsätter spela in."
           }
         },
         "th" : {
@@ -707936,7 +707936,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đóng cửa sổ này sẽ kết thúc việc ghi âm. %1$@ lưu bản ghi thành sách nói, %2$@ xóa bản ghi, và %3$@ tiếp tục ghi âm."
+            "value" : "Đóng lại sẽ kết thúc việc ghi âm. %1$@ lưu bản ghi thành sách nói, %2$@ xóa bản ghi, và %3$@ tiếp tục ghi âm."
           }
         },
         "zh-Hans" : {
@@ -708110,157 +708110,157 @@
       }
     },
     "recording.closeWithUnsavedExplanation" : {
-      "comment" : "Close-with-unsaved prompt text. %1$@: save button. %2$@: delete button. %3$@: keep-open button.",
+      "comment" : "Close-with-unsaved prompt text. %1$@: save button. %2$@: delete button. %3$@: button back to the recording's window or screen.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "هذا التسجيل غير محفوظ. %1$@ يحاول مرة أخرى، و%2$@ يحذفه، و%3$@ يُبقي النافذة مفتوحة."
+            "value" : "هذا التسجيل غير محفوظ. %1$@ يحاول مرة أخرى، و%2$@ يحذفه، و%3$@ يعود إليه."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই রেকর্ডিং সংরক্ষিত হয়নি। %1$@ বেছে নিলে আবার চেষ্টা করা হয়, %2$@ বেছে নিলে এটি মুছে যায়, আর %3$@ বেছে নিলে উইন্ডো খোলা থাকে।"
+            "value" : "এই রেকর্ডিং সংরক্ষিত হয়নি। %1$@ বেছে নিলে আবার চেষ্টা করা হয়, %2$@ বেছে নিলে এটি মুছে যায়, আর %3$@ বেছে নিলে এটিতে ফিরে যাওয়া হয়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Diese Aufnahme ist nicht gesichert. „%1$@“ versucht es erneut, „%2$@“ löscht sie, und „%3$@“ lässt das Fenster geöffnet."
+            "value" : "Diese Aufnahme ist nicht gesichert. „%1$@“ versucht es erneut, „%2$@“ löscht sie, und „%3$@“ kehrt zu ihr zurück."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This recording isn't saved. %@ tries again, %@ deletes it, and %@ keeps the window open."
+            "value" : "This recording isn't saved. %@ tries again, %@ deletes it, and %@ goes back to it."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Esta grabación no está guardada. %1$@ lo intenta de nuevo, %2$@ la elimina y %3$@ mantiene abierta la ventana."
+            "value" : "Esta grabación no está guardada. %1$@ lo intenta de nuevo, %2$@ la elimina y %3$@ vuelve a ella."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "این ضبط ذخیره نشده است. %1$@ دوباره تلاش می‌کند، %2$@ آن را حذف می‌کند و %3$@ پنجره را باز نگه می‌دارد."
+            "value" : "این ضبط ذخیره نشده است. %1$@ دوباره تلاش می‌کند، %2$@ آن را حذف می‌کند و %3$@ به آن بازمی‌گردد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Cet enregistrement n’est pas sauvegardé. %1$@ réessaie, %2$@ le supprime, et %3$@ garde la fenêtre ouverte."
+            "value" : "Cet enregistrement n’est pas sauvegardé. %1$@ réessaie, %2$@ le supprime, et %3$@ y revient."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ההקלטה הזו לא נשמרה. “%1$@” מנסה שוב, “%2$@” מוחק אותה, ו“%3$@” משאיר את החלון פתוח."
+            "value" : "ההקלטה הזו לא נשמרה. “%1$@” מנסה שוב, “%2$@” מוחק אותה, ו“%3$@” חוזר אליה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "यह रिकॉर्डिंग सहेजी नहीं गई है। “%1$@” फिर से प्रयास करता है, “%2$@” इसे मिटा देता है, और “%3$@” विंडो को खुला रखता है।"
+            "value" : "यह रिकॉर्डिंग सहेजी नहीं गई है। “%1$@” फिर से प्रयास करता है, “%2$@” इसे मिटा देता है, और “%3$@” इस पर वापस ले जाता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Rekaman ini belum tersimpan. %1$@ mencoba lagi, %2$@ menghapusnya, dan %3$@ membiarkan jendela tetap terbuka."
+            "value" : "Rekaman ini belum tersimpan. %1$@ mencoba lagi, %2$@ menghapusnya, dan %3$@ kembali ke rekaman ini."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Questa registrazione non è salvata. Scegli %1$@ per riprovare, %2$@ per eliminarla o %3$@ per lasciare aperta la finestra."
+            "value" : "Questa registrazione non è salvata. Scegli %1$@ per riprovare, %2$@ per eliminarla o %3$@ per tornare alla registrazione."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "この録音は保存されていません。「%1$@」で再試行し、「%2$@」で削除し、「%3$@」でウインドウを開いたままにします。"
+            "value" : "この録音は保存されていません。「%1$@」で再試行し、「%2$@」で削除し、「%3$@」でこの録音の画面に戻ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 녹음은 저장되지 않았습니다. %1$@: 다시 시도, %2$@: 삭제, %3$@: 윈도우 유지."
+            "value" : "이 녹음은 저장되지 않았습니다. %1$@: 다시 시도, %2$@: 삭제, %3$@: 이 녹음으로 돌아가기."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Deze opname is niet bewaard. %1$@ probeert het opnieuw, %2$@ verwijdert de opname en %3$@ houdt het venster open."
+            "value" : "Deze opname is niet bewaard. %1$@ probeert het opnieuw, %2$@ verwijdert de opname en %3$@ gaat ernaar terug."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "To nagranie nie zostało zachowane. %1$@ ponawia próbę, %2$@ je usuwa, a %3$@ pozostawia okno otwarte."
+            "value" : "To nagranie nie zostało zachowane. %1$@ ponawia próbę, %2$@ je usuwa, a %3$@ do niego wraca."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Esta gravação não foi salva. %1$@ tenta novamente, %2$@ a exclui e %3$@ mantém a janela aberta."
+            "value" : "Esta gravação não foi salva. %1$@ tenta novamente, %2$@ a exclui e %3$@ volta para ela."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Эта запись не сохранена. Кнопка «%1$@» повторяет попытку, «%2$@» удаляет запись, а «%3$@» оставляет окно открытым."
+            "value" : "Эта запись не сохранена. Кнопка «%1$@» повторяет попытку, «%2$@» удаляет запись, а «%3$@» возвращает к ней."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här inspelningen är inte sparad. %1$@ försöker igen, %2$@ raderar den och %3$@ håller fönstret öppet."
+            "value" : "Den här inspelningen är inte sparad. %1$@ försöker igen, %2$@ raderar den och %3$@ går tillbaka till den."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ยังไม่ได้บันทึกการบันทึกเสียงนี้ เลือก %1$@ เพื่อลองอีกครั้ง %2$@ เพื่อลบการบันทึก หรือ %3$@ เพื่อเปิดหน้าต่างไว้"
+            "value" : "ยังไม่ได้บันทึกการบันทึกเสียงนี้ เลือก %1$@ เพื่อลองอีกครั้ง %2$@ เพื่อลบการบันทึก หรือ %3$@ เพื่อกลับไปที่การบันทึกนี้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu kayıt kaydedilmedi. %1$@ tekrar dener, %2$@ siler, %3$@ ise pencereyi açık tutar."
+            "value" : "Bu kayıt kaydedilmedi. %1$@ tekrar dener, %2$@ siler, %3$@ ise kayda geri döner."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Цей запис не збережено. «%1$@» повторює спробу, «%2$@» видаляє його, а «%3$@» залишає вікно відкритим."
+            "value" : "Цей запис не збережено. «%1$@» повторює спробу, «%2$@» видаляє його, а «%3$@» повертає до нього."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "یہ ریکارڈنگ محفوظ نہیں۔ %1$@ دوبارہ کوشش کرتا ہے، %2$@ اسے حذف کرتا ہے، اور %3$@ ونڈو کھلی رکھتا ہے۔"
+            "value" : "یہ ریکارڈنگ محفوظ نہیں۔ %1$@ دوبارہ کوشش کرتا ہے، %2$@ اسے حذف کرتا ہے، اور %3$@ اس پر واپس لے جاتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bản ghi âm này chưa được lưu. %1$@ thử lại, %2$@ xóa bản ghi, và %3$@ giữ cửa sổ mở."
+            "value" : "Bản ghi âm này chưa được lưu. %1$@ thử lại, %2$@ xóa bản ghi, và %3$@ quay lại bản ghi."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此录音尚未存储。“%1$@”会重试，“%2$@”会将其删除，“%3$@”会保持窗口打开。"
+            "value" : "此录音尚未存储。“%1$@”会重试，“%2$@”会将其删除，“%3$@”会返回此录音。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "這段錄音尚未儲存。「%1$@」會再試一次，「%2$@」會將它刪除，「%3$@」則會讓視窗保持打開。"
+            "value" : "這段錄音尚未儲存。「%1$@」會再試一次，「%2$@」會將它刪除，「%3$@」則會返回這段錄音。"
           }
         }
       }
