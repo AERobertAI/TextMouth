@@ -312,7 +312,7 @@ final class PhoneControlButton: UIButton {
         }
         let name = description.visibleTitle ?? description.label
         let title = showsValue && !description.value.isEmpty
-            ? "\(name): \(description.value)"
+            ? SentenceWording.labelled(name, description.value)
             : name
         if configuration?.title != title {
             configuration?.title = title

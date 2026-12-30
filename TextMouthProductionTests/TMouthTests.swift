@@ -4,6 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
 @testable import TextMouthBase
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// Exercise the same dispatcher and streams as Terminal, entirely in process.
@@ -813,6 +814,28 @@ final class TMouthTests: XCTestCase {
         XCTAssertTrue(subscriptions.text.contains("Night Trams\nhttps://trams.example/atom\n"))
         XCTAssertFalse(subscriptions.text.contains("file:"))
         XCTAssertFalse(subscriptions.text.contains("again"))
+    }
+
+    /// A label and its value have the colon of the interface's language,
+    /// and nothing invisible follows an address, which a listener copies
+    /// from Terminal (FU145).
+    func testALabelAndItsValueHaveTheColonOfTheInterfacesLanguage() throws {
+        let book = try copyOfFormatSample("epub3-pages/page-list.epub")
+        let feed = try requireFile("feeds/prefixes-unusual.xml")
+        for (language, colon) in [("en", ": "), ("fr", "\u{a0}: "), ("ja", "："), ("ar", ": ")] {
+            InterfaceLanguage.$scopedLanguage.withValue(language) {
+                let info = call(["info", book.path]).text
+                XCTAssertTrue(info.contains("\n" + BookExportWording.pagesHeading + colon + "7\n"), "\(language): \(info)")
+                let lines = call(["feed", feed.path]).text
+                for (label, value) in [
+                    (MetadataEditorWording.formatRow, "RSS"), (MetadataEditorWording.authorField, "Lucinda Ferraro"),
+                    (AudioEditorWording.fileLabel, "https://cdn.example/odd/1.m4a")
+                ] {
+                    XCTAssertTrue(lines.contains("\n" + label + colon + value + "\n"), "\(language): \(lines)")
+                }
+                XCTAssertEqual(TMouth.labelled(ProtectionWording.passwordLabel, ""), ProtectionWording.passwordLabel + colon)
+            }
+        }
     }
 
     /// No network branch, entity resolution, truncated output or partial

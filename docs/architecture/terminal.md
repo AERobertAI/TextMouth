@@ -24,6 +24,8 @@ Help shows a shell command that links the current executable, leaving its execut
 `TMouth.Request` separates options from words, then checks the count and allowed options of the chosen command.
 The streams and the password prompt are arguments of `TMouth` so a test can capture the real dispatcher's output in process.
 Plain text fields flatten embedded control characters before reaching the terminal.
+`TMouth.labelled` gives a label and its value the colon of the interface's language.
+It leaves out the invisible marks for right-to-left text, one of which would follow an address copied from Terminal.
 A reading retains its line breaks.
 The diagnostic leaves out raw parser errors, paths and arguments, which can include a secret.
 
