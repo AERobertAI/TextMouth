@@ -723,6 +723,37 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
         }
     }
 
+    /// A single paragraph spans three headings. A rewind into a choice
+    /// changed while paused must use the words the listener now expects.
+    func testParagraphRewindUsesTheSkipsChosenWhilePaused() throws {
+        let chapter = Chapter(text: "Part\nPage\nEnd", headings: [
+            Heading(level: 1, text: "Part"), Heading(level: 3, text: "Page", characterOffset: 5),
+            Heading(level: 1, text: "End", characterOffset: 10)
+        ])
+        for (offset, include) in [(11, false), (11, true), (6, false)] {
+            try withReader(chapters: [chapter]) { reader in
+                defer { silence(reader) }
+                reader.settingsViewModel.rewindOnResumeUnit = .paragraph
+                reader.settingsViewModel.rewindSmartMode = false
+                let part = try XCTUnwrap(reader.headings.first)
+                if include { reader.toggleHeadingSkip(part) }
+                reader.currentCharacterOffset = offset
+                reader.play()
+                reader.pause()
+                reader.toggleHeadingSkip(part)
+                reader.togglePlayPause()
+                XCTAssertTrue(reader.speechService.isSpeaking)
+                if offset == 6 {
+                    // Page was already under way. Finish it without going
+                    // back to Part at the start of the paragraph.
+                    XCTAssertEqual(reader.currentCharacterOffset, 5)
+                } else {
+                    XCTAssertEqual(reader.currentTransformation?.modifiedText, include ? chapter.text : "End")
+                }
+            }
+        }
+    }
+
     /// Go To while paused abandons the interrupted play. Even a jump within
     /// its current heading must respect the skip on the next Play.
     func testAJumpWhilePausedEndsTheExceptionForThePieceUnderWay() throws {

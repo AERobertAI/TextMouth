@@ -4218,39 +4218,37 @@ extension ReaderViewModel {
             }
         }
 
-        guard let content = content,
-              currentChapterIndex < content.chapters.count else { return }
-
+        guard let content, content.chapters.indices.contains(currentChapterIndex) else { return }
         let text = content.chapters[currentChapterIndex].text
         let offset = currentCharacterOffset
-
+        var target: Int
         switch unit {
         case .none:
-            break
+            return
         case .sentence:
-            let newOffset = findSentenceStart(in: text, before: offset)
-            if newOffset < offset {
-                DiagnosticLog.trace(.playback, "rewindOnResume: sentence rewind \(offset) -> \(newOffset)")
-                currentCharacterOffset = newOffset
-                seekSpeechService(toOriginalOffset: newOffset)
-            }
+            target = findSentenceStart(in: text, before: offset)
         case .paragraph:
-            let newOffset = findParagraphStart(in: text, before: offset)
-            if newOffset < offset {
-                DiagnosticLog.trace(.playback, "rewindOnResume: paragraph rewind \(offset) -> \(newOffset)")
-                currentCharacterOffset = newOffset
-                seekSpeechService(toOriginalOffset: newOffset)
-            }
+            target = findParagraphStart(in: text, before: offset)
         case .heading:
-            if let heading = currentHeadingAtPosition() {
-                let headingOffset = heading.chapterIndex == currentChapterIndex ? heading.characterOffset : 0
-                if headingOffset < offset {
-                    DiagnosticLog.trace(.playback, "rewindOnResume: heading rewind \(offset) -> \(headingOffset)")
-                    currentCharacterOffset = headingOffset
-                    seekSpeechService(toOriginalOffset: headingOffset)
-                }
-            }
+            guard let heading = currentHeadingAtPosition() else { return }
+            target = heading.chapterIndex == currentChapterIndex ? heading.characterOffset : 0
         }
+
+        // A sentence or paragraph can cross a heading. While finishing a
+        // skipped piece, rewind only within it. Elsewhere, a change behind
+        // the pause can mean the loaded speech no longer fits the target.
+        let canSeek: Bool
+        if let piece = skippedSections.section(holding: cursorPlace), !currentSpeechSkips.contains(piece) {
+            target = max(target, piece.lowerBound)
+            canSeek = true
+        } else {
+            canSeek = loadedSpeechMatchesSkips(from: target)
+        }
+        guard target < offset else { return }
+        DiagnosticLog.trace(.playback, "rewindOnResume: \(unit.rawValue.lowercased()) rewind \(offset) -> \(target)")
+        currentCharacterOffset = target
+        if canSeek { seekSpeechService(toOriginalOffset: target) }
+        else { restartPlaybackBackendOnNextResume = true }
     }
 
     /// Determine whether a paused book has been idle long enough for smart rewind.
