@@ -334,7 +334,9 @@ final class AppRequestTests: XCTestCase {
 
     /// The disk can fail between the files' going and the list's saving.
     /// That is no success, though the files have gone, and the listener
-    /// hears where they are before why the list isn't saved.
+    /// hears where they are before why the list isn't saved. TextMouth shows
+    /// its library without the book, says in its window that changes are
+    /// unsaved, and is done as soon as the list can be saved.
     func testAListThatCanNotBeSavedAfterwardsIsNoSuccess() throws {
         let book = try packagedBook("Crates")
         let agreed = try offered(book, .moveToTrash)
@@ -350,6 +352,13 @@ final class AppRequestTests: XCTestCase {
             code: .notSaved, words: "Moved “Crates” to the Trash. " + model.reasonIndexWasNotSaved
         )))
         XCTAssertEqual(contents(of: bin), [book.tmbDirectoryName])
+        XCTAssertNil(model.bookByID(book.id))
+        XCTAssertTrue(PersistenceFailureCenter.shared.unsavedFailures().contains { $0.key == .libraryIndex })
+        obstruction?.clear()
+        XCTAssertTrue(isInSavedIndex(book), "the old list keeps the book, with its place")
+        PersistenceFailureCenter.shared.retryUnsavedChanges()
+        XCTAssertFalse(isInSavedIndex(book))
+        XCTAssertFalse(PersistenceFailureCenter.shared.hasUnsavedChanges)
     }
 
     /// The book must still be the one the listener was asked about, to the
