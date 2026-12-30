@@ -3111,13 +3111,16 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// own); nil for an ID not exactly in that form, as a hand-edited or
     /// damaged one may be, which names no heading TextMouth makes.
     init?(id: String) {
-        let parts = id.split(separator: "-", maxSplits: 3, omittingEmptySubsequences: false)
+        // A label's first combining mark can join the preceding hyphen
+        // into a single Character. Match the three ASCII separators by byte.
+        let parts = id.utf8.split(separator: UInt8(ascii: "-"), maxSplits: 3, omittingEmptySubsequences: false)
+            .map { String(decoding: $0, as: UTF8.self) }
         guard parts.count == 4,
               let chapterIndex = Int(parts[0]),
               let characterOffset = Int(parts[1]),
               let level = Int(parts[2])
         else { return nil }
-        self.init(level: level, label: String(parts[3]), chapterIndex: chapterIndex, characterOffset: characterOffset)
+        self.init(level: level, label: parts[3], chapterIndex: chapterIndex, characterOffset: characterOffset)
         // Only an ID this skip writes back the same is in today's form
         // ("07-…" or "+7-…" would read as chapter 7 but is no heading's ID).
         guard self.id == id else { return nil }
