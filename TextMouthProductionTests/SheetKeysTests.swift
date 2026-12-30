@@ -200,42 +200,50 @@ final class SheetKeysTests: XCTestCase {
         }
     }
 
-    /// A reader's panels, where a test can open them.
-    private final class PanelBox: ObservableObject {
-        @Published var panels = ReaderPanels()
-    }
-
-    /// What a reader's window shows its panels over.
+    /// What a reader's window shows its panels over, and where their keys arrive.
     private struct PanelHost: View {
         let reader: ReaderViewModel
-        @ObservedObject var box: PanelBox
+        @State private var panels = ReaderPanels()
 
         var body: some View {
-            Color.clear.frame(width: 700, height: 700).modifier(ReaderPanelSheets(viewModel: reader, panels: $box.panels))
+            Color.clear.frame(width: 700, height: 700)
+                .modifier(ReaderPanelSheets(viewModel: reader, panels: $panels))
+                .modifier(ReaderPanelCommands(viewModel: reader, panels: $panels))
         }
     }
 
-    /// On screen, SwiftUI puts the second panel in the place of the first, and nothing comes up once that is closed.
-    func testTheSecondPanelIsShownInPlaceOfTheFirst() throws {
-        try TestMachine.skipUnlessGitHubRunner("It shows two sheets")
+    /// On screen, the key of each panel, pressed in the sheet of another, puts that panel in its place, by the sheet's own title;
+    /// pressed again it closes the panel, and nothing else comes up. `FormattedTextTreeMacUITests` does it in the app itself.
+    func testASecondPanelsKeyShowsItInPlaceOfTheFirst() throws {
+        try TestMachine.skipUnlessGitHubRunner("It shows sheets")
         let reader = makeLongBookReader(parts: 1)
         defer { reader.close() }
-        let box = PanelBox()
-        try withHostedView(PanelHost(reader: reader, box: box), size: NSSize(width: 700, height: 700), until: { _ in true }) { hosting in
+        let keys = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("sheet-keys-panels"), installsEventMonitor: false)
+        try withHostedView(PanelHost(reader: reader), size: NSSize(width: 700, height: 700), until: { _ in true }) { hosting in
             let window = try XCTUnwrap(hosting.window)
+            window.identifier = NSUserInterfaceItemIdentifier("book-reader-AppWindow-1")
             window.orderFrontRegardless()
-            /// Whether the sheet with a button called `name` comes up.
-            @MainActor func comesUp(with name: String) -> Bool {
-                waitUntil(timeout: 10) {
-                    window.attachedSheet?.contentView.map { !self.accessibilityElements(labelled: name, in: $0).isEmpty } ?? false
-                }
+            reader.hostWindow = window
+            /// Presses the key of `action` where a listener's would arrive: in the sheet, once one shows.
+            @MainActor func press(_ action: ShortcutAction) throws {
+                let key = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(keys.bindingsFor(action).first, action.rawValue))
+                XCTAssertTrue(keys.handleKeyEvent(key, keyWindow: window.attachedSheet ?? window, firstResponder: nil), action.rawValue)
             }
-            box.panels.toggle(\.headings)
-            XCTAssertTrue(comesUp(with: HeadingNavigatorView.backToBookTitle), "Headings never came up")
-            box.panels.toggle(\.bookmarks)
-            XCTAssertTrue(comesUp(with: BookmarkPanelView.addBookmarkTitle), "Bookmarks never came up")
-            box.panels.toggle(\.bookmarks)
-            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Bookmarks stayed")
+            /// The title of the sheet that shows, one of the panels'; nil with none.
+            @MainActor func title() -> String? {
+                guard let sheet = window.attachedSheet?.contentView else { return nil }
+                let words = clientElements(in: sheet).filter { ["AXHeading", "AXStaticText"].contains($0.role) }.flatMap(\.spokenTexts)
+                return [HeadingNavigatorView.sheetTitle, BookmarkPanelView.title, SleepTimerView.title].first { words.contains($0) }
+            }
+            for (action, panel) in [
+                (.showHeadingList, HeadingNavigatorView.sheetTitle), (.showBookmarkList, BookmarkPanelView.title),
+                (.showSleepTimer, SleepTimerView.title), (.showHeadingList, HeadingNavigatorView.sheetTitle),
+            ] as [(ShortcutAction, String)] {
+                try press(action)
+                XCTAssertTrue(waitUntil(timeout: 10) { title() == panel }, "\(panel) never came up; the sheet is \(title() ?? "none")")
+            }
+            try press(.showHeadingList)
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Headings stayed")
             XCTAssertFalse(waitUntil(timeout: 1) { window.attachedSheet != nil }, "A sheet came up by itself")
         }
     }
