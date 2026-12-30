@@ -131,6 +131,52 @@ final class SoftHyphenEffectTests: XCTestCase {
         XCTAssertEqual(speech("page", rules: pass).text, "paper")
     }
 
+    // MARK: - The reader
+
+    /// The chapter is supplied in memory. No load of the fixture's nonexistent file can replace it.
+    private static let heldLoads = DispatchQueue(label: "SoftHyphenEffectTests.heldLoads", attributes: .initiallyInactive)
+
+    /// A reader shared by both test hosts, with silent speech and no system media controls.
+    @MainActor
+    private func makeReader(_ text: String) -> ReaderViewModel {
+        let book = PhoneLibraryFixture.book("Time\u{AD}table")
+        let settings = SettingsViewModel(initializeServices: false, userDefaults: makeSandboxedPreferences("soft-hyphens"))
+        let reader = ReaderViewModel(
+            book: book, libraryViewModel: PhoneLibraryFixture.model(books: [book]), settingsViewModel: settings,
+            substitutionService: TextSubstitutionService(rules: []), autoplayRequests: ReaderAutoplayRequests(),
+            notificationCenter: NotificationCenter(), nowPlaying: NowPlayingService(installsSystemIntegrations: false),
+            loadQueue: Self.heldLoads
+        )
+        reader.silenceSpeechForTesting()
+        reader.content = DocumentContent(title: book.title, author: book.author, chapters: [Chapter(text: text)])
+        reader.isLoading = false
+        return reader
+    }
+
+    /// Where Am I, Speak Info and the iPhone's paused moves quote the
+    /// book without going through the chapter's speech preparation.
+    @MainActor
+    func testAnnouncementsJoinTheWordsTheyQuote() {
+        let text = "The time\u{AD}\u{AD}table\u{AD}."
+        let expected = "The timetable."
+        XCTAssertEqual(ReaderViewModel.whereAmIQuote(of: text), expected)
+        XCTAssertEqual(PhoneReaderWording.sentence(in: text + " Later.", from: 0), expected)
+        XCTAssertNil(PhoneReaderWording.sentence(in: "\u{AD}", from: 0))
+        let capture = AnnouncementCapture()
+        defer { capture.stop() }
+        let reader = makeReader(text)
+        defer { reader.close() }
+        var spoken: String?
+        reader._whereAmIUtteranceRecorderForTesting = { spoken = $0.speechString }
+        reader.speakWhereAmI(text)
+        XCTAssertEqual(spoken, expected)
+        reader.announceToVoiceOver(text)
+        XCTAssertEqual(reader.lastAnnouncement, expected)
+        XCTAssertEqual(capture.messages.last, expected)
+        XCTAssertTrue(reader.speakInfo(.brief).hasPrefix("Timetable."))
+        XCTAssertEqual(reader.book.title, "Time\u{AD}table")
+    }
+
     // MARK: - Search in Book
 
     /// An EPUB keeps its soft hyphens, and Foundation's literal search and a regular expression both stop at one. The word

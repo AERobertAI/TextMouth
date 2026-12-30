@@ -179,10 +179,12 @@ final class LibraryInfoSpeaker {
     /// selected.
     nonisolated static func text(for subject: LibraryInfoSubject?, detail: SummaryDetail, now: Date) -> String {
         guard let subject else { return LibraryInfoWording.nothingSelected }
-        switch detail {
-        case .brief: return LibraryInfoWording.brief(subject)
-        case .full: return LibraryInfoWording.full(subject, now: now)
+        let words = switch detail {
+        case .brief: LibraryInfoWording.brief(subject)
+        case .full: LibraryInfoWording.full(subject, now: now)
         }
+        // The same title goes to the library's voice and to VoiceOver.
+        return words.joiningSoftHyphens.text
     }
 
     /// Stops the announcement speaking, if one is. It is forgotten first,

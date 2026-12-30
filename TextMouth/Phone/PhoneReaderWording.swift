@@ -219,7 +219,9 @@ enum PhoneReaderWording {
         // or with the chapter.
         let next = ReaderViewModel.nextSentenceStart(in: text, after: text.utf16Offset(of: start))
         let end = next.map { text.index(atUTF16Offset: $0) } ?? text.endIndex
-        return capped(text[start..<end].whitespaceCollapsed)
+        // The offset belongs to the book. Join only the sentence we say.
+        let words = String(text[start..<end]).joiningSoftHyphens.text.whitespaceCollapsed
+        return words.isEmpty ? nil : capped(words)
     }
 
     /// `sentence` within `movedSentenceCharacterLimit`: as it is when short
