@@ -550,8 +550,9 @@ struct PhoneReaderView: View {
             case .stays, nil: return nil
             }
         }
-        // These commands leave the reader's screen, or cover it.
-        guard command == .goToLibrary || command == .moveToLibrary || command == .searchLibrary else { return run }
+        // These commands leave the reader's screen, or cover it. Move to Library… does only for a book that is in a feed.
+        guard command == .goToLibrary || command == .searchLibrary
+            || (command == .moveToLibrary && session.reader?.book.isFeedItem == true) else { return run }
         guard let ours, !ours.holdsWork else { return nil }
         return {
             commandAfterSheet = command
@@ -566,7 +567,6 @@ struct PhoneReaderView: View {
         if command == .goToLibrary { return { TextMouthAppDelegate.model.path = PhoneRoute.leavingReader(TextMouthAppDelegate.model.path) } }
         guard let reader = session.reader, !reader.isLoading, !reader.hasClosed, loadFailure == nil else { return nil }
         if let item = PhoneShortcuts.controls[command] {
-            guard !PhoneReaderControl.readingListMoves.contains(item) || session.snapshot?.isReadFromReadingList == true else { return nil }
             if item == .showTextAs { return { model.showTextTheNextWay(byShortcut: true) } }
             if let destination = item.sheet {
                 return {
@@ -616,7 +616,10 @@ struct PhoneReaderView: View {
             guard let choice = PhoneShortcuts.bookCommands[command] else {
                 return PhoneShortcuts.commonHandler(command, library: session.library)
             }
-            guard choice.isOffered(for: reader.book) else { return nil }
+            // In a book that the command isn't for, its key says so, as on the Mac, and opens nothing.
+            guard choice.isOffered(for: reader.book) else {
+                return { Task { @MainActor in await Self.perform(choice, in: reader, model: model) } }
+            }
             return {
                 Task { @MainActor in
                     // Reload from Web opens nothing, so a sheet may be open.

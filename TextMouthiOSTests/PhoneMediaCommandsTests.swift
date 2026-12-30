@@ -45,11 +45,11 @@ final class PhoneMediaCommandsTests: XCTestCase {
         XCTAssertEqual(coordinator.phoneRemoteCommands, unit, "the editor has closed")
     }
 
-    // MARK: - Release Media Controls
+    // MARK: - Commands That Do Nothing for the Book
 
-    /// A key given to Release Media Controls says so where the book holds none, as the Mac does and the guide tells. The reader's
-    /// screen took the command only while there was something to release, so the press ended in silence.
-    func testTheKeyForReleaseMediaControlsAnswersWhereTheBookHoldsNone() throws {
+    /// A key given to a command that can do nothing for the book in front says why, as on the Mac: Release Media Controls where the
+    /// book holds none, and those for a book of the reading list, of a feed or of the web. Each press ended in silence.
+    func testTheKeysOfCommandsThatDoNothingForTheBookSayWhy() throws {
         let reader = makeLongBookReader(parts: 1)
         defer { reader.close() }
         let preferences = makeSandboxedPreferences("release-media-controls")
@@ -63,8 +63,24 @@ final class PhoneMediaCommandsTests: XCTestCase {
         XCTAssertNotNil(session.open(reader.book))
         XCTAssertFalse(reader.canReleaseMediaControls, "The book has never played")
 
-        let press = try XCTUnwrap(PhoneReaderView(session: session).readerHandler(.releaseMediaControls), "The key does nothing")
-        let said = VoiceOverAnnouncer.collectingAnnouncements { press() }
-        XCTAssertEqual(said.map(\.message), [MediaControlsWording.notHeld])
+        let poster = VoiceOverAnnouncer.poster, schedule = PhoneAnnouncer.schedule
+        defer { (VoiceOverAnnouncer.poster, PhoneAnnouncer.schedule) = (poster, schedule) }
+        var said: [String] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in said.append(announcement.message) }
+        PhoneAnnouncer.schedule = { _, work in work() }
+        let reasons: [(ShortcutAction, String)] = [
+            (.releaseMediaControls, MediaControlsWording.notHeld),
+            (.nextInReadingList, ReadingListReaderWording.notReadFromReadingList),
+            (.previousInReadingList, ReadingListReaderWording.notReadFromReadingList),
+            (.moveToLibrary, FeedWording.nothingToMoveToLibrary),
+            (.reloadFromWeb, WebSourceWording.notFromWeb)
+        ]
+        for (command, reason) in reasons {
+            said = []
+            let press = try XCTUnwrap(PhoneReaderView(session: session).readerHandler(command), "\(command.rawValue) does nothing")
+            press()
+            _ = eventually { !said.isEmpty }
+            XCTAssertEqual(said, [reason], command.rawValue)
+        }
     }
 }
