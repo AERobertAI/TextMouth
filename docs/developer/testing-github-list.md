@@ -230,6 +230,7 @@ Without `--do` it says what every Mac takes next, and changes nothing.
   Let the quick check of a version end before you add its part: a part keeps its version, and only [a new plan](#a-new-plan-for-a-run-at-work) takes it back.
   One that can't be built ends after 5 minutes, so put its corrected twin in front of it.
 - Never put the candidate's Mac part (240 minutes at most) first: it once kept the only Mac of five for four hours.
+- The iPhone's four classes that read VoiceOver's words (`voiceover_probe`) don't fit into 45 minutes together: deal them to two parts.
 - A whole suite holds each branch's tests too, so a branch's part that still waits when the suite is sent is only worth its time for what the suite leaves out: VoiceOver, repeats, measurements.
 - To prove a fix, give the same test two adjacent parts with different `version` commits, one with the fix and one without it.
   Sending the faulty version separately used to hold the queue for 10 to 40 minutes (TL82).
@@ -251,6 +252,8 @@ Parts run one after another on a Mac, and before each `make_ready` puts back wha
 Builds stay, so parts that need the same version compile it once.
 So a Mac can hold several copies of TextMouth, and opening a book as the Finder does starts any one of them.
 A part with `mac_ui_classes` therefore has Launch Services forget the other copies first (`forget_other_copies` in `runner_mac_ui.py`).
+The windows that macOS saved for TextMouth stay too.
+So a test of what a launch shows opens and quits TextMouth first, and opens another book in each case: a book opened twice brings up the question about a duplicate.
 
 A Mac can slow down for good after some hours, and why isn't known yet: in one list three did after more than four, and one hadn't read the names of the test classes after 20 minutes.
 So a fixed piece of work is timed before each part (`slowness`).
