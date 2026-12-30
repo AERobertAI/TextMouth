@@ -79,24 +79,14 @@ FRONTEND_FLAGS = (
 # the fault, so that the step can come back.
 LEFT_OUT_STEPS = ("compute-escape-effects",)
 
-# For size: steps of the optimizer that a module goes without in both profiles, unless MODULES_WITH_EVERY_STEP names it.
+# For size: steps of the optimizer that every module goes without in both profiles, passed as LEFT_OUT_STEPS are.
 #
 # closure-specialization makes a copy of a function for each closure that is passed to it: of a sort for each order, of a search
-# for each condition. Without it they share one copy, which calls its closure. LLVM_OPTIONS has what that saved, and its cost.
+# for each condition. Without it they share one copy, which calls its closure. LLVM_OPTIONS has what that saved in the libraries,
+# and its cost. In the app's own module it saved 148,592 bytes of the Mac's full build and 165,312 of its light one, each built
+# once on GitHub on December 29, 2026. Of the 948 copies that module had in the light iPhone app of version 0.6.20 none was in a
+# callback that fills sound for playback.
 LEFT_OUT_FOR_SIZE = ("closure-specialization",)
-# The modules that keep the steps of LEFT_OUT_FOR_SIZE, each with the reason.
-MODULES_WITH_EVERY_STEP = (
-    # The app's own module: its sorts and its audio callbacks would call their closures too, and what that costs is not
-    # measured (December 29, 2026), since it needs more memory to compile than a Mac with 8 GB has. In the light iPhone app of
-    # version 0.6.20, 824,048 of its bytes were such copies; in the libraries a quarter to a half of theirs went.
-    "TextMouth",
-)
-# One setting on xcodebuild's command line reaches every module, so it asks each for its own answer: TEXTMOUTH_SIZE_STEPS_NO
-# holds the words that leave the steps out, and nothing defines TEXTMOUTH_SIZE_STEPS_YES, which then stands for no words at all.
-# In a build of two one-line modules with Xcode 27.2, the compiler got the words for one and not for the one named TextMouth.
-SIZE_STEPS = "TEXTMOUTH_SIZE_STEPS_"
-WITH_EVERY_STEP = "TEXTMOUTH_WITH_EVERY_STEP_"
-SIZE_STEPS_OF_MODULE = f"$({SIZE_STEPS}$({WITH_EVERY_STEP}$(PRODUCT_MODULE_NAME):default=NO))"
 
 # What LLVM, which makes the machine code, is asked for in both profiles, each passed as `-Xllvm OPTION`.
 LLVM_OPTIONS = (
@@ -200,32 +190,18 @@ def resolved(profile=AUTO, environ=None):
     return FULL if environ.get("GITHUB_ACTIONS") == "true" else LIGHT
 
 
-def without_steps(steps):
-    """The words that leave each of the optimizer's `steps` out."""
-    return [f"-Xllvm -sil-disable-pass={step}" for step in steps]
-
-
-def swift_flags(frontend_flags, left_out_steps=LEFT_OUT_STEPS, llvm_options=LLVM_OPTIONS, for_size=LEFT_OUT_FOR_SIZE):
+def swift_flags(frontend_flags, left_out_steps=LEFT_OUT_STEPS + LEFT_OUT_FOR_SIZE, llvm_options=LLVM_OPTIONS):
     """The build setting that passes each of `frontend_flags`, leaves the optimizer's `left_out_steps` out and asks LLVM for
-    `llvm_options`, or None when there is none of them. With steps in `for_size` it asks for the module's own words too,
-    which `size_steps` defines."""
+    `llvm_options`, or None when there is none of them."""
     words = [f"-Xfrontend {flag}" for flag in frontend_flags]
-    words += without_steps(left_out_steps)
+    words += [f"-Xllvm -sil-disable-pass={step}" for step in left_out_steps]
     words += [f"-Xllvm {option}" for option in llvm_options]
-    words += [SIZE_STEPS_OF_MODULE] if for_size else []
     return "OTHER_SWIFT_FLAGS=$(inherited) " + " ".join(words) if words else None
 
 
 def linker_flags(options):
     """The build setting that gives the linker each of `options`, in a list, or an empty list when there is none."""
     return ["OTHER_LDFLAGS=$(inherited) " + " ".join(f"-Xlinker {option}" for option in options)] if options else []
-
-
-def size_steps(steps):
-    """The settings that SIZE_STEPS_OF_MODULE reads: the words that leave `steps` out, and the modules that keep them."""
-    if not steps:
-        return []
-    return [f"{SIZE_STEPS}NO={' '.join(without_steps(steps))}", *(f"{WITH_EVERY_STEP}{module}=YES" for module in MODULES_WITH_EVERY_STEP)]
 
 
 def settings(without=(), profile=AUTO, environ=None):
@@ -241,10 +217,9 @@ def settings(without=(), profile=AUTO, environ=None):
 
     out = [f"{name}={value}" for name, value in SETTINGS
            if name not in without and (full or name in LIGHT_SETTINGS)]
-    for_size = kept(LEFT_OUT_FOR_SIZE)
-    passed = swift_flags(kept(FRONTEND_FLAGS if full else LIGHT_FLAGS), kept(LEFT_OUT_STEPS), kept(LLVM_OPTIONS), for_size)
+    passed = swift_flags(kept(FRONTEND_FLAGS if full else LIGHT_FLAGS), kept(LEFT_OUT_STEPS + LEFT_OUT_FOR_SIZE), kept(LLVM_OPTIONS))
     if passed and "OTHER_SWIFT_FLAGS" not in without:
-        out += [passed, *size_steps(for_size)]
+        out.append(passed)
     return out + (linker_flags(kept(LINKER_OPTIONS)) if "OTHER_LDFLAGS" not in without else [])
 
 
