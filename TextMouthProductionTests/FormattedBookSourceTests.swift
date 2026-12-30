@@ -294,6 +294,24 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(found, "0,one")
     }
 
+    /// What a closed `details` holds is read aloud, so the page opens it: its words had no highlight, and a move to one of its
+    /// paragraphs left VoiceOver where it was. A press on the summary plays from there, and does not close what is read next.
+    @MainActor
+    func testClosedDetailsAreOpenedAndStayOpen() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body><p>How deep?</p><details name="a"><summary>Answer</summary><p>Four fathoms.</p></details>
+            <details name="a"><summary>Hint</summary><p>Ask the pilot.</p></details></body></html>
+            """, reading: "How deep?\n\nAnswer\n\nFour fathoms.\n\nHint\n\nAsk the pilot.", in: page)
+        let found = await page.script("""
+            const moves = [2, 4].map((block) => textmouth.focusBlock(block));
+            document.querySelector('summary').click();
+            return [...moves, ...Array.from(document.querySelectorAll('details p'), (element) => element.checkVisibility())];
+            """) as? [Bool]
+        XCTAssertEqual(found, [true, true, true, true])
+    }
+
     /// Words right in the page's body, as old web pages have, make the whole body a block. A link to a place between other
     /// blocks goes to the one that begins there: it used to go to the body, whose beginning is the page's.
     @MainActor

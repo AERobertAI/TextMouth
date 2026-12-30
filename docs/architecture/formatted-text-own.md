@@ -127,6 +127,8 @@ The book's style never hides a word that is read aloud.
 - `setupAligned` looks at each element around a text node with a word that lined up, once, from the outermost in, since showing one changes those inside.
 - An element the book's style hides (`display:none`, a `visibility` other than visible, or an opacity of 0) gets `data-tm-shown`, which TextMouth's style sheet, added after the book's, shows: `display:revert`, `visibility:visible`, and `opacity:1`, each important.
 - A book's important rule that is more specific, such as an id's, or one set on the element itself, outranks the attribute's rule; the element then gets the same three in its own style, made important, which no rule of the book's outranks.
+- A closed `details` around such a word is opened, whether or not the word is in its summary.
+  A press on the summary plays from there and closes nothing (`listen`).
 - The changes are made before the page's changes are counted (`state`'s `otherChanges`).
 - Before removing `aria-hidden` from an element around a spoken word, the script passes it to the element's children.
   This exposes every part of the word to VoiceOver while keeping pictures, labels and links in neighboring elements hidden.

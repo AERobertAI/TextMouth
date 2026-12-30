@@ -403,6 +403,9 @@ enum FormattedTextScript {
           // In a book's own document a block may hold another (a list's
           // item its paragraph): only the innermost answers.
           if (aligned && blockOf(event.target) !== index) { return; }
+          // A press on a summary plays from it, and closes nothing: the
+          // words after it are read next.
+          if (event.target.closest('summary')?.parentElement.open) { event.preventDefault(); }
           if (event.detail === 0 || event.detail === 2) {
             post('activate', index);
           } else if (event.detail === 1) {
@@ -714,6 +717,13 @@ enum FormattedTextScript {
             if (element.matches('[aria-hidden="true" i]')) {
               for (const child of element.children) { child.setAttribute('aria-hidden', 'true'); }
               element.removeAttribute('aria-hidden');
+            }
+            // A closed `details` shows its summary alone, and of those with
+            // one name only one can be open.
+            if (element.localName === 'details' && !element.open) {
+              element.removeAttribute('name');
+              element.open = true;
+              shown += 1;
             }
             if (!isHidden(element)) { continue; }
             element.setAttribute('data-tm-shown', '');
