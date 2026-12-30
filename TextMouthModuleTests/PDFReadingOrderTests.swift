@@ -82,6 +82,23 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertEqual(text, "Basic Seating Row B left id is required. 1/k log")
     }
 
+    /// There is no space in the PDF string at the change of size. The
+    /// two short words must stay apart even when both runs contain spaces.
+    func testShortWordBeforeAChangeOfSizeStaysSeparate() throws {
+        var pdf = RawPDF()
+        let font = pdf.add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>")
+        pdf.addPage(
+            """
+            BT /F 12 Tf 80 710 Td (True or) Tj /F 11.8 Tf (false after two) Tj ET
+            BT /F 12 Tf 80 690 Td (hours) Tj /F 11.8 Tf (training th) Tj /F 12 Tf (e group.) Tj ET
+            """,
+            entries: "/Resources << /Font << /F \(font) 0 R >> >>"
+        )
+        let url = try PDFFixtures.write(pdf, for: self)
+        let text = try PDFTextParser.extract(from: url, recognizer: nil, includesPages: false).markdown
+        XCTAssertEqual(text, "True or false after two hours training the group.")
+    }
+
     /// Smaller letters can name a mathematical variable above or below
     /// the line. The same sizes on one baseline spell a single name.
     func testRaisedAndLoweredNamesStayApartFromVariables() throws {

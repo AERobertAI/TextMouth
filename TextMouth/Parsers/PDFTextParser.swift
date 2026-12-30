@@ -1145,7 +1145,7 @@ package enum PDFTextParser {
 
         /// Called only for adjacent runs without a printed space. A change
         /// of family or a new capital can mark the start of another label.
-        func continuesWord(_ words: String, font: PlatformFont?, size: CGFloat, baseline: CGFloat, hasSpace: Bool) -> Bool {
+        func continuesWord(_ words: String, font: PlatformFont?, size: CGFloat, baseline: CGFloat, spaced: Bool) -> Bool {
             guard let previous = line.text.last, previous.isLetter, let first = words.first, first.isLetter,
                   !previous.isLowercase || !first.isUppercase,
                   lastFont?.familyName == font?.familyName else { return false }
@@ -1160,16 +1160,17 @@ package enum PDFTextParser {
             // Small capitals share a baseline to within rounding. A
             // subscript or exponent can also spell a whole word.
             guard abs(baseline - lastBaseline) < size * 0.05 else { return false }
+            let several = words.dropFirst().first?.isLetter == true
             if abs(size - line.fontSize) <= 1 {
-                // A formula can be fractionally smaller than prose. Require
-                // a word across two runs that both include spacing.
-                return previous.isLowercase && before?.isLetter == true && previousRunHasSpace && hasSpace
+                // In prose both runs have spaces. Leave short words
+                // alone unless adding just their final letter.
+                return spaced && previous.isLowercase && before?.isLetter == true
+                    && (!several || line.text.dropLast(2).last?.isLetter == true)
             }
             // Small capitals follow a full-size initial. A lone smaller
             // symbol might be a subscript.
-            return previous.isUppercase && before?.isLetter != true
+            return several && previous.isUppercase && before?.isLetter != true
                 && size < line.fontSize && size >= line.fontSize * 0.7
-                && words.dropFirst().first?.isLetter == true
         }
 
         let range = NSRange(location: 0, length: attributed.length)
@@ -1193,7 +1194,7 @@ package enum PDFTextParser {
                 }
                 let hasSpace = part.utf8.contains(UInt8(ascii: " "))
                 let separated = !line.text.isEmpty && (space || part.first?.isWhitespace == true
-                    || !continuesWord(words, font: font, size: size, baseline: baseline, hasSpace: hasSpace))
+                    || !continuesWord(words, font: font, size: size, baseline: baseline, spaced: previousRunHasSpace && hasSpace))
                 lastFont = font
                 lastBaseline = baseline
                 previousRunHasSpace = hasSpace
