@@ -286,7 +286,7 @@ final class PhoneSpeechModelDownloadTests: XCTestCase {
 
     /// Pressing Download asks the installer for the language chosen, as the recognizer serves it, once; and when it has
     /// finished the model is read again, installed, and VoiceOver hears it in the iPhone's words, which name no book to
-    /// transcribe, since the iPhone has no Transcribe Audio.
+    /// transcribe, since Settings has none open.
     func testPressingDownloadAsksTheInstallerForTheChosenLanguage() async {
         let british = Locale(identifier: "en-GB")
         let status = ScriptedStatus(.needsDownload(british))
