@@ -520,8 +520,8 @@ final class ReaderViewModel: ObservableObject {
     /// Accessed from Playback extension when speaking chapters.
     var currentTransformation: TextTransformation?
 
-    /// Composed offset map covering the full text pipeline (filter → pause → substitution).
-    /// Used to convert between original-text offsets and modified-text offsets for seeking.
+    /// Between the book's offsets and the words handed to the voice.
+    /// Includes every edit, even a soft hyphen left out of a transcript.
     var currentOffsetMap: ComposedOffsetMap?
     /// The cuts actually in the loaded speech. A choice behind the cursor
     /// can change without interrupting this play.
@@ -1369,9 +1369,8 @@ final class ReaderViewModel: ObservableObject {
                 self.followNarrationWord(at: range.location)
                 return
             }
-            // Map from modified-text (speech service) offset back to original-text offset
-            // using the full composed offset map that tracks all transformation stages
-            // (filtering, punctuation pauses, substitutions).
+            // The voice reports a place within its utterance. Find it in
+            // the spoken chapter before mapping it back to the book.
             let offset = range.location.clampedPlus(self.utteranceRange?.lowerBound ?? 0)
             self.currentCharacterOffset = self.currentOffsetMap?.toOriginal(offset) ?? offset
         }

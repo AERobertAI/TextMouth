@@ -4,10 +4,10 @@ import XCTest
 @testable import TextMouthParsers
 @testable import TextMouthSearch
 
-/// What a soft hyphen (U+00AD) left inside a word does to the things that read a book's words, measured on
-/// November 9, 2026 (readers/kf8-followups). These tests pin the measurements that decided to leave soft hyphens out
-/// of MOBI 6 books as well as KF8 books (`ParserUtilities.removingSoftHyphens`); if one fails, the platform
-/// changed how it treats the character and the decision should be looked at again.
+/// Speech, search and braille for books that keep soft hyphens (U+00AD).
+/// The measurements of November 9, 2026 (readers/kf8-followups) led the
+/// MOBI 6 and KF8 readers to omit them (`ParserUtilities.removingSoftHyphens`).
+/// For every other book, check the spoken words and the positions in the original.
 ///
 /// - Search in Book: Foundation does not find the word, so a search leaves the marks out of what it looks through; a
 ///   regular expression meets them (this class).
@@ -321,6 +321,27 @@ final class SoftHyphenEffectTests: XCTestCase {
         reader.returnToSavedPosition()
         XCTAssertEqual(reader.currentCharacterOffset, match.location)
         XCTAssertEqual(reader.content?.chapters.first?.text, source)
+    }
+
+    /// Time skips in both directions land inside the second half of
+    /// "Timetable". The reader snaps to the whole word before mapping it.
+    @MainActor
+    func testTimeSkipsSnapToTheSameWordOnBothSidesOfTheMap() throws {
+        let reader = makeReader()
+        defer { reader.close() }
+        let content = try XCTUnwrap(reader.content)
+        let duration = content.estimatedReadingTime(wpm: reader.speechService.wordsPerMinute)
+        let secondsPerUnit = duration / Double(source.utf16.count)
+        let target = (prefix + "\u{AD}Time\u{AD}\u{AD}ta").utf16.count
+        for start in [0, (prefix + word + " ").utf16.count] {
+            reader.currentCharacterOffset = start
+            reader.skipByTime(seconds: Double(target - start) * secondsPerUnit)
+            XCTAssertEqual(reader.currentCharacterOffset, prefix.utf16.count)
+            XCTAssertEqual(reader.libraryViewModel.bookByID(reader.book.id)?.readingPosition?.characterOffset, prefix.utf16.count)
+            let play = try XCTUnwrap(reader.speechStartFromCursor())
+            XCTAssertEqual(play.offset, "Look here. ".utf16.count)
+            XCTAssertEqual(play.speech.offsetMap.toOriginal(play.offset), prefix.utf16.count + 1)
+        }
     }
 
     /// The same report a voice would give for a word fragment, supplied
