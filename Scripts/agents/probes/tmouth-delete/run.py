@@ -155,8 +155,11 @@ class Probe:
 
     @staticmethod
     def front():
-        """The app in front, as the system numbers it."""
-        return subprocess.run(["lsappinfo", "front"], capture_output=True, text=True, timeout=COMMAND_SECONDS).stdout.strip()
+        """The name of the app in front, which the system gives between quotation marks."""
+        def ask(*arguments):
+            return subprocess.run(["lsappinfo", *arguments], capture_output=True, text=True, timeout=COMMAND_SECONDS).stdout.strip()
+        said = ask("info", "-only", "name", ask("front"))
+        return said.split('"')[1] if said.startswith('"') else said
 
     def end(self):
         """Ends TextMouth by force, as a crash does, so that the file of its socket stays behind."""
@@ -179,6 +182,10 @@ class Probe:
                    answer.status == 1 and "It is open in a reader." in answer.errors and self.stays(crates))
 
         self.end()
+        # The listener works in another app. After the forced end of the one in front none is active, and then macOS
+        # brings whatever opens next to the front.
+        subprocess.run(["open", "-a", "Finder"], check=True, timeout=COMMAND_SECONDS)
+        time.sleep(3)
         before = self.front()
         answer = self.delete("-y", crates.title)
         self.check("with TextMouth closed the book goes to the Trash",
