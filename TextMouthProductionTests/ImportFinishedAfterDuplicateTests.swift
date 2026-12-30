@@ -60,6 +60,24 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: archive), before)
     }
 
+    /// A name already in a book may be longer in UTF-8 than one
+    /// TextMouth would generate. Keep it if the destination accepts it.
+    func testAnArchiveKeepsAnExistingNameThatFitsTheDisk() throws {
+        let name = String(repeating: "一", count: 90) + ".txt"
+        XCTAssertEqual(FileNameLength(of: name).units, 94)
+        XCTAssertEqual(name.utf8.count, 274)
+        let data = Data("A complete book.".utf8)
+        let folder = try makeSandboxDirectory("LongUTF8Name")
+        try data.write(to: folder.appendingPathComponent(name))
+        let archive = try makeTemporaryZip(prefix: "LongUTF8Name", entries: [name: data])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let result = try FileImportService.importZip(from: archive, toFolder: folderPath)
+        XCTAssertTrue(result.failures.isEmpty)
+        let book = try XCTUnwrap(result.books.first)
+        XCTAssertEqual(book.bookFileURL.lastPathComponent, name)
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), data)
+    }
+
     /// An archive of tracks has a different completion path. Neither
     /// after-import deletion nor iPhone Inbox cleanup may take its original.
     func testAnOversizedTrackNameKeepsTheOriginalAndNamesTheLostTrack() throws {
