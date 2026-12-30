@@ -103,6 +103,26 @@ struct SubstitutionPass: Equatable, Sendable {
             let end = range.length == 0 ? start : map.toSource(NSMaxRange(range) - 1) + 1
             return Self(range: NSRange(location: start, length: end - start), replacement: replacement)
         }
+
+        /// If only the breaks moved, align the letters one for one.
+        /// At each boundary retain the marks both spellings have in common.
+        func alignSoftHyphens(in original: Substring) -> OffsetMap? {
+            var before = original.utf16.makeIterator(), after = replacement.utf16.makeIterator()
+            var map = SpanReplacementMap(), cursor = 0
+            map.mapsWholeSpans = true
+            while true {
+                var left = before.next(), right = after.next(), old = 0, new = 0
+                while left == 0xAD { old += 1; left = before.next() }
+                while right == 0xAD { new += 1; right = after.next() }
+                guard left == right else { return nil }
+                if old != new {
+                    let kept = min(old, new)
+                    map.replace(sourceRange: (cursor + kept)..<(cursor + old), withLength: new - kept)
+                }
+                guard left != nil else { return map.offsetMap }
+                cursor += old + 1
+            }
+        }
     }
 
     /// A text that rules look in, with the folded copy that those of several
@@ -161,11 +181,14 @@ struct SubstitutionPass: Equatable, Sendable {
                 edits = replacements(of: rule, in: &current)
             }
             guard !edits.isEmpty else { continue }
-            let usesMarks = omissions.hasChanges || rule.rule.replacement.hasSoftHyphens
-            guard let stage = Self.applying(edits, to: current.text, keepMarkedSpans: usesMarks) else { continue }
+            // A mark elsewhere must not change an ordinary rule's map.
+            let changesMarks = rule.rule.replacement.hasSoftHyphens || (omissions.hasChanges && edits.contains {
+                omissions.toTarget(NSMaxRange($0.range)) - omissions.toTarget($0.range.location) != $0.range.length
+            })
+            guard let stage = Self.applying(edits, to: current.text, keepMarkedSpans: changesMarks) else { continue }
             current = SearchedText(stage.text)
             stages.append(stage.offsetMap)
-            if usesMarks {
+            if omissions.hasChanges || changesMarks {
                 let plain = stage.text.joiningSoftHyphens
                 joined = SearchedText(plain.text)
                 omissions = plain.map
@@ -280,6 +303,13 @@ struct SubstitutionPass: Equatable, Sendable {
             // A mark can become several words, or a run of marks can
             // disappear inside a match. Keep both directions within it.
             if keepMarkedSpans {
+                if let aligned = replacement.alignSoftHyphens(in: text[bounds]) {
+                    for edge in aligned.points {
+                        points.append((start + edge.targetPos, totalDelta + edge.cumulativeDelta))
+                    }
+                    totalDelta += lengthChange
+                    continue
+                }
                 guard lengthChange != 0 else { continue }
                 points.append((start, totalDelta))
             }

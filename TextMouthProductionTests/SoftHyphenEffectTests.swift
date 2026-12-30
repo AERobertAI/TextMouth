@@ -209,6 +209,46 @@ final class SoftHyphenEffectTests: XCTestCase {
         }
     }
 
+    /// Changing only the discretionary breaks must leave the spoken
+    /// letters in exactly the places they had with no rule at all.
+    @MainActor
+    func testRulesThatOnlyMoveBreaksPreserveEveryLetter() {
+        for (written, replacement) in [
+            ("ab", "ab\u{AD}"), ("a\u{AD}b", "ab"), ("\u{AD}ab", "a\u{AD}b"),
+            ("a\u{AD}b\u{AD}", "\u{AD}\u{AD}ab\u{AD}"), ("🧵\u{AD}ab", "🧵ab\u{AD}")
+        ] {
+            let rule = SubstitutionRule(pattern: written, replacement: replacement, caseSensitive: true)
+            let service = TextSubstitutionService(rules: [rule])
+            let text = written + " go"
+            let plain = inputs(text).prepare()
+            let speech = inputs(text, rules: service.substitutionPass).prepare()
+            XCTAssertEqual(speech.text, plain.text)
+            for map in [speech.offsetMap, service.transform(text).offsetMap] {
+                for offset in 0...text.utf16.count {
+                    XCTAssertEqual(map.toModified(offset), plain.offsetMap.toModified(offset))
+                }
+                for offset in 0...plain.text.utf16.count {
+                    XCTAssertEqual(map.toOriginal(offset), plain.offsetMap.toOriginal(offset))
+                }
+            }
+        }
+    }
+
+    /// A marked pattern elsewhere in the chapter must not change how
+    /// the reader resumes inside an ordinary pronunciation.
+    @MainActor
+    func testAnUnrelatedMarkDoesNotMoveAnotherRule() {
+        let pass = TextSubstitutionService(rules: [
+            SubstitutionRule(pattern: "Dr", replacement: "Doctor"),
+            SubstitutionRule(pattern: "re\u{AD}ad", replacement: "redd")
+        ]).substitutionPass
+        let plain = inputs("Dr read", rules: pass).prepare()
+        let marked = inputs("Dr re\u{AD}ad", rules: pass).prepare()
+        XCTAssertEqual(marked.text, "Doctor redd")
+        XCTAssertEqual(marked.offsetMap.toModified(1), plain.offsetMap.toModified(1))
+        XCTAssertEqual(marked.offsetMap.toOriginal(1), plain.offsetMap.toOriginal(1))
+    }
+
     /// Restoring an explicit spelling must account for the pauses that
     /// precede it, without skipping the rule at either end of the word.
     @MainActor
