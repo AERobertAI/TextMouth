@@ -359,6 +359,25 @@ final class TMouthTests: XCTestCase {
         XCTAssertFalse(TextMouthRuntime.isTerminalCommand)
     }
 
+    /// With a dash but no pipe, do not suggest replacing an earlier
+    /// result. A named book in the same invocation can still be saved.
+    func testMissingPipeIsReportedBeforeAnOccupiedOutput() throws {
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+        let target = folder.appendingPathComponent("stdin.txt")
+        let old = Data("Keep this.".utf8)
+        try old.write(to: target)
+        let single = call(["convert", "-", "-o", target.path])
+        refused(single)
+        XCTAssertEqual(single.error, TMouthWording.noInput + "\n")
+
+        let file = try TextPipelineFixtures.writeText("Next.", named: "Note.md", for: self)
+        let batch = call(["convert", "-ttxt", "-o", folder.path, "-", file.path])
+        XCTAssertEqual(batch.status, 1)
+        XCTAssertEqual(batch.error, "-: " + TMouthWording.noInput + "\n")
+        XCTAssertTrue(batch.text.hasSuffix("/Note.txt\n"))
+        XCTAssertEqual(try Data(contentsOf: target), old)
+    }
+
     /// Split a multibyte letter across two reads and check that the
     /// reader consumes the rest without mistaking a full chunk for EOF.
     func testRedirectedInputIsReadToTheEnd() throws {
@@ -381,6 +400,18 @@ final class TMouthTests: XCTestCase {
         refused(result)
         XCTAssertEqual(result.error, TMouthWording.destination + "\n")
         XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "Check the total.")
+
+        // The first output aliases the last input, which has no path
+        // in the arguments. Protect the redirect before any writer runs.
+        let folder = try TextPipelineFixtures.temporaryFolder(for: self)
+        let link = folder.appendingPathComponent("Note.txt")
+        try FileManager.default.linkItem(at: file, to: link)
+        let note = try TextPipelineFixtures.writeText("Other.", named: "Note.md", for: self)
+        let batch = call(["convert", "-fttxt", "-o", folder.path, note.path, "-"], input: handle)
+        XCTAssertEqual(batch.status, 1)
+        XCTAssertEqual(batch.error, "Note.md: " + TMouthWording.destination + "\n")
+        XCTAssertTrue(batch.text.hasSuffix("/stdin.txt\n"))
+        XCTAssertEqual(try String(contentsOf: link, encoding: .utf8), "Check the total.")
     }
 
     /// The filename supplies no hint in a pipe. Compare each supported

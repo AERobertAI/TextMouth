@@ -140,18 +140,20 @@ extension TMouth {
                 if let id = FileIdentity(of: file.url) { inputs.insert(id) }
             }
         }
-        // With shell redirection the input can be the output itself or
-        // another link to it, even though its only name here is a dash.
-        if request.pipeIndex != nil, let input {
-            var status = stat()
-            guard fstat(input.fileDescriptor, &status) == 0 else { throw Failure(message: TMouthWording.noInput) }
-            inputs.insert(FileIdentity(status))
-        }
         // Resolve every destination before any read can pause for a
         // password. Keep a refusal with its file so the others still run.
         let plans = files.map { file in
             let sibling = file.url.deletingPathExtension().appendingPathExtension(writer?.fileExtension ?? "txt")
-            let target = Result { try request.destination(default: sibling, in: folder, protecting: file.pipedAs == nil ? file.url : nil) }
+            let target = Result {
+                // Protect a redirect from every writer, even when the
+                // shell supplied only a dash and an open descriptor.
+                if file.pipedAs != nil {
+                    guard let input = pipedInput, let id = BookExportService.ItemIdentity(ofDescriptor: input.fileDescriptor)
+                    else { throw Failure(message: TMouthWording.noInput) }
+                    inputs.insert(id.file)
+                }
+                return try request.destination(default: sibling, in: folder, protecting: file.pipedAs == nil ? file.url : nil)
+            }
             return (file: file, target: target)
         }
         return try each(plans, name: { $0.file.diagnosticName }) { command, plan in

@@ -321,12 +321,19 @@ struct TMouth {
         }
     }
 
+    /// Never wait for typing. Conversion checks this before considering
+    /// whether an existing output may be replaced.
+    var pipedInput: FileHandle? {
+        guard let input, isatty(input.fileDescriptor) == 0 else { return nil }
+        return input
+    }
+
     /// Read through short writes to EOF without waiting for typing.
     /// When two formats share a pipe, inspect the prefix once at the
     /// smaller limit and continue only if that limit does not apply.
     func pipedData(smallerLimit: Int = .max, applies: (Data) -> Bool = { _ in false }) throws -> Data {
         let missing = Failure(message: TMouthWording.noInput)
-        guard let input, isatty(input.fileDescriptor) == 0 else { throw missing }
+        guard let input = pipedInput else { throw missing }
         var data = Data()
         var limit = max(0, min(DocumentByteLimit.current, Int64(smallerLimit)))
         while true {
