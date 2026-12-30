@@ -3,7 +3,8 @@
 // The Audio pitch of an audiobook is made by a tap that runs Apple's time-pitch unit, which holds back about 93 ms.
 // To give those back, TextMouth has to know what a live player does, which no document says: which part of the file each
 // call of the tap gets, how the player's clock stands to what is heard, and what clock, calls, and sound do at a file's
-// end, at `forwardPlaybackEndTime`, after a pause, a seek, and a change of speed, and between two files of a queue.
+// end, at `forwardPlaybackEndTime`, after a pause, a seek, and a change of speed, between two files of a queue, and when a tap
+// joins an item that plays already.
 //
 // run.py builds this and runs it on GitHub's Macs only, as it plays a test signal and listens to the Mac's own output,
 // with whatever permission the Mac already has.
@@ -653,8 +654,10 @@ let listener = Listener()
 
 @MainActor
 /// Plays `urls` from `from` with a tap of `kind` for each item, and prints what the clock, the tap, and the Mac's output did.
-func play(_ name: String, _ urls: [URL], tap kind: TapKind?, speed: Float = 1, from: Double, ending: Ending = .pause, clipEnd: Double? = nil,
-          during: ((Stage) -> Void)? = nil) {
+/// With `joinsAt` the first item plays without its tap up to there and is held while the tap joins, as the app does with a first
+/// pitch set while a file plays.
+func play(_ name: String, _ urls: [URL], tap kind: TapKind?, joinsAt: Double? = nil, speed: Float = 1, from: Double, ending: Ending = .pause,
+          clipEnd: Double? = nil, during: ((Stage) -> Void)? = nil) {
     ran += 1
     print("\n== \(name)")
     let items = urls.map { url in
@@ -663,19 +666,21 @@ func play(_ name: String, _ urls: [URL], tap kind: TapKind?, speed: Float = 1, f
         return item
     }
     var taps = [ProbeTap]()
-    for item in items {
-        if let kind {
-            let tap = ProbeTap(kind)
-            taps.append(tap)
-            var joined = false
-            item.asset.loadTracks(withMediaType: .audio) { tracks, _ in
-                DispatchQueue.main.async {
-                    if let track = tracks?.first { item.audioMix = tap.mix(for: track) }
-                    joined = true
-                }
+    /// Gives `item` a tap of `kind`, and waits until it has joined the item's mix.
+    func join(_ item: AVPlayerItem, _ kind: TapKind) {
+        let tap = ProbeTap(kind)
+        taps.append(tap)
+        var joined = false
+        item.asset.loadTracks(withMediaType: .audio) { tracks, _ in
+            DispatchQueue.main.async {
+                if let track = tracks?.first { item.audioMix = tap.mix(for: track) }
+                joined = true
             }
-            if !wait(5, until: { joined }) { print("  the track never loaded") }
         }
+        if !wait(5, until: { joined }) { print("  the track never loaded") }
+    }
+    for item in items {
+        if let kind, joinsAt == nil { join(item, kind) }
         if let clipEnd { item.forwardPlaybackEndTime = CMTime(seconds: clipEnd, preferredTimescale: 48_000) }
     }
     let player = AVQueuePlayer(items: items)
@@ -713,6 +718,14 @@ func play(_ name: String, _ urls: [URL], tap kind: TapKind?, speed: Float = 1, f
     stage.seek(to: from)
     player.rate = speed
     stage.note("rate \(speed)")
+    if let kind, let joinsAt {
+        stage.waitForClock(joinsAt)
+        player.rate = 0
+        stage.note("held at \(s3(player.currentTime().seconds))")
+        join(items[0], kind)
+        player.rate = speed
+        stage.note("joined, and played on from \(s3(player.currentTime().seconds))")
+    }
     if let during { during(stage) }
     if !wait(9, until: { ended >= items.count }) { stage.note("no end notice of the last item") }
     wait(0.5)
@@ -910,14 +923,27 @@ func playAll(in folder: URL, listening way: String) throws {
             wait(0.5)
         }
     }
-    play("pause, seek back by the delay, play, unit", [one], tap: .unitHoldingEnd, from: 0.6) { stage in
-        stage.waitForClock(1.4)
-        stage.player.pause()
-        let place = stage.player.currentTime().seconds
-        stage.seek(to: place - tail)
-        wait(0.6)
-        stage.note("played on from \(s3(stage.player.currentTime().seconds))")
-        stage.player.rate = 1
+    for speed in [1.0, 2] {
+        play("pause, seek back by the delay, play, unit, speed \(speed)", [one], tap: .unitHoldingEnd, speed: Float(speed), from: 0.6) { stage in
+            stage.waitForClock(1.4)
+            stage.player.pause()
+            let place = stage.player.currentTime().seconds
+            stage.seek(to: place - tail * speed)
+            wait(0.6)
+            stage.note("played on from \(s3(stage.player.currentTime().seconds))")
+            stage.player.rate = Float(speed)
+        }
+        // The marks keep their frequencies at this pitch, so those before the tap joined are known as well.
+        play("a tap joins while it plays, unit, speed \(speed)", [one], tap: TapKind(pitch: 1.0001, holdsEnd: -1), joinsAt: 1.4, speed: Float(speed), from: 0.6)
+    }
+    play("speed 1 to 2 to 1.1, each from the place heard, unit", [one], tap: .unitHoldingEnd, from: 0.6) { stage in
+        for (clock, old, new) in [(1.4, 1.0, 2.0), (2.6, 2.0, 1.1)] {
+            stage.waitForClock(clock)
+            // The app asks for the new speed before the seek has landed.
+            stage.seek(to: stage.player.currentTime().seconds - tail * old)
+            stage.player.rate = Float(new)
+            stage.note("speed \(new)")
+        }
     }
 
     // Fetching the most frames a call may, and other sample rates.
