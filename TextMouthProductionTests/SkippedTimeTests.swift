@@ -195,6 +195,42 @@ final class SkippedTimeTests: XCTestCase {
         XCTAssertEqual(old.measured.map(\.length), [3, 3])
     }
 
+    /// When an edit moves a heading, the record has only the saved place's
+    /// measure and the reader has all the pieces. Either can take the other's
+    /// move. Changing the reach at the same heading still wins over a move.
+    func testAStoredSkipMovesWithItsHeadingDespiteItsShorterMeasure() throws {
+        let heading = Heading(level: 1, text: "Fares")
+        let chapter = Chapter(text: "Fares\nZones", headings: [
+            heading, Heading(level: 2, text: "Zones", characterOffset: 6)
+        ])
+        let index = BookContentIndex.build(fromChapters: [chapter], format: .txt)
+        var live = book(.txt, skipping: [SkippedHeading(heading, includesSubheadings: true)],
+                        at: ReadingPosition(characterOffset: 2))
+        XCTAssertTrue(live.measureSkippedSections(in: index))
+        let original = live.relocatablePlaces
+        let newHeading = Heading(level: 1, text: "Fares", chapterIndex: 1)
+        var moved = original
+        moved.skippedHeadings = original.skippedHeadings.map { $0.moved(to: newHeading, anchor: $0.anchor) }
+        let move = MovedPlaces(bookID: live.id, original: original, moved: moved, snapshot: nil)
+
+        // A rebuild takes the moves into the latest record, then narrows
+        // the moves it gives the reader to those the record accepted.
+        let record = try JSONDecoder().decode(BookInfo.self, from: JSONEncoder().encode(live.makeBookInfo()))
+        var saved = Book(record: record, filePath: live.filePath, folderPath: "", tmbDirectoryName: "")
+        XCTAssertTrue(saved.takeMovedPlaces(original: original, moved: moved))
+        XCTAssertEqual(saved.skippedHeadingIDs, [newHeading.id])
+        let reopened = try JSONDecoder().decode(Book.self, from: JSONEncoder().encode(saved))
+        let taken = move.taken(by: reopened)
+        XCTAssertTrue(live.takeMovedPlaces(original: taken.original, moved: taken.moved))
+        XCTAssertEqual(live.skippedHeadingIDs, [newHeading.id])
+        XCTAssertEqual(live.skippedHeadings?.first?.includesSubheadings, true)
+
+        saved.setSkippedHeadings([SkippedHeading(heading)])
+        XCTAssertFalse(saved.takeMovedPlaces(original: original, moved: moved))
+        XCTAssertEqual(saved.skippedHeadings, [SkippedHeading(heading)])
+        XCTAssertEqual(move.taken(by: saved).moved.skippedHeadings, original.skippedHeadings)
+    }
+
     // MARK: - In an Open Reader
 
     /// A comic may have a heading per page. Measure the whole reader action

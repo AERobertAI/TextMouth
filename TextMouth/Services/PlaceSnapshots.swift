@@ -349,9 +349,7 @@ final class MovedPlaces: Equatable, Sendable {
         }
 
         // The skips, as one: both lists moved, or both as they were.
-        let skipsMoved = (committed.skippedHeadings ?? []) == moved.skippedHeadings
-            && (committed.waitingSkippedHeadings ?? []) == moved.waitingSkippedHeadings
-        if !skipsMoved {
+        if !committed.holdsSkips(of: moved) {
             narrowed.skippedHeadings = original.skippedHeadings
             narrowed.waitingSkippedHeadings = original.waitingSkippedHeadings
         }

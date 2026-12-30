@@ -3288,14 +3288,30 @@ extension Book {
             return now
         }
 
-        // The skips, as one: both lists, or neither.
-        if (skippedHeadings ?? []) == original.skippedHeadings,
-           (waitingSkippedHeadings ?? []) == original.waitingSkippedHeadings {
+        // Leave the current measures alone when only other places moved.
+        if (original.skippedHeadings != moved.skippedHeadings || original.waitingSkippedHeadings != moved.waitingSkippedHeadings),
+           holdsSkips(of: original) {
             setSkippedHeadings(moved.skippedHeadings)
             waitingSkippedHeadings = SkippedHeading.stored(moved.waitingSkippedHeadings)
         }
 
         return relocatablePlaces != before
+    }
+
+    /// A reader has every piece of a skipped section, the record only a
+    /// measure at the saved place. Neither that difference nor a fresh
+    /// measurement is a reason to refuse a move. Check both lists together,
+    /// including the reach, anchors and any keys a newer version left.
+    func holdsSkips(of places: PlaceRelocator.Places) -> Bool {
+        // Compare the rest of each skip exactly as before.
+        func same(_ held: SkippedHeading, _ saved: SkippedHeading) -> Bool {
+            var held = held, saved = saved
+            held.forgetMeasure()
+            saved.forgetMeasure()
+            return held == saved
+        }
+        return (skippedHeadings ?? []).elementsEqual(places.skippedHeadings, by: same)
+            && (waitingSkippedHeadings ?? []).elementsEqual(places.waitingSkippedHeadings, by: same)
     }
 
     /// Whether the place `held` is `original` as the library index and the
