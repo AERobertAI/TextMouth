@@ -3730,11 +3730,18 @@ enum FileImportService {
     ///
     /// Earlier versions kept a folder from a CD, such as an RTFD document, as
     /// read-only as it was there, and nothing in it could be deleted (B340).
+    /// - Parameters:
+    ///   - movesToTrash: Where the package goes when the listener chose it
+    ///     for this one removal, as `tmouth delete` does; no setting is read.
+    ///   - trashItem: The Trash; a test gives its own.
     @MainActor
-    static func deleteBookPackage(_ book: Book) throws {
+    static func deleteBookPackage(
+        _ book: Book, movesToTrash: Bool = ConfigService.shared.config.moveToTrashInsteadOfDeleting,
+        trashItem: (URL) throws -> Void = FileImportService.moveToTrash
+    ) throws {
         let tmbDir = try managedPackageURLForDeletion(book)
         DatalessFiles.withoutDownloading { SavedFile.forAll(in: tmbDir, SavedFile.makeWritable) }
-        try removeItemRespectingTrashSetting(at: tmbDir)
+        try removeItemRespectingTrashSetting(at: tmbDir, movesToTrash: movesToTrash, trashItem: trashItem)
     }
 
     /// Whether `book`'s row names a package the library manages, by its
@@ -3820,16 +3827,18 @@ enum FileImportService {
     /// A Trash failure is surfaced to the caller and never converted into an
     /// unconfirmed permanent deletion. So is one for an item that can't be
     /// looked for now: only an item certainly gone needs no removal (B253).
+    /// - Parameter movesToTrash: The setting, unless the caller was told.
     @MainActor
     static func removeItemRespectingTrashSetting(
         at url: URL,
+        movesToTrash: Bool = ConfigService.shared.config.moveToTrashInsteadOfDeleting,
         trashItem: (URL) throws -> Void = FileImportService.moveToTrash,
         removeItem: (URL) throws -> Void = { item in
             try FileManager.default.removeItem(at: item)
         }
     ) throws {
         guard !MaintenanceFileAccess.live.isGone(url) else { return }
-        if ConfigService.shared.config.moveToTrashInsteadOfDeleting {
+        if movesToTrash {
             try trashItem(url)
         } else {
             try removeItem(url)
