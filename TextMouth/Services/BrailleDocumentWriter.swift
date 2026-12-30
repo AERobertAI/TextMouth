@@ -152,16 +152,19 @@ enum BrailleDocumentWriter {
     private static func prepare(_ block: BraillePrintBlock, contracted: Bool, equations: inout [Splice]) -> EmphasizedText {
         let source = block.print, scalars = Array(source.text.unicodeScalars)
         var result = EmphasizedText(), start = 0
-        // A unit may start in the next run. An invisible mark can disappear
-        // during translation, leaving 4 beside cm and turning it into 43m.
-        func boundary(_ scalar: Unicode.Scalar) -> Bool {
-            scalar.properties.isWhitespace || Character(scalar).isPunctuation || Character(scalar).isSymbol
+        // Keep an unspaced word together. Numeric mode survives a period
+        // or comma (4.b, RUEB 6.5.2), and invisible marks may disappear.
+        func boundary(_ side: some Sequence<Unicode.Scalar>) -> Bool {
+            for scalar in side {
+                if scalar.properties.isWhitespace || scalar.properties.generalCategory == .dashPunctuation { return true }
+                if !Character(scalar).isPunctuation && !Character(scalar).isSymbol { return false }
+            }
+            return true
         }
         for span in block.equations {
             let range = span.range
             guard range.lowerBound >= start, range.upperBound <= scalars.count, !range.isEmpty,
-                  scalars[..<range.lowerBound].last.map(boundary) != false,
-                  scalars[range.upperBound...].first.map(boundary) != false,
+                  boundary(scalars[..<range.lowerBound].reversed()), boundary(scalars[range.upperBound...]),
                   let math = UEBMathTranslator.translation(Data(span.mathML.utf8), contracted: contracted) else { continue }
             result.append(printForBraille(source.slice(start..<range.lowerBound, scalars: scalars)))
             start = range.upperBound

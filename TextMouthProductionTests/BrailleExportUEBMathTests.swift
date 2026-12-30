@@ -260,13 +260,22 @@ final class BrailleExportUEBMathTests: XCTestCase {
             paragraphs.append(.paragraph([four, ExportRun(separator + "cm")]))
             paragraphs.append(.paragraph([ExportRun("4" + separator), unit]))
         }
+        var expected = Array(repeating: "⠀⠀⠼⠙⠰⠉⠍", count: paragraphs.count)
+        // A decimal point or comma can belong to the next print run.
+        // Without the letter sign in 4.cm the c would be read as a 3.
+        for (mark, cell) in [(".", "⠲"), (",", "⠂")] {
+            paragraphs.append(.paragraph([four, ExportRun(mark + "cm")]))
+            paragraphs.append(.paragraph([ExportRun("4" + mark), unit]))
+            paragraphs.append(.paragraph([four, ExportRun(mark + "3")]))
+            expected += ["⠀⠀⠼⠙" + cell + "⠰⠉⠍", "⠀⠀⠼⠙" + cell + "⠰⠉⠍", "⠀⠀⠼⠙" + cell + "⠉"]
+        }
         let book = ExportDocument(book: ExportBookDetails(title: ""), blocks: paragraphs)
         let blocks = BrailleExportBlocks.printBlocks(of: book)
         let folder = try makeSandboxDirectory("UEBMeasure")
         for table in ["en-ueb-g1.ctb", "en-ueb-g2.ctb"] {
             let options = BrailleExportOptions(page: BraillePageFormat(numbersPages: false), table: table)
             let rows = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: folder).flatMap { $0 }
-            XCTAssertEqual(rows.filter { !$0.isEmpty }, Array(repeating: "⠀⠀⠼⠙⠰⠉⠍", count: paragraphs.count), table)
+            XCTAssertEqual(rows.filter { !$0.isEmpty }, expected, table)
         }
     }
 
