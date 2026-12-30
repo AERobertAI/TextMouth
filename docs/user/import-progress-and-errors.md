@@ -31,8 +31,15 @@ How books are added is in [Adding books](adding-books.md).
 
 - Once a book of several is done, the overlay gives the time left, as in "About 4 minutes left" or "Less than a minute left".
 - It weighs each book still to come by its size where that tells its time, as an EPUB's, PDF's, Word document's, or text file's does, so a large book still to come counts for more, while an audiobook's file, a DAISY book, or an .rtfd folder counts at the average time such books took.
+- Time the Mac slept, or the iPhone kept TextMouth paused while you were in another app, doesn't count.
 - When more imports wait behind the one shown, the overlay says how many, as in "2 more imports waiting", until Cancel is pressed.
+- You can rename, move or delete the library folder you chose while imports wait: their books go into it at its new place, or into the folder above a deleted one.
 - Once a book has taken 10 seconds, the overlay says for how long, as in "1 minute, 5 seconds on this book", in steps of 5 seconds, so a stuck book shows as a time growing on one step.
+- A Mac you leave alone stays awake until the import is done, and so does one that runs Redo Text Extraction or Describe Pictures, or moves the library to another folder.
+  The display can still turn off, and a MacBook sleeps when you close it: the work then goes on once it wakes.
+  While an import waits for your answer, such as an archive's password, the Mac may sleep.
+- An iPhone keeps its screen on for such work instead, so it doesn't lock by itself.
+  Lock it yourself, or go to another app, and most of the work pauses until you are back.
 
 ### What VoiceOver hears
 <!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift -->
@@ -93,6 +100,9 @@ How books are added is in [Adding books](adding-books.md).
   Waiting messages with the same title in a row share an alert, one per line.
 - On the iPhone, alerts and import questions take turns and wait for a sheet or editor to close.
   If the file picker fails, Nothing Imported gives the system's reason.
+- On the iPhone, files you choose together come in together.
+  If one of them can't be read or downloaded from iCloud, none is imported, and Nothing Imported names that one.
+  Choose the others again without it.
 
 ### A file sent to the iPhone that wasn't imported
 <!-- id: sent-file-not-imported; keys: AirDrop, Files Not Imported, Try Again, Remove, Keep, failed import; src: TextMouth/Phone/PhoneSentFiles.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/App/PhoneRootView.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift -->
@@ -295,7 +305,8 @@ So nothing is said of an EPUB that lost pictures and nothing else.
 - Some are refused with words about the password: Word 6 or 95 documents, the old XOR protection, and OpenDocument files with a protection scheme TextMouth does not know.
 - A PDF, a Word (.docx or Word 97-2003 .doc) document, an OpenDocument text, spreadsheet, or presentation, or a ZIP-based book (EPUB, DAISY, comic archive, KFX) that a password protects is added locked.
   When you add one such book by itself, a question asks for its password first, with Show password, Remember this password, Cancel, Import Locked and Unlock.
-  A wrong password keeps it open, and VoiceOver says "Wrong password.
+  A wrong password stays selected for replacement.
+  VoiceOver says "Wrong password.
   Try again."
   Its heading names the book, as in "Add “Harbour Pilots”".
   When you add several files, a folder or an archive, the books come in locked, and one question at the end asks for their password.
@@ -311,14 +322,20 @@ So nothing is said of an EPUB that lost pictures and nothing else.
   TextMouth holds a protected ZIP-based book in memory to unlock it.
   If the file or its unpacked contents exceed 512 MB, or a file inside exceeds its own limit, unlocking that book on its own says "The file is too large for TextMouth to open."
   For a password-protected .cbr or .cb7 comic on the iPhone, the unpacked copy must fit in 256 MiB.
-  Opening it asks for the password, unless a remembered one fits; Remember this password keeps it in this device's Keychain, and Remove the password from this book rewrites the book's own file without it.
-  Remove Password…, in the Book menu on the Mac and in Book Settings from the open book on the iPhone, does the same later, once the book is unlocked.
-  It asks first, since anyone who has the book's file can then read it, and Return and Escape press Cancel.
+  Opening it asks for the password unless a remembered one fits.
+  Remember this password keeps it in this device's Keychain.
+  [Removing the password](book-passwords.md#changing-or-removing-a-password) rewrites the book's own file without it.
+  At the confirmation for Remove Password…, Return and Escape press Cancel.
   The original file you imported keeps its password.
   If the file can't be rewritten, as on a full disk, VoiceOver says so, and the book stays as it was, with its password.
   A Word 97-2003 document whose title and author are locked too keeps its password, since removing it would lose them; VoiceOver says to remove it in Word.
-  While it is open nothing of its text is written to disk: no text cache, headings, search text, or saved words, and its sections cannot be skipped.
+  TextMouth can [keep the text encrypted](book-passwords.md#keeping-the-text-for-next-time) so the book opens faster next time.
+  Sections of a protected book cannot be skipped.
   A PDF that only restricts copying or printing is not locked and imports as usual.
+
+### One password for a collection
+<!-- id: import-password-collection; keys: ZIP, RAR, 7z, audiobook, archive password; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Archives/EncryptedArchive.swift -->
+
 - A ZIP, RAR, or 7z archive whose files a password protects, when it holds several books or an audiobook's tracks, asks for its password once, in a panel headed Unlock and the archive's name, which says "This archive is protected by a password."
   Remember this password keeps it in the Keychain, and TextMouth tries remembered passwords before asking you.
   If checking them takes too much work for a RAR or 7z archive, TextMouth asks you to enter the password.

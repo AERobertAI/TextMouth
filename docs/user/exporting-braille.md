@@ -21,6 +21,7 @@ In British braille three typed hyphens make one dash, so "them---eh" comes back 
 The dash in "his --there" keeps its two cells even with a space on only one side.
 The letters i and o beside a dash stay lowercase, as does the s in "CD's—it".
 In American braille the pound sign, § and ¶, and the marks inside a word such as "a.m.", have their own cells.
+In Unified English Braille a typed quotation mark is written as the opening or the closing one, as its place shows, also after a dash or before a comma.
 Contracted British braille keeps its short forms inside longer words, as in "greatest", where its rules let it.
 It spells out "as" in "as'll", which older exports wrote the same way as "z'll".
 Web addresses and file names are in each code's own computer braille, and "æ" and "œ" are two letters each.
@@ -110,7 +111,7 @@ TextMouth uses the six-dot signs of the computer code the table chose for the ad
 If you add the file back to TextMouth, some tables read the address in the book's own alphabet.
 
 ## The braille layout
-<!-- id: export-braille-layout; keys: heading cells, paragraph indent, list indent, page number, blank lines; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
+<!-- id: export-braille-layout; keys: heading cells, paragraph indent, list indent, page number, blank lines, poem, line breaks; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleLayout.swift, TextMouth/Export/BraillePrintBlock.swift -->
 
 The layout:
 
@@ -118,10 +119,13 @@ The layout:
   Heading 3 starts at cell 5, and headings 4 to 6 at cell 7, each with a blank line before.
   A heading is never the last text on a page, unless it ends the book.
 - A paragraph starts in cell 3 and runs over in cell 1.
+- The lines of a poem, an address, or any other paragraph with line breaks start in cell 1 and run over in cell 3.
+  A blank line comes before them and after them, and between two stanzas.
 - A list item starts in cell 1 and runs over in cell 3, and each level of a nested list starts two cells further in.
   A blank line comes before a list and after it, and none between its items; a list right after a heading in cell 5 or 7 has none before it.
   An item that runs over starts on a page with room for its first two lines.
   An ordered list's items begin with their number and a period.
+  After a line break in an item, the next line starts where the item runs over.
 - When "Braille page numbers" is checked, a page's last line carries its braille page number at the right, so a page holds one line of text fewer than "Lines per page" says.
 
 ## The pages of the printed book
@@ -188,6 +192,7 @@ The cut adds no hyphen or continuation indicator yet.
 <!-- id: export-braille-read-back; keys: heading levels, import of braille, levels 1 and 2; src: TextMouth/Services/Export/BrailleExportWriters.swift -->
 
 TextMouth reads its own braille back with fewer heading levels than it wrote: levels 1 and 2 are both centered, so they read back as level 1; level 3, at cell 5, as level 2; and levels 4 to 6, at cell 7, as level 3 (see [What TextMouth reads](reads-daisy-and-braille.md)).
+The lines of a stanza read back as one paragraph unless one of them runs over.
 
 ## Stop during a braille translation
 <!-- id: export-braille-stop; keys: translation, Stop; src: TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/InProcessEngine.swift -->

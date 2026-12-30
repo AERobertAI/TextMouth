@@ -5,11 +5,12 @@ import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Adding a password-protected book (FR41): it comes in locked, with nothing
-/// of its text read or written, and opening it afterwards writes nothing
-/// into its package either. The PDF is locked by PDFKit in this test's own
+/// of its text read or written. A later opening writes at most the optional
+/// sealed reading. The PDF is locked by PDFKit in this test's own
 /// folder, the library is the hosted test's sandbox, and the credential
 /// store is in memory.
 @MainActor
@@ -82,13 +83,14 @@ final class ProtectedImportTests: XCTestCase {
         }.sorted()
     }
 
-    /// No file of `package` holds the fixture's heading, in any case, and its record's index is empty.
+    /// No file of `package` holds the fixture's heading, in any case, and its record's index is empty, or gone as the
+    /// library's look at the locked book leaves it.
     private func assertNoZebra(in package: URL) throws {
         for name in try files(in: package) {
             let data = try Data(contentsOf: URL(fileURLWithPath: package.resolvingSymlinksInPath().path + name))
             XCTAssertNil(String(decoding: data, as: UTF8.self).lowercased().range(of: "zebra"), "\(name) holds a heading")
         }
-        XCTAssertEqual(try BookInfo.load(from: package).contentIndex?.chapters.count, 0)
+        XCTAssertEqual(try BookInfo.load(from: package).contentIndex?.chapters.count ?? 0, 0)
     }
 
     /// No file of `package` holds `words` in plain bytes.
@@ -692,13 +694,30 @@ final class ProtectedImportTests: XCTestCase {
         XCTAssertEqual(record.contentIndex?.chapters.count, 0)
     }
 
-    /// A book already added locked opens with its password, reads from memory, and writes nothing into its package.
+    /// A locked book may keep only the sealed reading, never the plain
+    /// text or the headings it supplies to the reader window.
+    func testOpeningAnAddedBookWritesOnlySealedText() throws {
+        try checkOpening(keepingText: true)
+    }
+
+    /// Opting out restores the memory-only opening of an older release.
     func testOpeningAnAddedBookWritesNothingIntoItsPackage() throws {
+        try checkOpening(keepingText: false)
+    }
+
+    /// Exercise the same reader, saves and file scan for both choices.
+    private func checkOpening(keepingText: Bool) throws {
         try prepare()
+        let preferences = TextMouthRuntime.current.preferences
+        let beforeChoice = preferences.object(forKey: SealedText.preference.key)
+        defer { preferences.set(beforeChoice, forKey: SealedText.preference.key) }
+        SealedText.preference.write(keepingText, to: preferences)
         let imported = try FileImportService.importFileWithReport(from: try lockedPDF())
         let book = imported.book
         let package = book.tmbDirectory
-        let before = try files(in: package)
+        // The library's look at the locked book retires the empty index of its import, whenever it comes to it.
+        let index = "/" + TextMouthPaths.contentIndexFileName
+        let before = try files(in: package).filter { $0 != index }
         let library = LibraryViewModel()
         library.library = Library(books: [book])
         let reader = ReaderViewModel(
@@ -731,7 +750,12 @@ final class ProtectedImportTests: XCTestCase {
         try assertNoZebra(in: package)
 
         reader.close()
-        XCTAssertEqual(try files(in: package), before, "opening, reading, and closing wrote no file")
+        let after = try files(in: package).filter { $0 != index }
+        if keepingText {
+            XCTAssertEqual(after, (before + ["/" + SealedText.name]).sorted(), "only a sealed reading")
+        } else {
+            XCTAssertEqual(after, before, "opening, reading, and closing wrote no file")
+        }
         try assertNoWords(in: package, "after the book was open")
     }
 
@@ -770,12 +794,28 @@ final class ProtectedImportTests: XCTestCase {
         try LibraryFixture.write(Library(books: [book], folders: [BookFolder(name: LibraryFixture.folderName)]), to: fixture.root)
         let leftover = book.tmbDirectory.appendingPathComponent(ProtectionRemoval.temporaryPrefix + UUID().uuidString)
         try Data(words.utf8).write(to: leftover)
+        // A cut during unpacking can precede even the exchange journal.
+        let active = try ImportStaging.forProtection(of: book.tmbDirectory, reading: true)
+        defer { active.discard() }
+        let abandoned = [MachineLocalPaths.importStaging, book.tmbDirectory.deletingLastPathComponent()].map {
+            $0.appendingPathComponent(ImportStaging.freshName(), isDirectory: true)
+        }
+        for stage in abandoned {
+            try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: true)
+            try SavedFile.write(Data(words.utf8), to: stage.appendingPathComponent("Part"))
+            addTeardownBlock { try? FileManager.default.removeItem(at: stage) }
+        }
 
         let model = LibraryViewModel(dataDirectoryEnvironment: fixture.environment)
         XCTAssertTrue(model.hasStartedLibrary, "the library did not start")
         XCTAssertTrue(model.library.books.contains { $0.id == book.id }, "the index was not read")
         let swept = await eventually(timeout: 10) { !FileManager.default.fileExists(atPath: leftover.path) }
         XCTAssertTrue(swept, "the launch left the plain copy in the package")
+        let cleaned = await eventually(timeout: 10) {
+            abandoned.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) }
+        }
+        XCTAssertTrue(cleaned, "A stopped reading or removal left its unwrapped copy behind")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: active.directory.path), "An active reading was swept")
         XCTAssertTrue(FileManager.default.fileExists(atPath: book.bookFileURL.path), "the book's own file stays")
     }
 

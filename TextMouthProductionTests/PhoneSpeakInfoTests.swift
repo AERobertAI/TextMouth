@@ -253,10 +253,10 @@ final class PhoneSpeakInfoTests: XCTestCase {
         let rows = PhoneLibraryFixture.rows(of: model).sections.flatMap(\.rows)
 
         let bookRow = try XCTUnwrap(rows.first { $0.id == .book(book.id) })
-        XCTAssertEqual(bookRow.commands.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .remove])
+        XCTAssertEqual(bookRow.commands.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .setPassword, .remove])
         XCTAssertEqual(
             bookRow.offeredCommands.map(\.action),
-            [.bookInfo, .addToReadingList, .moveToFolder, .export, .remove, .spokenInfo(.brief), .spokenInfo(.full)]
+            [.bookInfo, .addToReadingList, .moveToFolder, .export, .setPassword, .remove, .spokenInfo(.brief), .spokenInfo(.full)]
         )
         XCTAssertEqual(bookRow.offeredCommands.suffix(2).map(\.title), ["Speak Info", "Speak Full Info"])
 

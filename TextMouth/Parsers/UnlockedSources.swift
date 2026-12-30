@@ -12,6 +12,8 @@ import ZIPFoundation
 /// book's own file has, found by looking at the file and never by asking for
 /// the password. DRM is not here: it is refused where each format is read.
 package enum ProtectionScheme: String, Sendable, Equatable {
+    /// TextMouth's own encrypted book, of any non-audio format.
+    case sealed
     /// A ZIP archive whose entries are encrypted (ZipCrypto or WinZip AES),
     /// and every format inside one: EPUB, DAISY, comic archives, DOCX or
     /// ODT zipped with a password.
@@ -39,22 +41,31 @@ package enum ProtectionScheme: String, Sendable, Equatable {
 
 /// Whether a book's file is protected by a password, by looking at the file.
 /// The checks read little (a ZIP's central directory, a PDF's header), and
-/// each answer is kept by the file's path, size, and date, so a library of
+/// each answer is kept by path, format and file stamp, so a library of
 /// thousands is looked at once. Nothing is stored in a book's record: the
 /// record and `library.json` keep their formats, and an older TextMouth
 /// reads the same files without a surprise.
 package enum ProtectionDetector {
 
-    /// What was found for a file at one size and date. Kept in this Mac's
-    /// caches between launches, so a library is looked at once, not at
-    /// every launch (the file is looked at again when its size or date
-    /// changes).
+    /// A new file can arrive with the same size and date. Record the
+    /// file number and the format used for the look on this device.
+    /// Older versions can still read the common fields.
     private struct Remembered: Codable {
         var size: UInt64
         var date: TimeInterval
+        var number: UInt64?
+        var format: String?
         var scheme: String?
         /// Absent in caches from before FR41, when a plain ZIP ended the look.
         var checkedManifest: Bool?
+        /// Older readers know a protected ZIP and refuse its encryption.
+        /// Preserve that answer even when both versions share a cache.
+        var sealed: Bool?
+
+        /// Prefer the more specific result when this reader knows it.
+        var protection: ProtectionScheme? {
+            sealed == true ? .sealed : scheme.flatMap(ProtectionScheme.init(rawValue:))
+        }
     }
 
     /// The answers kept, by file path, read from this Mac's caches the
@@ -119,13 +130,13 @@ package enum ProtectionDetector {
         }
     }
 
-    /// The size and date a file's answer is kept against, or nil.
-    private static func stamp(of url: URL) -> (size: UInt64, date: TimeInterval)? {
+    /// Take the size, date and identity from the same lookup.
+    private static func stamp(of url: URL) -> (size: UInt64, date: TimeInterval, number: UInt64?)? {
         guard !DatalessFiles.isDataless(url),
               let attributes = try? FileManager.default.attributesOfItem(atPath: url.standardizedFileURL.path),
               let size = (attributes[.size] as? NSNumber)?.uint64Value,
               let date = attributes[.modificationDate] as? Date else { return nil }
-        return (size, date.timeIntervalSinceReferenceDate)
+        return (size, date.timeIntervalSinceReferenceDate, (attributes[.systemFileNumber] as? NSNumber)?.uint64Value)
     }
 
     /// The answer kept for the file at `url`: a lookup in memory, with no
@@ -134,7 +145,7 @@ package enum ProtectionDetector {
     /// background look has made its pass). A file replaced since is
     /// corrected by that pass (and at once by `forget(_:)` for a removal).
     package static func keptScheme(ofFileAt url: URL) -> ProtectionScheme? {
-        remembered.withLock { $0[url.standardizedFileURL.path] }?.scheme.flatMap(ProtectionScheme.init(rawValue:))
+        remembered.withLock { $0[url.standardizedFileURL.path] }?.protection
     }
 
     /// After the import renames a package, keep its file's answer under
@@ -168,8 +179,10 @@ package enum ProtectionDetector {
     /// - Parameter afterReplacement: Sync knows a different file arrived,
     ///   even if its size and date stayed the same. Keep the old answer
     ///   available to rows until the new one is ready.
-    package static func scheme(ofFileAt url: URL, format: BookFormat, afterReplacement: Bool = false) -> ProtectionScheme? {
-        guard format == .pdf || format == .doc || zipFormats.contains(format) else { return nil }
+    package static func scheme(
+        ofFileAt url: URL, format: BookFormat, afterReplacement: Bool = false, bookID: UUID? = nil
+    ) -> ProtectionScheme? {
+        guard !format.isAudio else { return nil }
         #if os(macOS)
         // Even the unlock's second look must leave the saved answers alone.
         if TextMouthRuntime.isTerminalCommand { return look(at: url, format: format) }
@@ -181,17 +194,29 @@ package enum ProtectionDetector {
         ensureLoaded()
         guard let stamp = stamp(of: url) else {
             if afterReplacement { forget(url) }
+            // A search, export offer or saved row may still name the
+            // original just after Protect replaced it with one archive.
+            if let bookID {
+                let name = SealedFile.libraryName(for: bookID, format: format)
+                let replacement = url.deletingLastPathComponent().appendingPathComponent(name)
+                if replacement.path != url.path,
+                   DatalessFiles.withoutDownloading({ SealedFile.recognizes(replacement) }) { return .sealed }
+            }
             return nil
         }
-        // Revisit only negative answers made without checking the manifest.
-        // A missing optional key still decodes in either version of the app.
+        // All formats get the wrapper check. A negative answer for
+        // plain text says nothing about a later look as an EPUB.
         let needsManifest = openDocumentFormats.contains(format)
         if !afterReplacement, let known = remembered.withLock({ $0[path] }), known.size == stamp.size, known.date == stamp.date,
-           known.scheme != nil || !needsManifest || known.checkedManifest == true {
-            return known.scheme.flatMap(ProtectionScheme.init(rawValue:))
+           known.number == stamp.number, known.format == format.rawValue || known.sealed == true {
+            return known.protection
         }
         let found = DatalessFiles.withoutDownloading { look(at: url, format: format) }
-        let answer = Remembered(size: stamp.size, date: stamp.date, scheme: found?.rawValue, checkedManifest: needsManifest ? true : nil)
+        let recorded: ProtectionScheme? = found == .sealed ? .zip : found
+        let answer = Remembered(
+            size: stamp.size, date: stamp.date, number: stamp.number, format: format.rawValue, scheme: recorded?.rawValue,
+            checkedManifest: needsManifest ? true : nil, sealed: recorded == .zip ? found == .sealed : nil
+        )
         remembered.withLock { $0[path] = answer }
         saveSoon()
         return found
@@ -199,6 +224,10 @@ package enum ProtectionDetector {
 
     /// The scheme of the file, looked at afresh.
     private static func look(at url: URL, format: BookFormat) -> ProtectionScheme? {
+        // A stop after an atomic exchange can leave the library index one
+        // save behind its package. Check the marker even under the old name.
+        if SealedFile.recognizes(url) { return .sealed }
+        guard format == .pdf || format == .doc || zipFormats.contains(format) else { return nil }
         if format == .pdf {
             // A PDF needs a password to open only with a user password; one
             // that restricts only copying or printing opens and reads as usual.
@@ -235,8 +264,8 @@ package enum ProtectionDetector {
     /// plain form is in memory: a look that finds nothing while it is open
     /// (its file only in the cloud, replaced by a sync, or not readable for
     /// a moment) can never let that plain form be written to a file.
-    package static func isProtected(fileAt url: URL, format: BookFormat) -> Bool {
-        UnlockedSources.isUnlocked(url) || scheme(ofFileAt: url, format: format) != nil
+    package static func isProtected(fileAt url: URL, format: BookFormat, bookID: UUID? = nil) -> Bool {
+        UnlockedSources.isUnlocked(url) || scheme(ofFileAt: url, format: format, bookID: bookID) != nil
     }
 
     /// Forgets what was found about the file at `url`, after it was rewritten.
@@ -296,12 +325,12 @@ package enum UnlockedSources {
     /// What is held for one book.
     private enum Held {
         /// The plain ZIP archive made from a protected one, or, for a Word
-        /// 97-2003 document, its plain compound file. A Word or OpenDocument
-        /// file also keeps the digest of the original for Remove Password.
-        /// Neither goes in a book record.
-        case archive(Data, digest: String? = nil)
+        /// 97-2003 document, its plain compound file.
+        case archive(Data)
         /// The password of a PDF, for `unlock(withPassword:)`.
         case pdfPassword(Secret)
+        /// The file key authenticated by TextMouth, never the password.
+        case sealed(SealedFile)
     }
 
     /// A held source and how many windows hold it.
@@ -309,7 +338,14 @@ package enum UnlockedSources {
         var held: Held
         var holders: Int
         /// The file's stamp before it was read for `held`.
-        var stamp: FileStamp?
+        var stamp: OriginalFileStamp?
+        /// The native file whose password was proved. Reuse the reading
+        /// copy's salt to check the source before a permanent replacement.
+        var sourceDigest: String?
+        /// For the book's private reading files, only while a window holds it.
+        var readingKey: SymmetricKey?
+        /// The reading keys of the files before this one, once a note asked for them.
+        var earlierKeys: [SymmetricKey]?
     }
 
     /// Everything held, by standardized file path.
@@ -328,9 +364,16 @@ package enum UnlockedSources {
             // A book that is not protected holds nothing, and needs nothing.
             throw UnlockFailure.notProtected
         }
-        let stamp = FileStamp(of: url)
+        let stamp = OriginalFileStamp(of: url)
+        var sourceDigest: String?
         let held: Held
         switch scheme {
+        case .sealed:
+            let file = try SealedFile.unlock(url, password: password)
+            // Reject damage anywhere in the book before a reading copy
+            // could mask it. No plain bytes leave this pass.
+            _ = try file.read(url)
+            held = .sealed(file)
         case .zip:
             do {
                 held = .archive(try ZipDecryptor.decrypt(archiveAt: url, password: password))
@@ -346,16 +389,16 @@ package enum UnlockedSources {
             do {
                 if scheme == .openDocument {
                     _ = try DocumentByteLimit.size(ofFileAt: url)
-                    let digest = try FileDigest.sha256(of: url)
-                    held = .archive(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: password), digest: digest)
+                    sourceDigest = try FileDigest.sha256(of: url)
+                    held = .archive(try OpenDocumentDecryptor.decrypt(archiveAt: url, password: password))
                 } else {
                     let file = try DocumentByteLimit.contents(of: url)
                     if scheme == .wordBinary {
-                        let digest = SHA256.hash(data: file).lowercaseHex
-                        held = .archive(try LegacyWordEncryption.decrypt(file, password: password), digest: digest)
+                        held = .archive(try LegacyWordEncryption.decrypt(file, password: password))
                     } else {
                         held = .archive(try OfficeCryptoDecryptor.decrypt(file, password: password))
                     }
+                    sourceDigest = SHA256.hash(data: file).lowercaseHex
                 }
             } catch let failure as OfficeCryptoDecryptor.Failure {
                 switch failure {
@@ -390,16 +433,24 @@ package enum UnlockedSources {
             guard let working = forms.first(where: { document.unlock(withPassword: $0) }) else { throw UnlockFailure.wrongPassword }
             held = .pdfPassword(Secret(working))
         }
-        entries.withLock { all in
+        // A native format offers no common key. Derive one only after its
+        // own password check. The ciphertext identifies this edition across
+        // devices, including after a replacement of the same size and date.
+        // Failure to make a cache must never prevent opening the original.
+        let readingKey: SymmetricKey?
+        if case .sealed(let file) = held {
+            readingKey = file.readingKey
+        } else {
+            if sourceDigest == nil { sourceDigest = try? FileDigest.sha256(of: url) }
+            readingKey = sourceDigest.flatMap { try? SealedFile.passwordKey(password, salt: Data($0.utf8)) }
+        }
+        // Do not bind a reading or note to an edition that arrived
+        // between the password check and the source digest.
+        guard let stamp, let now = OriginalFileStamp(of: url), stamp.stillHoldsArchive(now) else { throw UnlockFailure.readFailed }
+        entries.withLock { [sourceDigest] all in
             let path = key(url)
-            if var existing = all[path] {
-                existing.held = held
-                existing.stamp = stamp
-                existing.holders += 1
-                all[path] = existing
-            } else {
-                all[path] = Entry(held: held, holders: 1, stamp: stamp)
-            }
+            all[path] = Entry(held: held, holders: (all[path]?.holders ?? 0) + 1, stamp: stamp,
+                              sourceDigest: sourceDigest, readingKey: readingKey)
         }
     }
 
@@ -439,7 +490,8 @@ package enum UnlockedSources {
             guard key(old) != key(new), var entry = all.removeValue(forKey: key(old)) else { return }
             entry.holders -= 1
             if entry.holders > 0 { all[key(old)] = entry }
-            all[key(new), default: Entry(held: entry.held, holders: 0, stamp: entry.stamp)].holders += 1
+            entry.holders = 0
+            all[key(new), default: entry].holders += 1
         }
     }
 
@@ -461,9 +513,57 @@ package enum UnlockedSources {
     /// The plain archive held for the file at `url`, or nil.
     private static func archiveData(for url: URL) -> Data? {
         entries.withLock { all in
-            if case .archive(let data, _)? = all[key(url)]?.held { return data }
+            if case .archive(let data)? = all[key(url)]?.held { return data }
             return nil
         }
+    }
+
+    /// The reading key of this open book, while its file is still in place.
+    package static func readingKey(for url: URL) -> SymmetricKey? {
+        currentEntry(for: url)?.readingKey
+    }
+
+    /// A password change and a restore need the open envelope itself.
+    package static func sealedFile(for url: URL) -> SealedFile? {
+        guard case .sealed(let file)? = currentEntry(for: url)?.held else { return nil }
+        return file
+    }
+
+    /// The reading keys of the files before the TextMouth file held at
+    /// `url`, read from its directory by `read` the first time a note needs
+    /// them and kept while the file is held. Nil when no such file is held.
+    package static func earlierReadingKeys(for url: URL, read: (SealedFile) -> [SymmetricKey]) -> [SymmetricKey]? {
+        guard let entry = currentEntry(for: url), case .sealed(let file) = entry.held else { return nil }
+        if let known = entry.earlierKeys { return known }
+        let keys = read(file)
+        entries.withLock { $0[key(url)]?.earlierKeys = keys }
+        return keys
+    }
+
+    /// Give an already verified replacement one hold while the library
+    /// publishes it. Windows still showing this book can then take theirs,
+    /// and a change of password replaces the old header in every hold.
+    package static func holdReplacement(_ file: SealedFile, at url: URL) {
+        let stamp = OriginalFileStamp(of: url)
+        let path = key(url)
+        entries.withLock { all in
+            all[path] = Entry(held: .sealed(file), holders: (all[path]?.holders ?? 0) + 1,
+                              stamp: stamp, readingKey: file.readingKey)
+        }
+    }
+
+    /// Capture the material and its stamp together so that a new unlock
+    /// at the same path cannot supply the bytes of a different edition.
+    private static func currentEntry(for url: URL) -> Entry? {
+        guard let entry = entries.withLock({ $0[key(url)] }),
+              let made = entry.stamp, let now = OriginalFileStamp(of: url), made.matches(now) else { return nil }
+        return entry
+    }
+
+    /// Capture this before writing. A later unlock at the same path
+    /// must not authorize replacing another edition with the plain copy.
+    package static func nativeSourceDigest(for url: URL) -> String? {
+        currentEntry(for: url)?.sourceDigest
     }
 
     /// The plain archive held for the book at `url`, for rewriting its file
@@ -471,12 +571,8 @@ package enum UnlockedSources {
     /// when the file is no longer the one it was made from, as another Mac
     /// that shares the library can replace it: that file's words would go.
     package static func plainArchiveData(for url: URL) -> Data? {
-        // Capture the bytes and their stamp together. A new unlock of
-        // the same path must not supply bytes after the original's check.
-        guard let entry = entries.withLock({ $0[key(url)] }), case .archive(let data, let digest) = entry.held,
-              let made = entry.stamp, let now = FileStamp(of: url),
-              now.byteCount == made.byteCount, now.hasSameModificationTime(as: made) else { return nil }
-        if let digest, (try? FileDigest.sha256(of: url)) != digest { return nil }
+        guard let entry = currentEntry(for: url), case .archive(let data) = entry.held,
+              let digest = entry.sourceDigest, (try? FileDigest.sha256(of: url)) == digest else { return nil }
         return data
     }
 

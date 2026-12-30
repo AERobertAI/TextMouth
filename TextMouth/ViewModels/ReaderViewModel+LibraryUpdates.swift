@@ -75,6 +75,23 @@ extension ReaderViewModel {
         appliedLibraryRevision = update.revision
         let previous = book
         book.libraryFields = update.book.libraryFields
+        // A verified envelope is held across this synchronous update.
+        // Keep an already open reader at its own cursor through the change.
+        if previous.md5Hash != book.md5Hash, !hasClosed,
+           ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed {
+            book.format = update.book.format
+            // The library also lends a key while changing a closed
+            // book's password. A window still asking must stay locked.
+            if !holdsUnlockedBook, unlockPrompt == nil, content != nil {
+                holdsUnlockedBook = UnlockedSources.hold(book.bookFileURL)
+            }
+            // A reader that was open before protection must not put the
+            // earlier anchor back on its very next checkpoint.
+            openedPlaceAnchor = nil
+            book.readingPosition?.omitWords()
+            book.bookmarks = update.book.bookmarks
+            bookmarks = holdsUnlockedBook ? update.book.readerBookmarks : book.bookmarks.map(\.withoutWords)
+        }
         // Settling an edit at launch can change the advice without sending
         // another text. Only the text itself can clear the warning above.
         if missingFiles == .pageTexts, MissingBookFiles.pageNote(for: book) == .pagesNeedRedo {
@@ -335,7 +352,7 @@ extension ReaderViewModel {
             loadWaitsForPackageMove = true
             DiagnosticLog.event(
                 .storage,
-                "READER_LOAD_AFTER_MOVE: \(book.diagnosticTitle): its files were not where the load looked, "
+                "READER_LOAD_AFTER_MOVE: \(book.cloudLogName): its files were not where the load looked, "
                     + "as its package moved; it loads again once the move is over"
             )
             return true
@@ -343,7 +360,7 @@ extension ReaderViewModel {
         guard loadMetPackageMove || book.filePath != filePath else { return false }
         DiagnosticLog.event(
             .storage,
-            "READER_LOAD_AFTER_MOVE: \(book.diagnosticTitle): its files moved after the load began; "
+            "READER_LOAD_AFTER_MOVE: \(book.cloudLogName): its files moved after the load began; "
                 + "it loads again from where the book is now"
         )
         loadContent()

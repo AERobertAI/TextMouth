@@ -521,6 +521,52 @@ final class TMouthTests: XCTestCase {
         try data.write(to: LibraryFileAwaited.index.url(in: root))
     }
 
+    /// A copied library might still have the old text and notes beside a
+    /// newly protected source. Only a direct request for that file may ask.
+    func testProtectedSourceWinsOverStaleTextAndNotes() throws {
+        let data = try libraryFixture()
+        let source = data.package.appendingPathComponent(data.row.bookFileURL.lastPathComponent)
+        try FileManager.default.copyItem(at: data.file, to: source)
+        var local = data.row
+        local.filePath = source.path
+        let plan = try SealedBook(local, inventory: SealedBook.inventory(in: data.package))
+        let wrapped = data.root.appendingPathComponent("page-list.epub")
+        _ = try plan.seal(data.package, to: wrapped, password: Secret("receipt"))
+        _ = try FileManager.default.replaceItemAt(source, withItemAt: wrapped)
+        let prefix = ["--data-dir", data.root.path]
+        // Every ordering of the record and source must give only
+        // public information, even when the previous reading remains.
+        func checkSavedWordsAreHidden() {
+            XCTAssertEqual(call(prefix + ["search", "coil of cable", "--json"]).text, "[]\n")
+            let info = call(prefix + ["info", data.row.id.uuidString, "--json"])
+            XCTAssertEqual(info.status, 0, info.error)
+            XCTAssertTrue(info.text.contains(data.row.title))
+            XCTAssertFalse(info.text.contains("Check the invoice"))
+            XCTAssertFalse(info.text.contains("coil of cable"))
+        }
+        checkSavedWordsAreHidden()
+        refused(call(["read", source.path]))
+        refused(call(["read", source.path]) { Secret("wrong") })
+        let read = call(["read", source.path]) { Secret("receipt") }
+        XCTAssertEqual(read.status, 0, read.error)
+        XCTAssertTrue(read.text.contains("coil of cable"))
+        XCTAssertFalse(UnlockedSources.isUnlocked(source))
+        XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: source))
+
+        // A copy of the package can be ahead of the record or missing
+        // the large file. In both cases the earlier text is still here.
+        let name = SealedFile.libraryName(for: local.id, format: local.format)
+        let current = data.package.appendingPathComponent(name)
+        try FileManager.default.moveItem(at: source, to: current)
+        checkSavedWordsAreHidden()
+        var record = try StoredBookRecord.read(from: data.package).info
+        record.metadata.originalFileName = name
+        record.metadata.format = .comic
+        try record.saveRecord(to: data.package)
+        try FileManager.default.moveItem(at: current, to: data.root.appendingPathComponent("Offline.cbz"))
+        checkSavedWordsAreHidden()
+    }
+
     /// Inspect the saved record and reading text using either title or ID.
     /// The source path in this copied index is deliberately unusable.
     func testSavedLibrarySearchAndBookDetails() throws {

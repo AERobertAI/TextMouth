@@ -145,7 +145,7 @@ The refresh (refreshedValues(of:from:)) replaces, as for every format, any unedi
 ### The reader version
 <!-- id: reader-version; keys: page reader version, launch re-read, version bump, re-read once, stamp; src: TextMouth/Models/PageReaderVersions.swift, TextMouthProductionTests/PagesUpgradeTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouth/Parsers/BritishBraille.swift -->
 
-PageReaderVersions.current(for:) names "1.6.0" for braille, after "1.5.1" and "1.5.0" (0.6.14), "1.4.0" in 0.6.13, "1.3.0" in 0.6.11, "1.2.0" in 0.6.3, "1.1.2" in 0.5.11, "1.1.1" in 0.4.9, "1.1.0" in 0.4.8, and "1.0.0" before.
+PageReaderVersions.current(for:) names "1.6.1" for braille, after "1.6.0" (0.6.16), "1.5.1" and "1.5.0" (0.6.14), "1.4.0" in 0.6.13, "1.3.0" in 0.6.11, "1.2.0" in 0.6.3, "1.1.2" in 0.5.11, "1.1.1" in 0.4.9, "1.1.0" in 0.4.8, and "1.0.0" before.
 The running heads, the Roman change lines, and the chapter rows change what a braille book's pages and text are, so every braille book is read again once at the launch re-read, and once more for 1.1.1 (the heads keyed without their numbers).
 1.1.2 reads every braille book once more, for the stray long lines a width leaves out (FMT56).
 1.2.0 reads every braille book once more, for the braille page numbers of a book with no print pages, its Roman numerals, and its left-off numbers (B25, [Braille page numbers and print page numbers](braille-layout.md#braille-page-numbers-and-print-page-numbers)).
@@ -165,6 +165,8 @@ A book with none of those reads byte for byte as before (PagesUpgradeTests, OnDi
 For any other table, including the default contracted UEB, 1.5.0 counts as 1.5.1 (`brailleTableReader`).
 1.6.0 keeps each braille page's print number with its [page marker](page-markers.md) (FR68).
 For a book from 1.5.1, `changeToldByText(of:)` skips the source when its text has no pages or it is eBraille, which already uses print pages when it has them.
+1.6.1 joins a sentence over a blank row at a page's foot, finds a PEF's page numbers where its lines end before its page, and in UEB reads "home,*" (contracted) and "said—"But" (uncontracted).
+It reads a book from 1.6.0 again only when the text has a page after a paragraph that stops within a sentence, or when a PEF has pages.
 The braille helper's EBAE fixes ([The EBAE fix pass](braille-reading-passes.md#the-ebae-fix-pass)) ride on these bumps and raise no version of their own.
 
 ### Suggesting English Braille, American Edition

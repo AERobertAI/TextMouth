@@ -12,12 +12,13 @@ A transcription in progress (FR05).
   It checks the language and its model before reading any audio (TranscriptionEngine.prepare(locale:)).
   It plans the book's audio off the main thread (TranscriptionPlan: each file once, in the order the book plays them, measured, refusing a book with a file only in the cloud before measuring any).
   It transcribes file by file, fingerprinting each file just before it is read, through a TranscriptionEngine.
+  It looks for each file where the library holds the book by then (currentBook), since a book may be moved to another folder meanwhile, and ends with TranscriptionError.bookRemoved once the book has left the library.
   SystemTranscriptionEngine uses SpeechAnalyzer's SpeechTranscriber on macOS 26: each file handed over as an AVAudioFile, only final results asked for, with their time ranges and confidence, and the model kept loaded between files (lingering).
   A file refused because its language isn't reserved is tried once more after reserving it, which downloads nothing.
   On an earlier system it refuses, saying that transcription needs macOS 26.
   TranscriptSentenceBuilder turns the results into sentences with the system's sentence tokenizer.
   A language nobody chose, the system's English, gives way to US English when the recognizer doesn't support it (TranscriptionLanguage.languagesToTry(in:)); a chosen one never does.
-- Who may write it: the caller of transcribe(_:language:progress:), which returns the Transcript and writes nothing.
+- Who may write it: the caller of transcribe(_:language:currentBook:progress:), which returns the Transcript and writes nothing.
   Or the caller of transcribeAndSave(_:language:currentBook:progress:), which saves it ([Transcripts](package-records-places-and-files.md)) into the book as the library holds it once the transcription is done, while the service still counts as busy.
   Cancelling the task that awaits either stops the recognizer within a moment (cancelAndFinishNow) and throws TranscriptionError.cancelled, and nothing is written before the transcript is saved.
   In the app the caller is TranscriptionJobCenter (below), which calls transcribe and saves the transcript itself; transcribeAndSave serves the fixture tests (TranscriptionFixtureTests).
@@ -54,7 +55,7 @@ The transcription the app runs, for every window (FR05).
 - Owner: TranscriptionJobCenter.shared, on the main actor: current, the TranscriptionJob under way (the book, its title, when it began, and its progress as last shown), and lastEnding, how the latest one ended (finished, with its word count and seconds; cancelled; or failed, with why).
 - Who may write it: start(_:language:library:window:), from a Transcribe Audio sheet, which starts nothing while a transcription is under way.
   It transcribes off the main thread (TranscriptionService.transcribe).
-  Then, with the book as the library holds it by then, it pauses the book's Edit Text session (pauseTextEdit, BookTextEditor.pauseEditing(of:)): a check running finishes, an edit saved but not yet checked is taken, and the session ends.
+  Then, once a move of books under way has ended and with the book as the library holds it by then, it pauses the book's Edit Text session (pauseTextEdit, BookTextEditor.pauseEditing(of:)): a check running finishes, an edit saved but not yet checked is taken, and the session ends.
   It saves the transcript through TranscriptStore.install on a global queue (OffMainWork.runThrowing).
   An install that fails begins the session again (resumeTextEdit, BookTextEditor.resumeEditing(of:)), so the listener's later saves are still taken.
   TranscriptionJobCenter.cancel(), from the sheet's Cancel and from AppDelegate.applicationWillTerminate, stops it, leaving the book as it was unless its transcript was being saved already.

@@ -517,7 +517,7 @@ struct LibraryCloudRefusal: Equatable {
 final class LibraryCloudCommands {
     /// Keep the titles the listener hears separate from what the log can retain.
     private func logTitles(_ books: [Book]) -> String {
-        books.map(\.diagnosticTitle).joined(separator: ", ")
+        books.map(\.cloudLogName).joined(separator: ", ")
     }
 
     /// The commands every Library window runs.
@@ -1273,7 +1273,7 @@ final class LibraryCloudCommands {
     private func logBooksLeftOutForRoom(_ short: [Book], starting: [Book], origin: DownloadOrigin) {
         booksLoggedShortOfRoom.subtract(starting.map(\.id))
         for book in short where booksLoggedShortOfRoom.insert(book.id).inserted {
-            DiagnosticLog.event(.storage, "DOWNLOAD_SKIPPED_NO_ROOM: \(origin.logSource): \(book.diagnosticTitle)")
+            DiagnosticLog.event(.storage, "DOWNLOAD_SKIPPED_NO_ROOM: \(origin.logSource): \(book.cloudLogName)")
         }
     }
 
@@ -1517,7 +1517,7 @@ final class LibraryCloudCommands {
             let failure = (error as? BookCloudError) ?? .provider(error.localizedDescription)
             let explanation = failure.explanation(in: provider)
             let reason = book.isFeedItem ? error.logSummary : failure.logReason
-            DiagnosticLog.event(.storage, "\(origin.logTags.failed): \(book.diagnosticTitle): \(reason)")
+            DiagnosticLog.event(.storage, "\(origin.logTags.failed): \(book.cloudLogName): \(reason)")
             ending = .failed(title: book.title, explanation: explanation)
         }
         // A book removed from the library meanwhile has no row to tell.
@@ -1664,7 +1664,7 @@ final class LibraryCloudCommands {
                 let explanation = failure.explanation(in: provider)
                 refused.append((title: book.title, explanation: explanation))
                 let reason = book.isFeedItem ? failure.logSummary : failure.logReason
-                DiagnosticLog.event(.storage, "REMOVE_DOWNLOAD_REFUSED: \(book.diagnosticTitle): \(reason)")
+                DiagnosticLog.event(.storage, "REMOVE_DOWNLOAD_REFUSED: \(book.cloudLogName): \(reason)")
             } else {
                 removed.append(book.title)
             }

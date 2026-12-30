@@ -242,7 +242,7 @@ struct BookmarkPanelView: View {
             noteText = bookmark.label
             mode = .edit(bookmark)
         case .delete:
-            requestFocus(Self.delete(bookmark, from: viewModel))
+            if let target = Self.delete(bookmark, from: viewModel) { requestFocus(target) }
         }
     }
 
@@ -292,7 +292,7 @@ struct BookmarkPanelView: View {
                 Spacer()
 
                 Button(Self.addTitle) {
-                    let target = Self.add(note: noteText, at: place, to: viewModel)
+                    guard let target = Self.add(note: noteText, at: place, to: viewModel) else { return }
                     noteText = ""
                     mode = .list
                     requestFocus(target)
@@ -322,7 +322,7 @@ struct BookmarkPanelView: View {
                 Spacer()
 
                 Button(CommonWording.save) {
-                    let target = Self.saveNote(noteText, for: bookmark, in: viewModel)
+                    guard let target = Self.saveNote(noteText, for: bookmark, in: viewModel) else { return }
                     mode = .list
                     requestFocus(target)
                 }
@@ -465,10 +465,10 @@ extension BookmarkPanelView {
     }
 
     /// Add a bookmark with `note` at `place` in `viewModel`'s book, and
-    /// return where focus goes: to the new bookmark.
-    static func add(note: String, at place: TextPlace, to viewModel: ReaderViewModel) -> BookmarkPanelFocusTarget {
-        let added = viewModel.addBookmark(at: place, label: note)
-        return focusTarget(after: .add(added?.id), in: viewModel)
+    /// return its row. With no save the editor keeps the draft.
+    static func add(note: String, at place: TextPlace, to viewModel: ReaderViewModel) -> BookmarkPanelFocusTarget? {
+        guard let added = viewModel.addBookmark(at: place, label: note) else { return nil }
+        return focusTarget(after: .add(added.id), in: viewModel)
     }
 
     /// Save `note` as `bookmark`'s note, and return where focus goes: back to
@@ -477,17 +477,17 @@ extension BookmarkPanelView {
         _ note: String,
         for bookmark: Bookmark,
         in viewModel: ReaderViewModel
-    ) -> BookmarkPanelFocusTarget {
-        viewModel.updateBookmarkLabel(bookmark, label: note)
+    ) -> BookmarkPanelFocusTarget? {
+        guard viewModel.updateBookmarkLabel(bookmark, label: note) else { return nil }
         return focusTarget(after: .edit(bookmark.id), in: viewModel)
     }
 
     /// Delete `bookmark`, and return where focus goes: to the bookmark
     /// listed after it, else the one before it, else the Add button.
-    static func delete(_ bookmark: Bookmark, from viewModel: ReaderViewModel) -> BookmarkPanelFocusTarget {
+    static func delete(_ bookmark: Bookmark, from viewModel: ReaderViewModel) -> BookmarkPanelFocusTarget? {
         // Decided first, while the list still shows the bookmark's neighbors.
         let target = focusTarget(after: .delete(bookmark.id), in: viewModel)
-        viewModel.removeBookmark(bookmark)
+        guard viewModel.removeBookmark(bookmark) else { return nil }
         return target
     }
 }

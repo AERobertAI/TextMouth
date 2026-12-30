@@ -85,7 +85,7 @@ final class QuitWhileHeldTests: XCTestCase {
         XCTAssertEqual(QuitHoldWording.list(["a", "b", "c", "d"]), "a, b, c, and d")
     }
 
-    /// The app's four kinds of work each give a phrase of their own.
+    /// The app's five kinds of work with words each give a phrase of their own.
     func testEachKindOfWorkSaysWhatItIsDoing() throws {
         let records = try feedStoreOverItsOwnFolder().store
         let phrases = [
@@ -93,16 +93,18 @@ final class QuitWhileHeldTests: XCTestCase {
             records.quitWork().finishing(),
             TextRereads().quitWork().finishing(),
             SpeechExportsUnderWay().quitWork().finishing(),
+            PictureDescriptionJobs().quitWork().finishing(),
         ]
-        XCTAssertEqual(Set(phrases).count, 4, "two kinds of work say the same thing: \(phrases)")
+        XCTAssertEqual(Set(phrases).count, 5, "two kinds of work say the same thing: \(phrases)")
         XCTAssertFalse(phrases.contains(""), "a kind of work says nothing: \(phrases)")
         let kinds = [
             FeedQuitHold.work(FeedCenter.shared.downloads).kind,
             records.quitWork().kind,
             TextRereads().quitWork().kind,
             SpeechExportsUnderWay().quitWork().kind,
+            PictureDescriptionJobs().quitWork().kind,
         ]
-        XCTAssertEqual(Set(kinds).count, 4, "two kinds of work share a kind: \(kinds)")
+        XCTAssertEqual(Set(kinds).count, 5, "two kinds of work share a kind: \(kinds)")
     }
 
     /// The app's quit waits for the feed records still being written, after
@@ -112,7 +114,7 @@ final class QuitWhileHeldTests: XCTestCase {
     func testTheAppsQuitWaitsForFeedRecordsAfterTheDownloads() {
         XCTAssertEqual(
             AppDelegate().heldWork().map(\.kind),
-            ["feed downloads", "feed records", "text re-reads", "speech exports", "sync"]
+            ["feed downloads", "feed records", "text re-reads", "speech exports", "picture descriptions", "sync"]
         )
     }
 

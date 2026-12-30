@@ -27,7 +27,9 @@ import Foundation
 /// (`LibrarySearchPrefilter.anchor(of:ignoringCase:)`). Foundation matches no
 /// part of a character (s finds nothing in ß), never takes a precomposed
 /// letter for its base (e finds nothing in é), and ignores no character
-/// (a soft hyphen or a zero-width space parts the letters around it).
+/// (a zero-width space parts the letters around it; so would a soft hyphen,
+/// but `BookTextSearch.Matcher` leaves those out, and the prefilter counts
+/// one as special beside these).
 ///
 /// `LibrarySearchSpecialsTests` sweeps every assigned scalar against
 /// Foundation on each run of the suite, so a macOS that matches more fails

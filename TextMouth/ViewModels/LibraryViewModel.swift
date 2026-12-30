@@ -153,6 +153,7 @@ final class LibraryViewModel: ObservableObject {
         didSet {
             listCache.libraryDidChange(from: oldValue, to: library)
             bookUpdates.libraryDidChange(library)
+            if oldValue.folders != library.folders { noteFormerFolders(oldValue.folders) }
             // The sync's recorder compares the library with what it last
             // recorded, a moment after the last change; inert until a sync
             // folder is set up (FR43).
@@ -165,11 +166,14 @@ final class LibraryViewModel: ObservableObject {
     let listCache = LibraryListCache()
     /// Tells open readers when the library changes or moves their book.
     let bookUpdates = LibraryBookUpdates()
+    /// The folders renamed, moved or deleted since TextMouth opened: the ID of each by the path it had, by which an
+    /// import chosen for one finds it again (`folderNow(at:)`).
+    var formerFolders: [String: UUID] = [:]
     /// Begins work the system must let finish should the app leave the
     /// screen, and returns what ends it (`PhoneLifeCycle.beginHold`): a
     /// folder move holds the iPhone app until the index on disk names every
-    /// package's new place (`performLibraryTransition`). With nothing
-    /// installed, as on the Mac, it holds nothing.
+    /// package's new place (`performLibraryTransition`). The device stays
+    /// awake meanwhile (`LibraryWorkPower`).
     var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
     /// Keeps the cloud notes saying whether sync is on (`observeSyncStatus()`, FR43).
     var syncStatusSubscription: AnyCancellable?
@@ -564,6 +568,8 @@ final class LibraryViewModel: ObservableObject {
     /// Hears of each change of "Say column names before cells" (FR58, FR25,
     /// `observeColumnNamesSwitch()`).
     var columnNamesObserver: PreferenceObserver?
+    /// A global opt-out also retires readings made before the change.
+    private var sealedTextObserver: PreferenceObserver?
     /// The library's books with tables being read again as the switch says,
     /// while they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
     var columnNamesPass: Task<Void, Never>?
@@ -823,6 +829,10 @@ final class LibraryViewModel: ObservableObject {
         // The library's tables follow "Say column names before cells"
         // (FR58, FR25), and its documents the Documents switches (DR15, DR16).
         observeReadingSwitches()
+        let preferences = TextMouthRuntime.current.preferences
+        sealedTextObserver = PreferenceObserver(keys: [SealedText.preference.key], in: preferences) { [weak self] _ in
+            if !SealedText.preference.read(from: preferences) { self?.lookForProtectedBooks() }
+        }
         // Once the rows are measured, the books Books Finished counts at
         // 100 percent are put at their ends, once (TODO P07), and then
         // Search Library's texts are prepared in the background.

@@ -44,7 +44,7 @@ extension ReaderViewModel {
     /// the listener moves, a place is wherever they took it, and takes the
     /// words there.
     func anchorToSave(at place: TextPlace) -> TextAnchor? {
-        if let opened = openedPlaceAnchor, opened.place == place {
+        if let opened = openedPlaceAnchor, opened.place == place, !book.isPasswordProtected {
             return opened.anchor
         }
         return capturedAnchor(at: place)
@@ -126,7 +126,7 @@ extension ReaderViewModel {
         guard standing != book.readingState else { return }
         let settingsBefore = book.localVoiceSettings
         book.readingState = standing
-        bookmarks = libraryViewModel.bookByID(book.id) == nil ? book.bookmarks : libraryViewModel.bookmarksForBook(book.id)
+        bookmarks = (libraryViewModel.bookByID(book.id) ?? book).readerBookmarks
         if let position = standing.readingPosition { cursorPlace = position.textPlace(in: content?.transcript) }
         if book.localVoiceSettings != settingsBefore {
             applySpeechSettingsOfTheBook()
@@ -326,7 +326,7 @@ extension ReaderViewModel {
         // as the library now holds it (as `captureMissingAnchorsAtLoad`
         // does), or the reader's own when the book has no row.
         book.takeMovedPlaces(original: original, moved: moved)
-        bookmarks = row == nil ? book.bookmarks : libraryViewModel.bookmarksForBook(book.id)
+        bookmarks = (libraryViewModel.bookByID(book.id) ?? book).readerBookmarks
 
         // The cursor, when it was at the saved place and that place moved.
         if cursorWasAtSavedPlace, let position = moved.position, book.readingPosition == position {

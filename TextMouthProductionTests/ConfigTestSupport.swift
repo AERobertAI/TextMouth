@@ -107,6 +107,7 @@ extension ConfigService.AppConfig {
         config.pictureDescriptionInstructions = "Say it plainly."
         // Spreadsheets' column names said, unlike the default (FR58).
         config.namesSpreadsheetColumns = true
+        config.keepsSealedText = false
         // Documents' headers and footers, and comments, read, unlike the
         // default (DR15, DR16).
         config.readsHeadersAndFooters = true

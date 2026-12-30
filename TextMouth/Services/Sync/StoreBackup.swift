@@ -293,8 +293,18 @@ struct StoreBackup: Sendable {
     /// library (FR41). A package whose own file has no password is whole.
     private static func withoutDerivedText(ofProtectedBookIn files: [PackageFile]) -> [PackageFile] {
         guard isProtected(files) else { return files }
-        // The text a person edited is the book's words too (FU26).
-        return files.filter { ($0.confirmedSource || !isDerivedText($0.path)) && $0.path != EditedTextTravel.fileName }
+        // A wrapper already holds all the source files. An older device
+        // may still have separate copies of the text or its companions.
+        let wrapped = files.contains { $0.role == "content" && !$0.path.contains("/") && SealedFile.recognizes($0.url) }
+        return files.filter { file in
+            if !file.confirmedSource && isDerivedText(file.path) { return false }
+            if wrapped {
+                return file.role == "record" || file.path == SealedText.name || file.path == SealedText.optOut
+                    || (file.role == "content" && !file.path.contains("/") && SealedFile.recognizes(file.url))
+            }
+            return file.path != EditedTextTravel.fileName && !PackageFileNames.isPictureDescriptionsFile(file.path)
+                && !PackageFileNames.isTranscriptFile(file.path)
+        }
     }
 
     /// Whether the book's own file among `files` has a password.
@@ -304,7 +314,10 @@ struct StoreBackup: Sendable {
 
     /// Whether the book file at `url` has a password.
     static func isProtected(_ url: URL) -> Bool {
-        BookFormat.detect(from: url).map { ProtectionDetector.isProtected(fileAt: url, format: $0) } ?? false
+        // A folder publication can have a name with no extension. Its
+        // contents no longer identify its format after protection.
+        BookFormat.detect(from: url).map { ProtectionDetector.isProtected(fileAt: url, format: $0) }
+            ?? SealedFile.recognizes(url)
     }
 
     /// The bytes of the files of the package at `package`, for the backup's order; 0 when it can't be read.

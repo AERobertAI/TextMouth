@@ -133,6 +133,37 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertNil(world.library.errorMessage)
     }
 
+    /// A conversion that ends while its book waits to be moved lets the move
+    /// go first. The book is then converted once more, where it is now, and
+    /// its transcript follows the file to its new name: at the place the
+    /// book was about to leave, nothing would have found the transcript.
+    func testAConversionThatEndsBeforeItsBookIsMovedGoesAfterTheMove() async throws {
+        let (world, aac) = try makeWorld("MPEG-4 Move Waits")
+        let (book, file) = try makeElegy(in: world)
+        try installTranscript(of: [("Elegy.ogg", file)], for: book)
+        let gate = try holdConversions(in: world)
+
+        world.library.requestOggConversion(ofBook: book.id)
+        let isWritten = await eventually(timeout: 30) { !self.hiddenFiles(beside: file).isEmpty }
+        XCTAssertTrue(isWritten, "The first conversion wrote nothing")
+        let folder = world.folder.path + "/Harbour"
+        let finish = DispatchSemaphore(value: 0)
+        await beginMove(of: book, toFolder: folder, in: world.library, waitingFor: finish)
+        try Data().write(to: gate)
+        let converted = file.deletingPathExtension().appendingPathExtension("m4a")
+        let isNamed = await eventually(timeout: 30) { FileManager.default.fileExists(atPath: converted.path) }
+        XCTAssertTrue(isNamed, "The converted file never took its name")
+        // As long as a conversion that didn't wait would need to put the new name into the row.
+        _ = await eventually(timeout: 1) { world.library.bookByID(book.id)?.filePath != book.filePath }
+        finish.signal()
+        await waitForConversion(of: book, in: world)
+
+        let row = try XCTUnwrap(world.library.bookByID(book.id))
+        XCTAssertEqual(row.folderPath, folder)
+        XCTAssertEqual(try Data(contentsOf: row.bookFileURL), aac)
+        try assertTranscriptIsShown(of: row, describing: ["Elegy.m4a"])
+    }
+
     /// The pass over the library at launch, which converts Ogg books alone,
     /// leaves the file for its first Play.
     func testTheLaunchLeavesTheFileForItsFirstPlay() async throws {

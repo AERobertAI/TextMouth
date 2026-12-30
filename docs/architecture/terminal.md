@@ -34,7 +34,7 @@ The string pack builder and verifier take Xcode's platform name, also part of th
 They omit the `tmouth.` IDs from device and simulator packs.
 
 ## Files and saved books
-<!-- id: terminal-data; keys: read, info, list, search, bookmarks, data directory, password, staging; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/WorkingFolder.swift, TextMouth/Archives/ArchiveStandIn.swift -->
+<!-- id: terminal-data; keys: read, info, list, search, bookmarks, data directory, password, staging; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/WorkingFolder.swift, TextMouth/Archives/ArchiveStandIn.swift, TextMouth/Parsers/SealedFile.swift, TextMouth/Services/Protection/SealedBook.swift -->
 
 `MarkdownCacheService.standaloneText` calls the same extraction as import below the code that saves a cache.
 `finishedText` applies the same table marks and picture notes in both paths.
@@ -44,6 +44,7 @@ The RTFD, BARD and DAISY readers accept their folders directly.
 `TextMouthRuntime.isTerminalCommand` applies for the duration of each command.
 It keeps protection checks out of the saved answers, braille scratch files out of the source folder and temporary archives out of the minute-long reuse cache.
 Passwords come from `readpassphrase` with echo off and a terminal required.
+For a [TextMouth file](state/protected-books.md#the-file-an-older-textmouth-sees), `SealedBook.unpack` prepares the original in a private temporary folder.
 The reader releases the unlocked source on every exit.
 
 `TMouth.Shelf` reads one saved `library.json` with `LibraryPersistenceService.decodeIndex`.
@@ -51,7 +52,10 @@ It uses the chosen data folder or asks `TextMouthPaths.root(for:)` to follow the
 Package paths come from that root and the library row, ignoring old absolute source paths.
 `DatalessFiles.withoutDownloading` leaves unavailable cloud files alone.
 A `bookInfo.json` can already hold a bookmark that the next index save will include.
-If its book ID differs from the row's, `info` and a search that found a passage refuse to attribute the package to that row.
+If its book ID differs from the row's, `info` and a search of that package refuse to attribute it to that row.
+`Shelf.locked` checks the record's source before using saved text, headings or bookmarks.
+If the source is missing it checks for a wrapper ahead of the record or the exact name of an offline wrapper for this ID.
+Title and author can still match.
 Text headings and pages come from `content.md` when available.
 For audio, that file is a searchable transcript.
 The recording's headings, printed pages and any missing duration come from a current content index validated without opening a track.

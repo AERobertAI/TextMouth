@@ -1266,6 +1266,20 @@ final class SpeechExportSupportTests: XCTestCase {
         XCTAssertEqual(log.withLock { $0 }, ["hold Exporting"])
     }
 
+    /// A hold for work that ends later lasts until it is let go, and one the
+    /// system wouldn't take has nothing to let go.
+    @MainActor
+    func testAHoldForLaterLastsUntilItIsLetGo() {
+        let log = OSAllocatedUnfairLock<[String]>(initialState: [])
+        let end = recordingPower(log).begin("Importing")
+        XCTAssertEqual(log.withLock { $0 }, ["hold Importing"])
+        end()
+        XCTAssertEqual(log.withLock { $0 }, ["hold Importing", "release 7"])
+
+        recordingPower(log, id: nil).begin("Moving")()
+        XCTAssertEqual(log.withLock { $0 }, ["hold Importing", "release 7", "hold Moving"])
+    }
+
     /// The live assertion: holding gives an ID the system knows, named as
     /// asked and keeping the system from idle sleep, and releasing lets it
     /// go. It keeps the Mac awake for a moment and makes no sound.

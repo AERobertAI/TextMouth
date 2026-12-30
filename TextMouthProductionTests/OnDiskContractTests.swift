@@ -318,6 +318,7 @@ final class OnDiskContractTests: XCTestCase {
             "feedRefreshAlert", "feedNotifications", "logLocation", "transcriptionLocale",
             "offerTranscriptionAfterImport", "brailleTable", "brailleFileCode",
             "leadingArticles", "pictureReading", "pictureDescriptionInstructions", "namesSpreadsheetColumns",
+            "keepsSealedText",
             "showsNarratorInLibraryRows", "readsHeadersAndFooters", "readsDocumentComments", "readsSlideNumbers",
         ]
         XCTAssertEqual(
@@ -890,8 +891,10 @@ final class OnDiskContractTests: XCTestCase {
                     // contracted Hungarian reads "kicsi" as written (B317), and
                     // contracted American and British "vitamin C--that" (B338);
                     // only a book in one of those three tables is read again.
-                    // 1.6.0 also keeps print names on braille pages (FR68).
-                    "braille": "1.6.0",
+                    // 1.6.0 also keeps print names on braille pages (FR68). At 1.6.1 a
+                    // blank row at a page's foot cuts no sentence, and a PEF's page
+                    // numbers are found where its lines end before its page does.
+                    "braille": "1.6.1",
                     // B73 rebuilds Kindle text changed by a page file. At 1.1.2 such a
                     // page begins at its word in Chinese, Japanese, and Thai too (B81).
                     "mobi": "1.1.6", "kfx": "1.0.1",
@@ -1014,6 +1017,7 @@ final class OnDiskContractTests: XCTestCase {
         config.offerTranscriptionAfterImport = true
         config.pictureDescriptionInstructions = "Keep it short."
         config.namesSpreadsheetColumns = true
+        config.keepsSealedText = false
         config.readsHeadersAndFooters = true
         config.readsDocumentComments = true
         config.readsSlideNumbers = false

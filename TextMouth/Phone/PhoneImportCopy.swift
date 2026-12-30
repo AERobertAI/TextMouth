@@ -318,6 +318,9 @@ struct PhoneImportStallWatch {
 
     /// How long a download may make no progress before the copy is cancelled.
     static let limit: TimeInterval = 120
+    /// The most that the time between two looks counts for. The run looks
+    /// every five seconds; a longer gap is time iOS had TextMouth suspended.
+    static let longestStep: TimeInterval = 20
 
     /// Tells this item's watch from the next one's, for a reading that comes back late.
     let id = UUID()
@@ -331,12 +334,23 @@ struct PhoneImportStallWatch {
     private(set) var lastProgress: Date
     /// When the files last changed, or the listener last heard of the wait.
     private var lastSign: Date
+    /// When the run last looked.
+    private var lastLook: Date
 
     /// A watch that starts counting at `start`.
     init(startingAt start: Date) {
         self.start = start
         lastProgress = start
         lastSign = start
+        lastLook = start
+    }
+
+    /// Takes a look at `date`. The time TextMouth stood still since the last
+    /// one is no stall: a listener who locked the phone would come back to a
+    /// download given up while it went on.
+    mutating func look(at date: Date) {
+        lastProgress += max(0, date.timeIntervalSince(lastLook) - Self.longestStep)
+        lastLook = date
     }
 
     /// Takes `marker`, read at `date`: a change of the files since the last is
@@ -889,6 +903,7 @@ final class PhoneImportCopyRun {
     private func judgeStall(_ marker: PhoneImportStallWatch.Marker?, of item: PhoneImportCopyItem) {
         guard var watch = stallWatch else { return }
         let date = now()
+        watch.look(at: date)
         if let marker { watch.note(marker, at: date) }
         let reminds = watch.takesReminder(at: date)
         stallWatch = watch

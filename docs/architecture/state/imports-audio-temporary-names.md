@@ -29,7 +29,7 @@ A book added before the import looked inside its files may hold sound that [no r
   One reader at most waits (`OggConversionProgress.wait(for:until:)`) and is told an `AudioConversionEnding`; it doesn't start the book when `NextBookWindowStanding.forbidsStartingUnasked`.
 - **Standing still:** `followConversion` looks every 5 seconds.
   More than `longestStandstill` (20 s, a guess) between two looks, on a clock that runs during sleep, ends the wait (`endWaitIfItStoodStill()`).
-  On the Mac `beginHold` keeps App Nap away; on the iPhone `PhoneConversionTask` runs a continued task for a conversion somebody asked for.
+  On the Mac `beginHold` keeps App Nap away, and [`LibraryWorkPower`](../platforms.md#phonescreenholds) an idle Mac awake for a conversion somebody asked for; on the iPhone `PhoneConversionTask` runs a continued task for a conversion somebody asked for.
 - **Which files:** the tracks the book plays (`TrackScan.package`), so a stray file beside them is left as it is.
 - **What stops it first:** a file only in the cloud, too little free space, and, for a folder of tracks, a saved index that can't be read (BookContentAnalysisService.load), so that no minutes are spent on a book whose commit would fail.
 - **An Ogg file takes its stem with .m4a**, and its new name goes into the manifest and the book's record in one block on the manifest sessions' queue (`commitTracks`, or `commitConvertedFile` for a book of one file).

@@ -79,7 +79,8 @@ struct BrailleExportOptions: TextExportOptions {
 /// in by Phase B) produces it. The layout and the file writers are pure, so
 /// only the translation runs a process, the watched helper, in `folder`.
 enum BrailleDocumentWriter {
-    /// The pages `blocks` make as braille: each block's print translated
+    /// The pages `blocks` make as braille: each block's print, or each line of
+    /// it where it has line breaks, translated
     /// with `options.table` and the emphasis the helper can read back,
     /// keeping its kind and its level or depth, then
     /// laid out at `options.page`. No blocks give no pages (the translator
@@ -95,6 +96,7 @@ enum BrailleDocumentWriter {
         options: BrailleExportOptions,
         workingIn folder: URL
     ) throws -> [[String]] {
+        let blocks = BraillePrintBlock.linesApart(in: blocks)
         var texts = blocks.map { printForBraille($0.print) }
         if texts.contains(where: \.hasEmphasis), BrailleTableCatalog.table(withID: options.table)?.englishCode == .american {
             omitAmericanLayoutEmphasis(blocks, texts: &texts)
@@ -127,7 +129,8 @@ enum BrailleDocumentWriter {
             let pages = Array(numbers.prefix(block.pagesBefore.count))
             numbers = numbers.dropFirst(pages.count)
             return BrailleLayoutBlock(
-                block: block.block.withText(cells.text), pagesBefore: pages, isContinuation: block.isContinuation
+                block: block.block.withText(cells.text), pagesBefore: pages, isContinuation: block.isContinuation,
+                stanza: block.stanza
             )
         }
         return BrailleLayout.pages(of: translated, format: options.page)
@@ -137,7 +140,8 @@ enum BrailleDocumentWriter {
     /// a list of words. Do this before translation loses the block kinds.
     /// Preserve emphasis that distinguishes part of a heading or one
     /// item from its neighbours. As in BrailleLayout, a list is one
-    /// uninterrupted run of items, even when their depths differ. A
+    /// uninterrupted run of items, even when their depths differ, and the
+    /// lines of a stanza are no list. A
     /// heading or an item in whose middle a print page begins is one
     /// still, though it is several blocks (PG15).
     private static func omitAmericanLayoutEmphasis(_ blocks: [BraillePrintBlock], texts: inout [EmphasizedText]) {
@@ -153,8 +157,8 @@ enum BrailleDocumentWriter {
                     part.hasEmphasis && part.emphasis.allSatisfy { $0 == text.firstEmphasis }
                 }) else { continue }
                 for part in first..<index { texts[part] = EmphasizedText(texts[part].text) }
-            case .listItem:
-                while index < blocks.count, case .listItem = blocks[index].block { index += 1 }
+            case .listItem where blocks[first].stanza == nil:
+                while index < blocks.count, case .listItem = blocks[index].block, blocks[index].stanza == nil { index += 1 }
                 // An item cut in two holds more than a word.
                 guard index - first > 1, !blocks[first..<index].contains(where: \.isContinuation),
                       let style = listWordStyle(text),

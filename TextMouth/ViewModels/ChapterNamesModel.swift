@@ -78,7 +78,10 @@ final class ChapterNamesModel: ObservableObject {
         isWorking = true
         isNaming = true
         message = nil
+        // The iPhone's lock would stop the naming.
+        let endHold = library.beginHold("Naming chapters") // l10n: no (a background task's name, in the system's diagnostics only)
         defer {
+            endHold()
             self.stop = nil
             progress = nil
             isNaming = false

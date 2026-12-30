@@ -52,7 +52,9 @@ It counts pictures it couldn't open separately, as in "Pictures that couldn’t 
 These include missing files, damaged pictures and kinds the device can't read.
 To stop it, choose Cancel Describing Pictures in place of Describe Pictures.
 TextMouth saves what it has described so far.
-On the iPhone, leaving TextMouth stops it in the same way.
+On the Mac, quitting TextMouth stops it in the same way.
+On the iPhone, leaving TextMouth does too, and so does locking the iPhone.
+The iPhone doesn't lock by itself while the run goes on.
 
 One run describes at most 1,000 pictures.
 If more are left, it adds "Pictures left for another run: 250."

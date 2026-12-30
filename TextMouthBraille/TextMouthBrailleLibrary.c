@@ -4662,11 +4662,19 @@ skip_ueb_number(const widechar *cells, int i, int end) {
 	return i;
 }
 
-/* Whether ⠂ ⠆ ⠒ or ⠖ at `cells[i]` has a slash ⠸⠌ or ⠸⠡ after it, and so is a mark: "ea",
-   "bb", "cc", and "ff" stand between letters alone (10.6.5). "http://" is ⠓⠞⠞⠏⠒⠸⠌⠸⠌. */
+/* Whether ⠂ ⠆ ⠒ or ⠖ at `cells[i]`, or ⠲ after a closing bracket, has a sign after it that no
+   letter begins, and so is a mark: "ea", "bb", "cc", and "ff" stand between letters alone
+   (10.6.5). Such a sign is a slash ⠸⠌ or ⠸⠡, "http://" ⠓⠞⠞⠏⠒⠸⠌⠸⠌, an opening bracket, a
+   number ⠼, or a note's sign, which follows a mark, "home,*" ⠓⠕⠍⠑⠂⠐⠔: an asterisk ⠐⠔, a
+   dagger ⠈⠠⠹ or ⠈⠠⠻ (3.3), "§" ⠘⠎, or "¶" ⠘⠏ (3.20). The word begins at `cells[start]`. */
 static int
-is_mark_before_slash(const widechar *cells, int i, int end) {
-	return i + 2 < end && is_one_of(cells[i], "1236") && cells[i + 1] == CELL_456 && is_one_of(cells[i + 2], "/*");
+is_mark_before_sign(const widechar *cells, int start, int i, int end) {
+	const widechar *next = cells + i + 1;
+	if (!is_one_of(cells[i], "1236") && !(cells[i] == CELL_256 && i > start && cells[i - 1] == CELL_345)) return 0;
+	if (i + 1 < end && next[0] == CELL_3456) return 1;
+	return i + 2 < end && (ueb_bracket_at(cells, i + 1, end, 0) > 0 || (next[0] == CELL_456 && is_one_of(next[1], "/*")) ||
+			(next[0] == CELL_5 && next[1] == CELL_35) || (next[0] == CELL_4 && next[1] == CELL_6) ||
+			(next[0] == CELL_45 && is_one_of(next[1], "sp")));
 }
 
 /* The end of the letters at `cells[i]`, capital signs before them aside; 0 when there are
@@ -4786,7 +4794,7 @@ put_ueb_letters(const char *table, const widechar *cells, int part, int core, in
 	/* The letters before "−", "_", a macron, and a gap stand alone for liblouis: "y−x". */
 	int first_end = ueb_letters_end(cells, core, closing);
 	int is_beside_sign = first_end > 0 && ((first_end + 1 < closing && cells[first_end + 1] == CELL_36) ||
-			is_mark_before_slash(cells, first_end, closing));
+			is_mark_before_sign(cells, core, first_end, closing));
 	int i = is_capitals ? put_capitals_before_apostrophe(table, cells, core, closing, out) : core;
 	const char *word;
 	while (i < closing) {
@@ -4824,7 +4832,10 @@ put_ueb_letters(const char *table, const widechar *cells, int part, int core, in
 			after_mark = after_number = 0;
 			i = stop;
 			continue;
-		} else if (is_mark_before_slash(cells, i, closing)) {
+		} else if (is_mark_before_sign(cells, core, i, closing)) {
+			/* ⠆ after a bracket is "be" (10.5.1). */
+			out->at = i;
+			if (cells[i] == CELL_23 && i > core && cells[i - 1] == CELL_345) put_cell(out, CELL_56);
 			put_cells(out, cells, i, stop);
 			put_gap(out);
 			after_mark = 1;
@@ -5077,8 +5088,37 @@ count_left_brackets(const widechar *cells, int count, closing_brackets *left) {
 	}
 }
 
-/* Writes the word `cells[start..end)` part by part (`fix_ueb_part`): between hyphens
-   ⠤, dashes ⠠⠤, and long dashes ⠐⠠⠤, beside which a word stands alone too (2.6.1). `*open` brackets are open
+/* The end of the part that begins at `cells[part]` in the word `cells[start..end)`: the word's, or before a hyphen ⠤, a
+   dash ⠠⠤, or a long dash ⠐⠠⠤, beside which a word stands alone too (2.6.1). Puts the place of its ⠤ in `*hyphen`. */
+static int
+ueb_part_end(const widechar *cells, int start, int part, int end, int *hyphen) {
+	int stop = part;
+	while (stop < end && !is_ueb_hyphen(cells, start, stop)) stop++;
+	*hyphen = stop;
+	if (stop < end && stop > part && cells[stop - 1] == CELL_6) stop--;
+	if (stop < *hyphen && stop > part && cells[stop - 1] == CELL_5) stop--;
+	return stop;
+}
+
+/* Writes the word `cells[start..end)` of uncontracted English UEB as it is, but with a gap after a hyphen or a dash with a
+   quotation mark and a word after it, which begins there (7.6.7): liblouis read "said—“But I" as "said—?But I". Other
+   languages with UEB's marks can have a letter in ⠦, or a contraction, as Filipino has in ⠤⠦. */
+static void
+put_uncontracted_ueb_word(const widechar *cells, int start, int end, cell_list *out) {
+	for (int part = start, hyphen; part < end; part = hyphen + 1) {
+		int stop = ueb_part_end(cells, start, part, end, &hyphen);
+		int core = part;
+		int has_quote = 0;
+		int length;
+		widechar before = CELL_36;
+		for (; core < stop && (length = ueb_opening_at(cells, core, stop, &before)) > 0; core += length) has_quote |= before == CELL_236;
+		while (stop > core && (length = ueb_closing_before(cells, core, stop)) > 0) stop -= length;
+		if (has_quote && part > start && stop > core) put_gap(out);
+		put_cells(out, cells, part, hyphen < end ? hyphen + 1 : end);
+	}
+}
+
+/* Writes the word `cells[start..end)` part by part (`fix_ueb_part`, `ueb_part_end`). `*open` brackets are open
    before it, which this changes, and `left` close after it (`is_quoted_ueb_bracket`). */
 static void
 fix_ueb_word(const char *table, const widechar *cells, int start, int end, int *open, closing_brackets left, cell_list *out) {
@@ -5099,12 +5139,7 @@ fix_ueb_word(const char *table, const widechar *cells, int start, int end, int *
 	count_ueb_brackets(cells, start, end, 0, open);
 	for (int part = start; part < end; part = hyphen + 1) {
 		int written = out->count;
-		int stop;
-		hyphen = part;
-		while (hyphen < end && !is_ueb_hyphen(cells, start, hyphen)) hyphen++;
-		stop = hyphen;
-		if (hyphen < end && stop > part && cells[stop - 1] == CELL_6) stop--;
-		if (stop < hyphen && stop > part && cells[stop - 1] == CELL_5) stop--;
+		int stop = ueb_part_end(cells, start, part, end, &hyphen);
 		fix_ueb_part(table, cells, part, stop, part == start, hyphen == end, has_sign, out);
 		put_cells(out, cells, stop, hyphen < end ? hyphen + 1 : end);
 		for (; written < out->count; written++) has_sign |= out->cells[written] == CELL_56;
@@ -5314,7 +5349,10 @@ take_ueb_sign(const widechar *cells, int i, int n, ueb_modes *modes, unsigned ch
 	case CELL_23:
 	case CELL_25:
 	case CELL_235:
-		/* A mark before a note's number, "word,⁵" ⠺⠕⠗⠙⠂⠰⠔⠼⠑, is no "ea", "bb", "cc", or "ff". */
+	case CELL_256:
+		/* A mark before a note's number, "word,⁵" ⠺⠕⠗⠙⠂⠰⠔⠼⠑, is no "ea", "bb", "cc", or "ff", and ⠲
+		   between a closing bracket and such a number is no "dis". */
+		if (cells[i] == CELL_256 && (i == 0 || cells[i - 1] != CELL_345)) return 0;
 		if (modes->grade != GRADE_2 || modes->number || !is_before_note_number(cells, i + 1, n)) return 0;
 		put_cell(bare, CELL_56);
 		put_cell(bare, cells[i]);
@@ -5563,10 +5601,12 @@ rewrite_ueb(const char *table, const table_emphasis *emphasis, const widechar *c
 		while (end < bare.count && bare.cells[end] != CELL_BLANK) end++;
 		if (end == i)
 			put_cells(out, bare.cells, i, ++end);
-		else if (!emphasis->contracted || is_ueb_grade_1(bare.cells, i, end))
-			put_cells(out, bare.cells, i, end);
-		else
+		else if (emphasis->contracted && !is_ueb_grade_1(bare.cells, i, end))
 			fix_ueb_word(table, bare.cells, i, end, &open, left[i], out);
+		else if (emphasis->rules == RULES_UEB)
+			put_uncontracted_ueb_word(bare.cells, i, end, out);
+		else
+			put_cells(out, bare.cells, i, end);
 		i = end;
 	}
 	/* The places were those in `bare`. */
@@ -6949,13 +6989,60 @@ is_blank_beside_dash(const widechar *print, int i, int count) {
 	return (is_print_letter(print[next]) && !is_print_capital(print[next])) || (is_word_character(print[dash - 2]) && is_word_at(print, next, count));
 }
 
+/* Whether `c` of print is a mark that follows a word: a closing bracket, an ellipsis, or one of ".,;:!?". */
+static int
+is_mark_after_word(widechar c) {
+	return c == ELLIPSIS || (c <= '}' && c != '\0' && strchr(".,;:!?)]}", (int)c) != NULL);
+}
+
+/*
+ * Whether `print[i]` is at the beginning of a word in UEB, "the letters-sequence
+ * which follows a space, hyphen or dash and which may be preceded by the
+ * punctuation and indicator symbols listed in rule 2.6.2" (Rules of Unified
+ * English Braille, 2024, 10.4.3): opening brackets, quotation marks, and
+ * apostrophes.
+ */
+static int
+begins_ueb_word(const widechar *print, int i) {
+	while (i > 0 && (is_opening_mark(print[i - 1]) || is_apostrophe(print[i - 1]) || print[i - 1] == '"')) i--;
+	return i == 0 || is_print_gap(print[i - 1]);
+}
+
+/*
+ * What the typed " at `print[i]` is given to liblouis as in UEB: “ or ”, which it writes ⠦ and ⠴. They are the signs of
+ * every double quotation mark but one with "no way to infer directionality from context" (7.6.1, 7.6.5). liblouis looks for
+ * a blank beside a typed one: "But I--" she said" had ⠦ after the dash, a question mark there (7.6.7), and in uncontracted
+ * braille ""Yes", he said" had the two cells ⠠⠶. A mark alone, between two letters, or in an address, the inches of 6'2"
+ * (3.15), and the marks of code, type="text", stay as they are: ⠦ within a word is a question mark (7.6.7). `open` is 1
+ * after a mark that opened a quotation, -1 after one of code, and 0 after one that closed it.
+ */
+static widechar
+directed_quote(const widechar *print, int i, int count, int *open) {
+	widechar before = i > 0 ? print[i - 1] : ' ';
+	widechar after = i + 1 < count ? print[i + 1] : ' ';
+	int may_open = !is_print_blank(after) && (after == '.' || after == ELLIPSIS || !is_mark_after_word(after));
+	int may_close = !is_print_blank(before) && (!is_opening_mark(before) || (*open && !may_open));
+	int opens;
+	if ((!may_open && !may_close) || (is_word_character(before) && is_word_character(after)) || is_in_address(print, i, count)) return '"';
+	if (!may_open || !may_close) opens = may_open;
+	else if (begins_word(before) && is_word_at(print, i + 1, count)) opens = 1;
+	else if (is_word_character(before) || (is_mark_after_word(before) && !is_word_character(after) && !is_apostrophe(after))) opens = 0;
+	else opens = !*open;
+	if (opens ? !begins_ueb_word(print, i) : *open < 0 || (*open == 0 && is_numeral_character(before))) {
+		*open = -opens;
+		return '"';
+	}
+	*open = opens;
+	return opens ? 0x201C : CLOSING_DOUBLE_QUOTE;
+}
+
 /* Whether the typed " at `print[i]` closes a quotation after another mark, "(...)"", or before a dash after a number or a
    sign, ""5" -- a", where liblouis wrote ⠦, the opening one. */
 static int
 closes_after_mark(const widechar *print, int i, int count) {
 	int next = i + 1;
 	if (print[i] != '"' || i == 0 || is_word_at(print, i, count)) return 0;
-	if (print[i - 1] == ELLIPSIS || (print[i - 1] <= '}' && print[i - 1] != '\0' && strchr(".,;:!?)]}", (int)print[i - 1]) != NULL)) return 1;
+	if (is_mark_after_word(print[i - 1])) return 1;
 	while (next < count && (print[next] == ')' || print[next] == ']')) next++;
 	if (next < count && is_blank_beside_dash(print, next, count)) next++;
 	return dash_length(print, next, count) > 0 && !is_print_blank(print[i - 1]) && !is_opening_mark(print[i - 1]) && !is_typed_quote(print[i - 1]) &&
@@ -7229,21 +7316,23 @@ put_ligature(const widechar *print, int i, int count, settled_print *out) {
 
 /*
  * Settles the ellipses, the fractions, the ligatures, the dashes, and the raised and lowered figures of `print[0..count)` in
- * `out`, whose arrays have room for them, as the comments above say. In UEB only the figures are settled.
+ * `out`, whose arrays have room for them, as the comments above say. In UEB only the figures and the typed quotation marks
+ * are settled.
  */
 static void
 settle_print(int rules, const widechar *print, int count, settled_print *out) {
 	static const widechar hyphens[] = {'-', '-', '-', '-'};
 	int is_american = rules == RULES_AMERICAN;
 	int typed_dash = is_american ? 4 : 3;
+	int open_quotation = 0;
 	for (int i = 0; i < count; i++) {
 		const char *fraction = is_american ? fraction_of(print[i]) : NULL;
 		int is_blank_dropped = is_blank_in_mixed_number(rules, print, i, count);
 		int end = put_level(rules, print, i, count, out);
 		int dots = 0;
 		if (end > i || rules == RULES_UEB) {
-			if (end == i) put_print(out, print[end++], i);
-			i = end - 1;
+			if (end == i) put_print(out, print[i] == '"' ? directed_quote(print, i, count, &open_quotation) : print[i], i);
+			else i = end - 1;
 			continue;
 		}
 		if (is_american && (print[i] == '.' || print[i] == ELLIPSIS) && !is_in_address(print, i, count)) {
@@ -8188,19 +8277,6 @@ mend_stammers(const char *table, int is_contracted, const widechar *print, int c
 }
 
 /* MARK: - Writing UEB */
-
-/*
- * Whether `print[i]` is at the beginning of a word in UEB, "the letters-sequence
- * which follows a space, hyphen or dash and which may be preceded by the
- * punctuation and indicator symbols listed in rule 2.6.2" (Rules of Unified
- * English Braille, 2024, 10.4.3): opening brackets, quotation marks, and
- * apostrophes.
- */
-static int
-begins_ueb_word(const widechar *print, int i) {
-	while (i > 0 && (is_opening_mark(print[i - 1]) || is_apostrophe(print[i - 1]) || print[i - 1] == '"')) i--;
-	return i == 0 || is_print_gap(print[i - 1]);
-}
 
 /* Whether the cell `t->chars[k]` is the ⠄ that liblouis wrote for a closing mark after an s, both of which it takes
    together; not the ⠄ that ends capitals ⠠⠄, or emphasis ⠨⠄, ⠘⠄, or ⠸⠄ (8.6 and 9.4). */

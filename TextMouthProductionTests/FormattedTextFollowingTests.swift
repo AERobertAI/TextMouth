@@ -1074,6 +1074,30 @@ final class FormattedTextFollowingTests: XCTestCase {
         XCTAssertEqual(host.settled.count, 4, "a book read again with the same words and pages loaded its chapter again")
     }
 
+    /// A text that changes under a listener who reads elsewhere than speech
+    /// is, as by Edit Text, shows anew in the chapter they read. It used to go
+    /// to the speech's chapter, and still does for one outside the text.
+    func testAChangedTextStaysInTheChapterTheListenerReads() async throws {
+        let host = pagedHost()
+        defer { host.takeDown() }
+        host.pages = nil
+        guard await host.load(place(3, chapter: 2)) else { return }
+        await moveVoiceOver(toBlock: 1, in: host)
+        host.focusIsInView = true
+        // Speech goes to another chapter, and leaves the listener here.
+        host.coordinator.show(place(3))
+        for (isInText, chapter) in [(true, 2), (false, 0)] {
+            host.focusIsInView = isInText
+            let before = host.settled.count
+            host.chapters[2].text += " It was late."
+            host.coordinator.contentChanged()
+            let settled = await host.wait { host.settled.count > before }
+            XCTAssertTrue(settled, "the changed text did not show")
+            XCTAssertEqual(host.coordinator.shown?.chapterIndex, chapter, "in the text: \(isInText)")
+        }
+        XCTAssertEqual(host.focusRequests, 0)
+    }
+
     /// The part the person asked for is held as their own scroll is: under
     /// focus, and for five seconds without it, speech elsewhere loads
     /// nothing and paints nothing; after that the view goes back to the

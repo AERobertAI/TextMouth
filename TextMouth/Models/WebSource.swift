@@ -284,7 +284,7 @@ extension Book {
     /// Book menu's, the iPhone's Book Actions, and the command's key. A book
     /// added from a web address that is no feed's item.
     var offersWebReload: Bool {
-        webSource != nil && !isFeedItem
+        webSource != nil && !isFeedItem && !isProtectedForDisplay
     }
 
     /// Whether a reload replaces this book's file in place while a reader
@@ -301,7 +301,7 @@ extension Book {
     /// a book reloaded on a schedule, which each device fetches from its
     /// address itself, as each fetches a feed's items.
     var staysOffSyncBackup: Bool {
-        guard let source = webSource, !isFeedItem else { return false }
+        guard let source = webSource, !isFeedItem, !isProtectedForDisplay else { return false }
         // A book not fetched here yet has no file to back up, whatever its schedule says now.
         return source.isScheduled || source.awaitsFirstLoad
     }

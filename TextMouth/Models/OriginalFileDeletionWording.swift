@@ -169,6 +169,17 @@ struct OriginalFileChanged: LocalizedError {
     }
 }
 
+extension OriginalFileStamp {
+    /// Checks that the file at `url` is still the one an import read with
+    /// this stamp. A file that has gone since is no other file, and the copy
+    /// made of it may be the only one left.
+    /// - Throws: `OriginalFileChanged` when another file lies there, or this
+    ///   one has another size or date.
+    func checkUnchanged(at url: URL) throws {
+        if let now = OriginalFileStamp(of: url), !now.matches(self) { throw OriginalFileChanged() }
+    }
+}
+
 /// Why an original file could not go: nothing lies at its path any more, but
 /// other volumes of its set still lie at theirs, so it was renamed or moved
 /// (FU122).

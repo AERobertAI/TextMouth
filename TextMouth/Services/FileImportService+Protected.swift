@@ -32,7 +32,7 @@ extension FileImportService {
         )
         try run.begin(.savingRecord, in: staging.directory)
         try writeVerifiedRecord(of: book, contentIndex: index, into: staging.directory)
-        try run.begin(.publishing, in: staging.directory)
+        try beginPublishing(book, from: staging, run: &run)
         try staging.publish()
         // The check ran on the staged file. Before the first Library row
         // asks for its answer, move it to the published path too (FU10).

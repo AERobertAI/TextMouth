@@ -42,6 +42,9 @@ struct BrailleLayoutBlock: Equatable, Sendable {
     /// in the middle of which a print page begins. It is then laid out as
     /// that block's runover lines.
     var isContinuation = false
+    /// Which of the book's stanzas a list item is a line of, if any
+    /// (`BraillePrintBlock.linesApart(in:)`).
+    var stanza: Int?
 }
 
 // MARK: - Layout
@@ -153,6 +156,8 @@ enum BrailleLayout {
         /// The block's words, one blank cell between two.
         let cells: Row
         let kind: Kind
+        /// The stanza it is a line of, if any.
+        let stanza: Int?
         /// The blank cells before the block's first line and before each of
         /// its others; 0 for a centered heading.
         let firstIndent: Int
@@ -267,7 +272,7 @@ enum BrailleLayout {
             (kind, firstIndent, runIndent) = (.indentedHeading, indent, indent)
         }
         return LaidOutBlock(
-            cells: cells, kind: kind,
+            cells: cells, kind: kind, stanza: block.stanza,
             // Text that goes on after a print page's start goes on as runover lines.
             firstIndent: block.isContinuation ? runIndent : firstIndent, runIndent: runIndent,
             blankBefore: kind == .centeredHeading || kind == .indentedHeading, blankAfter: kind == .centeredHeading
@@ -282,6 +287,9 @@ enum BrailleLayout {
     /// 8.3.2b), and none between its items. A list is a run of list items, of
     /// any depth, with no other block between them.
     ///
+    /// The lines of a stanza are set apart alike: "Leave a blank line before
+    /// and after a poem" (13.3.1a), and "before each stanza" (13.4.1a).
+    ///
     /// The blank lines are also what tell a list from the text around it
     /// when the book is read back (FMT20). An item's first line starts in
     /// cell 1, as a paragraph's runover lines do, so an item right after a
@@ -295,12 +303,17 @@ enum BrailleLayout {
     /// look-ahead, `Paginator.linesNeeded(fromHeadingAt:)`, counts on.
     private static func setListsApart(_ blocks: inout [LaidOutBlock]) {
         for index in blocks.indices where blocks[index].kind == .listItem {
-            let before = index > blocks.startIndex ? blocks[index - 1].kind : nil
-            let after = index < blocks.endIndex - 1 ? blocks[index + 1].kind : nil
-            if before != .listItem && (before != .indentedHeading || blocks[index].pageStart != nil) {
+            let block = blocks[index]
+            let before = index > blocks.startIndex ? blocks[index - 1] : nil
+            let after = index < blocks.endIndex - 1 ? blocks[index + 1] : nil
+            /// Whether `other` is an item of the same list, or a line of the same stanza.
+            func isTogether(with other: LaidOutBlock?) -> Bool {
+                other?.kind == .listItem && other?.stanza == block.stanza
+            }
+            if !isTogether(with: before) && (before?.kind != .indentedHeading || block.pageStart != nil) {
                 blocks[index].blankBefore = true
             }
-            if after != .listItem { blocks[index].blankAfter = true }
+            if !isTogether(with: after) { blocks[index].blankAfter = true }
         }
     }
 

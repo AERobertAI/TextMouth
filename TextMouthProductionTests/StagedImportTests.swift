@@ -95,6 +95,54 @@ final class StagedImportTests: XCTestCase {
         )
     }
 
+    /// A file that grows between the reading of its checksum and its copy, as
+    /// one that is still being saved does, is refused. Its book would be cut
+    /// short without a word, and never be known again as that file.
+    func testAFileThatGrowsWhileItIsImportedIsRefused() throws {
+        let source = try makeTextSource()
+        let more = "\n\nOil it once a month."
+        let growing: ImportStepObserver = { step, _ in
+            guard step == .copying else { return }
+            let file = try FileHandle(forWritingTo: source)
+            try file.seekToEnd()
+            try file.write(contentsOf: Data(more.utf8))
+            try file.close()
+        }
+
+        XCTAssertThrowsError(
+            try FileImportService.importFileWithReport(from: source, toFolder: folderPath, observer: growing)
+        ) { error in
+            XCTAssertEqual((error as? ImportFailure)?.step, .copying)
+            XCTAssertTrue((error as? ImportFailure)?.underlying is OriginalFileChanged, "\(error)")
+        }
+
+        XCTAssertEqual(try folderEntries(), [])
+        XCTAssertTrue(try String(contentsOf: source, encoding: .utf8).hasSuffix(more), "the source must be untouched")
+        // Whole now, it imports.
+        let book = try FileImportService.importFileWithReport(from: source, toFolder: folderPath).book
+        XCTAssertEqual(book.md5Hash, try FileImportService.md5Hash(of: book.bookFileURL))
+    }
+
+    /// An audio file that is a symbolic link is copied as the file it leads
+    /// to, under the link's name, as a document is. Its book used to hold the
+    /// link alone: it fell silent once the file was moved or deleted, and a
+    /// relative link failed at once as a damaged file.
+    func testALinkedAudioFileIsCopiedWhole() throws {
+        let elsewhere = sources.appendingPathComponent("Elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let file = elsewhere.appendingPathComponent("Night Ferry.wav")
+        try AudioTestFixtures.writeSilence(to: file, duration: 1)
+        let link = sources.appendingPathComponent("Ferry.wav")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "Elsewhere/Night Ferry.wav")
+
+        let book = try FileImportService.importFileWithReport(from: link, toFolder: folderPath).book
+
+        XCTAssertEqual(book.bookFileURL.lastPathComponent, "Ferry.wav")
+        XCTAssertFalse(FileImportService.isSymbolicLink(book.bookFileURL))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), try Data(contentsOf: file))
+        XCTAssertTrue(FileImportService.isSymbolicLink(link), "the source must be untouched")
+    }
+
     // MARK: - Writes That Fail
 
     /// A disk that fills up while bookInfo.json is written fails the import

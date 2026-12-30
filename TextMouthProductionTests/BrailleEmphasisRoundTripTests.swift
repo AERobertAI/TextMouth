@@ -328,6 +328,9 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
         let distinct: [BraillePrintBlock] = [
             .heading(level: 2, mixed), first, .listItem(depth: 1, EmphasizedText("April")),
         ]
+        // The lines of a stanza are no list of words.
+        var stanza = march
+        stanza.append(contentsOf: "\nApril", .bold)
         for table in ["en-us-g1.ctb", "en_US.tbl", "en-ueb-g1.ctb"] {
             let options = BrailleExportOptions(table: table)
             let plain = try BrailleDocumentWriter.pages(of: uniform.map(\.block), options: options, workingIn: work)
@@ -339,6 +342,8 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
                 let rows = try BrailleDocumentWriter.pages(of: distinct, options: options, workingIn: work).flatMap { $0 }
                 XCTAssertTrue(rows.contains { $0.contains(brailleCells(".,zoo")) }, table)
                 XCTAssertTrue(rows.contains { $0.contains(brailleCells("_.,m")) }, table)
+                let lines = try BrailleDocumentWriter.pages(of: [.paragraph(stanza)], options: options, workingIn: work).joined()
+                XCTAssertTrue(lines.contains { $0.contains(brailleCells("_.,m")) }, table)
             }
         }
     }

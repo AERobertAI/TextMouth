@@ -93,6 +93,7 @@ In 18 trials with the real model a picture took 4.5 to 7.4 seconds, and the chec
 `PictureDescriptionJobs.shared` lets one run a book go on at a time, until its results are saved and the text is written.
 The menus show Cancel Describing Pictures while `cancellable` holds the book's task: as long as pictures are read, not during the save.
 A cancelled run saves what it has.
+On the Mac a quit cancels every run and waits for its save (`quitWork`, [step 4 of a quit](../launch.md#step-4-the-work-a-quit-must-not-cut-off)).
 On the iPhone every run is cancelled as the app leaves the screen (`enteredBackground`); background time is held until the save is done, and the result is said once the app is back (`whenActive`).
 `nextPicture` remembers until the app ends where a book's next run goes on; nothing of that is stored or synced.
 

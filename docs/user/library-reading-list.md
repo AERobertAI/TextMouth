@@ -7,6 +7,7 @@ Part of [The Library window](library-window.md).
 <!-- id: library-window-reading-list; keys: reading list, playlist, queue, ReadingList; src: TextMouth/Models/ReadingList.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/Library/ReadingListOptionsBar.swift -->
 
 The Reading List lists books from any folder in an order you arrange, each book once.
+A [protected book](book-passwords.md) waits for its password before it plays, unless a remembered password opens it.
 
 ### Adding and removing books
 <!-- id: adding-removing-books; keys: Add to Reading List, Remove from Reading List, ReadingListCommand, reading list label; src: TextMouth/Phone/PhoneLibraryEdit.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Models/ReadingListCommand.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/Library/LibrarySubviews.swift -->

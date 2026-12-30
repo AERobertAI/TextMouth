@@ -154,7 +154,8 @@ With Page, the text holds one page of the book, as the book numbers its pages.
 What to expect at a page's edge:
 - A paragraph, a list, or a table stops where the page does and goes on on the next one, and a numbered list keeps its numbers.
 - A page that runs from one chapter into the next shows in two parts.
-- A table that runs over a page shows its header row only on the page where it begins, so VoiceOver names no column headers on the next.
+- A table that runs over a page shows its header row again on the next one.
+  In a book's own pages only the page where the table begins has it, so VoiceOver names no column headers on the next.
 - If a page or part of a chapter begins or ends inside an [equation](what-textmouth-reads.md#equations), TextMouth's page shows just the part of its reading that fits, as ordinary text.
 - In a book's own pages, what stands between two pages and isn't read aloud, such as a picture or the printed page number, is on both.
 - A page of more than 200,000 characters, in a book that numbers only a few, shows in parts of its own, and Next page goes through them.

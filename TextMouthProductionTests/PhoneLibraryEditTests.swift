@@ -497,7 +497,7 @@ extension PhoneLibraryEditTests {
         let row = PhoneRowValue(id: .book(book.id), label: book.title, title: book.title, detail: nil, commands: commands)
         let ordinary = PhoneLibraryOffer.actions(on: row, editing: false)
         XCTAssertEqual(ordinary.map(\.action), [
-            .bookInfo, .select, .addToReadingList, .moveToFolder, .export,
+            .bookInfo, .select, .addToReadingList, .moveToFolder, .export, .setPassword,
             .moveUp, .moveDown, .remove, .spokenInfo(.brief), .spokenInfo(.full),
         ])
         XCTAssertEqual(ordinary.first { $0.action == .select }?.title, "Select")
