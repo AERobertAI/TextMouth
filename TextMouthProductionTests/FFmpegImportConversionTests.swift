@@ -156,9 +156,9 @@ final class FFmpegImportConversionTests: XCTestCase {
     }
 
     /// A symbolic link to a good WMA file converts as the file does (FU04's
-    /// review): the import stages a source as it is, and a copy of a link is
-    /// a link, so the path is resolved once before the session opens it,
-    /// whose own opener refuses a link (`testASymbolicLinkIsRefusedAsUnreadable`).
+    /// review): a book imported until 0.6.20 can hold one, so the path is
+    /// resolved once before the session opens it, whose own opener refuses a
+    /// link (`testASymbolicLinkIsRefusedAsUnreadable`).
     /// The .m4a is made beside the link, which and whose target are untouched.
     func testASymbolicLinkToAGoodFileIsConverted() async throws {
         let wma = try source()
@@ -174,8 +174,7 @@ final class FFmpegImportConversionTests: XCTestCase {
     }
 
     /// Importing a symbolic link to a good WMA file makes a book of it, as the
-    /// file itself does: the staged copy of the link is a link too, and the
-    /// conversion follows it.
+    /// file itself does.
     func testImportingASymbolicLinkToAGoodFileMakesABook() throws {
         let wma = try source()
         let link = try makeSandboxDirectory("FFmpegLinkedImport").appendingPathComponent("Linked.wma")

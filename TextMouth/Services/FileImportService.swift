@@ -2207,10 +2207,9 @@ enum FileImportService {
     /// a DAISY book kept as loose files; otherwise the source file itself,
     /// under the name `stagedFileName(for:)` gives it.
     ///
-    /// A text document that is a symbolic link is copied as what it points
-    /// to, a real file or folder named as the link was: a link copied as a
-    /// link would point out of the package, to a place that may change or
-    /// vanish. An audio file keeps today's handling (team audiofmt owns it).
+    /// A source that is a symbolic link is copied as what it points to, a
+    /// real file or folder named as the link was: a link copied as a link
+    /// would point out of the package, to a place that may change or vanish.
     ///
     /// Nothing copied stays locked or read-only, though the listener's file
     /// may be: a locked copy could be neither changed nor removed (B205), a
@@ -2223,17 +2222,16 @@ enum FileImportService {
     ) throws -> URL {
         guard let package else {
             let stagedFile = directory.appendingPathComponent(stagedFileName(for: source, format: format))
-            let isText = format != .audio
-            try FileManager.default.copyItem(at: isText ? source.resolvingSymlinksInPath() : source, to: stagedFile)
+            try FileManager.default.copyItem(at: source.resolvingSymlinksInPath(), to: stagedFile)
             // An audio file's companion (a WavPack correction file beside
             // it) is staged beside it, for the conversion to find.
-            if !isText, let companion = OwnAudioConverter.companion(of: source) {
+            if let companion = OwnAudioConverter.companion(of: source) {
                 try FileManager.default.copyItem(
                     at: companion, to: stagedFile.deletingPathExtension().appendingPathExtension(companion.pathExtension))
             }
             SavedFile.unlockAll(in: directory)
             // Only now, for nothing can be removed from a locked or read-only folder.
-            if isText { try removeSymbolicLinks(in: stagedFile) }
+            try removeSymbolicLinks(in: stagedFile)
             return stagedFile
         }
         logShortfalls(of: package)

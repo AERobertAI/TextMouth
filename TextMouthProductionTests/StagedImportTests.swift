@@ -123,6 +123,26 @@ final class StagedImportTests: XCTestCase {
         XCTAssertEqual(book.md5Hash, try FileImportService.md5Hash(of: book.bookFileURL))
     }
 
+    /// An audio file that is a symbolic link is copied as the file it leads
+    /// to, under the link's name, as a document is. Its book used to hold the
+    /// link alone: it fell silent once the file was moved or deleted, and a
+    /// relative link failed at once as a damaged file.
+    func testALinkedAudioFileIsCopiedWhole() throws {
+        let elsewhere = sources.appendingPathComponent("Elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let file = elsewhere.appendingPathComponent("Night Ferry.wav")
+        try AudioTestFixtures.writeSilence(to: file, duration: 1)
+        let link = sources.appendingPathComponent("Ferry.wav")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "Elsewhere/Night Ferry.wav")
+
+        let book = try FileImportService.importFileWithReport(from: link, toFolder: folderPath).book
+
+        XCTAssertEqual(book.bookFileURL.lastPathComponent, "Ferry.wav")
+        XCTAssertFalse(FileImportService.isSymbolicLink(book.bookFileURL))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), try Data(contentsOf: file))
+        XCTAssertTrue(FileImportService.isSymbolicLink(link), "the source must be untouched")
+    }
+
     // MARK: - Writes That Fail
 
     /// A disk that fills up while bookInfo.json is written fails the import
