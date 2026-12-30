@@ -586,9 +586,15 @@ enum FormattedTextScript {
         };
         const numbers = new Map();
         const unread = /^(script|style|noscript|template|title|desc|annotation|annotation-xml)$/i;
+        // The reading text leaves out what the book hides, its list of pages
+        // and its landmarks too (`PublicationSemantics`). A title in one of
+        // them would be taken for the title that is read, and shown.
+        const isUnread = (element) => unread.test(element.localName) || element.hasAttribute('hidden')
+          || (/^(nav|section|div|article)$/.test(element.localName)
+            && /(^|\s)(page-list|landmarks|doc-pagelist|doc-landmarks)(\s|$)/.test(typesOf(element)));
         const wordy = /[\p{L}\p{N}]/u;
         const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
-          acceptNode: (node) => node.nodeType === 1 && unread.test(node.localName)
+          acceptNode: (node) => node.nodeType === 1 && isUnread(node)
             ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
         });
         // Whether a text with no word or a line break came since the last kept.

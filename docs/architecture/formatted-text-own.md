@@ -103,6 +103,7 @@ The coordinator checks the page again before passing the words to Export.
 
 - `prepare` collects each text node of the body that holds a letter or a digit, outside `script`, `style`, `noscript`, `template`, `title`, `desc`, and MathML's annotations, with its block: the nearest element around it not laid out inline.
   An element that stands in a line by its name (`span`, `b`, `a`) counts as inline where the book sets it afloat or places it, as a large first letter and a page's number: WebKit calls it a block then, but the reading text runs on through it.
+  It passes over what the reading text leaves out (`PublicationSemantics.isExcludedFromReadingFlow`): elements with `hidden`, lists of pages, and landmarks.
 - `FormattedTextAlignment.pageText(of:)` joins the nodes with a line feed between nodes of different blocks, which the script counts the same way; a word that a document splits between two elements of one block, as a raised first letter, stays one word.
   Where a node with no letter or digit (a space, a dash) or a line break stands between two nodes of a block, `prepare` gives the second a space at its start, so the words beside it stay two.
 - The chapter's words and the page's are `FineWords`, lined up by a patience diff (`PatienceDiff.alignment(of:in:)`), as `PlaceRelocator` lines an old text up with a new one.

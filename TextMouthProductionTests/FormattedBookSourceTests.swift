@@ -277,6 +277,23 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(found, ["the", "tide", "comes", "in", "and", "goes"])
     }
 
+    /// What the reading text leaves out is no copy for its words: a title that the book hides before the one that shows, or an
+    /// entry of its landmarks. The words lined up with the first copy, which was then shown and highlighted.
+    @MainActor
+    func testATitleTheReaderLeavesOutStaysHidden() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body><h1 hidden>The ferry</h1><nav epub:type="landmarks" style="display:none"><a href="#one">The ferry</a></nav>
+            <h1 id="one">The ferry</h1><p>It leaves at nine.</p></body></html>
+            """, reading: "The ferry\n\nIt leaves at nine.", in: page)
+        let found = await page.script("""
+            textmouth.show(0, 9, 0, 3, false, true);
+            return [document.querySelectorAll('[data-tm-shown]').length, document.querySelector('[aria-current]').id].join();
+            """) as? String
+        XCTAssertEqual(found, "0,one")
+    }
+
     /// Words right in the page's body, as old web pages have, make the whole body a block. A link to a place between other
     /// blocks goes to the one that begins there: it used to go to the body, whose beginning is the page's.
     @MainActor
