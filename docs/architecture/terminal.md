@@ -87,13 +87,14 @@ Only `info` counts pictures.
 In a Markdown book it counts the image elements, including those without alternative text, and ignores examples in code.
 In converted text the app's own markers tell how many pictures a single note represents.
 
-`Library.booksInFolderTree` selects the requested folder and descendants in the saved index before any package is read.
+`TMouth.Shelf` compares whole folder components in the index before opening any package, even if a child's name begins with a combining mark.
+As in `Library.booksInFolderTree`, a feed's items belong to the feed.
 Search uses `BookSearchEngine` on each selected book's saved reading text and stops when the requested number of books has matched.
 The app's library-wide search can prepare and remove search caches.
 The command keeps one excerpt per matching book and writes no index.
 
 ## Outputs and archive limits
-<!-- id: terminal-writing; keys: convert, extract, overwrite, force, links, OPML, RSS; src: TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Platform/macOS/Terminal/TMouthArchive.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Services/BookExportService.swift, TextMouth/Base/CompanionFiles.swift, TextMouth/Models/Library.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Feeds/FeedOPML.swift -->
+<!-- id: terminal-writing; keys: convert, extract, overwrite, force, links, OPML, RSS; src: TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Platform/macOS/Terminal/TMouthArchive.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Services/BookExportService.swift, TextMouth/Base/CompanionFiles.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Feeds/FeedOPML.swift -->
 
 Conversions use the text writers' default options and `ExportDocumentWalker`, or the plain text exporter.
 Only a single input can take the format from the output's extension, and an explicit `--to` wins.

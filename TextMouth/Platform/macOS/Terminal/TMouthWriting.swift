@@ -33,10 +33,11 @@ extension TMouth.Request {
         var roots = [TextMouthPaths.root(for: .current), TextMouthPaths.defaultRoot]
         if let selectedRoot { roots.append(selectedRoot) }
         if let source, source.isFolder { roots.append(source) }
-        let path = CompanionFiles.caseFolded(target.path)
+        // Compare components even when a combining mark joins a slash.
+        let path = target.pathComponents.map(CompanionFiles.caseFolded)
         guard parent.isFolder, !["", ".", "..", "/"].contains(named.lastPathComponent),
               roots.allSatisfy({
-                  !Library.isPath(path, inTreeAt: Self.reservedPath($0))
+                  !path.starts(with: (Self.reservedPath($0) as NSString).pathComponents)
                       && FileImportService.reasonToKeepOriginal(at: target, dataDirectory: $0) == nil
               })
         else { throw TMouth.Failure(message: TMouthWording.destination) }

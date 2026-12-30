@@ -1230,6 +1230,19 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: index), before)
     }
 
+    /// The slash is still a separator when a child's first scalar
+    /// combines with it. The parent can have either spelling of é.
+    func testFolderFilterKeepsAChildBeginningWithACombiningMark() throws {
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        let book = Book(title: "Orders", format: .txt, filePath: "Note.txt", md5Hash: "note",
+                        folderPath: "Café/\u{301}Year")
+        try writeIndex([book], in: root)
+        let prefix = ["--data-dir", root.path, "--folder", "Cafe\u{301}"]
+        let expected = "Orders\n\(book.id.uuidString)\n"
+        assertOutput(prefix + ["list"], expected)
+        assertOutput(prefix + ["search", "Orders"], expected)
+    }
+
     /// Excluded packages and ones after the limit must not be consulted.
     /// Make a later package invalid so truncating the output alone fails.
     func testSearchStopsBeforeAnExcludedOrUnneededPackage() throws {
@@ -1380,7 +1393,7 @@ final class TMouthTests: XCTestCase {
         let before = try Data(contentsOf: index)
         let names = try FileManager.default.contentsOfDirectory(atPath: data.root.path).sorted()
         for dir in [data.root, link] {
-            for name in ["library.json", "New.md"] {
+            for name in ["library.json", "New.md", "\u{301}Note.md"] {
                 refused(call(["convert", data.file.path, "--data-dir", data.root.path, "--to", "md",
                               "--force", "--out", dir.appendingPathComponent(name).path]))
             }

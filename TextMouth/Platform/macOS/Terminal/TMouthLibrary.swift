@@ -99,8 +99,12 @@ extension TMouth {
                     throw Failure(message: TMouthWording.noLibrary)
                 }
                 let library = try LibraryPersistenceService.decodeIndex(from: data)
-                // A library name never becomes a path to open on disk.
-                return folder.map { library.booksInFolderTree($0) } ?? library.books
+                guard let folder else { return library.books }
+                // Like booksInFolderTree, leave feed items to their feeds.
+                // Split on the slash even if a leading mark joins it into
+                // one Character. No library name becomes a URL to open.
+                let parts = (folder as NSString).pathComponents
+                return library.books.filter { !$0.isFeedItem && ($0.folderPath as NSString).pathComponents.starts(with: parts) }
             }
         }
 
