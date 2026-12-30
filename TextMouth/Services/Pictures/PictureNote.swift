@@ -45,7 +45,10 @@ enum PictureNoteMark {
                   picture.characterOffset >= 0, picture.range.upperBound <= length else { return false }
             let start = text.index(atUTF16Offset: picture.range.lowerBound)
             let end = text.index(atUTF16Offset: picture.range.upperBound)
-            return text[start..<end].trimmingCharacters(in: .whitespaces) != PictureWording.noDescription
+            // A mark alone would sound before the following paragraph and
+            // make even an empty chapter look speakable.
+            let words = String(text[start..<end]).joiningSoftHyphens.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            return !words.isEmpty && words != PictureWording.noDescription
                 && !isInsideWord(start, of: text) && !isInsideWord(end, of: text)
         }
         .map(\.characterOffset)

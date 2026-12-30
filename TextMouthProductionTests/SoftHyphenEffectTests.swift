@@ -89,6 +89,22 @@ final class SoftHyphenEffectTests: XCTestCase {
         }
     }
 
+    /// A description made entirely of discretionary breaks must not put
+    /// a picture sound before the next paragraph or keep a silent chapter.
+    func testEmptyPictureAfterJoiningGetsNoSound() {
+        let description = "\u{AD} \u{AD}\u{AD}"
+        let picture = PictureLine(characterOffset: 0, length: description.utf16.count, source: .author)
+        for rest in ["", "\nNext."] {
+            let speech = ChapterSpeechInputs(
+                chapterIndex: 0, text: description + rest, pictures: [picture], notesPictures: true,
+                repeatedSymbolRule: .standard, punctuationPauseLevel: 0, substitutions: .none
+            ).prepare()
+            XCTAssertEqual(speech.text, " " + rest)
+            XCTAssertEqual(ReaderViewModel.hasSpeakableText(speech.text), !rest.isEmpty)
+            XCTAssertEqual(speech.offsetMap.toOriginal(1), description.utf16.count)
+        }
+    }
+
     /// Ordinary rules see joined words. A rule naming a mark still
     /// distinguishes the marked spelling, even after another rule ran.
     @MainActor
