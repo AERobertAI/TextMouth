@@ -110,6 +110,7 @@ The coordinator checks the page again before passing the words to Export.
 - A word that lines up with nothing gets no highlight; the sentence is painted from its first word that lined up to its last.
 - The column names that a reading text says before the cells of its tables (`Chapter.columnNames`, FR25) are not in the document, so they are no words of the chapter here: it scores the same with them as without.
   A block that begins with the word after a name is read from the name on (`FormattedBlock.spokenStart`): pressing it plays from there, and while speech is in the name the block's first sentence is painted, with no word.
+  So is a block whose own first words lined up with nothing, such as a formula's reading or the letter that a picture stands for: from the first of them in its line, unless the page has words of another block before it.
 - `isGood` asks for a word lined up, a chapter score (`alignedWordCount` over `chapterWordCount`) of at least `chapterFloor`, 0.85, and a span score of at least `spanFloor`, 0.5.
   The span score is the words lined up over the page's words from the first that lined up to the last: low when the stretch holds much the reading text does not.
   Both floors are estimates; a reading text adds a picture's description and leaves out what a document hides, so a chapter seldom lines up to its last word.

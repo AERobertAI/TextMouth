@@ -203,6 +203,12 @@ enum FormattedTextAlignment {
     /// here, and a block that begins with the words after one is read from the
     /// name on (`FormattedBlock.spokenStart`).
     ///
+    /// So is a block read from its own first words where those lined up with
+    /// nothing: "the square root of" 2, or the letter that a picture stands
+    /// for. They are the words right before the first that did, in the same
+    /// line of the reading text, unless the page has words of another block
+    /// there, whose they can be.
+    ///
     /// The work is linear in the texts but for the diff's small stretches,
     /// and runs off the main actor (`FormattedTextCoordinator`). A page
     /// whose two lists differ in length, or an index none of `chapters`
@@ -235,7 +241,7 @@ enum FormattedTextAlignment {
             let last = allPartners[place].last { $0 >= 0 }.map { pageWords[$0].start }
             result.chapterEnds.append(last ?? result.chapterEnds.last ?? -1)
         }
-        let partners = allPartners[places[index]]
+        let partners = Array(allPartners[places[index]])
 
         // Each block's stretch of the reading text: from the first of its
         // words that lined up to the last, by the script's number.
@@ -243,12 +249,23 @@ enum FormattedTextAlignment {
         // Where speech begins to read each block: at its first word, or at the
         // name said right before that word.
         var spokenStarts: [Int: Int] = [:]
+        let reading = chapters[index] as NSString
+        /// Whether word `number` of the chapter and the next stand in one line.
+        func isInLineWithNext(_ number: Int) -> Bool {
+            let between = chapterWords[number].end..<chapterWords[number + 1].start
+            return reading.range(of: "\n", options: .literal, range: NSRange(between)).location == NSNotFound
+        }
         // The columns' names not yet passed, and the one passed last.
         var namesAhead = columnNames(in: index)[...]
         var name: Range<Int>?
         // The text node the page word being read starts in: the words come
         // in the page's order, so it only moves forward.
         var node = 0
+        /// The block of `word`, one of the page's that starts no earlier than the last asked about.
+        func blockHolding(_ word: FineWords.Word) -> Int {
+            while node + 1 < starts.count, starts[node + 1] <= word.start { node += 1 }
+            return page.blocks[node]
+        }
         var firstPartner: Int?
         var lastPartner = 0
         result.words.reserveCapacity(4 * chapterWords.count)
@@ -258,17 +275,21 @@ enum FormattedTextAlignment {
             result.words += [
                 chapterWord.start, chapterWord.end - chapterWord.start, pageWord.start, pageWord.end - pageWord.start,
             ]
-            while node + 1 < starts.count, starts[node + 1] <= pageWord.start { node += 1 }
-            let block = page.blocks[node]
+            // The page's first word after the last that lined up, often this very one.
+            let blockBefore = blockHolding(pageWords[firstPartner == nil ? 0 : lastPartner + 1])
+            let block = blockHolding(pageWord)
             while let next = namesAhead.first, next.upperBound <= chapterWord.start {
                 name = next
                 namesAhead.removeFirst()
             }
             if spokenStarts[block] == nil {
-                // A word between the name and this one, which lined up with
-                // nothing, has the name instead.
-                let before = offset > 0 ? chapterWords[offset - 1].end : 0
-                spokenStarts[block] = name.flatMap { $0.lowerBound >= before ? $0.lowerBound : nil } ?? chapterWord.start
+                var first = offset
+                while blockBefore == block, first > 0, partners[first - 1] < 0,
+                      chapterWords[first - 1].start >= name?.upperBound ?? 0, isInLineWithNext(first - 1) { first -= 1 }
+                // A word between the name and this one that is not the block's
+                // has the name instead.
+                let before = first > 0 ? chapterWords[first - 1].end : 0
+                spokenStarts[block] = name.flatMap { $0.lowerBound >= before ? $0.lowerBound : nil } ?? chapterWords[first].start
             }
             let stretch = stretches[block]
             stretches[block] = min(stretch?.lowerBound ?? chapterWord.start, chapterWord.start)
