@@ -289,7 +289,9 @@ final class UEBMathTranslatorTests: XCTestCase {
             let key = "\(example.section)|\(example.label)"
             // Export sees normalized MathML. In particular, EquationReader
             // replaces a positive mspace with a whitespace-only mtext.
-            if let saved = EquationXML.equation(in: Data(example.mathML.utf8)) {
+            let saved = EquationXML.equation(in: Data(example.mathML.utf8))
+            XCTAssertNotNil(saved, "Import dropped \(key)")
+            if let saved {
                 XCTAssertEqual(UEBMathTranslator.braille(Data(saved.mathML.utf8), contracted: example.contracted),
                                actual, "After import: \(key)")
             }
@@ -459,7 +461,7 @@ final class UEBMathTranslatorTests: XCTestCase {
         XCTAssertEqual(UEBMathTranslator.braille(letters, contracted: true), "⠁⠎")
     }
 
-    /// Uncontracted (Grade 1) UEB omits Grade 1 indicators except lowercase a-j directly after digits (RUEB 5.11.1, 6.5.2).
+    /// A lowercase a–j directly after a digit needs its indicator in both grades (RUEB 5.11.1, 6.5.2).
     func testUncontractedOmitsGrade1IndicatorsExceptNumericAJ() {
         let mathML = Data("<math><mi>y</mi><mo>=</mo><mfrac><mrow><mi>x</mi><mo>+</mo><mn>4</mn><mi>c</mi></mrow><mn>2</mn></mfrac></math>".utf8)
         XCTAssertEqual(UEBMathTranslator.braille(mathML, contracted: false), "⠽⠀⠐⠶⠀⠷⠭⠐⠖⠼⠙⠰⠉⠨⠌⠼⠃⠾")
