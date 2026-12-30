@@ -84,6 +84,22 @@ package struct OriginalFileStamp: Codable, Equatable, Sendable {
         )
     }
 
+    /// What `read` read from the file at `url`, with the file's stamp from
+    /// before that, to tell later whether it changed.
+    ///
+    /// The first read of a file only in the cloud brings it here. It then
+    /// has another date, and perhaps another size, than it reported before,
+    /// so such a file is measured after `read`.
+    /// - Parameter isDataless: Whether a file is only in the cloud; tests
+    ///   stand in for it.
+    package static func taken<Value>(
+        of url: URL, isDataless: (URL) -> Bool = { DatalessFiles.isDataless($0) }, reading read: () throws -> Value
+    ) rethrows -> (value: Value, stamp: OriginalFileStamp?) {
+        let before = isDataless(url.resolvingSymlinksInPath()) ? nil : OriginalFileStamp(of: url)
+        let value = try read()
+        return (value, before ?? OriginalFileStamp(of: url))
+    }
+
     /// The same file, allowing the usual rounding of its modification
     /// time. Unlocking a file or moving it back should still allow a retry.
     package func matches(_ other: OriginalFileStamp) -> Bool {

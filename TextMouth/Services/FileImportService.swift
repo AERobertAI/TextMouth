@@ -3445,6 +3445,9 @@ enum FileImportService {
     ///     files not yet imported are left alone, the books already imported
     ///     are kept, and the result says after how many of how many files
     ///     the batch stopped (TODO I05).
+    ///   - isDataless: whether a file is only in the cloud, so that reading
+    ///     its checksum brings it here (`OriginalFileStamp.taken`); tests
+    ///     stand in for it.
     ///   - checksum: reads the checksum a file is known by, which the
     ///     duplicate check compares (`importHash(of:)`); tests count its
     ///     reads.
@@ -3464,6 +3467,7 @@ enum FileImportService {
         match: (String) -> LibraryChecksumMatch = { _ in .held },
         progress: ((ZipImportProgress) -> Void)? = nil,
         isCancelled: ImportCancellationCheck = { false },
+        isDataless: (URL) -> Bool = { DatalessFiles.isDataless($0) },
         checksum: (URL) throws -> String = { try importHash(of: $0) },
         importer: (URL, String, String?, ImportStepObserver?) throws -> ImportedBook = { url, folder, known, observer in
             try importFileWithReport(from: url, checksum: known, toFolder: folder, observer: observer)
@@ -3574,8 +3578,9 @@ enum FileImportService {
                 hash = try? package?.get().md5Hash
             } else {
                 package = nil
-                sourceBeforeHash = OriginalFileStamp(of: fileURL)
-                hash = try? checksum(fileURL)
+                let read = OriginalFileStamp.taken(of: fileURL, isDataless: isDataless) { try? checksum(fileURL) }
+                sourceBeforeHash = read.stamp
+                hash = read.value
             }
             var isKnownChecksum = hash.map { seenHashes.contains($0) } ?? false
             let isListedBook = (try? package?.get().bookID).map { seenBookIDs.contains($0) } ?? false
@@ -3624,9 +3629,7 @@ enum FileImportService {
                     // and hide a later copy of that book as a duplicate.
                     if step == .copying || step == .publishing {
                         guard sourceFolder?.isCurrent != false else { throw OriginalFileChanged() }
-                        if let sourceBeforeHash, OriginalFileStamp(of: fileURL)?.stillHoldsArchive(sourceBeforeHash) != true {
-                            throw OriginalFileChanged()
-                        }
+                        try sourceBeforeHash?.checkUnchanged(at: fileURL)
                     }
                     // Record only this archive's copies, before the directory
                     // is renamed and visible to another program.
