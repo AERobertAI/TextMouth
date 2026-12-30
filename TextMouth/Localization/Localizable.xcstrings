@@ -540230,7 +540230,7 @@
       }
     },
     "libraryViewModel.quitOpenAgain" : {
-      "comment" : "Last sentence of Use This Library relaunch failure.",
+      "comment" : "Last sentence of Use This Library relaunch failure. Also alone in Terminal.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -898909,6 +898909,162 @@
         }
       }
     },
+    "tmouth.addYes" : {
+      "comment" : "Terminal refusal when no one can answer a question. Keep --yes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شغّل هذا الأمر في الوحدة الطرفية للإجابة عن سؤاله، أو أضف --yes."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "প্রশ্নের উত্তর দিতে টার্মিনালে এই কমান্ডটি চালান, অথবা --yes যোগ করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Führe diesen Befehl in Terminal aus, um die Frage zu beantworten, oder ergänze --yes."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Run this command in Terminal to answer its question, or add --yes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ejecuta este comando en Terminal para responder a la pregunta o agrega --yes."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای پاسخ دادن به پرسش این فرمان را در ترمینال اجرا کنید یا --yes را اضافه کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Exécutez cette commande dans Terminal pour répondre à la question, ou ajoutez --yes."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כדי לענות על השאלה יש להריץ את הפקודה ביישום ״המסוף״, או להוסיף --yes."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सवाल का जवाब देने के लिए यह कमांड टर्मिनल में चलाएँ या --yes जोड़ें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jalankan perintah ini di Terminal untuk menjawab pertanyaannya, atau tambahkan --yes."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esegui questo comando in Terminale per rispondere alla domanda oppure aggiungi --yes."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "質問に答えるにはターミナルでこのコマンドを実行するか、--yes を付けてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "질문에 답하려면 터미널에서 이 명령을 실행하거나 --yes를 추가하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voer deze opdracht uit in Terminal om de vraag te beantwoorden, of voeg --yes toe."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uruchom to polecenie w Terminalu, aby odpowiedzieć na pytanie, lub dodaj --yes."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Execute este comando no Terminal para responder à pergunta ou adicione --yes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выполните эту команду в Терминале, чтобы ответить на вопрос, или добавьте --yes."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kör det här kommandot i Terminal för att svara på frågan, eller lägg till --yes."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เรียกใช้คำสั่งนี้ในเทอร์มินัลเพื่อตอบคำถาม หรือเพิ่ม --yes"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Soruyu yanıtlamak için bu komutu Terminal’de çalıştırın veya --yes ekleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Виконайте цю команду в Терміналі, щоб відповісти на запитання, або додайте --yes."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سوال کا جواب دینے کے لیے یہ کمانڈ ٹرمینل میں چلائیں یا --yes شامل کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chạy lệnh này trong Terminal để trả lời câu hỏi hoặc thêm --yes."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请在“终端”中运行此命令以回答问题，或加上 --yes。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請在「終端機」中執行此指令來回答問題，或加上 --yes。"
+          }
+        }
+      }
+    },
     "tmouth.archive" : {
       "comment" : "Terminal help for archive.",
       "extractionState" : "manual",
@@ -899685,6 +899841,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "無法拷貝指令。"
+          }
+        }
+      }
+    },
+    "tmouth.delete" : {
+      "comment" : "Terminal help for delete. Keep --force, --keep-files and --yes.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "انقل الكتب إلى سلة المهملات مع سؤال عن كل كتاب. الخيار --force يحذفها نهائيًا، والخيار --keep-files يزيلها من المكتبة فقط، والخيار --yes لا يسأل عن شيء."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "প্রতিটির বিষয়ে জিজ্ঞাসা করে বইগুলো ট্র্যাশে সরান। --force সেগুলো স্থায়ীভাবে মুছে ফেলে, --keep-files সেগুলো শুধু লাইব্রেরি থেকে সরায়, --yes কিছু জিজ্ঞাসা করে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lege Bücher in den Papierkorb, mit Rückfrage zu jedem Buch. --force löscht sie endgültig, --keep-files entfernt sie nur aus der Bibliothek, --yes fragt nicht nach."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move books to the Trash, asking about each. --force deletes them permanently, --keep-files only removes them from the library, --yes asks nothing."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mueve libros a la Papelera y pregunta por cada uno. --force los elimina de forma permanente, --keep-files solo los quita de la biblioteca, --yes no pregunta nada."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب‌ها را با پرسشی درباره‌ی هر کدام به سطل زباله منتقل کنید. --force آن‌ها را برای همیشه حذف می‌کند، --keep-files آن‌ها را فقط از کتابخانه برمی‌دارد و --yes چیزی نمی‌پرسد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Placez des livres dans la corbeille, avec une question pour chacun. --force les supprime définitivement, --keep-files les retire seulement de la bibliothèque, --yes ne demande rien."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העברת ספרים לאשפה, עם שאלה על כל ספר. --force מוחק אותם לצמיתות, --keep-files רק מסיר אותם מהספרייה, --yes לא שואל דבר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "किताबें ट्रैश में भेजें, हर एक के बारे में पूछकर। --force उन्हें स्थायी रूप से मिटाता है, --keep-files उन्हें सिर्फ़ लाइब्रेरी से हटाता है, --yes कुछ नहीं पूछता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pindahkan buku ke Tempat Sampah, dengan pertanyaan untuk setiap buku. --force menghapusnya secara permanen, --keep-files hanya membuangnya dari pustaka, --yes tidak menanyakan apa pun."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sposta i libri nel Cestino, chiedendo conferma per ognuno. --force li elimina definitivamente, --keep-files li rimuove solo dalla libreria, --yes non chiede nulla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックを1冊ずつ確認してゴミ箱に入れます。--force は完全に削除し、--keep-files はライブラリからのみ取り除き、--yes は確認しません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책마다 확인한 다음 휴지통으로 이동합니다. --force는 영구 삭제하고, --keep-files는 보관함에서만 제거하며, --yes는 아무것도 묻지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verplaats boeken naar de prullenmand, met een vraag bij elk boek. --force verwijdert ze definitief, --keep-files haalt ze alleen uit de bibliotheek weg, --yes vraagt niets."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przenieś książki do kosza, z pytaniem o każdą. --force usuwa je trwale, --keep-files usuwa je tylko z biblioteki, --yes o nic nie pyta."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mova livros para a Lixeira, com uma pergunta para cada um. --force os exclui permanentemente, --keep-files só os remove da biblioteca, --yes não pergunta nada."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Переместите книги в Корзину с вопросом о каждой. --force удаляет их навсегда, --keep-files только убирает их из библиотеки, --yes ни о чём не спрашивает."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lägg böcker i papperskorgen, med en fråga för varje bok. --force raderar dem permanent, --keep-files tar bara bort dem från biblioteket, --yes frågar inget."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ย้ายหนังสือไปที่ถังขยะโดยถามทีละเล่ม --force ลบหนังสืออย่างถาวร --keep-files นำหนังสือออกจากไลบรารีเท่านั้น --yes ไม่ถามอะไรเลย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitapları, her biri için sorarak Çöp Sepetine taşıyın. --force onları kalıcı olarak siler, --keep-files yalnızca kitaplıktan kaldırır, --yes hiçbir şey sormaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перемістіть книги до Кошика із запитанням про кожну. --force остаточно видаляє їх, --keep-files лише вилучає їх із бібліотеки, --yes ні про що не запитує."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ہر ایک کے بارے میں پوچھ کر کتابیں ٹریش میں منتقل کریں۔ --force انہیں مستقل طور پر حذف کرتا ہے، --keep-files انہیں صرف لائبریری سے ہٹاتا ہے، --yes کچھ نہیں پوچھتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chuyển sách vào Thùng rác và hỏi về từng cuốn. --force xóa sách vĩnh viễn, --keep-files chỉ gỡ sách khỏi thư viện, --yes không hỏi gì."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "将图书移到废纸篓，并逐本询问。--force 会永久删除图书，--keep-files 仅从资料库移除图书，--yes 则不询问。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將書籍移到垃圾桶，並逐本詢問。--force 會永久刪除書籍，--keep-files 僅從書庫移除書籍，--yes 則不詢問。"
           }
         }
       }
@@ -900781,6 +901093,162 @@
         }
       }
     },
+    "tmouth.noAnswer" : {
+      "comment" : "Terminal failure. A book may be gone or not. Keep tmouth list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يستجب TextMouth. تحقّق من المكتبة باستخدام tmouth list قبل المحاولة مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth সাড়া দেয়নি। আবার চেষ্টা করার আগে tmouth list দিয়ে লাইব্রেরি দেখে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth hat nicht geantwortet. Prüfe die Bibliothek mit tmouth list, bevor du es erneut versuchst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth did not answer. Check the library with tmouth list before you try again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no respondió. Revisa la biblioteca con tmouth list antes de volver a intentarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth پاسخ نداد. پیش از تلاش دوباره، کتابخانه را با tmouth list بررسی کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas répondu. Vérifiez la bibliothèque avec tmouth list avant de réessayer."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth לא הגיב. יש לבדוק את הספרייה באמצעות tmouth list לפני ניסיון נוסף."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ने जवाब नहीं दिया। फिर से कोशिश करने से पहले tmouth list से लाइब्रेरी जाँचें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak menjawab. Periksa pustaka dengan tmouth list sebelum mencoba lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non ha risposto. Controlla la libreria con tmouth list prima di riprovare."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth から応答がありません。もう一度試す前に、tmouth list でライブラリを確認してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 응답하지 않았습니다. 다시 시도하기 전에 tmouth list로 보관함을 확인하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth heeft niet geantwoord. Controleer de bibliotheek met tmouth list voordat je het opnieuw probeert."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie odpowiedział. Sprawdź bibliotekę poleceniem tmouth list, zanim spróbujesz ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não respondeu. Confira a biblioteca com tmouth list antes de tentar de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не ответил. Проверьте библиотеку командой tmouth list, прежде чем повторить попытку."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth svarade inte. Kontrollera biblioteket med tmouth list innan du försöker igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่ตอบกลับ ตรวจสอบไลบรารีด้วย tmouth list ก่อนลองอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth yanıt vermedi. Yeniden denemeden önce kitaplığı tmouth list ile denetleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не відповів. Перевірте бібліотеку командою tmouth list, перш ніж спробувати знову."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نے جواب نہیں دیا۔ دوبارہ کوشش کرنے سے پہلے tmouth list سے لائبریری دیکھیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không trả lời. Hãy kiểm tra thư viện bằng tmouth list trước khi thử lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 没有回应。请先用 tmouth list 查看资料库，然后再重试。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 沒有回應。請先用 tmouth list 查看書庫，然後再試一次。"
+          }
+        }
+      }
+    },
     "tmouth.noInput" : {
       "comment" : "Terminal with no pipe or an empty one. Keep tmouth.",
       "extractionState" : "manual",
@@ -901089,6 +901557,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請使用 --data-dir 選擇已下載的 TextMouth 資料檔案夾。"
+          }
+        }
+      }
+    },
+    "tmouth.noneRemoved" : {
+      "comment" : "Terminal line after a name fitted no book or several.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم تتم إزالة أي كتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "কোনো বই সরানো হয়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Es wurde kein Buch entfernt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No book was removed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se quitó ningún libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هیچ کتابی برداشته نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aucun livre n’a été retiré."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא הוסר אף ספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "कोई किताब नहीं हटाई गई।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak ada buku yang dibuang."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nessun libro è stato rimosso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "取り除いたブックはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "제거된 책이 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er is geen boek weggehaald."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie usunięto żadnej książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nenhum livro foi removido."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ни одна книга не была убрана."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ingen bok togs bort."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่มีหนังสือเล่มใดถูกนำออก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hiçbir kitap kaldırılmadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Жодної книги не вилучено."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کوئی کتاب نہیں ہٹائی گئی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không có sách nào bị gỡ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "没有移除任何图书。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "沒有移除任何書籍。"
+          }
+        }
+      }
+    },
+    "tmouth.openNow" : {
+      "comment" : "Terminal line. The command opened the app and leaves it open.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth مفتوح الآن."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth এখন খোলা আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ist jetzt geöffnet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth is open now."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ahora TextMouth está abierto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth اکنون باز است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth est maintenant ouvert."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth פתוח כעת."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth अब खुला है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth sekarang terbuka."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ora è aperto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth を開きました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이제 TextMouth가 열려 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth is nu open."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth jest teraz otwarty."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth está aberto agora."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth теперь открыт."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth är nu öppet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ตอนนี้ TextMouth เปิดอยู่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth şimdi açık."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth тепер відкрито."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth اب کھلا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth hiện đang mở."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 现已打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 現已打開。"
           }
         }
       }
@@ -902181,6 +902961,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "請使用 tmouth --help 檢查指令。"
+          }
+        }
+      }
+    },
+    "tmouth.waiting" : {
+      "comment" : "Terminal line while the TextMouth app opens.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "في انتظار TextMouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth-এর জন্য অপেক্ষা করা হচ্ছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Warten auf TextMouth."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Waiting for TextMouth."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Esperando a TextMouth."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در انتظار TextMouth."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En attente de TextMouth."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בהמתנה ל-TextMouth."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth का इंतज़ार हो रहा है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menunggu TextMouth."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In attesa di TextMouth."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth を待っています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth를 기다리는 중입니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wachten op TextMouth."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oczekiwanie na TextMouth."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aguardando o TextMouth."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ожидание TextMouth."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Väntar på TextMouth."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังรอ TextMouth"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth bekleniyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Очікування TextMouth."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کا انتظار ہو رہا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đang chờ TextMouth."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在等待 TextMouth。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在等待 TextMouth。"
           }
         }
       }

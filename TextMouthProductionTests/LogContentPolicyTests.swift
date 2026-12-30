@@ -398,6 +398,8 @@ final class LogContentPolicyTests: XCTestCase {
         // A request that VoiceOver didn't follow to a sheet's, window's or screen's control (B240): which request, and the
         // roles of the elements that VoiceOver was on, never their words.
         "VOICEOVER_NOT_FOLLOWED",
+        // The socket through which commands in Terminal reach TextMouth couldn't be opened (FR132): the system's reason.
+        "TERMINAL_CHANNEL",
         // Every other tag the debug log's events begin with.
         "ARCHIVE_EXTRACTION_LEFT", "ARCHIVE_EXTRACTION_REMOVED",
         "AUDIO_PLAYBACK_FAILED", "BOOK_FINISHED", "BUILD_IDENTITY", "CACHE_STALE", "CONFIG_FILE", "DAISY_INCOMPLETE_CONTENT",

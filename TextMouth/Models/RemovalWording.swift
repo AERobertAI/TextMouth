@@ -186,14 +186,18 @@ enum RemovalNoun {
 /// button, accessibility label, confirmation, and completion or failure
 /// message takes its words from here, so what the user sees and hears
 /// always matches what happens to the files.
-enum RemovalMode: Equatable, CaseIterable {
+///
+/// The names are what `tmouth delete` sends to the app and prints with
+/// `--json` (FR132), so they stay as they are. One that isn't among them
+/// is refused, never taken for another.
+enum RemovalMode: String, Codable, CaseIterable {
     /// Remove from Library Only: the books leave the library, and their
     /// files stay in the TextMouth library folder.
-    case keepFiles
+    case keepFiles = "keep-files"
     /// The files go to the Trash: "Move to Trash instead of deleting" is on.
-    case moveToTrash
+    case moveToTrash = "trash"
     /// The files are deleted permanently: that preference is off.
-    case deletePermanently
+    case deletePermanently = "delete"
 
     /// The mode in which a removal deletes files, as the Trash preference
     /// chooses.

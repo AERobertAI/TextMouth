@@ -3731,11 +3731,18 @@ enum FileImportService {
     ///
     /// Earlier versions kept a folder from a CD, such as an RTFD document, as
     /// read-only as it was there, and nothing in it could be deleted (B340).
+    /// - Parameters:
+    ///   - movesToTrash: Where the package goes when the listener chose it
+    ///     for this one removal, as `tmouth delete` does; no setting is read.
+    ///   - trashItem: The Trash; a test gives its own.
     @MainActor
-    static func deleteBookPackage(_ book: Book) throws {
+    static func deleteBookPackage(
+        _ book: Book, movesToTrash: Bool = ConfigService.shared.config.moveToTrashInsteadOfDeleting,
+        trashItem: (URL) throws -> Void = FileImportService.moveToTrash
+    ) throws {
         let tmbDir = try managedPackageURLForDeletion(book)
         DatalessFiles.withoutDownloading { SavedFile.forAll(in: tmbDir, SavedFile.makeWritable) }
-        try removeItemRespectingTrashSetting(at: tmbDir)
+        try removeItemRespectingTrashSetting(at: tmbDir, movesToTrash: movesToTrash, trashItem: trashItem)
     }
 
     /// Whether `book` belongs to the listener's library and has a package name
@@ -3787,7 +3794,11 @@ enum FileImportService {
                 InterfaceText.line("fileImportService.bookNoValid", "This book has no valid managed package. Remove it from the library only, or repair its storage before deleting it.")
             )
         }
-        let libraryRoot = libraryDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        /// `url` without links. Foundation leaves them in a path whose end is
+        /// missing, so a book whose files were gone could not be deleted from
+        /// a library behind a link.
+        func real(_ url: URL) -> URL { DataDirectoryLocation(url).real }
+        let libraryRoot = real(libraryDirectory)
         let requestedPackage = libraryRoot.appendingPathComponent(book.folderPath, isDirectory: true)
             .appendingPathComponent(name, isDirectory: true)
             .standardizedFileURL
@@ -3797,11 +3808,10 @@ enum FileImportService {
             // Translators: Book-delete error, after "Import failed: ".
             throw FileImportError.importFailed(InterfaceText.line("fileImportService.symbolicLinkCannot", "A symbolic link cannot be deleted as a managed book package."))
         }
-        let package = requestedPackage.resolvingSymlinksInPath()
+        let package = real(requestedPackage)
         guard package.path.hasPrefix(libraryRoot.path + "/"),
               !book.filePath.isEmpty,
-              URL(fileURLWithPath: book.filePath).standardizedFileURL.resolvingSymlinksInPath()
-                .path.hasPrefix(package.path + "/") else {
+              real(URL(fileURLWithPath: book.filePath)).path.hasPrefix(package.path + "/") else {
             // Translators: Book-delete error, after "Import failed: ".
             throw FileImportError.importFailed(InterfaceText.line("fileImportService.bookPackageContent", "The book's package and content paths do not match a managed library location."))
         }
@@ -3820,16 +3830,18 @@ enum FileImportService {
     /// A Trash failure is surfaced to the caller and never converted into an
     /// unconfirmed permanent deletion. So is one for an item that can't be
     /// looked for now: only an item certainly gone needs no removal (B253).
+    /// - Parameter movesToTrash: The setting, unless the caller was told.
     @MainActor
     static func removeItemRespectingTrashSetting(
         at url: URL,
+        movesToTrash: Bool = ConfigService.shared.config.moveToTrashInsteadOfDeleting,
         trashItem: (URL) throws -> Void = FileImportService.moveToTrash,
         removeItem: (URL) throws -> Void = { item in
             try FileManager.default.removeItem(at: item)
         }
     ) throws {
         guard !MaintenanceFileAccess.live.isGone(url) else { return }
-        if ConfigService.shared.config.moveToTrashInsteadOfDeleting {
+        if movesToTrash {
             try trashItem(url)
         } else {
             try removeItem(url)

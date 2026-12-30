@@ -142,6 +142,15 @@ package enum MachineLocalPaths {
         root.appendingPathComponent("Conflict Copies Reported.json", isDirectory: false)
     }
 
+    #if os(macOS)
+    /// Where the TextMouth that runs takes what `tmouth` asks of it
+    /// (`AppChannel`, FR132): a folder only this user can open, with a
+    /// socket in it. Another Mac sharing the library has its own.
+    package static var terminalChannel: URL {
+        root.appendingPathComponent("Terminal", isDirectory: true)
+    }
+    #endif
+
     /// The hidden staging folders data-directory moves have begun and not yet
     /// cleaned up (`MigrationStagingLeftovers`): a journal of this Mac's own,
     /// since the folders are on a volume that may be away, and a sweep at
