@@ -37,6 +37,10 @@ final class ImportStaging {
     let directory: URL
     /// Where `publish()` puts it: the package's final location.
     let destination: URL
+    /// The home of the finished book: the listener's, or a private one with this book alone (FR131).
+    private let finalHome: LibraryHome
+    /// The home of the book while it is built here (`LibraryHome.staged(at:)`).
+    let home: LibraryHome
     /// Whether `publish()` has renamed the package; `discard()` then does
     /// nothing.
     private(set) var isPublished = false
@@ -50,9 +54,11 @@ final class ImportStaging {
 
     /// A staging location in `folder`, with a name no other import can
     /// choose, for a package to be published at `destination`.
-    private init(destination: URL, folder: URL) {
+    private init(destination: URL, folder: URL, home: LibraryHome) {
         self.destination = destination
         directory = folder.appendingPathComponent(Self.freshName(), isDirectory: true)
+        finalHome = home
+        self.home = home.staged(at: directory)
     }
 
     /// A staged package's name no other can have: `.import-`, a new UUID with
@@ -71,10 +77,10 @@ final class ImportStaging {
 
     // MARK: - Staging
 
-    /// Stages an empty package for a book to be published at `destination`.
+    /// Stages an empty package for a book of `home` to be published at `destination`.
     /// The folder `destination` is in must already exist.
-    static func makeEmpty(publishingTo destination: URL) throws -> ImportStaging {
-        try reserve(publishingTo: destination) { staged in
+    static func makeEmpty(publishingTo destination: URL, in home: LibraryHome = .shared) throws -> ImportStaging {
+        try reserve(publishingTo: destination, of: home) { staged in
             try FileManager.default.createDirectory(at: staged, withIntermediateDirectories: false)
         }
     }
@@ -117,6 +123,7 @@ final class ImportStaging {
     private static func reserve(
         publishingTo destination: URL,
         in chosen: URL? = nil,
+        of home: LibraryHome = .shared,
         create: (URL) throws -> Void
     ) throws -> ImportStaging {
         let destinationFolder = destination.deletingLastPathComponent()
@@ -127,7 +134,7 @@ final class ImportStaging {
                 _ = removeAbandoned(in: destinationFolder)
             }
         }
-        let staging = ImportStaging(destination: destination, folder: folder)
+        let staging = ImportStaging(destination: destination, folder: folder, home: home)
         removeAbandoned(in: folder)
         inUse.insert(staging.name, at: staging.directory)
         do {
@@ -151,9 +158,10 @@ final class ImportStaging {
 
     /// `book`, described as it is inside this staged package, as it will be
     /// once published: named after the destination, with a file path inside
-    /// the staged package moved to the same place inside the destination.
+    /// the staged package moved to the same place inside the destination,
+    /// and in the finished book's own home.
     func published(_ book: Book) -> Book {
-        var published = book
+        var published = book.inHome(finalHome)
         published.tmbDirectoryName = destination.lastPathComponent
         let stagedPrefix = directory.path + "/"
         if book.filePath.hasPrefix(stagedPrefix) {
@@ -167,9 +175,11 @@ final class ImportStaging {
     /// makes it throw, and the staged package then stays for `discard()`.
     /// Its files are on the disk first, so a power cut leaves no book of
     /// empty files, which the sync would send to every device (B174).
+    /// Only the empty package that a private home begins with makes way.
     func publish() throws {
         guard !isPublished else { return }
         try SavedFile.flushAllToDisk(at: directory)
+        if finalHome != .shared { FolderContents.removeIfEmpty(destination) }
         try FileManager.default.moveItem(at: directory, to: destination)
         isPublished = true
         Self.inUse.remove(name)
