@@ -3,6 +3,7 @@ import SwiftUI
 import UIKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// `PhoneControlButton`, the UIKit button under each of the reader's controls,
@@ -292,6 +293,8 @@ final class PhoneControlButtonTests: XCTestCase {
         button.showsValue = true
         button.refreshTitle()
         XCTAssertEqual(button.configuration?.title, "Speed: 1.5 times")
+        InterfaceLanguage.$scopedLanguage.withValue("fr") { button.refreshTitle() }
+        XCTAssertEqual(button.configuration?.title, "Speed\u{a0}: 1.5 times", "The colon is the interface language's")
         shown = PhoneControlDescription(label: "Speed", traits: [.button, .adjustable])
         button.refreshTitle()
         XCTAssertEqual(button.configuration?.title, "Speed", "No colon for an empty value")

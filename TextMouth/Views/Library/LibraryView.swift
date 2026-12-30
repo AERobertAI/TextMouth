@@ -444,6 +444,7 @@ struct LibraryView: View {
             // the recovery sheet closes, with a way back to its options.
             if libraryViewModel.indexRecovery != nil {
                 LibraryIndexRecoveryBanner {
+                    libraryViewModel.recoveryWindow = hostWindow
                     libraryViewModel.showIndexRecoveryOptions = true
                 }
             }
@@ -795,19 +796,6 @@ struct LibraryView: View {
         ))
 
         listWithToolbar
-        // Library index recovery: presented at launch when library.json
-        // cannot be read, and again from the recovery banner.
-        .sheet(isPresented: $libraryViewModel.showIndexRecoveryOptions) {
-            if let recovery = libraryViewModel.indexRecovery {
-                LibraryIndexRecoverySheet(
-                    recovery: recovery,
-                    onTryAgain: { announceRecoveryOutcome(libraryViewModel.retryLibraryIndex()) },
-                    onRebuild: { announceRecoveryOutcome(libraryViewModel.rebuildLibraryIndex()) },
-                    onContinue: { libraryViewModel.showIndexRecoveryOptions = false },
-                    onQuit: { libraryViewModel.quitWithoutWritingLibraryIndex() }
-                )
-            }
-        }
         .sheet(item: $bookSettingsTarget) { book in
             BookSettingsSheet(BookSettingsModel(
                 book: book, library: libraryViewModel, settings: settingsViewModel, info: bookInfo,
@@ -1749,7 +1737,7 @@ struct LibraryView: View {
     /// Devices, which `notification` carried, for the books selected here,
     /// when this window takes the command: on the books that command is
     /// offered for (`LibraryCloudCommand.commands`). VoiceOver hears why
-    /// when nothing changes: no book is selected, or each is kept already.
+    /// when nothing changes (`SyncWording.keepMenuRefusal`).
     private func performKeepOnAllDevicesMenuCommand(_ keeping: Bool, _ notification: Notification) {
         guard takesCommand(notification) else { return }
         let kind: LibraryCloudCommand.Kind = keeping ? .keepOnAllDevices : .stopKeepingOnAllDevices
@@ -1762,11 +1750,11 @@ struct LibraryView: View {
         )
         if let command = offered.first(where: { $0.kind == kind }) {
             LibraryCloudCommands.shared.setKeptOnAllDevices(keeping, command.books, from: hostWindow)
-        } else if selectedBooks.isEmpty {
-            VoiceOverAnnouncer.announce(LibraryCloudWording.noBooksSelected, from: hostWindow)
-        } else if keeping {
-            // Every selected book is kept already.
-            VoiceOverAnnouncer.announce(SyncWording.keptState, from: hostWindow)
+        } else {
+            VoiceOverAnnouncer.announce(SyncWording.keepMenuRefusal(
+                keeping: keeping, selected: selectedBooks.map(\.title),
+                keptOnlyForReadingList: selectedBooks.filter { keptBooks.isKeptOnlyForReadingList($0.id) }.count
+            ), from: hostWindow)
         }
     }
 
@@ -1880,7 +1868,7 @@ struct LibraryView: View {
     private func remove(_ books: [Book]) {
         guard !books.isEmpty else { return announceToVoiceOver(LibraryCloudWording.noBooksSelected) }
         booksAskedToRemove = Set(books.map(\.id))
-        libraryViewModel.removeBooks(books)
+        libraryViewModel.removeBooks(books, in: hostWindow)
     }
 
     /// Ends the selection and Edit Mode once the books this window asked to
@@ -2260,20 +2248,6 @@ struct LibraryView: View {
             return
         }
         announceToVoiceOver(result.placeAnnouncement)
-    }
-
-    /// Announce what a library index recovery action did. When the action
-    /// closed the recovery sheet, wait for VoiceOver to settle on the library
-    /// first, so the change of focus does not cut the announcement off.
-    private func announceRecoveryOutcome(_ outcome: LibraryIndexRecoveryOutcome) {
-        let message = outcome.message
-        guard !libraryViewModel.showIndexRecoveryOptions else {
-            announceToVoiceOver(message)
-            return
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-            announceToVoiceOver(message)
-        }
     }
 
     /// Post a high-priority VoiceOver announcement from the library window,

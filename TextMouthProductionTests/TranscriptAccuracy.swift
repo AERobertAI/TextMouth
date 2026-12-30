@@ -37,7 +37,7 @@ enum TranscriptAccuracy {
     /// symbols at either end (`TranscriptEditAlignment.key(of:)`), with every
     /// apostrophe read as a straight one.
     static func key(of word: String) -> String {
-        TranscriptEditAlignment.key(of: word.foldingApostrophes())
+        TranscriptEditAlignment.key(of: word.foldingApostrophesAndSpaces())
     }
 
     /// The words of `text`, the known text read aloud, in order: each run of

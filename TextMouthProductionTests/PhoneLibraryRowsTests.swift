@@ -499,6 +499,7 @@ final class PhoneLibraryRowsTests: XCTestCase {
                 PhoneLibraryFixture.book("Cooper's Yard"),
                 PhoneLibraryFixture.book("Coopers and Smiths"),
                 PhoneLibraryFixture.book("Pilot\u{2019}s Almanac"),
+                PhoneLibraryFixture.book("\u{201C}Second\u{201D} Boat"),
             ],
             folders: [folder]
         ))
@@ -510,6 +511,8 @@ final class PhoneLibraryRowsTests: XCTestCase {
             rows.search(for: "children\(mark)s")
             XCTAssertEqual(rows.rowIDs, [.folder(folder.id)], mark)
         }
+        rows.search(for: "\"second\" b")
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.title), ["\u{201C}Second\u{201D} Boat"], "So with double quotation marks")
     }
 
     /// A French title has a no-break space before its question mark, and an EPUB keeps it: a search finds the title by the

@@ -14,9 +14,13 @@ extension TMouth {
         try DatalessFiles.withoutDownloading {
             let shelf = Shelf(root: request.libraryRoot.resolvingSymlinksInPath())
             let books = try shelf.books()
+            // A shell's keyboard types a straight apostrophe, and a title has any kind.
+            let typed = (name ?? query).foldingApostrophesAndSpaces()
             if let name {
                 let id = UUID(uuidString: name)
-                let matches = books.filter { id == nil ? $0.title.localizedCaseInsensitiveCompare(name) == .orderedSame : $0.id == id }
+                let matches = books.filter {
+                    id == nil ? $0.title.foldingApostrophesAndSpaces().localizedCaseInsensitiveCompare(typed) == .orderedSame : $0.id == id
+                }
                 guard matches.count == 1, let book = matches.first else { throw Failure(message: TMouthWording.whichBook) }
                 try show(shelf.info(book), json: request.json)
                 return
@@ -26,8 +30,8 @@ extension TMouth {
             var rows: [(Book, BookSearchResult?)] = []
             for book in books {
                 let hit = try searching ? shelf.firstMatch(in: book, query: query) : nil
-                if !searching || hit != nil || book.title.localizedStandardContains(query)
-                    || (!Book.isUnknownAuthor(book.author) && book.author.localizedStandardContains(query)) {
+                let names = Book.isUnknownAuthor(book.author) ? [book.title] : [book.title, book.author]
+                if !searching || hit != nil || names.contains(where: { $0.foldingApostrophesAndSpaces().localizedStandardContains(typed) }) {
                     rows.append((book, hit))
                 }
             }

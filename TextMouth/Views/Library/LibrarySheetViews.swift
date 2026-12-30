@@ -361,8 +361,7 @@ struct OperationFailureNotice: View {
     /// once.
     ///
     /// VoiceOver is told `words`, if any, once: when the operation still runs
-    /// after `delay`, since silence after a press sounds as if nothing had
-    /// been pressed. One done sooner is heard only as its result. `announce`
+    /// after `delay` (`noticeOfWork(saying:after:announce:)`). `announce`
     /// speaks them; a test records instead.
     static func run(
         _ operation: @escaping @MainActor () async -> OperationOutcome,
@@ -370,23 +369,33 @@ struct OperationFailureNotice: View {
         failureMessage: Binding<String?>,
         saying words: String? = nil,
         after delay: TimeInterval = workDelay,
-        announce: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0) }
+        announce: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0, priority: .medium) }
     ) {
         // The last failure was about the attempt before; a reason that
         // stayed would read as this attempt's until it ends.
         failureMessage.wrappedValue = nil
         isWorking.wrappedValue = true
-        let notice = words.map { words in
-            Task { @MainActor in
-                try? await Task.sleep(for: .seconds(delay))
-                if !Task.isCancelled { announce(words) }
-            }
-        }
+        let notice = noticeOfWork(saying: words, after: delay, announce: announce)
         Task { @MainActor in
             let outcome = await operation()
             notice?.cancel()
             failureMessage.wrappedValue = message(after: outcome)
             isWorking.wrappedValue = false
+        }
+    }
+
+    /// Has `announce` speak `words`, if any, once, `delay` from now, since silence after a press sounds as if nothing had been
+    /// pressed. The owner cancels the task this gives when its operation is done, and one done sooner is heard only as its
+    /// result. The folder sheets speak the words after what VoiceOver is saying by then, which can be what a move waits for
+    /// ("Waiting for the current import to finish...").
+    static func noticeOfWork(
+        saying words: String?, after delay: TimeInterval = workDelay, announce: @escaping @MainActor (String) -> Void
+    ) -> Task<Void, Never>? {
+        words.map { words in
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(delay))
+                if !Task.isCancelled { announce(words) }
+            }
         }
     }
 
@@ -912,7 +921,8 @@ struct MoveFolderSheet: View {
                     OperationFailureNotice.run(
                         { await onMove(selectedPath) },
                         isWorking: $isWorking,
-                        failureMessage: $failureMessage
+                        failureMessage: $failureMessage,
+                        saying: LibrarySheetWording.movingBooks(count: books.count)
                     )
                 }
                 // Return moves, except while the new folder's fields are
@@ -1035,7 +1045,10 @@ struct RenameFolderSheet: View {
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
                 Button(CommonWording.rename) {
-                    OperationFailureNotice.run(onRename, isWorking: $isWorking, failureMessage: $failureMessage)
+                    OperationFailureNotice.run(
+                        onRename, isWorking: $isWorking, failureMessage: $failureMessage,
+                        saying: LibrarySheetWording.renamingTheFolder
+                    )
                 }
                 .keyboardShortcut(.return, modifiers: [])
                 .disabled(!BookFolder.canRename(to: newName, from: currentName))
@@ -1137,7 +1150,8 @@ private struct FolderDestinationSheet: View {
                     OperationFailureNotice.run(
                         { await onConfirm(destination) },
                         isWorking: $isWorking,
-                        failureMessage: $failureMessage
+                        failureMessage: $failureMessage,
+                        saying: contentsOnly ? Wording.movingTheFoldersContents : Wording.movingTheFolder
                     )
                 }
                 .keyboardShortcut(.return, modifiers: [])

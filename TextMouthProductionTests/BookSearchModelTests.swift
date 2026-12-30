@@ -208,6 +208,23 @@ final class BookTextSearchMatcherTests: XCTestCase {
         }
     }
 
+    /// The double quotation marks beside a word are any of their kinds too, high and low ones among them. A mark alone, and
+    /// a regular expression, find just what was typed, and guillemets are marks of their own.
+    func testALiteralQueryFindsItsWordsBesideEachKindOfDoubleQuotationMark() throws {
+        let pairs = [("\"", "\""), ("\u{201C}", "\u{201D}"), ("\u{201E}", "\u{201C}"), ("\u{201F}", "\u{201D}")]
+        let text = "🙂 " + (pairs + [("\u{AB}", "\u{BB}")]).map { "\($0)No,\($1) he" }.joined(separator: " ")
+        let every = pairs.indices.map { NSRange(location: 3 + $0 * 9, length: 8) }
+        for (index, (opening, closing)) in pairs.enumerated() {
+            let query = "\(opening)no,\(closing) HE"
+            XCTAssertEqual(try BookTextSearch.ranges(in: text, query: query, useRegex: false), every, query)
+            XCTAssertEqual(
+                try BookTextSearch.ranges(in: text, query: "\(opening)No", useRegex: true),
+                [NSRange(location: every[index].location, length: 3)], query
+            )
+        }
+        XCTAssertEqual(try BookTextSearch.ranges(in: text, query: "\"", useRegex: false).map(\.location), [3, 7])
+    }
+
     /// A space between words is any that a typesetter puts there, such as the no-break one of "Mr. Darcy", and each match
     /// stands where the text has it. A space alone, and a regular expression, find just what was typed.
     func testALiteralQueryFindsItsWordsAcrossEachKindOfSpace() throws {

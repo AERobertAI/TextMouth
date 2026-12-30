@@ -635797,162 +635797,6 @@
         }
       }
     },
-    "phoneSync.status.notDownloaded" : {
-      "comment" : "iPhone Sync status while Mac changes have not downloaded from iCloud Drive.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "لم يتم تنزيل بعض التغييرات من الـ Mac بعد. سيحاول TextMouth مرة أخرى."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac থেকে আসা কিছু পরিবর্তন এখনো ডাউনলোড হয়নি। TextMouth আবার চেষ্টা করবে।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Einige Änderungen vom Mac wurden noch nicht heruntergeladen. TextMouth versucht es erneut."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Some changes from your Mac haven't downloaded yet. TextMouth will try again."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Algunos cambios de la Mac aún no se han descargado. TextMouth volverá a intentarlo."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "برخی تغییرها از Mac هنوز بارگیری نشده‌اند. TextMouth دوباره تلاش می‌کند."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Certaines modifications venant du Mac n’ont pas encore été téléchargées. TextMouth va réessayer."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "חלק מהשינויים מה-Mac עדיין לא הורדו. TextMouth ינסה שוב."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac से आए कुछ बदलाव अभी डाउनलोड नहीं हुए हैं। TextMouth फिर से कोशिश करेगा।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Beberapa perubahan dari Mac belum diunduh. TextMouth akan mencoba lagi."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Alcune modifiche provenienti dal Mac non sono ancora state scaricate. TextMouth riproverà."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac からの変更の一部がまだダウンロードされていません。TextMouth がもう一度試します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac에서 온 일부 변경 사항이 아직 다운로드되지 않았습니다. TextMouth가 다시 시도합니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sommige wijzigingen van de Mac zijn nog niet gedownload. TextMouth probeert het opnieuw."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Niektóre zmiany z Maca nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Algumas alterações do Mac ainda não foram baixadas. O TextMouth tentará novamente."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Некоторые изменения с Mac ещё не загружены. TextMouth повторит попытку."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Vissa ändringar från Mac har inte hämtats än. TextMouth försöker igen."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "การเปลี่ยนแปลงบางอย่างจาก Mac ยังดาวน์โหลดไม่เสร็จ TextMouth จะลองอีกครั้ง"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac'ten gelen bazı değişiklikler henüz indirilmedi. TextMouth yeniden deneyecek."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Деякі зміни з Mac ще не завантажено. TextMouth спробує ще раз."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mac سے آنے والی کچھ تبدیلیاں ابھی ڈاؤن لوڈ نہیں ہوئیں۔ TextMouth دوبارہ کوشش کرے گا۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Một số thay đổi từ máy Mac chưa được tải về. TextMouth sẽ thử lại."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "来自 Mac 的部分更改尚未下载。TextMouth 会再试一次。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "來自 Mac 的部分更動尚未下載。TextMouth 會再試一次。"
-          }
-        }
-      }
-    },
     "phoneSync.stopButton" : {
       "comment" : "Confirmation button stopping sync on iPhone. Title case.",
       "extractionState" : "manual",
@@ -685873,6 +685717,162 @@
         }
       }
     },
+    "readerView.closeThisFirst" : {
+      "comment" : "Spoken when a menu command can't open its dialog because another dialog is open. \"this\": the open dialog.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أغلق هذا أولًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আগে এটি বন্ধ করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Schließe dies zuerst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Close this first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cierra esto primero."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ابتدا این را ببندید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fermez d’abord ceci."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "סגור את זה תחילה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पहले इसे बंद करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tutup ini terlebih dahulu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chiudi prima questa schermata."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "先にこれを閉じてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "먼저 이 화면을 닫으십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sluit dit eerst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Najpierw zamknij to okno."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Feche isto primeiro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сначала закройте это окно."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Stäng det här först."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ปิดหน้านี้ก่อน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Önce bunu kapatın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Спочатку закрийте це вікно."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پہلے اسے بند کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hãy đóng mục này trước."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请先关闭此窗口。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請先關閉此視窗。"
+          }
+        }
+      }
+    },
     "readerView.closeWindowHint" : {
       "comment" : "Hint of Close button in reader when a book is not ready.",
       "extractionState" : "manual",
@@ -711962,7 +711962,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Om du stänger fönstret avslutas inspelningen. %1$@ sparar den som en ljudbok, %2$@ raderar den och %3$@ fortsätter spela in."
+            "value" : "Om du stänger avslutas inspelningen. %1$@ sparar den som en ljudbok, %2$@ raderar den och %3$@ fortsätter spela in."
           }
         },
         "th" : {
@@ -711992,7 +711992,7 @@
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đóng cửa sổ này sẽ kết thúc việc ghi âm. %1$@ lưu bản ghi thành sách nói, %2$@ xóa bản ghi, và %3$@ tiếp tục ghi âm."
+            "value" : "Đóng lại sẽ kết thúc việc ghi âm. %1$@ lưu bản ghi thành sách nói, %2$@ xóa bản ghi, và %3$@ tiếp tục ghi âm."
           }
         },
         "zh-Hans" : {
@@ -712166,157 +712166,157 @@
       }
     },
     "recording.closeWithUnsavedExplanation" : {
-      "comment" : "Close-with-unsaved prompt text. %1$@: save button. %2$@: delete button. %3$@: keep-open button.",
+      "comment" : "Close-with-unsaved prompt text. %1$@: save button. %2$@: delete button. %3$@: button back to the recording's window or screen.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "هذا التسجيل غير محفوظ. %1$@ يحاول مرة أخرى، و%2$@ يحذفه، و%3$@ يُبقي النافذة مفتوحة."
+            "value" : "هذا التسجيل غير محفوظ. %1$@ يحاول مرة أخرى، و%2$@ يحذفه، و%3$@ يعود إليه."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই রেকর্ডিং সংরক্ষিত হয়নি। %1$@ বেছে নিলে আবার চেষ্টা করা হয়, %2$@ বেছে নিলে এটি মুছে যায়, আর %3$@ বেছে নিলে উইন্ডো খোলা থাকে।"
+            "value" : "এই রেকর্ডিং সংরক্ষিত হয়নি। %1$@ বেছে নিলে আবার চেষ্টা করা হয়, %2$@ বেছে নিলে এটি মুছে যায়, আর %3$@ বেছে নিলে এটিতে ফিরে যাওয়া হয়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Diese Aufnahme ist nicht gesichert. „%1$@“ versucht es erneut, „%2$@“ löscht sie, und „%3$@“ lässt das Fenster geöffnet."
+            "value" : "Diese Aufnahme ist nicht gesichert. „%1$@“ versucht es erneut, „%2$@“ löscht sie, und „%3$@“ kehrt zu ihr zurück."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "This recording isn't saved. %@ tries again, %@ deletes it, and %@ keeps the window open."
+            "value" : "This recording isn't saved. %@ tries again, %@ deletes it, and %@ goes back to it."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Esta grabación no está guardada. %1$@ lo intenta de nuevo, %2$@ la elimina y %3$@ mantiene abierta la ventana."
+            "value" : "Esta grabación no está guardada. %1$@ lo intenta de nuevo, %2$@ la elimina y %3$@ vuelve a ella."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "این ضبط ذخیره نشده است. %1$@ دوباره تلاش می‌کند، %2$@ آن را حذف می‌کند و %3$@ پنجره را باز نگه می‌دارد."
+            "value" : "این ضبط ذخیره نشده است. %1$@ دوباره تلاش می‌کند، %2$@ آن را حذف می‌کند و %3$@ به آن بازمی‌گردد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Cet enregistrement n’est pas sauvegardé. %1$@ réessaie, %2$@ le supprime, et %3$@ garde la fenêtre ouverte."
+            "value" : "Cet enregistrement n’est pas sauvegardé. %1$@ réessaie, %2$@ le supprime, et %3$@ y revient."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ההקלטה הזו לא נשמרה. “%1$@” מנסה שוב, “%2$@” מוחק אותה, ו“%3$@” משאיר את החלון פתוח."
+            "value" : "ההקלטה הזו לא נשמרה. “%1$@” מנסה שוב, “%2$@” מוחק אותה, ו“%3$@” חוזר אליה."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "यह रिकॉर्डिंग सहेजी नहीं गई है। “%1$@” फिर से प्रयास करता है, “%2$@” इसे मिटा देता है, और “%3$@” विंडो को खुला रखता है।"
+            "value" : "यह रिकॉर्डिंग सहेजी नहीं गई है। “%1$@” फिर से प्रयास करता है, “%2$@” इसे मिटा देता है, और “%3$@” इस पर वापस ले जाता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Rekaman ini belum tersimpan. %1$@ mencoba lagi, %2$@ menghapusnya, dan %3$@ membiarkan jendela tetap terbuka."
+            "value" : "Rekaman ini belum tersimpan. %1$@ mencoba lagi, %2$@ menghapusnya, dan %3$@ kembali ke rekaman ini."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Questa registrazione non è salvata. Scegli %1$@ per riprovare, %2$@ per eliminarla o %3$@ per lasciare aperta la finestra."
+            "value" : "Questa registrazione non è salvata. Scegli %1$@ per riprovare, %2$@ per eliminarla o %3$@ per tornare alla registrazione."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "この録音は保存されていません。「%1$@」で再試行し、「%2$@」で削除し、「%3$@」でウインドウを開いたままにします。"
+            "value" : "この録音は保存されていません。「%1$@」で再試行し、「%2$@」で削除し、「%3$@」でこの録音の画面に戻ります。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "이 녹음은 저장되지 않았습니다. %1$@: 다시 시도, %2$@: 삭제, %3$@: 윈도우 유지."
+            "value" : "이 녹음은 저장되지 않았습니다. %1$@: 다시 시도, %2$@: 삭제, %3$@: 이 녹음으로 돌아가기."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Deze opname is niet bewaard. %1$@ probeert het opnieuw, %2$@ verwijdert de opname en %3$@ houdt het venster open."
+            "value" : "Deze opname is niet bewaard. %1$@ probeert het opnieuw, %2$@ verwijdert de opname en %3$@ gaat ernaar terug."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "To nagranie nie zostało zachowane. %1$@ ponawia próbę, %2$@ je usuwa, a %3$@ pozostawia okno otwarte."
+            "value" : "To nagranie nie zostało zachowane. %1$@ ponawia próbę, %2$@ je usuwa, a %3$@ do niego wraca."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Esta gravação não foi salva. %1$@ tenta novamente, %2$@ a exclui e %3$@ mantém a janela aberta."
+            "value" : "Esta gravação não foi salva. %1$@ tenta novamente, %2$@ a exclui e %3$@ volta para ela."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Эта запись не сохранена. Кнопка «%1$@» повторяет попытку, «%2$@» удаляет запись, а «%3$@» оставляет окно открытым."
+            "value" : "Эта запись не сохранена. Кнопка «%1$@» повторяет попытку, «%2$@» удаляет запись, а «%3$@» возвращает к ней."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Den här inspelningen är inte sparad. %1$@ försöker igen, %2$@ raderar den och %3$@ håller fönstret öppet."
+            "value" : "Den här inspelningen är inte sparad. %1$@ försöker igen, %2$@ raderar den och %3$@ går tillbaka till den."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ยังไม่ได้บันทึกการบันทึกเสียงนี้ เลือก %1$@ เพื่อลองอีกครั้ง %2$@ เพื่อลบการบันทึก หรือ %3$@ เพื่อเปิดหน้าต่างไว้"
+            "value" : "ยังไม่ได้บันทึกการบันทึกเสียงนี้ เลือก %1$@ เพื่อลองอีกครั้ง %2$@ เพื่อลบการบันทึก หรือ %3$@ เพื่อกลับไปที่การบันทึกนี้"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bu kayıt kaydedilmedi. %1$@ tekrar dener, %2$@ siler, %3$@ ise pencereyi açık tutar."
+            "value" : "Bu kayıt kaydedilmedi. %1$@ tekrar dener, %2$@ siler, %3$@ ise kayda geri döner."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Цей запис не збережено. «%1$@» повторює спробу, «%2$@» видаляє його, а «%3$@» залишає вікно відкритим."
+            "value" : "Цей запис не збережено. «%1$@» повторює спробу, «%2$@» видаляє його, а «%3$@» повертає до нього."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "یہ ریکارڈنگ محفوظ نہیں۔ %1$@ دوبارہ کوشش کرتا ہے، %2$@ اسے حذف کرتا ہے، اور %3$@ ونڈو کھلی رکھتا ہے۔"
+            "value" : "یہ ریکارڈنگ محفوظ نہیں۔ %1$@ دوبارہ کوشش کرتا ہے، %2$@ اسے حذف کرتا ہے، اور %3$@ اس پر واپس لے جاتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bản ghi âm này chưa được lưu. %1$@ thử lại, %2$@ xóa bản ghi, và %3$@ giữ cửa sổ mở."
+            "value" : "Bản ghi âm này chưa được lưu. %1$@ thử lại, %2$@ xóa bản ghi, và %3$@ quay lại bản ghi."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此录音尚未存储。“%1$@”会重试，“%2$@”会将其删除，“%3$@”会保持窗口打开。"
+            "value" : "此录音尚未存储。“%1$@”会重试，“%2$@”会将其删除，“%3$@”会返回此录音。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "這段錄音尚未儲存。「%1$@」會再試一次，「%2$@」會將它刪除，「%3$@」則會讓視窗保持打開。"
+            "value" : "這段錄音尚未儲存。「%1$@」會再試一次，「%2$@」會將它刪除，「%3$@」則會返回這段錄音。"
           }
         }
       }
@@ -868957,6 +868957,162 @@
         }
       }
     },
+    "sync.notKeptState" : {
+      "comment" : "Spoken after Stop Keeping on All Devices when no selected book was kept. Opposite of \"Kept on all devices\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "غير محتفَظ به على جميع الأجهزة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সব ডিভাইসে রাখা নেই"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nicht auf allen Geräten behalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not kept on all devices"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se mantiene en todos los dispositivos"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در همه دستگاه‌ها نگه داشته نشده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non conservé sur tous les appareils"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא נשמר בכל המכשירים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सभी डिवाइस पर नहीं रखी गई"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tidak tetap di semua perangkat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non mantenuto su tutti i dispositivi"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "すべてのデバイスに保持されていません"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "모든 기기에 보관되지 않음"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niet bewaard op alle apparaten"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niezachowana na wszystkich urządzeniach"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não mantido em todos os dispositivos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не хранится на всех устройствах"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Behålls inte på alla enheter"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่ได้เก็บไว้ในอุปกรณ์ทั้งหมด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tüm aygıtlarda tutulmuyor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не зберігається на всіх пристроях"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تمام آلات پر نہیں رکھی گئی"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không được giữ trên mọi thiết bị"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未在所有设备上保留"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未在所有裝置上保留"
+          }
+        }
+      }
+    },
     "sync.remove.changedHere" : {
       "comment" : "Why Remove Download kept book on device.",
       "extractionState" : "manual",
@@ -873014,157 +873170,157 @@
       }
     },
     "sync.status.notDownloaded" : {
-      "comment" : "Sync status: changes from another device not yet downloaded.",
+      "comment" : "Sync status, in Settings and said after Sync Now.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "لم تُنزَّل بعد بعض التغييرات من iPhone. سيحاول TextMouth مرة أخرى."
+            "value" : "لم تُنزَّل بعد بعض التغييرات من جهاز آخر. سيحاول TextMouth مرة أخرى."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone থেকে কিছু পরিবর্তন এখনও ডাউনলোড হয়নি। TextMouth আবার চেষ্টা করবে।"
+            "value" : "অন্য ডিভাইস থেকে কিছু পরিবর্তন এখনও ডাউনলোড হয়নি। TextMouth আবার চেষ্টা করবে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Einige Änderungen vom iPhone sind noch nicht heruntergeladen. TextMouth versucht es erneut."
+            "value" : "Einige Änderungen von einem anderen Gerät sind noch nicht heruntergeladen. TextMouth versucht es erneut."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Some changes from iPhone haven't downloaded yet. TextMouth will try again."
+            "value" : "Some changes from another device haven't downloaded yet. TextMouth will try again."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Algunos cambios del iPhone aún no se han descargado. TextMouth lo intentará de nuevo."
+            "value" : "Algunos cambios de otro dispositivo aún no se han descargado. TextMouth lo intentará de nuevo."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "برخی تغییرها از iPhone هنوز بارگیری نشده‌اند. TextMouth دوباره تلاش می‌کند."
+            "value" : "برخی تغییرها از دستگاه دیگری هنوز بارگیری نشده‌اند. TextMouth دوباره تلاش می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Certaines modifications de l’iPhone ne sont pas encore téléchargées. TextMouth réessaiera."
+            "value" : "Certaines modifications d’un autre appareil ne sont pas encore téléchargées. TextMouth réessaiera."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "חלק מהשינויים מה-iPhone עדיין לא הורדו. TextMouth ינסה שוב."
+            "value" : "חלק מהשינויים ממכשיר אחר עדיין לא הורדו. TextMouth ינסה שוב."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone से कुछ बदलाव अभी डाउनलोड नहीं हुए हैं। TextMouth फिर कोशिश करेगा।"
+            "value" : "किसी दूसरे डिवाइस से कुछ बदलाव अभी डाउनलोड नहीं हुए हैं। TextMouth फिर कोशिश करेगा।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Beberapa perubahan dari iPhone belum diunduh. TextMouth akan mencoba lagi."
+            "value" : "Beberapa perubahan dari perangkat lain belum diunduh. TextMouth akan mencoba lagi."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Alcune modifiche da iPhone non sono ancora state scaricate. TextMouth riproverà."
+            "value" : "Alcune modifiche da un altro dispositivo non sono ancora state scaricate. TextMouth riproverà."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone からの変更の一部がまだダウンロードされていません。TextMouth は再試行します。"
+            "value" : "別のデバイスからの変更の一部がまだダウンロードされていません。TextMouth は再試行します。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone의 변경 사항 일부를 아직 다운로드하지 못했습니다. TextMouth가 다시 시도합니다."
+            "value" : "다른 기기의 변경 사항 일부를 아직 다운로드하지 못했습니다. TextMouth가 다시 시도합니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Sommige wijzigingen van de iPhone zijn nog niet gedownload. TextMouth probeert het opnieuw."
+            "value" : "Sommige wijzigingen van een ander apparaat zijn nog niet gedownload. TextMouth probeert het opnieuw."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Niektóre zmiany z iPhone’a nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
+            "value" : "Niektóre zmiany z innego urządzenia nie zostały jeszcze pobrane. TextMouth spróbuje ponownie."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Algumas alterações do iPhone ainda não foram baixadas. O TextMouth vai tentar de novo."
+            "value" : "Algumas alterações de outro dispositivo ainda não foram baixadas. O TextMouth vai tentar de novo."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Некоторые изменения с iPhone ещё не загружены. TextMouth попробует снова."
+            "value" : "Некоторые изменения с другого устройства ещё не загружены. TextMouth попробует снова."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Vissa ändringar från iPhone har inte hämtats än. TextMouth försöker igen."
+            "value" : "Vissa ändringar från en annan enhet har inte hämtats än. TextMouth försöker igen."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "การเปลี่ยนแปลงบางส่วนจาก iPhone ยังดาวน์โหลดไม่เสร็จ TextMouth จะลองอีกครั้ง"
+            "value" : "การเปลี่ยนแปลงบางส่วนจากอุปกรณ์เครื่องอื่นยังดาวน์โหลดไม่เสร็จ TextMouth จะลองอีกครั้ง"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone'dan gelen bazı değişiklikler henüz indirilmedi. TextMouth yeniden deneyecek."
+            "value" : "Başka bir aygıttan gelen bazı değişiklikler henüz indirilmedi. TextMouth yeniden deneyecek."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Деякі зміни з iPhone ще не завантажено. TextMouth спробує знову."
+            "value" : "Деякі зміни з іншого пристрою ще не завантажено. TextMouth спробує знову."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "iPhone سے کچھ تبدیلیاں ابھی ڈاؤن لوڈ نہیں ہوئیں۔ TextMouth دوبارہ کوشش کرے گا۔"
+            "value" : "کسی دوسرے آلے سے کچھ تبدیلیاں ابھی ڈاؤن لوڈ نہیں ہوئیں۔ TextMouth دوبارہ کوشش کرے گا۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Một số thay đổi từ iPhone chưa được tải về. TextMouth sẽ thử lại."
+            "value" : "Một số thay đổi từ thiết bị khác chưa được tải về. TextMouth sẽ thử lại."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "来自 iPhone 的部分更改尚未下载。TextMouth 将重试。"
+            "value" : "来自另一台设备的部分更改尚未下载。TextMouth 将重试。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "來自 iPhone 的部分更改尚未下載。TextMouth 會再試一次。"
+            "value" : "來自另一部裝置的部分變更尚未下載。TextMouth 會再試一次。"
           }
         }
       }

@@ -4,6 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
 @testable import TextMouthBase
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// Exercise the same dispatcher and streams as Terminal, entirely in process.
@@ -600,6 +601,22 @@ final class TMouthTests: XCTestCase {
         refused(call(prefix + ["info", "An absent book"]))
     }
 
+    /// A shell's keyboard types straight marks, and a typeset title has curly ones: search and info find the book by either.
+    func testATitleIsFoundWhicheverMarksWereTyped() throws {
+        let data = try libraryFixture()
+        let prefix = ["--data-dir", data.root.path]
+        let typeset = Book(title: "The Cooper\u{2019}s \u{201C}Yard\u{201D}", author: "Ada O\u{2019}Dell",
+                           format: .txt, filePath: "Yard.txt", md5Hash: "yard")
+        try writeIndex([data.row, typeset], in: data.root)
+        let row = "The Cooper\u{2019}s \u{201C}Yard\u{201D}, Ada O\u{2019}Dell\n\(typeset.id.uuidString)\n"
+        for words in ["cooper's \"yard", "COOPER\u{2019}S", "o'dell"] {
+            let found = call(prefix + ["search", words])
+            XCTAssertEqual(found.text, row, words + found.error)
+        }
+        let info = call(prefix + ["info", "the cooper's \"yard\""])
+        XCTAssertEqual(info.status, 0, info.error)
+    }
+
     /// A script can explicitly request a file even if a library book has
     /// that path as its title. An ordinary slash inside a title still works.
     func testInfoDistinguishesMissingPathsFromTitles() throws {
@@ -843,6 +860,28 @@ final class TMouthTests: XCTestCase {
         XCTAssertTrue(subscriptions.text.contains("Night Trams\nhttps://trams.example/atom\n"))
         XCTAssertFalse(subscriptions.text.contains("file:"))
         XCTAssertFalse(subscriptions.text.contains("again"))
+    }
+
+    /// A label and its value have the colon of the interface's language,
+    /// and nothing invisible follows an address, which a listener copies
+    /// from Terminal (FU145).
+    func testALabelAndItsValueHaveTheColonOfTheInterfacesLanguage() throws {
+        let book = try copyOfFormatSample("epub3-pages/page-list.epub")
+        let feed = try requireFile("feeds/prefixes-unusual.xml")
+        for (language, colon) in [("en", ": "), ("fr", "\u{a0}: "), ("ja", "："), ("ar", ": ")] {
+            InterfaceLanguage.$scopedLanguage.withValue(language) {
+                let info = call(["info", book.path]).text
+                XCTAssertTrue(info.contains("\n" + BookExportWording.pagesHeading + colon + "7\n"), "\(language): \(info)")
+                let lines = call(["feed", feed.path]).text
+                for (label, value) in [
+                    (MetadataEditorWording.formatRow, "RSS"), (MetadataEditorWording.authorField, "Lucinda Ferraro"),
+                    (AudioEditorWording.fileLabel, "https://cdn.example/odd/1.m4a")
+                ] {
+                    XCTAssertTrue(lines.contains("\n" + label + colon + value + "\n"), "\(language): \(lines)")
+                }
+                XCTAssertEqual(TMouth.labelled(ProtectionWording.passwordLabel, ""), ProtectionWording.passwordLabel + colon)
+            }
+        }
     }
 
     /// No network branch, entity resolution, truncated output or partial

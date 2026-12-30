@@ -248,9 +248,9 @@ extension TMouth {
                       (PictureWording.countRow, info.pictures.map(String.init) ?? unknown),
                       (labels.durationRow, info.duration ?? unknown),
                       (BookExportWording.name(of: .headings), String(info.headings.count))]
-        for (key, value) in fields { try line(key + ": " + Self.field(value)) }
+        for (key, value) in fields { try line(Self.labelled(key, value)) }
         if let marks = info.bookmarks {
-            try line(MenuWording.bookmarks + ": " + String(marks.count))
+            try line(Self.labelled(MenuWording.bookmarks, String(marks.count)))
             for mark in marks {
                 let place = AudioEditorWording.chapterSubject(mark.chapterIndex + 1)
                 try line([mark.name, place, Self.field(mark.label)].filter { !$0.isEmpty }.joined(separator: ", "))

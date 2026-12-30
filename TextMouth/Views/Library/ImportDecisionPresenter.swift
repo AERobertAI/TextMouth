@@ -108,12 +108,14 @@ struct LibraryWindowSheets: ViewModifier {
     let router: LibraryWindowRouter
 
     func body(content: Content) -> some View {
+        // One Library window asks for passwords, and the others wait for no sheet of it.
+        let asksForPasswords = router.shows(window, whatCameUpIn: library.passwordWindow)
         content
             .modifier(ImportDecisionPresenter(
                 libraryViewModel: library, window: window, router: router,
-                waits: library.needsPasswordSheet || texts.model != nil
+                waits: asksForPasswords && library.needsPasswordSheet || texts.model != nil
             ))
-            .importPasswordSheet(for: library, waits: texts.model != nil)
+            .importPasswordSheet(for: library, isHere: asksForPasswords, waits: texts.model != nil)
             .modifier(TextDraftPresentation(library: library, hub: texts, window: window))
     }
 }

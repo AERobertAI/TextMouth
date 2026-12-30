@@ -200,15 +200,74 @@ final class SheetKeysTests: XCTestCase {
         }
     }
 
-    /// What a reader's window shows its panels over, and where their keys arrive.
+    /// A dialog, such as Export's or Transcribe Audio's, takes a list's place too. While Book Settings or another dialog shows
+    /// there is no room for it, and nothing waits (FU145).
+    func testADialogTakesAListsPlaceButNoOtherDialogs() {
+        for list in [\.headings, \.bookmarks, \.sleepTimer, \.search] as [WritableKeyPath<ReaderPanels, Bool>] {
+            var panels = ReaderPanels()
+            panels.toggle(list)
+            XCTAssertTrue(panels.makeRoomForDialog())
+            XCTAssertFalse(panels.isShowingAny, "The list stayed over the reader")
+        }
+        var (exporting, moving, inSettings) = (ReaderPanels(), ReaderPanels(), ReaderPanels())
+        exporting.export = BookExportModel(books: [])
+        moving.moveToLibrary = MoveToLibraryRequest(books: [])
+        inSettings.bookSettings = true
+        for var held in [exporting, moving, inSettings] {
+            XCTAssertFalse(held.makeRoomForDialog())
+            XCTAssertTrue(held.isShowingAny, "What isn't finished was closed")
+        }
+    }
+
+    /// With no room for a dialog, Export… and the Book menu's transcription commands open nothing and say why. Until 0.6.21
+    /// each said nothing, and its dialog came up unasked once the other had closed (FU145). No window is shown.
+    func testADialogWithNoRoomSaysSo() throws {
+        let reader = makeLongBookReader(parts: 1)
+        defer { reader.close() }
+        let transcription = TranscriptionPresenter()
+        let export = Binding<BookExportModel?>(get: { nil }, set: { _ in XCTFail("Export… waits unseen") })
+        let commands = ReaderBookCommandsSupport(
+            viewModel: reader, exportModel: export, transcription: transcription, makesRoom: { false }
+        )
+        try withHostedView(Text("Reader").modifier(commands), until: { $0.window != nil }) { hosting in
+            // The commands go to this window alone, never to one of the app that runs the tests.
+            let window = try XCTUnwrap(hosting.window)
+            reader.hostWindow = window
+            for name in [
+                .exportBooks, .transcribeBookAudio, .attachBookTranscript, .cleanUpBookTranscript, .deleteBookTranscript,
+            ] as [Notification.Name] {
+                let said = recordingAnnouncementsAsHeard { heard in
+                    // Sent again until it is answered, since the view may only just have come up.
+                    _ = waitUntil(timeout: 10) {
+                        if heard.announcements.isEmpty { Self.send(name, to: window) }
+                        return !heard.announcements.isEmpty
+                    }
+                }
+                XCTAssertEqual(said.announcements.map(\.message), ["Close this first."], name.rawValue)
+            }
+            XCTAssertFalse(waitUntil(timeout: 0.5) { transcription.isShowingAny }, "A dialog waits unseen")
+        }
+    }
+
+    /// Sends a menu's command to the reader in `window`, as its key would.
+    private static func send(_ command: Notification.Name, to window: NSWindow) {
+        NotificationCenter.default.post(name: command, object: nil, userInfo: ["sourceWindow": window])
+    }
+
+    /// What a reader's window shows its panels over, and where their keys and the Book menu's commands arrive.
     private struct PanelHost: View {
         let reader: ReaderViewModel
         @State private var panels = ReaderPanels()
+        @ObservedObject var transcription: TranscriptionPresenter
 
         var body: some View {
             Color.clear.frame(width: 700, height: 700)
+                .modifier(ReaderBookCommandsSupport(
+                    viewModel: reader, exportModel: $panels.export, transcription: transcription,
+                    makesRoom: { !transcription.isShowingAny && panels.makeRoomForDialog() }
+                ))
                 .modifier(ReaderPanelSheets(viewModel: reader, panels: $panels))
-                .modifier(ReaderPanelCommands(viewModel: reader, panels: $panels))
+                .modifier(ReaderPanelCommands(viewModel: reader, panels: $panels, isCovered: { transcription.isShowingAny }))
         }
     }
 
@@ -219,7 +278,9 @@ final class SheetKeysTests: XCTestCase {
         let reader = makeLongBookReader(parts: 1)
         defer { reader.close() }
         let keys = KeyboardShortcutManager(userDefaults: makeSandboxedPreferences("sheet-keys-panels"), installsEventMonitor: false)
-        try withHostedView(PanelHost(reader: reader), size: NSSize(width: 700, height: 700), until: { _ in true }) { hosting in
+        let transcription = TranscriptionPresenter()
+        let host = PanelHost(reader: reader, transcription: transcription)
+        try withHostedView(host, size: NSSize(width: 700, height: 700), until: { _ in true }) { hosting in
             let window = try XCTUnwrap(hosting.window)
             window.identifier = NSUserInterfaceItemIdentifier("book-reader-AppWindow-1")
             window.orderFrontRegardless()
@@ -229,11 +290,16 @@ final class SheetKeysTests: XCTestCase {
                 let key = try ShortcutKeyPresses.keyPress(of: XCTUnwrap(keys.bindingsFor(action).first, action.rawValue))
                 XCTAssertTrue(keys.handleKeyEvent(key, keyWindow: window.attachedSheet ?? window, firstResponder: nil), action.rawValue)
             }
+            /// Whether the sheet that shows has `title`.
+            @MainActor func shows(_ title: String?) -> Bool {
+                guard let title, let sheet = window.attachedSheet?.contentView else { return false }
+                return clientElements(in: sheet).contains {
+                    ["AXHeading", "AXStaticText"].contains($0.role) && $0.spokenTexts.contains(title)
+                }
+            }
             /// The title of the sheet that shows, one of the panels'; nil with none.
             @MainActor func title() -> String? {
-                guard let sheet = window.attachedSheet?.contentView else { return nil }
-                let words = clientElements(in: sheet).filter { ["AXHeading", "AXStaticText"].contains($0.role) }.flatMap(\.spokenTexts)
-                return [HeadingNavigatorView.sheetTitle, BookmarkPanelView.title, SleepTimerView.title].first { words.contains($0) }
+                [HeadingNavigatorView.sheetTitle, BookmarkPanelView.title, SleepTimerView.title].first { shows($0) }
             }
             for (action, panel) in [
                 (.showHeadingList, HeadingNavigatorView.sheetTitle), (.showBookmarkList, BookmarkPanelView.title),
@@ -245,6 +311,15 @@ final class SheetKeysTests: XCTestCase {
             try press(.showHeadingList)
             XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "Headings stayed")
             XCTAssertFalse(waitUntil(timeout: 1) { window.attachedSheet != nil }, "A sheet came up by itself")
+
+            // Transcribe Audio… takes a list's place as well: for a text book its sheet says why it can't (FU145).
+            try press(.showBookmarkList)
+            XCTAssertTrue(waitUntil(timeout: 10) { title() == BookmarkPanelView.title }, "Bookmarks never came up")
+            Self.send(.transcribeBookAudio, to: window)
+            XCTAssertTrue(waitUntil(timeout: 10) { shows(transcription.sheet?.heading) }, "Transcribe Audio… never came up")
+            transcription.sheet = nil
+            XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "The dialog stayed")
+            XCTAssertFalse(waitUntil(timeout: 1) { window.attachedSheet != nil }, "Bookmarks came back")
         }
     }
 

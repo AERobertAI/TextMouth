@@ -500,6 +500,57 @@ final class FormattedTextLinkTests: XCTestCase {
         XCTAssertTrue(FormattedTextScript.styleSheet.contains("a{-webkit-touch-callout:none}"))
     }
 
+    /// The context menu loses WebKit's commands that do nothing here (FU145), and keeps the rest. A menu that had no others is
+    /// left with nothing to open for.
+    func testTheMenuLosesWhatDoesNothingHere() throws {
+        let page = FormattedTextWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
+        let click = try FormattedTextHost.rightClick(at: .zero, in: page)
+        /// What is left of a menu of WebKit's `commands`, a divider where one is empty.
+        func left(of commands: [String]) -> NSMenu {
+            let menu = NSMenu()
+            menu.items = commands.map { command in
+                guard !command.isEmpty else { return .separator() }
+                let item = NSMenuItem(title: command, action: nil, keyEquivalent: "")
+                item.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifier\(command)")
+                return item
+            }
+            page.willOpenMenu(menu, with: click)
+            return menu
+        }
+
+        let onAWord = left(of: ["LookUp", "", "Copy", "SpeechMenu"])
+        XCTAssertEqual(onAWord.items.map(\.title), ["LookUp", "", "Copy", "SpeechMenu"])
+        XCTAssertTrue(onAWord.allowsContextMenuPlugIns)
+        XCTAssertEqual(left(of: ["GoBack", "GoForward", "Reload", "Copy"]).items.map(\.title), ["Copy"])
+        XCTAssertEqual(left(of: ["OpenImageInNewWindow", "DownloadImage", "CopyImage"]).items.map(\.title), ["CopyImage"])
+        let besideTheWords = left(of: ["GoBack", "", "Reload"])
+        XCTAssertEqual(besideTheWords.items, [])
+        XCTAssertFalse(besideTheWords.allowsContextMenuPlugIns)
+    }
+
+    /// The same of the menus WebKit opens itself, in a second chapter, where it has Back too: a right click on a word offers to
+    /// copy it, and one below the text, where Back and Reload were all there was, opens nothing.
+    func testNoMenuOpensForWhatGoesSomewhere() async throws {
+        try TestMachine.skipUnlessGitHubRunner("The page's menus open on screen")
+        let chapters = [try chapter("The first chapter.").chapter, try chapter("Second chapter's words.").chapter]
+        let host = FormattedTextHost(chapters: chapters)
+        defer { host.takeDown() }
+        for index in chapters.indices {
+            guard await host.load(ReaderSpokenPlace(chapterIndex: index, offset: 0)) else { return }
+        }
+        let word = await host.script("const box = document.getElementById('b0').getBoundingClientRect(); return [box.x, box.y];")
+        let corner = try XCTUnwrap(word as? [Double])
+        guard corner.count == 2 else { return XCTFail("The paragraph is nowhere") }
+        let onAWord = try await host.menuCommands(at: NSPoint(x: corner[0] + 12, y: corner[1] + 12), within: 20)
+        let names = try XCTUnwrap(onAWord, "No menu opened on a word")
+        XCTAssertTrue(names.contains(NSUserInterfaceItemIdentifier("WKMenuItemIdentifierCopy")), "\(names)")
+        XCTAssertTrue(FormattedTextWebView.refusedCommands.isDisjoint(with: names), "\(names)")
+
+        let page = host.coordinator.webView.bounds
+        let below = try await host.menuCommands(at: NSPoint(x: page.midX, y: page.maxY - 20), within: 3)
+        XCTAssertNil(below, "A menu opened below the text")
+    }
+
     /// Focus on a link, where VoiceOver's cursor puts it, makes Return the
     /// page's, which presses the link, and counts as focus on the link's
     /// block; focus on a paragraph gives Return back to the reader's

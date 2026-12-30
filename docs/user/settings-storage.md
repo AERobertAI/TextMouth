@@ -126,7 +126,7 @@ This holds for a feed and its downloads too.
 
 The Storage tab's Find Duplicate Books… groups the library's books, never a feed's episodes and articles, by the criteria you check: Identical File (MD5), checked as the sheet opens, Same ISBN, Same Title, and Same Author.
 Checked criteria combine, so Same Title with Same Author groups by both, and no separate Same Title & Author is offered; a book without an author is left out while Same Author is checked, so check Same Title alone to find two copies of it.
-Case and the kind of apostrophe or space make no other title or author.
+Case and the kind of apostrophe, double quotation mark, or space make no other title or author.
 - Scan for Duplicates says how many duplicate groups it found, or that it found none.
 - Identical File (MD5) compares the files themselves, not a checksum noted earlier, so two different books are never listed as the same file.
   When that takes more than a second, as with long audiobooks, you hear "Comparing files...", and Scan for Duplicates becomes Stop Comparing.

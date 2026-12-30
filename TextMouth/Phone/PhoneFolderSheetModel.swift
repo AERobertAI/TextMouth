@@ -232,7 +232,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     private let operations: PhoneFolderOperations
     /// Keep the count and the books it names together until Delete Folder closes.
     private let deletion: LibraryViewModel.FolderDeletion?
-    /// Says a failure, once, as it happens.
+    /// Says a failure, once, as it happens, and what the sheet is doing when that takes a while.
     private let announce: @MainActor (String) -> Void
     /// Says what the sheet did, once it has closed.
     private let announceAfterClosing: @MainActor (String) -> Void
@@ -576,7 +576,9 @@ final class PhoneFolderSheetModel: ObservableObject {
             return nil
         }
         isWorking = true
+        let notice = OperationFailureNotice.noticeOfWork(saying: workLabel, announce: announce)
         let (outcome, result) = await perform()
+        notice?.cancel()
         isWorking = false
         if let failure = outcome.failureMessage {
             fail(failure)

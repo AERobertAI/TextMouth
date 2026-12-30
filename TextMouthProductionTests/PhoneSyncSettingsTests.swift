@@ -81,7 +81,8 @@ final class PhoneSyncSettingsTests: XCTestCase {
 
     // MARK: - The Status Line
 
-    /// The section's lines are the Mac's function in the iPhone's words: this iPhone, and the Mac named as the other device.
+    /// The section's lines are the Mac's function in the iPhone's words: they name this iPhone. Changes that haven't
+    /// downloaded are said alike on both, since they can come from another iPhone or an iPad too (FU142).
     func testLinesAreTheSharedFunctionInThePhonesWords() {
         func lines(_ status: SyncStatus) -> [String] { PhoneSyncSettingsModel.lines(for: status, isPhone: true, time: time) }
         XCTAssertEqual(lines(SyncStatus()), ["Sync is off."])
@@ -95,21 +96,19 @@ final class PhoneSyncSettingsTests: XCTestCase {
         )
         XCTAssertEqual(
             lines(SyncStatus(isOn: true, problem: .notDownloaded(device: "x"))),
-            ["Some changes from your Mac haven't downloaded yet. TextMouth will try again."]
+            [SyncWording.statusNotDownloaded]
         )
         XCTAssertEqual(
             lines(SyncStatus(isOn: true, lastSynced: Date(timeIntervalSince1970: 0), lastHeard: ["Study Mac": Date(timeIntervalSince1970: 1)], booksBackedUp: 612, booksToBackUp: 750)),
             ["Up to date. Last synced at 9:41 AM.", "Last heard from Study Mac at 9:41 AM.", "Backing up books: 612 of 750."]
         )
         // After Sync Now the center speaks the same line: the Mac's function with the phone flag says the same.
-        XCTAssertEqual(
-            SyncStatusLine.text(for: SyncStatus(isOn: true, problem: .notDownloaded(device: "x")), isPhone: true, time: time),
-            "Some changes from your Mac haven't downloaded yet. TextMouth will try again."
-        )
-        XCTAssertEqual(
-            SyncStatusLine.text(for: SyncStatus(isOn: true, problem: .notDownloaded(device: "x")), isPhone: false, time: time),
-            SyncWording.statusNotDownloaded
-        )
+        for isPhone in [true, false] {
+            XCTAssertEqual(
+                SyncStatusLine.text(for: SyncStatus(isOn: true, problem: .notDownloaded(device: "x")), isPhone: isPhone, time: time),
+                "Some changes from another device haven't downloaded yet. TextMouth will try again."
+            )
+        }
     }
 
     /// Recovery hides both a stale success and any suggestion to send

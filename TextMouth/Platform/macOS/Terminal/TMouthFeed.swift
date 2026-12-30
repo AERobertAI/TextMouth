@@ -47,8 +47,8 @@ extension TMouth {
             return
         }
         try line(Self.field(feed.title))
-        try line(MetadataEditorWording.formatRow + ": " + feed.format.rawValue.uppercased())
-        if let author = feed.author { try line(MetadataEditorWording.authorField + ": " + Self.field(author)) }
+        try line(Self.labelled(MetadataEditorWording.formatRow, feed.format.rawValue.uppercased()))
+        if let author = feed.author { try line(Self.labelled(MetadataEditorWording.authorField, author)) }
         for (index, item) in feed.items.enumerated() {
             try line("\(index + 1). " + Self.field(item.title))
             try address(item.link, label: WebSourceWording.addressRow)
@@ -60,7 +60,7 @@ extension TMouth {
 
     /// A link occupies a line of its own, with its purpose spoken first.
     private func address(_ url: URL?, label: String) throws {
-        if let url { try line(label + ": " + Self.field(url.absoluteString)) }
+        if let url { try line(Self.labelled(label, url.absoluteString)) }
     }
 }
 

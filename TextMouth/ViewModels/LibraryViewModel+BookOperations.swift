@@ -18,13 +18,15 @@ extension LibraryViewModel {
     }
 
     /// Request removal of one or more books — shows confirmation if enabled,
-    /// or if it closes an open download (`asksBeforeRemoving(_:)`).
+    /// or if it closes an open download (`asksBeforeRemoving(_:)`), in
+    /// `window`, the Library window whose command it is.
     /// Without one, a removal of feed items alone says at once what it did
     /// and kept, no dialog closing over the words.
-    func removeBooks(_ books: [Book]) {
+    func removeBooks(_ books: [Book], in window: PlatformWindow? = nil) {
         guard !books.isEmpty, !refusesRemoval(of: books) else { return }
         if asksBeforeRemoving(books) {
             pendingRemoveBooks = books
+            removalWindow = window
             showRemoveBookDialog = true
         } else {
             // Even without a question, a conversion can delay the command.
@@ -41,7 +43,7 @@ extension LibraryViewModel {
     func removalRefusalWhileMoving(_ book: Book) -> String? {
         guard StorageBoundary.shared.heldFor == .movingBooksBetweenFolders,
               bookUpdates.isPackageMoving(book.id) else { return nil }
-        return "\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)"
+        return SentenceWording.labelled(book.title, StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)
     }
 
     /// A single iPhone row can wait for edits or conversion too. Check the reach of Remove
@@ -126,7 +128,7 @@ extension LibraryViewModel {
             // retiring its package would delete its record, with its place
             // and bookmarks (FR11, branch A2): Delete Download removes it.
             guard !current.isFeedItem else {
-                refused.append("\(current.title): \(FeedItemPackageError.staysInItsFeed.localizedDescription)")
+                refused.append(SentenceWording.labelled(current.title, FeedItemPackageError.staysInItsFeed.localizedDescription))
                 continue
             }
             readerCloser(current.id)
@@ -141,10 +143,10 @@ extension LibraryViewModel {
                     isShared ? LibraryPersistenceService.leaveSharedPackage(of: book) : try LibraryPersistenceService.retirePackage(of: book)
                 }
                 if let error = retirement.recordDeletionError {
-                    recordsLeft.append("\(book.title): \(error.localizedDescription)")
+                    recordsLeft.append(SentenceWording.labelled(book.title, error.localizedDescription))
                 }
             } catch {
-                refused.append("\(book.title): \(error.localizedDescription)")
+                refused.append(SentenceWording.labelled(book.title, error.localizedDescription))
                 continue
             }
             library.removeBook(id: book.id)
@@ -271,7 +273,7 @@ extension LibraryViewModel {
             // Recovery sees only the one owner named in each package's
             // record. The unreadable index can still name other owners.
             if deletingPackages, !book.isFeedItem, indexRecovery != nil {
-                failures.append("\(book.title): \(MoveToLibraryError.libraryUnavailable.localizedDescription)")
+                failures.append(SentenceWording.labelled(book.title, MoveToLibraryError.libraryUnavailable.localizedDescription))
                 return nil
             }
             if let refusal = removalTargetChanged(requested, current: book) ?? removalRefusalWhileMoving(book)
@@ -293,7 +295,7 @@ extension LibraryViewModel {
                     try feeds.deleteDownload(ofBook: book, in: self)
                     removed.append(book)
                 } catch {
-                    failures.append("\(book.title): \(error.localizedDescription)")
+                    failures.append(SentenceWording.labelled(book.title, error.localizedDescription))
                 }
                 continue
             }
@@ -312,7 +314,7 @@ extension LibraryViewModel {
                 else if shared.wasShared(book), let key = shared.key(book) { takenPackages.insert(key) }
                 removed.append(book)
             } catch {
-                failures.append("\(book.title): \(error.localizedDescription)")
+                failures.append(SentenceWording.labelled(book.title, error.localizedDescription))
             }
         }
         if fromSync, recentlyDeleted == nil, leaving.isEmpty { save() }

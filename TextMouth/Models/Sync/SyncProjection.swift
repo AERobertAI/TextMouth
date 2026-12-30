@@ -1041,7 +1041,8 @@ extension SyncValueCoding {
     /// rewrites without the person moving anything. A place is its chapter, offset,
     /// and date; a bookmark and a skipped heading are without their anchors (the words
     /// around them, which a reader gives a place it opens and a launch gives every
-    /// place); and a place's heading index and global offset are left out.
+    /// place), and a skipped heading without the length a reader measured (FU143); and a
+    /// place's heading index and global offset are left out.
     static func comparable(_ value: JSONValue, for key: SyncKey) -> JSONValue {
         switch key {
         case .book(_, .position), .feedItem(_, .position):
@@ -1058,6 +1059,7 @@ extension SyncValueCoding {
                 members[list] = .array(items.map { item in
                     guard case .object(var skip) = item else { return item }
                     skip["anchor"] = nil
+                    skip["length"] = nil
                     return .object(skip)
                 })
             }
