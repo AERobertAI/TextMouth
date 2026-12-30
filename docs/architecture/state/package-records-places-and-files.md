@@ -93,17 +93,21 @@ It shares BookWords.landing and TextAnchorFinder.settled and onlyBestSpot with t
 ### Moving places when a rebuild writes the text
 <!-- id: moving-places-when-rebuild-writes; keys: place snapshot, snapshot recovery, text cache rebuild, rebuild snapshot; src: TextMouth/Services/PlaceSnapshots.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Models/Book.swift, TextMouth/Models/Book+OwnSettings.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/ViewModels/ContentAnalysisSummaryBuffer.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+SavedPlaces.swift, TextMouth/ViewModels/LibraryViewModel+PlaceSnapshots.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift -->
 
-Moving them when a rebuild writes the text (T06, branch D): MarkdownCacheService.writeCache(for:) copies the old content.md and the book's places aside before it writes (PlaceSnapshot.keep, in MachineLocalPaths.placeSnapshots).
-After writing it moves the places with PlaceSnapshot.movePlaces(to:), through PlaceRelocator.relocate(_:from:to:), which builds a relocator only when some place does not stand.
-A pass that [follows a switch](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments) moves them before it writes, while both texts are there, and writes nothing when they can't be moved (`BatchWrite.movePlaces`).
-The copy also holds how the old text reads its tables, taken from the package's record and not from the book's row: a re-read has already given the book its new reading by then (B92).
-Nothing is copied for a book with no places, one in an Edit Text session, one whose content.md is only in the cloud, one whose new text is unchanged, or a spreadsheet whose text came from another device and was never read here (`Book.recordsNoReadingHere`, FR58).
-Such a spreadsheet's places are found in their cells when it is opened.
-The moved places travel in GeneratedCache.movedPlaces and BookContentAnalysisService.Result.movedPlaces.
-The batch, Redo Text Extraction, the statistics pass, a re-read in another encoding (readTextAgain, in [Kept texts and re-reads](text-caches-rereads-edits.md)), and the reader commit them with LibraryPersistenceService.saveContentAnalysis(…movedPlaces:).
-Book.takeMovedPlaces(original:moved:) guards them: it compares each place as stored (the record and the row keep dates to the second, so a place saved during the session would otherwise never equal its stored copy and silently not move).
-It guards each place on its own, except the skip lists, which move as one because the relocator merges skips.
-That save deletes the copy.
+Before writing, `MarkdownCacheService.writeCache` keeps the old content.md and places in `MachineLocalPaths.placeSnapshots` through `PlaceSnapshot.keep` (T06).
+Afterwards `PlaceSnapshot.movePlaces` calls `PlaceRelocator.relocate`, which builds a relocator only for a place that no longer stands.
+After [a switch changes](imports-slides-sheets.md#the-switches-for-headers-footers-and-comments), `BatchWrite.movePlaces` must succeed before the write.
+For [printed PDFs](page-markers.md#checking-a-printed-pdf), `PlaceSnapshot.movingPrintedPDFPlaces` also checks both page maps.
+A guess, a lost word or a move to another page keeps the old text.
+Either half of a joined word can carry a mark.
+The copy takes the old table reading from the package record because the row already has the new one (B92).
+No copy is needed with no places, an Edit Text session, a cloud-only content.md or identical text.
+A spreadsheet never read here (`Book.recordsNoReadingHere`, FR58) needs none either.
+Its places follow their cells on opening.
+The moves travel in `GeneratedCache.movedPlaces` and `BookContentAnalysisService.Result.movedPlaces`.
+The batch, Redo Text Extraction, statistics, [a change of encoding](text-caches-rereads-edits.md) and the reader commit them through `LibraryPersistenceService.saveContentAnalysis`.
+`Book.takeMovedPlaces` compares each place as stored, with dates to the second so that a place saved this session matches its copy.
+It compares the skip lists together because the relocator can merge skips.
+The save deletes the copy.
 Library rows take them through ContentAnalysisSummary, which narrows them with MovedPlaces.taken(by:), and the reader in showLoadedContent by takeMovedPlaces(_:), in order with the moves of the next bullet.
 The launch's recovery, finishLeftoverPlaceMoves, runs in updateContentCachesAndStatistics right after settleStoppedRereads, which puts back the book of a re-read a stop left half-way (see [Kept texts and re-reads](text-caches-rereads-edits.md)), and commits through saveMovedPlaces.
 PlaceSnapshot lists the copies this run is still using, and the recovery skips them, so it never sweeps or takes one a reader's rebuild is still using (the test seam forgetCopiesInUse() empties the list, as a quit does).

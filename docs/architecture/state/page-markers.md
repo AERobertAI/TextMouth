@@ -35,7 +35,8 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   An element that holds words other than its page's number keeps them, and a read without pages (includesPages: false) writes the label as cache format 3.0.7 did.
   A PDF's label is the one PDFKit gives, except that PDFTextParser.plainNumberLabel(_:ordinal:) writes a page's own number as plain digits when PDFKit grouped it for the locale, as it does for a PDF that names no labels ("1,000", "1.000", "1 000"), so that the N of "Page 1000 of N" counts it.
   Any other label stays, and so does "1.100" on page 100, which only looks grouped.
-  A PDF page marker ends with one blank line, and a heading from the outline adds a second blank line before its title.
+  A PDF page marker ends with one blank line.
+  An outline heading added ahead of the print has a second blank line before it.
   When a scan keeps an earlier page, `PageImageText.pdfPageTexts(in:)` removes only the blank lines that separate the marker and page body from their neighbours.
   The heading keeps its own blank line so the same page has the same bytes in `content.md` on a fresh reading and a reread.
 
@@ -132,7 +133,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   EPUB is at "1.0.7" and HTML at "1.0.9".
   HTML was split from EPUB at 1.0.4: the text decoder then began to read unmarked UTF-16 and UTF-32 in every script, and an HTML file that declares ISO-2022-JP, unless the book recorded its encoding (TextFileDecoder.unmarkedUnicode(in:latinOnly:) and Evidence).
   That changes the text of HTML books and of no EPUB.
-  [Braille](imports-braille.md#the-reader-version) is at "1.6.0", pictures, comics and PDF at "1.1.0", DAISY at "1.0.6", and KFX at "1.0.1".
+  [Braille](imports-braille.md#the-reader-version) is at "1.6.0", pictures and comics at "1.1.0", [PDF](#checking-a-printed-pdf) at "1.1.1", DAISY at "1.0.6", and KFX at "1.0.1".
   Plain text at "1.1.1" reads a "1.1.0" book again only if a line could be a numbered Chinese, Japanese or Korean chapter heading (`PlainTextParser.hasNumberedChapter(in:)`).
   DOCX is at "1.6.2", RTFD at "1.5.1", RTF, DOC and WordML at "1.4.1" and ODT at "1.3.2".
   Only a picture description ending in a known localized Office note needs the source for FU118, also in slide decks and iWork books.
@@ -154,7 +155,6 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   HTML's "1.0.8" also searches the saved page again for an Article only book still at "1.0.5", the version that shipped with the first article finder (FU36).
   The stored text cannot show whether that finder skipped the search or chose a different article.
   A PDF's changed labels leave its reading text alone, so a PDF already in the library keeps its old labels until Redo Text Extraction.
-  PDF's "1.1.0" is for better text recognition (B56, B224): the launch takes "1.0.0" for it (`offeredReaders`), since a scan takes minutes to read, and [the listener is asked](text-caches-rereads-edits.md#a-scan-read-beside-its-text) as one opens (FU98).
   Markdown at "1.0.0" distinguishes places saved before [the first reading of footnotes](#markdowns-first-reader-stamp).
   A format without pages has nil, and its books are never read again for them, unless a change of its reader gives it a version, as Pages, Numbers and the spreadsheets have.
   These and Keynote are at "1.1.1" for Arabic and Persian digits in numeric cells.
@@ -163,6 +163,19 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
   A braille book due only for print names keeps its text when it has no pages or is eBraille.
   A plain text book with no form feed between words is read again once with identical text.
   WebArchiveReader.MainPage.markdown() asks PlainTextParser for no pages, since a web archive has no page reader version to bring older books up to date.
+
+### Checking a printed PDF
+<!-- id: checking-printed-pdf; keys: T10, PDF, running heads, 1.1.1, revisedPrint, checksPrintedPDF, scan offer; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouthProductionTests/PagesUpgradeTests.swift -->
+
+PDF reader 1.1.1 changes [the order of the print](../shared-helpers-parsers.md#printed-pdf-pages).
+Only a successful 1.1.0 reading due for this change alone gets the comparison (`PageReaderVersions.checksPrintedPDF`).
+The 1.0.0 reader keeps the [offer to read a scan again](text-caches-rereads-edits.md#a-scan-read-beside-its-text) on opening, and a failed page keeps its retry rules.
+
+`pageUpgradeCheck` verifies the source and the saved text, including the digest of a text with the same size and date.
+`PDFTextParser.revisedPrint` requires the same page count and the letters and digits of the saved body in order in the print on each page.
+A blank page, a picture or any doubt about the print leaves the saved reading in place.
+The comparison runs without text recognition.
+Only changed text goes to the writer, which checks both digests again and [moves the saved places](package-records-places-and-files.md#moving-places-when-a-rebuild-writes-the-text) before replacing the file.
 
 ### Markdown's first reader stamp
 <!-- id: markdown-first-reader-stamp; keys: FMT66, markdownNoteChange, readMarkdownNotes, editedText, anchors; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Services/PlaceSnapshots.swift, TextMouthProductionTests/TableCellPictureRereadTests.swift -->
@@ -205,7 +218,7 @@ Each generation records its format's current version (MarkdownCacheService.Gener
   Then booksNeedingCacheUpdate chooses the book, and BookContentAnalysisService.recoveredTextCache does not recover a record that predates its format's page reader.
   A row whose cache format is behind its record's, which a stop before library.json was written leaves, takes the record first, moved places included.
   The book is then read again at the next launch.
-  A book whose stamp notes success (PageReaderVersions.notesSuccess: an earlier page reader read its pages) and whose content.md is as its record describes it is read again without the compare below (V05).
+  Except for [a printed PDF](#checking-a-printed-pdf), a book whose stamp notes success (`PageReaderVersions.notesSuccess`) and whose content.md is as its record describes it is read again without the comparison below (V05).
   So is a picture or comic book whose content.md is as its record describes it, whatever its stamp notes, and a PDF whose stamp notes one failure: comparing them would read every page twice more (`PageReaderVersions.vouchesForText(of:)`).
   A spreadsheet, Pages, or Numbers book with no stamp is read again without the compare too: those formats came after edits were recorded.
   A build that records every edit wrote it, and compared, it would differ from what the newer reader writes, so the first bump of a format's page reader would keep a copy of every book of the format (EPUB at 1.0.1, 1.0.2, and 1.0.3, and HTML at those and 1.0.4, keep none).
