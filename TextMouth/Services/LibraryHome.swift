@@ -45,6 +45,8 @@ final class LibraryHome: Sendable, Equatable {
     /// A private book needs just its record. Queue the value, never its model.
     func save(_ library: Library, updating book: Book? = nil, checkpoint: Bool = false, index: BookContentIndex? = nil) {
         if self == .shared {
+            // A checkpoint takes only an ID. Check the row before losing its home.
+            guard Self.acceptsSharedWrite(library.home == self && book?.belongsToSharedLibrary != false) else { return }
             if checkpoint, let book {
                 LibraryPersistenceService.saveReadingCheckpoint(library, of: book.id)
             } else {
@@ -56,8 +58,10 @@ final class LibraryHome: Sendable, Equatable {
             return
         }
         guard let row = library.books.first else { return }
-        guard library.home == self, library.books.count == 1, row.home == self else {
+        guard library.home == self, library.books.count == 1, row.home == self,
+              book.map({ $0.home == self && $0.id == row.id }) ?? true else {
             DiagnosticLog.event(.storage, "Refused a record from another library") // l10n: no (a log line)
+            writes.async { [self] in lastSave.withLock { $0 = .failure(CocoaError(.fileWriteNoPermission)) } }
             return
         }
         writes.async { [self] in

@@ -497,6 +497,22 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertEqual(try snapshot(), before)
     }
 
+    /// Check ownership before a checkpoint hands only a book ID to the writer.
+    func testAnUpdateCannotPairAnIndexWithTheOtherHomesBook() throws {
+        let before = try snapshot()
+        let book = try privateBook()
+        var real = try XCTUnwrap(listener.books.first)
+        real.title = "A change that must stay in memory"
+        let value = Library(books: [book], home: book.home)
+        LibraryHome.shared.save(listener, updating: book, checkpoint: true)
+        LibraryHome.shared.save(value, updating: real)
+        book.home.save(value, updating: real)
+        XCTAssertThrowsError(try book.home.waitForSaves())
+        Writer.flushPendingSave()
+        XCTAssertNil(book.storedBookInfo())
+        XCTAssertEqual(try snapshot(), before)
+    }
+
     /// Neither an empty index nor a record keyed by the same ID may steal a save.
     func testRefusalDoesNotCancelAPendingRealWrite() throws {
         let book = try privateBook()
