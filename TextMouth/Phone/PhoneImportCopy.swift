@@ -117,8 +117,12 @@ enum PhoneImportCopyPlan {
     /// Mirror only picked lists, audio and their companions below the outermost
     /// picked list's parent. Never build a destination from a playlist entry,
     /// or enumerate the source folder. Nested lists can share one track.
-    static func scratchFolders(for items: [PhoneImportCopyItem], owners: [Int], in temporary: URL) -> [URL] {
+    /// Keep the common root too, so a failed copy cannot split a book.
+    static func scratchFolders(
+        for items: [PhoneImportCopyItem], owners: [Int], in temporary: URL
+    ) -> [(folder: URL, root: URL)] {
         var folders = items.map { _ in scratchFolder(in: temporary, id: UUID()) }
+        var groups = folders
         var roots: [[String]: URL] = [:]
         for (index, item) in items.enumerated() where !item.isFolder {
             guard let file = item.files.first?.source else { continue }
@@ -137,6 +141,7 @@ enum PhoneImportCopyPlan {
                 // A second selection of the same file keeps its own UUID.
                 guard placed.insert(parent.appendingPathComponent(item.name, isDirectory: false).path).inserted else {
                     folders[index] = scratchFolder(in: temporary, id: UUID())
+                    groups[index] = folders[index]
                     continue
                 }
                 var prefix: [String] = []
@@ -147,12 +152,13 @@ enum PhoneImportCopyPlan {
                     } else {
                         prefix.append(part)
                         destination = roots[prefix]
+                        if let destination { groups[index] = destination }
                     }
                 }
                 if let destination { folders[index] = destination }
             }
         }
-        return owners.map { folders[$0] }
+        return owners.map { (folders[$0], groups[$0]) }
     }
 
     /// Find sets among files that are already local, in the Inbox or
@@ -417,17 +423,7 @@ struct PhoneImportCopyItem: Equatable, Sendable {
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .fileSizeKey]
         let values = try url.resourceValues(forKeys: keys)
         let name = url.lastPathComponent
-        guard values.isDirectory == true else {
-            let realURL = realURL(of: url)
-            return PhoneImportCopyItem(
-                source: url,
-                name: realURL.lastPathComponent,
-                isFolder: false,
-                files: [File(source: realURL, relativePath: realURL.lastPathComponent)],
-                byteCount: Int64(values.fileSize ?? 0),
-                needsDownload: isOnlyInCloud(url)
-            )
-        }
+        guard values.isDirectory == true else { return file(at: url, size: values.fileSize ?? 0, download: isOnlyInCloud(url)) }
         var files: [File] = []
         var bytes: Int64 = 0
         var needsDownload = false
@@ -462,6 +458,14 @@ struct PhoneImportCopyItem: Equatable, Sendable {
         if let unlisted { throw unlisted }
         files.sortStably { $0.relativePath < $1.relativePath }
         return PhoneImportCopyItem(source: url, name: name, isFolder: true, files: files, byteCount: bytes, needsDownload: needsDownload)
+    }
+
+    /// Even an unreadable choice still has a name and a place among its
+    /// companions. Planning those relationships needs no further disk access.
+    static func file(at url: URL, size: Int = 0, download: Bool = false) -> Self {
+        let real = realURL(of: url)
+        return Self(source: url, name: real.lastPathComponent, isFolder: false,
+                    files: [File(source: real, relativePath: real.lastPathComponent)], byteCount: Int64(size), needsDownload: download)
     }
 
     /// The URL a coordinated read must name for the file at `url`: its real
@@ -556,7 +560,7 @@ struct PhoneImportCopyItem: Equatable, Sendable {
 final class PhoneImportCopyRun {
     /// How a run ended.
     enum Outcome: Equatable, Sendable {
-        /// Every item was copied. The library receives the books in selection order.
+        /// The library receives the complete books in selection order.
         case copied([URL])
         /// There wasn't room for twice the items' size.
         case noRoom
@@ -568,6 +572,18 @@ final class PhoneImportCopyRun {
         /// The item named `name` couldn't be read or copied, for
         /// `description`, the system's sentence.
         case failed(name: String, description: String)
+
+        /// The single-file wording also serves each line of a batch alert.
+        var reason: String? {
+            switch self {
+            case .stalled(let name): return PhoneImportWording.downloadFailed(name)
+            case .failed(let name, let description):
+                let error = NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError,
+                                    userInfo: [NSLocalizedDescriptionKey: description])
+                return ImportFailure(fileName: name, step: .readingSource, underlying: error).errorDescription
+            case .noRoom, .copied, .cancelled: return nil
+            }
+        }
     }
 
     /// What the run is doing, for the progress card.
@@ -609,7 +625,7 @@ final class PhoneImportCopyRun {
     /// that hangs in the reading would hold up the coordinator's answer there,
     /// and Cancel Import with it.
     private let progressQueue = DispatchQueue(label: "com.textmouth.phone-import-copy.progress", qos: .utility)
-    /// Ends a copy between files, set by `cancel()` and the stall limit.
+    /// Only Cancel Import ends the entire selection.
     private let cancellation = ImportCancellation()
     /// The coordinator of the item waiting for access, nil between items.
     private var coordinator: NSFileCoordinator?
@@ -617,14 +633,20 @@ final class PhoneImportCopyRun {
     private var stallTimer: Timer?
     /// The watch of the item waiting for access.
     private var stallWatch: PhoneImportStallWatch?
-    /// Why the run is ending early, set before the coordinator is cancelled.
-    private var endingReason: Outcome?
-    /// The copies made so far, in the order of `sources`.
+    /// A stall cancels this coordinator alone, leaving the next download free to start.
+    private var stalled = false
+    /// Index by selection, since even identical names or URLs can occur twice.
+    private var failures: [Int: Outcome] = [:]
+    private var staged: [Int: URL] = [:]
+    /// Successful copies and their originals stay paired through volume renaming and Inbox settlement.
     private(set) var copies: [URL] = []
+    private(set) var copiedSources: [URL] = []
+    /// Failures and companions of incomplete books, in the order chosen.
+    private(set) var leftOut: [(source: URL, reason: String)] = []
     /// The items, once planned.
     private var items: [PhoneImportCopyItem] = []
     /// The scratch folder of each item, once planned (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`).
-    private var folders: [URL] = []
+    private var folders: [(folder: URL, root: URL)] = []
     /// The name each item's copy is given, once planned (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`).
     private var copyNames: [String] = []
     /// The scopes started, to stop at the end.
@@ -685,31 +707,31 @@ final class PhoneImportCopyRun {
             // The scopes start first: listing a security-scoped folder needs it.
             let scoped = sources.filter { $0.startAccessingSecurityScopedResource() }
             var planned: [PhoneImportCopyItem] = []
-            var failure: Outcome?
-            for source in sources {
+            var unlisted: [Int: Outcome] = [:]
+            for (index, source) in sources.enumerated() {
                 do {
                     planned.append(try PhoneImportCopyItem.plan(for: source))
                 } catch {
-                    failure = .failed(name: source.lastPathComponent, description: error.localizedDescription)
-                    break
+                    let item = PhoneImportCopyItem.file(at: source)
+                    planned.append(item)
+                    unlisted[index] = .failed(name: item.name, description: error.localizedDescription)
                 }
             }
-            if failure == nil {
-                let total = planned.reduce(Int64(0)) { $0 + $1.byteCount }
-                // The folder the copies go in may not exist yet: its volume is
-                // the temporary directory's.
-                if !PhoneImportCopyPlan.hasRoom(availableBytes: availableBytes(temporary), sourceBytes: total) {
-                    failure = .noRoom
-                }
-            }
+            let total = planned.reduce(Int64(0)) { $0.clampedPlus($1.byteCount) }
+            let room = PhoneImportCopyPlan.hasRoom(availableBytes: availableBytes(temporary), sourceBytes: total)
             // Constants, for the closure that crosses to the main thread.
             let plan = planned
-            let ending = failure
+            let failures = unlisted
             let names = plan.map { volumeNames[$0.source] ?? $0.name }
             let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: names) { plan[$0].source }
             let folders = PhoneImportCopyPlan.scratchFolders(for: plan, owners: places.map(\.folder), in: temporary)
             DispatchQueue.main.async {
-                run.planned(plan, folders: folders, names: places.map(\.name), scoped: scoped, failure: ending)
+                run.scopedURLs = scoped
+                run.items = plan
+                run.failures = failures
+                run.folders = folders
+                run.copyNames = places.map(\.name)
+                if room { run.copyItem(at: 0) } else { run.finish(.noRoom) }
             }
         }
     }
@@ -718,39 +740,42 @@ final class PhoneImportCopyRun {
     /// under way stops before its next file. Its scratch copies are left for
     /// the sweep. Does nothing once the run has ended.
     func cancel() {
-        end(early: .cancelled)
+        guard completion != nil, !cancellation.isCancelled else { return }
+        cancellation.cancel()
+        stopStallWatch()
+        coordinator?.cancel()
+        // A file provider that never lists a folder can't hold up Cancel Import (FU39).
+        if items.isEmpty { finish(.cancelled) }
     }
 
     // MARK: Steps
 
-    /// Takes the plan made on the work queue: copies its first item, or ends
-    /// with `failure`.
-    private func planned(_ planned: [PhoneImportCopyItem], folders: [URL], names: [String], scoped: [URL], failure: Outcome?) {
-        scopedURLs = scoped
-        items = planned
-        copyNames = names
-        self.folders = folders
-        if let failure {
-            finish(failure)
-        } else if endingReason != nil {
-            finish(endingReason ?? .cancelled)
-        } else {
-            copyItem(at: 0)
-        }
+    /// Copy the next readable choice. Skip any run of listing failures
+    /// iteratively, even for thousands of missing files.
+    private func copyItem(at start: Int) {
+        guard !cancellation.isCancelled else { return finish(.cancelled) }
+        var index = start
+        while index < items.count, failures[index] != nil { index += 1 }
+        coordinate(at: index)
     }
 
-    /// Copies the item at `index` under coordination, or ends the run once
-    /// every item is copied.
-    private func copyItem(at index: Int) {
-        if let endingReason {
-            finish(endingReason)
-            return
-        }
+    /// Coordinate one item, or resolve the complete books after the final copy.
+    private func coordinate(at index: Int) {
         guard index < items.count else {
+            let incomplete = Set(failures.keys.map { folders[$0].root })
+            for (place, item) in items.enumerated() {
+                if let copy = staged[place], !incomplete.contains(folders[place].root) {
+                    copies.append(copy)
+                    copiedSources.append(item.source)
+                } else {
+                    leftOut.append((item.source, failures[place]?.reason ?? ImportProgressWording.failed(item.name)))
+                }
+            }
+            if copies.isEmpty, let failure = items.indices.firstResult({ failures[$0] }) { return finish(failure) }
             // Reading the lists belongs off the main thread. Keep this run
             // active until resolution finishes, including across Cancel.
             let copies = copies
-            let sources = sources
+            let sources = copiedSources
             let cancellation = cancellation
             workQueue.async { [self] in
                 do {
@@ -760,22 +785,23 @@ final class PhoneImportCopyRun {
                     let books = PhoneImportCopyPlan.bookCopies(placed, cancellation: cancellation)
                     DispatchQueue.main.async {
                         self.copies = placed
-                        self.finish(self.endingReason ?? .copied(books))
+                        self.finish(cancellation.isCancelled ? .cancelled : .copied(books))
                     }
                 } catch is ImportCancelled {
-                    DispatchQueue.main.async { self.finish(self.endingReason ?? .cancelled) }
+                    DispatchQueue.main.async { self.finish(.cancelled) }
                 } catch {
                     let copy = error as? ImportFailure
                     let failure = Outcome.failed(name: copy?.fileName ?? "", description: (copy?.underlying ?? error).localizedDescription)
-                    DispatchQueue.main.async { self.finish(self.endingReason ?? failure) }
+                    DispatchQueue.main.async { self.finish(cancellation.isCancelled ? .cancelled : failure) }
                 }
             }
             return
         }
         let item = items[index]
         statusChanged(Status(name: ImportProgressWording.displayName(ofFileNamed: item.name), isDownloading: item.needsDownload))
+        guard !cancellation.isCancelled else { return finish(.cancelled) }
         let intents = item.files.map { NSFileAccessIntent.readingIntent(with: $0.source, options: []) }
-        let folder = index < folders.count ? folders[index] : PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: UUID())
+        let folder = folders[index].folder
         let copyName = index < copyNames.count ? copyNames[index] : item.name
         let coordinator = NSFileCoordinator(filePresenter: nil)
         self.coordinator = coordinator
@@ -802,43 +828,32 @@ final class PhoneImportCopyRun {
         }
     }
 
-    /// Takes the result of the item at `index`'s copy: the next item, or the
-    /// end of the run.
+    /// A late grant can beat the stall cancellation. Accept a complete
+    /// copy in that case. An explicit Cancel always wins over either result.
     private func copiedItem(at index: Int, result: Result<URL, Error>) {
         stopStallWatch()
         coordinator = nil
+        guard !cancellation.isCancelled else { return finish(.cancelled) }
         switch result {
         case .success(let copy):
-            copies.append(copy)
-            copyItem(at: index + 1)
+            staged[index] = copy
         case .failure(let error):
-            if let endingReason {
-                finish(endingReason)
+            if stalled {
+                failures[index] = .stalled(name: ImportProgressWording.displayName(ofFileNamed: items[index].name))
             } else if error is ImportCancelled || Self.isCancellation(error) {
-                finish(.cancelled)
+                return finish(.cancelled)
             } else {
-                finish(.failed(name: items[index].name, description: error.localizedDescription))
+                failures[index] = .failed(name: items[index].name, description: error.localizedDescription)
             }
         }
+        stalled = false
+        copyItem(at: index + 1)
     }
 
     /// Whether `error` is the coordinator's word for a cancelled wait.
     private static func isCancellation(_ error: Error) -> Bool {
         let nsError = error as NSError
         return nsError.domain == NSCocoaErrorDomain && nsError.code == NSUserCancelledError
-    }
-
-    /// Ends the run early for `reason`: the coordinator stops waiting, the
-    /// copy stops before its next file, and the end follows from the
-    /// coordinator's call, or at once when nothing waits.
-    private func end(early reason: Outcome) {
-        guard completion != nil, endingReason == nil else { return }
-        endingReason = reason
-        cancellation.cancel()
-        stopStallWatch()
-        coordinator?.cancel()
-        // Still planning: a file provider that never lists the chosen folder can't hold up Cancel Import (FU39).
-        if items.isEmpty { finish(reason) }
     }
 
     /// Ends the run with `outcome`, once: the scopes stop on the work queue,
@@ -880,7 +895,7 @@ final class PhoneImportCopyRun {
     private func checkStall(of item: PhoneImportCopyItem) {
         guard let watch = stallWatch else { return }
         guard !watch.isReading else {
-            judgeStall(nil, of: item)
+            judgeStall(nil)
             return
         }
         stallWatch?.isReading = true
@@ -893,14 +908,14 @@ final class PhoneImportCopyRun {
             DispatchQueue.main.async {
                 guard let run, run.stallWatch?.id == id else { return }
                 run.stallWatch?.isReading = false
-                run.judgeStall(marker, of: item)
+                run.judgeStall(marker)
             }
         }
     }
 
-    /// Notes `marker`, if one was read, and ends the run once `item` has made
+    /// Notes `marker`, if one was read, and skips the item once it has made
     /// no progress for the stall limit, or tells that the wait goes on.
-    private func judgeStall(_ marker: PhoneImportStallWatch.Marker?, of item: PhoneImportCopyItem) {
+    private func judgeStall(_ marker: PhoneImportStallWatch.Marker?) {
         guard var watch = stallWatch else { return }
         let date = now()
         watch.look(at: date)
@@ -908,7 +923,9 @@ final class PhoneImportCopyRun {
         let reminds = watch.takesReminder(at: date)
         stallWatch = watch
         if watch.hasStalled(at: date) {
-            end(early: .stalled(name: ImportProgressWording.displayName(ofFileNamed: item.name)))
+            stalled = true
+            stopStallWatch()
+            coordinator?.cancel()
         } else if reminds {
             stillDownloading(date.timeIntervalSince(watch.start))
         }
