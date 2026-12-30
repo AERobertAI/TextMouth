@@ -187,14 +187,18 @@ final class PhoneImportBranchTests: XCTestCase {
     /// alert the iPhone routes it to, including the single-file exception.
     func testAStalledDownloadAmongSeveralFilesIsToldByTheAlertOnThePhone() throws {
         let copier = try Self.source("Platform/iOS/Services/PhoneImportCopier.swift")
-        let ending = try XCTUnwrap(copier.components(separatedBy: "        case .copied(let books):\n").last)
+        let ending = try XCTUnwrap(copier.components(separatedBy: "        case .copied(let books):\n").dropFirst().first)
         let some = try XCTUnwrap(ending.components(separatedBy: "        case .noRoom:\n").first)
         XCTAssertTrue(some.contains("allCopied: leftOut.isEmpty"), "A missing list can still need a shared Inbox track.")
-        XCTAssertTrue(some.contains("title: ImportProgressWording.someFilesNotImportedTitle"), some)
+        XCTAssertTrue(some.contains(#"leftOut.map(\.reason), title: ImportProgressWording.someFilesNotImportedTitle"#), some)
         XCTAssertTrue(some.contains(#"keeping: sentFiles.stillHere(leftOut.map(\.source))"#), some)
-        let none = try XCTUnwrap(ending.components(separatedBy: "        case .stalled, .failed:\n").last)
-        XCTAssertTrue(none.contains("title: ImportProgressWording.nothingImportedTitle"))
-        XCTAssertTrue(ending.contains("case .stalled(let name) where request.urls.count == 1:\n            library.tellOfImport("))
+        // The no-room branch has the same title. Require the failed
+        // branch itself, with every remaining Inbox file for Try Again.
+        let none = try XCTUnwrap(ending.components(separatedBy: "        case .stalled, .failed:\n").dropFirst().first)
+        XCTAssertTrue(none.contains("reasons, title: ImportProgressWording.nothingImportedTitle, keeping: sentFiles.stillHere(request.urls)"), none)
+        XCTAssertTrue(ending.contains(
+            "case .stalled(let name) where request.urls.count == 1:\n            library.tellOfImport(PhoneImportWording.downloadFailed(name))"
+        ), ending)
     }
 
     /// What is chosen in Add to Library, a row or files, closes the sheet by the one function that keeps VoiceOver from
