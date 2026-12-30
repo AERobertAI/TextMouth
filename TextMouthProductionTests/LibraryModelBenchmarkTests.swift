@@ -242,6 +242,46 @@ final class LibraryModelBenchmarkTests: XCTestCase {
         )
     }
 
+    // MARK: - FR132: Removals by a Command
+
+    /// What `tmouth delete` costs the main thread for each book in a library
+    /// of 800: its question, and its removal, of which the save of the
+    /// library's list is the greater part. A command that names fifty books
+    /// has fifty turns of each, and the app is free between them.
+    func testACommandsRemovalPerBook() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        addTeardownBlock { sandbox.restore() }
+        let books = try (0..<9).map { try makeOutdatedTextBook(number: $0) }
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = try LibraryBenchmarkFixture.library(bookCount: 800 - books.count)
+        model.library.books += books
+        let save = LibraryBenchmarkClock.medianMilliseconds(runs: books.count) {
+            LibraryBenchmarkFixture.moveReadingPosition(in: model)
+            XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
+        }
+        var requests = books.map { AppRequest.offerRemoval(of: FoundBook($0), .deletePermanently) }
+        var answers: [AppAnswer] = []
+        /// Has the model answer every request, and returns the median time.
+        func answerEach() -> Double {
+            answers = []
+            var left = requests[...]
+            return LibraryBenchmarkClock.medianMilliseconds(runs: requests.count) {
+                answers.append(model.answer(left.removeFirst(), trash: { _ in nil }, isWanted: { true }))
+            }
+        }
+
+        let question = answerEach()
+        requests = answers.compactMap { if case .offered(let offer) = $0 { .removeBook(offer) } else { nil } }
+        XCTAssertEqual(requests.count, books.count)
+        let removal = answerEach()
+
+        XCTAssertEqual(answers, books.map { .removed(.deletePermanently, report: "Deleted “\($0.title)” permanently.") })
+        XCTAssertEqual(model.library.books.count, 800 - books.count)
+        LibraryBenchmarkClock.report("FR132 a save of the list of 800 books", save)
+        LibraryBenchmarkClock.report("FR132 the question about one of 800 books", question)
+        LibraryBenchmarkClock.report("FR132 the removal of one of 800 books", removal, note: "with its save")
+    }
+
     // MARK: - PERF07: The Voice List
 
     /// What listing the voices costs, and where it happens.
