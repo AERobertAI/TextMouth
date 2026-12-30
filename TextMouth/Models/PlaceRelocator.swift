@@ -1760,10 +1760,7 @@ extension PlaceRelocator {
     /// a bookmark keep theirs when they are moved (`moved(_:to:in:)`), and
     /// its length, until a reader measures it in the new text.
     private static func skip(of heading: Heading, keeping skipped: SkippedHeading, in new: BookWords) -> SkippedHeading {
-        var moved = SkippedHeading(heading, anchor: TextAnchor(capturingAt: start(of: heading), in: new) ?? skipped.anchor)
-        moved.length = skipped.length
-        moved.unknownKeys = skipped.unknownKeys
-        return moved
+        skipped.moved(to: heading, anchor: TextAnchor(capturingAt: start(of: heading), in: new) ?? skipped.anchor)
     }
 }
 

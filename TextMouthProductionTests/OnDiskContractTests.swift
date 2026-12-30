@@ -493,8 +493,8 @@ final class OnDiskContractTests: XCTestCase {
         let skip = try XCTUnwrap(skips.first)
         XCTAssertEqual(
             Set(skip.keys),
-            // FU143: what the skip takes out, for the time remaining.
-            ["level", "label", "chapterIndex", "characterOffset", "anchor", "length"],
+            // FU144 gives the choice its reach. FU143 measures the result.
+            ["level", "label", "chapterIndex", "characterOffset", "anchor", "includesSubheadings", "length"],
             Self.because("a skipped heading's key", Self.keyForces)
         )
         let anchor = try XCTUnwrap(position["anchor"] as? [String: Any])
@@ -1025,7 +1025,9 @@ final class OnDiskContractTests: XCTestCase {
     /// A book with every field set, its feed link included.
     private static func bookWithEveryFieldSet() -> Book {
         let anchor = TextAnchor(before: "before", after: "after", fraction: 0.5, measuredIn: "3.0.7/1.0.0")
-        let skipped = SkippedHeading(level: 2, label: "Heading", chapterIndex: 1, characterOffset: 7, anchor: anchor, length: 40)
+        let skipped = SkippedHeading(
+            level: 2, label: "Heading", chapterIndex: 1, characterOffset: 7, anchor: anchor, includesSubheadings: true, length: 40
+        )
         let waiting = SkippedHeading(level: 3, label: "Waiting", chapterIndex: 2, characterOffset: 9, anchor: anchor)
         let fingerprint = FileFingerprint(
             stamp: FileStamp(byteCount: 1_000, modificationTimeNanoseconds: 1_000_000_007),

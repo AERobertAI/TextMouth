@@ -15,6 +15,92 @@ final class SyncReviewFixTests: XCTestCase {
 
     // MARK: - Item 2: places rewritten without moving
 
+    /// The keys 0.6.20 read, with its real unknown-key decoder. The old
+    /// device must send a new choice back without understanding its reach.
+    private struct EarlierSkip: Decodable {
+        let value: SkippedHeading
+        private enum Keys: String, CodingKey, CaseIterable {
+            case level, label, chapterIndex, characterOffset, anchor
+        }
+
+        /// Reproduce the old read, including its preservation of unfamiliar keys.
+        init(from decoder: Decoder) throws {
+            let source = try decoder.container(keyedBy: Keys.self)
+            var skip = try SkippedHeading(
+                level: source.decode(Int.self, forKey: .level), label: source.decode(String.self, forKey: .label),
+                chapterIndex: source.decode(Int.self, forKey: .chapterIndex),
+                characterOffset: source.decode(Int.self, forKey: .characterOffset),
+                anchor: source.decodeIfPresent(TextAnchor.self, forKey: .anchor)
+            )
+            skip.unknownKeys = UnknownKeys(from: decoder, besides: Keys.names)
+            value = skip
+        }
+    }
+
+    /// An older device reads the two extra keys as unknown, adds another
+    /// skip of its own, then sends both choices back (FU144).
+    func testReachSurvivesASyncBackFromAnOlderDevice() throws {
+        var here = Fixtures.book()
+        let key = SyncKey.book(here.id, .skippedHeadings)
+        let first = SkippedHeading(level: 1, label: "Fares", chapterIndex: 0, characterOffset: 0, includesSubheadings: true, length: 75)
+        here.setSkippedHeadings([first])
+        let sent = try XCTUnwrap(SyncBookValues.value(of: .skippedHeadings, in: here))
+        let records = try XCTUnwrap(sent["skipped"])
+        let old = try XCTUnwrap(SyncValueCoding.decode([EarlierSkip].self, from: records)?.first?.value)
+        XCTAssertFalse(old.includesSubheadings)
+        XCTAssertEqual(old.unknownKeys.members["includesSubheadings"], .bool(true))
+        XCTAssertEqual(old.unknownKeys.members["length"], .integer(75))
+
+        var there = Fixtures.book(id: here.id)
+        let second = SkippedHeading(level: 1, label: "Routes", chapterIndex: 1, characterOffset: 0)
+        there.setSkippedHeadings([old, second])
+        let returned = try XCTUnwrap(SyncBookValues.value(of: .skippedHeadings, in: there))
+        let entry = Fixtures.entry(key, returned, wall: 5, device: "older")
+        let result = apply([entry], to: Fixtures.library(books: [here]))
+        let row = try XCTUnwrap(result.library.books.first)
+        XCTAssertEqual(row.skippedHeadings, [first, second])
+        XCTAssertEqual(row.skippedHeadingIDs, [first.id, second.id])
+        XCTAssertNil(SyncValueCoding.json(second)["includesSubheadings"])
+        XCTAssertTrue(SyncValueCoding.isSame(returned, SyncValueCoding.json(SyncSkippedHeadingsValue(row)), for: key))
+
+        // When only IDs arrive, even a matching local ID cannot extend the old choice.
+        var legacy = SyncSkippedHeadingsValue(there)
+        legacy.skipped = []
+        legacy.write(to: &here)
+        XCTAssertEqual(here.skippedHeadings?.map(\.includesSubheadings), [false, false])
+        XCTAssertNil(here.skippedHeadings?.first?.length)
+    }
+
+    /// Changing reach is a change even at the same ID, after re-numbering
+    /// or when moving from text to its recording. A new measure never is.
+    func testReachIsAChoiceAcrossTextsAndRecordings() {
+        var book = Fixtures.book()
+        let key = SyncKey.book(book.id, .skippedHeadings)
+        var skip = SkippedHeading(
+            level: 2, label: "Fares", chapterIndex: 0, characterOffset: 0,
+            anchor: TextAnchor(before: "Tickets", after: "Fares for two zones", fraction: 0.4)
+        )
+        /// The sync value of this single choice.
+        func value() -> JSONValue {
+            book.setSkippedHeadings([skip])
+            return SyncValueCoding.json(SyncSkippedHeadingsValue(book))
+        }
+        let old = value()
+        skip.includesSubheadings = true
+        let whole = value()
+        XCTAssertFalse(SyncValueCoding.isSame(old, whole, for: key))
+        skip.length = 401
+        XCTAssertTrue(SyncValueCoding.isSame(whole, value(), for: key))
+        skip.chapterIndex = 3
+        let moved = value()
+        XCTAssertFalse(SyncValueCoding.isSame(old, moved, for: key))
+        XCTAssertTrue(SyncValueCoding.isSame(whole, moved, for: key))
+        skip.anchor = nil
+        let recording = value()
+        XCTAssertFalse(SyncValueCoding.isMovedAlone(recording, from: old, for: key))
+        XCTAssertTrue(SyncValueCoding.isMovedAlone(recording, from: whole, for: key))
+    }
+
     /// A place that differs from the baseline only in its words, heading index, or global offset is no change.
     func testPlaceGivenAnchorWithoutMovingIsNotAChange() {
         var book = Fixtures.book()

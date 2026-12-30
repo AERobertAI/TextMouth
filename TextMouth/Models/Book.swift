@@ -2946,7 +2946,11 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// The text at the heading's start when it was skipped; nil for a skip
     /// made before anchors.
     var anchor: TextAnchor?
-    /// How much of its chapter the skip takes out, in UTF-16 units, which in
+    /// True for Skip Section from 0.6.21 on (FU144). An older choice stops at
+    /// the next heading of any level or the end of this chapter, even after
+    /// the heading moves. Only a fresh choice can extend it.
+    var includesSubheadings: Bool
+    /// How much of the book the skip takes out, in UTF-16 units, which in
     /// an audiobook count tenths of a second (FU143): what the time
     /// remaining leaves out, in the Library too, which has no text to
     /// measure. Kept by a reader that has the text
@@ -2960,7 +2964,7 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
     var unknownKeys = UnknownKeys()
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
-        case level, label, chapterIndex, characterOffset, anchor, length
+        case level, label, chapterIndex, characterOffset, anchor, includesSubheadings, length
     }
 
     /// The names of a skip's keys that this version knows.
@@ -2970,12 +2974,17 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// can hold unknown keys (`StoredKeyScan`).
     static let keySchema = StoredKeySchema(names: knownKeyNames, objects: ["anchor": TextAnchor.keySchema])
 
-    init(level: Int, label: String, chapterIndex: Int, characterOffset: Int, anchor: TextAnchor? = nil, length: Int? = nil) {
+    /// An ID or a record from before FU144 implies the original reach.
+    init(
+        level: Int, label: String, chapterIndex: Int, characterOffset: Int, anchor: TextAnchor? = nil,
+        includesSubheadings: Bool = false, length: Int? = nil
+    ) {
         self.level = level
         self.label = label
         self.chapterIndex = chapterIndex
         self.characterOffset = characterOffset
         self.anchor = anchor
+        self.includesSubheadings = includesSubheadings
         self.length = length
     }
 
@@ -2990,6 +2999,8 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
         chapterIndex = try container.decode(Int.self, forKey: .chapterIndex)
         characterOffset = try container.decode(Int.self, forKey: .characterOffset)
         anchor = try container.decodeIfPresent(TextAnchor.self, forKey: .anchor)
+        // A damaged flag must never silence more of a book.
+        includesSubheadings = (try? container.decode(Bool.self, forKey: .includesSubheadings)) ?? false
         length = try? container.decodeIfPresent(Int.self, forKey: .length)
         unknownKeys = UnknownKeys(from: decoder, besides: Self.knownKeyNames)
     }
@@ -3005,18 +3016,32 @@ struct SkippedHeading: Codable, Hashable, Sendable, KeepsUnknownKeys {
         try container.encode(chapterIndex, forKey: .chapterIndex)
         try container.encode(characterOffset, forKey: .characterOffset)
         try container.encodeIfPresent(anchor, forKey: .anchor)
+        if includesSubheadings { try container.encode(true, forKey: .includesSubheadings) }
         try container.encodeIfPresent(length, forKey: .length)
     }
 
     /// The skip of `heading`, with the text at its start.
-    init(_ heading: Heading, anchor: TextAnchor? = nil) {
+    init(_ heading: Heading, anchor: TextAnchor? = nil, includesSubheadings: Bool = false) {
         self.init(
             level: heading.level,
             label: heading.text,
             chapterIndex: heading.chapterIndex,
             characterOffset: heading.characterOffset,
-            anchor: anchor
+            anchor: anchor,
+            includesSubheadings: includesSubheadings
         )
+    }
+
+    /// Move a skip with its heading. Change only its place and words so
+    /// its reach and the keys a newer reader gave it always follow it.
+    func moved(to heading: Heading, anchor: TextAnchor?) -> Self {
+        var moved = self
+        moved.level = heading.level
+        moved.label = heading.text
+        moved.chapterIndex = heading.chapterIndex
+        moved.characterOffset = heading.characterOffset
+        moved.anchor = anchor
+        return moved
     }
 
     /// The skip a heading ID names, read from the ID's form,
@@ -3078,6 +3103,18 @@ extension Book {
         // replace those with their own.
         skippedHeadingIDs = skipped?.map(\.id)
         skippedHeadings = skipped
+    }
+
+    /// A sync with only IDs is an older device's choice. Keep the anchors
+    /// of matching headings, but never lend them a newer choice's reach.
+    mutating func takeLegacySkips(_ ids: [String]) {
+        skippedHeadingIDs = ids
+        guard var skips = skippedHeadings else { return }
+        for index in skips.indices where skips[index].includesSubheadings {
+            skips[index].includesSubheadings = false
+            skips[index].length = nil
+        }
+        skippedHeadings = skips
     }
 
     /// How much of the book the listener skips from `place` on, in the units

@@ -441,8 +441,9 @@ enum NarratedPlaces {
                 continue
             }
             let start = TextPlace(chapter: heading.chapterIndex, offset: heading.characterOffset)
-            var found = SkippedHeading(heading, anchor: TextAnchor(capturingAt: start, in: words))
-            found.unknownKeys = skip.unknownKeys
+            var found = skip.moved(to: heading, anchor: TextAnchor(capturingAt: start, in: words))
+            // The recording's tenths of a second cannot count the text's characters.
+            found.length = nil
             if !moved.skippedHeadings.contains(where: { $0.id == found.id }) { moved.skippedHeadings.append(found) }
         }
     }

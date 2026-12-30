@@ -436,7 +436,7 @@ final class AudioTrackListTests: XCTestCase {
         let old = try XCTUnwrap(BookInfo.load(from: before.book.tmbDirectory).contentIndex)
         let new = try XCTUnwrap(BookInfo.load(from: after.book.tmbDirectory).contentIndex)
         XCTAssertEqual(old.chapters.compactMap(\.audioFilePath), new.chapters.compactMap(\.audioFilePath))
-        let skip = SkippedHeading(level: 1, label: "01", chapterIndex: 0, characterOffset: 0)
+        let skip = SkippedHeading(level: 1, label: "01", chapterIndex: 0, characterOffset: 0, includesSubheadings: true)
         XCTAssertEqual(old.chapters.first?.headings.first?.id, skip.id)
         XCTAssertEqual(new.chapters.first?.headings.first?.id, skip.id)
         let places = PlaceRelocator.Places(
@@ -447,7 +447,9 @@ final class AudioTrackListTests: XCTestCase {
         let moved = DuplicateReplacement.movedAudioPlaces(places, from: old, to: new)
         XCTAssertEqual(moved.position, places.position)
         XCTAssertEqual(moved.bookmarks, places.bookmarks)
-        XCTAssertEqual(moved.skippedHeadings, [SkippedHeading(level: 2, label: "Introduction", chapterIndex: 0, characterOffset: 0)])
+        XCTAssertEqual(moved.skippedHeadings, [
+            SkippedHeading(level: 2, label: "Introduction", chapterIndex: 0, characterOffset: 0, includesSubheadings: true)
+        ])
         XCTAssertTrue(moved.waitingSkippedHeadings.isEmpty)
     }
 

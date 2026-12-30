@@ -220,7 +220,7 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
     func write(to book: inout Book) {
         if skipped.isEmpty, !ids.isEmpty {
             // A row that holds IDs alone, as an older build wrote it.
-            book.skippedHeadingIDs = ids
+            book.takeLegacySkips(ids)
             book.waitingSkippedHeadings = SkippedHeading.stored(waiting)
         } else if book.format.isAudio {
             book.setSkippedHeadings(skipped)
@@ -237,8 +237,8 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
     /// their numbers, in their order, and in which skips wait for a heading that one of the texts lacks. Taken for a
     /// change, the renumbered list was sent, dated now, and undid what the listener had skipped elsewhere since.
     ///
-    /// In one text an ID names one heading, so there the IDs alone decide: a magazine has many headings with the same
-    /// words, as "Advertisement" over the same advertisement, and one skipped in place of another is a change.
+    /// In one text the IDs distinguish headings with the same words. In every text the choice includes how far the
+    /// skip reaches, even where that heading has no subheading yet (FU144).
     func skipsTheSame(as other: SyncSkippedHeadingsValue) -> Bool {
         let mine = choices
         var left = other.choices, moved: [SkippedHeading] = []
@@ -247,7 +247,7 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
         // Each of `other`'s is taken once: first those with the same IDs, then the others by their words.
         for skip in mine {
             guard let place = left.firstIndex(where: { $0.id == skip.id }) else { moved.append(skip); continue }
-            guard left.remove(at: place).unknownKeys == skip.unknownKeys else { return false }
+            guard left.remove(at: place).hasSameChoice(as: skip) else { return false }
         }
         if moved.isEmpty { return true }
         return !isOfOneText(as: other) && moved.allSatisfy { skip in
@@ -271,10 +271,15 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
         }
     }
 
-    /// The words of the headings skipped, in an order of their own and each once, by which a recording's heading is found
-    /// for a text's (`NarratedPlaces`).
-    var labels: [String] {
-        Set(choices.map { $0.label.whitespaceCollapsed }).sorted()
+    /// A recording can renumber a heading and change its level. Its words and the listener's choice travel together.
+    struct Label: Hashable {
+        let words: String
+        let includesSubheadings: Bool
+    }
+
+    /// The headings skipped in the text and its recording, each once (`NarratedPlaces`).
+    var labels: Set<Label> {
+        Set(choices.map { Label(words: $0.label.whitespaceCollapsed, includesSubheadings: $0.includesSubheadings) })
     }
 
     /// Every heading the listener chose to skip: those the text has, by the headings or the IDs alone, and those that wait.
@@ -284,6 +289,11 @@ struct SyncSkippedHeadingsValue: Codable, Equatable, Sendable {
 }
 
 private extension SkippedHeading {
+    /// Measuring a section or finding its new words is housekeeping. Changing its reach is a listener's choice.
+    func hasSameChoice(as other: SkippedHeading) -> Bool {
+        includesSubheadings == other.includesSubheadings && unknownKeys == other.unknownKeys
+    }
+
     /// Whether this skip and `other` are of one heading in two versions of the book's text, by the words around its start.
     /// A new version may name the heading otherwise, or give it another level, and may change what stands on one side of
     /// it, but not all of that at once: then the two count as different.
@@ -292,7 +302,7 @@ private extension SkippedHeading {
     /// spaces and signs between them. A heading that it found again would otherwise be another one here where a new
     /// version only breaks its lines otherwise, and two open devices would answer each other's lists for ever.
     func isOfSameHeading(as other: SkippedHeading) -> Bool {
-        guard unknownKeys == other.unknownKeys, let mine = anchor, let theirs = other.anchor else { return false }
+        guard hasSameChoice(as: other), let mine = anchor, let theirs = other.anchor else { return false }
         let words = TextAnchorFinder.Quote(mine), others = TextAnchorFinder.Quote(theirs)
         let name = FineWords.keys(in: label), enough = words.counted(TextAnchorFinder.sectionProofWords)
         let sameAfter = !mine.after.isEmpty && mine.after == theirs.after
