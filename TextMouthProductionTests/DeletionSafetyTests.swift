@@ -64,6 +64,36 @@ final class DeletionSafetyTests: XCTestCase {
         XCTAssertEqual(try String(contentsOf: content), "Retain this book")
     }
 
+    /// A library can be behind a link, as when its folder has moved to
+    /// another disk. A book in it goes like any other, also once its file or
+    /// its whole package is missing. A row that names another book's file
+    /// still takes nothing, whether that file is there or not.
+    func testABookWithoutItsFilesCanGoFromALibraryBehindALink() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let disk = root.appendingPathComponent("Disk", isDirectory: true), link = root.appendingPathComponent("Link")
+        let shelf = disk.appendingPathComponent("Library/Essays", isDirectory: true)
+        let package = shelf.appendingPathComponent("Here.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        try Data("Retain this book".utf8).write(to: package.appendingPathComponent("book.txt"))
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: disk)
+        let library = link.appendingPathComponent("Library", isDirectory: true)
+        /// What the deletion of the book with the package `name` would take.
+        func target(_ name: String, file: String) throws -> String {
+            var book = makeBook(title: name)
+            (book.folderPath, book.tmbDirectoryName) = ("Essays", name)
+            book.filePath = library.appendingPathComponent("Essays/" + file).path
+            return try FileImportService.managedPackageURLForDeletion(book, libraryDirectory: library).path
+        }
+
+        for (name, file) in [("Here.tmb", "Here.tmb/book.txt"), ("Here.tmb", "Here.tmb/gone.txt"), ("Gone.tmb", "Gone.tmb/book.txt")] {
+            XCTAssertEqual(try target(name, file: file), shelf.resolvingSymlinksInPath().appendingPathComponent(name).path, file)
+        }
+        for file in ["Here.tmb/book.txt", "Here.tmb/gone.txt", "Other.tmb/gone.txt"] {
+            XCTAssertThrowsError(try target("Gone.tmb", file: file), file)
+        }
+    }
+
     /// Ordinary managed packages retain their existing deletion path.
     func testDeletionAcceptsManagedPackage() throws {
         var book = makeBook(title: "Managed")

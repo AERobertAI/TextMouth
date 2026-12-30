@@ -3794,7 +3794,11 @@ enum FileImportService {
                 InterfaceText.line("fileImportService.bookNoValid", "This book has no valid managed package. Remove it from the library only, or repair its storage before deleting it.")
             )
         }
-        let libraryRoot = libraryDirectory.standardizedFileURL.resolvingSymlinksInPath()
+        /// `url` without links. Foundation leaves them in a path whose end is
+        /// missing, so a book whose files were gone could not be deleted from
+        /// a library behind a link.
+        func real(_ url: URL) -> URL { DataDirectoryLocation(url).real }
+        let libraryRoot = real(libraryDirectory)
         let requestedPackage = libraryRoot.appendingPathComponent(book.folderPath, isDirectory: true)
             .appendingPathComponent(name, isDirectory: true)
             .standardizedFileURL
@@ -3804,11 +3808,10 @@ enum FileImportService {
             // Translators: Book-delete error, after "Import failed: ".
             throw FileImportError.importFailed(InterfaceText.line("fileImportService.symbolicLinkCannot", "A symbolic link cannot be deleted as a managed book package."))
         }
-        let package = requestedPackage.resolvingSymlinksInPath()
+        let package = real(requestedPackage)
         guard package.path.hasPrefix(libraryRoot.path + "/"),
               !book.filePath.isEmpty,
-              URL(fileURLWithPath: book.filePath).standardizedFileURL.resolvingSymlinksInPath()
-                .path.hasPrefix(package.path + "/") else {
+              real(URL(fileURLWithPath: book.filePath)).path.hasPrefix(package.path + "/") else {
             // Translators: Book-delete error, after "Import failed: ".
             throw FileImportError.importFailed(InterfaceText.line("fileImportService.bookPackageContent", "The book's package and content paths do not match a managed library location."))
         }
