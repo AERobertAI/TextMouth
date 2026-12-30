@@ -153,6 +153,7 @@ final class LibraryViewModel: ObservableObject {
         didSet {
             listCache.libraryDidChange(from: oldValue, to: library)
             bookUpdates.libraryDidChange(library)
+            if oldValue.folders != library.folders { noteFormerFolders(oldValue.folders) }
             // The sync's recorder compares the library with what it last
             // recorded, a moment after the last change; inert until a sync
             // folder is set up (FR43).
@@ -165,6 +166,9 @@ final class LibraryViewModel: ObservableObject {
     let listCache = LibraryListCache()
     /// Tells open readers when the library changes or moves their book.
     let bookUpdates = LibraryBookUpdates()
+    /// The folders renamed, moved or deleted since TextMouth opened: the ID of each by the path it had, by which an
+    /// import chosen for one finds it again (`folderNow(at:)`).
+    var formerFolders: [String: UUID] = [:]
     /// Begins work the system must let finish should the app leave the
     /// screen, and returns what ends it (`PhoneLifeCycle.beginHold`): a
     /// folder move holds the iPhone app until the index on disk names every

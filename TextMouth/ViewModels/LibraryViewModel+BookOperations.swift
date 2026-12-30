@@ -519,12 +519,15 @@ extension LibraryViewModel {
     /// readers of the books inside first, so that no reader waits on other
     /// storage work to read its book (TODO P10). Should it throw, nothing
     /// moves, and the error is thrown.
+    ///
+    /// With `announcesWait` false, as for a move nobody asked for, VoiceOver doesn't hear what it waits for.
     func performLibraryTransition(
         _ proposedLibrary: Library,
         affectedBookIDs: Set<UUID>,
         equivalence: FolderPathEquivalence = .library,
         disk: LibraryTransitionDisk = .system,
         sortPaths: FolderSortPaths? = nil,
+        announcesWait: Bool = true,
         announceCompletion: Bool = true,
         beforeMovingPackages: () throws -> Void = {}
     ) async throws {
@@ -543,7 +546,7 @@ extension LibraryViewModel {
         let hold = try StorageBoundary.shared.holdWork(for: .movingBooksBetweenFolders)
         defer { hold.release() }
         await hold.waitForWorkUnderWay { work in
-            VoiceOverAnnouncer.announce(work.waitingMessage)
+            if announcesWait { VoiceOverAnnouncer.announce(work.waitingMessage) }
         }
         let endHold = beginHold("Moving books between folders") // l10n: no (a background task's name, in the system's diagnostics only)
         defer { endHold() }
@@ -566,6 +569,8 @@ extension LibraryViewModel {
         publish(plan)
         // Not left to the save's half-second wait, and off the main actor.
         await OffMainWork.run { LibraryPersistenceService.flushPendingSave() }
+        // An import it waited for may have added a book to a folder it was about to move. This begins once it has let go.
+        Task { await moveAstrayBooks() }
     }
 
     /// Plans the transition to `proposedLibrary`: checks the paths it

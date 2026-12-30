@@ -475,6 +475,43 @@ extension LibraryViewModel {
         }
     }
 
+    /// Notes those of `folders`, the library's until now, that it no longer lists at their path.
+    func noteFormerFolders(_ folders: [BookFolder]) {
+        let listed = Set(library.folders.map(\.fullPath))
+        for folder in folders where !listed.contains(folder.fullPath) { formerFolders[folder.fullPath] = folder.id }
+    }
+
+    /// Where a book goes whose import was chosen for the library folder at `path`. The import can wait for hours behind
+    /// others, and the folder be renamed, moved or deleted meanwhile. It follows the folder as a Library window that
+    /// shows it does, or goes to the nearest folder above one that is gone: at the old path no list would show the book.
+    func folderNow(at path: String) -> String {
+        if let listed = library.existingFolder(equivalentTo: path) { return listed.fullPath }
+        guard let id = formerFolders[path] else { return path }
+        return FolderSheetNavigation.folderPath(showing: path, folderID: id, in: library)
+    }
+
+    /// Moves the books that went to the old path of a folder to where it is now (`folderNow(at:)`): it was renamed,
+    /// moved or deleted while their import was under way, or while its question waited. A book that can't be moved
+    /// stays where it is, with its row, and the next launch lists that folder again.
+    func moveAstrayBooks() async {
+        // While packages move, the end of that move asks again.
+        guard !formerFolders.isEmpty, StorageBoundary.shared.heldFor == nil else { return }
+        var proposed = library
+        var astray: Set<UUID> = []
+        for (index, book) in library.books.enumerated() where !book.isFeedItem && formerFolders[book.folderPath] != nil {
+            let folder = folderNow(at: book.folderPath)
+            guard !BookFolder.spellingsMatch(folder, book.folderPath) else { continue }
+            proposed.books[index].folderPath = folder
+            astray.insert(book.id)
+        }
+        guard !astray.isEmpty else { return }
+        do {
+            try await performLibraryTransition(proposed, affectedBookIDs: astray, announcesWait: false, announceCompletion: false)
+        } catch {
+            DiagnosticLog.event(.storage, "ASTRAY_BOOKS_STAY: \(astray.count): \(ErrorLogDescription.logDescription(of: error))")
+        }
+    }
+
     /// Whether `folder` holds anything: books or subfolders, or is a feed's
     /// folder (FR03), which holds no book of the library's own, since a feed
     /// item names no folder (FR11), yet lists the feed's items. Delete

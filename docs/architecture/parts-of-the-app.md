@@ -123,6 +123,7 @@ Disk work runs on queues that each own their work: serial queues for the library
 Each import, text extraction, and book analysis on those queues runs through StorageBoundary.perform, which a data-directory move holds back and waits for, so none runs across the move's publication.
 The move then copies the data directory off the main actor, while every Library window's sheet keeps the library from changing.
 Rebuild Directory and the folder edits made from the library's sheets hold storage work the same way; a folder edit moves its packages and rewrites their records off the main actor, then publishes the new rows on it, keeping any change made to the library meanwhile (performLibraryTransition).
+An import asks at its turn where the library folder it was chosen for is (folderNow), since the folder may have been renamed, moved or deleted; a book that arrives at the old path is moved after it (moveAstrayBooks).
 Work that can wait on a drive or the network never runs on the main thread.
 The list's cloud refreshes and commands call the cloud services from detached tasks, and work that holds its thread for as long as it takes runs on a global dispatch queue (ReaderViewModel.offMain, OffMainWork) rather than on one of Swift's cooperative threads:
 - the reader's requests to the book storage and its reads of a book;

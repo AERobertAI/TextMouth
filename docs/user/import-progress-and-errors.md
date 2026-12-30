@@ -33,6 +33,7 @@ How books are added is in [Adding books](adding-books.md).
 - It weighs each book still to come by its size where that tells its time, as an EPUB's, PDF's, Word document's, or text file's does, so a large book still to come counts for more, while an audiobook's file, a DAISY book, or an .rtfd folder counts at the average time such books took.
 - Time the Mac slept, or the iPhone kept TextMouth paused while you were in another app, doesn't count.
 - When more imports wait behind the one shown, the overlay says how many, as in "2 more imports waiting", until Cancel is pressed.
+- You can rename, move or delete the library folder you chose while imports wait: their books go into it at its new place, or into the folder above a deleted one.
 - Once a book has taken 10 seconds, the overlay says for how long, as in "1 minute, 5 seconds on this book", in steps of 5 seconds, so a stuck book shows as a time growing on one step.
 - A Mac you leave alone stays awake until the import is done, and so does one that runs Redo Text Extraction or Describe Pictures, or moves the library to another folder.
   The display can still turn off, and a MacBook sleeps when you close it: the work then goes on once it wakes.
