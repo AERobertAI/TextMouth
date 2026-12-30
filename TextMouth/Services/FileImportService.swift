@@ -1272,7 +1272,8 @@ enum FileImportService {
         describedBy info: BookInfo
     ) throws -> TMBPackageInspection {
         let fileName = info.metadata.originalFileName
-        guard !fileName.isEmpty,
+        // Neither the package itself nor the folder around it is its content.
+        guard !["", ".", ".."].contains(fileName),
               URL(fileURLWithPath: fileName).lastPathComponent == fileName,
               !fileName.contains("/") else {
             throw TMBPackageImportError.invalidPackage("the content filename is unsafe")

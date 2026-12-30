@@ -17,12 +17,24 @@ extension FileImportService {
         run: inout ImportRun
     ) throws -> ImportedBook {
         let book = staging.published(staged)
-        // An index with no chapters stands for "not read": the book is read
-        // straight from its file each time it is opened.
-        let index = BookContentIndex(
+        try run.begin(.savingRecord, in: staging.directory)
+        try writeVerifiedRecord(of: book, contentIndex: unreadIndex(of: staged.format), into: staging.directory)
+        try beginPublishing(book, from: staging, run: &run)
+        try staging.publish()
+        // The check ran on the staged file. Before the first Library row
+        // asks for its answer, move it to the published path too (FU10).
+        ProtectionDetector.didMoveFile(from: staged.bookFileURL, to: book.bookFileURL)
+        return ImportedBook(book: book, isLocked: true)
+    }
+
+    /// The index of a book added locked. It has no chapters, which stands
+    /// for "not read": the book is read straight from its file each time it
+    /// is opened.
+    static func unreadIndex(of format: BookFormat) -> BookContentIndex {
+        BookContentIndex(
             version: BookContentIndex.currentVersion,
             kind: .text,
-            format: staged.format,
+            format: format,
             generatedAt: Date(),
             totalWordCount: 0,
             totalCharacterCount: 0,
@@ -30,13 +42,5 @@ extension FileImportService {
             audioLayout: nil,
             chapters: []
         )
-        try run.begin(.savingRecord, in: staging.directory)
-        try writeVerifiedRecord(of: book, contentIndex: index, into: staging.directory)
-        try beginPublishing(book, from: staging, run: &run)
-        try staging.publish()
-        // The check ran on the staged file. Before the first Library row
-        // asks for its answer, move it to the published path too (FU10).
-        ProtectionDetector.didMoveFile(from: staged.bookFileURL, to: book.bookFileURL)
-        return ImportedBook(book: book, isLocked: true)
     }
 }
