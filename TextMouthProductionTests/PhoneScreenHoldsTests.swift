@@ -66,8 +66,9 @@ final class PhoneScreenHoldsTests: XCTestCase {
     /// book's pictures described, and during each hold its other long work
     /// takes, which goes on giving that work its time in the background. It
     /// may sleep while an import waits for an answer, which nobody may be
-    /// there to give. A Mac also stays awake for a transcription, which an
-    /// iPhone goes on with behind its lock.
+    /// there to give. A Mac also stays awake for a transcription, and for a
+    /// conversion of audio somebody asked for, as Play does, which an iPhone
+    /// goes on with behind its lock.
     func testTheDeviceStaysAwakeForTheLibrarysLongWork() async {
         let library = LibraryViewModel(initializeServices: false), pictures = PictureDescriptionJobs()
         let transcriptions = TranscribedBooks()
@@ -117,6 +118,22 @@ final class PhoneScreenHoldsTests: XCTestCase {
         #endif
         transcriptions.setTranscribing(nil)
         XCTAssertEqual(awake, [])
+
+        // The pass at launch asks for a conversion by itself.
+        for isAsked in [true, false] {
+            let conversion = library.oggConversion, book = UUID()
+            await conversion.enqueue(bookID: book, asked: isAsked) {
+                conversion.begin(bookID: book, title: "Canal Survey", tracks: 1)
+                #if os(macOS)
+                XCTAssertEqual(awake, isAsked ? ["Converting audio"] : [])
+                #else
+                XCTAssertEqual(awake, [])
+                #endif
+                conversion.end(bookID: book)
+                return .noOggAudio
+            }.value
+            XCTAssertEqual(awake, [])
+        }
 
         for begin in [library.beginHold, library.textExtraction.beginHold, library.textRereads.beginHold] {
             let end = begin("Reading again")

@@ -123,9 +123,10 @@ final class LibraryWorkPower {
         let describing = pictures.$cancellable.map { !$0.isEmpty }
         hold("Describing pictures", while: describing) // l10n: no (in the system's list of assertions only)
         #if os(macOS)
-        // An iPhone goes on transcribing behind its lock.
+        // An iPhone goes on with both behind its lock.
         let transcribing = transcriptions.$transcribingBookID.map { $0 != nil }
         hold("Transcribing audio", while: transcribing) // l10n: no (in the system's list of assertions only)
+        hold("Converting audio", while: library.oggConversion.$isAskedUnderWay) // l10n: no (in the system's list of assertions only)
         #endif
     }
 

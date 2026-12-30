@@ -336,5 +336,5 @@ The reader handles [Search in Book](platforms-phone-reader.md#search-in-book) an
   Nothing else sets the flag.
 - The keeper imports no UIKit, so the Mac's tests decide every case.
 - `LibraryWorkPower` takes a hold for the library's long work, and on the Mac a power assertion, which keeps an idle Mac awake.
-  - It follows imports, a move of the library, Describe Pictures, and on the Mac a transcription, and widens the library's own holds (`beginHold`).
+  - It follows imports, a move of the library, Describe Pictures, and on the Mac a transcription and a conversion of audio somebody asked for, and widens the library's own holds (`beginHold`).
   - It lets go while an import waits for the answer to a question, and holds nothing for work TextMouth begins by itself.
