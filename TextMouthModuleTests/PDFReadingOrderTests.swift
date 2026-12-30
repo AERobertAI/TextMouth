@@ -35,6 +35,18 @@ final class PDFReadingOrderTests: XCTestCase {
         XCTAssertTrue(text.contains("Au café, un catalogue de thé."), text)
     }
 
+    /// A digit ends a word, a combining accent belongs to its letter, and a
+    /// compound in the vocabulary keeps its printed hyphen.
+    func testSpellingEvidenceAfterADigitAndWithCombiningAccents() {
+        let lines = [
+            "Le ré-", "sumé de l’après-", "midi. Index 2RE\u{301}SUME\u{301}, après-midi."
+        ].map { PDFTextParser.TextLine(text: $0, fontSize: 12) }
+        XCTAssertEqual(
+            PDFTextParser.joinLinesIntoParagraphs(lines),
+            "Le résumé de l’après-midi. Index 2RE\u{301}SUME\u{301}, après-midi."
+        )
+    }
+
     /// A discretionary hyphen need not be printed even once. For an ordinary
     /// one the text can be genuinely ambiguous, or a conjunction may follow.
     func testDiscretionaryAndSuspendedHyphens() {

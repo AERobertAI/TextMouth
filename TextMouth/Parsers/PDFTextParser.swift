@@ -1290,12 +1290,19 @@ package enum PDFTextParser {
         }
         guard !divided.isEmpty else { return }
 
+        /// This pass visits every character in the book. Check an ASCII
+        /// letter or hyphen directly, keeping accented letters intact.
+        func separatesSpellings(_ character: Character) -> Bool {
+            if let byte = character.asciiValue { return !Ascii.isLetter(byte) && byte != Ascii.dash }
+            return !character.isLetter && !isHyphen(character)
+        }
+
         // Bound the vocabulary, like the braille reader's. Never infer a
         // spelling from the absence of a word, even when the limit is hit.
         var words: Set<String> = []
         collect: for number in embedded where pages.indices.contains(number - 1) {
             let page = pages[number - 1]
-            for word in page.split(whereSeparator: { !$0.isLetter && !isHyphen($0) }) where word.utf8.count <= spellingLimit {
+            for word in page.split(whereSeparator: separatesSpellings) where word.utf8.count <= spellingLimit {
                 // A fragment still ends in the printer's hyphen.
                 if let last = word.last, !isHyphen(last) { words.insert(word.lowercased()) }
                 if words.count >= 200_000 { break collect }
@@ -1321,7 +1328,8 @@ package enum PDFTextParser {
 
     /// The marks that can fall between letters on adjacent printed lines.
     private static func isHyphen(_ character: Character) -> Bool {
-        character == "-" || character == "‐" || character == "–" || character == "\u{AD}"
+        if let byte = character.asciiValue { return byte == Ascii.dash }
+        return character == "‐" || character == "–" || character == "\u{AD}"
     }
 
     /// Remove a soft hyphen. Otherwise require a complete spelling, keeping
