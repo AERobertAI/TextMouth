@@ -71,8 +71,7 @@ extension TMouth {
             return
         }
         for (book, hit) in rows {
-            let author = Book.isUnknownAuthor(book.author) ? "" : ", " + book.author
-            try line(Self.field(book.title + author))
+            try line(Self.field(FoundBook(book).titleAndAuthor))
             if let hit { try line("\(hit.chapterIndex + 1). " + Self.field(hit.contextSnippet)) }
             try line(book.id.uuidString)
         }
