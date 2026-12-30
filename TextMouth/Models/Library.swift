@@ -1273,7 +1273,9 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// "Essays". The one spelling of this rule, for folders, sort settings,
     /// and books alike.
     static func isPath(_ path: String, inTreeAt root: String) -> Bool {
-        path == root || path.hasPrefix(root + "/")
+        // By bytes too: a combining mark that begins a folder's name joins the
+        // slash before it to one character, which `hasPrefix` doesn't split.
+        path == root || path.hasPrefix(root + "/") || path.utf8.starts(with: (root + "/").utf8)
     }
 
     /// The rule `booksInFolderTree(_:)` states for one book: a library book
