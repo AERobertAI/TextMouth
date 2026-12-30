@@ -120,9 +120,9 @@ extension LibraryViewModel {
 
     // MARK: - The Removal
 
-    /// Removes `row` in the way the listener agreed to, and says so once the
-    /// library's list is saved without it and its files are where they
-    /// should be.
+    /// Removes `row` in the way the listener agreed to, and says so once its
+    /// files are where they should be and the library's list is saved
+    /// without it.
     private func remove(_ row: Book, _ asked: RemovalMode, trash: (URL) throws -> URL?) throws -> AppAnswer {
         // All that Remove would wait for was refused, so this comes back at
         // once. Should it ever wait for more, the book stays, and a turn
@@ -137,10 +137,9 @@ extension LibraryViewModel {
         let wording = RemovalWording(asked, count: 1, title: row.title)
         var way = asked
         var report = wording.completionMessage
-        var placeInTrash: URL?
         if asked == .keepFiles {
             let problems = takeOutOfLibraryOnly([row])
-            if let words = problems.refused.first { throw AppRefusal(code: .failed, words: words) }
+            if let reason = problems.refused.first { throw AppRefusal(code: .failed, words: asked.failureMessage([reason])) }
             if let left = Self.libraryOnlyRemovalProblems(refused: [], recordsLeft: problems.recordsLeft) {
                 report = SentenceWording.joined([report, left])
             }
@@ -148,25 +147,25 @@ extension LibraryViewModel {
             var pending: [UUID] = []
             do {
                 let filesStay = try removeWithFiles(row, shared: RemovalPackages(library), removed: [], pending: &pending) {
-                    // A failure of the Trash is one of the removal: nothing
-                    // is deleted in its place.
-                    try FileImportService.deleteBookPackage($0, movesToTrash: asked == .moveToTrash) { placeInTrash = try trash($0) }
+                    // Nothing is deleted in place of a Trash that fails. And
+                    // the book keeps its row, with its place, unless the disk
+                    // shows its files gone, and in the Trash if they went there.
+                    var hasArrived = true
+                    try FileImportService.deleteBookPackage($0, movesToTrash: asked == .moveToTrash) { url in
+                        hasArrived = try trash(url).map { !files.isGone($0) } ?? false
+                    }
+                    guard hasArrived, files.isGone(package) else { throw LibraryEditFailure(message: TMouthWording.failed) }
                 }
                 if filesStay { (way, report) = (.keepFiles, wording.completionLeavingFiles) }
             } catch {
-                throw Self.refusal(.failed, row.title, error.localizedDescription)
+                let reason = SentenceWording.labelled(row.title, error.localizedDescription)
+                throw AppRefusal(code: .failed, words: asked.failureMessage([reason]))
             }
         }
-        guard LibraryPersistenceService.saveAndWait(library) else {
-            throw Self.refusal(.notSaved, row.title, reasonIndexWasNotSaved)
-        }
         // A book whose files were missing already has only left the list.
-        guard hadFiles else {
-            return .removed(.keepFiles, report: RemovalMode.removedSentence(RemovalText.quoted(row.title)))
-        }
-        guard files.isGone(package) == (way != .keepFiles),
-              way != .moveToTrash || placeInTrash.map({ !files.isGone($0) }) == true else {
-            throw Self.refusal(.failed, row.title, TMouthWording.failed)
+        if !hadFiles { (way, report) = (.keepFiles, RemovalMode.removedSentence(RemovalText.quoted(row.title))) }
+        guard LibraryPersistenceService.saveAndWait(library) else {
+            throw AppRefusal(code: .notSaved, words: SentenceWording.joined([report, reasonIndexWasNotSaved]))
         }
         return .removed(way, report: report)
     }

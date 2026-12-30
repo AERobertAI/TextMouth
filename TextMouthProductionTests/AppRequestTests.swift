@@ -145,29 +145,35 @@ final class AppRequestTests: XCTestCase {
     }
 
     /// Where the Trash refuses, nothing is deleted in its place: the book
-    /// stays, with its files. Nor is a removal reported that a Trash only
-    /// claims to have made.
+    /// stays, with its files, and the command says that it does. The same
+    /// goes for a Trash that only claims to have taken them.
     func testAFailedTrashIsAFailureAndDeletesNothing() throws {
         let book = try packagedBook("Crates")
         let agreed = try offered(book, .moveToTrash)
+        /// The refusal that gives `reason`, after what it means for the book.
+        func stays(_ title: String, _ reason: String) -> AppAnswer {
+            .refused(AppRefusal(
+                code: .failed, words: "This book could not be moved to the Trash and remains in the library:\n\(title): \(reason)"
+            ))
+        }
 
-        let refused = reply(to: .removeBook(agreed)) { _ in throw WriteRefused() }
-
-        XCTAssertEqual(refused, .refused(AppRefusal(code: .failed, words: "Crates: The volume is read-only.")))
+        XCTAssertEqual(reply(to: .removeBook(agreed)) { _ in throw WriteRefused() }, stays("Crates", "The volume is read-only."))
+        assertStays(book)
+        XCTAssertEqual(reply(to: .removeBook(agreed)) { $0 }, stays("Crates", TMouthWording.failed))
         assertStays(book)
 
-        let claimed = reply(to: .removeBook(agreed)) { $0 }
-        let failed = AppAnswer.refused(AppRefusal(code: .failed, words: "Crates: " + TMouthWording.failed))
-        XCTAssertEqual(claimed, failed)
-        XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath))
-
-        // Files that have gone, but nobody knows where, are not in the Trash.
-        let lost = try packagedBook("Barrels")
-        let answer = reply(to: .removeBook(try offered(lost, .moveToTrash))) { url in
-            try FileManager.default.removeItem(at: url)
-            return nil
+        // Files that have gone, but not to where the Trash says or to nobody
+        // knows where: the book keeps its row, and in it the listener's place.
+        for (title, place) in [("Barrels", nil), ("Sacks", bin.appendingPathComponent("Nowhere.tmb"))] as [(String, URL?)] {
+            let lost = try packagedBook(title)
+            let answer = reply(to: .removeBook(try offered(lost, .moveToTrash))) { url in
+                try FileManager.default.removeItem(at: url)
+                return place
+            }
+            XCTAssertEqual(answer, stays(title, TMouthWording.failed))
+            XCTAssertEqual(model.bookByID(lost.id), lost)
+            XCTAssertTrue(isInSavedIndex(lost))
         }
-        XCTAssertEqual(answer, .refused(AppRefusal(code: .failed, words: "Barrels: " + TMouthWording.failed)))
     }
 
     /// A package that another book uses too stays with that book, and the
@@ -318,7 +324,8 @@ final class AppRequestTests: XCTestCase {
     }
 
     /// The disk can fail between the files' going and the list's saving.
-    /// That is no success, though the files have gone.
+    /// That is no success, though the files have gone, and the listener
+    /// hears where they are before why the list isn't saved.
     func testAListThatCanNotBeSavedAfterwardsIsNoSuccess() throws {
         let book = try packagedBook("Crates")
         let agreed = try offered(book, .moveToTrash)
@@ -330,7 +337,9 @@ final class AppRequestTests: XCTestCase {
             return try putInBin(url)
         }
 
-        XCTAssertEqual(answer, .refused(AppRefusal(code: .notSaved, words: "Crates: " + model.reasonIndexWasNotSaved)))
+        XCTAssertEqual(answer, .refused(AppRefusal(
+            code: .notSaved, words: "Moved “Crates” to the Trash. " + model.reasonIndexWasNotSaved
+        )))
         XCTAssertEqual(contents(of: bin), [book.tmbDirectoryName])
     }
 
