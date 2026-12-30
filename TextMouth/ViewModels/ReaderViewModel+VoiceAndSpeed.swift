@@ -411,12 +411,13 @@ enum SkippedSectionFilter {
     static func removing(_ ranges: [Range<Int>], from text: String) -> (text: String, offsetMap: OffsetMap) {
         guard !ranges.isEmpty else { return (text, .identity) }
 
-        // Build filtered text and offset map by tracking deletions.
-        // Each excluded range shifts all subsequent target positions by the range's length.
+        // An offset anywhere inside a deletion must lead to the first word
+        // after it. Keeping both edges also lets a long list of subheadings
+        // use the map's binary search when exporting each section.
         var result = ""
         var pos = 0
-        var cumulativeDelta = 0
-        var points: [(targetPos: Int, cumulativeDelta: Int)] = []
+        var map = SpanReplacementMap()
+        map.mapsWholeSpans = true
         let textLength = text.utf16Length
 
         for given in ranges.sortedStably(by: { $0.lowerBound < $1.lowerBound }) {
@@ -431,20 +432,14 @@ enum SkippedSectionFilter {
                 let endIdx = text.index(atUTF16Offset: min(range.lowerBound, text.utf16Length))
                 result += text[startIdx..<endIdx]
             }
-            // Record the deletion: at the current target position, delta increases
-            // by the number of characters removed in this range.
-            let deletedCount = range.upperBound - range.lowerBound
-            cumulativeDelta += deletedCount
-            let targetPos = range.lowerBound - (cumulativeDelta - deletedCount)
-            points.append((targetPos: targetPos, cumulativeDelta: cumulativeDelta))
-
+            map.replace(sourceRange: range, withLength: 0)
             pos = range.upperBound
         }
         if pos < text.utf16Length {
             let startIdx = text.index(atUTF16Offset: pos)
             result += text[startIdx...]
         }
-        return (result, OffsetMap(points: points))
+        return (result, map.points.isEmpty ? .identity : map.offsetMap)
     }
 }
 

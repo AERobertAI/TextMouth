@@ -421,7 +421,12 @@ final class PageNavigationTests: XCTestCase {
         XCTAssertEqual(reader.preparedSpeech(forChapterAt: 1)?.text, "Names")
         reader.book.setSkippedHeadings([SkippedHeading(notes, includesSubheadings: true)])
         XCTAssertEqual(reader.preparedSpeech(forChapterAt: 1)?.text, "")
-        XCTAssertEqual(reader.preparedSpeech(forChapterAt: 2)?.text, "End")
+        let speech = try XCTUnwrap(reader.preparedSpeech(forChapterAt: 2))
+        XCTAssertEqual(speech.text, "End")
+        // Start anywhere in the continuation or its lower heading and Play
+        // must still read the first word after the skip, in full.
+        for offset in 0...11 { XCTAssertEqual(speech.spokenOffset(of: offset), 0, "at \(offset)") }
+        XCTAssertEqual(speech.offsetMap.toOriginal(0), 11)
 
         reader.nextPage()
         XCTAssertEqual(pagedPlace(of: reader), "2:11")
