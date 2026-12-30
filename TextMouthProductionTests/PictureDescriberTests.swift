@@ -1194,6 +1194,37 @@ final class PictureDescriberTests: XCTestCase {
         XCTAssertEqual(PictureDescriptionStore.read(from: package).record?.pictures, [edit, added])
     }
 
+    /// A checkpoint superseded by a synced edit writes nothing. The
+    /// first real change must still back up that edit, just once.
+    func testOnlyTheFirstCheckpointThatWritesKeepsThePriorRecord() throws {
+        let book = try makeBook(holding: makeEPUB().url)
+        let package = book.tmbDirectory
+        let backup = TextMouthPaths.pictureDescriptionsBeforeDescribingPath(in: package)
+        let first = PictureFixtures.machine("a1", "A chart.")
+        var edit = first
+        edit.source = .edited
+        edit.mark = ""
+        edit.text = "Bus fares by district."
+        let synced = try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: [edit]), into: package)
+        var record = PictureDescriptionRecord(pictures: [first])
+        let unchanged = try PictureDescriptionStore.writeDescribed(record, since: nil, for: book)
+        XCTAssertEqual(unchanged.describedCount, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: backup.path))
+
+        let second = PictureFixtures.machine("b2", "A list of routes.")
+        record.pictures.append(second)
+        let changed = try PictureDescriptionStore.writeDescribed(record, since: nil, for: book, after: unchanged)
+        XCTAssertEqual(changed.describedCount, 1)
+        XCTAssertEqual(try Data(contentsOf: backup), synced)
+
+        let third = PictureFixtures.machine("c3", "A timetable.")
+        record.pictures.append(third)
+        let final = try PictureDescriptionStore.writeDescribed(record, since: nil, for: book, after: changed)
+        XCTAssertEqual(final.describedCount, 2)
+        XCTAssertEqual(try Data(contentsOf: backup), synced)
+        XCTAssertEqual(PictureDescriptionStore.read(from: package).record?.pictures, [edit, second, third])
+    }
+
     // MARK: - Edits
 
     /// A description changed in Edit Text becomes the user's own in the
