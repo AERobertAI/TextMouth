@@ -698,6 +698,20 @@ final class PhoneImportCopyTests: XCTestCase {
         for (copy, source) in zip(run.copies, run.copiedSources) {
             XCTAssertEqual(try Data(contentsOf: copy), try Data(contentsOf: source))
         }
+
+        // In the Inbox, First.mp3 is needed again when Lost.m3u is
+        // retried. All three books handed to the queue did come in.
+        var sent = PhoneSentFiles(inbox: folder)
+        sent.handOver(
+            run.copiedSources, copiedTo: run.copies, books: books,
+            cancellation: ImportCancellation(), allCopied: run.leftOut.isEmpty
+        )
+        for book in books { XCTAssertNotNil(sent.ended(book, wholeIn: [UUID()])) }
+        let settled = try XCTUnwrap(sent.settle(stillListed: { _ in true }, importedPaths: [], saving: { true }))
+        XCTAssertEqual(Set(settled.whole.map(\.lastPathComponent)), Set(books.map(\.lastPathComponent)))
+        XCTAssertTrue(settled.untold.isEmpty)
+        let shared = folder.appendingPathComponent("First.mp3")
+        XCTAssertEqual(try Data(contentsOf: shared), Data("First.mp3".utf8))
     }
 
     /// Cancelling between files must not turn previous copies or pending

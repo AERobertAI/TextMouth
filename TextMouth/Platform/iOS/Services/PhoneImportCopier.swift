@@ -489,7 +489,7 @@ final class PhoneImportCopier: ObservableObject {
             let sources = LibraryViewModel.bookSources(books)
             sentFiles.handOver(
                 origins, copiedTo: copies, books: sources.books + sources.laterVolumes.values.joined(),
-                cancellation: library.importOperationQueue.currentCancellation
+                cancellation: library.importOperationQueue.currentCancellation, allCopied: leftOut.isEmpty
             )
             record(books: sources.books, among: copies, of: origins, replacing: request.urls.count)
             if !leftOut.isEmpty {

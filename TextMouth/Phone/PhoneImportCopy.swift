@@ -721,13 +721,11 @@ final class PhoneImportCopyRun {
             }
             let total = planned.reduce(Int64(0)) { $0.clampedPlus($1.byteCount) }
             let room = PhoneImportCopyPlan.hasRoom(availableBytes: availableBytes(temporary), sourceBytes: total)
-            // Constants, for the closure that crosses to the main thread.
             let plan = planned
-            let failures = unlisted
             let names = plan.map { volumeNames[$0.source] ?? $0.name }
             let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: names) { plan[$0].source }
             let folders = PhoneImportCopyPlan.scratchFolders(for: plan, owners: places.map(\.folder), in: temporary)
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [failures = unlisted] in
                 run.scopedURLs = scoped
                 run.items = plan
                 run.failures = failures
@@ -747,15 +745,13 @@ final class PhoneImportCopyRun {
 
     // MARK: Steps
 
-    /// Copy the next readable choice. Skip any run of listing failures
-    /// iteratively, even for thousands of missing files.
+    /// Skip listing failures iteratively, even for thousands of missing files.
     private func copyItem(at start: Int) {
         var index = start
         while index < items.count, failures[index] != nil { index += 1 }
         guard index == items.count, !failures.isEmpty else { return coordinate(at: index) }
         // Resolve each list separately. Independent books can share a scratch tree.
-        let items = items, staged = staged, folders = folders, cancellation = cancellation
-        workQueue.async {
+        workQueue.async { [items, staged, folders, cancellation] in
             var omit = Set<Int>()
             for group in items.indices.grouped(by: { folders[$0].root }).values where group.count > 1 && group.contains(where: { staged[$0] == nil }) {
                 if cancellation.isCancelled { break }
@@ -773,15 +769,11 @@ final class PhoneImportCopyRun {
                         held.formUnion(group)
                         continue
                     }
-                    let members = list.tracks.compactMap { positions[$0.url.path] }
-                    if (try? PhoneImportRefusal.requireTracks(list.skipped)) == nil
-                        || members.count != list.tracks.count || !failed.isDisjoint(with: members) {
-                        held.insert(place)
-                        held.formUnion(members)
-                    } else {
-                        needed.insert(place)
-                        needed.formUnion(members)
-                    }
+                    var members = list.tracks.compactMap { positions[$0.url.path] }
+                    let missing = members.count != list.tracks.count || (try? PhoneImportRefusal.requireTracks(list.skipped)) == nil
+                    members.append(place)
+                    if missing || !failed.isDisjoint(with: members) { held.formUnion(members) }
+                    else { needed.formUnion(members) }
                 }
                 held.subtract(needed)
                 omit.formUnion(group.filter { held.contains(folders[$0].owner) })

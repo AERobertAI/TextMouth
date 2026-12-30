@@ -189,6 +189,7 @@ final class PhoneImportBranchTests: XCTestCase {
         let copier = try Self.source("Platform/iOS/Services/PhoneImportCopier.swift")
         let ending = try XCTUnwrap(copier.components(separatedBy: "        case .copied(let books):\n").last)
         let some = try XCTUnwrap(ending.components(separatedBy: "        case .noRoom:\n").first)
+        XCTAssertTrue(some.contains("allCopied: leftOut.isEmpty"), "A missing list can still need a shared Inbox track.")
         XCTAssertTrue(some.contains("title: ImportProgressWording.someFilesNotImportedTitle"), some)
         XCTAssertTrue(some.contains(#"keeping: sentFiles.stillHere(leftOut.map(\.source))"#), some)
         let none = try XCTUnwrap(ending.components(separatedBy: "        case .stalled, .failed:\n").last)
