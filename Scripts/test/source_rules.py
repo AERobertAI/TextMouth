@@ -86,8 +86,11 @@ QUEUED_INDEX_SERVICE = (
 QUEUED_INDEX_MODEL = (
     "ViewModels/LibraryViewModel+Import.swift",
     "captions.isEmpty ? [(url, true)] : captions.map { ($0, false) }",
-    "func importSingleFileAsync(",
-    "if asksIfIndexFile {\n" + " " * 24 + "imported = try FileImportService.importChosenFile(from: source,",
+    # The queued import hands on whether to ask, and the import of one source asks.
+    (
+        ("func importSingleFileAsync(", "source, asksIfIndexFile: asksIfIndexFile, toFolder: folderPath,"),
+        ("func importSource(", "if asksIfIndexFile {\n" + " " * 12 + "return try FileImportService.importChosenFile(from: source,"),
+    ),
 )
 # Import sheet answer paths (must answer off the main actor except automatic answers).
 IMPORT_ANSWER_PATHS = (
@@ -284,12 +287,13 @@ def queued_import(app):
     for snippet in snippets:
         if snippet not in service_text:
             yield missing(service_path, service_text, rule, snippet)
-    model_path, captions, start, question = QUEUED_INDEX_MODEL
+    model_path, captions, questions = QUEUED_INDEX_MODEL
     model_text = app.get(model_path, "")
     if captions not in model_text:
         yield missing(model_path, model_text, rule, captions)
-    if start not in model_text or model_text.find(question) <= model_text.index(start):
-        yield missing(model_path, model_text, rule, question) + f" after {start!r}"
+    for start, question in questions:
+        if start not in model_text or model_text.find(question) <= model_text.index(start):
+            yield missing(model_path, model_text, rule, question) + f" after {start!r}"
 
 
 def import_answers(app):
