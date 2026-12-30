@@ -66,6 +66,7 @@ The private model starts no library maintenance or sync, makes no folder, moves 
 Its serial queue saves bookmarks and the reading place in the package record, with no separate index or checkpoint journal.
 A queued save holds the book after the model has gone away.
 Before taking the package away, the caller waits for `LibraryHome.waitForSaves()`, which throws if the latest save failed.
+The editors of text, audio, transcripts and manifests, a reread, and an audio conversion still save through `LibraryPersistenceService` alone, which refuses a private book: each needs a way through the home before a reader offers it for one.
 
 `LibraryPersistenceService` checks ownership before replacing any waiting work.
 It refuses a private library, even an empty one, and private rows alone, which would empty the listener's index.
