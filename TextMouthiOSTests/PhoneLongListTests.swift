@@ -135,10 +135,8 @@ final class PhoneLongListTests: XCTestCase {
         XCTAssertEqual(model.pendingRowFocus, .book(book.id))
     }
 
-    /// Another device can delete the book whose Book Settings is open. The sheet stays, with its rows and Done: it stood empty,
-    /// with nothing for VoiceOver to read and no button to close it.
-    func testBookSettingsKeepsItsRowsWhenItsBookIsDeletedElsewhere() throws {
-        let library = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Pilot"), PhoneLibraryFixture.book("Tides")])
+    /// All Items of `library`, which holds a book Pilot, in a window of its own, and its keys, which act on Pilot's row.
+    private func keysOnPilot(in library: LibraryViewModel) throws -> (window: MagicTapWindow, keys: PhoneShortcutHost) {
         let model = try makeModel(over: library)
         let location = LibraryLocation(category: .allItems, folderPath: "")
         let window = try keyWindow(showing: UIHostingController(rootView: NavigationStack {
@@ -147,6 +145,38 @@ final class PhoneLongListTests: XCTestCase {
         XCTAssertTrue(eventually(within: Self.patience) { window.shortcutHosts.anyObject?.acceptsKeys == true }, "The Library took no keys")
         let keys = try XCTUnwrap(window.shortcutHosts.anyObject)
         XCTAssertEqual(keys.shortcuts?.typeTitle?("p"), true, "The Library found no title")
+        return (window, keys)
+    }
+
+    /// A key for a command that its row doesn't offer says why, as on the Mac: Move Book Up where the listener arranges no order,
+    /// and those for a book of the reading list, of a feed or of the web. Each press ended in silence.
+    func testTheKeysOfCommandsThatARowDoesNotOfferSayWhy() throws {
+        let library = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Pilot")])
+        let keys = try keysOnPilot(in: library).keys
+        let poster = VoiceOverAnnouncer.poster, schedule = PhoneAnnouncer.schedule
+        defer { (VoiceOverAnnouncer.poster, PhoneAnnouncer.schedule) = (poster, schedule) }
+        var said: [String] = []
+        VoiceOverAnnouncer.poster = { announcement, _ in said.append(announcement.message) }
+        PhoneAnnouncer.schedule = { _, work in work() }
+        let reasons: [(ShortcutAction, String)] = [
+            (.moveBookUp, ManualBookOrder.noArrangedOrderAnnouncement(at: LibraryLocation(category: .allItems, folderPath: ""))),
+            (.removeFromReadingList, ReadingListWording.removeRefusal(selected: ["Pilot"])),
+            (.moveToLibrary, FeedWording.nothingToMoveToLibrary),
+            (.reloadFromWeb, WebSourceWording.notFromWeb)
+        ]
+        for (command, reason) in reasons {
+            said = []
+            let press = try XCTUnwrap(keys.shortcuts?.handler(command), "\(command.rawValue) does nothing")
+            press()
+            XCTAssertEqual(said, [reason], command.rawValue)
+        }
+    }
+
+    /// Another device can delete the book whose Book Settings is open. The sheet stays, with its rows and Done: it stood empty,
+    /// with nothing for VoiceOver to read and no button to close it.
+    func testBookSettingsKeepsItsRowsWhenItsBookIsDeletedElsewhere() throws {
+        let library = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Pilot"), PhoneLibraryFixture.book("Tides")])
+        let (window, keys) = try keysOnPilot(in: library)
         XCTAssertTrue(keys.press(KeyBinding(key: "i", command: true), at: 1), "Pilot has no Book Settings")
         /// The rows of the sheet in front, or nil while it has no list.
         func rows() -> Int? {

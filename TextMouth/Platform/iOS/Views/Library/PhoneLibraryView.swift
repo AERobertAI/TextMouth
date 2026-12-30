@@ -1388,10 +1388,10 @@ struct PhoneLibraryView: View {
             case .note: return nil
             }
         }
-        guard let row = rows.row(id),
-              let choice = PhoneShortcuts.rowCommand(
-                  action, on: row, editing: bar != nil, feedInFolder: { LibraryFeedFolders.shared.feedID(inFolder: $0) }
-              ) else { return nil }
+        guard let row = rows.row(id) else { return nil }
+        guard let choice = PhoneShortcuts.rowCommand(
+            action, on: row, editing: bar != nil, feedInFolder: { LibraryFeedFolders.shared.feedID(inFolder: $0) }
+        ) else { return bar == nil ? refusal(of: action, on: id) : nil }
         return {
             performing(on: row) { command in
                 switch id {
@@ -1405,6 +1405,34 @@ struct PhoneLibraryView: View {
         }
     }
 
+    /// What `action`'s key does on the row `id`, which doesn't offer the command: it says why, in the Mac's words, for a book that
+    /// can't move that way, is on the Reading List already or not at all, stays in its feed, or is in none or not from the web. Nil
+    /// for any other.
+    private func refusal(of action: ShortcutAction, on id: PhoneRowID) -> PhoneShortcuts.Handler? {
+        var books: [Book] = []
+        if case .book(let bookID) = id, let book = library.bookByID(bookID) { books = [book] }
+        switch action {
+        case .moveBookUp, .moveBookDown:
+            return {
+                PhoneAnnouncer.say(library.moveSelection(
+                    Set(books.map(\.id)), direction: action == .moveBookUp ? -1 : 1, at: rows.location,
+                    sortedBy: library.sortState(at: rows.location)
+                ))
+            }
+        case .addToReadingList:
+            return { library.addToReadingList(books, announcingFrom: nil) { words, _ in PhoneAnnouncer.say(words) } }
+        case .removeFromReadingList:
+            return { library.removeFromReadingList(books, announcingFrom: nil) { words, _ in PhoneAnnouncer.say(words) } }
+        case .moveToFolder:
+            // Only a feed's item is a book that Move to Folder leaves out.
+            guard let left = LibraryTransitionWording.feedItemsLeft(titles: books.map(\.title)) else { return nil }
+            return { PhoneAnnouncer.say(left) }
+        case .moveToLibrary:
+            return { PhoneFeedsHub.shared.presenter.requestMoveToLibrary(books, in: PhoneFeedsHub.shared.context(in: library)) }
+        case .reloadFromWeb: return { PhoneAnnouncer.say(WebSourceWording.notFromWeb) }
+        default: return nil
+        }
+    }
 
     /// The shared runner speaks immediately. Let the menu close first,
     /// then verify sync itself as the row notes can lag a change by a turn.
