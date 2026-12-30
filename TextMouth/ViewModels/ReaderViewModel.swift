@@ -460,6 +460,9 @@ final class ReaderViewModel: ObservableObject {
     /// A chapter without timed words always uses the recording.
     var prefersNarrationText = false
     var transcriptPlay: ChapterPlay?
+    /// A silent tail still owes the recording a turn. No synthesizer
+    /// runs while that finish waits on the main actor.
+    var isWaitingForNarrationEnd = false
     /// Where the words that the voice speaks begin in their chapter's text
     /// (`NarrationSpeech.start`).
     var narrationVoiceStart = 0
@@ -1242,7 +1245,10 @@ final class ReaderViewModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             // A late Stop from speech cannot silence the next recording's UI.
             .filter { [weak self] _ in self?.usesAudioPlayer == false }
-            .map { [weak self] in $0 || self?.isWaitingForChapterSpeech == true || self?.isWaitingOutChapterPause == true }
+            .map { [weak self] in
+                $0 || self?.isWaitingForChapterSpeech == true || self?.isWaitingOutChapterPause == true
+                    || self?.isWaitingForNarrationEnd == true
+            }
             .assign(to: &$isCurrentlyPlaying)
         speechService.$isPaused
             .receive(on: DispatchQueue.main)

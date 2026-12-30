@@ -2595,7 +2595,14 @@ extension ReaderViewModel {
             narrationVoiceStart = speech.start
             speechService.onUtteranceFinished = { [weak self, last = speech.lastPassage] in
                 guard let self, self.transcriptPlay == play, !self.speechService.isPaused else { return }
+                // Where Am I cannot pause an idle voice. Hold the handoff
+                // at the same saved place until the announcement ends.
+                let hold = self.isWaitingForNarrationEnd && self.isWhereAmISpeakingOrSoundingItsEnd
                 self.releaseNarrationVoice()
+                if hold {
+                    self.isChapterHeldByWhereAmI = true
+                    return
+                }
                 if let last, self.playRecordingAfterPassages(upTo: last) { return }
                 self.audioDidFinish(play)
             }
@@ -2607,14 +2614,15 @@ extension ReaderViewModel {
             spokenEquations = (!marks.isEmpty, language)
             currentOffsetMap = map.hasChanges ? map : nil
             let offset = map.toModified(speech.offset)
-            guard Self.hasSpeakableText(in: words, fromSpokenOffset: offset) else {
+            if Self.hasSpeakableText(in: words, fromSpokenOffset: offset) {
+                speechService.speak(words, fromCharOffset: offset, duringFade: narrationFade)
+                guard transcriptPlay == play, speechService.isSpeaking else { return }
+            } else {
                 // Finish this play on the next turn so consecutive empty
                 // passages cannot recurse. Its callback checks it is still live.
+                isWaitingForNarrationEnd = true
                 Task { @MainActor [finish = speechService.onUtteranceFinished] in finish?() }
-                return
             }
-            speechService.speak(words, fromCharOffset: offset, duringFade: narrationFade)
-            guard transcriptPlay == play, speechService.isSpeaking else { return }
             isCurrentlyPlaying = true
             isCurrentlyPaused = false
             nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.author, isPlaying: true)
@@ -4055,6 +4063,9 @@ extension ReaderViewModel {
         // playback, a sleep fade needs stronger handling than pause(): the
         // engine is stopped at volume 0 so downstream time-pitch/mixer
         // buffers cannot be exposed when volume is restored.
+        // No voice will receive this pause at a silent passage end.
+        // Retire the queued finish before it can bring the recording back.
+        if isWaitingForNarrationEnd { stopTranscriptPlay() }
         if usesAudioPlayer {
             // Stop waiting for a chapter's download, or for the end of a
             // move of the book's package, so that nothing starts the book
@@ -4180,7 +4191,7 @@ extension ReaderViewModel {
                 || isWaitingForConversion
         }
         return Self.wasActivelyPlaying(isPlaying: speechService.isSpeaking, isPaused: speechService.isPaused)
-            || isWaitingForChapterSpeech || isWaitingOutChapterPause
+            || isWaitingForChapterSpeech || isWaitingOutChapterPause || isWaitingForNarrationEnd
     }
 
     // MARK: - Rewind on Resume

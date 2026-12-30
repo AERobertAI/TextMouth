@@ -2712,7 +2712,30 @@ final class TranscriptTextTests: XCTestCase {
         XCTAssertEqual(reader.narrationSpeech?.offset, 4)
         reader.play()
         XCTAssertFalse(reader.speechService.isSpeaking)
-        XCTAssertTrue(eventually { reader.usesAudioPlayer && reader.isPlaybackUnderWay })
+        XCTAssertTrue(reader.isPlaybackUnderWay)
+
+        // Pause before the queued finish. Even a finish already in flight
+        // cannot start the recording until the listener presses Play again.
+        let oldEnd = try XCTUnwrap(reader.speechService.onUtteranceFinished)
+        reader.togglePlayPause()
+        oldEnd()
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertFalse(reader.audioPlaybackService.isPlaying)
+        XCTAssertEqual(reader.narrationSpeech?.offset, 4)
+
+        reader.playOrResume()
+        oldEnd()
+        // Where Am I can take this same turn before the voice has begun.
+        // The recording waits for its end sound and then starts once.
+        reader._whereAmIUtteranceRecorderForTesting = { _ in }
+        let sound = WhereAmIEndSoundClock(holdingFor: reader)
+        reader.whereAmI()
+        XCTAssertTrue(eventually { reader.isChapterHeldByWhereAmI })
+        XCTAssertFalse(reader.audioPlaybackService.isPlaying)
+        reader.whereAmIAnnouncementFinished()
+        XCTAssertFalse(reader.audioPlaybackService.isPlaying)
+        sound.passEndSound()
+        XCTAssertTrue(eventually { reader.audioPlaybackService.isPlaying })
         XCTAssertEqual(turn(of: reader), "0.0 to the end")
     }
 
