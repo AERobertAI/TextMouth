@@ -247,6 +247,8 @@ final class TranscriptionJobCenter: ObservableObject {
                 self?.receive(progress, for: job.id)
             }
         }
+        // Moved to another folder while it is transcribed, the book is read on there.
+        let currentBook: @Sendable () async -> Book? = { [weak library] in await library?.bookByID(book.id) }
         task = Task { [weak self, weak library] in
             let clock = ContinuousClock()
             let started = clock.now
@@ -259,7 +261,9 @@ final class TranscriptionJobCenter: ObservableObject {
                 await library?.booksBeingFreed.waitUntilFreed([book.id])
                 // Audio no reader may open is converted first (B88).
                 try await library?.requireConvertedAudio(ofBook: book.id)
-                let transcript = try await service.transcribe(book, language: language, progress: report)
+                let transcript = try await service.transcribe(
+                    book, language: language, currentBook: currentBook, progress: report
+                )
                 // The book as the library holds it now: a transcription
                 // takes minutes, and the book may have moved meanwhile.
                 guard let current = library?.bookByID(book.id) else { throw TranscriptionError.bookRemoved }

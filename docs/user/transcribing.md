@@ -65,6 +65,7 @@ While the book is transcribed, the sheet shows the file it is on, how much of th
 Cancel, which Escape presses, stops it and leaves the book as it was.
 VoiceOver hears the start, as in "Transcribing Moby-Dick, about 6 minutes.", each quarter, as in "Moby-Dick: 25 percent transcribed.", and the end, as in "Transcribed Moby-Dick: 7,077 words in 51 seconds."
 A transcription goes on when the window it began in closes, and Transcribe Audio… for that book shows it again.
+It also goes on when you move the book to another folder.
 Quitting TextMouth cancels it without asking.
 A Mac you leave alone stays awake until the transcription ends, though its display can turn off and a MacBook sleeps when you close it.
 ## After a transcript is saved
