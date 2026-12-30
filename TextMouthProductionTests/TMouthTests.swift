@@ -90,6 +90,97 @@ final class TMouthTests: XCTestCase {
                named: "tmouth launch time")
     }
 
+    /// Keep the 0.6.20 command overview byte for byte, including the
+    /// order of the writers and the line ending after the final example.
+    func testOriginalCommandOverviewBytes() {
+        let overview = """
+        TextMouth commands for Terminal
+        Read a file or list its headings.
+        tmouth read FILE [--chapter N] [--headings]
+        Show book details.
+        tmouth info FILE|BOOK [--json] [--data-dir DIR]
+        Convert a file, replacing an existing output only with --force.
+        tmouth convert FILE --to FORMAT [--out FILE] [--force]
+        txt, md, html, rtf, docx, doc, odt, epub, pdf, brf, pef
+        List books and their IDs in the saved library.
+        tmouth list [--json] [--data-dir DIR]
+        Search titles, authors and saved reading text.
+        tmouth search WORDS [--json] [--data-dir DIR]
+        List an archive or extract it into a new folder.
+        tmouth archive list FILE [--json]
+        tmouth archive extract FILE [--out DIR]
+        List items in a saved feed or subscriptions in an OPML file.
+        tmouth feed FILE [--json]
+
+        """
+        for arguments in [[], ["help"], ["--help"]] {
+            assertOutput(arguments, overview)
+        }
+    }
+
+    /// Check the complete stream, including whitespace, sorted JSON keys,
+    /// unescaped URLs, absent fields, nulls and one final newline.
+    private func assertOutput(_ arguments: [String], _ expected: String, line: UInt = #line) {
+        let result = call(arguments)
+        XCTAssertEqual(result.status, 0, result.error, line: line)
+        XCTAssertEqual(result.error, "", line: line)
+        XCTAssertEqual(result.bytes, Data(expected.utf8), "\(arguments) gave \(result.text.debugDescription)", line: line)
+    }
+
+    /// These small fixed inputs cover every 0.6.20 command and every
+    /// JSON shape without deriving the expected bytes from the dispatcher.
+    func testOriginalSingleInputOutputBytes() throws {
+        let file = try TextPipelineFixtures.writeText("# Ledger", named: "Ledger.md", for: self)
+        assertOutput(["read", file.path], "# Ledger\n")
+        assertOutput(["read", "--chapter", "1", file.path], "# Ledger\n")
+        assertOutput(["read", file.path, "--headings"], "1. # Ledger\n")
+        assertOutput(["info", file.path], """
+        Title: Ledger
+        Author: Unknown
+        Format: Markdown
+        Language: Unknown
+        Pages: 0
+        Pictures: 0
+        Duration: Unknown
+        Headings: 1
+        1. # Ledger
+
+        """)
+        let details = #"{"author":null,"duration":null,"format":"markdown","headings":[{"chapter":1,"level":1,"offset":0,"text":"Ledger"}],"language":null,"pages":0,"pictures":0,"title":"Ledger"}"#
+        assertOutput(["info", file.path, "--json"], details + "\n")
+
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        let row = Book(title: "Ledger", author: "Ana Ruiz", format: .markdown, filePath: "Ledger.md", md5Hash: "ledger")
+        try writeIndex([row], in: root)
+        let id = row.id.uuidString
+        let prefix = ["--data-dir", root.path]
+        let saved = #"{"author":"Ana Ruiz","format":"markdown","id":"\#(id)","title":"Ledger"}"#
+        for command in [["list"], ["search", "Ana", "Ruiz"]] {
+            assertOutput(prefix + command, "Ledger, Ana Ruiz\n\(id)\n")
+            assertOutput(prefix + command + ["--json"], "[\(saved)]\n")
+        }
+        assertOutput(prefix + ["search", "missing", "--json"], "[]\n")
+        let book = #"{"author":"Ana Ruiz","bookmarks":[],"duration":null,"format":"markdown","headings":[],"id":"\#(id)","language":null,"pages":null,"pictures":null,"title":"Ledger"}"#
+        assertOutput(prefix + ["info", id, "--json"], book + "\n")
+
+        let feed = try TextPipelineFixtures.writeText(
+            #"<opml version="2.0"><body><outline text="News" xmlUrl="https://paper.example/rss"/></body></opml>"#,
+            named: "News.opml", for: self)
+        assertOutput(["feed", feed.path], "News\nhttps://paper.example/rss\n")
+        let subscriptions = #"{"format":"opml","subscriptions":[{"title":"News","url":"https://paper.example/rss"}]}"#
+        assertOutput(["feed", "--json", feed.path], subscriptions + "\n")
+
+        let archive = try makeTemporaryZip(prefix: "tmouth", entries: ["Ledger.md": Data("# Ledger".utf8)])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        assertOutput(["archive", "list", archive.path], "Ledger.md\n")
+        assertOutput(["archive", "list", archive.path, "--json"], "[\"Ledger.md\"]\n")
+        let outside = try TextPipelineFixtures.temporaryFolder(for: self).resolvingSymlinksInPath()
+        let unpacked = outside.appendingPathComponent("Unpacked").path
+        assertOutput(["archive", "extract", archive.path, "--out", unpacked], unpacked + "\n")
+        let converted = outside.appendingPathComponent("Ledger.txt").path
+        assertOutput(["convert", file.path, "--to", "txt", "--out", converted], converted + "\n")
+    }
+
     /// Failure is a single localized sentence, never a usage dump or an
     /// echo of a file name, an escape sequence or an accidental secret.
     func testHelpUsesOutputAndBadSyntaxOnlyUsesStandardError() throws {
