@@ -927,6 +927,15 @@ extension LibraryViewModel {
         return saved
     }
 
+    #if os(macOS)
+    /// Saves `edit` of the details of `book`, whose editor has closed, and has VoiceOver say so, or that the book has left the
+    /// library, where the edit is lost.
+    func saveDetails(_ edit: Book.MetadataEdit, of book: Book) {
+        let isSaved = updateBookMetadata(edit, of: book.id) != nil
+        VoiceOverAnnouncer.announce(isSaved ? ReaderViewModel.metadataUpdatedAnnouncement : MetadataEditorWording.notInLibrary(title: book.title))
+    }
+    #endif
+
     /// Saves edited EPUB metadata from the reader's or the library's
     /// metadata editor, and returns what it did for the editor to report
     /// (TODO A09).
