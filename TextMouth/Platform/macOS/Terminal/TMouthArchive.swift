@@ -10,7 +10,7 @@ extension TMouth {
     func archive(_ request: Request) throws {
         let listing = request.words.first == "list"
         guard listing || request.words.first == "extract" else { throw Failure.usage }
-        try request.check(2, listing ? ["--json"] : ["--out"])
+        try request.check(2)
         guard let path = request.words.last else { throw Failure.usage }
         let file = URL(fileURLWithPath: path)
         try Self.regularFile(file)

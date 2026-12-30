@@ -181,14 +181,14 @@ final class TMouthTests: XCTestCase {
         assertOutput(["convert", file.path, "--to", "txt", "--out", converted], converted + "\n")
     }
 
-    /// Failure is a single localized sentence, never a usage dump or an
-    /// echo of a file name, an escape sequence or an accidental secret.
+    /// Bad syntax takes one line, never a usage dump or an echo of a file
+    /// name, an escape sequence or an accidental secret.
     func testHelpUsesOutputAndBadSyntaxOnlyUsesStandardError() throws {
         let help = call(["--help"])
         XCTAssertEqual(help.status, 0)
         XCTAssertEqual(help.error, "")
         XCTAssertTrue(help.text.contains("TextMouth"))
-        for invalid in [["no-such-command"], ["--password", "keep private"], ["--data-dir"], ["help", "--json"],
+        for invalid in [["no-such-command"], ["--data-dir"],
                         ["help", "--help", "--help"], ["help", "\u{1b}[31m\nanother line"]] {
             let failed = call(invalid)
             XCTAssertEqual(failed.status, 2)
@@ -201,6 +201,69 @@ final class TMouthTests: XCTestCase {
         XCTAssertNotEqual(frenchMenu, TMouthWording.install)
         XCTAssertTrue(frenchMenu.contains("tmouth"))
         XCTAssertEqual(try TMouth.Request(["read", "--", "-file"]).words, ["-file"])
+    }
+
+    /// The grouped form and both ways of spelling a value reach the same
+    /// options. A value consumes the rest of its group, even another alias.
+    func testShortGroupsAndLongValuesEndAtDoubleDash() throws {
+        let options = ["--to": "md", "--out": "-draft.md", "--force": ""]
+        for flags in [["-ft", "md", "-o-draft.md"], ["-ftmd", "--out=-draft.md"],
+                      ["--force", "--to=md", "-o-draft.md"]] {
+            let request = try TMouth.Request(["convert"] + flags + ["--", "-original.txt"])
+            XCTAssertEqual(request.options, options)
+            XCTAssertEqual(request.words, ["-original.txt"])
+        }
+        XCTAssertEqual(try TMouth.Request(["-j", "info", "--", "--json"]).words, ["--json"])
+        XCTAssertEqual(try TMouth.Request(["read", "-c2", "Book"]).options, ["--chapter": "2"])
+        XCTAssertEqual(try TMouth.Request(["convert", "-ofj", "--to=txt"]).options["--out"], "fj")
+        XCTAssertEqual(try TMouth.Request(["--data-dir=a=b", "list"]).options["--data-dir"], "a=b")
+        XCTAssertEqual(TMouth.Request.flags(in: "-fy").map(\.name), ["--force", "--yes"])
+        refused(call(["delete", "-fy", "Book"]))
+        for flags in [["-ff"], ["-f", "--force"], ["--to="], ["--force=yes"], ["-t"], ["-o", "--force"]] {
+            XCTAssertEqual(call(["convert", "Book"] + flags).status, 2, "\(flags)")
+        }
+    }
+
+    /// Name only the bad flag, including one inside a group. Never quote
+    /// another argument, the rest of a group or an attached secret.
+    func testUnknownOptionNamesJustTheFlagAndTheAvailableOptions() {
+        for (arguments, flag) in [
+            (["--password", "keep private"], "--password"), (["help", "--json"], "--json"),
+            (["convert", "-fzprivate", "keep private"], "-z"), (["--invalid=private", "convert"], "--invalid"),
+            (["convert", "--invalid=\u{301}private"], "--invalid"), (["convert", "-j", "private"], "-j")
+        ] {
+            let result = call(arguments)
+            refused(result)
+            XCTAssertEqual(result.status, 2)
+            let names = arguments.contains("convert") ? "-t --to, -o --out, -f --force, " : ""
+            XCTAssertEqual(result.error, "Unknown option \(flag). Choose from \(names)--data-dir, -h --help.\n")
+            XCTAssertFalse(result.error.contains("private"))
+        }
+        let archive = call(["archive", "list", "-o", "private"])
+        XCTAssertTrue(archive.error.contains("-j --json"))
+        XCTAssertFalse(archive.error.contains("--out"))
+        XCTAssertFalse(archive.error.contains("private"))
+    }
+
+    /// Help and version can be requested without a book or a library.
+    func testCommandHelpIsLocalAndVersionIncludesTheAppVersion() {
+        assertOutput(["-h"], call(["--help"]).text)
+        assertOutput(["--version"], "TextMouth \(BuildIdentity.current.version)\n")
+        for command in ["read", "info", "convert", "list", "search", "archive", "feed"] {
+            let result = call([command, "--help"])
+            XCTAssertEqual(result.status, 0, result.error)
+            assertOutput([command, "-h"], result.text)
+            XCTAssertTrue(result.text.contains("tmouth " + command + " "))
+            let syntax = result.text.split(separator: "\n").filter { $0.hasPrefix("tmouth ") }
+            XCTAssertEqual(syntax.count, command == "archive" ? 2 : 1)
+            XCTAssertEqual(result.text.contains("docx"), command == "convert")
+        }
+        let archive = call(["archive", "extract", "-h"])
+        XCTAssertTrue(archive.text.contains("tmouth archive extract"))
+        XCTAssertFalse(archive.text.contains("tmouth archive list"))
+        let french = InterfaceLanguage.$scopedLanguage.withValue("fr") { call(["convert", "-h"]) }
+        XCTAssertTrue(french.text.contains("tmouth convert"))
+        XCTAssertFalse(french.text.contains(TMouthWording.convert))
     }
 
     /// A refusal never leaves part of a book or a second message behind.

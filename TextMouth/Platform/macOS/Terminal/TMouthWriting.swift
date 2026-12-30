@@ -89,7 +89,7 @@ extension TMouth {
     /// Convert the same in-memory book as read, never adding it to the
     /// library. Binary output belongs in a file, never on the braille display.
     @MainActor func convert(_ request: Request) throws {
-        let file = try request.single(["--to", "--out", "--force"])
+        let file = try request.single()
         guard let format = request.options["--to"] else { throw Failure.usage }
         let writer = try Self.conversion(format.lowercased())
         let source = URL(fileURLWithPath: file)

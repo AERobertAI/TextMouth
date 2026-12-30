@@ -8,7 +8,7 @@ extension TMouth {
     /// Inspect saved bytes only. With no base URL a relative link cannot
     /// resolve to a file on this Mac. Never start a fetch or a subscription.
     func feed(_ request: Request) throws {
-        let path = try request.single(["--json"])
+        let path = try request.single()
         let file = URL(fileURLWithPath: path)
         try Self.regularFile(file)
         let isOutline = file.pathExtension.lowercased() == "opml"

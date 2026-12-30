@@ -8,7 +8,7 @@ extension TMouth {
     /// which can repair records, move old files and schedule another save.
     func library(_ request: Request, name: String? = nil) throws {
         let searching = request.command == "search"
-        if name == nil { try request.check(searching ? request.words.count : 0, ["--json"]) }
+        if name == nil { try request.check(searching ? request.words.count : 0) }
         let query = request.words.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         if searching, query.isEmpty { throw Failure.usage }
         try DatalessFiles.withoutDownloading {

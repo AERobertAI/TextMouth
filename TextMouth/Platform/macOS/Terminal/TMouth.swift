@@ -19,31 +19,20 @@ struct TMouth {
     /// Only a complete, checked request reaches a reader or writer.
     @MainActor private func dispatch(_ arguments: [String]) -> Int32 {
         do {
+            if arguments == ["--version"] {
+                try line("TextMouth " + BuildIdentity.current.version) // l10n: no (product name and version)
+                return 0
+            }
             let request = try Request(arguments)
+            if request.help {
+                try help(request)
+                return 0
+            }
             switch request.command {
-            case "help":
-                try request.check(0)
-                try line(TMouthWording.help)
-                try line(TMouthWording.read)
-                try line("tmouth read FILE [--chapter N] [--headings]") // l10n: no (shell syntax)
-                try line(TMouthWording.info)
-                try line("tmouth info FILE|BOOK [--json] [--data-dir DIR]") // l10n: no (shell syntax)
-                try line(TMouthWording.convert)
-                try line("tmouth convert FILE --to FORMAT [--out FILE] [--force]") // l10n: no (shell syntax)
-                try line(Self.formats.joined(separator: ", "))
-                try line(TMouthWording.list)
-                try line("tmouth list [--json] [--data-dir DIR]") // l10n: no (shell syntax)
-                try line(TMouthWording.search)
-                try line("tmouth search WORDS [--json] [--data-dir DIR]") // l10n: no (shell syntax)
-                try line(TMouthWording.archive)
-                try line("tmouth archive list FILE [--json]") // l10n: no (shell syntax)
-                try line("tmouth archive extract FILE [--out DIR]") // l10n: no (shell syntax)
-                try line(TMouthWording.feed)
-                try line("tmouth feed FILE [--json]") // l10n: no (shell syntax)
             case "read":
                 try read(request)
             case "info":
-                let name = try request.single(["--json"])
+                let name = try request.single()
                 let file = URL(fileURLWithPath: name)
                 // An explicit path still means a file after it disappears.
                 // Bare names may be titles, including titles with a slash.
@@ -66,6 +55,36 @@ struct TMouth {
         } catch {
             return report(error)
         }
+    }
+
+    /// Keep the original overview for scripts. The shorter, per-command
+    /// answer includes aliases and only the requested archive operation.
+    @MainActor private func help(_ request: Request) throws {
+        let all = request.command == "help"
+        if all {
+            try request.check(0)
+            try line(TMouthWording.help)
+        }
+
+        /// Use the same translated description in both forms of help.
+        func entry(_ command: String, _ description: @autoclosure () -> String, _ syntax: String) throws {
+            guard all || request.command == command else { return }
+            try line(description())
+            try line("tmouth " + command + " " + syntax) // l10n: no (shell syntax)
+        }
+        try entry("read", TMouthWording.read, "FILE [--chapter N] [--headings]") // l10n: no (shell syntax)
+        try entry("info", TMouthWording.info, "FILE|BOOK [--json] [--data-dir DIR]") // l10n: no (shell syntax)
+        try entry("convert", TMouthWording.convert, "FILE --to FORMAT [--out FILE] [--force]") // l10n: no (shell syntax)
+        if all || request.command == "convert" { try line(Self.formats.joined(separator: ", ")) }
+        try entry("list", TMouthWording.list, "[--json] [--data-dir DIR]") // l10n: no (shell syntax)
+        try entry("search", TMouthWording.search, "WORDS [--json] [--data-dir DIR]") // l10n: no (shell syntax)
+        if all || request.command == "archive" {
+            try line(TMouthWording.archive)
+            if request.words.first != "extract" { try line("tmouth archive list FILE [--json]") } // l10n: no (shell syntax)
+            if request.words.first != "list" { try line("tmouth archive extract FILE [--out DIR]") } // l10n: no (shell syntax)
+        }
+        try entry("feed", TMouthWording.feed, "FILE [--json]") // l10n: no (shell syntax)
+        if !all { try line(request.flagNames) }
     }
 
     /// Keep errors to one sentence. Never echo arbitrary arguments (which
@@ -102,40 +121,99 @@ struct TMouth {
         let command: String
         let words: [String]
         let options: [String: String]
+        let help: Bool
         var json: Bool { options["--json"] != nil }
 
-        /// Options go on either side of a command. Nothing consumes stdin.
+        // Parsing a group is independent of dispatch. In particular the
+        // future delete command can check --force and --yes separately.
+        private static let short: [Character: String] = [
+            "h": "--help", "j": "--json", "o": "--out", "t": "--to", "f": "--force", "c": "--chapter", "y": "--yes"
+        ]
+        private static let takesValue: Set<String> = ["--chapter", "--to", "--out", "--data-dir"]
+
+        /// The same spellings drive validation, help and diagnostics.
+        private static let commands = [
+            "read": ["--chapter", "--headings"], "info": ["--json"], "feed": ["--json"],
+            "list": ["--json"], "search": ["--json"], "convert": ["--to", "--out", "--force"],
+            "archive": ["--json", "--out"], "archive list": ["--json"], "archive extract": ["--out"] // l10n: no (shell syntax)
+        ]
+        private let allowed: [String]
+
+        /// Keep each short form beside its long form in a stable order.
+        var flagNames: String {
+            allowed.map { name in
+                guard let alias = Self.short.first(where: { $0.value == name }) else { return name }
+                return "-\(alias.key) \(name)"
+            }.joined(separator: ", ")
+        }
+
+        typealias Flag = (name: String, typed: String, attached: Substring?)
+
+        /// A short option taking a value ends its group. Keep the spelling
+        /// apart from the value even for an unrecognized --name=value.
+        static func flags(in word: String) -> [Flag] {
+            if word.hasPrefix("--") {
+                guard let equal = word.unicodeScalars.firstIndex(of: "=") else { return [(word, word, nil)] }
+                let name = String(word[..<equal])
+                return [(name, name, word[word.unicodeScalars.index(after: equal)...])]
+            }
+            var group = word.dropFirst()
+            var result: [Flag] = []
+            while let letter = group.popFirst() {
+                let typed = "-" + String(letter)
+                guard let name = short[letter] else { result.append((typed, typed, nil)); break }
+                let endsGroup = takesValue.contains(name)
+                result.append((name, typed, endsGroup && !group.isEmpty ? group : nil))
+                if endsGroup { break }
+            }
+            return result
+        }
+
+        /// Options go on either side of a command. Check names before
+        /// arity, even if an unknown option was given an apparent value.
         init(_ arguments: [String]) throws {
             var words: [String] = []
             var options: [String: String] = [:]
+            var flags: [Flag] = []
             var rest = arguments[...]
+            var malformed = false
             while let word = rest.popFirst() {
                 if word == "--" { words.append(contentsOf: rest); break }
                 guard word.hasPrefix("-") else { words.append(word); continue }
-                guard options[word] == nil else { throw Failure.usage }
-                switch word {
-                case "--help", "--headings", "--force", "--json":
-                    options[word] = ""
-                case "--chapter", "--to", "--out", "--data-dir":
-                    guard let value = rest.popFirst(), !value.isEmpty, !value.hasPrefix("-") else { throw Failure.usage }
-                    options[word] = value
-                default: throw Failure.usage
+                guard word != "-" else { throw Failure.usage }
+                for flag in Self.flags(in: word) {
+                    flags.append(flag)
+                    var value = flag.attached.map(String.init)
+                    if Self.takesValue.contains(flag.name) {
+                        // Only an attached value may start with a hyphen.
+                        if value == nil, rest.first?.hasPrefix("-") == false { value = rest.popFirst() }
+                        if value?.isEmpty != false { malformed = true }
+                    } else if value != nil { malformed = true }
+                    if options.updateValue(value ?? "", forKey: flag.name) != nil { malformed = true }
                 }
             }
-            command = options.removeValue(forKey: "--help") == nil ? (words.first ?? "help") : "help"
+            let verb = words.first ?? "help"
+            command = options["--help"] != nil && Self.commands[verb] == nil ? "help" : verb
+            help = command == "help" || options["--help"] != nil
             self.words = Array(words.dropFirst())
             self.options = options
+            let topic = command == "archive" ? "archive " + (self.words.first ?? "") : command // l10n: no (shell syntax)
+            allowed = (Self.commands[topic] ?? Self.commands[command] ?? []) + ["--data-dir", "--help"]
+            if let bad = flags.first(where: { !allowed.contains($0.name) }) {
+                let flag = String(bad.typed.prefix { !$0.isWhitespace })
+                throw Failure(message: TMouthWording.unknownOption(flag, choices: flagNames), status: 2)
+            }
+            guard !malformed else { throw Failure.usage }
         }
 
-        /// Check arity and the switches this particular command understands.
-        func check(_ count: Int, _ allowed: Set<String> = []) throws {
-            guard words.count == count, words.allSatisfy({ !$0.isEmpty }),
-                  options.keys.allSatisfy({ $0 == "--data-dir" || allowed.contains($0) }) else { throw Failure.usage }
+        /// Check arity before opening anything.
+        func check(_ count: Int) throws {
+            guard words.count == count, words.allSatisfy({ !$0.isEmpty }) else { throw Failure.usage }
         }
 
         /// Most commands need exactly one file name or book identifier.
-        func single(_ allowed: Set<String>) throws -> String {
-            try check(1, allowed)
+        func single() throws -> String {
+            try check(1)
             guard let name = words.first else { throw Failure.usage }
             return name
         }
@@ -204,6 +282,12 @@ struct TMouth {
 
 /// The command's spoken lines. Spellings a shell must recognize stay literal.
 enum TMouthWording {
+    /// Only flag names come from the command line.
+    static func unknownOption(_ flag: String, choices: String) -> String {
+        // Translators: Terminal syntax error. %@: flag. %@: valid flags.
+        InterfaceText.line("tmouth.unknownOption", "Unknown option \(flag). Choose from \(choices).")
+    }
+
     static var usage: String {
         // Translators: Terminal syntax error. Keep tmouth --help.
         InterfaceText.line("tmouth.usage", "Check the command with tmouth --help.")

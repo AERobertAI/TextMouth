@@ -161,7 +161,7 @@ extension TMouth {
 
     /// Chapter numbers start at one, both in the output and after --chapter.
     func read(_ request: Request) throws {
-        let path = try request.single(["--chapter", "--headings"])
+        let path = try request.single()
         let wanted = try request.options["--chapter"].map { value in
             guard let number = Int(value), number > 0 else { throw Failure(message: TMouthWording.chapter) }
             return number - 1
