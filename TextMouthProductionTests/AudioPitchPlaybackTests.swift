@@ -76,13 +76,12 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertTrue(playback.play())
         XCTAssertTrue(eventually { playback.currentTime > 0.3 })
         XCTAssertEqual(player.actionAtItemEnd, .advance)
-        var writes = 0
-        let observer = playback.$currentTime.dropFirst().sink { _ in writes += 1 }
-        playback.setSpeed(2)
-        XCTAssertEqual(player.rate, 2)
-        playback.pause()
-        observer.cancel()
-        XCTAssertEqual(writes, 0)
+        let targets = seekTargets(of: playback) {
+            playback.setSpeed(2)
+            XCTAssertEqual(player.rate, 2)
+            playback.pause()
+        }
+        XCTAssertEqual(targets, [])
         XCTAssertFalse(corrected)
         playback.setFileAfterCurrent(nil)
         XCTAssertEqual(player.actionAtItemEnd, .pause)
@@ -414,9 +413,35 @@ final class AudioPitchPlaybackTests: XCTestCase {
             spinMainRunLoop(for: 0.5)
             XCTAssertEqual(try playerClock(of: playback), pausedAt, accuracy: 0.002)
             XCTAssertEqual(playback.currentTime, pausedAt, "the place moved during the pause")
-            XCTAssertTrue(playback.resume())
+            // A device may stop sound immediately. Play starts the
+            // settled seek afresh at the very same place in that case too.
+            let targets = seekTargets(of: playback) { XCTAssertTrue(playback.resume()) }
+            XCTAssertEqual(targets, [pausedAt])
             try assertTheRecordingGoesOn(from: pausedAt, through: tap, of: playback)
         }
+    }
+
+    /// A deliberate move while paused owns the next Play. Neither a
+    /// speed choice made then nor Play can restore the old pause point.
+    func testMovingWhilePausedReplacesTheTapsResumeTarget() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "move.wav", lasting: 6)))
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(eventually { playback.currentTime > 0.3 })
+        playback.pause()
+        playback.seek(to: 3)
+        playback.setSpeed(1.5)
+        let player = try XCTUnwrap(playback._playerForTesting)
+        XCTAssertTrue(eventually { abs(player.currentTime().seconds - 3) < 0.002 })
+        spinMainRunLoop(for: 0.1)
+        XCTAssertEqual(player.rate, 0)
+        let targets = seekTargets(of: playback) { XCTAssertTrue(playback.resume()) }
+        XCTAssertEqual(targets, [])
+        XCTAssertEqual(player.rate, 1.5)
+        XCTAssertEqual(playback.currentTime, 3, accuracy: 0.001)
+        XCTAssertTrue(eventually { playback.currentTime > 3.2 })
     }
 
     /// The system may have stopped the player already when a call comes
@@ -503,13 +528,10 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertTrue(eventually { abs(item.currentTime().seconds - 2) < 0.001 })
         spinMainRunLoop(for: 0.1)
 
-        // Each seek writes its target synchronously. A tick cannot run
-        // between the five presses in this turn of the main queue.
-        var writes: [TimeInterval] = []
-        let observer = playback.$currentTime.dropFirst().sink { writes.append($0) }
-        for speed in [1.1, 1.2, 1.3, 1.4, 1.5] { playback.setSpeed(speed) }
-        observer.cancel()
-        XCTAssertEqual(writes, [])
+        let targets = seekTargets(of: playback) {
+            for speed in [1.1, 1.2, 1.3, 1.4, 1.5] { playback.setSpeed(speed) }
+        }
+        XCTAssertEqual(targets, [])
         XCTAssertEqual(player.rate, 1.5)
         XCTAssertTrue(eventually { playback.currentTime > 2.2 })
     }
@@ -1400,8 +1422,8 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// The player starts the tap's time before the place, 35 ms at a book's
     /// rate and up to 0.14 s at 8 kHz, and gives the tap silence until it is
     /// reached. It tells that time in steps of 12 ms of listening. After a
-    /// pause GitHub's Mac left out 34 ms of the recording, which it had still
-    /// played when it was paused.
+    /// pause GitHub's Mac left out 34 ms of the recording unless the seek
+    /// was made again as the player started.
     private func assertTheRecordingGoesOn(
         from place: TimeInterval,
         through tap: AudioPitchTap,
@@ -1431,6 +1453,16 @@ final class AudioPitchPlaybackTests: XCTestCase {
         // Where each began, for the log, as it differs from Mac to Mac.
         print("FU47 from \(place) at \(counts.sampleRate) Hz, speed \(speed): recordingMs=\(milliseconds(sound)) tapMs=\(milliseconds(jump)) tapAheadOfClockMs=\(milliseconds(counts.furthestTime - clock)) \(counts)")
         #endif
+    }
+
+    /// A seek writes its place synchronously, even when the target
+    /// hasn't changed. No periodic tick can intervene in this main turn.
+    private func seekTargets(of playback: AudioPlaybackService, during action: () -> Void) -> [TimeInterval] {
+        var targets: [TimeInterval] = []
+        let observer = playback.$currentTime.dropFirst().sink { targets.append($0) }
+        action()
+        observer.cancel()
+        return targets
     }
 
     /// Milliseconds in the test log, preserving the sign of overlaps.

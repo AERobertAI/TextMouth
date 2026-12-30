@@ -758,6 +758,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// load, or a stop has begun another since.
     private var endHeldUntilResume: Int?
 
+    /// The corrective seek made by a tapped pause. A move while paused
+    /// changes the generation, so Play cannot undo the listener's move.
+    private var pauseSeekGeneration: Int?
+
     /// A tapped play waiting for the last sound after its end notice.
     /// A second notice, a tick or the watchdog must leave its wait alone.
     private var drainingGeneration: Int?
@@ -1116,13 +1120,21 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         let generation = playGeneration.current
         // A seek still on its way decides where playback stands; AVFoundation
         // reports the end itself when it lands there and plays on.
-        let pausedAtTheEnd = !seekGate.isSeeking && (Self.isAtEndOfFile(item) || isAtPassage(item))
+        let seeking = seekGate.isSeeking
+        let pausedAtTheEnd = !seeking && (Self.isAtEndOfFile(item) || isAtPassage(item))
         if endHeldUntilResume == generation || pausedAtTheEnd {
             endHeldUntilResume = nil
             DispatchQueue.main.async { [weak self] in
                 self?.finishPlayAtItsEnd(generation: generation)
             }
             return true
+        }
+        // Starting a seek that has sat paused can omit its first 34 ms.
+        // One Mac played on for 44 ms after Pause, but a call or a route
+        // that stops at once gives no such cover. Reissue only that seek
+        // as we start, costing about 50 ms of quiet in the trial.
+        if pauseSeekGeneration == generation, !seeking, item === playerItem {
+            seekPlayer(toFileTime: playStartFileTime)
         }
         runAtPlaybackSpeed()
         scheduleProgressCheck()
@@ -2056,6 +2068,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// As for a paused tick, leave a clip's end to the play that owns it.
     private func returnToHeardPlace(_ place: TimeInterval) {
         seekLoadedFile(to: place)
+        if isPaused { pauseSeekGeneration = playGeneration.current }
         if isPlaying, place < (clipEndTime ?? .infinity) {
             onPositionUpdate?(currentTime)
         }
