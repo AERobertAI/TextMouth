@@ -200,7 +200,6 @@ enum LibrarySearchSelection {
     /// its feed is in it or below it, by the library's one rule of what is
     /// in a folder's tree (`Library.isPath(_:inTreeAt:)`).
     static func books(in library: Library, request: LibrarySearchRequest) -> [LibrarySearchBook] {
-        guard library.home == .shared else { return [] }
         let chosen = library.books.filter { book in
             guard book.belongsToSharedLibrary, !book.tmbDirectoryName.isEmpty else { return false }
             let feedID = book.feedLink?.feedID

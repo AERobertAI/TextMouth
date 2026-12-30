@@ -248,6 +248,20 @@ final class TemporaryLibraryTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.path))
     }
 
+    /// A stopped conversion of the listener's book is noted by an ID that a private copy can share. Settling the copy
+    /// would have forgotten the note, and left the book with two files of each track for good.
+    @MainActor
+    func testAPrivateBookSettlesNoConversionOfTheListeners() throws {
+        let book = try privateBook()
+        try book.saveBookInfoThrowing()
+        let note = try XCTUnwrap(AudioConversionJournal.begin(for: book.id, [], in: book.tmbDirectory)).url
+        folders.append(note)
+        let model = LibraryViewModel(home: book.home)
+        model.library.books.append(book)
+        model.settleStoppedConversions(ofBook: book.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: note.path))
+    }
+
     #if os(iOS)
     /// The phone's two book editors use the same private queue on reopening.
     @MainActor
