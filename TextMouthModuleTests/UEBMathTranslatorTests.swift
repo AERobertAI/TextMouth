@@ -392,6 +392,18 @@ final class UEBMathTranslatorTests: XCTestCase {
             ("<mo>⟨</mo><mi>x</mi><mo>,</mo><mi>y</mi><mo>⟩</mo>",
              "⠈⠣⠭⠂⠀⠽⠈⠜", "⠈⠣⠭⠂⠀⠽⠈⠜"),
             ("<mo>|</mo><mi>x</mi><msup><mo>|</mo><mi>n</mi></msup>", "⠸⠳⠭⠸⠳⠔⠝", "⠸⠳⠭⠸⠳⠰⠔⠝"),
+            // GTM 2.1, RUEB 6.6 and 11.3.1. A numeric space is dot 5,
+            // also in a fraction. Publishers may split off digit groups.
+            ("<mn>5 000 000</mn>", "⠼⠑⠐⠚⠚⠚⠐⠚⠚⠚", "⠼⠑⠐⠚⠚⠚⠐⠚⠚⠚"),
+            ("<mn>2</mn><mspace/><mn>500</mn>", "⠼⠃⠐⠑⠚⠚", "⠼⠃⠐⠑⠚⠚"),
+            ("<mn>-12&#x202f;500!</mn>", "⠐⠤⠼⠁⠃⠐⠑⠚⠚⠖", "⠐⠤⠼⠁⠃⠐⠑⠚⠚⠖"),
+            ("<mn>1.223</mn><mtext> </mtext><mn>991</mn><mtext> </mtext><mn>125</mn>",
+             "⠼⠁⠲⠃⠃⠉⠐⠊⠊⠁⠐⠁⠃⠑", "⠼⠁⠲⠃⠃⠉⠐⠊⠊⠁⠐⠁⠃⠑"),
+            ("<mfrac><mrow><mn>51</mn><mspace/><mn>840</mn></mrow><mn>3&#x202f;000</mn></mfrac>",
+             "⠼⠑⠁⠐⠓⠙⠚⠌⠉⠐⠚⠚⠚", "⠼⠑⠁⠐⠓⠙⠚⠌⠉⠐⠚⠚⠚"),
+            ("<msup><mi>x</mi><mrow><mn>2</mn><mspace/><mn>500</mn></mrow></msup>",
+             "⠭⠔⠼⠃⠐⠑⠚⠚", "⠭⠰⠔⠼⠃⠐⠑⠚⠚"),
+            ("<mn>2</mn><mspace/><mn>50</mn>", "⠼⠃⠀⠼⠑⠚", "⠼⠃⠀⠼⠑⠚"),
             // MathML can attach an exponent just to the last digit of 10.
             // The next factor after a script starts a new number (RUEB 6.2).
             ("<mn>1</mn><msup><mn>0</mn><mi>n</mi></msup>", "⠼⠁⠚⠔⠝", "⠼⠁⠚⠔⠝"),
@@ -453,6 +465,8 @@ final class UEBMathTranslatorTests: XCTestCase {
             "<math><mtext>Proportion</mtext><mo>=</mo><mi>x</mi></math>",
             "<math><mtext>time</mtext><mo>=</mo><mi>t</mi></math>",
             "<math><mn>12x</mn></math>",
+            "<math><mn>1 ,2</mn></math>",
+            "<math><mn>-1 ,2!</mn></math>",
             "<math><mfrac><mn>1</mn></mfrac></math>",
             "<not-xml",
         ]

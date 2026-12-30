@@ -57,7 +57,7 @@ package struct UEBMathTranslator {
 
     /// ASCII letters a-z -> UEB cells (RUEB 1.1) and digits 0-9 (RUEB 6.1).
     private static let letterCells = Dictionary(uniqueKeysWithValues: zip("abcdefghijklmnopqrstuvwxyz", "⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚⠅⠇⠍⠝⠕⠏⠟⠗⠎⠞⠥⠧⠺⠭⠽⠵".map(String.init)))
-    private static let digitCells = Dictionary(uniqueKeysWithValues: zip("1234567890.,/", "⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚⠲⠂⠌".map(String.init)))
+    private static let digitCells = Dictionary(uniqueKeysWithValues: zip("1234567890.,/ ", "⠁⠃⠉⠙⠑⠋⠛⠓⠊⠚⠲⠂⠌⠐".map(String.init)))
 
     // GTM 11.7. Variant forms share their Greek letter's cell.
     private static let greek = signTable(
@@ -126,16 +126,33 @@ package struct UEBMathTranslator {
 
     /// Flatten rows without disturbing the arguments of fractions and scripts.
     private func flattened(_ nodes: [Frame]) -> [Frame] {
-        nodes.flatMap { $0.name == "mrow" ? flattened($0.children) : [$0] }
+        let row = nodes.flatMap { $0.name == "mrow" ? flattened($0.children) : [$0] }
+        // RUEB 6.6. Across separate tokens only join groups of three
+        // digits. Other spaces may separate independent numbers.
+        return row.reduce(into: [Frame]()) { result, next in
+            let i = result.count - 2
+            guard i >= 0, next.name == "mn", result[i].name == "mn", unitSpace(result[i + 1]),
+                  next.text.wholeMatch(of: /[0-9]{3}/) != nil,
+                  result[i].text.wholeMatch(of: /(?:[0-9]{1,3}|[0-9]*[.,][0-9]{3})(?: [0-9]{3})*/) != nil
+            else { result.append(next); return }
+            result.removeLast()
+            result[i].text += " " + next.text
+        }
     }
 
     /// GTM 6.1. Only unsigned decimals can share a numeric fraction line.
     private func decimal(_ node: Frame) -> String? {
-        if node.name == "mrow", node.children.count == 1 { return decimal(node.children[0]) }
-        let s = node.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard node.name == "mn" || node.name == "mi", s.contains(where: \.isNumber),
-              s.allSatisfy({ $0.isASCII && ($0.isNumber || ".,".contains($0)) }) else { return nil }
-        return s
+        if node.name == "mrow" {
+            let row = flattened(node.children)
+            return row.count == 1 ? decimal(row[0]) : nil
+        }
+        return node.name == "mn" || node.name == "mi" ? number(node.text) : nil
+    }
+
+    /// Dot 5 and the digit after a numeric space form one sign (RUEB 6.6.1).
+    private func number(_ text: String) -> String? {
+        let s = text.whitespaceCollapsed
+        return s.wholeMatch(of: /[.,]*[0-9][0-9.,]*(?: [0-9][0-9.,]*)*/) == nil ? nil : s
     }
 
     /// Roots have their own terminators. Fractions with a line take either
@@ -177,7 +194,7 @@ package struct UEBMathTranslator {
     /// A positive mspace becomes blank mtext in the saved equation.
     private func unitSpace(_ part: Frame) -> Bool {
         part.name == "mspace" && part.options["width"]?.hasPrefix("-") != true
-            || part.name == "mtext" && part.text.allSatisfy(\.isWhitespace)
+            || part.name == "mtext" && !part.text.isEmpty && part.text.allSatisfy(\.isWhitespace)
     }
 
     /// Spacing depends on neighbours. Only sibling identifiers can share
@@ -231,9 +248,9 @@ package struct UEBMathTranslator {
         if node.name == "mn", let first = text.first, "+-−".contains(first) || text.last == "!" {
             let signed = "+-−".contains(first), factorial = text.last == "!"
             let digits = text.dropFirst(signed ? 1 : 0).dropLast(factorial ? 1 : 0)
-            guard digits.contains(where: \.isNumber), digits.allSatisfy({ Self.digitCells[$0] != nil && $0 != "/" }) else { throw Unsupported() }
+            guard let value = number(String(digits)) else { throw Unsupported() }
             if signed { add(first == "+" ? "⠐⠖" : "⠐⠤", .operation) }
-            add(String(digits), .number)
+            add(value, .number)
             if factorial { add("⠖", .punctuation) }
             return
         }
