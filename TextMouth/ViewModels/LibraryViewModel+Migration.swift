@@ -1517,7 +1517,8 @@ extension LibraryViewModel {
                     record: saved.record,
                     filePath: book.filePath,
                     folderPath: book.folderPath,
-                    tmbDirectoryName: book.tmbDirectoryName
+                    tmbDirectoryName: book.tmbDirectoryName,
+                    home: book.home
                 )
                 return .summaryOnly(ContentAnalysisSummary(recovered: recovered, record: record))
             }

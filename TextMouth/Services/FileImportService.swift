@@ -1353,7 +1353,7 @@ enum FileImportService {
 
     /// Builds a Book from validated package metadata and a trusted package
     /// location: every field the record keeps, its text cache's
-    /// fingerprints included, as `Book(record:filePath:folderPath:tmbDirectoryName:)`
+    /// fingerprints included, as `Book(record:filePath:folderPath:tmbDirectoryName:home:)`
     /// builds it, with the book's file where the record names it in the
     /// package. Callers must validate the package before using this helper.
     /// Every caller places the book in the Library folder, so the book is a
@@ -1363,7 +1363,7 @@ enum FileImportService {
         packageURL: URL,
         folderPath: String,
         tmbName: String,
-        home: LibraryHome = .shared
+        home: LibraryHome
     ) -> Book {
         Book(
             record: info,
@@ -1389,7 +1389,8 @@ enum FileImportService {
             inspection.info,
             packageURL: packageURL,
             folderPath: folderPath,
-            tmbName: packageURL.lastPathComponent
+            tmbName: packageURL.lastPathComponent,
+            home: .shared
         )
     }
 
@@ -5927,7 +5928,8 @@ enum FileImportService {
             record: info,
             filePath: bookFile.path,
             folderPath: folderPath,
-            tmbDirectoryName: url.lastPathComponent
+            tmbDirectoryName: url.lastPathComponent,
+            home: .shared
         ).placedInLibraryFolder()
         // The walk can spell the way to the library otherwise than every other
         // row does, past a link or as /private/var for /var.

@@ -700,7 +700,7 @@ extension LibraryViewModel {
                 }
             }
             let protected = protectedIDs
-            BookProtection.discardPlainCopies(of: protected)
+            BookProtection.discardPlainCopies(of: protected, home: .shared)
             let staleRows = books.filter { book in
                 protected.contains(book.id) && ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed
                     && book.withoutPrivateDetails(keepingUnknownKeys: changedBooks == nil) != book

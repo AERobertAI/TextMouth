@@ -278,3 +278,37 @@ extension Library {
         folderSortSettings[key] ?? fallback
     }
 }
+
+// MARK: - The Listener's Home
+
+// The app has to say whose book it means, so that the compiler finds a caller
+// that forgot. Nearly every test has only the listener's own books.
+
+extension Book {
+    /// The listener's book that `record` describes.
+    init(record: BookInfo, filePath: String, folderPath: String, tmbDirectoryName: String) {
+        self.init(record: record, filePath: filePath, folderPath: folderPath, tmbDirectoryName: tmbDirectoryName, home: .shared)
+    }
+}
+
+extension HeldTextReadings {
+    /// Where the listener's own book has its reading.
+    static func file(of bookID: UUID) -> URL { file(of: bookID, home: .shared) }
+
+    /// Keeps a reading of the listener's own book.
+    static func keep(_ reading: HeldTextReading) throws { try keep(reading, home: .shared) }
+
+    /// The reading of the listener's own book that waits.
+    static func reading(of bookID: UUID) -> HeldTextReading? { reading(of: bookID, home: .shared) }
+
+    /// Forgets the reading of the listener's own book.
+    static func remove(_ bookID: UUID) { remove(bookID, home: .shared) }
+}
+
+extension AudioEditScratch {
+    /// The scratch folder of the listener's own book.
+    static func folder(for bookID: UUID) throws -> URL { try folder(for: bookID, home: .shared) }
+
+    /// Removes the scratch folder of the listener's own book.
+    static func remove(for bookID: UUID) { remove(for: bookID, home: .shared) }
+}

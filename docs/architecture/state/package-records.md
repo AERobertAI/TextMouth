@@ -39,7 +39,7 @@ Beside it, contentIndex.json holds the content index alone, compact with sorted 
 - How others observe it: BookInfo.load(from:) reads bookInfo.json with the index from contentIndex.json.
   An index an older version kept inside bookInfo.json wins, and the next save moves it into its own file, while an older version reading a record written since finds no index and builds one once.
   A missing or damaged contentIndex.json leaves the record without an index, which the book's next load builds afresh, and a read refused because either file is only in the cloud is passed up rather than downloading it.
-  Content analysis reads the saved index and fingerprints from the record (Book.storedBookInfo()), and saveContentAnalysis reads it back as a Book (Book(record:filePath:folderPath:tmbDirectoryName:)) to merge an analysis into.
+  Content analysis reads the saved index and fingerprints from the record (Book.storedBookInfo()), and saveContentAnalysis reads it back as a Book (Book(record:filePath:folderPath:tmbDirectoryName:home:)) to merge an analysis into.
   Orphan adoption, which also builds the provisional library while the index cannot be read, and importing a .tmb package (FileImportService.bookFromPackageInfo) rebuild library rows from records with that initializer too.
   Each leaves out the feed link its record may hold (Book.placedInLibraryFolder(), FR11), since a package in the Library folder is a book of the library's own.
   A feed's index rebuilds its rows the same way, keeping the link (see [Feed records](feeds.md)).
@@ -155,7 +155,7 @@ Hand edits (FR06): which of a book's metadata fields the user edited by hand.
   A nil record means nothing was recorded: every row saved before the record existed, and every book since that the file import did not make, until an editor's save begins its record.
   library.json decodes it leniently (LenientFields.optionalValue), a record that can't be read counting as none.
   A field name a later TextMouth writes is kept and written back, though 0.6.9 and earlier drop one they don't know (B119), and a record without sinceImport reads as begun by an edit.
-  The record passes both ways between the row and bookInfo.json (makeBookInfo() and Book(record:filePath:folderPath:tmbDirectoryName:)), and Book.EditableMetadata carries it, so a reader's copy takes the row's through libraryFields.
+  The record passes both ways between the row and bookInfo.json (makeBookInfo() and Book(record:filePath:folderPath:tmbDirectoryName:home:)), and Book.EditableMetadata carries it, so a reader's copy takes the row's through libraryFields.
 - Who may write it: LibraryViewModel.updateBookMetadata(_:of:contentHash:), the one save every metadata editor goes through.
   The editors that call it are those of Edit Details… in [Book Settings](book-settings.md): on the Mac SimpleDetailsEditor, for a plain text, Markdown, or HTML book, EPUBMetadataEditor, and AudioMetadataEditor, and on the iPhone PhoneBookDetailsEditor's three.
   The EPUB editor is the library's and the reader's (ReaderViewModel.saveEPUBMetadata(_:openedAs:writeToFile:writer:)), through LibraryViewModel.saveEPUBMetadata(_:openedAs:for:writingToFile:writer:).

@@ -525,7 +525,8 @@ final class TMBPackageImportTests: XCTestCase {
             info,
             packageURL: package,
             folderPath: "Workshop",
-            tmbName: "Puncture Repair.tmb"
+            tmbName: "Puncture Repair.tmb",
+            home: .shared
         )
 
         XCTAssertEqual(book.textCacheFingerprint, fingerprint)

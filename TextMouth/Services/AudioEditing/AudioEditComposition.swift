@@ -357,7 +357,7 @@ enum AudioEditScratch {
 
     /// The scratch folder of the book `bookID`, made when missing. Call it
     /// once a use of the book has begun (`AudioEditActivity`).
-    static func folder(for bookID: UUID, home: LibraryHome = .shared) throws -> URL {
+    static func folder(for bookID: UUID, home: LibraryHome) throws -> URL {
         let folder = home.localFolder(root).appendingPathComponent(bookID.uuidString, isDirectory: true)
         return try lock.withLock {
             try make(folder)
@@ -393,7 +393,7 @@ enum AudioEditScratch {
     }
 
     /// Removes the scratch folder of the book `bookID`, when there is one.
-    static func remove(for bookID: UUID, home: LibraryHome = .shared) {
+    static func remove(for bookID: UUID, home: LibraryHome) {
         try? FileManager.default.removeItem(at: home.localFolder(root).appendingPathComponent(bookID.uuidString, isDirectory: true))
     }
 

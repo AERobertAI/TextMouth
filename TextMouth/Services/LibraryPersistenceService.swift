@@ -1102,7 +1102,8 @@ enum LibraryPersistenceService {
                 record: stored.info,
                 filePath: book.filePath,
                 folderPath: book.folderPath,
-                tmbDirectoryName: book.tmbDirectoryName
+                tmbDirectoryName: book.tmbDirectoryName,
+                home: book.home
             )
             latest.fileLocation = book.fileLocation
             return latest

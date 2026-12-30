@@ -58,26 +58,26 @@ struct HeldTextReading: Codable, Equatable, Sendable {
 /// place of the one before it.
 enum HeldTextReadings {
     /// Where the reading of the book `bookID` is kept.
-    static func file(of bookID: UUID, home: LibraryHome = .shared) -> URL {
+    static func file(of bookID: UUID, home: LibraryHome) -> URL {
         home.localFolder(MachineLocalPaths.heldTextReadings).appendingPathComponent("\(bookID.uuidString).json", isDirectory: false)
     }
 
     /// Keeps `reading` until its book is answered for.
     /// - Throws: why it could not be written, as on a full disk; the book then has nothing to be asked about.
-    static func keep(_ reading: HeldTextReading, home: LibraryHome = .shared) throws {
+    static func keep(_ reading: HeldTextReading, home: LibraryHome) throws {
         let url = file(of: reading.bookID, home: home)
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try SavedFile.write(JSONEncoder().encode(reading), to: url)
     }
 
     /// The reading of the book `bookID` that waits; nil without one.
-    static func reading(of bookID: UUID, home: LibraryHome = .shared) -> HeldTextReading? {
+    static func reading(of bookID: UUID, home: LibraryHome) -> HeldTextReading? {
         guard let data = try? Data(contentsOf: file(of: bookID, home: home)) else { return nil }
         return try? JSONDecoder().decode(HeldTextReading.self, from: data)
     }
 
     /// Forgets the reading of the book `bookID`, if one waits.
-    static func remove(_ bookID: UUID, home: LibraryHome = .shared) {
+    static func remove(_ bookID: UUID, home: LibraryHome) {
         try? FileManager.default.removeItem(at: file(of: bookID, home: home))
     }
 
@@ -85,7 +85,7 @@ enum HeldTextReadings {
     /// library: one taken out of it with its package kept, or as its reading
     /// was being written, left its own behind.
     static func removeAll(but books: [Book]) {
-        for name in names.subtracting(books.map { file(of: $0.id).lastPathComponent }) {
+        for name in names.subtracting(books.map { file(of: $0.id, home: .shared).lastPathComponent }) {
             try? FileManager.default.removeItem(at: MachineLocalPaths.heldTextReadings.appendingPathComponent(name, isDirectory: false))
         }
     }
@@ -151,7 +151,7 @@ struct PoorerPagesQuestion: Equatable, Sendable {
         let home: LibraryHome
 
         /// Capture the file while building the question off the main thread.
-        init(bookID: UUID, title: String, pagesWithLess: Int, home: LibraryHome = .shared) {
+        init(bookID: UUID, title: String, pagesWithLess: Int, home: LibraryHome) {
             self.bookID = bookID
             self.title = title
             self.pagesWithLess = pagesWithLess

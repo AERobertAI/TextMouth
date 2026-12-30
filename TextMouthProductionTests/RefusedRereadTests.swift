@@ -581,7 +581,7 @@ final class RefusedRereadTests: XCTestCase {
                 XCTAssertEqual(failureLines(of: book, next: problem), 1)
             } else {
                 let question = try XCTUnwrap(progress.poorerPages)
-                XCTAssertEqual(question, PoorerPagesQuestion(scans: [.init(bookID: book.id, title: book.title, pagesWithLess: 1)]))
+                XCTAssertEqual(question, PoorerPagesQuestion(scans: [.init(bookID: book.id, title: book.title, pagesWithLess: 1, home: .shared)]))
                 XCTAssertEqual(spoken, [], "The alert speaks for itself")
                 XCTAssertEqual(failureLines(of: book), 0)
 

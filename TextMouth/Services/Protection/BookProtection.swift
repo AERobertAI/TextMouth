@@ -285,7 +285,7 @@ enum BookProtection {
     /// Wait out earlier cache writes. Completed place snapshots preserve
     /// old words during a rebuild, which a protected book never resumes.
     /// An active edit or a pending scan keeps protection from starting.
-    static func discardPlainCopies(of ids: Set<UUID>, home: LibraryHome = .shared) {
+    static func discardPlainCopies(of ids: Set<UUID>, home: LibraryHome) {
         guard !ids.isEmpty else { return }
         ReadingTextCache.waitForBackgroundWork()
         for id in ids {
@@ -467,7 +467,7 @@ struct PasswordChangeJournal: Codable {
                 }
                 if info.metadata.md5Hash == change.replacement, book.md5Hash != change.replacement {
                     var restored = Book(record: info, filePath: source.path, folderPath: book.folderPath,
-                                        tmbDirectoryName: book.tmbDirectoryName)
+                                        tmbDirectoryName: book.tmbDirectoryName, home: book.home)
                     info.passwordChangeRow?.restore(over: &restored.unknownKeys)
                     library.books[row] = restored
                     repaired.append(id)
