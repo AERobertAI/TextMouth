@@ -19,6 +19,27 @@ final class SubstitutionCompositionTests: XCTestCase {
         }
     }
 
+    /// A rule finds its word whichever apostrophe was typed and whichever the book has. A mark alone, and a regular
+    /// expression, find just what was typed.
+    func testARuleFindsItsWordUnderEachKindOfApostrophe() throws {
+        let text = "Ma'am, ma\u{2019}am, ma\u{02BC}am and ma\u{2019}amselle"
+        for typed in ["ma'am", "ma\u{2019}am"] {
+            let anywhere = TextSubstitutionService(rules: [SubstitutionRule(pattern: typed, replacement: "$1")]).transform(text)
+            XCTAssertEqual(anywhere.modifiedText, "$1, $1, $1 and $1selle", typed)
+            let word = SubstitutionRule(pattern: typed, replacement: "mam", wholeWord: true)
+            let result = TextSubstitutionService(rules: [word]).transform(text)
+            XCTAssertEqual(result.modifiedText, "mam, mam, mam and ma\u{2019}amselle", typed)
+            let end = try XCTUnwrap(result.modifiedText.range(of: "and"))
+            XCTAssertEqual(result.toOriginalOffset(result.modifiedText.utf16Offset(of: end.lowerBound)), 20, typed)
+        }
+        let asTyped = [
+            SubstitutionRule(pattern: "ma'am", replacement: "mam", isRegex: true),
+            SubstitutionRule(pattern: "\u{2019}", replacement: "*"),
+            SubstitutionRule(pattern: "\u{02BC}", replacement: "+")
+        ]
+        XCTAssertEqual(TextSubstitutionService(rules: asTyped).transform("ma'am, ma\u{2019}am, ma'").modifiedText, "mam, ma*am, ma'")
+    }
+
     /// Editing an earlier word in a later rule shifts an existing breakpoint.
     func testLaterExpansionPreservesEarlierReplacementCoordinates() {
         let service = TextSubstitutionService(rules: [

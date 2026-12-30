@@ -73,9 +73,10 @@ struct SubstitutionPass: Equatable, Sendable {
         /// The pattern as literal text, found by `NSString`'s search.
         case literal
         /// A regular expression, with the template its matches are replaced
-        /// by: a regex rule's own pattern and replacement, or a whole-word
-        /// rule's literal pattern between word-boundary lookarounds and its
-        /// replacement escaped to be taken literally.
+        /// by: a regex rule's own pattern and replacement, or, for a rule of
+        /// a whole word or of a word with an apostrophe, its literal pattern
+        /// (`literalPattern(of:)`) and its replacement escaped to be taken
+        /// literally.
         case expression(NSRegularExpression, template: String)
         /// A pattern that did not compile, which matches nothing.
         case nothing
@@ -349,12 +350,12 @@ final class TextSubstitutionService: ObservableObject {
     /// Cached compiled regexes keyed by rule ID
     private var regexCache: [UUID: NSRegularExpression] = [:]
 
-    /// Cached compiled regexes for whole-word rules. Kept separate from
-    /// `regexCache` because the underlying pattern is different (the
-    /// stored pattern wrapped with Unicode-aware lookarounds), and we
-    /// don't want a regex-mode rule's compiled form to be reused if the
-    /// user toggles it through plain+wholeWord and back.
-    private var wholeWordRegexCache: [UUID: NSRegularExpression] = [:]
+    /// Cached compiled regexes for the plain rules that need one
+    /// (`literalPattern(of:)`). Kept separate from `regexCache` because the
+    /// underlying pattern is different, and we don't want a regex-mode
+    /// rule's compiled form to be reused if the user toggles it through
+    /// plain+wholeWord and back.
+    private var literalRegexCache: [UUID: NSRegularExpression] = [:]
 
     /// Whether the rules in use only stand in for substitutions.json, left
     /// unread because the library model found the data directory unavailable
@@ -566,10 +567,10 @@ final class TextSubstitutionService: ObservableObject {
         return SubstitutionPass(rules: rules.filter { $0.isEnabled && !$0.pattern.isEmpty }.map { compiled($0) })
     }
 
-    /// `rule` ready to match: a regex rule with its own pattern, a whole-word
-    /// rule with its literal pattern between word-boundary lookarounds, and
-    /// any other rule as literal text. A pattern that does not compile
-    /// matches nothing.
+    /// `rule` ready to match: a regex rule with its own pattern, a rule of a
+    /// whole word or of a word with an apostrophe with the expression that
+    /// finds it, and any other rule as literal text. A pattern that does not
+    /// compile matches nothing.
     private func compiled(_ rule: SubstitutionRule) -> SubstitutionPass.CompiledRule {
         let regex: NSRegularExpression?
         let template: String
@@ -577,10 +578,10 @@ final class TextSubstitutionService: ObservableObject {
             // Only a regex rule interprets group references such as $1.
             template = rule.replacement
             regex = Self.cachedRegex(rule.pattern, for: rule, in: &regexCache)
-        } else if rule.isWholeWordEffective {
+        } else if rule.isWholeWordEffective || rule.pattern.hasApostropheInWords {
             // A literal dollar sign or backslash in a pronunciation must survive.
             template = NSRegularExpression.escapedTemplate(for: rule.replacement)
-            regex = Self.cachedRegex(Self.wholeWordPattern(rule.pattern), for: rule, in: &wholeWordRegexCache)
+            regex = Self.cachedRegex(Self.literalPattern(of: rule), for: rule, in: &literalRegexCache)
         } else {
             return SubstitutionPass.CompiledRule(rule: rule, matcher: .literal)
         }
@@ -588,12 +589,20 @@ final class TextSubstitutionService: ObservableObject {
         return SubstitutionPass.CompiledRule(rule: rule, matcher: matcher ?? .nothing)
     }
 
-    /// Match a literal between Unicode word boundaries. A combining mark
-    /// belongs to the preceding letter, and the literal itself can be
-    /// punctuation such as "|", where a plain \b would fail.
-    private static func wholeWordPattern(_ literal: String) -> String {
-        let escaped = NSRegularExpression.escapedPattern(for: literal)
-        return "(?<![\\p{L}\\p{N}\\p{M}_])\(escaped)(?![\\p{L}\\p{N}\\p{M}_])"
+    /// Match a plain rule's literal, a whole word's between Unicode word
+    /// boundaries. A combining mark belongs to the preceding letter, and the
+    /// literal itself can be punctuation such as "|", where a plain \b would
+    /// fail.
+    ///
+    /// The apostrophe of a word is any of its kinds: a Mac's keyboard types
+    /// the straight one, an iPhone's the curly one, and a book has either.
+    private static func literalPattern(of rule: SubstitutionRule) -> String {
+        var pattern = NSRegularExpression.escapedPattern(for: rule.pattern)
+        if rule.pattern.hasApostropheInWords {
+            pattern = pattern.foldingApostrophes().replacingOccurrences(of: "'", with: "['\u{2018}\u{2019}\u{02BC}]")
+        }
+        guard rule.isWholeWordEffective else { return pattern }
+        return "(?<![\\p{L}\\p{N}\\p{M}_])\(pattern)(?![\\p{L}\\p{N}\\p{M}_])"
     }
 
     /// Build the escaped pattern only on a cache miss. Failed expressions
@@ -611,7 +620,7 @@ final class TextSubstitutionService: ObservableObject {
     /// A rule can change modes without changing its ID.
     private func invalidateCache(for id: UUID) {
         regexCache.removeValue(forKey: id)
-        wholeWordRegexCache.removeValue(forKey: id)
+        literalRegexCache.removeValue(forKey: id)
     }
 
     // MARK: - Persistence
@@ -891,7 +900,7 @@ final class TextSubstitutionService: ObservableObject {
     /// Forgets every compiled rule, for rules replaced all at once.
     private func clearCompiledRules() {
         regexCache.removeAll()
-        wholeWordRegexCache.removeAll()
+        literalRegexCache.removeAll()
     }
 
     func resetToDefaults() {
