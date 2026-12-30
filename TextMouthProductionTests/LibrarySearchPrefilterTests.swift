@@ -83,6 +83,12 @@ final class LibrarySearchPrefilterTests: XCTestCase {
                        "the superscript two and the circled two may stand for the anchor's 2")
         let window = try XCTUnwrap(LibrarySearchPrefilter(query: "window", options: TextSearchOptions()))
         XCTAssertEqual(candidateLines(window, in: text), ["the window"], "no digit form stands for a letter of window")
+
+        // A no-break space may stand for the space of a query that has one.
+        let spaced = "Mr. Darcy\nMr.\u{A0}Darcy\n10\u{202F}000\nMr.Darcy"
+        let name = try XCTUnwrap(LibrarySearchPrefilter(query: "Mr. Darcy", options: TextSearchOptions()))
+        XCTAssertEqual(candidateLines(name, in: spaced), ["Mr. Darcy", "Mr.\u{A0}Darcy", "10\u{202F}000"])
+        XCTAssertEqual(candidateLines(window, in: spaced), [])
     }
 
     /// A whole chapter may hold a match when the anchor stands anywhere in

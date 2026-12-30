@@ -244,6 +244,16 @@ final class LibrarySearchEngineTests: XCTestCase {
         }
     }
 
+    /// A name is found whether the book sets it with a plain space or a no-break one, as typeset books do after "Mr.".
+    func testANameIsFoundAcrossANoBreakSpace() throws {
+        let library = try makeLibrary([("Typeset", "Then Mr.\u{A0}Darcy rose."), ("Plain", "Then Mr. Darcy rose."), ("Without", "Mr.\u{A0}Hurst")])
+        for query in ["mr. darcy", "Mr.\u{A0}Darcy"] {
+            let found = search(query, TextSearchOptions(), in: library)
+            let matched = try (0..<3).map { found.results[(try library.book($0)).id]?.matches.map(\.matchedText) ?? [] }
+            XCTAssertEqual(matched, [["Mr.\u{A0}Darcy"], ["Mr. Darcy"], []], query)
+        }
+    }
+
     // MARK: Books It Cannot Search
 
     /// An empty content.md is searched and holds nothing; one that is not

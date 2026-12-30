@@ -40,6 +40,20 @@ final class SubstitutionCompositionTests: XCTestCase {
         XCTAssertEqual(TextSubstitutionService(rules: asTyped).transform("ma'am, ma\u{2019}am, ma'").modifiedText, "mam, ma*am, ma'")
     }
 
+    /// A rule of several words finds them across each kind of space, and keeps the places after them.
+    func testARuleFindsItsWordsAcrossANoBreakSpace() {
+        let text = "St. John, St.\u{A0}John and St.\u{202F}Johns"
+        for typed in ["St. John", "st.\u{A0}john"] {
+            let result = TextSubstitutionService(rules: [SubstitutionRule(pattern: typed, replacement: "Sinjin")]).transform(text)
+            XCTAssertEqual(result.modifiedText, "Sinjin, Sinjin and Sinjins", typed)
+            XCTAssertEqual(result.toOriginalOffset(15), 19, typed)
+        }
+        let accented = SubstitutionRule(pattern: "caf\u{E9} noir", replacement: "*")
+        XCTAssertEqual(TextSubstitutionService(rules: [accented]).transform("cafe\u{301}\u{A0}noir").modifiedText, "*")
+        let asTyped = [SubstitutionRule(pattern: "St\\. John", replacement: "*", isRegex: true), SubstitutionRule(pattern: "\u{A0}", replacement: "_")]
+        XCTAssertEqual(TextSubstitutionService(rules: asTyped).transform(text).modifiedText, "*, St._John and St.\u{202F}Johns")
+    }
+
     /// Editing an earlier word in a later rule shifts an existing breakpoint.
     func testLaterExpansionPreservesEarlierReplacementCoordinates() {
         let service = TextSubstitutionService(rules: [

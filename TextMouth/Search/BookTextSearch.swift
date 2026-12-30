@@ -37,8 +37,9 @@ package struct TextSearchOptions: Equatable, Hashable, Sendable, Codable {
 ///   `.caseInsensitive` unless case must match, and never `.literal`: a
 ///   precomposed letter and the same letter written with a combining mark
 ///   match each other, as they always did in Search in Book. The apostrophe
-///   of a word is any of its kinds, since a keyboard types one and a book has
-///   either; a mark on its own is looked for as typed.
+///   of a word is any of its kinds, and a space between words any that a
+///   typesetter puts there, since a keyboard types one and a book has
+///   another; a mark or a space on its own is looked for as typed.
 /// - A regular expression is an `NSRegularExpression`, with
 ///   `.caseInsensitive` unless case must match.
 package enum BookTextSearch {
@@ -68,8 +69,9 @@ package enum BookTextSearch {
         private enum Pattern: Sendable {
             /// Text to find with NSString's search, the compare options that
             /// search takes, and whether it looks in a text whose apostrophes
-            /// are all straight, as the text to find's then are.
-            case literal(String, NSString.CompareOptions, foldsApostrophes: Bool)
+            /// are all straight and whose spaces are all plain, as those of
+            /// the text to find then are.
+            case literal(String, NSString.CompareOptions, folds: Bool)
             /// A compiled regular expression.
             case regex(NSRegularExpression)
         }
@@ -98,11 +100,11 @@ package enum BookTextSearch {
                 let regexOptions: NSRegularExpression.Options = options.matchCase ? [] : [.caseInsensitive]
                 pattern = .regex(try NSRegularExpression(pattern: query, options: regexOptions))
             } else {
-                let foldsApostrophes = query.hasApostropheInWords
+                let folds = query.hasApostropheOrSpaceInWords
                 pattern = .literal(
-                    foldsApostrophes ? query.foldingApostrophes() : query,
+                    folds ? query.foldingApostrophesAndSpaces() : query,
                     Self.compareOptions(matchCase: options.matchCase),
-                    foldsApostrophes: foldsApostrophes
+                    folds: folds
                 )
             }
         }
@@ -204,10 +206,10 @@ package enum BookTextSearch {
             shouldStop: () -> Bool = { false },
             visit: (NSRange) -> Bool
         ) {
-            guard case .literal(let query, let compareOptions, let foldsApostrophes) = pattern else { return }
+            guard case .literal(let query, let compareOptions, let folds) = pattern else { return }
             // Only the range is folded, so a look at one place of a long chapter stays short. A fold keeps its offsets.
-            let text = foldsApostrophes ? text.substring(with: range).foldingApostrophes() as NSString : text
-            let foldStart = foldsApostrophes ? range.location : 0
+            let text = folds ? text.substring(with: range).foldingApostrophesAndSpaces() as NSString : text
+            let foldStart = folds ? range.location : 0
             let end = NSMaxRange(range) - foldStart
             var remaining = NSRange(location: range.location - foldStart, length: range.length)
             while remaining.length > 0, !shouldStop() {
