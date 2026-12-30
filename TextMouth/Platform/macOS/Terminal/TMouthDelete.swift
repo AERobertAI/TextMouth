@@ -23,10 +23,14 @@ extension TMouth {
         let app = caller()
         let books: [[FoundBook]]
         switch try app.ask(.findBooks(names), say: say) {
-        case .found(let found) where found.count == names.count: books = found
+        case .found(let found): books = found
         case .refused(let refusal): throw Failure(message: refusal.words)
         default: throw Failure.failed
         }
+        // The app's word alone isn't enough: every book must fit its name.
+        guard books.count == names.count, zip(names, books).allSatisfy({ name, fits in
+            fits.allSatisfy { Self.matcher(for: name)($0.title, $0.id) }
+        }) else { throw Failure.failed }
 
         var status: Int32 = 0
         var rows = 0

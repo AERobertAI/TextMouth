@@ -85,7 +85,8 @@ struct AppRefusal: Error, Codable, Equatable, Sendable {
         /// The files have gone where they should, but the library's list
         /// without the book couldn't be saved.
         case notSaved = "not-saved"
-        /// The files couldn't be moved or deleted, and the book is still there.
+        /// The files couldn't be moved or deleted, and the book is still
+        /// there, or they aren't where they should be afterwards.
         case failed
     }
 

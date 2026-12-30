@@ -42,13 +42,19 @@ extension TMouth {
         }
     }
 
-    /// The books of `books` that the listener can mean by `name`: the one
-    /// with that ID, or every one with that title, in capitals or not. A
-    /// shell's keyboard types a straight apostrophe, and a title has any kind.
+    /// The books of `books` that the listener can mean by `name`.
     static func books(named name: String, in books: [Book]) -> [Book] {
-        if let id = UUID(uuidString: name) { return books.filter { $0.id == id } }
+        let fits = matcher(for: name)
+        return books.filter { fits($0.title, $0.id) }
+    }
+
+    /// Tells of a book's title and ID whether `name` stands for it: `name`
+    /// is the ID, or else the whole title, in capitals or not. A shell's
+    /// keyboard types a straight apostrophe, and a title has any kind.
+    static func matcher(for name: String) -> (_ title: String, _ id: UUID) -> Bool {
+        if let typed = UUID(uuidString: name) { return { _, id in id == typed } }
         let typed = name.foldingApostrophesAndSpaces()
-        return books.filter { $0.title.foldingApostrophesAndSpaces().localizedCaseInsensitiveCompare(typed) == .orderedSame }
+        return { title, _ in title.foldingApostrophesAndSpaces().localizedCaseInsensitiveCompare(typed) == .orderedSame }
     }
 
     /// Put the book and its first matching passage before its reusable ID.

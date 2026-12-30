@@ -156,7 +156,8 @@ extension LibraryViewModel {
         guard hadFiles else {
             return .removed(.keepFiles, report: RemovalMode.removedSentence(RemovalText.quoted(row.title)))
         }
-        guard files.isGone(package) == (way != .keepFiles), placeInTrash.map({ !files.isGone($0) }) ?? true else {
+        guard files.isGone(package) == (way != .keepFiles),
+              way != .moveToTrash || placeInTrash.map({ !files.isGone($0) }) == true else {
             throw Self.refusal(.failed, row.title, TMouthWording.failed)
         }
         return .removed(way, report: report)
