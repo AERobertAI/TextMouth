@@ -106,7 +106,7 @@ Each start, by a play, a jump, a resume, or a change of speed, has that much mor
 - As it plays on after such a pause, the player left out 34 ms of the recording on GitHub's Mac, where the sound had played on for 44 ms after the pause, and about 3 ms over the headphones.
   So `resume()` doesn't seek once more: that left out nothing, and cost 0.05 s more of silence.
 - At speed 2 and 44.1 kHz the tap's time puts the recording's first sound 21 ms after the place at a start on GitHub's Mac, and 33 ms after it at a change of speed over the headphones: it moves in steps of 23 ms of the recording there.
-  By the marks in the probe's recording that start began 1 to 12 ms after its target, with a tap or without.
+  By the marks in the probe's recording starts at that speed began 1 to 15 ms after their target, with a tap or without.
 - The player comes to the end of a file or a clip before the sound does.
   It goes on calling the tap, with silence, which brings out what the unit holds, and the service acts on the end once the delay has passed (`endOnceHeard()`): it plays the next clip, moves the queue on, or finishes.
 - A player that moves on into the next file by itself cuts off the last 75 ms of the one it leaves.
