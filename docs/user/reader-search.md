@@ -12,7 +12,7 @@ Search in Book, in the Playback menu (Command-F) and as the toolbar's Search but
 After it come the search's status and two checkboxes, Match Case and "Use regular expression", both unchecked unless you check them.
 The kind of apostrophe, double quotation mark, or space in the words you type doesn't matter, except in a regular expression.
 Type "timetable" to find the word even across a [soft hyphen](what-textmouth-reads.md#soft-hyphens).
-Choosing the match takes you to the word in the book.
+In a text book, choosing the match takes you to that word.
 A regular expression sees the soft hyphen.
 The matches are listed as you type, and VoiceOver says how many there are, as in "12 matches".
 It lists the first 500, saying so when it finds more, in a list that keeps every row, so VoiceOver's cursor stays put in a long list.

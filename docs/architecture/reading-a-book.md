@@ -67,7 +67,7 @@ For a text book, the reader first prepares what it will say, or takes what it pr
 6. Mark the places for sounds before picture descriptions.
 
 A `ComposedOffsetMap` keeps track of where every spoken character came from.
-Starting on a silent soft hyphen starts at the next surviving character or the end of the chapter.
+A seek to a silent soft hyphen reaches the next surviving character or the end of the chapter.
 A position anywhere inside a rewritten run maps into the words that replaced it, and back.
 If the cursor is inside an equation, Play begins at its first word.
 Every word spoken for it maps back to the start of its printed reading, even after a substitution.
