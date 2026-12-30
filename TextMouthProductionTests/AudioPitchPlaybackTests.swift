@@ -362,13 +362,8 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// After a pause the tap renders on from the place heard as it was made
     /// (FU47). A pause cuts off what the unit holds, and a player left where
     /// it stood would never give that again, so the pause puts it back.
-    ///
-    /// A player that plays on from a pause leaves out its first moments, 34 ms
-    /// on GitHub's Mac at a book's rate, and one that seeks as it starts
-    /// doesn't, so for now the test compares both ways at that rate, each
-    /// named by a line in the log.
     func testThePlayAfterAPauseRendersOnThroughTheTap() throws {
-        for (rate, seeksAgain) in [(8_000.0, false), (44_100.0, false), (44_100.0, true)] {
+        for rate in [8_000.0, 44_100] {
             let playback = AudioPlaybackService()
             defer { playback.stop() }
             let tap = try loadQuietTone(named: "06.wav", lasting: 5, sampleRate: rate, at: 0.5, into: playback)
@@ -382,8 +377,6 @@ final class AudioPitchPlaybackTests: XCTestCase {
             spinMainRunLoop(for: 0.5)
             XCTAssertEqual(try playerClock(of: playback), pausedAt, accuracy: 0.002)
             XCTAssertEqual(playback.currentTime, pausedAt, "the place moved during the pause")
-            print("FU47 the play after a pause seeks again: \(seeksAgain)")
-            if seeksAgain { playback.seek(to: pausedAt) }
             XCTAssertTrue(playback.resume())
             try assertTheRecordingGoesOn(from: pausedAt, through: tap, of: playback)
         }
@@ -1195,11 +1188,9 @@ final class AudioPitchPlaybackTests: XCTestCase {
     ) throws {
         let speed = playback.playbackSpeed
         let item = try XCTUnwrap(playback._playerItemForTesting, file: file, line: line)
-        var clock = place, lowestClock = place, lowestPlace = place
+        var clock = place, lowestPlace = place
         let ranOn = eventually(within: 1.5) {
             clock = item.currentTime().seconds
-            // Before a seek ahead has landed, the clock still stands far back.
-            if clock > place - 1 { lowestClock = min(lowestClock, clock) }
             lowestPlace = min(lowestPlace, playback.currentTime)
             return clock > place + 0.6 * speed
         }
@@ -1215,7 +1206,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let sound = try XCTUnwrap(counts.soundAfterJump, "\(counts)", file: file, line: line) - place
         XCTAssertTrue((-0.02 * speed...0.06 * speed).contains(sound), "the recording went on \(sound) s from \(place)", file: file, line: line)
         // Where each began, for the log, as it differs from Mac to Mac.
-        print("FU47 from \(place) at \(counts.sampleRate) Hz, speed \(speed): recordingMs=\(milliseconds(sound)) tapMs=\(milliseconds(jump)) lowestClockMs=\(milliseconds(lowestClock - place)) tapAheadOfClockMs=\(milliseconds(counts.furthestTime - clock)) \(counts)")
+        print("FU47 from \(place) at \(counts.sampleRate) Hz, speed \(speed): recordingMs=\(milliseconds(sound)) tapMs=\(milliseconds(jump)) tapAheadOfClockMs=\(milliseconds(counts.furthestTime - clock)) \(counts)")
         #endif
     }
 
