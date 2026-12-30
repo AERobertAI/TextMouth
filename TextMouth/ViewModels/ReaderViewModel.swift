@@ -520,6 +520,9 @@ final class ReaderViewModel: ObservableObject {
     /// Composed offset map covering the full text pipeline (filter → pause → substitution).
     /// Used to convert between original-text offsets and modified-text offsets for seeking.
     var currentOffsetMap: ComposedOffsetMap?
+    /// The cuts actually in the loaded speech. A choice behind the cursor
+    /// can change without interrupting this play.
+    var currentSpeechSkips: [Range<Int>] = []
     /// A chapter with equations but no supported voice still needs a restart when one arrives.
     var spokenEquations = (present: false, language: String?.none)
 
@@ -2935,6 +2938,7 @@ final class ReaderViewModel: ObservableObject {
         speechService.releaseSpeech()
         currentTransformation = nil
         currentOffsetMap = nil
+        currentSpeechSkips = []
         spokenEquations = (false, nil)
         utteranceRange = nil
         pendingPlaybackUIRefresh = nil

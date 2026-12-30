@@ -691,14 +691,42 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
         }
     }
 
-    /// Go To while paused abandons the interrupted play. Even a jump within
-    /// its current heading must respect the skip on the next Play.
-    func testAJumpWhilePausedEndsTheExceptionForThePieceUnderWay() throws {
-        let chapter = Chapter(text: "Part\n\nPage\n\nEnd", headings: [
+    /// One chapter, with a lower heading and a peer to play after it.
+    private var partWithPage: Chapter {
+        Chapter(text: "Part\n\nPage\n\nEnd", headings: [
             Heading(level: 1, text: "Part"), Heading(level: 3, text: "Page", characterOffset: 6),
             Heading(level: 1, text: "End", characterOffset: 12),
         ])
-        try withReader(chapters: [chapter]) { reader in
+    }
+
+    /// A change behind the cursor leaves playback alone. Jumping back into
+    /// the same chapter must then use the new choice in both directions.
+    func testJumpBackUsesTheSkipsChosenSinceThisChapterStarted() throws {
+        let chapter = partWithPage
+        for include in [false, true] {
+            try withReader(chapters: [chapter]) { reader in
+                defer { silence(reader) }
+                let part = try XCTUnwrap(reader.headings.first)
+                let page = try XCTUnwrap(reader.headings.first { $0.level == 3 })
+                if include { reader.toggleHeadingSkip(part) }
+                reader.currentCharacterOffset = 12
+                reader.play()
+                let playing = reader.chapterPlaybackGeneration
+                reader.toggleHeadingSkip(include ? page : part)
+                XCTAssertEqual(reader.chapterPlaybackGeneration, playing)
+                reader.navigateTo(chapterIndex: 0, characterOffset: 13)
+                XCTAssertEqual(reader.chapterPlaybackGeneration, playing, "A jump beyond the change can still seek.")
+                reader.navigateTo(chapterIndex: 0, characterOffset: page.characterOffset)
+                XCTAssertEqual(reader.currentTransformation?.modifiedText, include ? chapter.text : "End")
+                XCTAssertEqual(reader.currentOffsetMap?.toModified(page.characterOffset), include ? 6 : 0)
+            }
+        }
+    }
+
+    /// Go To while paused abandons the interrupted play. Even a jump within
+    /// its current heading must respect the skip on the next Play.
+    func testAJumpWhilePausedEndsTheExceptionForThePieceUnderWay() throws {
+        try withReader(chapters: [partWithPage]) { reader in
             defer { silence(reader) }
             reader.currentCharacterOffset = 2
             reader.play()
