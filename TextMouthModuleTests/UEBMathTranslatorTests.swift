@@ -349,6 +349,7 @@ final class UEBMathTranslatorTests: XCTestCase {
             // Australian UEB Training Manual, lesson 29. Spacing follows print.
             ("<mn>9</mn><mtext> to </mtext><mn>10</mn><mspace/><mi>kg</mi>",
              "⠼⠊⠀⠞⠕⠀⠼⠁⠚⠀⠅⠛", "⠼⠊⠀⠞⠕⠀⠼⠁⠚⠀⠅⠛"),
+            ("<mn>60</mn><mspace/><mtext>mph</mtext>", "⠼⠋⠚⠀⠍⠏⠓", "⠼⠋⠚⠀⠍⠏⠓"),
             // RUEB 10.9. A product can spell a shortform ("its") or
             // its plural. The letters mst do not spell the sign for "must".
             ("<mi>x</mi><mi>s</mi>", "⠭⠎", "⠰⠭⠎"),
@@ -427,6 +428,10 @@ final class UEBMathTranslatorTests: XCTestCase {
             "<math><mi>ℵ</mi></math>",
             "<math><mo>⊕</mo></math>",
             "<math><mtext>the quick brown fox</mtext></math>",
+            // GTM 1.7.5. Whole words in an expression can require
+            // contractions and a different choice of grade 1 indicators.
+            "<math><mtext>Proportion</mtext><mo>=</mo><mi>x</mi></math>",
+            "<math><mtext>time</mtext><mo>=</mo><mi>t</mi></math>",
             "<math><mn>12x</mn></math>",
             "<math><mfrac><mn>1</mn></mfrac></math>",
             "<not-xml",
@@ -435,6 +440,16 @@ final class UEBMathTranslatorTests: XCTestCase {
             XCTAssertNil(UEBMathTranslator.braille(Data(mathML.utf8), contracted: true), mathML)
             XCTAssertNil(UEBMathTranslator.braille(Data(mathML.utf8), contracted: false), mathML)
         }
+    }
+
+    /// An English word in mtext may be a wordsign. An identifier in mi
+    /// still represents its letters, and grade 1 forbids contractions.
+    func testTextLabelsAndIdentifiers() {
+        let word = Data("<math><mtext>as</mtext></math>".utf8)
+        let letters = Data("<math><mi>as</mi></math>".utf8)
+        XCTAssertNil(UEBMathTranslator.braille(word, contracted: true))
+        XCTAssertEqual(UEBMathTranslator.braille(word, contracted: false), "⠁⠎")
+        XCTAssertEqual(UEBMathTranslator.braille(letters, contracted: true), "⠁⠎")
     }
 
     /// Uncontracted (Grade 1) UEB omits Grade 1 indicators except lowercase a-j directly after digits (RUEB 5.11.1, 6.5.2).

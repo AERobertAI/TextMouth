@@ -118,7 +118,10 @@ package struct UEBMathTranslator {
         "bloodlr boyfr colorbl defr feelgd gadab galfr girlfr guyfr hatelr illpd knockab ladyfr layab lovelr manfr midafn missd newslr poorlypd prcv prcvg prcvr prepd purbl purblly relr repd runab turnab " // l10n: no (internal shortforms)
         + "unac unacly unblfold undcl undcld undcv undcvd undcvg undcvr unfr unfrly unnec unpd unqk unrcvd unrepd unrjc unrjcd unrjcg unrjcgly unrjcr unsd walkab wellpd womanfr" // l10n: no (internal shortforms)
     )
-    private static let proseGroupsigns = "ch gh sh th wh ed er ou ow st ar ing en in of the and for with ea bb cc dd ff gg be con dis".split(separator: " ").map(String.init) // l10n: no (UEB groupsigns)
+    /// GTM 1.7.5. A word can change the indicators for its whole expression.
+    /// Admit short labels and known units. Leave longer prose to liblouis.
+    private static let units = Set("mph kph rpm lbs tsp tbsp mol mmol kcal khz mhz kpa mpa hpa mmhg".split(separator: " ").map(String.init)) // l10n: no (unit abbreviations)
+    private static let contractedPairs = Set("as be do go it of so us ch gh sh th wh ed er ou ow st ar en in".split(separator: " ").map(String.init)) // l10n: no (RUEB 10.1–6)
 
     // MARK: Reading the tree
 
@@ -276,8 +279,7 @@ package struct UEBMathTranslator {
         let lower = word.lowercased(), function = Self.functionNames.contains(lower)
         guard !word.isEmpty, word.allSatisfy({ $0.isASCII && $0.isLetter }),
               node.name == "mi" || node.name == "mtext" || (node.name == "mn" && word.count == 1) || function else { throw Unsupported() }
-        if node.name == "mtext", !function, lower.count > 1, lower != "in",
-           Self.shortforms.contains(lower) || Self.proseGroupsigns.contains(where: lower.contains) { throw Unsupported() }
+        if node.name == "mtext", !function, lower.count > 2, !Self.units.contains(lower) { throw Unsupported() }
         // GTM 9.3. Separate function names from lowercase letters.
         if let last = parts.last?.kind, last.letters, word.first?.isLowercase == true,
            function || last == .function { add("", .blank) }
@@ -437,6 +439,7 @@ package struct UEBMathTranslator {
                     // Mandatory a–j after a digit never count towards word mode.
                     if numeric, let first = value.first, ("a"..."j").contains(first) { cells += "⠰" }
                     if !grade1 && value == "in" && word.count == 1 { cells += "⠔" } // RUEB 10.5
+                    else if !grade1 && kind == .text && Self.contractedPairs.contains(value.lowercased()) { return nil }
                     else { cells += letters(part, grade1: grade1) }
                 } else { cells += value }
                 numeric = part.kind == .number || (numeric && value == "⠲")
