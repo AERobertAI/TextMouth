@@ -606,7 +606,9 @@ final class ProtectedBookReaderTests: XCTestCase {
     func testARowStopsSayingLockedWhenAnotherDeviceTookThePasswordOff() throws {
         try prepare(hasPackage: true)
         let file = book.bookFileURL
-        let library = makeLibrary()
+        // Without the launch's work, whose own look would find the password in the package before the rows are asked.
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
         let phone = PhoneLibraryFixture.rows(of: library)
         /// Whether the iPhone's row of the book says "Locked".
         func phoneSaysLocked() -> Bool? { phone.row(.book(book.id))?.label.contains(ProtectionWording.lockedState) }

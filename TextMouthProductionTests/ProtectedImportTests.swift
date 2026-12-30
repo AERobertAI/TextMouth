@@ -83,13 +83,14 @@ final class ProtectedImportTests: XCTestCase {
         }.sorted()
     }
 
-    /// No file of `package` holds the fixture's heading, in any case, and its record's index is empty.
+    /// No file of `package` holds the fixture's heading, in any case, and its record's index is empty, or gone as the
+    /// library's look at the locked book leaves it.
     private func assertNoZebra(in package: URL) throws {
         for name in try files(in: package) {
             let data = try Data(contentsOf: URL(fileURLWithPath: package.resolvingSymlinksInPath().path + name))
             XCTAssertNil(String(decoding: data, as: UTF8.self).lowercased().range(of: "zebra"), "\(name) holds a heading")
         }
-        XCTAssertEqual(try BookInfo.load(from: package).contentIndex?.chapters.count, 0)
+        XCTAssertEqual(try BookInfo.load(from: package).contentIndex?.chapters.count ?? 0, 0)
     }
 
     /// No file of `package` holds `words` in plain bytes.
@@ -714,7 +715,9 @@ final class ProtectedImportTests: XCTestCase {
         let imported = try FileImportService.importFileWithReport(from: try lockedPDF())
         let book = imported.book
         let package = book.tmbDirectory
-        let before = try files(in: package)
+        // The library's look at the locked book retires the empty index of its import, whenever it comes to it.
+        let index = "/" + TextMouthPaths.contentIndexFileName
+        let before = try files(in: package).filter { $0 != index }
         let library = LibraryViewModel()
         library.library = Library(books: [book])
         let reader = ReaderViewModel(
@@ -747,10 +750,11 @@ final class ProtectedImportTests: XCTestCase {
         try assertNoZebra(in: package)
 
         reader.close()
+        let after = try files(in: package).filter { $0 != index }
         if keepingText {
-            XCTAssertEqual(try files(in: package), (before + ["/" + SealedText.name]).sorted(), "only a sealed reading")
+            XCTAssertEqual(after, (before + ["/" + SealedText.name]).sorted(), "only a sealed reading")
         } else {
-            XCTAssertEqual(try files(in: package), before, "opening, reading, and closing wrote no file")
+            XCTAssertEqual(after, before, "opening, reading, and closing wrote no file")
         }
         try assertNoWords(in: package, "after the book was open")
     }

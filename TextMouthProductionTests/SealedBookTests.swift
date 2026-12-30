@@ -1234,7 +1234,8 @@ final class SealedBookTests: XCTestCase {
         let feedReason = await library.protectionRefusal(for: article, changing: false)
         XCTAssertEqual(feedReason, ProtectionWording.feedRefusal)
         XCTAssertThrowsError(try BookProtection.apply(.protect(password), to: article))
-        let cloud = MaintenanceFileAccess(isDataless: { $0 == book.bookFileURL })
+        // By its name: a listing of the package spells the folders before it in its own way.
+        let cloud = MaintenanceFileAccess(isDataless: { $0.lastPathComponent == book.bookFileURL.lastPathComponent })
         let cloudReason = await library.protectionRefusal(for: book, changing: false, access: cloud)
         XCTAssertEqual(cloudReason, ProtectionWording.cloudRefusal)
         let sessions = BookTextEditSessions()
@@ -1592,9 +1593,11 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(item.items.first?.files.first?.source, .copy(book.bookFileURL))
         let folder = try makeSandboxDirectory("Export")
         let conversions: Set<BookExportKind> = [.markdown, .plainText, .spokenAudio, .transcript]
+        XCTAssertFalse(BookTextEditSessions.canEditText(of: book, isTranscribed: false))
         ProtectionDetector.forget(book.bookFileURL)
         XCTAssertTrue(BookExportService.plan([oldOffer], kinds: conversions, in: folder).files.isEmpty)
-        XCTAssertFalse(BookTextEditSessions.canEditText(of: book, isTranscribed: false))
+        // A row looks at no file, so before the library's first look it can
+        // still offer the edit, which then asks the file itself.
         ProtectionDetector.forget(book.bookFileURL)
         let editable = await BookTextEditSessions.hasText(book)
         XCTAssertFalse(editable, "An action from a stale row cannot start an edit")
