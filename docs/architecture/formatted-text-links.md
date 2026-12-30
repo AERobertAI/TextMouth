@@ -40,8 +40,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#web-links-
   - `VOPROBE formatted-links moveForward 1 0.79 s: spoke "Open example.com in your browser?"`, then `moveForward 2 0.56 s: spoke "Cancel Button"`;
   - after a double tap on Cancel, `question closed true, TextMouth in front true`.
 - After Cancel in the iPhone's question, `cancelLinkQuestion()` gives the page's focus back to the link while VoiceOver runs (`focus(.link)`, as Go Back does).
-  By itself VoiceOver came back to the words before the link: the run above says "Read" there, and in 4 of 4 tries without this.
-  With it VoiceOver was on the link in 10 of 10, and said it within 0.3 seconds (GitHub's iPhone simulator, iOS 27.2).
+  By itself VoiceOver came back to the words before the link, in 4 of 4 tries; with this it was on the link in 10 of 10, and said it within 0.3 seconds (GitHub's iPhone simulator, iOS 27.2).
   VoiceOver is outside the text while the alert is up, so `follow()` holds the page while `linkQuestion` is set, and for five seconds after (`endLinkQuestion`).
   The page tells each pressed link's number (`link`), its place among the page's links, on TextMouth's own pages too; a load forgets it (`askedLink`).
 - Nobody has heard the Mac's links.
@@ -54,7 +53,7 @@ Phase 5: a link of a book's own document ([A book's own document](formatted-text
 - The view cancels the link's navigation like any other; `linkPressed(_:)` hands an address in the book (`bookPath(of:)`) and its fragment to `bookLinkPressed(path:anchor:)`, and every other address to the web link rules above.
 - The script posts `link` with the pressed link's number before the navigation, so the coordinator knows which link it was (`pressedLink`, if the navigation comes within 2 seconds).
 - A place in the document shown is the page's to find (`goToAnchor`): by id or name, it is scrolled to, and focus goes to the block that holds it or the first after it.
-  A place the page does not hold, or one in a part hidden as another chapter's, goes nowhere.
+  A place on another page of the book, or in a part of the document read as another chapter, is shown there (`turnPage`, `showChapter`), and one the document does not hold goes nowhere.
 - Another file is shown as the chapter read from it (`chapterIndex(forDocument:of:)`), with focus at the place once it is set up; a file that is no one chapter's (a picture, a document outside the reading order, one several chapters share) goes nowhere.
 - On TextMouth's page, `FormattedMarkdownWriter` writes each Markdown mark as a `doc-noteref` link with the same localized name as an EPUB footnote (`BookContentWording.footnoteLink`).
   The raised number is outside the text map and `selectedWords` omits it when exporting a selection.
