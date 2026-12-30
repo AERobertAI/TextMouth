@@ -188,10 +188,10 @@ final class TemporaryBook: Sendable {
         guard FolderContents.isFolder(source) else { return FileStamp(of: source)?.byteCount ?? 0 }
         var total: Int64 = 0
         try ImportCancellation.attempt {
-            try FolderContents.allRegularFilePaths(in: source) { attributes in
+            try FolderContents.allRegularFilePaths(in: source, checkingFile: { attributes in
                 try ImportCancellation.throwIfCancelled()
                 total = total.clampedPlus((attributes[.size] as? NSNumber)?.int64Value ?? 0)
-            }
+            })
         }
         return total
     }

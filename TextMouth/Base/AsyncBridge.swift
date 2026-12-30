@@ -74,7 +74,7 @@ package enum AsyncBridge {
         let privateBook = DiagnosticLog.protectedBookID
         let task = Task.detached(priority: waitPriority(for: Task.currentPriority)) {
             do {
-                outcome.store(.success(try await DiagnosticLog.$protectedBookID.withValue(privateBook, operation: operation)))
+                outcome.store(.success(try await DiagnosticLog.$protectedBookID.withValue(privateBook) { try await operation() }))
             } catch {
                 outcome.store(.failure(error))
             }
