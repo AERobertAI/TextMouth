@@ -62,7 +62,8 @@ import TextMouthParsers
 ///      the removal begins, slid back over words the removal ends with that
 ///      also end the text before it, as Git slides a change, though never
 ///      out of the chapter where the text after the removal begins; in a
-///      replaced stretch, where what replaced it begins.
+///      replaced stretch, where what replaced it begins. In a PDF an exact
+///      join of the two old halves on the same page keeps the marked letter.
 ///    - **Moved text:** a place whose words are gone from their spot follows
 ///      them, however far, when its saved words' one best spot in the new
 ///      text holds its own word (the first after it) and lies in text the
@@ -352,6 +353,9 @@ struct PlaceRelocator: Sendable {
         return bySavedWords(words.anchor, savedAt: saved, unsure: unsure)
     }
 
+    /// A line ending can break a word at a visible or discretionary hyphen.
+    private static let pdfDivisions = ["- ", "‐ ", "\u{AD} "]
+
     /// A word split at a line break can be the first substantive word
     /// on the page. Before the diff needs to guess, try the whole saved
     /// passage with printed divisions closed. Both quotes must stand
@@ -359,7 +363,7 @@ struct PlaceRelocator: Sendable {
     private func rejoinedPDFPlace(at start: TextPlace, anchor: TextAnchor) -> Result? {
         guard let pages = pdfPages, let page = pdfPage(at: start) else { return nil }
         var joined = anchor
-        for division in ["- ", "‐ ", "\u{AD} "] {
+        for division in Self.pdfDivisions {
             joined.before = joined.before.replacingOccurrences(of: division, with: "")
             joined.after = joined.after.replacingOccurrences(of: division, with: "")
         }
@@ -701,7 +705,8 @@ struct PlaceRelocator: Sendable {
         // A place inside a word (as a bookmark nudged clear of another can
         // be) keeps how far into it it was, as the saved-words search keeps
         // it, when it lands on its own word lined up; the measured program
-        // moved it to the word's start. Anywhere else (where what replaced
+        // moved it to the word's start. The two halves of a rejoined PDF
+        // word can also prove the letter. Elsewhere (where what replaced
         // its word or passage begins, or the diff's unsure answer) it lands
         // at a word's start: another word that merely has the same key ("The"
         // beginning the text after a removal, for a place inside "the") is
@@ -734,7 +739,41 @@ struct PlaceRelocator: Sendable {
             return .placed(Result(place: place, finding: .movedByTheDiff(.followedMovedText)))
         }
         guard gone.sure else { return .unsure(Unsure(word: gone.newWord, place: landing(gone.newWord))) }
-        return .placed(Result(place: landing(gone.newWord), finding: .movedByTheDiff(gone.evidence)))
+        let place = rejoinedPDFLetter(at: start, word: word, replacement: gone.newWord) ?? landing(gone.newWord)
+        return .placed(Result(place: place, finding: .movedByTheDiff(gone.evidence)))
+    }
+
+    /// An earlier change on the page can move a divided word as well as
+    /// join it. Keep two bookmarks on their own letters when the entire
+    /// replacement is exactly the two old halves, apart from the break.
+    private func rejoinedPDFLetter(at start: TextPlace, word: Int, replacement: Int) -> TextPlace? {
+        guard let pages = pdfPages, let page = pdfPage(at: start), new.starts.indices.contains(replacement),
+              (old.starts[word]..<old.ends[word]).contains(start.offset) else { return nil }
+        let target = new.start(ofWord: replacement)
+        let whole = target.offset..<new.ends[replacement]
+        guard whole.count > old.ends[word] - old.starts[word],
+              pages.new.index(ofPageAtChapter: target.chapter, offset: target.offset) == page else { return nil }
+
+        let source = old.texts[start.chapter] as NSString
+        let spelling = (new.texts[target.chapter] as NSString).substring(with: NSRange(whole))
+        var match: TextPlace?
+        for other in [word - 1, word + 1] where old.starts.indices.contains(other) {
+            guard old.chapter(ofWord: other) == start.chapter,
+                  pages.old.index(ofPageAtChapter: start.chapter, offset: old.starts[other]) == page else { continue }
+            let first = min(word, other), next = max(word, other)
+            let gap = old.ends[first]..<old.starts[next]
+            guard (1...2).contains(gap.count), old.ends[next] - old.starts[first] - gap.count == whole.count else { continue }
+            let split = source.substring(with: NSRange(gap))
+            guard split == " " || Self.pdfDivisions.contains(split) else { continue }
+            let joined = source.substring(with: NSRange(old.starts[first]..<gap.lowerBound))
+                + source.substring(with: NSRange(gap.upperBound..<old.ends[next]))
+            guard joined.utf16.elementsEqual(spelling.utf16) else { continue }
+            // On three identical fragments either pair could be the one.
+            guard match == nil else { return nil }
+            let offset = start.offset - old.starts[first] - (word == next ? gap.count : 0)
+            match = TextPlace(chapter: target.chapter, offset: target.offset + offset)
+        }
+        return match
     }
 
     /// A sentence can move past a figure, a footnote, or both. Its last
