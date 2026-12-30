@@ -484,6 +484,19 @@ final class EquationSpeechTests: XCTestCase {
         XCTAssertEqual(map.toOriginal(speech.text.utf16.count - 4), text.utf16.count - 4)
     }
 
+    /// Explicitly pronounced marks at both edges stay outside the equation.
+    /// Every word in the expanded fraction still belongs to its first sign.
+    func testPronouncedMarksOnEitherSideOfAnEquation() {
+        let rules = TextSubstitutionService(rules: [SubstitutionRule(pattern: "\u{AD}", replacement: "+")])
+        let speech = ChapterSpeechInputs(
+            chapterIndex: 0, text: "\u{AD}a/b\u{AD}", equations: [EquationMark(end: 4, payload: fraction.payload)],
+            language: "en", repeatedSymbolRule: .standard, punctuationPauseLevel: 0, substitutions: rules.substitutionPass
+        ).prepare()
+        XCTAssertEqual(speech.text, "+a over b+")
+        XCTAssertEqual((0...5).map(speech.offsetMap.toModified), [0, 1, 1, 1, 9, 10])
+        XCTAssertEqual((0...10).map(speech.offsetMap.toOriginal), [0, 1, 1, 1, 1, 1, 1, 1, 1, 4, 5])
+    }
+
     /// Punctuation inside the generated fraction and outside it gets the
     /// same pause. A rule can change both the prose and the spoken sign.
     func testPausesAndSubstitutionsStillApply() throws {

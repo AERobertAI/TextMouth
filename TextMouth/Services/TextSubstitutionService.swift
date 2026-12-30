@@ -126,42 +126,32 @@ struct SubstitutionPass: Equatable, Sendable {
     /// No rules at all: what applies while substitutions are off.
     static let none = SubstitutionPass(rules: [])
 
-    /// `text` with every rule applied in order, each to the text the rules
-    /// before it made, and the map between offsets in `text` and in the
-    /// result.
-    func transform(
-        _ text: String, hyphens: OffsetMap = .identity, through earlier: @autoclosure () -> [OffsetMap] = []
-    ) -> TextTransformation {
+    /// An explicit pattern needs the marked spelling. Rewriting the pattern
+    /// could change a character class or leave a pattern empty.
+    var readsSoftHyphens: Bool { rules.contains { $0.rule.pattern.hasSoftHyphens } }
+
+    /// Restore the runs at their positions after equations, symbols and
+    /// pauses. The earlier maps already count them on both sides.
+    static func restoringSoftHyphens(in text: String, from map: OffsetMap) -> String {
+        let marks = stride(from: 0, to: map.points.count - 1, by: 2).map { index in
+            let first = map.points[index]
+            let count = map.points[index + 1].cumulativeDelta - first.cumulativeDelta
+            return Replacement(range: NSRange(location: first.targetPos, length: 0), replacement: String(repeating: "\u{AD}", count: count))
+        }
+        return applying(marks, to: text)?.text ?? text
+    }
+
+    /// Apply rules in order. When a rule can see a soft hyphen, keep
+    /// both spellings and start the map in the marked one.
+    func transform(_ text: String, marked: (text: String, map: OffsetMap)? = nil) -> TextTransformation {
         guard !rules.isEmpty else { return .identity(text) }
 
         // Apply rules sequentially and compose their coordinate maps. Sorting
         // all rules' breakpoints together mixes different intermediate texts.
-        var current = SearchedText(text)
+        var current = SearchedText(marked?.text ?? text)
+        var joined = SearchedText(text)
+        var omissions = marked?.map ?? .identity
         var stages: [OffsetMap] = []
-        var joined = SearchedText("")
-        var omissions = OffsetMap.identity
-
-        /// Keep the two spellings only while a rule can see a soft hyphen.
-        /// Both searches then follow the same edits in the listener's order.
-        func apply(_ edits: [Replacement], mayHaveMarks: Bool) {
-            guard let stage = Self.applying(edits, to: current.text) else { return }
-            current = SearchedText(stage.text)
-            stages.append(stage.offsetMap)
-            if mayHaveMarks {
-                let plain = stage.text.joiningSoftHyphens
-                joined = SearchedText(plain.text)
-                omissions = plain.map
-            }
-        }
-
-        // Restore the exact runs for an explicit pattern only. Rewriting a
-        // regex could change a character class or turn a pattern empty.
-        if hyphens.hasChanges, rules.contains(where: { $0.rule.pattern.hasSoftHyphens }) {
-            let marks = hyphens.deletions(through: earlier()).map {
-                Replacement(range: NSRange(location: $0.offset, length: 0), replacement: String(repeating: "\u{AD}", count: $0.length))
-            }
-            apply(marks, mayHaveMarks: true)
-        }
 
         for rule in rules {
             let edits: [Replacement]
@@ -170,8 +160,14 @@ struct SubstitutionPass: Equatable, Sendable {
             } else {
                 edits = replacements(of: rule, in: &current)
             }
-            guard !edits.isEmpty else { continue }
-            apply(edits, mayHaveMarks: omissions.hasChanges || rule.rule.replacement.hasSoftHyphens)
+            guard !edits.isEmpty, let stage = Self.applying(edits, to: current.text) else { continue }
+            current = SearchedText(stage.text)
+            stages.append(stage.offsetMap)
+            if omissions.hasChanges || rule.rule.replacement.hasSoftHyphens {
+                let plain = stage.text.joiningSoftHyphens
+                joined = SearchedText(plain.text)
+                omissions = plain.map
+            }
         }
         if omissions.hasChanges {
             stages.append(omissions)
@@ -623,8 +619,10 @@ final class TextSubstitutionService: ObservableObject {
     /// Apply all enabled rules to the text, returning the modified text and an offset mapping.
     func transform(_ text: String) -> TextTransformation {
         let (joined, hyphens) = text.joiningSoftHyphens
-        let result = substitutionPass.transform(joined, hyphens: hyphens)
-        guard hyphens.hasChanges else { return result }
+        let pass = substitutionPass
+        guard hyphens.hasChanges else { return pass.transform(joined) }
+        if pass.readsSoftHyphens { return pass.transform(joined, marked: (text, hyphens)) }
+        let result = pass.transform(joined)
         return TextTransformation(modifiedText: result.modifiedText, offsetMaps: [hyphens] + result.offsetMap.stages)
     }
 

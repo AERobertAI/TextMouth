@@ -148,6 +148,45 @@ final class SoftHyphenEffectTests: XCTestCase {
         XCTAssertEqual(inputs("page", rules: pass).prepare().text, "paper")
     }
 
+    /// A listener can give the mark itself a pronunciation. Starting at
+    /// that mark must read it, and the neighbouring letter has its own place.
+    @MainActor
+    func testExplicitMarkKeepsItsPlaceEvenAtTheEdgeOfAChapter() {
+        let service = TextSubstitutionService(rules: [SubstitutionRule(pattern: "\u{AD}", replacement: "+")])
+        for text in ["\u{AD}", "\u{AD}b\u{AD}", "🧵\u{AD}\u{AD}\u{AD}b", "\u{AD}e\u{AD}\u{301}"] {
+            let spoken = inputs(text, rules: service.substitutionPass).prepare()
+            let preview = service.transform(text)
+            let expected = text.replacingOccurrences(of: "\u{AD}", with: "+", options: .literal)
+            XCTAssertEqual(spoken.text, expected)
+            XCTAssertEqual(preview.modifiedText, expected)
+            for map in [spoken.offsetMap, preview.offsetMap] {
+                for offset in 0...text.utf16.count {
+                    XCTAssertEqual(map.toModified(offset), offset, "\(expected) at \(offset)")
+                    XCTAssertEqual(map.toOriginal(offset), offset, "\(expected) at \(offset)")
+                }
+            }
+        }
+    }
+
+    /// Restoring an explicit spelling must account for the pauses that
+    /// precede it, without skipping the rule at either end of the word.
+    @MainActor
+    func testMarksKeepTheirOwnPlacesAroundPausesAndSymbolRuns() {
+        let source = "\u{AD}Wait. \u{AD}\u{AD}go\u{AD} ==== \u{AD}stop\u{AD}"
+        let rules = TextSubstitutionService(rules: [SubstitutionRule(pattern: "\u{AD}", replacement: "+")])
+        let speech = ChapterSpeechInputs(
+            chapterIndex: 0, text: source, repeatedSymbolRule: .init(style: .leaveOut, threshold: 4, symbols: "="),
+            punctuationPauseLevel: 1, substitutions: rules.substitutionPass
+        ).prepare()
+        let expected = "+Wait.. ++go+ .. +stop+"
+        XCTAssertEqual(speech.text, expected)
+        let original = source.utf16.enumerated().filter { $0.element == 0xAD }.map(\.offset)
+        let spoken = expected.utf16.enumerated().filter { $0.element == 0x2B }.map(\.offset)
+        XCTAssertEqual(original.map(speech.offsetMap.toModified), spoken)
+        XCTAssertEqual(spoken.map(speech.offsetMap.toOriginal), original)
+        XCTAssertEqual(speech.offsetMap.toModified(source.utf16.count), expected.utf16.count)
+    }
+
     // MARK: - The reader
 
     /// The chapter is supplied in memory. No load of the fixture's nonexistent file can replace it.

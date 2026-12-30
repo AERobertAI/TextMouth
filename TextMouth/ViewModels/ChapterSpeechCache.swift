@@ -174,15 +174,29 @@ struct ChapterSpeechInputs: Equatable, Sendable {
         // picture that stands inside a skipped section.
         let excluded = skippedRanges + silentPictureRanges
         let (filteredText, filterMap) = SkippedSectionFilter.removing(excluded, from: text)
-        let (words, hyphens, equationMap) = Self.spokenWords(
+        var (words, hyphens, equationMap) = Self.spokenWords(
             in: filteredText, marks: equations, language: language, filter: filterMap
         )
-        let (symbolText, symbolMap) = repeatedSymbolRule.apply(to: words)
-        let (pausedText, pauseMap) = ReaderViewModel.applyPunctuationPauses(symbolText, level: punctuationPauseLevel)
-        let substituted = substitutions.transform(pausedText, hyphens: hyphens, through: [equationMap, symbolMap, pauseMap])
+        var (symbolText, symbolMap) = repeatedSymbolRule.apply(to: words)
+        var (pausedText, pauseMap) = ReaderViewModel.applyPunctuationPauses(symbolText, level: punctuationPauseLevel)
+        // An explicit rule can turn a silent mark into a spoken word.
+        // Keep its own place until the rules finish, or a seek to the
+        // mark would skip that word. Reuse the book's spelling when able.
+        var marked: (text: String, map: OffsetMap)?
+        if hyphens.hasChanges, substitutions.readsSoftHyphens {
+            if equationMap.hasChanges || symbolMap.hasChanges || pauseMap.hasChanges {
+                hyphens.carryDeletions(through: &equationMap)
+                hyphens.carryDeletions(through: &symbolMap)
+                hyphens.carryDeletions(through: &pauseMap)
+                marked = (SubstitutionPass.restoringSoftHyphens(in: pausedText, from: hyphens), hyphens)
+            } else {
+                marked = (filteredText, hyphens)
+            }
+        }
+        let substituted = substitutions.transform(pausedText, marked: marked)
         var stages = [filterMap, symbolMap, pauseMap]
         if equationMap.hasChanges { stages.insert(equationMap, at: 1) }
-        if hyphens.hasChanges { stages.insert(hyphens, at: 1) }
+        if hyphens.hasChanges && marked == nil { stages.insert(hyphens, at: 1) }
         let earlierStages = ComposedOffsetMap(stages: stages)
         // An omitted picture's place maps back to the end of the cut,
         // while a surviving one maps back to itself. Use the two binary
