@@ -117,7 +117,7 @@ A local feed uses its parser's size and item limits without a base URL or networ
 A repaired or partial list would be indistinguishable from a complete response, so the command requires a complete feed or OPML file.
 
 ## The channel to the running app
-<!-- id: terminal-channel; keys: FR132, Unix socket, AppRequest, AppAnswer, getpeereid, version, notYet, open and import; src: TextMouth/Platform/macOS/Terminal/AppChannel.swift, TextMouth/Platform/macOS/Terminal/AppRequest.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift -->
+<!-- id: terminal-channel; keys: FR132, Unix socket, AppRequest, AppAnswer, getpeereid, version, notYet, open and import; src: TextMouth/Platform/macOS/Terminal/AppChannel.swift, TextMouth/Platform/macOS/Terminal/AppRequest.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift; status: incomplete; issues: B391 -->
 
 Only the app writes its library, so a command that changes it asks the app that runs.
 `AppChannelListener` listens on the Unix socket `Terminal/app` below `MachineLocalPaths.root`, from the first Library window until the app quits.
@@ -133,7 +133,8 @@ The TextMouth that started last takes the socket over.
 None removes the file as it quits, since it may be the next one's.
 If it can't listen, `TERMINAL_CHANNEL` in the debug log says why, and the next Library window tries again.
 
-`AppCaller.ask` opens the app in the background if none runs, and asks again for a minute while there is no answer or `notYet`.
+`AppCaller.ask` opens the app if none runs, and asks again for a minute while there is no answer or `notYet`.
+It asks macOS to leave the app in the background, but after a real removal the app has stood in front, for a cause not known yet (B391).
 It sends a removal only once, since a lost answer doesn't tell whether the book has gone.
 An app that has long been open without listening, unless the command opened it, or that answers in another version, is from before an update.
 
@@ -175,4 +176,5 @@ Another test saves two later outputs during the first password prompt and checks
 `AppChannelTests` has both ends of the channel in a temporary folder, `AppRequestTests` the app's answers and removals, and `TMouthDeleteTests` the command as it is typed.
 A folder stands in for the Trash, and no test looks for the app that runs.
 `Scripts/agents/probes/tmouth-delete/run.py`, a [program of a shared list](../developer/testing-github-list.md#time-limits-and-logs-of-a-part), runs the built command and app on GitHub's Macs.
-Only it shows that the command finds or opens the app, once and in the background, and that files reach the real Trash.
+Only it shows that the command finds or opens the app, and only once, and that files reach the real Trash.
+Its check that the same app stays in front fails while B391 is open.

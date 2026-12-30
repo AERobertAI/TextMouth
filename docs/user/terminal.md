@@ -175,7 +175,7 @@ These commands read the last saved library and never add a book, change a bookma
 `--data-dir` takes the folder that contains `library.json`.
 
 ## Removing books
-<!-- id: terminal-delete; keys: delete, rm, Trash, --force, --keep-files, --yes, open now, did not answer; src: TextMouth/Platform/macOS/Terminal/TMouthDelete.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Platform/macOS/Terminal/LibraryViewModel+AppRequests.swift -->
+<!-- id: terminal-delete; keys: delete, rm, Trash, --force, --keep-files, --yes, open now, did not answer; src: TextMouth/Platform/macOS/Terminal/TMouthDelete.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Platform/macOS/Terminal/LibraryViewModel+AppRequests.swift; status: incomplete; issues: B391 -->
 
 ```sh
 tmouth delete "Crates and Pages"
@@ -200,7 +200,8 @@ Give the whole title, in capitals or not, or the ID from `tmouth list`.
 If a title belongs to several books, you get the ID of each.
 If any name fits no book or several, the command removes none of the books you named.
 
-If TextMouth is closed, the command opens it behind Terminal, says "TextMouth is open now." and leaves it open.
+If TextMouth is closed, the command opens it, says "TextMouth is open now." and leaves it open.
+TextMouth can come to the front by that: go back to Terminal to answer the question.
 A book stays while it is open, plays or is being worked on, and so does an episode or article of a feed.
 After Edit Text a book stays until you have quit TextMouth, which can't tell when you are done in your editor.
 The command says why and goes on to the next book.
