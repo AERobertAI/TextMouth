@@ -464,6 +464,17 @@ final class ReaderHeadingPauseTests: XCTestCase {
         }
     }
 
+    /// A timer for the end of the heading stops where the chapter playing ends, and Play goes on with the next one not skipped.
+    func testEndOfHeadingStopsBeforeASkippedChapter() throws {
+        let reader = try reader(skipping: ["Fares"], initialPause: 0)
+        reader.startSleepTimer(duration: .endOfHeading)
+        XCTAssertEqual(reader.sleepTimerNextHeading?.text, "Timetable")
+        reader.audioPlaybackService.onPlaybackFinished?()
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 2, offset: 0))
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertEqual(reader.lastAnnouncement, ReaderViewModel.sleepTimerStoppedAtHeadingEndAnnouncement)
+    }
+
     /// With every later chapter skipped, the book ends where it stands.
     func testAnAudiobookEndsBeforeItsSkippedLastChapters() throws {
         let reader = try reader(skipping: ["Fares", "Timetable"], initialPause: 0)
