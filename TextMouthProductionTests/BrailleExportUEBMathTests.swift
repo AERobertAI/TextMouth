@@ -111,6 +111,46 @@ final class BrailleExportUEBMathTests: XCTestCase {
         }
     }
 
+    /// Offsets count scalars even in styled text. The list mark moves the
+    /// equation, a page starts a new block, and a partial selection stays print.
+    func testCompleteEquationsKeepTheirPlace() throws {
+        let eq = try equation("<msup><mi>x</mi><mn>2</mn></msup>")
+        var whole = ExportRun(eq.reading, isStrong: true)
+        whole.equation = eq
+        var part = whole
+        part.text = "x"
+        let label = "e\u{301} "
+        let runs = [ExportRun(label, isEmphasis: true), whole]
+        let page = ExportPageBreak(label: "2", id: "p2")
+        let table = ExportTable(rows: [["a", runs.plainText]], hasHeaderRow: false,
+                                pictureCells: [ExportPictureCell(row: 0, column: 1, runs: runs)])
+        let item = ExportListItem(number: nil, blocks: [.paragraph(runs)])
+        let document = ExportDocument(
+            book: ExportBookDetails(title: ""),
+            titleHeading: ExportHeading(level: 1, runs: [whole], id: "title"),
+            blocks: [
+                .pageBreak(ExportPageBreak(label: "1", id: "p1")),
+                .list(ExportList(isOrdered: true, start: 3, depth: 0, items: [item], style: nil)),
+                .table(table),
+                .paragraph([part, ExportRun("", pageBreak: page), whole]),
+            ]
+        )
+        let blocks = BrailleExportBlocks.printBlocks(of: document)
+        XCTAssertEqual(blocks.map(\.equations.count), [1, 1, 1, 0, 1])
+        XCTAssertEqual(blocks.map { $0.equations.first?.range.lowerBound }, [0, 6, 6, nil, 0])
+        XCTAssertEqual(blocks.last?.pagesBefore, ["2"])
+        XCTAssertEqual(blocks.last?.isContinuation, true)
+        for block in blocks {
+            for span in block.equations {
+                let text = block.block.text.unicodeScalars.dropFirst(span.range.lowerBound).prefix(span.range.count)
+                XCTAssertEqual(String(text), eq.reading)
+                XCTAssertEqual(span.mathML, eq.mathML)
+            }
+        }
+        let joined = BrailleExportBlocks.printBlocks(of: document, includesPages: false)
+        XCTAssertEqual(joined.last?.equations.first?.range.lowerBound, 1)
+    }
+
     /// Non-UEB tables keep the plain reading even when equations are present.
     func testNonUEBTableKeepsPlainReading() throws {
         let frac = try equation("<mfrac><mi>a</mi><mi>b</mi></mfrac>")
