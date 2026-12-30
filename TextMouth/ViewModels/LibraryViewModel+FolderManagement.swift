@@ -305,7 +305,7 @@ extension LibraryViewModel {
         var removed = Set<UUID>()
         for original in booksToRemove {
             if countedIDs?.contains(original.id) == false {
-                failures.append("\(original.title): \(RemovalText.libraryChanged)")
+                failures.append(SentenceWording.labelled(original.title, RemovalText.libraryChanged))
                 continue
             }
             if let refusal = packageRemovalRefusal(original) {
@@ -319,14 +319,14 @@ extension LibraryViewModel {
                 _ = try removeWithFiles(book, shared: shared, removed: removed, pending: &pending)
                 removed.insert(book.id)
             } catch {
-                failures.append("\(book.title): \(error.localizedDescription)")
+                failures.append(SentenceWording.labelled(book.title, error.localizedDescription))
             }
         }
 
         let folderDiskURL = TextMouthPaths.libraryDir
             .appendingPathComponent(path, isDirectory: true)
         if failures.isEmpty, shared.containsBook(in: folderDiskURL, remaining: library.books) {
-            failures.append("\(folder.name): \(RemovalText.libraryChanged)")
+            failures.append(SentenceWording.labelled(folder.name, RemovalText.libraryChanged))
         }
         if failures.isEmpty {
             do {
@@ -344,7 +344,7 @@ extension LibraryViewModel {
                 _ = library.removeFolderAndContents(id: folder.id, keepingFolders: stayed)
             } catch {
                 let reason = recentlyDeleted == nil ? error.localizedDescription : RemovalText.libraryChanged
-                failures.append("\(folder.name): \(reason)")
+                failures.append(SentenceWording.labelled(folder.name, reason))
             }
         }
         saveRemoval(pending, handedOver: !shared.sharedKeys.isEmpty)

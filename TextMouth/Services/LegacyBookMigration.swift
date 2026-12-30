@@ -246,7 +246,7 @@ struct LegacyMigrationReport: Equatable {
     /// One "Title: what happened" line per book, up to `booksNamedInAlert`,
     /// then a line that counts the rest and says where they are listed.
     private static func lines(_ issues: [Issue]) -> String {
-        var lines = issues.prefix(booksNamedInAlert).map { "\($0.title): \($0.reason)" }
+        var lines = issues.prefix(booksNamedInAlert).map { SentenceWording.labelled($0.title, $0.reason) }
         let unnamed = issues.count - booksNamedInAlert
         if unnamed > 0 {
             // Translators: Library migration alert, last line. %1$lld: unlisted book count. %2$@: debug log file path.

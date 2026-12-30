@@ -288,7 +288,7 @@ extension LibraryViewModel {
     /// away. `cloud` says where its files are, for the iPhone, where a
     /// download under way keeps it too.
     func workRefusal(of book: Book, cloud: (UUID) -> BookCloudState? = { _ in nil }) -> String? {
-        guard !audioEditorIsAtWork(book.id) else { return "\(book.title): \(RecentlyDeletedWording.busy)" }
+        guard !audioEditorIsAtWork(book.id) else { return SentenceWording.labelled(book.title, RecentlyDeletedWording.busy) }
         return PhoneLibraryEdit.fileRefusal(
             for: CollectionOfOne(book), moving: false, transcribing: TranscribedBooks.shared.transcribingBookID,
             exporting: BookExportModel.booksBeingExported, cloud: cloud
@@ -304,7 +304,7 @@ extension LibraryViewModel {
         if let reason = textEncodingChangeRefusal(of: book) { return reason }
         if audioEditActivity.isBeingEdited(book.id) || textEditSessions.isEditing(book.id)
             || BookManifestEditSessions.shared.isEditing(book.id) || booksBeingFreed.contains(book.id) {
-            return "\(book.title): \(RecentlyDeletedWording.busy)"
+            return SentenceWording.labelled(book.title, RecentlyDeletedWording.busy)
         }
         return nil
     }
