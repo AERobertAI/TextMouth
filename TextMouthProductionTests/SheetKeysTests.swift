@@ -648,7 +648,9 @@ final class SheetKeysTests: XCTestCase {
         let button = clientControls(in: hosting).first { $0.label == HeadingNavigatorView.currentHeadingTitle }
         XCTAssertEqual(button?.accessibilityHelp(), "Finds the heading being read in this list. Shortcut: Control + C.")
 
-        reader.navigateToHeading(reader.headings[150])
+        // A missing heading should fail this test and leave the host running (Q86).
+        let heading = try XCTUnwrap(reader.headings.dropFirst(150).first, "Page 50 of part 2 is missing")
+        reader.navigateToHeading(heading)
         XCTAssertTrue(waitUntil(timeout: 10) { reader.currentChapterIndex == 1 })
         // The sheet hears of the book's place a turn later.
         settle(hosting, seconds: 0.3)
