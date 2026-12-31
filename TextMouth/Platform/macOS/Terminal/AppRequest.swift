@@ -53,6 +53,12 @@ struct FoundBook: Codable, Equatable, Sendable {
 
     /// The title and the author on one line, as `tmouth list` prints them.
     var titleAndAuthor: String {
+        Self.credit(title: title, author: author)
+    }
+
+    /// Format a listing without changing the exact name a pending removal
+    /// compares with the current library row before it can proceed.
+    static func credit(title: String, author: String?) -> String {
         [title, author].compactMap { $0 }.joined(separator: ", ")
     }
 }
