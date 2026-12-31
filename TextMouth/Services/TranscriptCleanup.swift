@@ -269,15 +269,18 @@ struct TranscriptCleanup: Sendable {
     /// any case, and how many times.
     private static func replacingLetters(of rule: TranscriptCleanupRule, in text: String) -> (String, Int) {
         var output = ""
-        var rest = text[...]
+        var copiedUpTo = text.startIndex
         var count = 0
-        while let range = rest.range(of: rule.pattern, options: .caseInsensitive) {
-            output += rest[..<range.lowerBound]
-            output += adapted(rule.replacement, toMatch: String(rest[range]))
-            rest = rest[range.upperBound...]
+        LiteralRuleSearch.enumerate(rule.pattern, in: text, caseSensitive: false) { match in
+            // Keep the original spelling for the replacement's case and
+            // copy everything between the accepted matches unchanged.
+            guard let range = Range(match, in: text) else { return }
+            output += text[copiedUpTo..<range.lowerBound]
+            output += adapted(rule.replacement, toMatch: String(text[range]))
+            copiedUpTo = range.upperBound
             count += 1
         }
-        return count == 0 ? (text, 0) : (output + rest, count)
+        return count == 0 ? (text, 0) : (output + text[copiedUpTo...], count)
     }
 
     // MARK: - Case and Examples

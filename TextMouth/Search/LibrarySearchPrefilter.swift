@@ -27,7 +27,7 @@ import TextMouthBase
 ///   text that holds neither's bytes: e and a combining acute for é, ʼ and n
 ///   for ŉ, 1, the fraction slash, and 4 for ¼. So is an apostrophe or a double quotation mark, which
 ///   may be of another kind in the text (`BookTextSearch.Matcher`). A space
-///   may be, too, so a typesetter's space is a special character for it, and
+///   or hyphen may be, too, so its typeset forms are special characters, and
 ///   a soft hyphen is one for any anchor it can stand inside.
 ///
 /// So a chapter may hold a match only when it holds the anchor's bytes, or a
@@ -80,6 +80,7 @@ package struct LibrarySearchPrefilter: Sendable {
             !(LibrarySearchSpecials.standsFor(value, ignoringCase: ignoring) ?? Set(0...0x7F)).isDisjoint(with: anchorCharacters)
         }
         if anchorCharacters.contains(UInt8(ascii: " ")) { specials.formUnion(typesetSpaces.joined()) }
+        if anchorCharacters.contains(UInt8(ascii: "-")) { specials.formUnion(typesetHyphens) }
         // The matcher leaves soft hyphens out, so one may stand between any two characters of the anchor.
         if anchor.count > 1 { specials.insert(0xAD) }
         self.specials = specials
