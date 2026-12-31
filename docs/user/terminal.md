@@ -68,6 +68,9 @@ In the headings list, the number before each heading is the chapter to give to `
 Several headings can be in the same chapter.
 For an audiobook, use `--headings` to list its chapters or `info` for details such as the duration.
 Neither command plays the book.
+`info` lists every author the document names separately.
+In the JSON from `info`, `list` and `search`, `author` is the first name or `null`.
+For several authors, `authors` lists all of them in order, including the first.
 
 For a file with a password, enter it when prompted in Terminal.
 The command asks once with typing hidden.
@@ -111,6 +114,7 @@ For a pipe, `tmouth convert - -t txt` saves `stdin.txt` in Terminal's current fo
 Each prints the path it saved.
 `tmouth convert -h` lists the formats available in this copy of TextMouth.
 The writers use their starting options in [Export](exporting-books.md), but leave a book's pictures out.
+They keep [the book's authors](exporting-books.md#titles-authors-and-links) even when you convert a file outside the Library.
 To keep pictures, use Export… in TextMouth.
 
 Choose an existing folder outside the library and any book package.
@@ -157,22 +161,21 @@ tmouth --data-dir "Library copy" list --json
 `list` gives the title, up to two authors and the number of any others, then the ID.
 `search` looks in the title, every author's name and the saved reading text on this Mac.
 It gives the first matching passage per book when it finds one in the text.
-In the `--json` output of both commands, `author` is the first name or `null`.
-For a book with several authors, `authors` lists all of them, including the first.
+For the author fields in `--json` output, see [Read a file](#read-a-file).
 
 With either command, give `--folder` the folder's name in the library, including any parent folders separated by `/`.
 It includes books in all the folders inside that one.
 Give `--limit` a positive whole number to stop after that many matching books, in library order.
 The straight apostrophes and quotation marks of your keyboard also find a book's curly ones, and a title given to `info` is taken the same way.
 A book whose reading text is in the cloud can still match by title or author.
-A [book with a password](book-passwords.md) can match by title or author alone.
+A [book with a password](book-passwords.md) can match by title or first author alone.
 
 An existing file takes precedence over a title.
 Start a path with `./`, `../` or `/` to ask for a file even if it has gone missing.
 Use the ID from `list` or `search` if a title looks like a path, matches a file or belongs to several books.
 For a library book, `info` gives all the authors and includes saved bookmarks and headings when available.
-For a protected library book it omits them, even if the book is open in TextMouth.
-To read the book, give `tmouth read` the path to the protected file and enter the password in Terminal.
+For a protected library book, it omits the other authors, bookmarks and headings, even if the book is open in TextMouth.
+To see the authors or read the text, give `tmouth info` or `tmouth read` the protected file's path and enter the password in Terminal.
 For an audiobook, `search` can find words in a saved transcript, while `info` gives the recording's chapters.
 These commands read the last saved library and never add a book, change a bookmark or download missing reading text.
 `--data-dir` takes the folder that contains `library.json`.
