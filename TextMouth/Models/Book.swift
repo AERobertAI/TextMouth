@@ -2692,6 +2692,13 @@ extension Book {
         for (field, value) in changes {
             field.set(value, in: &self)
         }
+        // The single-name editor changes the first author. Clearing it
+        // clears the entire credit. Keep an explicit empty list so that
+        // filling from an older package cannot restore the names (B394).
+        if changes[.author] != nil, details.authors != nil {
+            let names = authorNames
+            details.authors = names.count > 1 ? names : []
+        }
         if changes[.series]?.isEmpty == false, details[.seriesNumber] == nil,
            let number = edit.saved[.seriesNumber], !number.isEmpty {
             details[.seriesNumber] = number

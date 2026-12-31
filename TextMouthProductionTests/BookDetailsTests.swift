@@ -51,8 +51,12 @@ final class BookDetailsTests: XCTestCase {
         book.applyMetadataEdit(Book.MetadataEdit(opened: [.author: book.author], saved: [.author: "Jo Duval"]))
         XCTAssertEqual(book.authorNames, ["Jo Duval", "Paola Conti", "Lars Lund"])
         XCTAssertEqual(read.authorNames, names)
-        book.author = Book.unknownAuthor
+        XCTAssertEqual(book.details.authors, book.authorNames)
+        book.applyMetadataEdit(Book.MetadataEdit(opened: [.author: book.author], saved: [.author: Book.unknownAuthor]))
         XCTAssertTrue(book.authorNames.isEmpty)
+        XCTAssertEqual(book.details.filled(from: read.details).authors, [])
+        book.applyMetadataEdit(Book.MetadataEdit(opened: [.author: book.author], saved: [.author: "New credit"]))
+        XCTAssertEqual(book.authorNames, ["New credit"])
     }
 
     /// What a file names becomes values, and what it leaves empty has none,
