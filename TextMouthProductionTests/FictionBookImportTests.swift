@@ -30,12 +30,14 @@ final class FictionBookImportTests: XCTestCase {
         XCTAssertTrue(imported.report.isComplete)
         XCTAssertEqual(book.format, .fictionBook)
         XCTAssertEqual(book.title, "The Tariff Office")
-        XCTAssertEqual(book.author, "Odile P. Banerjee, Quayside")
+        let authors = ["Odile P. Banerjee", "Quayside"]
+        XCTAssertEqual(book.author, authors.first)
+        XCTAssertEqual(book.authorNames, authors)
         XCTAssertEqual(book.epubLanguage, "en")
         XCTAssertEqual(book.epubPublisher, "Pierhead Press")
         XCTAssertEqual(book.epubPublicationDate, "2026")
         XCTAssertEqual(book.epubISBN, "978-0-00-000000-2")
-        XCTAssertEqual(book.details, BookDetails(NamedDetails(series: "Harbour Tales", number: "2")))
+        XCTAssertEqual(book.details, BookDetails(NamedDetails(series: "Harbour Tales", number: "2", authors: authors)))
 
         let cached = try openedContent(of: book)
         XCTAssertEqual(headingLines(of: cached), [
@@ -56,7 +58,7 @@ final class FictionBookImportTests: XCTestCase {
         // An import reads a table's cells with commas (B26), so the direct reader is asked to.
         let direct = try TableExtraction.$current.withValue(TableExtraction()) { try BookParser.parse(url: copy, format: .fictionBook) }
         XCTAssertEqual(direct.title, book.title)
-        XCTAssertEqual(direct.author, book.author)
+        XCTAssertEqual(direct.author, book.authorNames.joined(separator: ", "))
         XCTAssertEqual(direct.chapters.map(\.text), cached.chapters.map(\.text))
     }
 

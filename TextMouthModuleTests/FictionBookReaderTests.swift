@@ -89,7 +89,9 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(metadata.publicationDate, "2026")
         XCTAssertEqual(metadata.isbn, "978-0-00-000000-2")
         XCTAssertEqual(metadata.identifier, "textmouth-sample-tariff")
-        XCTAssertEqual(metadata.details, NamedDetails(series: "Harbour Tales", number: "2"))
+        XCTAssertEqual(metadata.details, NamedDetails(
+            series: "Harbour Tales", number: "2", authors: ["Odile P. Banerjee", "Quayside"]
+        ))
 
         let book = try FictionBookParser.prepareBook(url: url)
         XCTAssertEqual(book.title, metadata.title)

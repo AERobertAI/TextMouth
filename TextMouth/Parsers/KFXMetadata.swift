@@ -75,7 +75,8 @@ package struct KFXMetadata {
         return MOBIBook.Metadata(
             title: (text("title") ?? flat?[KFXSymbol.flatTitle]?.stringValue ?? "").whitespaceCollapsed,
             author: author.whitespaceCollapsed,
-            language: (text("language") ?? flat?[KFXSymbol.flatLanguage]?.stringValue ?? "").whitespaceCollapsed.nonEmpty
+            language: (text("language") ?? flat?[KFXSymbol.flatLanguage]?.stringValue ?? "").whitespaceCollapsed.nonEmpty,
+            details: NamedDetails(authors: authors)
         )
     }
 

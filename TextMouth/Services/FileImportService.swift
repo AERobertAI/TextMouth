@@ -360,6 +360,10 @@ struct ImportedFileMetadata {
     static let epubReaderVersion = "1.2.0"
     /// The DAISY text reader now keeps repeated creators (B390).
     static let daisyReaderVersion = "1.2.0"
+    /// The version that keeps repeated names from a FictionBook (B390).
+    static let fictionBookReaderVersion = "1.2.0"
+    /// MOBI and KFX files may each name several authors separately.
+    static let kindleReaderVersion = "1.1.0"
 
     /// The version of the reader of `format`'s metadata: what a row of that
     /// format is stamped with, and what the launch refresh compares its stamp
@@ -370,7 +374,9 @@ struct ImportedFileMetadata {
         case .braille: return brailleReaderVersion
         case .epub: return epubReaderVersion
         case .daisy: return daisyReaderVersion
-        case .fictionBook, .comic, .audio: return detailsReaderVersion
+        case .fictionBook: return fictionBookReaderVersion
+        case .mobi, .kfx: return kindleReaderVersion
+        case .comic, .audio: return detailsReaderVersion
         default: return readerVersion
         }
     }
@@ -448,7 +454,10 @@ struct ImportedFileMetadata {
         /// names, keeping the defaults for any it leaves empty.
         func adopt(title: String, author: String, details: NamedDetails = NamedDetails()) {
             if !title.isEmpty { metadata.title = title }
-            if !author.isEmpty { metadata.author = author }
+            // A direct reader can give its full credit line as a string.
+            // The library has a separate field for the remaining names.
+            if let first = details.authors?.first { metadata.author = first }
+            else if !author.isEmpty { metadata.author = author }
             metadata.details = details
         }
 
@@ -526,7 +535,7 @@ struct ImportedFileMetadata {
             // that is protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try MOBIParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author)
+                adopt(title: named.title, author: named.author, details: named.details)
             }
         case .kfx:
             // Title and author from the book's metadata fragment (FMT52).
@@ -534,7 +543,7 @@ struct ImportedFileMetadata {
             // protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author)
+                adopt(title: named.title, author: named.author, details: named.details)
             }
         case .email:
             // A single message names its book. A mailbox keeps its filename.
