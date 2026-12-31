@@ -4,15 +4,16 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: feed-settings-on-iphone; keys: iPhone, iOS, Feeds tab, Feed Info options, listening options, parity; src: TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneFeedInfo.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift; status: incomplete; issues: FR56 -->
+<!-- id: feed-settings-on-iphone; keys: iPhone, iOS, Feeds tab, Feed Info options, listening options, parity; src: TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneFeedInfo.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSettingsSheet.swift, TextMouth/Models/ListeningOptionsWording.swift, TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Models/Sync/SyncPlaybackValues.swift; status: incomplete; issues: FU140 -->
 
 - The iPhone's [Feeds settings](feeds-on-iphone.md#settings-for-feeds) include Download on cellular and two switches for [new episodes and articles](feeds-on-iphone.md#new-episodes-and-articles).
   The Mac can post a notification per feed even while TextMouth is in front.
   The iPhone sends one notification for the feeds in a background refresh.
 - A feed's two exceptions to them, List and download and Delete downloads after playing, are in its Feed Settings there too ([Feed Settings and Show Description](feeds-on-iphone.md#feed-settings-and-show-description)).
-- The iPhone's Feed Settings has the feed's listening options, When an episode ends, Skip finished episodes, and Download the next episode before this one ends, in the Mac's words; the Mac's Open the next episode in is left out, as the iPhone has one window.
-  Set a plain folder's options in [Folder Settings](library-window.md#on-the-iphone) on each device, since those choices do not sync (FR56).
-  A folder's [own voice, speed, and pitch](own-voice-and-speed.md) do.
+- With sync on, the Mac and iPhone share a feed's choices for When an episode ends, Skip finished episodes, and Download the next episode before this one ends.
+  Only the Mac offers Open the next episode in, since the iPhone has one window.
+- For a folder of books, set When a book ends and Skip finished books in [Folder Settings](library-window.md#on-the-iphone) on each device.
+  A folder's [own voice, speed, and pitch](own-voice-and-speed.md) sync between devices.
 
 ## Listening on to the next episode
 <!-- id: feeds-listening-next; keys: continue to next book, play next episode, autoplay, queue; src: TextMouth/Models/ListeningOptionsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->

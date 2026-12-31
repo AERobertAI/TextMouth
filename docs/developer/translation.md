@@ -212,10 +212,15 @@ A person or an agent follows these steps from the start.
     - `make check`, for the app's size against the limit (see [Building](building.md), the make check gate).
 11. Name the language in the opening of this page, in the list in [Settings](../user/settings.md) (the interface language), and in the changelog.
 
-## What adding a language still does by hand
-<!-- id: translation-adding-by-hand; keys: wave.py, right-to-left, mirrored window, Arabic, Hebrew, limitation; src: Scripts/l10n/wave.py, Scripts/l10n/l10n.py; status: incomplete; issues: Q18 -->
+## Checking a right-to-left interface
+<!-- id: translation-adding-by-hand; keys: mirrored window, Arabic, Hebrew, layout direction, VoiceOver; src: TextMouthProductionTests/RightToLeftLayoutTests.swift, TextMouthiOSTests/PhoneRightToLeftTests.swift, TextMouthiOSUITests/ArabicRTLUITests.swift -->
 
-Check mirrored windows by hand for right-to-left languages such as Arabic and Hebrew, since the tests do not cover them.
+On the Mac, `RightToLeftLayoutTests` checks slider direction, arrow keys, keyboard shortcuts and the direction of the reading text.
+On the iPhone, `PhoneRightToLeftTests` checks the layout of a value row, shortcuts, page numbers and text direction.
+`ArabicRTLUITests` opens the reader, Library, Search Library, Settings and Shortcuts in Arabic on the iPhone and checks button positions and screen bounds.
+
+For each new right-to-left language, check the windows in that language and listen to the order in which VoiceOver reads the controls.
+Include a book title in Latin letters and a keyboard shortcut beside a translated command.
 
 ## Reviewing a language
 <!-- id: translation-reviewing-language; keys: review, reviewer, Opus, fix categories, reviews folder, native speaker, record; src: Scripts/l10n/wave.py, Scripts/l10n/l10n.py, Scripts/l10n/glossary.json -->
