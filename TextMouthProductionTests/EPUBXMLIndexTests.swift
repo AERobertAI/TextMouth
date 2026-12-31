@@ -28,10 +28,11 @@ final class EPUBXMLIndexTests: XCTestCase {
             let text = (element.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return Book.isUnknownAuthor(text) ? nil : text
         }
-        func hasAuthorRole(_ element: XMLElement, _ refined: [String: String]) -> Bool {
+        /// The role if the package specifies one, including via an EPUB 3 refinement.
+        func role(of element: XMLElement, _ refined: [String: String]) -> String? {
             var role = element.attribute(forName: "opf:role")?.stringValue ?? element.attribute(forName: "role")?.stringValue
             if role == nil, let id = element.attribute(forName: "id")?.stringValue { role = refined[id] }
-            return role?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "aut"
+            return role?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         }
         var roles: [String: String] = [:]
         for meta in xpath(doc, "//*[local-name()='meta'][@refines][@property='role']") {
@@ -39,12 +40,17 @@ final class EPUBXMLIndexTests: XCTestCase {
             let id = refines.hasPrefix("#") ? String(refines.dropFirst()) : refines
             if roles[id] == nil { roles[id] = role }
         }
-        let named = xpath(doc, "//*[local-name()='creator']").filter { name(of: $0) != nil }
-        if let creator = named.first(where: { hasAuthorRole($0, roles) }) ?? named.first { return name(of: creator) }
+        let creators = xpath(doc, "//*[local-name()='creator']")
+        let named = creators.filter { name(of: $0) != nil }
+        // B394 adds one exception to the XPath fallback. When the author
+        // is explicitly Unknown, don't promote an illustrator in its place.
+        let slots = creators.filter { role(of: $0, roles) == nil || role(of: $0, roles) == "aut" }
+        let cleared = !slots.contains { name(of: $0) != nil } && slots.contains { $0.stringValue == Book.unknownAuthor }
+        if !cleared, let creator = named.first(where: { role(of: $0, roles) == "aut" }) ?? named.first { return name(of: creator) }
         let termMetas = xpath(doc, "//*[local-name()='meta'][@property='dcterms:creator']")
         if let found = termMetas.firstResult(name(of:)) { return found }
         let contributors = xpath(doc, "//*[local-name()='contributor']")
-        return contributors.first { name(of: $0) != nil && hasAuthorRole($0, roles) }.flatMap(name(of:))
+        return contributors.first { name(of: $0) != nil && role(of: $0, roles) == "aut" }.flatMap(name(of:))
     }
 
     /// The reference package data: what `EPUBParser.parseOPF` read through XPath.

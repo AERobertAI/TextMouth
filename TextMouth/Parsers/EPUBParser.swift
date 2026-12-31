@@ -739,11 +739,11 @@ package enum EPUBParser {
             }
 
             // Use the same credits as the byte-preserving writer (B393).
-            switch authorEdit(in: doc, index: XMLElementIndex(doc), to: metadata.author) {
+            switch try authorEdit(in: XMLElementIndex(doc), to: metadata.author) {
             case .leave:
                 break
-            case .replace(let creator):
-                creator.stringValue = metadata.author
+            case .replace(let credits, let text):
+                for credit in credits { credit.stringValue = text }
             case .add:
                 if let metadataNode = metadataElement(in: doc) {
                     metadataNode.addChild(newDublinCoreElement("creator", holding: metadata.author, for: metadataNode))
@@ -806,10 +806,11 @@ package enum EPUBParser {
 
     // MARK: - The Author a Package Names
 
-    /// The change, if any, to the primary author of a package.
+    /// One decision for the tree and byte writers. The same author can
+    /// occur several times, in elements of different kinds (B394).
     enum AuthorEdit {
         case leave
-        case replace(XMLElement)
+        case replace([XMLElement], String)
         case add
     }
 
@@ -817,21 +818,38 @@ package enum EPUBParser {
     /// Adding a creator for a name read from a meta or a contributor
     /// would hide that source's other authors on the next read. An edit
     /// of the spelling alone, including an accent's form, still counts.
-    static func authorEdit(in document: XMLDocument, index: XMLElementIndex, to value: String) -> AuthorEdit {
+    static func authorEdit(in index: XMLElementIndex, to value: String) throws -> AuthorEdit {
         let typed = value.trimmingCharacters(in: .whitespacesAndNewlines)
-        let namesNoOne = AuthorPlaceholder.isUnknownAuthor(typed)
-        if let read = authorName(in: document, index: index) {
+        let clearing = AuthorPlaceholder.isUnknownAuthor(typed)
+        let refined = refinements("role", in: index)
+        let credits = authorCredits(in: index, refinedRoles: refined, includingFallbacks: clearing)
+        let targets: [XMLElement]
+        if let first = credits.first, let name = name(of: first) {
+            let read = credits.count > 1 ? NamedDetails.oneLine(name) : name
             if read.hasSameSpelling(as: typed) { return .leave }
-        } else if namesNoOne {
-            return .leave
+            // Clearing just one name would promote the next one, even in a
+            // lower-priority source. Renaming changes only the first name
+            // and its repetitions in the source the reader used.
+            let firstName = NamedDetails.oneLine(read)
+            targets = clearing ? credits : credits.filter { NamedDetails.oneLine($0.stringValue ?? "") == firstName }
+        } else {
+            guard !clearing else { return .leave }
+            // Never fill an empty illustrator's or narrator's credit.
+            let creators = index.elements(named: "creator")
+            guard let empty = creators.first(where: { hasRole("aut", $0, refinedRoles: refined) })
+                    ?? creators.first(where: { roles(of: $0, refinedRoles: refined).isEmpty }) else { return .add }
+            targets = [empty]
         }
 
-        // An edit replaces the first author, or fills an empty creator.
-        // The placeholder alone never needs an element added for it.
-        if let creator = creatorElement(in: document, index: index) ?? index.elements(named: "creator").first {
-            return .replace(creator)
+        // Refuse the whole save before changing a name shared with another
+        // role (such as author and narrator) or replacing nested metadata.
+        for target in targets {
+            guard roles(of: target, refinedRoles: refined).allSatisfy({ $0 == "aut" }),
+                  refinedID(of: target) == nil, !(target.children ?? []).contains(where: { $0 is XMLElement }) else {
+                throw EPUBParserError.writeFailed("The author credit also describes other metadata") // l10n: no (a parser's damage reason)
+            }
         }
-        return namesNoOne ? .leave : .add
+        return .replace(targets, clearing ? AuthorPlaceholder.unknownAuthor : value)
     }
 
     /// The first author, also the name the existing single-field editor
@@ -856,26 +874,28 @@ package enum EPUBParser {
     /// "Unknown", which calibre writes for a book with no author, names no
     /// one, and the next place is read.
     static func authorNames(in index: XMLElementIndex) -> [String] {
-        let names = authorCredits(in: index)
+        let names = authorCredits(in: index, refinedRoles: refinements("role", in: index)).compactMap(name(of:))
         // Keep a single name exactly as older imports read it. With a
         // list, the author field and the first entry must always agree.
         return names.count > 1 ? NamedDetails.names(names) : names
     }
 
-    /// Credits before removing duplicates. Each element is one name,
-    /// regardless of any commas or conjunctions it contains.
-    private static func authorCredits(in index: XMLElementIndex) -> [String] {
-        let roles = refinements("role", in: index)
+    /// The elements the reader and both writers use. The first source
+    /// naming anyone wins, unless every source is needed for a clear.
+    private static func authorCredits(
+        in index: XMLElementIndex, refinedRoles roles: [String: [String]], includingFallbacks: Bool = false
+    ) -> [XMLElement] {
         let creators = authorCreators(in: index, refinedRoles: roles)
-        if !creators.isEmpty { return creators.compactMap(name(of:)) }
+        if !includingFallbacks && !creators.isEmpty { return creators }
 
         let terms = index.elements(named: "meta").filter {
-            $0.attribute(forName: "property")?.stringValue == "dcterms:creator"
-        }.compactMap(name(of:))
-        if !terms.isEmpty { return terms }
-        return index.elements(named: "contributor").filter {
-            hasRole("aut", $0, refinedRoles: roles)
-        }.compactMap(name(of:))
+            $0.attribute(forName: "property")?.stringValue == "dcterms:creator" && name(of: $0) != nil
+        }
+        if !includingFallbacks && !terms.isEmpty { return terms }
+        let contributors = index.elements(named: "contributor").filter {
+            hasRole("aut", $0, refinedRoles: roles) && name(of: $0) != nil
+        }
+        return creators + terms + contributors
     }
 
     /// The `dc:creator` element of `doc` that names the author, when one
@@ -896,14 +916,22 @@ package enum EPUBParser {
     /// other authors and unqualified creators in document order, leaving
     /// out people credited only as translators, narrators or illustrators.
     private static func authorCreators(in index: XMLElementIndex, refinedRoles: [String: [String]]) -> [XMLElement] {
-        let named = index.elements(named: "creator").filter { name(of: $0) != nil }
-        guard let first = named.first(where: { hasRole("aut", $0, refinedRoles: refinedRoles) })
-                ?? named.first(where: { !hasRole("nrt", $0, refinedRoles: refinedRoles) }) ?? named.first else { return [] }
-        let others = named.filter { creator in
-            guard creator !== first else { return false }
+        let creators = index.elements(named: "creator")
+        let named = creators.filter { name(of: $0) != nil }
+        // Once the author slots say Unknown, an illustrator or narrator
+        // left beside them must not become the author. Still try the meta
+        // and contributor sources, and keep the historical fallback for
+        // a package whose only creator has another role (B394).
+        func authorSlot(_ creator: XMLElement) -> Bool {
             let credits = roles(of: creator, refinedRoles: refinedRoles)
             return credits.isEmpty || credits.contains("aut")
         }
+        if !named.contains(where: authorSlot), creators.contains(where: {
+            $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) == AuthorPlaceholder.unknownAuthor && authorSlot($0)
+        }) { return [] }
+        guard let first = named.first(where: { hasRole("aut", $0, refinedRoles: refinedRoles) })
+                ?? named.first(where: { !hasRole("nrt", $0, refinedRoles: refinedRoles) }) ?? named.first else { return [] }
+        let others = named.filter { $0 !== first && authorSlot($0) }
         return [first] + others
     }
 
