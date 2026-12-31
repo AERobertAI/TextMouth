@@ -192,6 +192,45 @@ final class EPUBPackageEditorTests: XCTestCase {
 
     // MARK: - Changed Values
 
+    /// A title-only edit must leave every credit readable, also when
+    /// adding a single creator would hide the entire fallback list (B393).
+    func testATitleChangeLeavesAllAuthorsInTheirOriginalElements() throws {
+        let names = ["F. Patil", "Morin, Claire"]
+        let credits = [
+            """
+            <dc:creator opf:role="aut" opf:file-as="Patil, F.">F. Patil</dc:creator>
+            <dc:creator id="a">Morin, Claire</dc:creator>
+            <meta refines="#a" property="role">aut</meta>
+            """,
+            """
+            <meta property="dcterms:creator">F. Patil</meta>
+            <meta property="dcterms:creator">Morin, Claire</meta>
+            """,
+            """
+            <dc:creator>Unknown</dc:creator>
+            <dc:contributor opf:role="aut">F. Patil</dc:contributor>
+            <dc:contributor opf:role="aut">Morin, Claire</dc:contributor>
+            """
+        ]
+        for elements in credits {
+            let source = """
+                <package xmlns:opf="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <metadata><dc:title>Errata</dc:title>\(elements)</metadata></package>
+                """
+            var typed = try metadata(of: source)
+            typed.title = "Corrections"
+            let expected = source.replacingOccurrences(of: "Errata", with: typed.title)
+            let kept = try edited(source) { $0.title = typed.title }
+            XCTAssertEqual(kept, expected)
+            XCTAssertEqual(try metadata(of: kept).details.authors, names)
+#if os(macOS)
+            let rebuilt = try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: typed)
+            XCTAssertEqual(try PackageShapes.nodes(of: rebuilt), try PackageShapes.nodes(of: expected))
+            XCTAssertEqual(try metadata(of: rebuilt).details.authors, names)
+#endif
+        }
+    }
+
     /// A title with `&`, `<`, `>`, and quotes is escaped as element content
     /// needs, and nothing else moves: not the commented-out title above it.
     func testATitleWithAmpersandAngleBracketsAndQuotesChangesOnlyItsValue() throws {
@@ -501,12 +540,8 @@ final class EPUBPackageEditorTests: XCTestCase {
     /// On the Mac, each result is also compared with what the Mac's writer
     /// (`EPUBParser.updateOPFMetadata`) makes of the same package and edit:
     /// the app reads the two alike, field for field, and Foundation reads
-    /// them alike node for node, white space between elements apart. The one
-    /// difference allowed is the Mac's alone: where no `creator` names
-    /// anyone, it still writes the author it is given, into the first
-    /// creator or a new one, and the byte-keeping writer writes none for an
-    /// author who did not change. There the creators are left out of the
-    /// comparison, and the two still read alike.
+    /// them alike node for node, white space between elements apart.
+    /// Every creator is compared too, even an empty one (B393).
     func testEveryShapeOfPackageTakesEveryEditAsTheMacsWriterDoes() throws {
         var cases = 0
         for shape in PackageShapes.all {
@@ -534,13 +569,7 @@ final class EPUBPackageEditorTests: XCTestCase {
 #if os(macOS)
                 let rebuilt = try EPUBParser.updateOPFMetadata(opfXML: shape.source, file: "content.opf", metadata: typed)
                 XCTAssertEqual(PackageShapes.fields(of: read), PackageShapes.fields(of: try metadata(of: rebuilt)), label)
-                let namesNoOne = AuthorPlaceholder.isUnknownAuthor(typed.author) && AuthorPlaceholder.isUnknownAuthor(opened.author)
-                let leavesCreatorsOut = !shape.aCreatorNamesTheAuthor && (typed.author == opened.author || namesNoOne)
-                XCTAssertEqual(
-                    try PackageShapes.nodes(of: rebuilt, withoutCreators: leavesCreatorsOut),
-                    try PackageShapes.nodes(of: kept, withoutCreators: leavesCreatorsOut),
-                    label
-                )
+                XCTAssertEqual(try PackageShapes.nodes(of: rebuilt), try PackageShapes.nodes(of: kept), label)
 #endif
             }
         }
@@ -1048,8 +1077,6 @@ enum PackageShapes {
     struct Shape: Sendable {
         /// What it is made of, for a failure's message.
         let name: String
-        /// Whether one of its `creator` elements names the author.
-        let aCreatorNamesTheAuthor: Bool
         /// The document.
         let source: String
     }
@@ -1216,7 +1243,6 @@ enum PackageShapes {
                 let parts = [titles[title], creators[creator], publishers[publisher], dates[date]]
                 shapes.append(Shape(
                     name: "\(style.name): " + parts.map(\.name).joined(separator: ", "),
-                    aCreatorNamesTheAuthor: creator >= waysNoCreatorNamesTheAuthor,
                     source: document(style, parts.flatMap(\.lines), onOneLine: shapes.count % 3 == 2)
                 ))
             }
@@ -1273,9 +1299,8 @@ enum PackageShapes {
     /// order, one line each: an element by its name, attributes, namespace
     /// declarations, and namespace; any other node by its kind and text.
     /// The white space between elements is left out unless
-    /// `keepingWhiteSpace`, and `withoutCreators` leaves out every `creator`
-    /// element and what it holds.
-    static func nodes(of xml: String, withoutCreators: Bool = false, keepingWhiteSpace: Bool = false) throws -> [String] {
+    /// `keepingWhiteSpace`.
+    static func nodes(of xml: String, keepingWhiteSpace: Bool = false) throws -> [String] {
         var options: Foundation.XMLNode.Options = [.nodeLoadExternalEntitiesNever]
         if keepingWhiteSpace { options.insert(.nodePreserveWhitespace) }
         let document = try Foundation.XMLDocument(xmlString: xml, options: options)
@@ -1284,7 +1309,6 @@ enum PackageShapes {
         var stack: [Foundation.XMLNode] = (document.children ?? []).reversed()
         while let node = stack.popLast() {
             if let element = node as? Foundation.XMLElement {
-                if withoutCreators, element.localName == "creator" { continue }
                 let attributes = (element.attributes ?? []).map { "\($0.name ?? "")=\($0.stringValue ?? "")" }.sorted()
                 let declared = (element.namespaces ?? []).map { "xmlns:\($0.name ?? "")=\($0.stringValue ?? "")" }.sorted()
                 lines.append("<\(element.name ?? "") \((attributes + declared).joined(separator: " "))> in \(element.uri ?? "no namespace")")

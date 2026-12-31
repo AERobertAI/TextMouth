@@ -738,14 +738,16 @@ package enum EPUBParser {
                 titleNode.stringValue = metadata.title
             }
 
-            // The author goes into the creator that names the author, or else
-            // into the first creator, which named no one. A package without any
-            // creator gets one, unless the author is the placeholder, which
-            // names no one and is not worth an element.
-            if let creator = creatorElement(in: doc) ?? elements(in: doc, matching: creatorPath).first {
+            // Use the same credits as the byte-preserving writer (B393).
+            switch authorEdit(in: doc, index: XMLElementIndex(doc), to: metadata.author) {
+            case .leave:
+                break
+            case .replace(let creator):
                 creator.stringValue = metadata.author
-            } else if !AuthorPlaceholder.isUnknownAuthor(metadata.author), let metadataNode = metadataElement(in: doc) {
-                metadataNode.addChild(newDublinCoreElement("creator", holding: metadata.author, for: metadataNode))
+            case .add:
+                if let metadataNode = metadataElement(in: doc) {
+                    metadataNode.addChild(newDublinCoreElement("creator", holding: metadata.author, for: metadataNode))
+                }
             }
 
             // Update publisher
@@ -804,8 +806,33 @@ package enum EPUBParser {
 
     // MARK: - The Author a Package Names
 
-    /// The XPath naming every `dc:creator` element of a package document.
-    private static let creatorPath = "//*[local-name()='creator']"
+    /// The change, if any, to the primary author of a package.
+    enum AuthorEdit {
+        case leave
+        case replace(XMLElement)
+        case add
+    }
+
+    /// Leave an unchanged author where the package names them (B393).
+    /// Adding a creator for a name read from a meta or a contributor
+    /// would hide that source's other authors on the next read. An edit
+    /// of the spelling alone, including an accent's form, still counts.
+    static func authorEdit(in document: XMLDocument, index: XMLElementIndex, to value: String) -> AuthorEdit {
+        let typed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let namesNoOne = AuthorPlaceholder.isUnknownAuthor(typed)
+        if let read = authorName(in: document, index: index) {
+            if read.hasSameSpelling(as: typed) { return .leave }
+        } else if namesNoOne {
+            return .leave
+        }
+
+        // An edit replaces the first author, or fills an empty creator.
+        // The placeholder alone never needs an element added for it.
+        if let creator = creatorElement(in: document, index: index) ?? index.elements(named: "creator").first {
+            return .replace(creator)
+        }
+        return namesNoOne ? .leave : .add
+    }
 
     /// The first author, also the name the existing single-field editor
     /// reads and writes. Use the caller's element index when available.
