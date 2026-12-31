@@ -667,9 +667,18 @@ final class SheetKeysTests: XCTestCase {
     /// Bookmarks and Search in Book see VoiceOver back to where it stood as they close, also when a bookmark was pressed, as Headings does.
     /// From a text, which can't have the keyboard, macOS alone brings it to the control beside (FU102).
     func testBookmarksAndSearchSeeVoiceOverBack() throws {
-        let (runs, front, mover) = (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover)
-        defer { (VoiceOverLanding.voiceOverRuns, VoiceOverLanding.isFront, VoiceOverLanding.mover) = (runs, front, mover) }
-        VoiceOverLanding.voiceOverRuns = { true }
+        try checkReturns(afterPage: false)
+    }
+
+    /// Bring a previous reader's page to VoiceOver immediately before the four cases (Q84).
+    func testBookmarksAndSearchSeeVoiceOverBackAfterAPage() throws {
+        try checkReturns(afterPage: true)
+    }
+
+    /// Force one earlier state at a time, independently of the order of the other tests.
+    private func checkReturns(afterPage: Bool) throws {
+        let (front, mover, now) = (VoiceOverLanding.isFront, VoiceOverLanding.mover, VoiceOverLanding.now)
+        defer { (VoiceOverLanding.isFront, VoiceOverLanding.mover, VoiceOverLanding.now) = (front, mover, now) }
         VoiceOverLanding.isFront = { _ in true }
         var sent: [ObjectIdentifier] = []
         VoiceOverLanding.mover = { target, _ in sent.append(ObjectIdentifier(target as AnyObject)) }
@@ -680,21 +689,41 @@ final class SheetKeysTests: XCTestCase {
             chapterTexts: ["The ferry left at noon."], chapterTitles: ["Crossings"], headings: [], bookTitle: "Ferry Timetables",
             totalCharacterCount: 23, totalWordCount: 5, currentWPM: 200, announce: { _ in }, onNavigate: { _, _ in }
         )
+        let fourth = try XCTUnwrap(reader.bookmarks.dropFirst(3).first)
         let cases = [
             ("Bookmarks", AnyView(BookmarkPanelView(viewModel: reader)), nil), ("no bookmarks", AnyView(BookmarkPanelView(viewModel: empty)), nil),
-            ("Search in Book", AnyView(search), nil), ("a pressed bookmark", AnyView(BookmarkPanelView(viewModel: reader)), reader.bookmarks[3]),
+            ("Search in Book", AnyView(search), nil), ("a pressed bookmark", AnyView(BookmarkPanelView(viewModel: reader)), fourth),
         ] as [(String, AnyView, Bookmark?)]
+
+        let landing = VoiceOverLanding.shared
+        let previous = makeShortcutWindow(.reader)
+        landing.start()
+        if afterPage {
+            // Freeze the interval in which AppKit can name any element for a paragraph.
+            VoiceOverLanding.now = { 0 }
+            landing.voiceOverComes(into: try XCTUnwrap(previous.contentView))
+        }
+        // Offscreen windows never exchange the keys. Give the landing observer the same
+        // end of the previous page's claim on landings that it sees on screen (B287).
+        NotificationCenter.default.post(name: NSWindow.didResignKeyNotification, object: previous)
+
         for (name, view, pressed) in cases {
             let window = makeShortcutWindow(.reader), sheet = makeShortcutSheet(on: window)
             let speed = NSTextField(labelWithString: "200 words per minute"), beside = CountingButton(in: window)
             window.contentView?.addSubview(speed)
-            VoiceOverLanding.shared.voiceOverLanded(on: speed)
-            VoiceOverLanding.shared.sheetBegins(over: window)
+            landing.voiceOverLanded(on: speed)
+            XCTAssertTrue(landing.element(in: window) === speed, "\(name) missed the speed label")
+            landing.sheetBegins(over: window)
+            // Give the sheet an earlier arrival that requests no return. The real
+            // panel registers its own return on the next turn, as it counts its mark.
+            if !afterPage { landing.markedElementAppeared(in: sheet) }
+            let before = landing.arrivalCount(of: sheet)
             let hosting = host(view, in: sheet)
             defer { sheet.contentView = nil }
-            XCTAssertTrue(waitUntil(timeout: 10) { VoiceOverLanding.shared.arrivalCount(of: sheet) > 0 }, "\(name) never opened")
+            XCTAssertTrue(waitUntil(timeout: 10) { landing.arrivalCount(of: sheet) > before }, "\(name) never opened")
             // Until VoiceOver has been in the sheet, it counts as still on the speed's text, and nothing is to be asked.
-            VoiceOverLanding.shared.voiceOverLanded(on: hosting)
+            landing.voiceOverLanded(on: hosting)
+            XCTAssertTrue(landing.element(in: sheet) === hosting, "\(name) missed the sheet")
 
             if let pressed {
                 let label = BookmarkPanelView(viewModel: reader).bookmarkRow(for: pressed).bookmarkAccessibilityLabel
@@ -707,8 +736,8 @@ final class SheetKeysTests: XCTestCase {
                 XCTAssertTrue(waitUntil(timeout: 10) { reader.currentCharacterOffset == pressed.characterOffset }, name)
             }
             sent = []
-            VoiceOverLanding.shared.sheetEnded(over: window)
-            VoiceOverLanding.shared.voiceOverLanded(on: beside)
+            landing.sheetEnded(over: window)
+            landing.voiceOverLanded(on: beside)
             XCTAssertEqual(sent, [ObjectIdentifier(speed)], name)
         }
     }
