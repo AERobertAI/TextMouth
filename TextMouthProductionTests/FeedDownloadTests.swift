@@ -325,6 +325,30 @@ final class FeedDownloadTests: XCTestCase {
 
     // MARK: - Articles
 
+    /// One credit per writer reaches the book and its saved record.
+    /// The article itself still carries the full original byline.
+    func testArticleDownloadKeepsEachAuthorAndItsFullByline() async throws {
+        let world = try FeedTestWorld(self, label: "FeedArticleCredits")
+        let document = """
+        <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <channel><title>Bus Archive</title><item><guid isPermaLink="false">post-1</guid>
+        <title>Tickets</title><description>A paper ticket from 1932.</description>
+        <dc:creator>Reddy, V.</dc:creator><dc:creator>L. Abbas</dc:creator>
+        <dc:creator>F. Mendes</dc:creator></item></channel></rss>
+        """
+        world.server.serve("/feed.xml", .feed(document))
+        let feed = try await world.subscribe("/feed.xml")
+        world.center.download("guid:post-1", of: feed.id)
+        let book = try await downloadedBook(world, feed: feed, item: "guid:post-1")
+        XCTAssertEqual(book.author, "Reddy, V.")
+        XCTAssertEqual(book.authorNames, ["Reddy, V.", "L. Abbas", "F. Mendes"])
+        let saved = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(saved.metadata.author, book.author)
+        XCTAssertEqual(saved.metadata.details?.authors, book.authorNames)
+        let html = try String(contentsOf: book.bookFileURL, encoding: .utf8)
+        XCTAssertTrue(html.contains("Reddy, V., L. Abbas, F. Mendes"))
+    }
+
     /// An article whose feed gives its whole text becomes an HTML book: its
     /// title as a heading, the show and date, the text, and its link.
     func testAnArticleBecomesAnHTMLBook() async throws {

@@ -219,7 +219,12 @@ enum FeedReconciler {
         }
         record.feed.siteLink = feed.siteLink ?? record.feed.siteLink
         record.feed.summary = texts.read(feed.summary, keeping: record.feed.summary)
-        record.feed.author = feed.author ?? record.feed.author
+        // A refresh that omits the publisher keeps both forms of the old
+        // byline. A new single credit supersedes the whole earlier list.
+        if let byline = feed.author {
+            record.feed.author = byline
+            record.feed.authors = feed.authors.count > 1 ? feed.authors : nil
+        }
         record.feed.isSerial = feed.isSerial
         // The feed's size: every entry it lists, each once, the ones the
         // listener deleted among them, and whether it lists more than
@@ -349,6 +354,7 @@ enum FeedReconciler {
         item.duration = parsed.duration
         item.link = parsed.link
         item.author = parsed.author
+        item.authors = parsed.authors.count > 1 ? parsed.authors : nil
         item.episodeNumber = parsed.episodeNumber
         item.transcripts = parsed.transcripts.isEmpty ? nil : parsed.transcripts
         item.chapters = parsed.chapters
