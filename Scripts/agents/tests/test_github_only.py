@@ -102,17 +102,26 @@ class ClassesTests(unittest.TestCase):
 class RealTreeTests(unittest.TestCase):
     """This repository's own tests: the skips are still found, so a renamed helper is noticed."""
 
-    def test_both_deep_daisy_walks_skip_before_building_the_fixture(self):
-        """Check each method without running it. Either can overflow the worker stack (Q90)."""
-        source = ROOT / "TextMouthProductionTests/DAISYMalformedXMLTests.swift"
-        code = difflint.mask_swift(source.read_text(encoding="utf-8")).code
-        walks = {name: body for name, _, body in github_only._functions(code, github_only._scopes(code))
-                 if ".withoutDepthLimit" in body}
-        self.assertIn("testNCCNestedThousandsDeepIsReadOnAWorkerStack", walks)
-        self.assertIn("testAHeadingsLinkNestedThousandsDeepIsFoundOnAWorkerStack", walks)
-        for name, body in walks.items():
-            with self.subTest(method=name):
-                self.assertTrue(body.lstrip().startswith("try TestMachine.skipUnlessGitHubRunner("), name)
+    def test_deep_markup_walks_skip_before_building_the_fixture(self):
+        """Check the guards without executing a walk that could overflow the worker stack (Q90, Q99)."""
+        folder = ROOT / "TextMouthProductionTests"
+        # Pin the original cases so a moved or renamed test cannot quietly leave the check empty.
+        required = {
+            "DAISYMalformedXMLTests.swift": {
+                "testNCCNestedThousandsDeepIsReadOnAWorkerStack",
+                "testAHeadingsLinkNestedThousandsDeepIsFoundOnAWorkerStack",
+            },
+            "EPUBPageListTests.swift": {"testAPageListBesideMarkupNestedThousandsDeepIsReadOnAWorkerStack"},
+            "EPUBHeadingRecoveryTests.swift": {"testNavigationDocumentNestedThousandsDeepIsReadOnAWorkerStack"},
+        }
+        for filename, names in required.items():
+            code = difflint.mask_swift((folder / filename).read_text(encoding="utf-8")).code
+            walks = {name: body for name, _, body in github_only._functions(code, github_only._scopes(code))
+                     if ".withoutDepthLimit" in body}
+            self.assertFalse(names - walks.keys(), f"Missing depth tests in {filename}: {names - walks.keys()}")
+            for name, body in walks.items():
+                with self.subTest(method=name):
+                    self.assertTrue(body.lstrip().startswith("try TestMachine.skipUnlessGitHubRunner("), name)
 
     def test_the_skip_message_and_the_three_calls_are_in_the_sources(self):
         support = (ROOT / "TextMouthProductionTests/HostedTestIsolationSupport.swift").read_text(encoding="utf-8")
