@@ -1286,6 +1286,94 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertNotNil(phoneFiles.loadRegisters().entries[.book(book, .keep)])
     }
 
+    /// Both snapshots predate the Keep and the removal. The peer sends nothing further, so the only way to
+    /// recover either entry after losing the registers is to read past its old snapshot again (B418).
+    func testMissingRegistersRecoverKeepAndRemovalFromAnUnchangedPeer() async throws {
+        let sandbox = try makeSandboxDirectory("sync-missing-registers")
+        let (_, folder) = makeDrive(sandbox)
+        let sender = local(sandbox, "mac")
+        let receiver = local(sandbox, "phone")
+        let mac = try SyncEngine(local: sender, identity: identity())
+        let phoneID = identity("iPhone", install: "p")
+        let phone = try SyncEngine(local: receiver, identity: phoneID)
+        let removed = SyncTestFixtures.book()
+        let library = SyncTestFixtures.library(books: [removed])
+        try await mac.record(library: library)
+        try await phone.record(library: library)
+        _ = try await mac.exchange(in: folder)
+        _ = try await phone.exchange(in: folder)
+        let oldSnapshot = try XCTUnwrap(sender.loadDevice()?.lastSnapshotSeq)
+        let localSnapshot = try XCTUnwrap(receiver.loadDevice()?.lastSnapshotSeq)
+
+        try await mac.recordKeep(true, for: [book])
+        try await mac.record(library: SyncTestFixtures.library())
+        _ = try await mac.exchange(in: folder)
+        _ = try await phone.exchange(in: folder)
+        let original = receiver.loadRegisters()
+        let cursors = receiver.loadCursors()
+        let peer = await mac.deviceID
+        XCTAssertGreaterThan(try XCTUnwrap(cursors.merged[peer]), oldSnapshot)
+        XCTAssertEqual(sender.loadDevice()?.lastSnapshotSeq, oldSnapshot)
+        XCTAssertEqual(receiver.loadDevice()?.lastSnapshotSeq, localSnapshot)
+        XCTAssertEqual(original.entries[.book(book, .keep)]?.value, .bool(true))
+        XCTAssertEqual(original.entries[.book(removed.id, .presence)]?.value, .null)
+
+        // Only the receiving registers disappear. In particular its peer cursor survives the loss.
+        try FileManager.default.removeItem(at: receiver.registersURL)
+        let reopened = try SyncEngine(local: receiver, identity: phoneID)
+        let recovered = try await reopened.exchange(in: folder)
+        XCTAssertTrue(recovered.changedKeys.contains(.book(book, .keep)))
+        XCTAssertEqual(receiver.loadRegisters(), original)
+        XCTAssertEqual(receiver.loadCursors(), cursors)
+        let again = try SyncEngine(local: receiver, identity: phoneID)
+        let next = try await again.exchange(in: folder)
+        XCTAssertTrue(next.read.entries.isEmpty, "a sound register file keeps its cursors")
+    }
+
+    /// An offline edit can save rebuilt registers before any read of the peer. Even a restart at that point
+    /// must still retry the missing file, without sending the library again or losing the local edit (B418).
+    func testDamagedRegistersStillRetryAfterAnOfflineEditAndRestart() async throws {
+        let sandbox = try makeSandboxDirectory("sync-damaged-registers")
+        let (drive, folder) = makeDrive(sandbox)
+        let receiver = local(sandbox, "phone")
+        let phoneID = identity("iPhone", install: "p")
+        let phone = try SyncEngine(local: receiver, identity: phoneID)
+        let mac = try SyncEngine(local: local(sandbox, "mac"), identity: identity())
+        let library = SyncTestFixtures.library(books: [SyncTestFixtures.book()])
+        try await phone.record(library: library)
+        _ = try await phone.exchange(in: folder)
+        _ = try await mac.exchange(in: folder)
+        try await mac.recordKeep(true, for: [book])
+        _ = try await mac.exchange(in: folder)
+        _ = try await phone.exchange(in: folder)
+        let peer = await mac.deviceID
+        XCTAssertEqual(receiver.loadCursors().merged[peer], 2)
+        let baseline = receiver.loadBaseline()
+
+        try Data([0]).write(to: receiver.registersURL)
+        let change = SyncNames.changeFile(seq: 2, kind: .changes)
+        drive.setNotDownloaded(change)
+        drive.setOffline(true)
+        let offline = try SyncEngine(local: receiver, identity: phoneID)
+        let mine = UUID()
+        try await offline.recordKeep(true, for: [mine])
+        XCTAssertEqual(receiver.loadRegisters().entries[.book(mine, .keep)]?.value, .bool(true))
+        XCTAssertEqual(receiver.loadBaseline(), baseline)
+        let restarted = try SyncEngine(local: receiver, identity: phoneID)
+        let unchanged = try await restarted.record(library: library)
+        XCTAssertEqual(unchanged.recorded, 0)
+        let waiting = try await restarted.exchange(in: folder)
+        XCTAssertTrue(waiting.read.sawOffline)
+        XCTAssertEqual(receiver.loadCursors().merged[peer], 1)
+
+        drive.setOffline(false)
+        drive.setNotDownloaded(change, false)
+        _ = try await restarted.exchange(in: folder)
+        let kept = await restarted.keptBookIDs()
+        XCTAssertEqual(kept, [book, mine])
+        XCTAssertEqual(receiver.loadCursors().merged[peer], 2)
+    }
+
     /// Only this metadata save fails. A directory at its name refuses atomic replacement while the change file
     /// can still be written. Put back the previous metadata as a failed write would leave it (B415).
     private func failKeepSave(on engine: SyncEngine, at url: URL) async throws {
