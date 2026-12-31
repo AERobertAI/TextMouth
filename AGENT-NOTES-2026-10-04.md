@@ -1,4 +1,4 @@
-# Agent notes, September 28 to October 4, 2026
+# Agent notes for TextMouth
 
 ## December 31, 2026. Reading changes under test on `try/0622-wave1`
 
@@ -7,7 +7,13 @@
 - **B395 and B397.** Describe the ordered coauthors array, absent and empty values, older devices, protected records and rechecking a pending merge in `docs/architecture/state/library-sync.md` and `protected-books.md`. Names can be searched before a download. See `docs/user/syncing-your-library.md`.
 - **FU146.** Describe which hyphens in words and numbers match a typed hyphen and which marks and regular expressions stay literal. Give a transcript example with `2x` and `2X` in `docs/user/transcribing.md`. Other requests in FU146 remain open.
 - **B392, Q84, Q85 and Q86.** Check picture ranges without adding unchecked offsets. A seeded old arrival and an old page can both fool a return test. The old version reproduced both cases on GitHub, and the new wait passed twenty runs. The cause of the original intermittent failure remains uncertain. See Q87 for two similar waits.
-- The hosted suite on the combined tree and Release size still need checking. DOC08's six outdated sections have a separate documentation commit.
+- **B398 to B402 and Q88.** Skip results from a replaced file in the launch refresh. Keep both names on Now Playing updates. Skip duplicate or missing credits before joining names and prefer real authors in any EPUB source to an illustrator. Check the XPath reference in `docs/developer/testing-goldens.md`.
+- **B403 and B405.** The terminal prints a full byline for standalone files. Its JSON retains the primary name. List and search suppress stale private names when a protected copy arrives. See `docs/user/terminal.md` and `docs/architecture/terminal.md`.
+- **Q87, FU146 and B404.** The Mac sheet tests wait for an actual return registration. The reader now skips HTML media fallback text and ruby notes, including DAISY labels and link destinations. Old reading text stays until another extraction. For an automatic migration, investigate the per-format checks in `PageReaderVersions` and preserve hand edits and recorded places.
+- **B406.** The first combined Mac run found the tree writer inserting a newline in an untouched description. Check the new regression and the original failure after the change to serialization.
+- The hosted suite on the combined tree and Release size still need checking. DOC08's six outdated sections have a separate documentation commit. The documentation pass on `docs/0622-reading` covers the work above.
+
+## September 28 to October 4, 2026
 
 What each task agent of the orchestrated campaign left unverified or undone, in its own words as the orchestrator recorded it at merge time, with pointers to the documentation wording that was still to be applied. The TODO holds the records; this file holds the loose ends. The task transcript identifiers it names (tasks/<id>.output) belong to the orchestrator's session and are gone with it; the wording they held was applied by the documentation passes of October 3 and 4, except where this file says otherwise.
 
