@@ -1,0 +1,6 @@
+# fix-syncstate on fix/0622-syncstate
+
+Read fix-wave.md beside this file and B415, B418.
+
+1. B415. Ensure a durable change surviving an index or device write failure is reflected in the snapshot or cannot be skipped. Test same-session recovery at the actual failure point.
+2. B418. Recover lost registers when old cursors remain, testing with an unchanged peer and no newer snapshot. Preserve deletes, offline behavior and baseline semantics. Own sync engine, sync outbox and sync tests. Use isolated temporary drives only.
