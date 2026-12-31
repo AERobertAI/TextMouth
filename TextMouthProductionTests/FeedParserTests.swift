@@ -162,6 +162,44 @@ final class FeedParserTests: XCTestCase {
         XCTAssertTrue(article.summary?.text.contains("[&#8230;]") ?? false)
     }
 
+    /// B390. Every occurrence from the preferred source counts. Names
+    /// that look like a list stay whole, and RSS addresses stay out.
+    func testRepeatedRSSCreditsKeepTheirOrderAndNamesWithCommas() throws {
+        let document = """
+        <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"
+             xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+        <channel><title>Two Desks</title>
+        <itunes:author>Rao, S.</itunes:author><itunes:author>J. Patel</itunes:author>
+        <dc:creator>Editor</dc:creator>
+        <item><title>One</title>
+        <author>office@example.org (Editor)</author><itunes:author>Presenter</itunes:author>
+        <dc:creator>Barros, Ana</dc:creator><dc:creator>Adil Malik</dc:creator>
+        <dc:creator> Barros,   Ana </dc:creator></item>
+        <item><title>Two</title>
+        <dc:creator>Unknown</dc:creator>
+        <author>l@example.org (Patel, L.)</author><author>S. Lin</author></item>
+        </channel></rss>
+        """
+        let feed = try FeedParser.parse(Data(document.utf8), baseURL: nil)
+        XCTAssertEqual(feed.authors, ["Rao, S.", "J. Patel"])
+        XCTAssertEqual(feed.author, "Rao, S., J. Patel")
+        XCTAssertEqual(feed.items.map(\.authors), [["Barros, Ana", "Adil Malik"], ["Patel, L.", "S. Lin"]])
+    }
+
+    /// B401. Neither a feed's nor an article's first placeholder can
+    /// hide a later credit, including a single remaining author.
+    func testJSONCreditsIgnorePlaceholdersBeforeRealNames() throws {
+        let document = """
+        {"version":"https://jsonfeed.org/version/1.1","title":"Ticket office",
+         "authors":[{"name":"Unknown"},{"name":"M. Sanabria"}],
+         "items":[{"id":"7","title":"Fares","content_text":"Prices",
+                   "authors":[{"name":"Unknown"},{"name":"T. Lang"},{"name":"G. Khan"}]}]}
+        """
+        let feed = try FeedParser.parse(Data(document.utf8), baseURL: nil)
+        XCTAssertEqual(feed.authors, ["M. Sanabria"])
+        XCTAssertEqual(feed.items.first?.authors, ["T. Lang", "G. Khan"])
+    }
+
     /// swift.org's Atom feed: entries with several authors, an id for a
     /// guid, an unmarked link for the page, escaped HTML content, the date
     /// from `updated` when there is no `published`, and an empty alternate
@@ -176,6 +214,7 @@ final class FeedParserTests: XCTestCase {
         let post = try XCTUnwrap(feed.items.first)
         XCTAssertEqual(post.title, "Quill 6.4 Released")
         XCTAssertEqual(post.author, "Tunde Bakare, Pilar Ezquerra")
+        XCTAssertEqual(post.authors, ["Tunde Bakare", "Pilar Ezquerra"])
         XCTAssertEqual(post.guid, "https://quill-lang.example/blog/quill-6.4-released/")
         XCTAssertEqual(post.link?.absoluteString, "https://quill-lang.example/blog/quill-6.4-released/")
         XCTAssertEqual(post.published, try Self.date("2026-09-15T07:30:00Z"))
@@ -457,6 +496,7 @@ final class FeedParserTests: XCTestCase {
         XCTAssertTrue(first.content?.text.contains("<em>contracted</em>") ?? false)
         XCTAssertEqual(first.published, try Self.date("2026-09-30T12:00:00Z"))
         XCTAssertEqual(first.author, "Ines Okafor, Dov Halloran")
+        XCTAssertEqual(first.authors, ["Ines Okafor", "Dov Halloran"])
         XCTAssertEqual(first.enclosure, FeedEnclosure(
             url: try XCTUnwrap(URL(string: "https://media.example/ktb/3.m4a")),
             mimeType: "audio/x-m4a",
@@ -491,6 +531,7 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(feed.format, .json)
         XCTAssertEqual(feed.title, "Quill Notes")
         XCTAssertEqual(feed.author, "The Quill Team")
+        XCTAssertEqual(feed.authors, ["The Quill Team"])
         XCTAssertEqual(feed.items.count, 2)
         let note = try XCTUnwrap(feed.items[safe: 0])
         XCTAssertEqual(note.title, "Quill 3.2 reads .qnb notebooks aloud, cell by cell, and says which cell failed.")

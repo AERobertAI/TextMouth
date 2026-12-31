@@ -43,6 +43,9 @@ struct FeedItem: Codable, Equatable, Identifiable, Sendable {
     var link: URL?
     /// Who wrote or presents the item, when the feed says.
     var author: String?
+    /// The whole list when several names make up the byline. An older
+    /// record gains this field the next time the feed lists the item.
+    var authors: [String]?
     /// The episode's number (`itunes:episode`), which orders a serial show's
     /// episodes when the feed dates none of them.
     var episodeNumber: Int?

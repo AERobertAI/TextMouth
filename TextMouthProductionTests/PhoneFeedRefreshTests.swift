@@ -2,6 +2,7 @@ import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthFeeds
 
 /// The iPhone's refresh of every feed in the background (FR53, phase F2), as
 /// plain logic: what is asked of the system's scheduler and when, and one run
@@ -10,6 +11,58 @@ import XCTest
 /// scheduler or network. Only the receipt deadline uses a real clock.
 @MainActor
 final class PhoneFeedRefreshTests: XCTestCase {
+    /// The next download can use separate names after a feed refresh,
+    /// even when the app quit in between. A byline that the listener
+    /// chose must stay one name even when it happens to look identical.
+    func testRefreshKeepsTheNamesForTheNextDownload() throws {
+        let url = try XCTUnwrap(URL(string: "https://example.org/news"))
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        var record = FeedRecord(feed: Feed(feedURL: url, folderID: UUID(), subscribedDate: now))
+        var texts = FeedTextCache()
+
+        /// Refresh the same episode from a feed that may change its credits.
+        func refresh(_ publishers: String, _ writers: String) throws -> FeedItem {
+            let document = """
+            <feed xmlns="http://www.w3.org/2005/Atom"><title>Tram Reports</title>
+            \(publishers)<entry><id>7</id><title>On board</title>\(writers)</entry></feed>
+            """
+            let parsed = try FeedParser.parse(Data(document.utf8), baseURL: url)
+            FeedReconciler.merge(parsed, into: &record, keepEntries: 1, now: now, texts: &texts)
+            let saved = try FeedRecordCoding.encoder().encode(record)
+            record = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: saved)
+            return try XCTUnwrap(record.items.first)
+        }
+
+        let pair = "<author><name>Unknown</name></author><author><name>Diaz, P.</name></author><author><name>R. Park</name></author>"
+        let one = "<author><name>T. Addo</name></author>"
+        let first = try refresh(pair, one)
+        XCTAssertNil(first.authors)
+        XCTAssertEqual(FeedEpisodeImporter.bookAuthor(for: first, of: record.feed), "T. Addo")
+
+        // Removing the item's own name falls back to the publishers,
+        // whose names remain when the feed omits them on a later refresh.
+        let inherited = try refresh("", "")
+        let byline = FeedEpisodeImporter.bookAuthor(for: inherited, of: record.feed)
+        XCTAssertEqual(byline, "Diaz, P., R. Park")
+        let old = Book(title: "On board", author: byline, format: .audio, filePath: "/episode.mp3", md5Hash: "")
+        var returning = old
+        FeedEpisodeImporter.adoptAuthors(of: inherited, from: record.feed, into: &returning)
+        XCTAssertEqual(returning.authorNames, ["Diaz, P.", "R. Park"])
+
+        let listed = try refresh(one, pair)
+        XCTAssertNil(record.feed.authors)
+        XCTAssertEqual(listed.authors, returning.authorNames)
+        var typed = old
+        typed.markEditedByHand([.author])
+        FeedEpisodeImporter.adoptAuthors(of: listed, from: record.feed, into: &typed)
+        XCTAssertEqual(typed.authorNames, [byline])
+
+        // A new single writer replaces every name from the previous issue.
+        let revised = try refresh("", one)
+        XCTAssertNil(revised.authors)
+        XCTAssertEqual(revised.author, "T. Addo")
+    }
+
     /// A cloud exchange that outlasts the budget leaves the feed alone.
     /// No real network or background scheduler is involved.
     @MainActor
