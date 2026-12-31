@@ -2582,6 +2582,25 @@ final class MediaCommandPlaybackTests: XCTestCase {
         XCTAssertFalse(epubReader.canReleaseMediaControls, "The EPUB's save took the media controls")
     }
 
+    /// A metadata update must show the same compact list as playback,
+    /// including the second author and the remaining count (B399).
+    func testUpdatingHeldControlsKeepsCoauthors() throws {
+        let system = MediaSystem()
+        let world = try makeIntegrationWorld("Media Commands Coauthors")
+        let book = try world.importBook(from: requireFile("alice.epub"))
+        let reader = world.openReader(for: book, nowPlaying: system.coordinator, sleepTimer: SleepTimerService())
+        waitForReaderToLoad(reader)
+        reader.book.author = "Pilar Solís"
+        reader.book.details.authors = ["Pilar Solís", "Koh, Lin", "Ira Díaz"]
+        reader.nowPlayingService.updateNowPlayingInfo(title: "Earlier", author: reader.book.author, isPlaying: true)
+
+        reader.showSavedMetadataInNowPlaying()
+
+        XCTAssertTrue(reader.book.briefAuthor.contains("Koh, Lin"))
+        let updated = NowPlayingItem(title: reader.book.title, author: reader.book.briefAuthor, isPlaying: false)
+        XCTAssertEqual(system.told.last, .some(updated))
+    }
+
     /// While its reader holds the media controls, a save shows the book's
     /// new title as the book is: playing while it plays, and paused once it
     /// is paused.

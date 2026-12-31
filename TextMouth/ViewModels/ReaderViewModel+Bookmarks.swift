@@ -673,7 +673,7 @@ extension ReaderViewModel {
         guard nowPlayingService.holdsMediaControls else { return }
         nowPlayingService.updateNowPlayingInfo(
             title: book.title,
-            author: book.author,
+            author: book.briefAuthor,
             isPlaying: isPlaybackActivelyAdvancing
         )
     }
