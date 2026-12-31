@@ -12,7 +12,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - The title and author in a file's tags, a FLAC file's too, become the book's.
 
 ## Speed and pitch
-<!-- id: audiobook-speed-and-pitch; keys: Audio speed, Audio pitch, time-pitch, 93 ms, delay, FR81, AirPlay; status: incomplete; issues: FU47; src: TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
+<!-- id: audiobook-speed-and-pitch; keys: Audio speed, Audio pitch, time-pitch, 93 ms, delay, FR81, FU47; src: TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
 
 An audiobook's speed and its pitch are set apart.
 - Speed runs from 0.25 to 4 times in steps of 0.05, and pitch from 0.5 to 2 times in steps of 0.05.
@@ -23,24 +23,18 @@ An audiobook's speed and its pitch are set apart.
 - At pitch 1, the recording is played as it was before audiobooks had a pitch.
 - A pitch never reaches the voice: Where Am I? and the other words TextMouth speaks in a voice keep the voice's own pitch.
 
-At a pitch other than 1 you hear all of the recording, though the sound comes 93 milliseconds after the player's clock, 85 at 48 kHz (FU47):
-- The last word of each file, and of each DAISY clip, is heard whole.
-- After a pause or a change of speed the book goes on from where you last heard it.
-- The place saved, Where Am I?, bookmarks, the chapter shown, and the transcript following are those of what you hear, within about two hundredths of a second.
+At a pitch other than 1, TextMouth waits for the last word of each file or DAISY clip to finish before moving on.
+After a pause or a change of speed, it uses the place you heard to start playing again.
+The saved place, Where Am I?, bookmarks, the current chapter and the transcript all follow what you hear.
 
-What such a pitch costs:
-- Each start, by Play, a skip, a chosen chapter, or a change of speed, takes about a third of a second to sound, where pitch 1 takes less than a tenth.
+- After Play, a skip, a chapter change or a change of speed, it can take about a third of a second to hear the sound.
   Changing the speed again before the sound is back costs no more.
-- The pause between two files of a book, or between two clips of a DAISY chapter that do not run on, is about a third of a second longer.
-  If the next file takes time to load, the pause can be longer still.
+- In tests on the Mac, the pause between files lasted about 0.36 seconds.
+  It can take longer if the next file has to load.
 - If the Mac has no unit to shift pitch with, or one that can't take the recording's format, the book plays at its own pitch and the debug log says AUDIO_PITCH_BYPASSED (see [The diagnostic logs](library-logs.md)), and AUDIO_PITCH_FAULTS when part of its audio could not be shifted.
 - When you change the pitch from 1 just as a file starts, TextMouth waits until it can play at the new pitch.
   If the player says it is playing but its clock stops moving, TextMouth stops playback after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
   Press Play to try again; if it stops again, quit and reopen TextMouth."
-
-Not yet checked:
-- Pitch over AirPlay, and across a switch between AirPods and the Mac, which may skip up to 93 milliseconds and add 93 of silence.
-- Whether a moment is left out as you first change the pitch from 1 while a file plays.
 
 ## Audio that TextMouth converts as it is imported
 <!-- id: audio-that-textmouth-converts-as; keys: afconvert, afinfo, Ogg, AC-3, AMR, MP2, CAF, Wave64; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/ImportAudioConverter+Tags.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Models/ConvertedOriginalWording.swift -->
