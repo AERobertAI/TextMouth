@@ -211,8 +211,8 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// If typing continued during Save, compare against the text just
     /// taken, even when Undo gets all the way back to the opening text.
     private var savedText: String?
-    /// The first draft computes this. A save that leaves the editor open
-    /// gives subsequent drafts a new baseline.
+    /// Keep a restored draft's original baseline until a save is taken.
+    /// For a new draft (or a missing digest), compute it at the first write.
     private lazy var openedDigest = PhoneFileEditorDrafts.digest(of: document.text)
 
     /// A model of an editor on `document`, which says a refused save's
@@ -241,6 +241,9 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         self.finished = finished
         openingText = draft?.text ?? document.text
         notice = Self.openingNotice(of: document, restoring: draft)
+        // Opening a draft over newer saved text is no permission to replace
+        // that text. Even an immediate suspension must preserve the warning.
+        if let original = draft?.openedDigest { openedDigest = original }
     }
 
     /// What the screen says above the text as it opens: that the text is a
