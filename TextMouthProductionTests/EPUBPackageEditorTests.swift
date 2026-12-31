@@ -119,6 +119,61 @@ final class EPUBPackageEditorTests: XCTestCase {
         XCTAssertEqual(read.epubVersion, typed.epubVersion, file: file, line: line)
     }
 
+    // MARK: - Authors
+
+    /// Both XML readers keep a creator's whole name. One person can be
+    /// both author and narrator, but a narrator alone is no coauthor.
+    func testAuthorCreditsRespectRolesAndKeepNamesWhole() throws {
+        let source = Self.holding(Self.epub3, """
+            <dc:creator id="c3">Morin, Claire</dc:creator>
+            <meta refines="#c3" property="role">nrt</meta>
+            <meta refines="#c3" property="role"> AUT </meta>
+            <dc:creator id="c4">L. Dahan</dc:creator>
+            <meta refines="#c4" property="role">nrt</meta>
+            <dc:creator>V. Abadi and Sons</dc:creator>
+            <dc:creator>Morin,   Claire</dc:creator>
+            <dc:creator>Unknown</dc:creator><dc:creator> </dc:creator>
+            <meta property="dcterms:creator">Another form of the first name</meta>
+            """)
+        let expected = ["Oskar Lindqvist", "Morin, Claire", "V. Abadi and Sons"]
+        let read = try metadata(of: source)
+        XCTAssertEqual(read.author, expected.first)
+        XCTAssertEqual(read.details.authors, expected)
+        XCTAssertEqual(read.details.narrator, "Morin, Claire, L. Dahan")
+        XCTAssertEqual(try EPUBParser.parseOPF(source).authors, expected)
+
+        let second = Self.holding(Self.epub2, #"<dc:creator opf:role="aut">Morin, Claire</dc:creator>"#)
+        XCTAssertEqual(try metadata(of: second).details.authors, ["Tove Brandt", "Morin, Claire"])
+        XCTAssertNil(try metadata(of: Self.epub2).details.authors, "an illustrator is not a second author")
+    }
+
+    /// The first source naming an author supplies the whole list, without
+    /// a second copy from a lower-priority fallback.
+    func testMetaAndContributorFallbacksEachKeepEveryAuthor() throws {
+        let contributors = """
+            <dc:creator>Unknown</dc:creator>
+            <dc:contributor id="a">V. Abadi</dc:contributor>
+            <meta refines="#a" property="role">aut</meta>
+            <dc:contributor opf:role="edt">E. Kohl</dc:contributor>
+            <dc:contributor opf:role="aut">Morin, Claire</dc:contributor>
+            """
+        let terms = """
+            <meta property="dcterms:creator">Unknown</meta>
+            <meta property="dcterms:creator">F. Patil</meta>
+            <meta property="dcterms:creator">D. Roque</meta>
+            """
+        for (credits, names) in [(contributors, ["V. Abadi", "Morin, Claire"]), (contributors + terms, ["F. Patil", "D. Roque"])] {
+            let package = """
+                <package xmlns:opf="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <metadata>\(credits)</metadata><spine><itemref idref="one"/></spine></package>
+                """
+            let read = try metadata(of: package)
+            XCTAssertEqual(read.author, names.first)
+            XCTAssertEqual(read.details.authors, names)
+            XCTAssertEqual(try EPUBParser.parseOPF(package).authors, names)
+        }
+    }
+
     // MARK: - Nothing Changed
 
     /// A save that changed nothing returns the document's own bytes.
@@ -760,12 +815,15 @@ final class EPUBPackageEditorTests: XCTestCase {
     /// lines end as Windows ends them, whose metadata is one line, that has a
     /// document type, or that is written in another encoding.
     func testTheSeriesInEveryShapeOfPackage() throws {
-        let wanted = NamedDetails(series: "Häfen", number: "2")
         let series = EPUBSeries(name: "Häfen", number: "2")
         let cleared = EPUBSeries(name: "", number: "")
         for shape in PackageShapes.all {
+            // Two unqualified creators give the package a list of authors.
+            // Editing and clearing the series must preserve that list.
+            let authors = try metadata(of: shape.source).details.authors ?? []
+            let wanted = NamedDetails(series: "Häfen", number: "2", authors: authors)
             for (_, package) in try saved(series, in: shape.source, reads: wanted) {
-                _ = try saved(cleared, in: package, reads: NamedDetails())
+                _ = try saved(cleared, in: package, reads: NamedDetails(authors: authors))
             }
         }
         let latin1 = try XCTUnwrap(Self.epub2.replacingOccurrences(of: "UTF-8", with: "ISO-8859-1").data(using: .isoLatin1))
@@ -773,7 +831,7 @@ final class EPUBPackageEditorTests: XCTestCase {
         typed.seriesToWrite = series
         let result = try EPUBPackageEditor.edited(latin1, file: "content.opf", taking: typed)
         XCTAssertNotNil(String(data: result, encoding: .ascii), "every other character as a reference")
-        XCTAssertEqual(try metadata(of: TextFileDecoder.markupText(result)).details, wanted)
+        XCTAssertEqual(try metadata(of: TextFileDecoder.markupText(result)).details, NamedDetails(series: "Häfen", number: "2"))
     }
 
     /// A package that names an encoding of its own reads with its accented

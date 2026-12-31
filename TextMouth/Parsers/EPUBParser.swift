@@ -272,6 +272,8 @@ package enum EPUBParser {
     package struct PreparedBook {
         package var title: String
         package var author: String
+        /// The complete byline when the package names several authors.
+        package var authors: [String]?
         package var chapters: [PreparedChapter]
         package var report: ExtractionReport
     }
@@ -312,6 +314,7 @@ package enum EPUBParser {
         return PreparedBook(
             title: opfData.title,
             author: opfData.author,
+            authors: opfData.authors,
             chapters: prepared.chapters,
             report: prepared.report
         )
@@ -377,7 +380,7 @@ package enum EPUBParser {
             let index = XMLElementIndex(doc)
             func firstText(of name: String) -> String { index.elements(named: name).first?.stringValue ?? "" }
             let title = firstText(of: "title")
-            let author = authorName(in: doc, index: index) ?? ""
+            let authors = authorNames(in: index)
             let publisher = firstText(of: "publisher")
             let date = firstText(of: "date")
             var language = firstText(of: "language")
@@ -416,7 +419,7 @@ package enum EPUBParser {
 
             return EPUBMetadata(
                 title: title,
-                author: author,
+                author: authors.first ?? "",
                 publisher: publisher,
                 publicationDate: date,
                 isbn: isbn,
@@ -426,7 +429,7 @@ package enum EPUBParser {
                 hasMediaOverlays: index.elements(named: "item").contains {
                     $0.attribute(forName: mediaOverlayAttribute)?.stringValue?.isEmpty == false
                 },
-                details: namedDetails(in: index)
+                details: namedDetails(in: index, authors: authors)
             )
         }
     }
@@ -804,8 +807,15 @@ package enum EPUBParser {
     /// The XPath naming every `dc:creator` element of a package document.
     private static let creatorPath = "//*[local-name()='creator']"
 
-    /// The author the package document `doc` names, or nil when it names
-    /// no one.
+    /// The first author, also the name the existing single-field editor
+    /// reads and writes. Use the caller's element index when available.
+    package static func authorName(in doc: XMLDocument, index: XMLElementIndex? = nil) -> String? {
+        authorNames(in: index ?? XMLElementIndex(doc)).first
+    }
+
+    /// All the names in the first source that names anyone (B390).
+    /// Fallbacks can repeat the same author in other forms, so they never
+    /// extend a higher-priority list.
     ///
     /// Most packages name the author in a `dc:creator` element, read first
     /// (`creatorElement(in:refinedRoles:)`). Packages written by some EPUB
@@ -818,25 +828,27 @@ package enum EPUBParser {
     /// read by `name(of:)`, so an element holding only the placeholder
     /// "Unknown", which calibre writes for a book with no author, names no
     /// one, and the next place is read.
-    ///
-    /// `index` is the walk of `doc`'s elements (`XMLElementIndex`) when the
-    /// caller made one for its own use; it is made here when not given, from
-    /// `doc` as it stands.
-    package static func authorName(in doc: XMLDocument, index: XMLElementIndex? = nil) -> String? {
-        let index = index ?? XMLElementIndex(doc)
+    static func authorNames(in index: XMLElementIndex) -> [String] {
+        let names = authorCredits(in: index)
+        // Keep a single name exactly as older imports read it. With a
+        // list, the author field and the first entry must always agree.
+        return names.count > 1 ? NamedDetails.names(names) : names
+    }
+
+    /// Credits before removing duplicates. Each element is one name,
+    /// regardless of any commas or conjunctions it contains.
+    private static func authorCredits(in index: XMLElementIndex) -> [String] {
         let roles = refinements("role", in: index)
-        if let creator = creatorElement(in: doc, refinedRoles: roles, index: index) {
-            return name(of: creator)
-        }
-        // `//*[local-name()='meta'][@property='dcterms:creator']`
-        let termMetas = index.elements(named: "meta").filter {
+        let creators = authorCreators(in: index, refinedRoles: roles)
+        if !creators.isEmpty { return creators.compactMap(name(of:)) }
+
+        let terms = index.elements(named: "meta").filter {
             $0.attribute(forName: "property")?.stringValue == "dcterms:creator"
-        }
-        if let named = termMetas.firstResult(name(of:)) {
-            return named
-        }
-        let contributors = index.elements(named: "contributor")
-        return contributors.first { name(of: $0) != nil && hasRole("aut", $0, refinedRoles: roles) }.flatMap(name(of:))
+        }.compactMap(name(of:))
+        if !terms.isEmpty { return terms }
+        return index.elements(named: "contributor").filter {
+            hasRole("aut", $0, refinedRoles: roles)
+        }.compactMap(name(of:))
     }
 
     /// The `dc:creator` element of `doc` that names the author, when one
@@ -850,10 +862,22 @@ package enum EPUBParser {
         in doc: XMLDocument, refinedRoles: [String: [String]]? = nil, index: XMLElementIndex? = nil
     ) -> XMLElement? {
         let index = index ?? XMLElementIndex(doc)
-        let roles = refinedRoles ?? refinements("role", in: index)
+        return authorCreators(in: index, refinedRoles: refinedRoles ?? refinements("role", in: index)).first
+    }
+
+    /// Keep the same first author for sorting and edits. Then take all
+    /// other authors and unqualified creators in document order, leaving
+    /// out people credited only as translators, narrators or illustrators.
+    private static func authorCreators(in index: XMLElementIndex, refinedRoles: [String: [String]]) -> [XMLElement] {
         let named = index.elements(named: "creator").filter { name(of: $0) != nil }
-        return named.first { hasRole("aut", $0, refinedRoles: roles) }
-            ?? named.first { !hasRole("nrt", $0, refinedRoles: roles) } ?? named.first
+        guard let first = named.first(where: { hasRole("aut", $0, refinedRoles: refinedRoles) })
+                ?? named.first(where: { !hasRole("nrt", $0, refinedRoles: refinedRoles) }) ?? named.first else { return [] }
+        let others = named.filter { creator in
+            guard creator !== first else { return false }
+            let credits = roles(of: creator, refinedRoles: refinedRoles)
+            return credits.isEmpty || credits.contains("aut")
+        }
+        return [first] + others
     }
 
     /// The name `element` holds: its text without the spaces and line
@@ -869,9 +893,15 @@ package enum EPUBParser {
     /// element refining it (EPUB 3, `refinedRoles`), where one person may
     /// have several roles.
     static func hasRole(_ role: String, _ element: XMLElement, refinedRoles: [String: [String]]) -> Bool {
+        roles(of: element, refinedRoles: refinedRoles).contains(role)
+    }
+
+    /// Normalize role names once for each lookup. An empty role leaves a
+    /// creator unqualified, as in an EPUB that supplies no role at all.
+    private static func roles(of element: XMLElement, refinedRoles: [String: [String]]) -> [String] {
         let written = element.attribute(forName: "opf:role")?.stringValue ?? element.attribute(forName: "role")?.stringValue
         let roles = written.map { [$0] } ?? element.attribute(forName: "id")?.stringValue.flatMap { refinedRoles[$0] } ?? []
-        return roles.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == role }
+        return roles.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
     }
 
     /// What the EPUB 3 meta elements of a package say of other elements
@@ -990,6 +1020,8 @@ package enum EPUBParser {
     package struct OPFData {
         package var title: String
         package var author: String
+        /// Several authors in the same order as Book Settings reads them.
+        package var authors: [String]? = nil
         package var manifest: [String: ManifestItem]  // id -> item
         package var spineItemRefs: [String]  // ordered manifest IDs
         /// Positions marked linear="no". The same document may occur more
@@ -1021,7 +1053,7 @@ package enum EPUBParser {
             // Metadata
             let title = index.elements(named: "title").first?.stringValue ?? "Untitled" // l10n: no (stored id: the placeholder title a book is saved with, question 9)
 
-            let author = authorName(in: doc, index: index) ?? AuthorPlaceholder.unknownAuthor
+            let authors = authorNames(in: index)
 
             // Manifest
             var manifest: [String: ManifestItem] = [:]
@@ -1063,7 +1095,8 @@ package enum EPUBParser {
             }
             return OPFData(
                 title: title,
-                author: author,
+                author: authors.first ?? AuthorPlaceholder.unknownAuthor,
+                authors: authors.count > 1 ? authors : nil,
                 manifest: manifest,
                 spineItemRefs: spineItemRefs,
                 supplementaryItems: supplementaryItems,
