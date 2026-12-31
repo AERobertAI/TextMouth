@@ -292,7 +292,7 @@ actor SyncEngine {
         outgoing += companions
         // The baseline stays in the local IDs that the next projection will read.
         let sent = aliases?.sending(outgoing) ?? outgoing
-        let seq = sent.isEmpty ? nil : try outbox.append(sent)
+        let seq = sent.isEmpty ? nil : try outbox.writeFile(sent)
         // The outbox file is on disk: the registers and the baseline take the entries in memory at once, before any
         // save that may fail, so a snapshot made after a failed save still holds them (a snapshot that left them out
         // would make every device skip the files that do).
@@ -303,6 +303,7 @@ actor SyncEngine {
             baseline.absorb(outgoing)
             baseline.absorb(localOnly)
         }
+        if seq != nil { try outbox.saveIndex() }
         try stopAfter?(.outboxWrite)
         try local.saveClock(clock)
         try local.saveRegisters(registers)

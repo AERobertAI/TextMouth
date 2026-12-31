@@ -50,6 +50,8 @@ struct SyncOutbox: Sendable {
     private(set) var device: SyncDeviceState
     /// The outbox files and their states.
     private(set) var index: SyncOutboxIndex
+    /// An append advanced the sequence but may still need to save it before the index can follow.
+    private var sequenceNeedsSave = false
 
     /// The outbox of the device in `local`, read from disk; `device` is
     /// used when the device has no state saved yet.
@@ -73,6 +75,14 @@ struct SyncOutbox: Sendable {
     /// start finds (`adoptUnindexedFiles`). The caller saves the clock with it.
     @discardableResult
     mutating func append(_ entries: [SyncEntry], kind: SyncChangeFile.Kind = .changes) throws -> Int {
+        let seq = try writeFile(entries, kind: kind)
+        try saveIndex()
+        return seq
+    }
+
+    /// The first half of an append. Once the file lands, nothing else here can fail. The engine can
+    /// merge its entries into memory before calling `saveIndex`, even if that save will fail (B415).
+    mutating func writeFile(_ entries: [SyncEntry], kind: SyncChangeFile.Kind = .changes) throws -> Int {
         let seq = device.lastSeq + 1
         let file = SyncChangeFile(
             formatVersion: SyncFormats.currentVersion, deviceID: device.deviceID,
@@ -81,10 +91,19 @@ struct SyncOutbox: Sendable {
         try local.prepare()
         try SavedFile.write(SyncFormats.encode(file), to: fileURL(seq, kind))
         device.lastSeq = seq
+        sequenceNeedsSave = true
         index.items.append(.init(seq: seq, kind: kind, count: entries.count, state: .written, confirmed: false, copiedAt: nil))
-        try local.saveDevice(device)
-        try local.write(index, to: local.outboxIndexURL)
         return seq
+    }
+
+    /// Keep the device ahead of the index, including when a copy retries a failed save without a new
+    /// append. Otherwise a restart would see the file already indexed and could reuse its sequence.
+    mutating func saveIndex() throws {
+        if sequenceNeedsSave {
+            try local.saveDevice(device)
+            sequenceNeedsSave = false
+        }
+        try local.write(index, to: local.outboxIndexURL)
     }
 
     /// Reads the outbox file `seq`, or nil when it is missing or doesn't decode.
@@ -114,8 +133,8 @@ struct SyncOutbox: Sendable {
             found += 1
         }
         if found > 0 {
-            try local.saveDevice(device)
-            try local.write(index, to: local.outboxIndexURL)
+            sequenceNeedsSave = true
+            try saveIndex()
         }
         return found
     }
@@ -197,7 +216,7 @@ struct SyncOutbox: Sendable {
             index.items[position].state = .copied
             index.items[position].copiedAt = index.items[position].copiedAt ?? now
         }
-        try local.write(index, to: local.outboxIndexURL)
+        try saveIndex()
     }
 
     /// Copies what the plan says, on the calling thread, marking each as it goes: for a caller that owns the outbox
@@ -250,7 +269,7 @@ struct SyncOutbox: Sendable {
                 problem = problem ?? reason
             }
         }
-        try local.write(index, to: local.outboxIndexURL)
+        try saveIndex()
         return problem
     }
 
@@ -275,7 +294,7 @@ struct SyncOutbox: Sendable {
             try? FileManager.default.removeItem(at: fileURL(item.seq, item.kind))
         }
         index.items.removeAll { item in retiring.contains { $0.seq == item.seq } }
-        try local.write(index, to: local.outboxIndexURL)
+        try saveIndex()
         return retiring.count
     }
 
@@ -285,6 +304,7 @@ struct SyncOutbox: Sendable {
     mutating func updateDevice(_ change: (inout SyncDeviceState) -> Void) throws {
         change(&device)
         try local.saveDevice(device)
+        sequenceNeedsSave = false
     }
 
     // MARK: Counts

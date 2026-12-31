@@ -1286,6 +1286,69 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertNotNil(phoneFiles.loadRegisters().entries[.book(book, .keep)])
     }
 
+    /// Only this metadata save fails. A directory at its name refuses atomic replacement while the change file
+    /// can still be written. Put back the previous metadata as a failed write would leave it (B415).
+    private func failKeepSave(on engine: SyncEngine, at url: URL) async throws {
+        let previous = try Data(contentsOf: url)
+        let manager = FileManager.default
+        try manager.removeItem(at: url)
+        try manager.createDirectory(at: url, withIntermediateDirectories: false)
+        do {
+            try await engine.recordKeep(true, for: [book])
+            XCTFail("the outbox metadata write should have failed")
+        } catch {
+            let pending = await engine.pendingChanges()
+            XCTAssertEqual(pending, 1, "the change reached the outbox before the failure")
+        }
+        try manager.removeItem(at: url)
+        try previous.write(to: url)
+    }
+
+    /// A new reader starts at the snapshot and skips the earlier file. The same sender must include the Keep
+    /// even when the index failed before the engine's usual interruption hook (B415).
+    func testSnapshotIncludesKeepAfterOutboxIndexWriteFails() async throws {
+        let sandbox = try makeSandboxDirectory("sync-index-write-failure")
+        let (_, folder) = makeDrive(sandbox)
+        let files = local(sandbox, "mac")
+        let mac = try SyncEngine(local: files, identity: identity())
+        try await failKeepSave(on: mac, at: files.outboxIndexURL)
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 1)
+        let change = files.outboxFolder.appendingPathComponent(SyncNames.changeFile(seq: 1, kind: .changes))
+        let entry = try XCTUnwrap(files.read(SyncChangeFile.self, at: change)?.entries.first)
+        XCTAssertEqual(entry.key, .book(book, .keep))
+        XCTAssertEqual(entry.value, .bool(true))
+
+        _ = try await mac.exchange(in: folder)
+        XCTAssertEqual(files.loadDevice()?.lastSnapshotSeq, 2)
+        let phone = try SyncEngine(local: local(sandbox, "phone"), identity: identity("iPhone", install: "p"))
+        let received = try await phone.exchange(in: folder)
+        XCTAssertEqual(received.read.entries, [entry])
+        let kept = await phone.keptBookIDs()
+        XCTAssertEqual(kept, [book])
+    }
+
+    /// A copy can retry the metadata without a new snapshot. The saved sequence must catch up with the
+    /// index before a restart can reuse the number of the change that just went out (B415).
+    func testCopyAfterDeviceWriteFailsPreservesKeepAndSequence() async throws {
+        let sandbox = try makeSandboxDirectory("sync-device-write-failure")
+        let (_, folder) = makeDrive(sandbox)
+        let files = local(sandbox, "mac")
+        let mac = try SyncEngine(local: files, identity: identity())
+        _ = try await mac.exchange(in: folder)
+        try await failKeepSave(on: mac, at: files.deviceURL)
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 1)
+        let kept = await mac.keptBookIDs()
+        XCTAssertEqual(kept, [book])
+
+        _ = try await mac.exchange(in: folder)
+        XCTAssertEqual(files.loadDevice()?.lastSnapshotSeq, 1)
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 2)
+        XCTAssertEqual(files.loadRegisters().entries[.book(book, .keep)]?.value, .bool(true))
+        let restarted = try SyncEngine(local: files, identity: identity())
+        try await restarted.recordKeep(false, for: [book])
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 3)
+    }
+
     /// A save that fails after the outbox file was written does not make the next snapshot leave the change out: the
     /// same engine, not restarted, writes a snapshot, and a device that starts at it holds the change.
     func testASnapshotAfterAFailedSaveHoldsTheChange() async throws {
