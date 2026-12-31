@@ -132,6 +132,23 @@ final class EPUBAuthorNameTests: XCTestCase {
         XCTAssertEqual(try EPUBParser.parseOPF(try packageDocument(of: file)).author, "A. Reynolds")
     }
 
+    /// An earlier illustrator must neither take the first author's place
+    /// nor block a safe change to that author's name (B400).
+    func testUnqualifiedAuthorsBeforeAndAfterEditingWithAnIllustratorFirst() throws {
+        let metadata = """
+        <dc:creator opf:role="ill">Pieter Vandenbroucke</dc:creator>
+        <dc:creator>Wilhelmina Achterberg</dc:creator>
+        <dc:creator>Pilar Solís</dc:creator>
+        """
+        let file = try writtenEPUB(opf: package(metadata: metadata))
+        var edited = try EPUBParser.readMetadata(url: file)
+        XCTAssertEqual(edited.details.authors, ["Wilhelmina Achterberg", "Pilar Solís"])
+        edited.author = "W. Achterberg"
+        _ = try EPUBParser.writeMetadata(edited, to: file)
+        XCTAssertEqual(try EPUBParser.readMetadata(url: file).details.authors, ["W. Achterberg", "Pilar Solís"])
+        XCTAssertTrue(try packageDocument(of: file).contains(">Pieter Vandenbroucke<"))
+    }
+
     /// An author saved into a package listing its illustrator first goes
     /// into the creator with the author role; the illustrator keeps its name.
     func testSavingAnAuthorWritesIntoTheCreatorWithTheAuthorRole() throws {

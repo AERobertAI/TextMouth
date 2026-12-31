@@ -43,8 +43,16 @@ package struct NamedDetails: Codable, Equatable, Sendable {
         self.series = Self.oneLine(series ?? "")
         if !self.series.isEmpty { seriesNumber = Self.shortNumber(Self.oneLine(number ?? "")) }
         narrator = Self.names(narrators).joined(separator: ", ")
-        let writers = Self.names(authors).filter { !AuthorPlaceholder.isUnknownAuthor($0) }
-        self.authors = writers.count > 1 ? writers : nil
+        setAuthors(authors)
+    }
+
+    /// Keep only a list of two or more. Return all usable names, even
+    /// a single one, for formats that also publish a joined credit (B401).
+    @discardableResult
+    mutating func setAuthors(_ entries: [String]) -> [String] {
+        let writers = Self.names(entries).filter { !AuthorPlaceholder.isUnknownAuthor($0) }
+        authors = writers.count > 1 ? writers : nil
+        return writers
     }
 
     /// Keep the first occurrence of each name, even when a second credit

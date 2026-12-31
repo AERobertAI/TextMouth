@@ -302,11 +302,13 @@ package struct MOBIBook {
         let language = headersInOrder.lazy
             .map { cleaned($0.exthText(MOBIHeaders.EXTHType.language) ?? "") }
             .first { !$0.isEmpty } ?? ""
+        var details = NamedDetails()
+        let names = details.setAuthors(authors)
         return Metadata(
             title: title,
-            author: authors.joined(separator: ", "),
+            author: names.joined(separator: ", "),
             language: language.isEmpty ? nil : language,
-            details: NamedDetails(authors: authors)
+            details: details
         )
     }
 

@@ -108,6 +108,9 @@ final class FictionBookReaderTests: XCTestCase {
     func testMissingNamesFallBack() throws {
         let body = "<body>\(section(nil, "<p>Words</p>"))</body>"
         let unnamed = try read(fictionBook(titleInfo: "<author><first-name> </first-name><last-name/></author><book-title/>", body))
+        let repeated = "<author><nickname>Koh, Lin</nickname></author>"
+        let single = try read(fictionBook(titleInfo: repeated + repeated, body))
+        XCTAssertEqual(single.author, "Koh, Lin")
         XCTAssertEqual(unnamed.title, "Ropes")
         XCTAssertEqual(unnamed.author, AuthorPlaceholder.unknownAuthor)
         let nicknamed = try read(fictionBook(
