@@ -202,8 +202,10 @@ extension TMouth {
                 return
             }
             let info = reading.info
-            var details = ExportBookDetails(title: info.title, author: Book.isUnknownAuthor(info.author) ? nil : info.author,
-                                            language: info.language.flatMap(ExportBookDetails.languageTag))
+            var details = ExportBookDetails(title: info.title, language: info.language.flatMap(ExportBookDetails.languageTag))
+            // EPUB writes one creator per name. Single-field writers use
+            // the joined credit provided by ExportBookDetails (B403).
+            details.authors = info.authorNames
             details.isMadeFromBraille = info.format == .braille
             let document = try ExportDocumentWalker.document(fromContentBytes: Data(markdown.utf8), at: file.url,
                                                              book: details, options: writer.walkOptions, cancellation: token)

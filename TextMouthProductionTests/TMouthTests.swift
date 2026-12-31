@@ -716,6 +716,29 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(try manager.contentsOfDirectory(atPath: mailbox.path).sorted(), ["mbox", "table_of_contents"])
     }
 
+    /// A comma belongs to the name. JSON keeps its primary field and
+    /// EPUB conversion must give every author a separate credit (B403).
+    func testStandaloneInfoAndConversionKeepEachAuthor() throws {
+        let authors = ["Koh, Lin", "Pilar Solís", "Tavi Reis"]
+        let metadata = "<dc:title>Ledger</dc:title>" + authors.map { "<dc:creator>\($0)</dc:creator>" }.joined()
+        let package = TextPipelineFixtures.packageDocument(metadata: metadata)
+        let book = try TextPipelineFixtures.writeEPUB(
+            TextPipelineFixtures.minimalEPUB(packageDocument: package), named: "Ledger.epub", for: self)
+        let info = call(["info", book.path])
+        XCTAssertEqual(info.status, 0, info.error)
+        XCTAssertTrue(info.text.contains(CountWording.list(authors)), info.text)
+        let json = call(["info", book.path, "--json"])
+        XCTAssertEqual(json.status, 0, json.error)
+        let values = try XCTUnwrap(try JSONSerialization.jsonObject(with: json.bytes) as? [String: Any])
+        XCTAssertEqual(values["author"] as? String, "Koh, Lin")
+        XCTAssertEqual(values["authors"] as? [String], authors)
+
+        let target = try TextPipelineFixtures.temporaryFolder(for: self).appendingPathComponent("Copy.epub")
+        let converted = call(["convert", book.path, "--to", "epub", "--out", target.path])
+        XCTAssertEqual(converted.status, 0, converted.error)
+        XCTAssertEqual(try EPUBParser.readMetadata(url: target).details.authors, authors)
+    }
+
     /// Exercise every advertised text writer. An EPUB written in Terminal
     /// comes back through the reader with the words and headings intact.
     func testConvertsWithTheAppsWritersWithoutPrintingTheFile() throws {
@@ -1162,6 +1185,12 @@ final class TMouthTests: XCTestCase {
         try FileManager.default.copyItem(at: data.file, to: source)
         var local = data.row
         local.filePath = source.path
+        // A saved byline can name people absent from the original file.
+        // Only the unlocked command may read these private credits.
+        let authors = [local.author, "Caro, Josefina", "Tavi Reis"]
+        var saved = try StoredBookRecord.read(from: data.package).info
+        saved.metadata.details = BookDetails(NamedDetails(authors: authors))
+        try saved.saveRecord(to: data.package)
         let plan = try SealedBook(local, inventory: SealedBook.inventory(in: data.package))
         let wrapped = data.root.appendingPathComponent("page-list.epub")
         _ = try plan.seal(data.package, to: wrapped, password: Secret("receipt"))
@@ -1176,6 +1205,8 @@ final class TMouthTests: XCTestCase {
             XCTAssertTrue(info.text.contains(data.row.title))
             XCTAssertFalse(info.text.contains("Check the invoice"))
             XCTAssertFalse(info.text.contains("coil of cable"))
+            XCTAssertFalse(info.text.contains("Caro, Josefina"))
+            XCTAssertFalse(info.text.contains("Tavi Reis"))
         }
         checkSavedWordsAreHidden()
         refused(call(["read", source.path]))
@@ -1183,6 +1214,11 @@ final class TMouthTests: XCTestCase {
         let read = call(["read", source.path]) { Secret("receipt") }
         XCTAssertEqual(read.status, 0, read.error)
         XCTAssertTrue(read.text.contains("coil of cable"))
+        let details = call(["info", source.path, "--json"]) { Secret("receipt") }
+        XCTAssertEqual(details.status, 0, details.error)
+        let names = try XCTUnwrap(try JSONSerialization.jsonObject(with: details.bytes) as? [String: Any])
+        XCTAssertEqual(names["author"] as? String, local.author)
+        XCTAssertEqual(names["authors"] as? [String], authors)
         XCTAssertFalse(UnlockedSources.isUnlocked(source))
         XCTAssertNil(ProtectionDetector.keptScheme(ofFileAt: source))
 
@@ -1250,6 +1286,10 @@ final class TMouthTests: XCTestCase {
         XCTAssertEqual(rows.first?["author"] as? String, "Duval")
         XCTAssertEqual(rows.first?["authors"] as? [String], names)
         XCTAssertTrue(call(prefix + ["info", "Index"]).text.contains("Martínez"))
+        let info = call(prefix + ["info", "Index", "--json"])
+        let details = try XCTUnwrap(try JSONSerialization.jsonObject(with: info.bytes) as? [String: Any])
+        XCTAssertEqual(details["author"] as? String, "Duval")
+        XCTAssertEqual(details["authors"] as? [String], names)
     }
 
     /// Select whole folder names in library order, then count matches.

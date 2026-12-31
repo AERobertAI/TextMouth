@@ -225,7 +225,9 @@ extension TMouth {
             }
             guard book.bookmarks.allSatisfy({ $0.chapterIndex >= 0 && $0.chapterIndex < Int.max }) else { throw Failure.failed }
             info.id = book.id
-            info.author = Book.authorCredit(first: book.author, listed: book.details.authors, full: true)
+            // Only a public reading may add the full list. A protected
+            // source above can still have an older, plain record beside it.
+            info.authors = book.details.authors
             info.bookmarks = book.bookmarks
             info.duration = duration.map(TimeFormatting.format)
             return info
