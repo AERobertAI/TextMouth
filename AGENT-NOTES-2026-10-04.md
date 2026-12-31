@@ -1,5 +1,14 @@
 # Agent notes, September 28 to October 4, 2026
 
+## December 31, 2026. Reading changes under test on `try/0622-wave1`
+
+- **B390, B393 and B396.** Describe the first author used to sort and the complete names in search, book settings and exports in `docs/user/library-window.md`. Short rows name up to two and give the remaining count. Cover `tmouth`'s primary author and extra JSON list. An existing library gets a metadata pass for EPUB, DAISY, FictionBook, MOBI, KFX and braille, including BRF and BRL. A converted DAISY recording may need importing from the original. See `docs/user/reads-daisy-and-braille.md` and `docs/architecture/state/package-records.md`.
+- **B394.** In `docs/user/editing-book-details.md`, explain how the first EPUB author is changed, how clearing all credits works and why changing a name shared with a second role may be refused. Cover the fallback rules in `docs/architecture/shared-helpers-parsers.md` and `docs/developer/testing-goldens.md`. The refusal has translations in all 24 other languages. A native speaker has yet to review them.
+- **B395 and B397.** Describe the ordered coauthors array, absent and empty values, older devices, protected records and rechecking a pending merge in `docs/architecture/state/library-sync.md` and `protected-books.md`. Names can be searched before a download. See `docs/user/syncing-your-library.md`.
+- **FU146.** Describe which hyphens in words and numbers match a typed hyphen and which marks and regular expressions stay literal. Give a transcript example with `2x` and `2X` in `docs/user/transcribing.md`. Other requests in FU146 remain open.
+- **B392, Q84, Q85 and Q86.** Check picture ranges without adding unchecked offsets. A seeded old arrival and an old page can both fool a return test. The old version reproduced both cases on GitHub, and the new wait passed twenty runs. The cause of the original intermittent failure remains uncertain. See Q87 for two similar waits.
+- The hosted suite on the combined tree and Release size still need checking. DOC08's six outdated sections have a separate documentation commit.
+
 What each task agent of the orchestrated campaign left unverified or undone, in its own words as the orchestrator recorded it at merge time, with pointers to the documentation wording that was still to be applied. The TODO holds the records; this file holds the loose ends. The task transcript identifiers it names (tasks/<id>.output) belong to the orchestrator's session and are gone with it; the wording they held was applied by the documentation passes of October 3 and 4, except where this file says otherwise.
 
 # Follow-ups discovered during the 2026-09-28 session
