@@ -1705,6 +1705,12 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         if let epubPublisher { merged.publisher = epubPublisher }
         if let epubPublicationDate { merged.publicationDate = epubPublicationDate }
         merged.details = details.over(extracted.details)
+        // As at launch, the file cannot supply names beside a hand edit.
+        // An old row that predates edit tracking can also disagree with
+        // the file. Only use that file's list beside its own first name.
+        if fieldsEditedByHand.contains(.author) || author != extracted.author || hasUnreadableDetails {
+            merged.details.authors = details.authors
+        }
         // A save writes the series only once the row says something of it: a
         // book whose series nothing has read keeps its file's (FU100).
         if let series = details[.series] ?? (details[.seriesNumber] == nil ? nil : merged.details.series.nonBlank) {
