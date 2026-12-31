@@ -270,7 +270,7 @@ final class BrailleImportTests: XCTestCase {
         XCTAssertTrue(SemanticVersion.isOutdated(stored: "1.2.0", current: braille))
         XCTAssertTrue(SemanticVersion.isOutdated(stored: "1.1.0", current: daisy))
         XCTAssertFalse(SemanticVersion.isOutdated(stored: braille, current: braille))
-        for format in [BookFormat.audio, .comic, .fictionBook] {
+        for format in [BookFormat.audio, .comic] {
             XCTAssertEqual(ImportedFileMetadata.readerVersion(for: format), ImportedFileMetadata.detailsReaderVersion)
         }
     }

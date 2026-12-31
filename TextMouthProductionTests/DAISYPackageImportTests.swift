@@ -36,6 +36,19 @@ final class DAISYPackageImportTests: XCTestCase {
 
     // MARK: - Loose Books
 
+    /// A package naming only an illustrator keeps its earlier fallback
+    /// credit. An actual author, when present, takes precedence.
+    func testDAISYCreatorRolesKeepTheOnlyCreditAsAFallback() throws {
+        /// Read a small package containing the given creators.
+        func read(_ creators: String) throws -> String {
+            let xml = "<package><metadata>\(creators)</metadata></package>"
+            return try DAISYOPFParser(data: Data(xml.utf8), file: "book.opf").parse().author
+        }
+        let illustrator = #"<creator role="ill">A. Girard</creator>"#
+        XCTAssertEqual(try read(illustrator), "A. Girard")
+        XCTAssertEqual(try read(illustrator + "<creator>F. Hassan</creator>"), "F. Hassan")
+    }
+
     /// An unqualified creator and an author with a role both reach the
     /// row and its record. Other credits and repetitions add no authors.
     func testDAISYThreeKeepsEachAuthorInOrder() throws {
