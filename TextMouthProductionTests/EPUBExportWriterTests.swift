@@ -243,6 +243,20 @@ final class EPUBExportWriterTests: XCTestCase {
         }
     }
 
+    /// Each author's punctuation survives export, without another creator
+    /// for the display summary or a comma-separated string (B390).
+    func testSeparateCreatorsReadBackAsTheSameNames() throws {
+        let names = ["Duval, Jo", "Kamal & Co.", "I. Martínez"]
+        var book = Book(title: "Contributors", author: "Duval, Jo", format: .epub, filePath: "/nonexistent/a.epub", md5Hash: "a")
+        book.details = BookDetails(NamedDetails(authors: names))
+        let details = ExportBookDetails(book)
+        XCTAssertEqual(details.author, "Duval, Jo, Kamal & Co., I. Martínez")
+        let xml = try package(of: export("Words.", book: details))
+        let index = XMLElementIndex(try XMLDocument(xmlString: xml))
+        XCTAssertEqual(index.elements(named: "creator").compactMap(\.stringValue), names)
+        XCTAssertEqual(EPUBParser.namedDetails(in: index).authors, names)
+    }
+
     /// A book with no author states no creator.
     func testABookWithNoAuthorStatesNoCreator() throws {
         let package = try package(of: export("Words.", book: ExportBookDetails(title: "T", language: "en")))
