@@ -52,14 +52,15 @@ final class EPUBXMLIndexTests: XCTestCase {
         if !cleared {
             let chosen = named.first { role(of: $0, roles) == "aut" }
                 ?? named.first { role(of: $0, roles) == nil }
-                ?? named.first { role(of: $0, roles) != "nrt" }
-                ?? named.first
             if let chosen { return name(of: chosen) }
         }
         let termMetas = xpath(doc, "//*[local-name()='meta'][@property='dcterms:creator']")
         if let found = termMetas.firstResult(name(of:)) { return found }
-        let contributors = xpath(doc, "//*[local-name()='contributor']")
-        return contributors.first { name(of: $0) != nil && role(of: $0, roles) == "aut" }.flatMap(name(of:))
+        let contributors = xpath(doc, "//*[local-name()='contributor']").filter { role(of: $0, roles) == "aut" }
+        if let found = contributors.firstResult(name(of:)) { return found }
+        // Only use other roles when none of the author sources was cleared.
+        guard !cleared, !(termMetas + contributors).contains(where: { $0.stringValue == Book.unknownAuthor }) else { return nil }
+        return (named.first { role(of: $0, roles) != "nrt" } ?? named.first).flatMap(name(of:))
     }
 
     /// The reference package data: what `EPUBParser.parseOPF` read through XPath.

@@ -149,6 +149,24 @@ final class EPUBAuthorNameTests: XCTestCase {
         XCTAssertTrue(try packageDocument(of: file).contains(">Pieter Vandenbroucke<"))
     }
 
+    /// Both alternate author sources outrank an illustrator, even after
+    /// the user explicitly clears the last author in the file (B402).
+    func testAuthorOutsideCreatorsOutranksIllustrator() throws {
+        for source in [
+            "<meta property=\"dcterms:creator\">Pilar Solís</meta>",
+            "<dc:contributor opf:role=\"aut\">Pilar Solís</dc:contributor>"
+        ] {
+            let metadata = "<dc:creator opf:role=\"ill\">Koh, Lin</dc:creator>" + source
+            let file = try writtenEPUB(opf: package(metadata: metadata))
+            var edited = try EPUBParser.readMetadata(url: file)
+            XCTAssertEqual(edited.author, "Pilar Solís")
+            edited.author = Book.unknownAuthor
+            _ = try EPUBParser.writeMetadata(edited, to: file)
+            XCTAssertEqual(try EPUBParser.readMetadata(url: file).author, "")
+            XCTAssertTrue(try packageDocument(of: file).contains(">Koh, Lin<"))
+        }
+    }
+
     /// An author saved into a package listing its illustrator first goes
     /// into the creator with the author role; the illustrator keeps its name.
     func testSavingAnAuthorWritesIntoTheCreatorWithTheAuthorRole() throws {
