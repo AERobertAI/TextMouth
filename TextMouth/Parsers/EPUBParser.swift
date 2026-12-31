@@ -899,17 +899,26 @@ package enum EPUBParser {
     private static func authorCredits(
         in index: XMLElementIndex, refinedRoles roles: [String: [String]], includingFallbacks: Bool = false
     ) -> [XMLElement] {
-        let creators = authorCreators(in: index, refinedRoles: roles)
+        let creators = authorCreators(in: index, refinedRoles: roles, allowOtherRoles: false)
         if !includingFallbacks && !creators.isEmpty { return creators }
 
-        let terms = index.elements(named: "meta").filter {
-            $0.attribute(forName: "property")?.stringValue == "dcterms:creator" && name(of: $0) != nil
+        let termSlots = index.elements(named: "meta").filter {
+            $0.attribute(forName: "property")?.stringValue == "dcterms:creator"
         }
+        let terms = termSlots.filter { name(of: $0) != nil }
         if !includingFallbacks && !terms.isEmpty { return terms }
-        let contributors = index.elements(named: "contributor").filter {
-            hasRole("aut", $0, refinedRoles: roles) && name(of: $0) != nil
+        let contributorSlots = index.elements(named: "contributor").filter {
+            hasRole("aut", $0, refinedRoles: roles)
         }
-        return creators + terms + contributors
+        let credits = creators + terms + contributorSlots.filter { name(of: $0) != nil }
+        if !credits.isEmpty { return credits }
+
+        // An illustrator is a last resort only when no source has an
+        // author. Leave a cleared author blank on the next read (B402).
+        if (termSlots + contributorSlots).contains(where: {
+            $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) == AuthorPlaceholder.unknownAuthor
+        }) { return [] }
+        return authorCreators(in: index, refinedRoles: roles, allowOtherRoles: true)
     }
 
     /// The `dc:creator` element of `doc` that names the author, when one
@@ -930,7 +939,9 @@ package enum EPUBParser {
     /// back to another role if there are no author slots to read. Take all
     /// other authors and unqualified creators in document order, leaving
     /// out people credited only as translators, narrators or illustrators.
-    private static func authorCreators(in index: XMLElementIndex, refinedRoles: [String: [String]]) -> [XMLElement] {
+    private static func authorCreators(
+        in index: XMLElementIndex, refinedRoles: [String: [String]], allowOtherRoles: Bool = true
+    ) -> [XMLElement] {
         let creators = index.elements(named: "creator")
         let named = creators.filter { name(of: $0) != nil }
         // Once the author slots say Unknown, an illustrator or narrator
@@ -941,9 +952,11 @@ package enum EPUBParser {
             let credits = roles(of: creator, refinedRoles: refinedRoles)
             return credits.isEmpty || credits.contains("aut")
         }
-        if !named.contains(where: authorSlot), creators.contains(where: {
-            $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) == AuthorPlaceholder.unknownAuthor && authorSlot($0)
-        }) { return [] }
+        if !named.contains(where: authorSlot) {
+            guard allowOtherRoles, !creators.contains(where: {
+                $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) == AuthorPlaceholder.unknownAuthor && authorSlot($0)
+            }) else { return [] }
+        }
         guard let first = named.first(where: { hasRole("aut", $0, refinedRoles: refinedRoles) })
                 ?? named.first(where: authorSlot)
                 ?? named.first(where: { !hasRole("nrt", $0, refinedRoles: refinedRoles) }) ?? named.first else { return [] }
