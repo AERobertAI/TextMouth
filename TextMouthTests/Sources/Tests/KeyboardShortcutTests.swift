@@ -101,10 +101,8 @@ test("KeyBinding array JSON round-trip") {
 print("\n--- ShortcutAction Tests ---")
 
 test("All actions have default binding entries") {
-    let defaults = ShortcutAction.defaultBindings
     for action in ShortcutAction.allCases {
-        let bindings = defaults[action]
-        try assertTrue(bindings != nil, "\(action.rawValue) should have a default binding entry")
+        let bindings = try requiredDefaultBindings(for: action)
         // Release Media Controls, the reading list's four commands (FR09),
         // Speak Import Progress and Speak Download Progress (FR10), Move
         // to Library… (FR11), Folder or Feed Settings (FR19), Next and
@@ -118,15 +116,14 @@ test("All actions have default binding entries") {
             .nextInFolder, .previousInFolder, .addFromURL, .reloadFromWeb,
             .goToSpokenPassage,
         ].contains(action) {
-            try assertGreater(bindings!.count, 0, "\(action.rawValue) should have at least one binding")
+            try assertGreater(bindings.count, 0, "\(action.rawValue) should have at least one binding")
         }
     }
     print("    All \(ShortcutAction.allCases.count) actions have default binding entries")
 }
 
 test("Where Am I action exists with W default binding") {
-    let defaults = ShortcutAction.defaultBindings
-    let whereAmIBindings = defaults[.whereAmI]!
+    let whereAmIBindings = try requiredDefaultBindings(for: .whereAmI)
     try assertEqual(whereAmIBindings.count, 1)
     try assertEqual(whereAmIBindings[0].key, "w")
     try assertTrue(!whereAmIBindings[0].command, "W should be a single-key shortcut (no modifiers)")
@@ -136,8 +133,7 @@ test("Where Am I action exists with W default binding") {
 }
 
 test("Play/Pause has both Space and K bindings") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.togglePlayback]!
+    let bindings = try requiredDefaultBindings(for: .togglePlayback)
     try assertEqual(bindings.count, 2)
     try assertEqual(bindings[0].key, "space")
     try assertEqual(bindings[1].key, "k")
@@ -146,8 +142,7 @@ test("Play/Pause has both Space and K bindings") {
 }
 
 test("Skip Forward has both Cmd+Right and L bindings") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.skipForward]!
+    let bindings = try requiredDefaultBindings(for: .skipForward)
     try assertEqual(bindings.count, 2)
     try assertEqual(bindings[0].key, "rightArrow")
     try assertTrue(bindings[0].command, "First binding should have command modifier")
@@ -157,8 +152,7 @@ test("Skip Forward has both Cmd+Right and L bindings") {
 }
 
 test("Skip Backward has both Cmd+Left and J bindings") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.skipBackward]!
+    let bindings = try requiredDefaultBindings(for: .skipBackward)
     try assertEqual(bindings.count, 2)
     try assertEqual(bindings[0].key, "leftArrow")
     try assertTrue(bindings[0].command, "First binding should have command modifier")
@@ -168,9 +162,8 @@ test("Skip Backward has both Cmd+Left and J bindings") {
 }
 
 test("Navigation units cycle with F and B by default") {
-    let defaults = ShortcutAction.defaultBindings
-    let forward = defaults[.cycleForwardNavigationUnit]!
-    let backward = defaults[.cycleBackwardNavigationUnit]!
+    let forward = try requiredDefaultBindings(for: .cycleForwardNavigationUnit)
+    let backward = try requiredDefaultBindings(for: .cycleBackwardNavigationUnit)
     try assertEqual(forward, [KeyBinding(key: "f")])
     try assertEqual(backward, [KeyBinding(key: "b")])
 }
@@ -191,14 +184,12 @@ test("Action categories are correct") {
 }
 
 test("Release Media Controls has no default shortcut") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.releaseMediaControls]!
+    let bindings = try requiredDefaultBindings(for: .releaseMediaControls)
     try assertEqual(bindings.count, 0, "Release Media Controls should be user-assigned only")
 }
 
 test("Restart Sleep Timer defaults to Cmd+Shift+R") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.restartSleepTimer]!
+    let bindings = try requiredDefaultBindings(for: .restartSleepTimer)
     try assertEqual(bindings.count, 1, "Single default binding")
     try assertEqual(bindings[0].key, "r")
     try assertTrue(bindings[0].command, "Default uses Command")
@@ -252,10 +243,9 @@ test("Full bindings dictionary JSON round-trip") {
 
     // Verify all actions survived
     for action in ShortcutAction.allCases {
-        let original = defaults[action]!
-        let restored = decoded[action.rawValue]
-        try assertTrue(restored != nil, "\(action.rawValue) should exist after round-trip")
-        try assertEqual(original.count, restored!.count, "Binding count should match for \(action.rawValue)")
+        let original = try requiredDefaultBindings(for: action)
+        let restored = try requireScenarioValue(decoded[action.rawValue], "\(action.rawValue) should exist after round-trip")
+        try assertEqual(original.count, restored.count, "Binding count should match for \(action.rawValue)")
     }
     print("    Full bindings dictionary round-trip preserved \(decoded.count) actions")
 }
@@ -264,8 +254,7 @@ test("Full bindings dictionary JSON round-trip") {
 print("\n--- Library Shortcut Tests ---")
 
 test("Remove from Library has Cmd+Delete binding") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.removeFromLibrary]!
+    let bindings = try requiredDefaultBindings(for: .removeFromLibrary)
     try assertEqual(bindings.count, 1)
     try assertEqual(bindings[0].key, "delete")
     try assertTrue(bindings[0].command, "Should have command modifier")
@@ -274,8 +263,7 @@ test("Remove from Library has Cmd+Delete binding") {
 }
 
 test("New Folder has Cmd+Shift+N binding") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.newFolder]!
+    let bindings = try requiredDefaultBindings(for: .newFolder)
     try assertEqual(bindings.count, 1)
     try assertEqual(bindings[0].key, "n")
     try assertTrue(bindings[0].command, "Should have command modifier")
@@ -284,8 +272,7 @@ test("New Folder has Cmd+Shift+N binding") {
 }
 
 test("Move to Folder has Cmd+Shift+M binding") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.moveToFolder]!
+    let bindings = try requiredDefaultBindings(for: .moveToFolder)
     try assertEqual(bindings.count, 1)
     try assertEqual(bindings[0].key, "m")
     try assertTrue(bindings[0].command, "Should have command modifier")
@@ -294,8 +281,7 @@ test("Move to Folder has Cmd+Shift+M binding") {
 }
 
 test("Select All has Cmd+A binding") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.selectAll]!
+    let bindings = try requiredDefaultBindings(for: .selectAll)
     try assertEqual(bindings.count, 1)
     try assertEqual(bindings[0].key, "a")
     try assertTrue(bindings[0].command, "Should have command modifier")
@@ -339,8 +325,7 @@ test("Library category includes all library actions") {
 }
 
 test("Edit Mode has Cmd+E binding") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.toggleEditMode]!
+    let bindings = try requiredDefaultBindings(for: .toggleEditMode)
     try assertEqual(bindings.count, 1)
     try assertEqual(bindings[0].key, "e")
     try assertTrue(bindings[0].command, "Should have command modifier")
@@ -352,8 +337,7 @@ test("Edit Mode has Cmd+E binding") {
 print("\n--- Panel Shortcut Tests ---")
 
 test("Show Headings has Cmd+Shift+H binding") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.showHeadingList]!
+    let bindings = try requiredDefaultBindings(for: .showHeadingList)
     try assertEqual(bindings.count, 1)
     try assertEqual(bindings[0].key, "h")
     try assertTrue(bindings[0].command, "Should have command modifier")
@@ -362,8 +346,7 @@ test("Show Headings has Cmd+Shift+H binding") {
 }
 
 test("Show Bookmarks has Cmd+Shift+B binding") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.showBookmarkList]!
+    let bindings = try requiredDefaultBindings(for: .showBookmarkList)
     try assertEqual(bindings.count, 1)
     try assertEqual(bindings[0].key, "b")
     try assertTrue(bindings[0].command, "Should have command modifier")
@@ -373,8 +356,7 @@ test("Show Bookmarks has Cmd+Shift+B binding") {
 }
 
 test("Show Sleep Timer has Cmd+Shift+T binding") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.showSleepTimer]!
+    let bindings = try requiredDefaultBindings(for: .showSleepTimer)
     try assertEqual(bindings.count, 1)
     try assertEqual(bindings[0].key, "t")
     try assertTrue(bindings[0].command, "Should have command modifier")
@@ -383,8 +365,7 @@ test("Show Sleep Timer has Cmd+Shift+T binding") {
 }
 
 test("Next Bookmark reassigned to Cmd+Option+Shift+B") {
-    let defaults = ShortcutAction.defaultBindings
-    let bindings = defaults[.nextBookmark]!
+    let bindings = try requiredDefaultBindings(for: .nextBookmark)
     try assertEqual(bindings.count, 1)
     try assertEqual(bindings[0].key, "b")
     try assertTrue(bindings[0].command, "Should have command modifier")
@@ -422,9 +403,8 @@ print("\n--- Sound Effect Configuration Tests ---")
 
 test("All sound events have default assignments") {
     for event in SoundEvent.allCases {
-        let sound = defaultSoundAssignments[event]
-        try assertTrue(sound != nil, "\(event.rawValue) should have a default sound")
-        try assertTrue(!sound!.isEmpty, "\(event.rawValue) sound should not be empty")
+        let sound = try requireScenarioValue(defaultSoundAssignments[event], "\(event.rawValue) should have a default sound")
+        try assertTrue(!sound.isEmpty, "\(event.rawValue) sound should not be empty")
     }
     print("    All \(SoundEvent.allCases.count) events have defaults")
 }

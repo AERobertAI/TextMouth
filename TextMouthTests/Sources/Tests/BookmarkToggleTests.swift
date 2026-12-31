@@ -176,7 +176,7 @@ test("Multiple bookmarks: nearer one returned regardless of array order") {
     try assertEqual(resultFarFirst!.characterOffset, 98, "Should return the closer bookmark (98) not the farther (90) — array order [far, near]")
 
     let resultNearFirst = nearbyBookmark(bookmarks: [near, far], chapterIndex: 0, characterOffset: 100, threshold: 10)
-    try assertEqual(resultNearFirst!.characterOffset, 98, "Should return the closer bookmark (98) — array order [near, far]")
+    try assertEqual(resultNearFirst?.characterOffset, 98, "Should return the closer bookmark (98) — array order [near, far]")
 }
 
 test("Multiple bookmarks across chapters: only same-chapter matched") {
@@ -490,10 +490,8 @@ test("Every ShortcutAction has a non-empty category") {
 }
 
 test("Every ShortcutAction has a default binding entry") {
-    let defaults = ShortcutAction.defaultBindings
     for action in ShortcutAction.allCases {
-        let bindings = defaults[action]
-        try assertTrue(bindings != nil, "\(action.rawValue) should have a default binding entry")
+        let bindings = try requiredDefaultBindings(for: action)
         // Release Media Controls, the reading list's four commands (FR09),
         // Speak Import Progress and Speak Download Progress (FR10), Move
         // to Library… (FR11), Folder or Feed Settings (FR19), Next and
@@ -507,7 +505,7 @@ test("Every ShortcutAction has a default binding entry") {
             .nextInFolder, .previousInFolder, .addFromURL, .reloadFromWeb,
             .goToSpokenPassage,
         ].contains(action) {
-            try assertTrue(!bindings!.isEmpty, "\(action.rawValue) should have at least one default binding")
+            try assertTrue(!bindings.isEmpty, "\(action.rawValue) should have at least one default binding")
         }
     }
 }
@@ -545,9 +543,8 @@ test("Panel shortcuts accessible display strings are correct") {
 }
 
 test("Next Bookmark binding differs from Show Bookmarks binding") {
-    let defaults = ShortcutAction.defaultBindings
-    let nextBm = defaults[.nextBookmark]!.first!
-    let showBm = defaults[.showBookmarkList]!.first!
+    let nextBm = try requireScenarioValue(requiredDefaultBindings(for: .nextBookmark).first, "Missing Next Bookmark key")
+    let showBm = try requireScenarioValue(requiredDefaultBindings(for: .showBookmarkList).first, "Missing Show Bookmarks key")
     try assertTrue(nextBm != showBm, "Next Bookmark and Show Bookmarks must have different bindings")
     // Next Bookmark should have option modifier, Show Bookmarks should not
     try assertTrue(nextBm.option, "Next Bookmark should have option modifier")
