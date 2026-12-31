@@ -402,7 +402,7 @@ final class MOBIBookStructureTests: XCTestCase {
         XCTAssertEqual(read.author, "Imre Falk")
         XCTAssertEqual(read.details.authors, ["Imre Falk", "Tom & Jerry Brannock"])
         fixture.authors = ["Falk, Imre"]
-        XCTAssertNil(try opened(fixture).metadata.authors)
+        XCTAssertNil(try opened(fixture).metadata.details.authors)
         fixture.authors = []
         XCTAssertEqual(try prepared(fixture).author, Book.unknownAuthor)
         XCTAssertEqual(try prepared(fixture).language, "en")

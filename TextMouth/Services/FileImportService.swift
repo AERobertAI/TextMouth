@@ -531,7 +531,7 @@ struct ImportedFileMetadata {
             // that is protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try MOBIParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author, details: NamedDetails(authors: named.authors ?? []))
+                adopt(title: named.title, author: named.author, details: named.details)
             }
         case .kfx:
             // Title and author from the book's metadata fragment (FMT52).
@@ -539,7 +539,7 @@ struct ImportedFileMetadata {
             // protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author, details: NamedDetails(authors: named.authors ?? []))
+                adopt(title: named.title, author: named.author, details: named.details)
             }
         case .email:
             // A single message names its book. A mailbox keeps its filename.

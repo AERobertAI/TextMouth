@@ -28,7 +28,7 @@ package struct MOBIBook {
         package var language: String?
         /// The separate author fields, when the file supplied several.
         /// A single display string with commas is never taken apart.
-        package var authors: [String]? = nil
+        package var details = NamedDetails()
     }
 
     /// One part of the book's text, as HTML.
@@ -306,7 +306,7 @@ package struct MOBIBook {
             title: title,
             author: authors.joined(separator: ", "),
             language: language.isEmpty ? nil : language,
-            authors: NamedDetails(authors: authors).authors
+            details: NamedDetails(authors: authors)
         )
     }
 

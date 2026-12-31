@@ -401,7 +401,7 @@ final class KFXFixRoundTests: XCTestCase {
         book.authors = ["Carroll, Lewis"]
         let metadata = try KFXBook(bytes: book.build()).metadata
         XCTAssertEqual(metadata.author, "Carroll, Lewis")
-        XCTAssertNil(metadata.authors)
+        XCTAssertTrue(metadata.details.isEmpty)
     }
 
     // MARK: - Finding 14, 17, 18, 19, 20

@@ -76,7 +76,7 @@ package struct KFXMetadata {
             title: (text("title") ?? flat?[KFXSymbol.flatTitle]?.stringValue ?? "").whitespaceCollapsed,
             author: author.whitespaceCollapsed,
             language: (text("language") ?? flat?[KFXSymbol.flatLanguage]?.stringValue ?? "").whitespaceCollapsed.nonEmpty,
-            authors: NamedDetails(authors: authors).authors
+            details: NamedDetails(authors: authors)
         )
     }
 
