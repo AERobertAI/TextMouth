@@ -9,18 +9,21 @@ final class BookDetailsImportTests: XCTestCase {
     /// The hosted test root's library index, put back after each test.
     private var sandbox: LibraryIndexSandbox?
     /// The library folder this test imports into.
-    private var folderPath = ""
+    private let folderPath = "Book Details \(UUID().uuidString)"
     /// Where this test's source files are written, outside the library.
-    private var sources = URL(fileURLWithPath: "/")
+    private var sourceDirectory: URL?
 
+    /// Publish a cleanup target only once the temporary directory exists.
     override func setUpWithError() throws {
         sandbox = try LibraryIndexSandbox.capture()
-        folderPath = "Book Details \(UUID().uuidString.prefix(8))"
-        sources = try AudioTestFixtures.makeTemporaryDirectory()
+        sourceDirectory = try AudioTestFixtures.makeTemporaryDirectory()
     }
 
+    /// XCTest also tears down a failed setup. No import could have run
+    /// before the sources were ready, so there is then nothing to remove.
     override func tearDownWithError() throws {
         sandbox?.restore()
+        guard let sources = sourceDirectory else { return }
         try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))
         try? FileManager.default.removeItem(at: sources)
     }
@@ -44,6 +47,7 @@ final class BookDetailsImportTests: XCTestCase {
     /// A file of each kind keeps what it names, and is stamped with the
     /// reader that reads it, so no launch reads it for them again.
     func testAnImportedFileKeepsWhatItNames() throws {
+        let sources = try XCTUnwrap(sourceDirectory)
         let package = TextPipelineFixtures.packageDocument(metadata: """
             <dc:title>Tide Tables</dc:title><dc:creator>Odile Banerjee</dc:creator>
             <dc:contributor id="n">Ute Halvorsen</dc:contributor><meta refines="#n" property="role" scheme="marc:relators">nrt</meta>
@@ -69,6 +73,7 @@ final class BookDetailsImportTests: XCTestCase {
 
     /// An archive of tracks takes its first track's.
     func testAnArchiveOfTracksTakesWhatItsFirstTrackNames() throws {
+        let sources = try XCTUnwrap(sourceDirectory)
         let tracks = sources.appendingPathComponent("Tide Tables", isDirectory: true)
         try FileManager.default.createDirectory(at: tracks, withIntermediateDirectories: true)
         try TaggedAudioFixtures.writeMPEG4(to: tracks.appendingPathComponent("Part 2.m4a"), tags: Self.tags)
@@ -106,6 +111,7 @@ final class BookDetailsImportTests: XCTestCase {
     /// A package whose record a removal by an earlier TextMouth deleted has a
     /// marker without details: the book's file names them again.
     func testABookAddedBackWithAnEarlierMarkerTakesWhatItsFileNames() throws {
+        let sources = try XCTUnwrap(sourceDirectory)
         let package = sources.appendingPathComponent("Added Back.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
         try TaggedAudioFixtures.writeMPEG4(to: package.appendingPathComponent("tide.m4a"), tags: Self.tags)
