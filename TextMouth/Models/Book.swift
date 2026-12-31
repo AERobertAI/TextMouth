@@ -2677,6 +2677,15 @@ extension Book {
         handEdits = record
     }
 
+    /// The editor or an older device may change just the first name.
+    /// Clearing it clears the whole credit. An explicit empty list keeps
+    /// an older package from supplying those names again (B394, B395).
+    mutating func normalizeAuthorList() {
+        guard details.authors != nil else { return }
+        let names = authorNames
+        details.authors = names.count > 1 ? names : []
+    }
+
     /// Applies `edit`, one save of a metadata editor, to this book: each
     /// field the user changed (`MetadataEdit.changes`) takes the value
     /// saved and is recorded as edited by hand; every other field keeps the
@@ -2692,13 +2701,7 @@ extension Book {
         for (field, value) in changes {
             field.set(value, in: &self)
         }
-        // The single-name editor changes the first author. Clearing it
-        // clears the entire credit. Keep an explicit empty list so that
-        // filling from an older package cannot restore the names (B394).
-        if changes[.author] != nil, details.authors != nil {
-            let names = authorNames
-            details.authors = names.count > 1 ? names : []
-        }
+        if changes[.author] != nil { normalizeAuthorList() }
         if changes[.series]?.isEmpty == false, details[.seriesNumber] == nil,
            let number = edit.saved[.seriesNumber], !number.isEmpty {
             details[.seriesNumber] = number
