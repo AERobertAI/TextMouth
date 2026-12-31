@@ -133,12 +133,9 @@ enum SyncBookValues {
         case .author:
             guard let text = value.stringValue else { return false }
             book.author = text
-            // An older app can clear the primary name without knowing
-            // the coauthors key. Never bring the previous list back on
-            // the next edit or the next save of the package.
-            if Book.isUnknownAuthor(text), !book.hasUnreadableDetails, book.details.authors != nil {
-                book.details.authors = []
-            }
+            // Older devices can rename or clear the primary author
+            // without sending anything under the new coauthors key.
+            if !book.hasUnreadableDetails { book.normalizeAuthorList() }
         case .publisher: return setText(value) { book.epubPublisher = $0 }
         case .publicationDate: return setText(value) { book.epubPublicationDate = $0 }
         case .album: return setText(value) { book.audioAlbum = $0 }
