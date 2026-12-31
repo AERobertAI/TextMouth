@@ -472,7 +472,7 @@ final class PhoneSession: ObservableObject {
         opened.holdUntilLoaded(beginHold("Going on to the next book")) // l10n: no (a background task's name, in the system's diagnostics only)
         opened.reader.nowPlayingService.updateNowPlayingInfo(
             title: book.title,
-            author: book.author,
+            author: book.briefAuthor,
             isPlaying: false
         )
         if replacesListening, let old = listening {

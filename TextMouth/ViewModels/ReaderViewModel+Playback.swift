@@ -169,7 +169,7 @@ extension ReaderViewModel {
         retargetSleepTimerHeading(toPlayStartingAt: start)
         startSpeaking(start)
         nowPlayingService.updateNowPlayingInfo(
-            title: book.title, author: book.author, isPlaying: true
+            title: book.title, author: book.briefAuthor, isPlaying: true
         )
     }
 
@@ -256,7 +256,7 @@ extension ReaderViewModel {
         if resumed {
             isCurrentlyPaused = false
             nowPlayingService.updateNowPlayingInfo(
-                title: book.title, author: book.author, isPlaying: true
+                title: book.title, author: book.briefAuthor, isPlaying: true
             )
         } else {
             DiagnosticLog.event(.playback, "PLAYBACK_RESUME_REJECTED: audio resume rejected by backend; reloading current chapter")
@@ -296,7 +296,7 @@ extension ReaderViewModel {
         if speechService.resume() {
             startLookAheadRenderIfDue()
             nowPlayingService.updateNowPlayingInfo(
-                title: book.title, author: book.author, isPlaying: true
+                title: book.title, author: book.briefAuthor, isPlaying: true
             )
         } else {
             DiagnosticLog.event(.playback, "PLAYBACK_RESUME_REJECTED: speech resume rejected by backend; restarting current chapter at cursor")
@@ -304,7 +304,7 @@ extension ReaderViewModel {
             speakCurrentChapter()
             if speechService.isSpeaking && !speechService.isPaused {
                 nowPlayingService.updateNowPlayingInfo(
-                    title: book.title, author: book.author, isPlaying: true
+                    title: book.title, author: book.briefAuthor, isPlaying: true
                 )
             }
         }
@@ -336,7 +336,7 @@ extension ReaderViewModel {
         speechService.stop()
         if speakCurrentChapter() {
             nowPlayingService.updateNowPlayingInfo(
-                title: book.title, author: book.author, isPlaying: true
+                title: book.title, author: book.briefAuthor, isPlaying: true
             )
         }
     }
@@ -1151,7 +1151,7 @@ extension ReaderViewModel {
         cursorPlace = place
         readingStatsService.endSession(bookID: book.id)
         nowPlayingService.updateNowPlayingInfo(
-            title: book.title, author: book.author, isPlaying: false
+            title: book.title, author: book.briefAuthor, isPlaying: false
         )
         recordPlaybackStopped()
         savePosition()
@@ -1242,7 +1242,7 @@ extension ReaderViewModel {
         sleepTimerService.pauseCountdown(by: readerID)
         readingStatsService.endSession(bookID: book.id)
         nowPlayingService.updateNowPlayingInfo(
-            title: book.title, author: book.author, isPlaying: false
+            title: book.title, author: book.briefAuthor, isPlaying: false
         )
         recordPlaybackStopped()
         savePosition()
@@ -2040,7 +2040,7 @@ extension ReaderViewModel {
         isCurrentlyPlaying = true
         isCurrentlyPaused = false
         nowPlayingService.updateNowPlayingInfo(
-            title: book.title, author: book.author, isPlaying: true
+            title: book.title, author: book.briefAuthor, isPlaying: true
         )
         #if os(iOS)
         // Nothing plays while the speech is prepared off the main thread.
@@ -2625,7 +2625,7 @@ extension ReaderViewModel {
             }
             isCurrentlyPlaying = true
             isCurrentlyPaused = false
-            nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.author, isPlaying: true)
+            nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.briefAuthor, isPlaying: true)
             return
         }
         // The book's package is moving (ST08), so its files are read only
@@ -2671,7 +2671,7 @@ extension ReaderViewModel {
         }
 
         nowPlayingService.updateNowPlayingInfo(
-            title: book.title, author: book.author, isPlaying: true
+            title: book.title, author: book.briefAuthor, isPlaying: true
         )
     }
 
@@ -3352,7 +3352,7 @@ extension ReaderViewModel {
     /// (ReaderViewModel+ReadingList).
     func finishListening(announcing announcement: String) {
         nowPlayingService.updateNowPlayingInfo(
-            title: book.title, author: book.author, isPlaying: false
+            title: book.title, author: book.briefAuthor, isPlaying: false
         )
         announceToVoiceOver(announcement)
         #if os(iOS)
@@ -3526,7 +3526,7 @@ extension ReaderViewModel {
         cancelPendingMoves()
         hasFinishedBook = false
         nowPlayingService.updateNowPlayingInfo(
-            title: book.title, author: book.author, isPlaying: false
+            title: book.title, author: book.briefAuthor, isPlaying: false
         )
         announceToVoiceOver(EndOfBookWording.starting(title))
         // A running sleep timer is held for the next book, which it goes on
@@ -4119,7 +4119,7 @@ extension ReaderViewModel {
         // the book they were with.
         if wasPlaying || nowPlayingService.holdsMediaControls {
             nowPlayingService.updateNowPlayingInfo(
-                title: book.title, author: book.author, isPlaying: false
+                title: book.title, author: book.briefAuthor, isPlaying: false
             )
         }
         // Only record the stopped timestamp / persist position if we

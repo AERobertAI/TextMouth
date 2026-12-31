@@ -112,7 +112,7 @@ extension ReaderViewModel {
         readingStatsService.endSession(bookID: book.id)
         sleepTimerService.pauseCountdown(by: readerID)
         // So the AirPods and the media keys pause the book that waits.
-        nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.author, isPlaying: true)
+        nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.briefAuthor, isPlaying: true)
         if let ahead = conversion.underWay, ahead.id != book.id {
             announceToVoiceOver(ReaderOggWording.waitsItsTurn(after: ahead.title))
         } else {
