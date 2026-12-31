@@ -125,6 +125,24 @@ final class BookSettingsLayoutTests: XCTestCase {
         XCTAssertFalse(rows(.details, in: layout).contains(.inCloud))
     }
 
+    /// A row says how many names remain, but Book Settings gives the
+    /// listener every name in order, including the comma in a surname.
+    func testAllAuthorsInDetailsAndTwoInTheRow() throws {
+        let names = ["Varga, Ines", "Jo Duval", "Paola Conti", "Lars Lund"]
+        let listed = book(.epub) {
+            $0.author = "Varga, Ines"
+            $0.details = BookDetails(NamedDetails(authors: names))
+        }
+        var metadata = epubMetadata
+        metadata.author = listed.author
+        metadata.details = listed.namedDetails
+        let layout = Layout(of: listed, info: .epub(metadata, isCloudOnly: false))
+        let credit = try XCTUnwrap(layout.facts.first { $0.label == "Author" })
+        XCTAssertEqual(credit.value, "Varga, Ines, Jo Duval, Paola Conti, and Lars Lund")
+        XCTAssertEqual(listed.briefAuthor, "Varga, Ines, Jo Duval, and 2 more")
+        XCTAssertEqual(Book.authorCredit(first: "A", listed: ["A", "B"], full: false), "A and B")
+    }
+
     /// The series, its number, and the narrator stand after the author.
     func testTheSeriesAndTheNarratorFollowTheAuthor() {
         var metadata = AudioMetadata(title: "Harbour Soundings", artist: "Ines Varga", album: "Tides")

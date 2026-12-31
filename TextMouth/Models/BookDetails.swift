@@ -163,9 +163,36 @@ extension Book {
     /// Use the current spelling and keep the other names intact. A cleared
     /// author must never reveal a list from a previous reading of the file.
     var authorNames: [String] {
+        Self.authorNames(first: author, listed: details.authors)
+    }
+
+    /// Resolve the same names from a library row or the file's metadata.
+    private static func authorNames(first author: String, listed: [String]?) -> [String] {
         guard !Self.isUnknownAuthor(author) else { return [] }
-        guard let names = details.authors, names.count > 1 else { return [author] }
+        guard let names = listed, names.count > 1 else { return [author] }
         return [author] + names.dropFirst().filter { $0 != author }
+    }
+
+    /// Use the same localized list for speech, braille and the screen.
+    /// Preserve the placeholder until the caller chooses to show or omit it.
+    static func authorCredit(first: String, listed: [String]?, full: Bool) -> String {
+        guard let listed, listed.count > 1 else { return first }
+        let names = authorNames(first: first, listed: listed)
+        guard names.count > 1 else { return first }
+        return full ? CountWording.list(names) : CountWording.firstNames(names, atMost: 2)
+    }
+
+    /// At most two names and the count of the remaining authors (B390).
+    var briefAuthor: String {
+        Self.authorCredit(first: author, listed: details.authors, full: false)
+    }
+
+    /// A search includes every name, even one the row omits. Keep the old
+    /// single-author search, including its placeholder for a missing name.
+    func matchesAuthor(_ matches: (String) -> Bool) -> Bool {
+        if matches(author) { return true }
+        guard let names = details.authors, !Self.isUnknownAuthor(author) else { return false }
+        return names.dropFirst().contains(where: matches)
     }
 
     /// The narrator an audiobook's Library row shows and says while rows
