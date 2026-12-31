@@ -46,7 +46,16 @@ final class EPUBXMLIndexTests: XCTestCase {
         // is explicitly Unknown, don't promote an illustrator in its place.
         let slots = creators.filter { role(of: $0, roles) == nil || role(of: $0, roles) == "aut" }
         let cleared = !slots.contains { name(of: $0) != nil } && slots.contains { $0.stringValue == Book.unknownAuthor }
-        if !cleared, let creator = named.first(where: { role(of: $0, roles) == "aut" }) ?? named.first { return name(of: creator) }
+        // An unqualified author takes precedence over other roles (B400).
+        // Derive the order from the XPath results independently of the
+        // reader's element index, including the narrator-only fallback.
+        if !cleared {
+            let chosen = named.first { role(of: $0, roles) == "aut" }
+                ?? named.first { role(of: $0, roles) == nil }
+                ?? named.first { role(of: $0, roles) != "nrt" }
+                ?? named.first
+            if let chosen { return name(of: chosen) }
+        }
         let termMetas = xpath(doc, "//*[local-name()='meta'][@property='dcterms:creator']")
         if let found = termMetas.firstResult(name(of:)) { return found }
         let contributors = xpath(doc, "//*[local-name()='contributor']")
@@ -154,6 +163,18 @@ final class EPUBXMLIndexTests: XCTestCase {
         XCTAssertEqual(actual.guideTOCHrefs, expected.guideTOCHrefs, xml, file: file, line: line)
         XCTAssertEqual(actual.manifest.mapValues { [$0.href, $0.mediaType, $0.properties] },
                        expected.manifest.mapValues { [$0.href, $0.mediaType, $0.properties] }, xml, file: file, line: line)
+    }
+
+    /// Give both readers an illustrator first, with and without an author.
+    func testXPathAuthorOrderForUnqualifiedCreators() throws {
+        let illustrator = "<creator role=\"ill\">A. Rivera</creator>"
+        for (extra, expected) in [("<creator>Pilar Solís</creator>", "Pilar Solís"), ("", "A. Rivera")] {
+            let xml = package(shape: 0, metadata: [illustrator, extra],
+                              body: ["<itemref idref=\"a\"/>"], spineAttribute: "")
+            let document = try XMLDocument(xmlString: xml, options: [.nodeLoadExternalEntitiesNever])
+            XCTAssertEqual(referenceAuthor(document), expected)
+            try assertSameOPF(xml)
+        }
     }
 
     /// The package data of a hundred crafted shapes and a thousand random
