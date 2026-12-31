@@ -360,6 +360,8 @@ struct ImportedFileMetadata {
     static let epubReaderVersion = "1.2.0"
     /// The version that keeps repeated names from a FictionBook (B390).
     static let fictionBookReaderVersion = "1.2.0"
+    /// MOBI and KFX files may each name several authors separately.
+    static let kindleReaderVersion = "1.1.0"
 
     /// The version of the reader of `format`'s metadata: what a row of that
     /// format is stamped with, and what the launch refresh compares its stamp
@@ -370,6 +372,7 @@ struct ImportedFileMetadata {
         case .braille: return brailleReaderVersion
         case .epub: return epubReaderVersion
         case .fictionBook: return fictionBookReaderVersion
+        case .mobi, .kfx: return kindleReaderVersion
         case .comic, .daisy, .audio: return detailsReaderVersion
         default: return readerVersion
         }
@@ -528,7 +531,7 @@ struct ImportedFileMetadata {
             // that is protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try MOBIParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author)
+                adopt(title: named.title, author: named.author, details: NamedDetails(authors: named.authors ?? []))
             }
         case .kfx:
             // Title and author from the book's metadata fragment (FMT52).
@@ -536,7 +539,7 @@ struct ImportedFileMetadata {
             // protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author)
+                adopt(title: named.title, author: named.author, details: NamedDetails(authors: named.authors ?? []))
             }
         case .email:
             // A single message names its book. A mailbox keeps its filename.
