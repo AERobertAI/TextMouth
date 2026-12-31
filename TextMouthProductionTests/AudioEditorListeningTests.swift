@@ -281,13 +281,18 @@ final class AudioEditorListeningTests: XCTestCase {
     /// The pause threshold follows the recording's own background: 15 dB
     /// above its quietest tenth, kept between -60 and -30 dBFS.
     func testThePauseThresholdFollowsTheBackground() {
-        let quietRoom = AudioEditorLevels(decibels: Array(repeating: -70, count: 20) + Array(repeating: -12, count: 80), duration: 1)
+        /// A fifth of a second of room tone and the rest of a second of speech.
+        func recording(background: Float, speech: Float) -> AudioEditorLevels {
+            let levels = Array(repeating: background, count: 20) + Array(repeating: speech, count: 80)
+            return AudioEditorLevels(decibels: levels, frames: 8_000, sampleRate: 8_000)
+        }
+        let quietRoom = recording(background: -70, speech: -12)
         XCTAssertEqual(quietRoom.pauseThreshold, -55)
-        let digitalSilence = AudioEditorLevels(decibels: Array(repeating: AudioEditorLevels.silence, count: 20) + Array(repeating: -12, count: 80), duration: 1)
+        let digitalSilence = recording(background: AudioEditorLevels.silence, speech: -12)
         XCTAssertEqual(digitalSilence.pauseThreshold, -60)
-        let noisyRoom = AudioEditorLevels(decibels: Array(repeating: -40, count: 20) + Array(repeating: -10, count: 80), duration: 1)
+        let noisyRoom = recording(background: -40, speech: -10)
         XCTAssertEqual(noisyRoom.pauseThreshold, -30)
-        XCTAssertEqual(AudioEditorLevels(decibels: [], duration: 0).pauses(), [])
+        XCTAssertEqual(AudioEditorLevels(decibels: [], frames: 0, sampleRate: 0).pauses(), [])
         XCTAssertEqual(noisyRoom.envelope(5), [-40, -10, -10, -10, -10])
         XCTAssertEqual(noisyRoom.envelope(0), [])
     }
