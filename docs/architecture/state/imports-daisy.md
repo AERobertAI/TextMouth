@@ -3,6 +3,15 @@
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
+## Authors in a DAISY package
+<!-- id: daisy-package-authors; keys: repeated creator, NCC, OPF, audio manifest, coauthors; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+NCCParser.swift, TextMouth/Services/FileImportService.swift -->
+
+`DublinCoreAuthors` keeps each distinct creator in order, including any commas within a name.
+An OPF supplies authors and creators without roles, or the first named creator if every credit has another role.
+An NCC supplies each `dc:creator`.
+A talking book's row keeps the list at import, but its audio manifest holds only the first name.
+Once converted to audio, the book may need its original package to recover other names.
+
 ## DAISY 3 books of several DTBook files
 <!-- id: daisy-3-books-several-dtbook; keys: talking book, NCX, wordless page, reading order, audio clip, WebArchiveReader, SSMLReader, page markers; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DocumentHTMLReader.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouthModuleTests/DAISYAudioFileTests.swift -->
 

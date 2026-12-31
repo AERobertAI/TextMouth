@@ -215,20 +215,25 @@ The space and the tab are trimmed as bytes; a line with any other byte at an edg
 `XMLElementIndex` (Parsers/XMLElementIndex.swift) lists a document's elements by local name in one walk, in document order, with the local name of each one's parent.
 `elements(named:)` is what `//*[local-name()='name']` returned, and `elements(named:insideParentNamed:)` what `//*[local-name()='parent']/*[local-name()='name']` returned.
 `XMLElement.childElements(localName:)` and `firstNavLabelText` replace the two relative paths the NCX entries used.
-The EPUB reader makes one index for its package document, and one for each NCX and page list, instead of 21 XPath queries that each tested every element; `authorName(in:index:)` takes the caller's index and makes its own when not given one.
+The EPUB reader indexes the package document, each NCX and each page list once.
+`EPUBParser.authorNames(in:)` uses the first source with usable names, in order of `dc:creator`, `dcterms:creator` metadata and `dc:contributor` with role `aut`.
+A creator marked `aut` takes priority, then the remaining authors and creators without a role follow in document order.
+Repeated names count once, and a comma inside one element stays part of the name.
 The walk keeps its own stack, since a document may nest thousands deep and an import runs on a worker thread's small stack.
 An index is a picture of the tree when it was made, so it is made again after any change.
-`EPUBXMLIndexTests` keeps the old XPath as the reference and compares the two on 1,000 random packages, the container, an NCX, and a 2,000-deep document.
+The [XPath reference for the tests](../developer/testing-goldens.md#import-speed-up-tests) also recognizes an explicitly cleared credit.
 
 ## EPUBPackageEditor
 <!-- id: epubpackageeditor; keys: EPUB metadata save, write-back, package document, OPF, byte-identical, PackageMarkup, EPUBPackageWriter, FR90; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBPackageEditor.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Phone/PhoneEPUBDetailsSave.swift, TextMouthProductionTests/EPUBPackageEditorTests.swift, TextMouthProductionTests/EPUBMetadataKeptBytesTests.swift -->
 
 Book Settings' "Also write to the library's copy of the EPUB file" ends in `EPUBParser.writeMetadata`, whose `packageWriter` says how the package document is rewritten (`EPUBPackageWriter`).
 The Mac's is `.rebuildingTree`: Foundation's tree is changed and its pretty printer writes the whole document.
-The iPhone's is `.keepingBytes`, `EPUBPackageEditor`, since iOS has no tree that writes and other reading apps depend on a package's namespaces, comments, entities, and spacing:
+The iPhone uses `.keepingBytes` and `EPUBPackageEditor` to preserve namespaces, comments, entities and spacing.
 
-- the tree reader plans the changes with the Mac's rules (`plan(for:in:)`): which `creator` names the author, a new element only for a value the package lacks, and none for a value it already reads as, apart from white space around it;
-- the author is written only when the package reads as another (`EPUBParser.authorName`), so an author named in a `dcterms:creator` meta or a contributor, and a package that names no one, are left as written, where the Mac's writer fills the first `creator` or adds one;
+- Both writers use `EPUBParser.authorEdit(in:to:)` to leave an unchanged credit alone or replace the first author's name wherever it occurs in the chosen source.
+  Adding a `creator` for a name already given by a contributor would hide the remaining contributors on the next read.
+- Clearing replaces all author credits with "Unknown", including those in lower priority sources.
+  Both writers refuse the save before overwriting another role, nested elements or a credit that refines another element.
 - `PackageMarkup` scans the markup alone for each element's place in the bytes, so a comment, a CDATA section, an entity, and the spacing are never decoded, and it reads any encoding whose markup is ASCII;
 - clearing a series' number also takes out what refines it, and the series stays;
 - each change is one splice: an element's content, an empty-element tag opened up, or new `dc:` elements on lines of their own at the end of `metadata`;
