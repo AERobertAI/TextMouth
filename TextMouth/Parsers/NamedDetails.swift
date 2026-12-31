@@ -49,7 +49,7 @@ package struct NamedDetails: Codable, Equatable, Sendable {
 
     /// Keep the first occurrence of each name, even when a second credit
     /// breaks the name across lines or gives it different indentation.
-    private static func names(_ entries: [String]) -> [String] {
+    static func names(_ entries: [String]) -> [String] {
         var seen = Set<String>()
         return entries.map(oneLine).filter { !$0.isEmpty && seen.insert($0).inserted }
     }

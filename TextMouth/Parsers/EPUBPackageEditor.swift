@@ -294,9 +294,7 @@ package enum EPUBPackageEditor {
     /// end of the `metadata` element, on a line of its own, indented as the
     /// element before it.
     ///
-    /// Where no `creator` names anyone, the Mac's writer still writes the
-    /// author it was given: into the first creator, or a new one. This one
-    /// writes an author only when the package reads as another, so a save
+    /// Both writers change the author only when the package reads as another, so a save
     /// that changed nothing changes nothing: an author the package names in
     /// a `dcterms:creator` meta or a contributor stays where it is, and a
     /// package that names no one is not given the placeholder.
@@ -370,31 +368,16 @@ package enum EPUBPackageEditor {
         // A package with no title element gets none, as on the Mac.
         plan(metadata.title, forFirst: "title", addingWhenMissing: false)
 
-        // The author changes only when the package reads as another: one
-        // that names this author already, in a creator or another way (a
-        // `dcterms:creator` meta), is left as written, and so is one that
-        // names no one when the author typed is the placeholder, which
-        // names no one either.
-        let author = trimmed(metadata.author)
-        let namesNoOne = AuthorPlaceholder.isUnknownAuthor(author)
-        let readsAsTyped: Bool
-        if let read = EPUBParser.authorName(in: document, index: index) {
-            readsAsTyped = trimmed(read).hasSameSpelling(as: author)
-        } else {
-            readsAsTyped = namesNoOne
-        }
-        if !readsAsTyped {
-            // It goes into the creator reading takes the author from, or
-            // else into the first creator, which named no one, or else into
-            // a new creator, which the placeholder is not worth.
-            let creators = index.elements(named: "creator")
-            if let creator = EPUBParser.creatorElement(in: document, index: index) ?? creators.first {
-                if let ordinal = creators.firstIndex(where: { $0 === creator }) {
-                    changes.append(Change(name: "creator", ordinal: ordinal, value: metadata.author))
-                }
-            } else if !namesNoOne {
-                changes.append(Change(name: "creator", ordinal: nil, value: metadata.author))
+        // Match the exact element both writers selected to its byte range.
+        switch EPUBParser.authorEdit(in: document, index: index, to: metadata.author) {
+        case .leave:
+            break
+        case .replace(let creator):
+            if let ordinal = index.elements(named: "creator").firstIndex(where: { $0 === creator }) {
+                changes.append(Change(name: "creator", ordinal: ordinal, value: metadata.author))
             }
+        case .add:
+            changes.append(Change(name: "creator", ordinal: nil, value: metadata.author))
         }
 
         plan(metadata.publisher, forFirst: "publisher", addingWhenMissing: true)
