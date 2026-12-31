@@ -8,7 +8,9 @@ That section has Library Statistics, Library Maintenance, and Audio Editing.
 [Files Not Imported](import-progress-and-errors.md#a-file-sent-to-the-iphone-that-wasnt-imported) follows the statistics when a file sent to the iPhone could not be imported.
 Share Logs…, in its About section, stands for the Logs group (see [Library logs](library-logs.md#choosing-where-the-logs-go)).
 Its library stays in the app's own folder, which the Files app doesn't show.
-Library Maintenance includes Retry Saving and Rebuild Directory, followed by the switch for originals of converted audio (see Import Behavior below).
+Library Maintenance includes Retry Saving and Rebuild Directory.
+[Keep encrypted text for protected books](book-passwords.md#keeping-the-text-for-next-time) follows Library Maintenance on the iPhone and is in Library Maintenance on the Mac.
+On the iPhone, the switch for originals of converted audio comes next (see Import Behavior below).
 
 ## Recently Deleted on the iPhone
 <!-- id: iphone-recently-deleted; keys: Recover, Keep Removed Books For, Delete Permanently; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryEditBar.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Library/PhoneRecentlyDeleted.swift, TextMouth/Platform/iOS/Views/Settings/PhoneLibraryStorageRows.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/RecentlyDeletedWording.swift, TextMouth/Services/RecentlyDeleted.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
@@ -124,7 +126,7 @@ This holds for a feed and its downloads too.
 
 The Storage tab's Find Duplicate Books… groups the library's books, never a feed's episodes and articles, by the criteria you check: Identical File (MD5), checked as the sheet opens, Same ISBN, Same Title, and Same Author.
 Checked criteria combine, so Same Title with Same Author groups by both, and no separate Same Title & Author is offered; a book without an author is left out while Same Author is checked, so check Same Title alone to find two copies of it.
-Case and the kind of apostrophe or space make no other title or author.
+Case and the kind of apostrophe, double quotation mark, or space make no other title or author.
 - Scan for Duplicates says how many duplicate groups it found, or that it found none.
 - Identical File (MD5) compares the files themselves, not a checksum noted earlier, so two different books are never listed as the same file.
   When that takes more than a second, as with long audiobooks, you hear "Comparing files...", and Scan for Duplicates becomes Stop Comparing.
@@ -195,6 +197,7 @@ When that would replace text you changed with Edit Text, the question says in ho
 TextMouth saves your text under [Kept Copies](kept-copies.md) first.
 What it did stays under its button until the next time, also once Settings has been closed.
 On the iPhone, locking it or switching apps may pause the work until you return, and if TextMouth quits, you run it again; the books already done keep their new text.
+You can move books to other folders and remove books meanwhile.
 On the iPhone, look for “Text extraction progress” near the top of the Library or in Storage settings.
 It tells you how many books are done, including when TextMouth updates books as it opens.
 See [A book's package](book-packages.md), under content.md, and [Editing a book's text](editing-book-text.md) for what it does to text you edited.

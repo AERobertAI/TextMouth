@@ -27,6 +27,11 @@ enum LibraryWindowWording {
 
 /// Root view for a library window. Each library window has its own navigation state.
 struct LibraryWindowView: View {
+    /// The ID of the Library's window group. Without one, its windows are named after the whole type of their content, which
+    /// changes with nearly every version, and a size saved under that name was lost with it (B385). The app that hosts the
+    /// tests has another, so that it leaves the size of the listener's own Library window alone.
+    nonisolated static let windowID = TextMouthRuntime.current.isHostedTest ? "library-tests" : "library"
+
     @EnvironmentObject var libraryViewModel: LibraryViewModel
     @EnvironmentObject var settingsViewModel: SettingsViewModel
     @EnvironmentObject var libraryWindowRouter: LibraryWindowRouter
@@ -114,6 +119,9 @@ struct LibraryWindowView: View {
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     FeedDownloadProgressObserver(library: libraryViewModel, progress: libraryViewModel.feedDownloadProgress)
                 }
+                // Library index recovery: presented at launch when library.json
+                // cannot be read, and again from the recovery banner.
+                .sheet(isPresented: shown(\.showIndexRecoveryOptions, cameUpIn: \.recoveryWindow)) { indexRecoverySheet }
 
                 Self.progressOverlays(for: libraryViewModel)
             }
@@ -183,7 +191,10 @@ struct LibraryWindowView: View {
                 libraryViewModel.presentAlert(error.localizedDescription)
             }
         }
-        .alert(libraryViewModel.errorTitle ?? LibraryWindowWording.errorTitle, isPresented: $libraryViewModel.showError) {
+        .alert(
+            libraryViewModel.errorTitle ?? LibraryWindowWording.errorTitle,
+            isPresented: shown(\.showError, cameUpIn: \.alertWindow)
+        ) {
             Button(CommonWording.ok, role: .cancel) {}
         } message: {
             Text(libraryViewModel.errorMessage ?? LibraryWindowWording.unknownError)
@@ -193,7 +204,7 @@ struct LibraryWindowView: View {
         // permanently, or stay, as the Trash preference chooses (TODO A08).
         .alert(
             removalChoice.title,
-            isPresented: $libraryViewModel.showRemoveBookDialog
+            isPresented: shown(\.showRemoveBookDialog, cameUpIn: \.removalWindow)
         ) {
             if removalChoice.offersDeletion {
                 Button(removalChoice.deleteButtonTitle, role: .destructive) {
@@ -257,6 +268,43 @@ struct LibraryWindowView: View {
             folderNav.recordVisit(to: newPath)
             announceFolderChange(newPath)
         }
+    }
+
+    /// The options of the index recovery, while the library's index can't be read.
+    @ViewBuilder private var indexRecoverySheet: some View {
+        if let recovery = libraryViewModel.indexRecovery {
+            LibraryIndexRecoverySheet(
+                recovery: recovery,
+                onTryAgain: { announceRecoveryOutcome(libraryViewModel.retryLibraryIndex()) },
+                onRebuild: { announceRecoveryOutcome(libraryViewModel.rebuildLibraryIndex()) },
+                onContinue: { libraryViewModel.showIndexRecoveryOptions = false },
+                onQuit: { libraryViewModel.quitWithoutWritingLibraryIndex() }
+            )
+        }
+    }
+
+    /// Announce what a library index recovery action did. When the action
+    /// closed the recovery sheet, wait for VoiceOver to settle on the library
+    /// first, so the change of focus does not cut the announcement off.
+    private func announceRecoveryOutcome(_ outcome: LibraryIndexRecoveryOutcome) {
+        if libraryViewModel.showIndexRecoveryOptions {
+            VoiceOverAnnouncer.announce(outcome.message, from: hostWindow)
+        } else {
+            VoiceOverAnnouncer.announceAfterSheetCloses(outcome.message, from: hostWindow)
+        }
+    }
+
+    /// Whether this window shows the library's alert, question or sheet that `flag` stands for and that came up in `origin`:
+    /// with several Library windows open, one does, and the others close nothing. `origin` is read as the binding is, since a
+    /// question asked anew in another window takes the first one's away, whose closing must not close the new one.
+    private func shown(
+        _ flag: ReferenceWritableKeyPath<LibraryViewModel, Bool>, cameUpIn origin: KeyPath<LibraryViewModel, PlatformWindow?>
+    ) -> Binding<Bool> {
+        let library = libraryViewModel, router = libraryWindowRouter, window = hostWindow
+        return .droppingRepeats(
+            get: { library[keyPath: flag] && router.shows(window, whatCameUpIn: library[keyPath: origin]) },
+            set: { library[keyPath: flag] = $0 }
+        )
     }
 
     /// The window title: the location and the sort it shows, restored from
@@ -637,8 +685,8 @@ extension LibraryWindowView {
                     // Ticks in the steps the time on a book moves in,
                     // counted from when the book under way began, so
                     // that time keeps up between the import's reports.
-                    TimelineView(.periodic(from: progress.state.book?.startedAt ?? Date(), by: ImportProgressWording.timeOnBookStep)) { context in
-                        importProgressOverlay(for: libraryViewModel, at: context.date)
+                    TimelineView(.periodic(from: progress.state.book?.startedAt ?? Date(), by: ImportProgressWording.timeOnBookStep)) { _ in
+                        importProgressOverlay(for: libraryViewModel, at: progress.now())
                     }
                 }
             }

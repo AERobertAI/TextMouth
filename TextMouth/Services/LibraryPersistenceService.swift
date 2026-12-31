@@ -226,9 +226,10 @@ enum LibraryPersistenceService {
     static let readingCheckpointDelay: TimeInterval = 5 * 60
 
     /// Save the library index to disk. Does NOT write individual bookInfo.json files —
-    /// use saveBookInfo(for:in:) for that when a specific book changes.
+    /// use saveBookInfo(for:) for that when a specific book changes.
     static func save(_ library: Library) {
         saveQueue.async {
+            guard LibraryHome.acceptsSharedWrite(library.belongsToSharedLibrary) else { return }
             // A snapshot taken while the index is protected, or while the
             // data directory is unavailable, is dropped, not kept for later:
             // it must never be written, even after writes resume.
@@ -274,6 +275,7 @@ enum LibraryPersistenceService {
         writingWithin delay: TimeInterval = readingCheckpointDelay
     ) {
         saveQueue.async {
+            guard LibraryHome.acceptsSharedWrite(library.belongsToSharedLibrary) else { return }
             if let hold = indexWriteHold() {
                 // The data directory is checked as well: when it becomes
                 // unavailable while the index is protected, the protected
@@ -364,6 +366,7 @@ enum LibraryPersistenceService {
     @discardableResult
     static func saveAndWait(_ library: Library) -> Bool {
         saveQueue.sync {
+            guard LibraryHome.acceptsSharedWrite(library.belongsToSharedLibrary) else { return false }
             // `library` is newer than any snapshot waiting, which it holds.
             pendingLibrary = nil
             saveGeneration &+= 1
@@ -735,43 +738,31 @@ enum LibraryPersistenceService {
     }
 
     /// Save a single book's bookInfo.json. Call this when a specific book's data changes.
-    static func saveBookInfo(for book: Book) {
-        guard !book.tmbDirectoryName.isEmpty else { return }
-        enqueueBookInfoSave(book: book, contentIndex: nil)
-    }
-
-    /// Saves a single book's record after a sync merge (FR43): as `saveBookInfo(for:)`,
-    /// but the write skips `Book.takeStandingReadingState(of:)`, so a record's older
-    /// or later place can't stand over the merged one.
-    static func saveBookInfo(for book: Book, asMerged: Bool) {
-        guard !book.tmbDirectoryName.isEmpty else { return }
-        if asMerged {
-            // The queue is serial, so the mark is in place before the write
-            // that the next call queues.
-            bookInfoSaveQueue.async { mergedBookIDs.insert(book.id) }
-        }
-        enqueueBookInfoSave(book: book, contentIndex: nil)
-    }
-
-    /// Saves a single book's record after a sync gave its row another device's choice of how its
-    /// file is read (FU25), for a book whose file has not been read on this device: as
-    /// `saveBookInfo(for:)`, but the write decides the text encoding and the braille file characters
-    /// anew, so the row's choice stands over an older one the record holds, and the book's first
-    /// reading here uses it.
-    static func saveBookInfo(for book: Book, decidingReadingChoices: Bool) {
-        guard !book.tmbDirectoryName.isEmpty else { return }
-        if decidingReadingChoices {
-            // The queue is serial, so the mark is in place before the write that the next call queues.
-            bookInfoSaveQueue.async { decidingBookIDs.insert(book.id) }
-        }
-        enqueueBookInfoSave(book: book, contentIndex: nil)
-    }
-
-    static func saveBookInfo(for book: Book, contentIndex: BookContentIndex) {
-        guard !book.tmbDirectoryName.isEmpty else { return }
+    /// - Parameters:
+    ///   - contentIndex: The book's new index; nil leaves the one it has.
+    ///   - asMerged: After a sync merge (FR43) the write skips
+    ///     `Book.takeStandingReadingState(of:)`, so a record's older or later
+    ///     place can't stand over the merged one.
+    ///   - decidingReadingChoices: After a sync gave the row another device's
+    ///     choice of how its file is read (FU25), for a book whose file has
+    ///     not been read on this device: the write decides the text encoding
+    ///     and the braille file characters anew, so the row's choice stands
+    ///     over an older one the record holds, and the book's first reading
+    ///     here uses it.
+    static func saveBookInfo(
+        for book: Book, contentIndex: BookContentIndex? = nil, asMerged: Bool = false, decidingReadingChoices: Bool = false
+    ) {
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary), !book.tmbDirectoryName.isEmpty else { return }
+        // The queue is serial, so a mark is in place before the write that
+        // the last call queues.
+        if asMerged { bookInfoSaveQueue.async { mergedBookIDs.insert(book.id) } }
+        if decidingReadingChoices { bookInfoSaveQueue.async { decidingBookIDs.insert(book.id) } }
         // A protected book's headings are never written (FR41): its record
-        // keeps the empty index it was added with.
-        enqueueBookInfoSave(book: book, contentIndex: book.isPasswordProtected ? nil : contentIndex)
+        // keeps the empty index it was added with. Only a new index needs
+        // that look at the file: a place is saved again and again, on the
+        // main thread, and the look would take a row's news from the pass
+        // that tells the rows (`lookForProtectedBooks(among:)`).
+        enqueueBookInfoSave(book: book, contentIndex: contentIndex.flatMap { book.isPasswordProtected ? nil : $0 })
     }
 
     /// Commits a completed content analysis immediately and returns the book
@@ -873,6 +864,7 @@ enum LibraryPersistenceService {
         index: BookContentIndex,
         cacheFormatVersion: String?,
         movedPlaces: MovedPlaces? = nil,
+        checkingPrintedPlaces: PlaceRelocator.Places? = nil,
         editedText: EditedText? = nil,
         addingPictures: Bool = false,
         pageReaderVersion: String?? = nil,
@@ -885,7 +877,7 @@ enum LibraryPersistenceService {
         webSource: WebSource? = nil,
         replacingAudioIndex original: BookContentIndex? = nil
     ) throws -> Book? {
-        guard !analyzed.tmbDirectoryName.isEmpty else { return nil }
+        guard LibraryHome.acceptsSharedWrite(analyzed.belongsToSharedLibrary), !analyzed.tmbDirectoryName.isEmpty else { return nil }
         // Nothing of a protected book's text or headings is saved (FR41).
         guard !analyzed.isPasswordProtected else { return nil }
 
@@ -900,6 +892,13 @@ enum LibraryPersistenceService {
             if let change = contentChange(from: state.book, to: state.latest) {
                 logDroppedAnalysis(of: state.book, because: change)
                 return nil
+            }
+            // Only an automatic print update promises to leave the old
+            // text in place for *every* mark it cannot move. A bookmark
+            // added since queuing was never checked, even if the queued
+            // book had no places. Let the batch undo its write and retry.
+            if let checkingPrintedPlaces {
+                guard state.latest.holds(checkingPrintedPlaces) else { return nil }
             }
             // Check on the same queue as the write. A waiting checkpoint
             // alone has no index and its place will be merged below.
@@ -985,7 +984,8 @@ enum LibraryPersistenceService {
     /// analysis and index, including their original source and reader versions.
     /// A pending checkpoint still owns the latest places, as in a rebuild.
     static func saveCacheSpelling(_ cache: FileFingerprint, of book: Book, replacing old: TextCacheFingerprint) throws -> Book? {
-        try bookInfoSaveQueue.sync {
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return nil }
+        return try bookInfoSaveQueue.sync {
             guard let state = try latestDurableState(of: book), state.pendingContentIndex == nil,
                   contentChange(from: state.book, to: state.latest) == nil, state.latest.editedText == nil,
                   let info = DatalessFiles.withoutDownloading({ state.book.storedBookInfo() }),
@@ -1028,6 +1028,7 @@ enum LibraryPersistenceService {
     ///   discarded. A write that throws keeps the copy and rethrows.
     @discardableResult
     static func saveMovedPlaces(_ movedPlaces: MovedPlaces, for book: Book) throws -> Book? {
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return nil }
         guard !book.tmbDirectoryName.isEmpty else {
             movedPlaces.discardSnapshot()
             return nil
@@ -1104,7 +1105,8 @@ enum LibraryPersistenceService {
                 record: stored.info,
                 filePath: book.filePath,
                 folderPath: book.folderPath,
-                tmbDirectoryName: book.tmbDirectoryName
+                tmbDirectoryName: book.tmbDirectoryName,
+                home: book.home
             )
             latest.fileLocation = book.fileLocation
             return latest
@@ -1236,10 +1238,12 @@ enum LibraryPersistenceService {
     /// A line break in the title or a path becomes a space, so the entry
     /// stays on one line.
     private static func logDroppedAnalysis(of book: Book, because change: String) {
-        logLine(
-            "CONTENT_ANALYSIS_DROPPED: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
-                + "\(change); the result was not saved"
-        )
+        book.withBookLogging {
+            logLine(
+                "CONTENT_ANALYSIS_DROPPED: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
+                    + "\(change); the result was not saved"
+            )
+        }
     }
 
     /// Records `line` as a storage event: in the debug log and the console,
@@ -1283,6 +1287,12 @@ enum LibraryPersistenceService {
     /// or it left the library, after this write was queued. Must run on
     /// bookInfoSaveQueue.
     private static func writeQueuedBookInfo(_ book: Book, contentIndex: BookContentIndex?) {
+        book.withBookLogging { writeQueuedRecord(book, contentIndex: contentIndex) }
+    }
+
+    /// The record writer itself still receives the full title and path so
+    /// a failed save can tell the listener which book needs attention.
+    private static func writeQueuedRecord(_ book: Book, contentIndex: BookContentIndex?) {
         // The place and the rest of the row are saved all the same.
         let contentIndex = contentIndex.flatMap { isOvertaken($0, of: book) ? nil : $0 }
         do {
@@ -1399,18 +1409,40 @@ enum LibraryPersistenceService {
             }
         }
         guard !isRetired(book) else { return nil }
+        if let record = replaced?.info.metadata, PasswordChangeJournal.supersedes(book, in: record) { return nil }
         // A merge's write keeps the row's place (FR43).
         let merged = mergedBookIDs.remove(book.id) != nil
         // A write after a sync's choice of how the file is read decides both anew (FU25).
         let decides = decidingBookIDs.remove(book.id) != nil
-        let record = book.bookInfo(
-            replacing: replaced,
-            contentIndex: contentIndex,
-            revisionFloor: bookInfoRevisions[book.id] ?? 0,
+        // A sync can replace a book but leave this device's own record.
+        // Filling blanks from it would resurrect the old publisher, web
+        // response and headings. Their original is inside the wrapper.
+        let wrapped = book.isKnownWrapper
+        // Only this edition can contribute places and fields added by
+        // a newer app. The usual identity checks apply to both.
+        let sameWrapper = wrapped && !book.md5Hash.isEmpty && replaced?.info.metadata.md5Hash == book.md5Hash
+        var row = book
+        if wrapped {
+            if !merged, sameWrapper, let prior = replaced?.info { row.takeStandingReadingState(of: prior) }
+            row = row.withoutPrivateDetails()
+        }
+        var record = row.bookInfo(
+            replacing: wrapped ? nil : replaced,
+            contentIndex: wrapped ? nil : contentIndex,
+            revisionFloor: max(bookInfoRevisions[book.id] ?? 0, replaced?.info.state.revision ?? 0),
             decidingTextEncoding: decidingTextEncoding || decides,
             decidingBrailleFileCode: decidingBrailleFileCode || decides,
             takingStandingReadingState: !merged
         )
+        if sameWrapper, let prior = replaced?.info { record.keepUnknownKeys(of: prior) }
+        // A plain book keeps the keys of the files it was. A protected one's are inside its file.
+        if !book.isProtectedForDisplay, replaced?.info.metadata.bookID == book.id { record.noteKeys = replaced?.info.noteKeys }
+        // The next ordinary save after confirmation drops this copy.
+        if !wrapped, let prior = replaced?.info, let fields = prior.passwordChangeRow,
+           prior.metadata.bookID == book.id, prior.metadata.md5Hash == book.md5Hash,
+           PasswordChangeJournal.awaitsIndex(book) {
+            record.passwordChangeRow = fields
+        }
         try record.saveRecord(to: book.tmbDirectory)
         bookInfoRevisions[book.id] = record.state.revision
         booksWithRecordsInCloud.remove(book.id)
@@ -1459,12 +1491,14 @@ enum LibraryPersistenceService {
     /// written again. Must run on bookInfoSaveQueue.
     private static func noteRecordInCloud(of book: Book, at item: URL) {
         guard booksWithRecordsInCloud.insert(book.id).inserted else { return }
-        let record = book.isFeedItem ? "its record" : DiagnosticLog.loggablePath(item) // l10n: no (debug log text)
-        logLine(
-            "BOOK_RECORD_IN_CLOUD: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
-                + "\(record) is only in the cloud, so the library index alone "
-                + "holds its saves until the record is on this Mac"
-        )
+        book.withBookLogging {
+            let record = book.isFeedItem ? "its record" : DiagnosticLog.loggablePath(item) // l10n: no (debug log text)
+            logLine(
+                "BOOK_RECORD_IN_CLOUD: book \(book.id.logTag) \"\(book.diagnosticTitle)\": "
+                    + "\(record) is only in the cloud, so the library index alone "
+                    + "holds its saves until the record is on this Mac"
+            )
+        }
     }
 
     /// Makes package metadata writes reach the files already in a package
@@ -1572,6 +1606,7 @@ enum LibraryPersistenceService {
     /// is left to save for a book that has left the library (TODO S09).
     static func retirePackage(of book: Book, removedAt: Date = Date()) throws -> PackageRetirement {
         try bookInfoSaveQueue.sync { () throws -> PackageRetirement in
+            guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { throw CocoaError(.fileWriteNoPermission) }
             guard !book.tmbDirectoryName.isEmpty, !isMissing(book.tmbDirectory) else {
                 cancelQueuedWrites(for: book)
                 failureCenter.withdraw(.book(book.id))
@@ -1611,6 +1646,9 @@ enum LibraryPersistenceService {
     /// they would put its record in the place of the other book's.
     static func leaveSharedPackage(of book: Book) -> PackageRetirement {
         bookInfoSaveQueue.sync {
+            guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else {
+                return PackageRetirement(isPackageMarked: false, recordDeletionError: CocoaError(.fileWriteNoPermission))
+            }
             retiredPackages.insert(RetiredPackage(book))
             cancelQueuedWrites(for: book)
             failureCenter.withdraw(.book(book.id))
@@ -1626,6 +1664,7 @@ enum LibraryPersistenceService {
     /// write for the book already under way, so that write's report cannot
     /// outlast the withdrawal.
     static func forgetDeletedBook(_ book: Book) {
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { return }
         bookInfoSaveQueue.sync {
             cancelQueuedWrites(for: book)
             failureCenter.withdraw(.book(book.id))
@@ -1638,6 +1677,7 @@ enum LibraryPersistenceService {
     /// is saved again. Throws when the marker cannot be deleted, and the
     /// package then stays retired.
     static func reinstatePackage(of book: Book) throws {
+        guard LibraryHome.acceptsSharedWrite(book.belongsToSharedLibrary) else { throw CocoaError(.fileWriteNoPermission) }
         guard !book.tmbDirectoryName.isEmpty else { return }
         try bookInfoSaveQueue.sync {
             try RemovedFromLibraryMarker.remove(from: book.tmbDirectory)
@@ -1732,7 +1772,10 @@ enum LibraryPersistenceService {
         guard case .loaded(var library) = result else { return result }
         library.feedShelf = loadFeedShelf()
         guard isOlder, SyncCenterEnvironment.liveLocate(root) == .local,
-              let record = SyncLocalFiles.lastRecordedLibrary(in: root, preferences: preferences) else { return .loaded(library) }
+              let record = SyncLocalFiles.lastRecordedLibrary(in: root, preferences: preferences) else {
+            PasswordChangeJournal.recover(in: &library)
+            return .loaded(library)
+        }
         logIndexEvent("library.json is older than the sync's last record; the books are read from their packages")
         return .older(rebuilt(from: library, by: record))
     }
@@ -1925,6 +1968,7 @@ enum LibraryPersistenceService {
     @discardableResult
     static func replaceUnreadableIndex(with library: Library) throws -> URL? {
         try saveQueue.sync { () throws -> URL? in
+            guard LibraryHome.acceptsSharedWrite(library.belongsToSharedLibrary) else { throw CocoaError(.fileWriteNoPermission) }
             let indexURL = libraryFileURL
             var preservedCopy: URL?
             // Re-read now, choosing the file as a load does

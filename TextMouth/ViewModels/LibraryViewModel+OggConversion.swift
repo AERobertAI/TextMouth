@@ -525,7 +525,10 @@ extension LibraryViewModel {
         if !renamed.isEmpty {
             // Noted until only one of each two files is left: TextMouth may end before that (FU107).
             let journal = await OffMainWork.run { [renamed] in
-                AudioConversionJournal.begin(for: bookID, renamed, in: container, sources: stamps)
+                AudioConversionJournal.begin(
+                    for: bookID, renamed, in: container, sources: stamps,
+                    folder: book.home.localFolder(MachineLocalPaths.conversionJournals)
+                )
             }
             committed = isFolder
                 ? await commitConvertedTracks(renamed, of: book, folder: bookURL, unchangedSince: stamps)
@@ -938,7 +941,12 @@ extension LibraryViewModel {
             ImportAudioConverter.discard([conversion])
             return .waiting(.failed(Self.loggable(error)))
         }
-        // The book may have moved or left the library while it converted.
+        // The book may have moved or left the library while it converted. A move under way ends first, since the
+        // row tells the book's new place only then: its transcript and edits, which follow the file to its new
+        // name, would be looked for at the old one.
+        while StorageBoundary.shared.heldFor != nil {
+            await StorageBoundary.shared.waitForRelease(after: StorageBoundary.shared.releases)
+        }
         guard let row = libraryBookIndex(book.id),
               library.books[row].filePath == book.filePath else {
             ImportAudioConverter.discard([analyzed.named])

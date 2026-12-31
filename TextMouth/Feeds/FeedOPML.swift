@@ -142,6 +142,16 @@ package enum FeedOPML {
     }
 
     #if os(macOS)
+    /// At the first byte beyond the outline limit, Terminal needs only
+    /// the root to decide whether the feed's larger limit applies.
+    package static func hasOPMLRoot(in prefix: Data) -> Bool {
+        guard !JSONFeedParser.looksLikeJSON(prefix), XMLInputGuard.problem(with: prefix) == nil else { return false }
+        let reader = OPMLStrictReading(data: prefix, stopAtRoot: true)
+        // Stopping at the root ends the parse early even for valid XML.
+        _ = reader.read()
+        return reader.rootIsOPML == true
+    }
+
     /// Terminal needs an all-or-nothing result. The app's import sheet
     /// can show a repaired list for review before the user subscribes.
     package static func completeSubscriptions(in data: Data) -> [OPMLSubscription]? {
@@ -384,13 +394,16 @@ private final class OPMLStrictReading: NSObject, XMLParserDelegate {
     /// The subscriptions and their enclosing groups.
     private var outlines = FeedOPML.Outlines()
     /// Whether the root element has been seen, and whether it was OPML's.
-    private var rootIsOPML: Bool?
+    private(set) var rootIsOPML: Bool?
+    /// A size check needs no subscriptions from a partial document.
+    private let stopAtRoot: Bool
     /// The first fault the parser reported.
     private var firstFault: (code: Int, line: Int)?
 
     /// A reading of `data`.
-    init(data: Data) {
+    init(data: Data, stopAtRoot: Bool = false) {
         self.data = data
+        self.stopAtRoot = stopAtRoot
     }
 
     /// Reads the document.
@@ -421,7 +434,7 @@ private final class OPMLStrictReading: NSObject, XMLParserDelegate {
         let name = elementName.lowercased()
         if rootIsOPML == nil {
             rootIsOPML = name == "opml"
-            if rootIsOPML == false {
+            if rootIsOPML == false || stopAtRoot {
                 parser.abortParsing()
                 return
             }

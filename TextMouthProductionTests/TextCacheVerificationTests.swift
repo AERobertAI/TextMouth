@@ -480,7 +480,7 @@ final class TextCacheVerificationTests: XCTestCase {
         let book = try makeLegacyCachedBook()
         let model = makeModel(with: [book])
         let fingerprinted = expectation(description: "The row received its fingerprints")
-        let subscription = model.$library
+        let subscription = model.libraryPublisher
             .first { $0.books.first?.textCacheFingerprint != nil }
             .sink { _ in fingerprinted.fulfill() }
         defer { subscription.cancel() }

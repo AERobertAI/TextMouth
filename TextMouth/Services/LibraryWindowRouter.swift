@@ -133,6 +133,40 @@ final class LibraryWindowRouter: ObservableObject {
         return libraryWindows.first
     }
 
+    /// The Library window the listener is in, itself or under its sheets, if they are in one. With none open the key window
+    /// isn't asked for: at launch there may be no application yet to know it.
+    var libraryWindowInUse: PlatformWindow? {
+        let windows = registeredLibraryWindows
+        guard !windows.isEmpty, let key = currentKeyWindow().map({ WindowCommandRouting.rootWindow(for: $0) }) else { return nil }
+        return windows.first { $0 === key }
+    }
+
+    /// The Library window the listener is in, or else the first open one that isn't in the Dock, if any: where the library's
+    /// alert comes up.
+    var libraryWindowInFront: PlatformWindow? {
+        let windows = registeredLibraryWindows
+        #if os(macOS)
+        let onScreen = windows.first { !$0.isMiniaturized }
+        #else
+        let onScreen = windows.first
+        #endif
+        return libraryWindowInUse ?? onScreen ?? windows.first
+    }
+
+    /// The Library window that `origin` names, while it is open.
+    func window(of origin: ImportOrigin?) -> PlatformWindow? {
+        origin.flatMap { origin in registeredLibraryWindows.first { ImportOrigin(window: $0) == origin } }
+    }
+
+    /// Whether `window` shows what came up in the Library window `origin`, such as the library's alert: `origin` alone does
+    /// while it is open, or else the first open one. With none open, any window SwiftUI still keeps may show it. A view that
+    /// doesn't know its window yet shows nothing, and looks again once it does.
+    func shows(_ window: PlatformWindow?, whatCameUpIn origin: PlatformWindow?) -> Bool {
+        guard let window else { return false }
+        let shown = Self.selectedWindow(from: registeredLibraryWindows, keyWindow: origin)
+        return shown == nil || shown === window
+    }
+
     /// Drops Library and reader windows that SwiftUI has already released.
     private func pruneClosedWindows() {
         libraryWindowEntries.removeAll { $0.window == nil }
@@ -298,6 +332,21 @@ final class LibraryWindowRouter: ObservableObject {
     func expectLibraryWindow() {
         guard !hasRegisteredWindow else { return }
         libraryWindowRequestedAt = now()
+    }
+
+    /// Opens a Library window if the launch has brought none of its own,
+    /// nor a reader, once the time for it is over. macOS can start TextMouth
+    /// without a window after TextMouth was ended by force with one open
+    /// (B388). It would then run unseen, and hear no command from Terminal,
+    /// which only a Library window listens for.
+    func openLibraryWindowIfNoneCame() {
+        schedule(Self.finderOpenGracePeriod) { [weak self] in
+            // One that came and was closed again is not on its way any more.
+            guard let self, self.libraryWindowRequestedAt != nil, self.registeredReaderWindows.isEmpty else { return }
+            self.libraryWindowRequestedAt = self.now()
+            let opened = self.openLibraryWindow()
+            self.routingLog(.event, "the launch brought no window, so a Library window was asked for: \(opened ? "opened" : "refused")")
+        }
     }
 
     /// How long items opened from Finder wait for a Library window before

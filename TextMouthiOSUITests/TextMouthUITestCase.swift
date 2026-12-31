@@ -191,6 +191,20 @@ class TextMouthUITestCase: XCTestCase {
         return try writeFileToSend(named: name, data: header + Data(count: dataSize))
     }
 
+    /// Writes an audiobook of silent tracks, "01.wav" and so on, one for each number of `seconds`, and returns its folder's
+    /// path. That folder's parent holds nothing else, and is removed as the test ends.
+    func writeBookOfSilentTracks(lasting seconds: [Int]) throws -> String {
+        let tracks = try seconds.enumerated().map { index, length in
+            URL(fileURLWithPath: try writeSilentWAV(named: "0\(index + 1).wav", seconds: length))
+        }
+        let book = tracks[0].deletingLastPathComponent().appendingPathComponent(Self.audiobookTitle, isDirectory: true)
+        try FileManager.default.createDirectory(at: book, withIntermediateDirectories: false)
+        for track in tracks {
+            try FileManager.default.moveItem(at: track, to: book.appendingPathComponent(track.lastPathComponent))
+        }
+        return book.path
+    }
+
     /// The book's path in this test bundle, where project.yml copies it.
     static func bookPath() throws -> String {
         let bundle = Bundle(for: TextMouthUITestCase.self)

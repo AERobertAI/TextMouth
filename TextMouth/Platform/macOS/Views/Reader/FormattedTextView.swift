@@ -109,10 +109,32 @@ final class FormattedTextWebView: WKWebView {
     /// has run out ends only its own.
     private var handovers = 0
 
+    /// WebKit's commands for the context menu that do nothing here, by the names it gives them in every language (FU145). The
+    /// view goes nowhere (`FormattedTextCoordinator.webView(_:decidePolicyFor:)`). It has no UI delegate, which WebKit asks for
+    /// a new window, nor anyone to say where a download is to be saved, without which WebKit drops it.
+    static let refusedCommands: Set<NSUserInterfaceItemIdentifier> = [
+        NSUserInterfaceItemIdentifier("WKMenuItemIdentifierReload"),
+        NSUserInterfaceItemIdentifier("WKMenuItemIdentifierGoBack"),
+        NSUserInterfaceItemIdentifier("WKMenuItemIdentifierGoForward"),
+        NSUserInterfaceItemIdentifier("WKMenuItemIdentifierOpenImageInNewWindow"),
+        NSUserInterfaceItemIdentifier("WKMenuItemIdentifierDownloadImage"),
+    ]
+
     override func becomeFirstResponder() -> Bool {
         guard super.becomeFirstResponder() else { return false }
         VoiceOverLanding.shared.pageTookFocus(self)
         return true
+    }
+
+    /// Takes the commands that do nothing here out of the menu about to open. Beside the words WebKit offers no others, and an
+    /// empty menu doesn't open, once AppKit may not put its Services into it.
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        super.willOpenMenu(menu, with: event)
+        menu.items.removeAll { $0.identifier.map(Self.refusedCommands.contains) ?? false }
+        if menu.items.allSatisfy(\.isSeparatorItem) {
+            menu.removeAllItems()
+            menu.allowsContextMenuPlugIns = false
+        }
     }
 
     /// The view gives the keyboard away: whoever gets it answers from now on.

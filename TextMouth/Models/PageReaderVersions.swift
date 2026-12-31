@@ -104,8 +104,9 @@ enum PageReaderVersions {
             // gained the lines whose letters touch, small print, and other
             // scripts (B56, B224), which only a scan's pages gain. So
             // no PDF is read again for "1.1.0" by itself (`offeredReaders`):
-            // the listener is asked as a scan opens (FU98).
-            return "1.1.0"
+            // the listener is asked as a scan opens (FU98). At 1.1.1
+            // only a changed reading from the printed text replaces it.
+            return printedPDF.now
         case .daisy:
             // DAISY started at "1.0.0" with PDF. At "1.0.1" a DAISY 3 book
             // of several DTBook files numbers a page that holds no words by
@@ -331,8 +332,14 @@ enum PageReaderVersions {
             // and only a book in one of these three tables is read again
             // for this (`tablesReadBetter`). At "1.6.0" both names of
             // a braille page are kept. A text without page markers needs
-            // no new names (`changeToldByText(of:)`, FR68).
-            return "1.6.0"
+            // no new names (`changeToldByText(of:)`, FR68). At "1.6.1" a
+            // blank row at a page's foot doesn't cut a sentence, and a PEF
+            // whose lines end before its page does keeps its page numbers
+            // out of the text; in contracted UEB a mark before a note's
+            // sign, a bracket or a number is no letters, "home,*", and in
+            // uncontracted UEB a quotation can begin after a dash. A stored
+            // text tells all but the second by itself.
+            return "1.6.1"
         case .markdown:
             // The first stamp distinguishes saved places that counted
             // footnote marks. Only the reading of content.md changes (FMT66).
@@ -491,11 +498,21 @@ enum PageReaderVersions {
     /// other braille than before.
     private static let tablesReadBetter: Set<String> = ["en_US.tbl", "en_GB.tbl", "hu-hu-g2.ctb"]
 
+    /// 1.1.1 changes printed lines alone. Text recognition still has the
+    /// same offer and the same retry count as it had under 1.1.0.
+    private static let printedPDF = (before: "1.1.0", now: "1.1.1")
+
+    /// Only the successful previous reader is due for this comparison.
+    /// Missing pages and an outstanding retry have their own paths.
+    static func checksPrintedPDF(_ book: Book) -> Bool {
+        book.format == .pdf && book.pageReaderVersion == printedPDF.before
+    }
+
     /// The page readers that read the books of the one before them better,
     /// but only when the listener says so (FU98): reading a scan again takes
     /// minutes, and its text stands until then. The launch takes the older
     /// one for the newer (`reader(named:format:tables:brailleTable:)`).
-    private static let offeredReaders: [BookFormat: (before: String, now: String)] = [.pdf: ("1.0.0", "1.1.0")]
+    private static let offeredReaders: [BookFormat: (before: String, now: String)] = [.pdf: ("1.0.0", printedPDF.now)]
 
     /// Whether `book` was read by the older reader of `offeredReaders`, so
     /// that its listener may be asked whether to read it again. Not one that
@@ -537,7 +554,7 @@ enum PageReaderVersions {
         .slides: ("1.1.0", "1.1.1"),
         .iworkPages: ("1.1.0", "1.1.1"), .iworkKeynote: ("1.1.0", "1.1.1"),
         .iworkNumbers: ("1.1.0", "1.1.1"), .spreadsheet: ("1.1.0", "1.1.1"),
-        .braille: ("1.5.1", "1.6.0"),
+        .braille: ("1.6.0", "1.6.1"),
     ]
 
     /// These formats write numeric cells with the same formatter.
@@ -688,6 +705,20 @@ enum PageReaderVersions {
         if book.format == .doc, previous == "1.4.0" {
             return { PictureMarkdown.hasLocalizedOfficeNote(in: $0) || MarkdownMarkerWriter.hasNumberedList(in: $0) }
         }
+        // A BRL has no pages, and eBraille says itself where its pages and
+        // paragraphs begin. Of any other, 1.5.1 kept no print names.
+        if book.format == .braille, previous == "1.5.1" || previous == reader.before {
+            let file = book.bookFileURL
+            // A mark read as letters, "homeea*" for "home,*" and "(oz)dis²" for "(oz).²", or "—?But" for "—"But".
+            var sign = #"(?:ea|bb|cc|ff|[)\]}](?:dis|be|con))\\?[\[({*†‡§¶\p{N}]|[-—]\(?\?[\p{L}\p{N}]"#
+            if !BrailleBookReader.isEBrailleSource(file) {
+                // Nor does a PEF's text say whether a number in it was a page's. In any other a page
+                // begins a paragraph after one that stops within a sentence.
+                let isAnyPage = previous == "1.5.1" || file.pathExtension.lowercased() == "pef"
+                sign += (isAnyPage ? "|" : #"|[^\s.!?:"”]\n\n"#) + MarkdownPageMarker.prefix
+            }
+            return { [sign] in $0.range(of: sign, options: .regularExpression) != nil }
+        }
         guard previous == reader.before else { return nil }
         if book.format == .txt { return PlainTextParser.hasNumberedChapter }
         // A table row is an ordinary paragraph. Slide and sheet headings
@@ -713,12 +744,6 @@ enum PageReaderVersions {
                 return { MarkdownMarkerWriter.hasNumberedList(in: $0, anyStart: true) || PictureMarkdown.hasLocalizedOfficeNote(in: $0) }
             }
         }
-        // BRF and PEF need their source for the second names. A BRL has
-        // no pages. eBraille's own page list already prefers print names.
-        if book.format == .braille {
-            if BrailleBookReader.isEBrailleSource(book.bookFileURL) { return { _ in false } }
-            return { $0.contains(MarkdownPageMarker.prefix) }
-        }
         switch book.format {
         case .doc: return { MarkdownMarkerWriter.hasNumberedList(in: $0) }
         case .docx, .wordml, .rtf, .rtfd, .odt: return PictureMarkdown.hasLocalizedOfficeNote
@@ -735,6 +760,8 @@ enum PageReaderVersions {
     /// `tablesReadBetter`, and the one of `offeredReaders` likewise.
     private static func reader(named stamp: String, format: BookFormat, tables: TableReading?, brailleTable: String?) -> String {
         let version = version(of: stamp)
+        // A change to printed lines gives a failed scan no new try.
+        if format == .pdf, version == printedPDF.before, notesFailure(stamp) { return printedPDF.now }
         // A spreadsheet has no pictures. Where the region keeps Latin
         // digits its two readers agree without asking the stored text.
         if version == "1.1.0", format == .spreadsheet, SheetCellFormatter.localDigits() == nil { return "1.1.1" }
@@ -826,7 +853,9 @@ enum PageReaderVersions {
             return failedStamp(for: format, keeping: previous)
         }
         guard pageRunFailed, let current = current(for: format) else { return current(for: format) }
+        // Carry the outstanding try across a print-only PDF change.
         let isLastTry = previous == current + failedOnceNote || previous == current + pagesUnreadNote
+            || (format == .pdf && previous.map { version(of: $0) } == printedPDF.before && isTriedAgain(previous))
         let unread = stop != nil && leavesPagesUnread
         if isLastTry, stop?.worksAgain != false { return current + (unread ? keptUnreadNote : failedNote) }
         return current + (unread ? pagesUnreadNote : failedOnceNote)

@@ -76,6 +76,8 @@ The GitHub Mac (M1, 3 cores, 7 GB) took:
 
 A part of the kind `speed` measures the Mac it gets.
 One VoiceOver window takes 19 to 31 seconds (49 with an earlier bench).
+On a Mac that has built a near version already, 90 to 100 of the Mac's test classes take 9 to 12 minutes with their build.
+The candidate's Mac part has taken 85 to 171 minutes.
 Lists have run 386 parts in about 175 hours of GitHub's Macs.
 
 ## The request with a list
@@ -129,7 +131,9 @@ A `voiceover` part's request names the versions of the app to measure, and they 
 - One test may take 2 minutes in a `mac-tests` part and 5 in an `iphone-tests` part, with all its loops (`TEST_SECONDS`).
   So split a test that measures many rounds into several.
 - What the tests print is in a Mac part's `run.log` and an iPhone part's `ios-ui.log`, which holds the unit tests' lines too; `ios.log` is the build.
-- An interface test's own process on the Mac runs in a sandbox and can't write into a folder of the app under test: print the result, or let the app write it.
+- An interface test's own process on the Mac runs in a sandbox.
+  It can't write into a folder of the app under test, start a program, or read the app's preferences, which come back empty: let the app log what the test wants to know.
+  `run.log` has the app's log only after a failure, so a test that measures ends with one on purpose.
 - A `mac-tests` part with `{"program": "Scripts/agents/probes/app-sizes/run.py"}` (or another probe's `run.py` in a subfolder of `Scripts/agents/probes/`) alone runs `python3 -I -B PROGRAM OUT MINUTES` in that version's root, on a hosted runner only (`runner_program.py`, TL124).
   Its stdout and stderr go to `run.log`, and its last `Checks: N, failed: F` line produces `run-summary.txt` and `summary.md`; missing counts, nonzero status with `failed: 0`, or a timeout ends the process group and fails the part.
   `send`, `add`, and `relist` refuse any path outside `Scripts/agents/probes/`, any `..`, any file other than `run.py` in its own probe folder, a file absent from the part's version, extra keys, or another part kind.
@@ -208,6 +212,8 @@ Without `--do` it says what every Mac takes next, and changes nothing.
 - Parts that are done or at work stay by themselves, also one that a Mac took a moment ago.
 - A Mac keeps the order it knows, so a part that has to move gets a new name (`NAME-r2`, then `-r3`); the command says which.
 - A plan that would leave a Mac without a part is refused, since that Mac would end for good.
+- One run can take several plans one after another, also while it still waits for its Macs.
+  But it never gets more Macs than it had parts at its start, five at most.
 - New parts are checked as `send` checks them; a part that only gets a new name isn't checked again.
 - After it the sender mails nothing more to that run, and goes on collecting; parts added then wait for the next run.
   The list's folder says so before the letter is pushed, so a sender that is started again agrees, and `status` names what was left out.
@@ -226,10 +232,13 @@ Without `--do` it says what every Mac takes next, and changes nothing.
   Let the quick check of a version end before you add its part: a part keeps its version, and only [a new plan](#a-new-plan-for-a-run-at-work) takes it back.
   One that can't be built ends after 5 minutes, so put its corrected twin in front of it.
 - Never put the candidate's Mac part (240 minutes at most) first: it once kept the only Mac of five for four hours.
+- The iPhone's four classes that read VoiceOver's words (`voiceover_probe`) don't fit into 45 minutes together: deal them to two parts.
 - A whole suite holds each branch's tests too, so a branch's part that still waits when the suite is sent is only worth its time for what the suite leaves out: VoiceOver, repeats, measurements.
 - To prove a fix, give the same test two adjacent parts with different `version` commits, one with the fix and one without it.
   Sending the faulty version separately used to hold the queue for 10 to 40 minutes (TL82).
   Without that version, a test that passes may be one that can't fail.
+- Measure what a cure changes besides, against the version without it.
+  A setting that kept old book windows from coming back made every window forget its size, which its own test didn't look at.
 - Read which test failed in a part that must fail, and why.
   One such part had only run out of its minutes while it compiled, which proves nothing.
 
@@ -245,6 +254,10 @@ Parts run one after another on a Mac, and before each `make_ready` puts back wha
 - simulators are shut down and erased.
 
 Builds stay, so parts that need the same version compile it once.
+So a Mac can hold several copies of TextMouth, and opening a book as the Finder does starts any one of them.
+A part with `mac_ui_classes` therefore has Launch Services forget the other copies first (`forget_other_copies` in `runner_mac_ui.py`).
+The windows that macOS saved for TextMouth stay too.
+So a test of what a launch shows opens and quits TextMouth first, and opens another book in each case: a book opened twice brings up the question about a duplicate.
 
 A Mac can slow down for good after some hours, and why isn't known yet: in one list three did after more than four, and one hadn't read the names of the test classes after 20 minutes.
 So a fixed piece of work is timed before each part (`slowness`).
@@ -267,6 +280,8 @@ At the end it collects once more and keeps `pending.json` for [another send](#co
   Runs that never got a Mac count among the 12: then send what is left as a new list.
 - When GitHub has no Mac free, it cancels the run's jobs after 15 minutes ("The job was not acquired by Runner of type hosted even after multiple attempts").
   Nothing is wrong with the list then, and the sender asks again by itself.
+- A push of main takes all five Macs for its own check.
+  A list sent in the next half hour waits that long for its first one, and jobs of the check can end without any.
 - When no job waits any more, some never got a Mac, and a new run with one Mac fewer than it asks for would finish all that is left 30 minutes sooner, the sender ends the run after the parts at work (TL112).
   It waits while a Mac is between two parts, since that Mac may just be taking the longest one (TL121).
   It logs both times, mails that run nothing more, and doesn't do it again before a part that began later is done; a run whose scripts are older is left alone.
@@ -343,6 +358,8 @@ Each with what it costs, and when it can go.
 - **A version's `.github` must equal the one on GitHub's main**, and so must that of an app version that a VoiceOver part measures.
   Only a commit that GitHub's main has, such as a published version, may have an older one.
   For any other, make a scratch commit of that version with main's `.github`, and name that.
+- **A sender knows only the requests of its own checkout.**
+  An older one refuses a new key, such as `program`; send such a part from a newer checkout, in a new list.
 - **A change to the list's own workflow files needs a push of main first** ([the guard](testing-github-safety.md#safety)).
   So whatever can be done in Python is not done in a step.
 - **Nobody can log in to a Mac** by SSH to look at it live.

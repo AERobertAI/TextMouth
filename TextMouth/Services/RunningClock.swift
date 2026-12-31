@@ -29,6 +29,17 @@ final class RunningClock: Sendable {
     /// helper's watchdog.
     static let system = RunningClock(countingWhole: { ProcessInfo.processInfo.systemUptime })
 
+    /// The clock of work that stands still whenever TextMouth does: the app's
+    /// on the iPhone, and on the Mac, where only the Mac's sleep stops an
+    /// app, the system's uptime, which leaves that out.
+    static var work: RunningClock {
+        #if os(iOS)
+        app
+        #else
+        system
+        #endif
+    }
+
     /// The longest step between two readings that is counted whole, in
     /// seconds: by default 1, four times the heartbeat's 0.25, so a tick late
     /// by less than that, as a busy phone may make it, still counts whole.

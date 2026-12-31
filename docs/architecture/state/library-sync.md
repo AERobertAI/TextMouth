@@ -113,19 +113,23 @@ It goes no further, so that some minutes of listening on another device still br
 `latestStamp(answeredBy:)` puts a merge's repair just after what it answers so later choices can still win.
 
 ## Keys, registers, and merging
-<!-- id: library-sync-registers-merge; keys: SyncKey, SyncRegisters, SyncEntry, byHand, removal mark, SyncOrderKey, SyncFolderPlan, commutative; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncOrderKey.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
+<!-- id: library-sync-registers-merge; keys: SyncKey, SyncRegisters, SyncEntry, byHand, removal mark, SyncOrderKey, SyncFolderPlan, commutative; src: TextMouth/Models/Sync/SyncInterfaces.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncValueCoding.swift, TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncOrderKey.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/Models/Sync/SyncFeedValues.swift, TextMouth/Services/Feeds/FeedCenter+Sync.swift -->
 
 A `SyncKey` names one register of the shared state.
 The v1 forms in `SyncKey.text` include `book/<id>/<field>`, `bookValue/<book id>/<name>`, `bookmark/<book id>/<id>`, `folder/<id>/<field>`, `readingList/<book id>`, `readingListOption/<option>`, `feed/<id>/<field>` and `feedSeen/<address>/<item>`.
-- A book has `presence`, `content` (the uploaded manifest, with what a device lacking the book makes its row from), its details, `folder`, its settings, `position`, `skippedHeadings`, `lastOpened`, `keep`, and, for a book added from a web address, `source`.
+- A book has `presence`, `content` (the uploaded manifest for making a new row), details, `folder`, settings, `position`, `skippedHeadings`, `lastOpened`, `keep` and, for web books, `source`.
 - `source` (`SyncSourceValue`) holds the address, the path within an archive (`WebSource.archiveMember`) and the reload hours (`WebSource.reloadHours`).
   A book added any other way records none (`SyncBookValues.projectedValue`), and a null never takes a record away.
   A device lacking a book whose `reload` is set makes its row from the registers (`scheduledSource`), marks it `awaitsFirstLoad`, and fetches the address itself, since such a book's files stay off the backup.
   Of two new books of one address and the same archive path the older, then the lower ID, is added (`SyncApplication.webBooksToAdd`).
   A changed book's `content` is applied only once its files are here (see [a book's changed files](library-sync-store.md)).
-- A bookmark merges one by one, keeping both devices' additions; its `number` is not synced, since removals renumber.
-- Two positions or bookmarks with words that differ only in chapter and offset are one value (`SyncValueCoding.isSame`, B197): each device counts in its own version of the text, and would otherwise answer the other for ever.
-  Skipped headings compare by their words (`SyncSkippedHeadingsValue.skipsTheSame(as:)`, B211), and a bookmark moved by a text or audio edit keeps the age of the listener's last change (B212).
+- Bookmarks merge one by one, keeping both devices' additions.
+  Removals renumber, so `number` stays local.
+  One moved by a text or audio edit keeps the age of the listener's last change (B212).
+- Across texts, positions or bookmarks at the same words differing only in chapter or offset compare equal (`SyncValueCoding.isSame`, B197).
+- `SyncSkippedHeadingsValue.skipsTheSame(as:)` compares the headings' words and `includesSubheadings` (B211, FU144).
+  Version 0.6.20 keeps the flag as an unknown key.
+  Neither `length` nor `atSavedPlace` changes the stamp.
 - A folder has `presence`, `name`, and `parent` by ID, where the library's paths name folders.
 - A feed has `presence`, `address`, `subscribed`, `folder` (the library folder's ID), `unsubscribed`, and its own `itemPolicy`, `deleteAfterPlayed`, and `listening` choices (`SyncFeedField`, `SyncFeedValues`).
   Each device reads the listing and keeps its own downloads.
@@ -284,7 +288,7 @@ Applying a merge, on the main actor:
 3. `LibraryViewModel.applySync` makes a placeholder for each other new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
 4. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
 5. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
-   Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, or leaves them to the next opening when it can't find them for certain (`takeSyncedReadingState(_:)`).
+   Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, Go Back leading back, or leaves them to the next opening when it can't find them for certain (`takeSyncedReadingState(_:)`).
    A reader whose book's bookmarks or skipped headings changed takes those too, with or without a later place, moving neither its cursor nor playback (`takeSyncedMarks(of:)`); a reader whose text still loads takes nothing before it is here.
 6. A synced removal follows the local removal path, including Recently Deleted on iPhone.
    A busy book keeps its place on the Reading List until removal succeeds.
@@ -367,7 +371,7 @@ The newest `seq` a device expects is the highest it lists or its `device.json` s
 A device read for the first time starts at its newest readable snapshot.
 
 Reading is bounded (R2): 30 seconds a file and two minutes a moment (`SyncReadLimits`).
-A device whose newest files hadn't arrived is named in `notArrived`, which says "Some changes from iPhone haven't downloaded yet"; a later TextMouth's file is left alone and said; a read refused at once for want of a network sets `sawOffline`.
+A device whose newest files hadn't arrived is named in `notArrived`, which says "Some changes from another device haven't downloaded yet"; a later TextMouth's file is left alone and said; a read refused at once for want of a network sets `sawOffline`.
 
 ## The save order
 <!-- id: library-sync-save-order; keys: crash, SyncStep, registers before cursors, clock, throughSeq, atomic; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->

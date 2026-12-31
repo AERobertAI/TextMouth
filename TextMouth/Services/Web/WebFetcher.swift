@@ -273,7 +273,7 @@ enum WebFetcher {
         var updated = source
         do {
             try FileManager.default.moveItem(at: fetched.file, to: file)
-            updated.digest = try isPage ? nil : digest(ofFileAt: file)
+            updated.digest = try isPage ? nil : FileDigest.sha256(of: file)
         } catch {
             throw WebFetchError.fetch(.connectionFailed(host: FeedHost.of(fetched.finalURL), reason: error.localizedDescription))
         }
@@ -337,18 +337,6 @@ enum WebFetcher {
         var room = FileNameLength.limit - FileNameLength(of: suffix)
         room.bytes = min(room.bytes, longestNameStemBytes)
         return kept.prefix(80).fileNamePrefix(within: room).trimmingCharacters(in: .whitespaces)
-    }
-
-    /// The SHA-256 digest of the file at `url`, in hexadecimal, read in
-    /// pieces so a large file is never held in memory.
-    static func digest(ofFileAt url: URL) throws -> String {
-        let handle = try FileHandle(forReadingFrom: url)
-        defer { try? handle.close() }
-        var hasher = SHA256()
-        while let piece = try handle.read(upToCount: 1 << 20), !piece.isEmpty {
-            hasher.update(data: piece)
-        }
-        return hasher.finalize().lowercaseHex
     }
 
     /// The SHA-256 digest of `text`, in hexadecimal: what a web page is

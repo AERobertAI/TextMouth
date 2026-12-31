@@ -18,13 +18,15 @@ extension LibraryViewModel {
     }
 
     /// Request removal of one or more books — shows confirmation if enabled,
-    /// or if it closes an open download (`asksBeforeRemoving(_:)`).
+    /// or if it closes an open download (`asksBeforeRemoving(_:)`), in
+    /// `window`, the Library window whose command it is.
     /// Without one, a removal of feed items alone says at once what it did
     /// and kept, no dialog closing over the words.
-    func removeBooks(_ books: [Book]) {
+    func removeBooks(_ books: [Book], in window: PlatformWindow? = nil) {
         guard !books.isEmpty, !refusesRemoval(of: books) else { return }
         if asksBeforeRemoving(books) {
             pendingRemoveBooks = books
+            removalWindow = window
             showRemoveBookDialog = true
         } else {
             // Even without a question, a conversion can delay the command.
@@ -41,7 +43,7 @@ extension LibraryViewModel {
     func removalRefusalWhileMoving(_ book: Book) -> String? {
         guard StorageBoundary.shared.heldFor == .movingBooksBetweenFolders,
               bookUpdates.isPackageMoving(book.id) else { return nil }
-        return "\(book.title): \(StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)"
+        return SentenceWording.labelled(book.title, StorageBusyError(reason: .movingBooksBetweenFolders).localizedDescription)
     }
 
     /// A single iPhone row can wait for edits or conversion too. Check the reach of Remove
@@ -95,6 +97,15 @@ extension LibraryViewModel {
         }
     }
 
+    /// Remove from Library Only, as the library's own commands do it: what
+    /// could not be done is reported through the library's error alert.
+    func removeBooksFromLibraryOnly(_ books: [Book]) {
+        let problems = takeOutOfLibraryOnly(books)
+        if let message = Self.libraryOnlyRemovalProblems(refused: problems.refused, recordsLeft: problems.recordsLeft) {
+            presentAlert(message)
+        }
+    }
+
     /// Remove books from the library index only, keeping each .tmb package
     /// and its content file on disk for a later re-import (TODO S06). Each
     /// package is retired before its row is removed
@@ -102,12 +113,13 @@ extension LibraryViewModel {
     /// keeps orphan adoption from bringing the book back after a restart or
     /// a rebuild, and metadata writes still queued or in flight for it are
     /// dropped. A book whose package cannot be marked stays in the library,
-    /// and a bookInfo.json that cannot be deleted does not undo the removal;
-    /// either problem is reported through the library's error alert.
+    /// and a bookInfo.json that cannot be deleted does not undo the removal.
     ///
     /// A package that another book uses too stays that book's, unmarked and
     /// with its record, as when its files were to go (`removeWithFiles`).
-    func removeBooksFromLibraryOnly(_ books: [Book]) {
+    /// - Returns: Either problem, a line for each book, as
+    ///   `libraryOnlyRemovalProblems(refused:recordsLeft:)` takes them.
+    func takeOutOfLibraryOnly(_ books: [Book]) -> (refused: [String], recordsLeft: [String]) {
         var refused: [String] = []
         var recordsLeft: [String] = []
         var removed = Set<UUID>()
@@ -126,7 +138,7 @@ extension LibraryViewModel {
             // retiring its package would delete its record, with its place
             // and bookmarks (FR11, branch A2): Delete Download removes it.
             guard !current.isFeedItem else {
-                refused.append("\(current.title): \(FeedItemPackageError.staysInItsFeed.localizedDescription)")
+                refused.append(SentenceWording.labelled(current.title, FeedItemPackageError.staysInItsFeed.localizedDescription))
                 continue
             }
             readerCloser(current.id)
@@ -141,22 +153,20 @@ extension LibraryViewModel {
                     isShared ? LibraryPersistenceService.leaveSharedPackage(of: book) : try LibraryPersistenceService.retirePackage(of: book)
                 }
                 if let error = retirement.recordDeletionError {
-                    recordsLeft.append("\(book.title): \(error.localizedDescription)")
+                    recordsLeft.append(SentenceWording.labelled(book.title, error.localizedDescription))
                 }
             } catch {
-                refused.append("\(book.title): \(error.localizedDescription)")
+                refused.append(SentenceWording.labelled(book.title, error.localizedDescription))
                 continue
             }
             library.removeBook(id: book.id)
             if isShared { handOverPackage(of: book, packages: shared) }
             // The pending choices live outside the package, which the listener asked to keep.
-            HeldTextReadings.remove(book.id)
+            HeldTextReadings.remove(book.id, home: book.home)
             removed.insert(book.id)
         }
         if !removed.isEmpty { saveRemoval([], handedOver: !shared.sharedKeys.isEmpty) }
-        if let message = Self.libraryOnlyRemovalProblems(refused: refused, recordsLeft: recordsLeft) {
-            presentAlert(message)
-        }
+        return (refused, recordsLeft)
     }
 
     /// What Remove from Library Only could not do, as the error alert says
@@ -271,7 +281,7 @@ extension LibraryViewModel {
             // Recovery sees only the one owner named in each package's
             // record. The unreadable index can still name other owners.
             if deletingPackages, !book.isFeedItem, indexRecovery != nil {
-                failures.append("\(book.title): \(MoveToLibraryError.libraryUnavailable.localizedDescription)")
+                failures.append(SentenceWording.labelled(book.title, MoveToLibraryError.libraryUnavailable.localizedDescription))
                 return nil
             }
             if let refusal = removalTargetChanged(requested, current: book) ?? removalRefusalWhileMoving(book)
@@ -293,7 +303,7 @@ extension LibraryViewModel {
                     try feeds.deleteDownload(ofBook: book, in: self)
                     removed.append(book)
                 } catch {
-                    failures.append("\(book.title): \(error.localizedDescription)")
+                    failures.append(SentenceWording.labelled(book.title, error.localizedDescription))
                 }
                 continue
             }
@@ -312,7 +322,7 @@ extension LibraryViewModel {
                 else if shared.wasShared(book), let key = shared.key(book) { takenPackages.insert(key) }
                 removed.append(book)
             } catch {
-                failures.append("\(book.title): \(error.localizedDescription)")
+                failures.append(SentenceWording.labelled(book.title, error.localizedDescription))
             }
         }
         if fromSync, recentlyDeleted == nil, leaving.isEmpty { save() }
@@ -375,8 +385,8 @@ extension LibraryViewModel {
     func removeDeletedBook(_ book: Book) {
         library.removeBook(id: book.id)
         LibraryPersistenceService.forgetDeletedBook(book)
-        ReadingTextCache.shared.remove(bookID: book.id)
-        HeldTextReadings.remove(book.id)
+        book.home.readingTexts().remove(bookID: book.id)
+        HeldTextReadings.remove(book.id, home: book.home)
         forgetPassword(ofFile: book.md5Hash)
     }
 
@@ -386,8 +396,10 @@ extension LibraryViewModel {
     /// Asked for a book of any format: an audiobook has no password of its
     /// own, but one made of a large protected archive has the archive's
     /// checksum, under which that password is kept (FR66).
+    ///
+    /// A private library can't tell whether the listener has the same file, and forgets nothing.
     func forgetPassword(ofFile hash: String) {
-        guard !library.books.contains(where: { $0.md5Hash == hash }) else { return }
+        guard home == .shared, !library.books.contains(where: { $0.md5Hash == hash }) else { return }
         CredentialStores.forgetLater(forBook: hash)
     }
 
@@ -519,12 +531,15 @@ extension LibraryViewModel {
     /// readers of the books inside first, so that no reader waits on other
     /// storage work to read its book (TODO P10). Should it throw, nothing
     /// moves, and the error is thrown.
+    ///
+    /// With `announcesWait` false, as for a move nobody asked for, VoiceOver doesn't hear what it waits for.
     func performLibraryTransition(
         _ proposedLibrary: Library,
         affectedBookIDs: Set<UUID>,
         equivalence: FolderPathEquivalence = .library,
         disk: LibraryTransitionDisk = .system,
         sortPaths: FolderSortPaths? = nil,
+        announcesWait: Bool = true,
         announceCompletion: Bool = true,
         beforeMovingPackages: () throws -> Void = {}
     ) async throws {
@@ -543,7 +558,7 @@ extension LibraryViewModel {
         let hold = try StorageBoundary.shared.holdWork(for: .movingBooksBetweenFolders)
         defer { hold.release() }
         await hold.waitForWorkUnderWay { work in
-            VoiceOverAnnouncer.announce(work.waitingMessage)
+            if announcesWait { VoiceOverAnnouncer.announce(work.waitingMessage) }
         }
         let endHold = beginHold("Moving books between folders") // l10n: no (a background task's name, in the system's diagnostics only)
         defer { endHold() }
@@ -566,17 +581,21 @@ extension LibraryViewModel {
         publish(plan)
         // Not left to the save's half-second wait, and off the main actor.
         await OffMainWork.run { LibraryPersistenceService.flushPendingSave() }
+        // An import it waited for may have added a book to a folder it was about to move. This begins once it has let go.
+        Task { await moveAstrayBooks() }
     }
 
     /// Plans the transition to `proposedLibrary`: checks the paths it
     /// introduces, and works out where each affected book's package goes and
     /// whether it moves on disk, without changing anything. Throws for a
-    /// destination folder path the library refuses.
+    /// destination folder path the library refuses, and in a private library, whose
+    /// package would go into the listener's Library folder.
     private func planLibraryTransition(
         _ proposedLibrary: Library,
         affectedBookIDs: Set<UUID>,
         equivalence: FolderPathEquivalence
     ) throws -> LibraryTransitionPlan {
+        guard home == .shared else { throw MoveToLibraryError.libraryUnavailable }
         var proposed = proposedLibrary
         let existingPaths = Set(library.folders.map(\.fullPath))
         let changedFolders = proposed.folders.filter { !existingPaths.contains($0.fullPath) }
@@ -678,7 +697,10 @@ extension LibraryViewModel {
     /// main actor allows. Then it is the library as it is now, with the
     /// transition's own changes made to it: each moved book's place (its
     /// folder, package, and file paths), and the folders and folder sort
-    /// settings the transition added, changed, or removed. A book removed
+    /// settings the transition added, changed, or removed. A book's file
+    /// keeps the name it has by now, which it can have got from the very
+    /// work the move waited for: a password, a conversion or an edit of its
+    /// audio. The name in the plan is then of a file that is gone. A book removed
     /// meanwhile stays removed, and one added meanwhile stays; so does any
     /// other change, such as a book added to the reading list in another
     /// window or a feed's rows on the feed shelf.
@@ -693,10 +715,13 @@ extension LibraryViewModel {
         guard current != original else { return plan.proposed }
 
         var merged = current
-        let places = plan.moves.dictionaryKeepingFirst { ($0.original.id, $0.updated.fileLocation) }
+        let moves = plan.moves.dictionaryKeepingFirst { ($0.original.id, $0) }
         for index in merged.books.indices {
-            if let place = places[merged.books[index].id] {
-                merged.books[index].fileLocation = place
+            guard let move = moves[merged.books[index].id] else { continue }
+            let path = merged.books[index].filePath
+            merged.books[index].fileLocation = move.updated.fileLocation
+            if path != move.original.filePath {
+                merged.books[index].filePath = move.destination.appendingPathComponent((path as NSString).lastPathComponent).path
             }
         }
         merged.folders = mergedChanges(
@@ -844,14 +869,16 @@ extension LibraryViewModel {
     ///   one, passes false and keeps the date
     ///   (`Library.updateReadingPosition(bookID:position:markingOpened:)`).
     func persistReadingPosition(bookID: UUID, position: ReadingPosition, markingOpened: Bool = true) {
+        // A delayed checkpoint may still describe the former plain file.
+        var position = position
+        if bookByID(bookID)?.isProtectedForDisplay == true { position.omitWords() }
         library.updateReadingPosition(bookID: bookID, position: position, markingOpened: markingOpened)
         guard let book = bookByID(bookID) else { return }
         guard !book.tmbDirectoryName.isEmpty else {
             save()
             return
         }
-        LibraryPersistenceService.saveReadingCheckpoint(library, of: bookID)
-        LibraryPersistenceService.saveBookInfo(for: book)
+        home.save(library, updating: book, checkpoint: true)
     }
 
     /// Gives the row of the book `bookID` the reading state that stands
@@ -1109,8 +1136,7 @@ extension LibraryViewModel {
         guard !library.books[bookIndex].isPasswordProtected else { return }
         library.books[bookIndex].applyContentAnalysis(index, cacheFormatVersion: cacheFormatVersion)
         let updatedBook = library.books[bookIndex]
-        save()
-        LibraryPersistenceService.saveBookInfo(for: updatedBook, contentIndex: index)
+        home.save(library, updating: updatedBook, index: index)
     }
 
     // MARK: - Queries
@@ -1119,6 +1145,17 @@ extension LibraryViewModel {
     /// books by ID rather than a scan of every book.
     func bookByID(_ id: UUID) -> Book? {
         listCache.book(withID: id, in: library)
+    }
+
+    /// `book`, a copy that long work took of its row, where its package is
+    /// now, since such work leaves time to move the book to another folder;
+    /// nil once it has left the library. All else stays as the work found it,
+    /// so a save still tells whether the book's file was replaced.
+    func atItsPlaceNow(_ book: Book) -> Book? {
+        guard let now = bookByID(book.id) else { return nil }
+        var placed = book
+        (placed.folderPath, placed.filePath, placed.tmbDirectoryName) = (now.folderPath, now.filePath, now.tmbDirectoryName)
+        return placed
     }
 
     // MARK: - Open Book Tracking
@@ -1131,6 +1168,7 @@ extension LibraryViewModel {
     func registerOpenBook(_ id: UUID, config: ConfigService = .shared) {
         openReaderCounts[id, default: 0] += 1
         noteOpenBookChanged(id)
+        guard home == .shared else { return }
         // Track last opened book for quick-resume. config.json takes it once
         // changes pause (PERF17), not as the reader window opens. Opening a
         // book changes no setting the listener chose, so its save never makes
@@ -1157,7 +1195,7 @@ extension LibraryViewModel {
             openReaderCounts[id] = nil
             noteOpenBookChanged(id)
         }
-        LibraryPersistenceService.writePendingIndexSoon()
+        if home == .shared { LibraryPersistenceService.writePendingIndexSoon() }
     }
 
     /// Whether a reader has the book `id` open, true from the moment its

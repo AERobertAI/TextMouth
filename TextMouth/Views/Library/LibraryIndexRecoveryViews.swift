@@ -114,8 +114,9 @@ enum LibraryIndexRecoveryText {
     /// stays: it keeps the reading list and the sort settings the temporary
     /// library began with (FR09), and names those of them, `notKept`, that
     /// could not be read in the unreadable index, or came back from the sync
-    /// without their episodes and articles.
-    static func rebuild(savedCopy: URL?, notKept: LibraryIndexArrangement = []) -> String {
+    /// without their episodes and articles. `leftOut` books and folders are
+    /// not in the temporary library.
+    static func rebuild(savedCopy: URL?, notKept: LibraryIndexArrangement = [], leftOut: Int = 0) -> String {
         var sentences = [
             // Translators: Rebuild Library Index description, first sentence.
             InterfaceText.line("libraryIndexRecovery.rebuild.temporary", "Saves the temporary library as the new index, with the reading list and the sort settings TextMouth could read."),
@@ -123,6 +124,10 @@ enum LibraryIndexRecoveryText {
             InterfaceText.line("libraryIndexRecovery.rebuild.placement", "Folder placement and manual order that were stored only in the unreadable index are lost from the library."),
         ]
         sentences += [notKept.notReadSentence(in: .unreadable), notKept.restoredFromSyncSentence].compactMap { $0 }
+        if leftOut > 0 {
+            // Translators: Rebuild Library Index description: what is not in it. %lld: count of books and folders.
+            sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.leftOut", "Books and folders left out, because their files are only in the cloud or can't be read: \(number: leftOut). Once a book is downloaded, it is added the next time TextMouth opens."))
+        }
         if let savedCopy {
             // Translators: Rebuild Library Index description, last sentence. %@: copy path (Mac) or name (iPhone).
             sentences.append(InterfaceText.line("libraryIndexRecovery.rebuild.saved", "The saved copy at \(LibraryIndexReadFailure.name(of: savedCopy)) keeps the old data."))
@@ -233,7 +238,9 @@ struct LibraryIndexRecoverySheet: View {
     /// The same warning on the sheet and before confirming a rebuild.
     private var rebuildDescription: String {
         LibraryIndexRecoveryText.rebuild(
-            savedCopy: recovery.failure.quarantineURL, notKept: recovery.arrangementNotKept
+            savedCopy: recovery.failure.quarantineURL,
+            notKept: recovery.arrangementNotKept,
+            leftOut: recovery.leftOut
         )
     }
 

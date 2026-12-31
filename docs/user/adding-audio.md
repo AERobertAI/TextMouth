@@ -1,8 +1,12 @@
 # Adding playlists, CUE sheets, and audio to convert
-<!-- id: adding-audio; keys: playlist, CUE sheet, Ogg, WMA, converting, tracks; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportAudioConverter.swift -->
+<!-- id: adding-audio; keys: playlist, CUE sheet, Ogg, WMA, converting, tracks; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/ImportAudioConverter.swift -->
 
 Part of [Adding books](adding-books.md).
 What TextMouth reads in each audio format is in [Audiobooks](reads-audiobooks.md).
+
+TextMouth stops adding an audiobook if a track, playlist or CUE sheet changes during import.
+This includes tracks you add with [Import Folder…](adding-books.md#import-folder).
+Wait until the files have finished saving or downloading, then add the book again.
 
 ## M3U, M3U8, PLS and XSPF playlists
 <!-- id: adding-m3u-m3u8-playlists; keys: M3U, M3U8, #EXTINF, #PLAYLIST, skipped entries, streaming, HLS; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PLSAndXSPFPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift, TextMouth/Services/FileImportService.swift -->

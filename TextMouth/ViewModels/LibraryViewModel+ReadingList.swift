@@ -248,7 +248,7 @@ extension LibraryViewModel {
     /// before, announced (`downloadBooksAddedToReadingList`), and is not
     /// started twice. The library starts it once, with its other observers.
     func observeReadingListKeeping() {
-        $library
+        libraryPublisher
             .map { Set($0.readingList.bookIDs) }
             .removeDuplicates()
             .receive(on: DispatchQueue.main)

@@ -32,6 +32,7 @@ extension LibraryViewModel {
     /// - Parameter access: How the repair reaches the books' files: `live`
     ///   in the app; tests pass one that pretends files are in the cloud.
     func migrateOldBooksIfNeeded(access: MaintenanceFileAccess = .live) {
+        guard library.belongsToSharedLibrary else { return }
         // Take interrupted phone moves into account before any adoption,
         // but don't save until repair has taken every newer checkpoint.
         // An earlier save would clear the journal for unrelated readers.
@@ -68,7 +69,7 @@ extension LibraryViewModel {
         // recover, so show a library rebuilt from disk and save nothing. The
         // feed items join it all the same: their indexes are not library.json.
         guard indexRecovery == nil else {
-            buildProvisionalLibrary()
+            buildProvisionalLibrary(access: access)
             joinFeedItems(journaled: journaled, access: access, skips: nil)
             return
         }
@@ -744,6 +745,7 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
+        guard library.belongsToSharedLibrary else { completion?(); return }
         // A re-read a stop left half-way is settled first, here and now,
         // before any pass or reader looks at its book's text (FR33's review).
         settleStoppedRereads(access: access)
@@ -891,7 +893,7 @@ extension LibraryViewModel {
         // a fortieth of a second at launch for the user's library, so it
         // runs off the main thread (PERF13), and the batch starts once it is
         // done, after another one that has started meanwhile.
-        let books = library.books
+        let books = library.books, home = home
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let booksNeedingCache = Self.booksNeedingCacheUpdate(books, access: access)
             // The hop back takes its own weak reference, rather than sharing
@@ -920,7 +922,7 @@ extension LibraryViewModel {
                     // still checks with. A new reading of a book that has left
                     // the library is no use either. `completion` hears of it
                     // only once the others are gone.
-                    Self.sweepLeftoverTexts(of: books, access: access) {
+                    Self.sweepLeftoverTexts(of: books, in: home, access: access) {
                         completion?()
                     }
                 }
@@ -1203,8 +1205,21 @@ extension LibraryViewModel {
         // threads (the activity, not `self`, which is main-actor state).
         let activity = audioEditActivity
         let isOpenInReader: @Sendable (UUID) -> Bool = { activity.isOpenInReader($0) }
+        // Asked at each book's turn, since a batch can take an hour, in which
+        // books move to other folders and leave the library.
+        let placedNow: @Sendable (Book) -> Book? = { [weak self] listed in
+            DispatchQueue.main.sync {
+                guard let self else { return listed }
+                return self.atItsPlaceNow(listed)
+            }
+        }
 
-        TextCacheUpdateQueue.run(books: Self.openBooksFirst(books, open: openBookIDsNow), update: { book in
+        TextCacheUpdateQueue.run(books: Self.openBooksFirst(books, open: openBookIDsNow), update: { listed in
+            guard let book = placedNow(listed) else {
+                // It has left the library, so nothing is left to do or to say.
+                DispatchQueue.main.async { updateProgress(.summaryOnly(nil)) }
+                return
+            }
             let update = autoreleasepool {
                 Self.updateTextCache(
                     of: book, force: force, from: source, adoptingTableCommas: adoptingTableCommas,
@@ -1360,6 +1375,11 @@ extension LibraryViewModel {
             skips.record(book)
             pages?.record(.skippedInCloud)
             return .summaryOnly(nil)
+        } catch is MarkdownCacheService.MarkedPDFWordRemoved {
+            // A marked folio or running head takes precedence. No text
+            // was written. Settle the reader so the next launch is idle.
+            pages?.record(.keptChanged)
+            return .summaryOnly(stampedText(of: book, access: access))
         } catch is MarkdownCacheService.NoPictureChanges {
             return .summaryOnly(nil)
         } catch is BookTextEditPending {
@@ -1376,13 +1396,13 @@ extension LibraryViewModel {
             var error = error
             if let poorer = error as? MarkdownCacheService.PagesCameBackWithLess {
                 do {
-                    try HeldTextReadings.keep(poorer.reading)
+                    try HeldTextReadings.keep(poorer.reading, home: book.home)
                     return .summaryOnly(nil)
                 } catch let unkept {
                     error = unkept
                 }
             } else if error is HeldTextReading.Outdated {
-                HeldTextReadings.remove(book.id)
+                HeldTextReadings.remove(book.id, home: book.home)
             }
             let failure = RereadFailure(error, reading: book, stampedBefore: stamp, access: access)
             guard failure != .inCloud else {
@@ -1457,7 +1477,7 @@ extension LibraryViewModel {
     nonisolated private static func committedTextCache(
         of book: Book,
         force: Bool,
-        from source: MarkdownCacheService.TextSource,
+        from input: MarkdownCacheService.TextSource,
         adoptingTableCommas: Bool,
         reading files: MaintainedFiles,
         access: MaintenanceFileAccess,
@@ -1467,6 +1487,9 @@ extension LibraryViewModel {
         let currentVersion = MarkdownCacheService.currentCacheVersion
         // The copy kept of text the re-read for pages replaces, when it does.
         var replacedTextCopy: URL?
+        // A PDF comparison may already have the reading to commit.
+        var source = input
+        var checksPDFPlaces = false
         if !force {
             // Leave a book open in Edit Text to its session (FR05): an
             // automatic upgrade would overwrite content.md behind the editor
@@ -1494,7 +1517,8 @@ extension LibraryViewModel {
                     record: saved.record,
                     filePath: book.filePath,
                     folderPath: book.folderPath,
-                    tmbDirectoryName: book.tmbDirectoryName
+                    tmbDirectoryName: book.tmbDirectoryName,
+                    home: book.home
                 )
                 return .summaryOnly(ContentAnalysisSummary(recovered: recovered, record: record))
             }
@@ -1522,6 +1546,9 @@ extension LibraryViewModel {
                 switch try pageUpgradeCheck(of: book, access: access) {
                 case .readAgain, .stale:
                     break
+                case .printedPDF(let reading, let report):
+                    source = .reading(reading, .whole, report: report)
+                    checksPDFPlaces = true
                 case .writtenWithPages:
                     pages?.record(.gainedPages)
                     return .summaryOnly(stampedText(of: book, access: access))
@@ -1561,7 +1588,8 @@ extension LibraryViewModel {
         }
         var updatedBook = book
         let batch = MarkdownCacheService.BatchWrite(
-            access: access, leavesEditedText: source.isAddingPictures, expectedEdit: source.expectedEdit
+            access: access, leavesEditedText: source.isAddingPictures, expectedEdit: source.expectedEdit,
+            checksPDFPlaces: checksPDFPlaces
         )
         var saved = false
         defer { batch.finish(book, committed: saved) }
@@ -1595,6 +1623,7 @@ extension LibraryViewModel {
             index: generated.content.contentIndex,
             cacheFormatVersion: currentVersion,
             movedPlaces: generated.movedPlaces,
+            checkingPrintedPlaces: checksPDFPlaces ? book.relocatablePlaces : nil,
             editedText: edit,
             addingPictures: source.isAddingPictures,
             // The content.md just written has its format's pages (PG09).
@@ -1610,7 +1639,7 @@ extension LibraryViewModel {
         }
         saved = true
         // A reading that waited was made beside the text just replaced.
-        HeldTextReadings.remove(book.id)
+        HeldTextReadings.remove(book.id, home: book.home)
         if let replacedTextCopy {
             // The text read over is beside the new one, under this name.
             DiagnosticLog.event(.storage, "PAGES_REPLACED_TEXT: \(book.title); kept as \(replacedTextCopy.lastPathComponent)")
@@ -1776,15 +1805,34 @@ extension LibraryViewModel {
         // Whether the record's fingerprints say content.md and the book's
         // file are both as TextMouth last wrote or took them.
         var contentAsRecorded = false
+        let checksPrint = PageReaderVersions.checksPrintedPDF(book)
         switch try pageTextVerification(of: book, access: access) {
-        case .current:
+        case .current(let verified):
+            if checksPrint {
+                // Reuse the checked reading. The writer verifies both
+                // digests again, just as for a reading chosen by hand.
+                let bytes = try access.read(cacheURL) { try DocumentByteLimit.contents(of: cacheURL) }
+                guard access.hasher.digestOfData(bytes) == verified.cache.digest else { return .stale }
+                guard !book.isPasswordProtected, let saved = ContentMarkdown.exactText(of: bytes),
+                      let new = try PDFTextParser.revisedPrint(at: book.bookFileURL, replacing: saved),
+                      let pages = new.report.pdf?.pages else {
+                    return .writtenWithPages
+                }
+                let reading = HeldTextReading(
+                    bookID: book.id, sourceDigest: verified.source.digest, textDigest: verified.cache.digest,
+                    pagesWithLess: 0, pageCount: pages.count, whole: new.markdown, better: new.markdown
+                )
+                return .printedPDF(reading, new.report)
+            }
             contentAsRecorded = true
         case .stale(.sourceChanged):
             return .stale
         case .stale(.cacheChanged):
+            if checksPrint { return .stale }
             contentChanged = true
         case nil:
-            break
+            // No fingerprint to vouch for the source or existing reading.
+            if checksPrint { return .writtenWithPages }
         }
         // Text whose page reader has since changed only its pictures, their
         // rows, its numbered lists, its tables, and its links (FR62, B195,
@@ -1944,17 +1992,20 @@ extension LibraryViewModel {
     ///
     /// - Parameters:
     ///   - books: The rows the pass began with.
+    ///   - home: Whose they are. A private model lists none of the
+    ///     listener's books, whose readings wait all the same.
     ///   - access: How the pass reaches the books' files.
     nonisolated private static func sweepLeftoverTexts(
         of books: [Book],
+        in home: LibraryHome,
         access: MaintenanceFileAccess,
         then completion: @escaping @MainActor @Sendable () -> Void
     ) {
         DispatchQueue.global(qos: .utility).async {
-            HeldTextReadings.removeAll(but: books)
+            if home == .shared { HeldTextReadings.removeAll(but: books) }
             let boundary = StorageBoundary.shared
             let rows = books.firstByID
-            for copy in PlaceSnapshot.leftovers(in: MachineLocalPaths.editTextSnapshots) {
+            for copy in PlaceSnapshot.leftovers(in: home.localFolder(MachineLocalPaths.editTextSnapshots)) {
                 // The book as listed, with its paths in the data directory in
                 // use now, as the place recovery reads it.
                 if let listed = rows[copy.record.bookID],
@@ -2060,6 +2111,7 @@ extension LibraryViewModel {
     private func runDirectoryRebuild(
         waiting: (StorageWork?) async -> Void
     ) async -> Result<LegacyMigrationReport?, Error> {
+        guard library.belongsToSharedLibrary else { return .failure(DataDirectoryMigrationError.invalidLibrary) }
         do {
             try ensureLibraryIndexIsReadable()
             let migration = try await withStorageWorkHeld(moving: nil, waiting: waiting) { () throws -> LegacyMigrationReport? in
@@ -2109,6 +2161,7 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess,
         waiting: (StorageWork?) async -> Void
     ) async -> Result<LegacyMigrationReport?, Error> {
+        guard library.belongsToSharedLibrary else { return .failure(DataDirectoryMigrationError.invalidLibrary) }
         do {
             try ensureLibraryIndexIsReadable()
             let defaultRoot = TextMouthPaths.defaultRoot
@@ -2189,6 +2242,7 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess,
         waiting: (StorageWork?) async -> Void
     ) async -> Result<LegacyMigrationReport?, Error> {
+        guard library.belongsToSharedLibrary else { return .failure(DataDirectoryMigrationError.invalidLibrary) }
         do {
             try ensureLibraryIndexIsReadable()
             let move = DataDirectoryMoveRequest(destination: newURL, access: access)
@@ -2594,8 +2648,7 @@ extension LibraryViewModel {
             return .failure(SentenceWording.joined([
                 // Translators: Start of Use This Library relaunch failure. %1$@: library folder. %2$@: system reason sentence.
                 InterfaceText.line("libraryViewModel.openNextTime", "TextMouth will open the library in \(folder.path) the next time it opens, but it couldn't open again by itself: \(error.localizedDescription)"),
-                // Translators: Last sentence of Use This Library relaunch failure.
-                InterfaceText.line("libraryViewModel.quitOpenAgain", "Quit TextMouth and open it again."),
+                LibraryViewModelWording.openAgain,
             ]))
         }
         // The changes a library that isn't available couldn't take are given
@@ -2912,6 +2965,9 @@ enum PageUpgradeCheck: Equatable {
     /// it, as its record describes (V05): the file is read again, with its
     /// pages.
     case readAgain
+    /// A changed reading made solely from printed text, checked against
+    /// the very source and cache whose digests the writer will need.
+    case printedPDF(HeldTextReading, ExtractionReport)
     /// content.md is exactly the file's text with its pages, TextMouth's own
     /// from a batch that stopped before it committed the book's record, or an
     /// earlier page reader's whose words the one of now would not change: only

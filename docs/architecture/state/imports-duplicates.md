@@ -44,9 +44,12 @@ Import questions.
   The words say what Replace Existing does (replacing a duplicate, below).
 
 ### Import questions on the Mac
-<!-- id: import-questions-mac; keys: ImportDecisionPresenter, importPasswordSheet, sheets take turns, New from Text, readerOpener; src: TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Views/ContentView.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift -->
+<!-- id: import-questions-mac; keys: ImportDecisionPresenter, importPasswordSheet, passwordWindow, two Library windows, sheets take turns, New from Text, readerOpener; src: TextMouth/Views/Library/ImportDecisionPresenter.swift, TextMouth/Views/ContentView.swift, TextMouth/ViewModels/LibraryViewModel+ProtectedImport.swift, TextMouth/ViewModels/LibraryViewModel+CollectionQuestions.swift -->
 
 - A question in another window waits without taking focus or being announced.
+- The password sheet, which also asks an archive's questions, comes up in the Library window where the import started, or else in the one in front (`placePasswordSheet(chosenIn:)`).
+  It stays there, with what is typed in it, until its last question is answered.
+  Only a listener who starts another import in another window, and is still there, has it come along.
 - A Library window's three sheets, New from Text, a password, and an import question, wait for each other, since SwiftUI would take down the one that is up to show another.
   The one that is up stays until it closes, and of those that wait New from Text goes first, then the password.
 - A book opened from Finder opens through `LibraryViewModel.readerOpener` once it is in the library and its questions are answered.
@@ -163,6 +166,7 @@ DuplicateReplacement.prepare(replacing:with:) then reads everything carried over
   - an edit on record (Book.editedText) or a content.md whose digest is not the one written (DuplicateReplacement.holdsUnwrittenText(_:of:hasher:), which a re-read in another encoding asks too), or
   - for an audiobook, a save its transcript's layer does not account for or the text of an edited transcript that stays behind;
 - the transcript, with the one kept before its cleanup;
+- the picture descriptions, first of all, so that the new text is written with them before the places are moved to it (`copyWithDescriptions`);
 - the kept originals (B125, below);
 - the places; and
 - while sync is on, the sync's pointer (`.storeCopy.json`, `StoreFetch.carryPointer`), so the new copy is uploaded as the book's next version and an undo removes it with the rest.
@@ -257,6 +261,7 @@ What the new copy is read again in (DuplicateReplacement.readingToCarry(replacin
     - the new bytes' import rests on a guess or the Windows-1252 fallback and not on a byte order mark, unmarked Unicode, valid UTF-8, or a declaration,
     - TextEncodingGuesser.guessSevenBit finds nothing in them, and
     - they read strictly in the choice.
+- An HTML book or web archive is also read as the old copy's row records (htmlReadingToReadAgain(replacing:with:)), in the encoding's re-read when both apply.
 
 Other bytes keep their import's reading and the replacement goes ahead.
 A reading that fails refuses the replacement by name as Refusal.copyNotReadAgain, in the re-read's own words (a table this Mac no longer offers, a choice the same bytes can't be read in), and leaves the question open.

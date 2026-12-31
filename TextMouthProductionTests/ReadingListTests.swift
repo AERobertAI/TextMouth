@@ -899,7 +899,7 @@ final class LibraryChangeCounter {
     /// is now, which a subscription is given first, is not counted.
     @MainActor
     init(_ model: LibraryViewModel) {
-        subscription = model.$library.dropFirst().sink { [weak self] _ in
+        subscription = model.libraryPublisher.dropFirst().sink { [weak self] _ in
             self?.count += 1
         }
     }

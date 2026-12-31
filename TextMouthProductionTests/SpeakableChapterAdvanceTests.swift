@@ -647,6 +647,129 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
         }
     }
 
+    /// A parent in the preceding file changes what follows this word. Finish
+    /// this lower heading and skip the next one. Including either brings back
+    /// both, and a change behind the following peer has no effect on speech.
+    func testChangingAParentBehindTheCursorOnlyRestartsForWordsAhead() throws {
+        let chapters = [
+            chapter(sections: [("Part", "Introduction.")]),
+            Chapter(title: "", text: "Here\n\nLater\n\nNext", headings: [
+                Heading(level: 2, text: "Here", characterOffset: 0),
+                Heading(level: 2, text: "Later", characterOffset: 6),
+                Heading(level: 1, text: "Next", characterOffset: 13),
+            ]),
+        ]
+        for paused in [false, true] {
+            try withReader(chapters: chapters) { reader in
+                defer { silence(reader) }
+                let part = try XCTUnwrap(reader.headings.first)
+                let lower = try XCTUnwrap(reader.headings.first { $0.text == "Here" })
+                reader.cursorPlace = TextPlace(chapter: 1, offset: 1)
+                reader.play()
+                let original = reader.chapterPlaybackGeneration
+                if paused { reader.pause() }
+                reader.toggleHeadingSkip(part)
+                if paused {
+                    XCTAssertTrue(reader.speechService.isPaused)
+                    reader.togglePlayPause()
+                }
+                XCTAssertNotEqual(reader.chapterPlaybackGeneration, original)
+                XCTAssertEqual(reader.currentTransformation?.modifiedText, "Here\n\nNext")
+                XCTAssertNil(reader.skippedSection(holding: TextPlace(chapter: 1, offset: 3)))
+                XCTAssertEqual(reader.skippedSection(holding: TextPlace(chapter: 1, offset: 6)), 6..<13)
+                XCTAssertEqual(reader.preparedSpeech(forChapterAt: 1)?.text, "Next", "Only this play finishes Here.")
+
+                reader.toggleHeadingSkip(lower)
+                XCTAssertEqual(reader.currentTransformation?.modifiedText, "Here\n\nLater\n\nNext")
+                reader.navigateTo(chapterIndex: 1, characterOffset: 13)
+                let atPeer = reader.chapterPlaybackGeneration
+                reader.toggleHeadingSkip(part)
+                XCTAssertEqual(reader.chapterPlaybackGeneration, atPeer)
+                reader.toggleHeadingSkip(lower)
+                XCTAssertEqual(reader.chapterPlaybackGeneration, atPeer)
+            }
+        }
+    }
+
+    /// One chapter, with a lower heading and a peer to play after it.
+    private var partWithPage: Chapter {
+        Chapter(text: "Part\n\nPage\n\nEnd", headings: [
+            Heading(level: 1, text: "Part"), Heading(level: 3, text: "Page", characterOffset: 6),
+            Heading(level: 1, text: "End", characterOffset: 12),
+        ])
+    }
+
+    /// A change behind the cursor leaves playback alone. Jumping back into
+    /// the same chapter must then use the new choice in both directions.
+    func testJumpBackUsesTheSkipsChosenSinceThisChapterStarted() throws {
+        let chapter = partWithPage
+        for include in [false, true] {
+            try withReader(chapters: [chapter]) { reader in
+                defer { silence(reader) }
+                let part = try XCTUnwrap(reader.headings.first)
+                let page = try XCTUnwrap(reader.headings.first { $0.level == 3 })
+                if include { reader.toggleHeadingSkip(part) }
+                reader.currentCharacterOffset = 12
+                reader.play()
+                let playing = reader.chapterPlaybackGeneration
+                reader.toggleHeadingSkip(include ? page : part)
+                XCTAssertEqual(reader.chapterPlaybackGeneration, playing)
+                reader.navigateTo(chapterIndex: 0, characterOffset: 13)
+                XCTAssertEqual(reader.chapterPlaybackGeneration, playing, "A jump beyond the change can still seek.")
+                reader.navigateTo(chapterIndex: 0, characterOffset: page.characterOffset)
+                XCTAssertEqual(reader.currentTransformation?.modifiedText, include ? chapter.text : "End")
+                XCTAssertEqual(reader.currentOffsetMap?.toModified(page.characterOffset), include ? 6 : 0)
+            }
+        }
+    }
+
+    /// A single paragraph spans three headings. A rewind into a choice
+    /// changed while paused must use the words the listener now expects.
+    func testParagraphRewindUsesTheSkipsChosenWhilePaused() throws {
+        let chapter = Chapter(text: "Part\nPage\nEnd", headings: [
+            Heading(level: 1, text: "Part"), Heading(level: 3, text: "Page", characterOffset: 5),
+            Heading(level: 1, text: "End", characterOffset: 10)
+        ])
+        for (offset, include) in [(11, false), (11, true), (6, false)] {
+            try withReader(chapters: [chapter]) { reader in
+                defer { silence(reader) }
+                reader.settingsViewModel.rewindOnResumeUnit = .paragraph
+                reader.settingsViewModel.rewindSmartMode = false
+                let part = try XCTUnwrap(reader.headings.first)
+                if include { reader.toggleHeadingSkip(part) }
+                reader.currentCharacterOffset = offset
+                reader.play()
+                reader.pause()
+                reader.toggleHeadingSkip(part)
+                reader.togglePlayPause()
+                XCTAssertTrue(reader.speechService.isSpeaking)
+                if offset == 6 {
+                    // Page was already under way. Finish it without going
+                    // back to Part at the start of the paragraph.
+                    XCTAssertEqual(reader.currentCharacterOffset, 5)
+                } else {
+                    XCTAssertEqual(reader.currentTransformation?.modifiedText, include ? chapter.text : "End")
+                }
+            }
+        }
+    }
+
+    /// Go To while paused abandons the interrupted play. Even a jump within
+    /// its current heading must respect the skip on the next Play.
+    func testAJumpWhilePausedEndsTheExceptionForThePieceUnderWay() throws {
+        try withReader(chapters: [partWithPage]) { reader in
+            defer { silence(reader) }
+            reader.currentCharacterOffset = 2
+            reader.play()
+            reader.pause()
+            reader.toggleHeadingSkip(try XCTUnwrap(reader.headings.first))
+            XCTAssertTrue(reader.speechService.isPaused)
+            reader.navigateTo(chapterIndex: 0, characterOffset: 0)
+            XCTAssertEqual(reader.preparedSpeech(forChapterAt: 0)?.text, "End")
+            XCTAssertEqual(reader.playbackStartPlace()?.characterOffset, 12)
+        }
+    }
+
     /// A look-ahead chosen before a section was skipped is forgotten when the
     /// next one is chosen: its engine is dropped instead of being paired
     /// with the new chapter, and the new choice passes over the now-silent
@@ -656,7 +779,8 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             chapters: [
                 Chapter(title: "One", text: "First chapter."),
                 chapter(sections: [("Interlude", "Short scene.")]),
-                Chapter(title: "Three", text: "Third chapter."),
+                Chapter(title: "", text: "The rest of the scene."),
+                chapter(sections: [("Three", "Third chapter.")]),
             ]
         ) { reader in
             let earlierEngine = AudioEngineService()
@@ -672,7 +796,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             reader.chapterPlaybackGeneration += 1
 
             XCTAssertFalse(reader.lookAhead?.engine === earlierEngine)
-            XCTAssertEqual(reader.lookAhead?.chapterIndex, 2)
+            XCTAssertEqual(reader.lookAhead?.chapterIndex, 3)
         }
     }
 

@@ -100,7 +100,7 @@ final class WebFetcherTests: XCTestCase {
         XCTAssertEqual(byAddress.file.lastPathComponent, "minutes.rtf")
         let byBytes = try await download("/download")
         XCTAssertEqual(byBytes.file.lastPathComponent, "download.pdf")
-        XCTAssertEqual(byBytes.source.digest, try WebFetcher.digest(ofFileAt: byBytes.file))
+        XCTAssertEqual(byBytes.source.digest, try FileDigest.sha256(of: byBytes.file))
         XCTAssertEqual(byBytes.source.digest?.count, 64)
         let plain = try await download("/notes")
         XCTAssertEqual(plain.file.lastPathComponent, "notes.txt")

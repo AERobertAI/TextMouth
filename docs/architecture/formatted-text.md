@@ -160,6 +160,13 @@ The same map keeps the bar in [a selection exported as speech](state/exports.md#
 - A link has no menu.
   The script cancels a link's `contextmenu` on the Mac, and the style sheet gives `a` `-webkit-touch-callout:none` for the iPhone, so no menu offers Open Link or Download Linked File without the question, and there is no Copy Link.
   The Mac's half is the check's reading of WebKit, not run (FU46).
+- The Mac's context menu has none of WebKit's commands that do nothing here (`FormattedTextWebView.refusedCommands`).
+  - Reload, Back, and Forward go somewhere, which `allowsNavigation` refuses.
+  - A picture's Open Image in New Window needs a UI delegate to make the window, and the view has none.
+  - Its Download Image needs someone to say where to save the picture, and WebKit drops it without.
+
+  `willOpenMenu(_:with:)` takes them out, and where WebKit had no others, beside the words, no menu opens.
+  On the iPhone a picture has no menu, by WebKit's code: `allowsLinkPreview` is off, and that goes for pictures too.
 - Closed on failure: if the rules don't compile, no page loads, the view says "Formatted text can't be shown.", and the log says `FORMATTED_RULES_FAILED`.
   The rules are fixed text, so a failure is a bug, which a page loaded without them would hide.
 
@@ -173,9 +180,12 @@ The same map keeps the bar in [a selection exported as speech](state/exports.md#
   There is no timer: the reader's own refresh drives each paint.
 - The page paints two ranges with CSS Custom Highlight, the sentence and the word, and marks the sentence's block with `aria-current="location"` only while the book rests (below).
   The two look different without color, with a light, a dark, and a higher-contrast form.
-  With Highlight each word off, `Ranges.painted(highlightingEachWord:)` leaves the word out.
+  With Highlight each word off, `show` gets the word all the same and doesn't paint it (`paintsWord`).
   The coordinator keeps the full ranges as `painted`, since the sentence's cache reads them, the `Following` it painted by as `paintedFollowing`, and the mark it sent as `paintedMark`.
   So a change of the setting (`settingsChanged()`) or of whether the book rests paints again at once, at the same place.
+- The view scrolls just far enough to show the sentence (`reveal`), and the word of one it has no room for.
+  Vertical lines, as in a Japanese novel, and wide tables scroll sideways.
+  A step the page's end stops is tried once: repeated at each word, it hid the person's own scroll.
 - The page has no live region, but on the iPhone VoiceOver says "Current location" by itself, wherever it is, each time the page sets `aria-current` on a paragraph; it says nothing as the mark is taken away, and does not read it on the paragraph (GitHub run 48932039809).
   A mark that went with the speech had it speak about every 6 seconds while a book played (B58).
   So the page marks the paragraph only while the book rests: paused or stopped, and not held by Where Am I?, whose end plays it on (`FormattedTextFollowPolicy.marksSpokenBlock`, question 83's answer a).
@@ -250,6 +260,7 @@ The same map keeps the bar in [a selection exported as speech](state/exports.md#
   Both put focus on the page's first paragraph, as the user chose; Previous part puts it on the last.
 - `scopeChanged()` shows the new amount around the paragraph focus is on, or around the spoken place, and moves no focus.
 - `contentChanged()` shows a book's new pages when it was read again (`shownPages`), by the rules speech turns pages by.
+  Where the shown chapter's words changed, as by Edit Text, it loads them at once, as `scopeChanged()` does: a listener in the text stays in the chapter they read, wherever speech is.
 - [A book's own document](formatted-text-own.md#one-page-of-a-document) is loaded whole for each page, and the script hides what is not on it.
 - The whole book is not offered.
   A book's own documents have style sheets and ids of their own, so they can't be one page.

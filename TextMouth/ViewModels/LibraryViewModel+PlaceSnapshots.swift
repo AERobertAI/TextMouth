@@ -81,10 +81,11 @@ extension LibraryViewModel {
     ) {
         let rows = library.books.firstByID
         let open = openBookIDsNow
+        let folder = home.localFolder(MachineLocalPaths.placeSnapshots)
         // Weak here too: a strong capture would hold the library until the
         // pass ends, though the closure below is written for its going.
         DispatchQueue.global(qos: .utility).async { [weak self] in
-            let outcome = Self.recoverLeftoverPlaceMoves(rows: rows, open: open, access: access)
+            let outcome = Self.recoverLeftoverPlaceMoves(in: folder, rows: rows, open: open, access: access)
             DispatchQueue.main.async { [weak self] in
                 guard let self else {
                     completion?()
@@ -99,17 +100,18 @@ extension LibraryViewModel {
         }
     }
 
-    /// Finishes every leftover copy that can be finished now, on the pass's
-    /// thread, and reports what it did. `rows` are the library's books as
-    /// the pass began, and `open` the books a reader has open.
+    /// Finishes every leftover copy in `folder` that can be finished now, on
+    /// the pass's thread, and reports what it did. `rows` are the library's
+    /// books as the pass began, and `open` the books a reader has open.
     nonisolated static func recoverLeftoverPlaceMoves(
+        in folder: URL,
         rows: [UUID: Book],
         open: Set<UUID>,
         access: MaintenanceFileAccess
     ) -> PlaceRecoveryOutcome {
         let boundary = StorageBoundary.shared
         var outcome = PlaceRecoveryOutcome()
-        for copy in PlaceSnapshot.leftovers() {
+        for copy in PlaceSnapshot.leftovers(in: folder) {
             guard let listed = rows[copy.record.bookID] else {
                 // The book left the library: its places are gone with it.
                 copy.discard()

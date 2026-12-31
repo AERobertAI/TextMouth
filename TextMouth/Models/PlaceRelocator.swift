@@ -28,7 +28,11 @@ import TextMouthParsers
 ///    there, held within that text as the reader opens a saved place
 ///    (`TextPlace.opening`: a chapter past the last at the last chapter's
 ///    start, or at the end only when its offset in the whole book was at
-///    the end), and its words are read there.
+///    the end), and its words are read there. On a PDF, a place inside
+///    a heading follows the same words of that heading when its label
+///    and level identify it uniquely on the same page. A divided word
+///    keeps the marked letter when its whole passage still stands on
+///    that page after the division closes (T10).
 /// 3. **The diff.** The old text's words are lined up with the new text's by
 ///    a patience diff (`PatienceDiff`) over fine words (`FineWords`), once
 ///    for the whole book, and the place is carried across:
@@ -58,7 +62,8 @@ import TextMouthParsers
 ///      the removal begins, slid back over words the removal ends with that
 ///      also end the text before it, as Git slides a change, though never
 ///      out of the chapter where the text after the removal begins; in a
-///      replaced stretch, where what replaced it begins.
+///      replaced stretch, where what replaced it begins. In a PDF an exact
+///      join of the two old halves on the same page keeps the marked letter.
 ///    - **Moved text:** a place whose words are gone from their spot follows
 ///      them, however far, when its saved words' one best spot in the new
 ///      text holds its own word (the first after it) and lies in text the
@@ -145,10 +150,9 @@ struct PlaceRelocator: Sendable {
         /// Carried across by the diff of the old text with the new, for
         /// `DiffEvidence`.
         case movedByTheDiff(DiffEvidence)
-        /// The diff could not decide, and the saved words found it for
-        /// certain in the new text, by `TextAnchorFinder.Evidence` (its saved
-        /// words, or for a skipped heading the one heading of its level with
-        /// its label).
+        /// Its words found it for certain, by `TextAnchorFinder.Evidence`.
+        /// A skipped heading or a place in a PDF title can follow the one
+        /// heading of its level with that label.
         case foundBySavedWords(TextAnchorFinder.Evidence)
         /// Carried to the same place in its own cell of a table whose text
         /// begins, or stops, naming its columns (FR58, FR25, `TableCellMap`).
@@ -173,7 +177,8 @@ struct PlaceRelocator: Sendable {
         /// word before it, where what replaced its word begins. (For a place
         /// at its chapter's end whose chapter's last word is no solid match,
         /// edited or lined up only by chance: it goes to the end of its
-        /// chapter in the new text.)
+        /// chapter in the new text.) For a PDF division confirmed by
+        /// both quotes, the replacement keeps the marked letter.
         case wordReplaced
         /// Its words went with a longer passage the new text removed or
         /// replaced: it goes where the text after the removal begins, or
@@ -260,6 +265,8 @@ struct PlaceRelocator: Sendable {
     let oldHeadings: [Heading]
     /// The new text's headings, in order.
     let newHeadings: [Heading]
+    /// Physical pages when a PDF is read over its old text (T10).
+    private let pdfPages: (old: BookPages, new: BookPages)?
     /// For each old word, the index of the new word the diff lines it up
     /// with, or -1 (`PatienceDiff`).
     private let partners: [Int]
@@ -284,7 +291,11 @@ struct PlaceRelocator: Sendable {
     /// its words on the first search. The two lists of headings go
     /// together: a skipped heading is found in the old text's, and judged
     /// another section by them, before it may name one of the new text's.
-    init(old: BookWords, new: BookWords, oldHeadings: [Heading], newHeadings: [Heading]) {
+    init(
+        old: BookWords, new: BookWords, oldHeadings: [Heading], newHeadings: [Heading],
+        pdfPages: (old: BookPages, new: BookPages)? = nil
+    ) {
+        self.pdfPages = pdfPages
         let alignment = PatienceDiff.alignment(of: old.keys, in: new.keys)
         let partners = alignment.partners
         var sources = [Int](repeating: -1, count: new.count)
@@ -327,6 +338,8 @@ struct PlaceRelocator: Sendable {
         // Rules 2 and 3: the old text, then the diff.
         var unsure: Unsure?
         if let start = words.readInOldText ?? placeInOldText(of: words.anchor, savedAt: saved) {
+            if let title = matchingPDFTitle(at: start) { return title }
+            if let joined = rejoinedPDFPlace(at: start, anchor: words.anchor) { return joined }
             switch carry(from: start, anchor: words.anchor) {
             case .placed(let result):
                 return standsAnywhere && result.place == saved ? Result(place: saved, finding: .unchanged) : result
@@ -338,6 +351,63 @@ struct PlaceRelocator: Sendable {
         }
         // Rules 4 and 5: the saved words, then a guess.
         return bySavedWords(words.anchor, savedAt: saved, unsure: unsure)
+    }
+
+    /// A line ending can break a word at a visible or discretionary hyphen.
+    private static let pdfDivisions = ["- ", "‐ ", "\u{AD} "]
+
+    /// A word split at a line break can be the first substantive word
+    /// on the page. Before the diff needs to guess, try the whole saved
+    /// passage with printed divisions closed. Both quotes must stand
+    /// exactly, on the same physical page, including the marked letter.
+    private func rejoinedPDFPlace(at start: TextPlace, anchor: TextAnchor) -> Result? {
+        guard let pages = pdfPages, let page = pdfPage(at: start) else { return nil }
+        var joined = anchor
+        for division in Self.pdfDivisions {
+            joined.before = joined.before.replacingOccurrences(of: division, with: "")
+            joined.after = joined.after.replacingOccurrences(of: division, with: "")
+        }
+        guard joined.before != anchor.before || joined.after != anchor.after,
+              anchor.stands(at: start, in: old.texts) else { return nil }
+        let change = anchor.before.utf16.count - joined.before.utf16.count
+        let place = TextPlace(chapter: start.chapter, offset: start.offset - change)
+        guard joined.stands(at: place, in: new.texts),
+              pages.new.index(ofPageAtChapter: place.chapter, offset: place.offset) == page else { return nil }
+        return Result(place: place, finding: .movedByTheDiff(.wordReplaced))
+    }
+
+    /// Match physical pages by number and label, including labels
+    /// repeated in other parts of the book.
+    private func pdfPage(at start: TextPlace) -> Int? {
+        guard let pages = pdfPages, pages.old.count == pages.new.count,
+              let page = pages.old.index(ofPageAtChapter: start.chapter, offset: start.offset),
+              pages.old.breaks[page].label == pages.new.breaks[page].label else { return nil }
+        return page
+    }
+
+    /// An outline used to put a page's headings together before the
+    /// paragraphs that repeated them. Once each title stands only in its
+    /// section the diff can take the whole list for a deletion. Carry a
+    /// place within a title by its exact text, level and physical page.
+    private func matchingPDFTitle(at start: TextPlace) -> Result? {
+        guard let pages = pdfPages, let page = pdfPage(at: start),
+              let title = HeadingPosition(in: oldHeadings, chapterIndex: start.chapter, characterOffset: start.offset).heading,
+              title.chapterIndex == start.chapter, start.offset - title.characterOffset < title.text.utf16.count
+        else { return nil }
+
+        /// A repeated title on another page is harmless. Two here are ambiguous.
+        func onlyTitle(in headings: [Heading], on pages: BookPages) -> Heading? {
+            let matches = headings.filter {
+                $0.level == title.level && $0.text == title.text
+                    && pages.index(ofPageAtChapter: $0.chapterIndex, offset: $0.characterOffset) == page
+            }
+            return matches.count == 1 ? matches.first : nil
+        }
+        guard onlyTitle(in: oldHeadings, on: pages.old) == title,
+              let next = onlyTitle(in: newHeadings, on: pages.new),
+              next.text.utf16.elementsEqual(title.text.utf16) else { return nil }
+        let place = TextPlace(chapter: next.chapterIndex, offset: next.characterOffset + (start.offset - title.characterOffset))
+        return Result(place: place, finding: .foundBySavedWords(.onlyHeadingWithItsLabel))
     }
 
     /// A place's saved words as the relocator reads them: its anchor as
@@ -635,7 +705,8 @@ struct PlaceRelocator: Sendable {
         // A place inside a word (as a bookmark nudged clear of another can
         // be) keeps how far into it it was, as the saved-words search keeps
         // it, when it lands on its own word lined up; the measured program
-        // moved it to the word's start. Anywhere else (where what replaced
+        // moved it to the word's start. The two halves of a rejoined PDF
+        // word can also prove the letter. Elsewhere (where what replaced
         // its word or passage begins, or the diff's unsure answer) it lands
         // at a word's start: another word that merely has the same key ("The"
         // beginning the text after a removal, for a place inside "the") is
@@ -663,8 +734,67 @@ struct PlaceRelocator: Sendable {
         if let moved = newFinder.onlyBestSpot(for: anchor), isPutIn(moved.word) {
             return .placed(Result(place: moved.place, finding: .movedByTheDiff(.followedMovedText)))
         }
+        if let moved = movedPDFWord(word, at: start) {
+            let place = new.landing(beforeWord: moved, inside: inside)
+            return .placed(Result(place: place, finding: .movedByTheDiff(.followedMovedText)))
+        }
         guard gone.sure else { return .unsure(Unsure(word: gone.newWord, place: landing(gone.newWord))) }
-        return .placed(Result(place: landing(gone.newWord), finding: .movedByTheDiff(gone.evidence)))
+        let place = rejoinedPDFLetter(at: start, word: word, replacement: gone.newWord) ?? landing(gone.newWord)
+        return .placed(Result(place: place, finding: .movedByTheDiff(gone.evidence)))
+    }
+
+    /// An earlier change on the page can move a divided word as well as
+    /// join it. Keep two bookmarks on their own letters when the entire
+    /// replacement is exactly the two old halves, apart from the break.
+    private func rejoinedPDFLetter(at start: TextPlace, word: Int, replacement: Int) -> TextPlace? {
+        guard let pages = pdfPages, let page = pdfPage(at: start), new.starts.indices.contains(replacement),
+              (old.starts[word]..<old.ends[word]).contains(start.offset) else { return nil }
+        let target = new.start(ofWord: replacement)
+        let whole = target.offset..<new.ends[replacement]
+        guard whole.count > old.ends[word] - old.starts[word],
+              pages.new.index(ofPageAtChapter: target.chapter, offset: target.offset) == page else { return nil }
+
+        let source = old.texts[start.chapter] as NSString
+        let spelling = (new.texts[target.chapter] as NSString).substring(with: NSRange(whole))
+        var match: TextPlace?
+        for other in [word - 1, word + 1] where old.starts.indices.contains(other) {
+            guard old.chapter(ofWord: other) == start.chapter,
+                  pages.old.index(ofPageAtChapter: start.chapter, offset: old.starts[other]) == page else { continue }
+            let first = min(word, other), next = max(word, other)
+            let gap = old.ends[first]..<old.starts[next]
+            guard (1...2).contains(gap.count), old.ends[next] - old.starts[first] - gap.count == whole.count else { continue }
+            let split = source.substring(with: NSRange(gap))
+            guard split == " " || Self.pdfDivisions.contains(split) else { continue }
+            let joined = source.substring(with: NSRange(old.starts[first]..<gap.lowerBound))
+                + source.substring(with: NSRange(gap.upperBound..<old.ends[next]))
+            guard joined.utf16.elementsEqual(spelling.utf16) else { continue }
+            // On three identical fragments either pair could be the one.
+            guard match == nil else { return nil }
+            let offset = start.offset - old.starts[first] - (word == next ? gap.count : 0)
+            match = TextPlace(chapter: target.chapter, offset: target.offset + offset)
+        }
+        return match
+    }
+
+    /// A sentence can move past a figure, a footnote, or both. Its last
+    /// words no longer have their old neighbours after them. Accept only
+    /// one destination on the same page, in text the diff found put in,
+    /// with a solid run containing the word unique in both readings.
+    private func movedPDFWord(_ word: Int, at start: TextPlace) -> Int? {
+        guard let pages = pdfPages, let page = pdfPage(at: start) else { return nil }
+        var match: Int?
+        for back in 0..<Self.solidRun where word >= back {
+            let first = word - back
+            guard first + Self.solidRun <= old.count else { continue }
+            let run = old.keys[first..<(first + Self.solidRun)]
+            guard let found = newFinder.uniqueStart(of: run), isPutIn(found + back),
+                  oldFinder.uniqueStart(of: run) == first else { continue }
+            let place = new.start(ofWord: found + back)
+            guard pages.new.index(ofPageAtChapter: place.chapter, offset: place.offset) == page else { continue }
+            if let match, match != found + back { return nil }
+            match = found + back
+        }
+        return match
     }
 
     /// Carries a place standing at `start` in the old text with no word
@@ -1093,6 +1223,83 @@ extension PlaceRelocator {
         /// skip. A later move gives a waiting skip a heading again only where
         /// its heading stands exactly as it was skipped.
         var waitingSkippedHeadings: [SkippedHeading] = []
+
+        /// Even an unmoved heading can gain or lose subheadings. Refresh
+        /// all lengths together before the Library takes the new places.
+        /// Older unmeasured choices can still wait for the first reading.
+        mutating func remeasureSkips(in index: BookContentIndex) {
+            guard skippedHeadings.contains(where: { $0.includesSubheadings || $0.length != nil }) else { return }
+            skippedHeadings = SkippedSectionFilter.measured(skippedHeadings, in: index)
+        }
+
+        /// An automatic print upgrade may suppress a running head or
+        /// folio that the listener marked. Decline the whole change when
+        /// any such place would lose its word or page. The start stays
+        /// the start.
+        func keepsPrintedWords(of saved: Places, from earlier: BookPages, to later: BookPages) -> Bool {
+            guard earlier.count == later.count else { return false }
+            let isWord: (Character) -> Bool = { $0.isLetter || $0.isNumber }
+
+            /// The place can be inside a word. Take its whole spelling
+            /// from both quotes, or the next word if it is between words.
+            func word(at mark: TextAnchor) -> (text: String, before: Substring, after: Substring)? {
+                let right = mark.after.drop(while: { !isWord($0) }).prefix(while: isWord)
+                guard !right.isEmpty else { return nil }
+                let left = mark.before + mark.after[..<right.startIndex]
+                let start = left.lastIndex(where: { !isWord($0) }).map { left.index(after: $0) } ?? left.startIndex
+                return ((left[start...] + right).lowercased(), left[..<start], mark.after[right.endIndex...])
+            }
+
+            /// Find the adjacent word on this side. A heading can acquire a
+            /// paragraph break, so follow the old neighbor across a new one.
+            func neighbor(_ text: some Collection<Character>, acrossBreaks: Bool = false) -> String? {
+                let next = text.drop(while: { !isWord($0) && (acrossBreaks || !$0.isNewline) }).prefix(while: isWord)
+                return next.isEmpty ? nil : String(next).lowercased()
+            }
+
+            /// A repaired break can put two printed fragments together.
+            /// Require both complete fragments. A lost "art" after "last"
+            /// must not settle on "start" because the letters happen to fit.
+            func kept<Mark: MovablePlace>(_ original: Mark, _ moved: Mark?) -> Bool {
+                // The printed page number can be the very number that
+                // begins a paragraph on the following page.
+                guard let moved, let old = original.anchor, let new = moved.anchor,
+                      let page = earlier.index(ofPageAtChapter: original.chapterIndex, offset: original.characterOffset),
+                      later.index(ofPageAtChapter: moved.chapterIndex, offset: moved.characterOffset) == page,
+                      earlier.breaks[page].label == later.breaks[page].label else { return false }
+                if old.marksEndOfBook { return new.marksEndOfBook }
+                guard let was = word(at: old), let now = word(at: new) else { return old.after == new.after }
+                if was.text == now.text {
+                    // A running head can repeat a word in the body. Require
+                    // a neighbor in common, or two isolated lines (a title
+                    // or number on its own in both readings).
+                    let left = neighbor(was.before.reversed()), right = neighbor(was.after)
+                    if left == nil && right == nil {
+                        return neighbor(now.before.reversed()) == nil && neighbor(now.after) == nil
+                    }
+                    return left != nil && left == neighbor(now.before.reversed(), acrossBreaks: true)
+                        || right != nil && right == neighbor(now.after, acrossBreaks: true)
+                }
+                guard now.text.allSatisfy(\.isLetter) else { return false }
+                let division: (Character) -> Bool = { $0 == " " || $0 == "-" || $0 == "‐" || $0 == "\u{00AD}" }
+                let first = was.before.reversed().drop(while: division).prefix(while: isWord)
+                let last = was.after.drop(while: division).prefix(while: isWord)
+                return String(first.reversed()).lowercased() + was.text == now.text
+                    || was.text + last.lowercased() == now.text
+            }
+            if let old = saved.position, old.chapterIndex != 0 || old.characterOffset != 0,
+               !kept(old, position) { return false }
+            guard bookmarks.count == saved.bookmarks.count,
+                  zip(saved.bookmarks, bookmarks).allSatisfy({ kept($0, $1) }) else { return false }
+            // An ordinary edit can retire a skip until its heading returns.
+            // An automatic update must neither start nor stop skipping a
+            // section, even if two former headings now form a single title.
+            return waitingSkippedHeadings == saved.waitingSkippedHeadings
+                && skippedHeadings.count == saved.skippedHeadings.count
+                && zip(saved.skippedHeadings, skippedHeadings).allSatisfy {
+                    $0.level == $1.level && $0.label == $1.label && kept($0, $1)
+                }
+        }
     }
 
     /// What moving a book's places came to.
@@ -1113,7 +1320,7 @@ extension PlaceRelocator {
         /// was skipped; two skips that now name one heading are one, the
         /// first kept, and a skip that names a heading is kept over one that
         /// waits whose saved ID that heading now has.
-        let places: Places
+        fileprivate(set) var places: Places
         /// How the position was found; nil for a book without one.
         let positionFinding: Finding?
         /// How each bookmark was found, in order.
@@ -1245,6 +1452,14 @@ extension PlaceRelocator {
     /// places by their cells instead (`relocate(_:standing:from:through:...)`,
     /// FR58), and so does any other text that names them, or did (FR25).
     static func relocate(_ places: Places, from old: () throws -> DocumentContent, to new: DocumentContent) rethrows -> Outcome {
+        var result = try movedPlaces(places, from: old, to: new)
+        result.places.remeasureSkips(in: new.contentIndex)
+        return result
+    }
+
+    /// Locate the choices before measuring their combined reach, including
+    /// when every place still stands and the old text need never be read.
+    private static func movedPlaces(_ places: Places, from old: () throws -> DocumentContent, to new: DocumentContent) rethrows -> Outcome {
         let newWords = BookWords(content: new)
         let newHeadings = new.allHeadings
         // Each named skip's heading, as it stands in the new text (nil when
@@ -1269,7 +1484,8 @@ extension PlaceRelocator {
                 old: BookWords(content: oldContent),
                 new: newWords,
                 oldHeadings: oldContent.allHeadings,
-                newHeadings: newHeadings
+                newHeadings: newHeadings,
+                pdfPages: new.contentIndex.format == .pdf ? (oldContent.pages, new.pages) : nil
             ).relocate(places)
         }
         // Every place stands: each is unchanged at its saved place.
@@ -1486,7 +1702,9 @@ extension PlaceRelocator {
             in: words,
             headings: headings
         )
-        return keepingPlacesNothingFound(in: found, of: places)
+        var result = keepingPlacesNothingFound(in: found, of: places)
+        result.places.remeasureSkips(in: content.contentIndex)
+        return result
     }
 
     /// `outcome` with the reading position and the bookmarks that nothing
@@ -1757,11 +1975,10 @@ extension PlaceRelocator {
     /// start; `skipped`'s own anchor when none can be captured there. It is
     /// the same skip, following its heading, so it keeps the keys of
     /// `skipped` that this TextMouth does not know (V04), as a position and
-    /// a bookmark keep theirs when they are moved (`moved(_:to:in:)`).
+    /// a bookmark keep theirs when they are moved (`moved(_:to:in:)`), and
+    /// its length until the whole list is measured in the new text.
     private static func skip(of heading: Heading, keeping skipped: SkippedHeading, in new: BookWords) -> SkippedHeading {
-        var moved = SkippedHeading(heading, anchor: TextAnchor(capturingAt: start(of: heading), in: new) ?? skipped.anchor)
-        moved.unknownKeys = skipped.unknownKeys
-        return moved
+        skipped.moved(to: heading, anchor: TextAnchor(capturingAt: start(of: heading), in: new) ?? skipped.anchor)
     }
 }
 
@@ -1784,6 +2001,8 @@ fileprivate extension MovablePlace {
 extension ReadingPosition: MovablePlace {}
 
 extension Bookmark: MovablePlace {}
+
+extension SkippedHeading: MovablePlace {}
 
 fileprivate extension TableCellMap {
     /// Where `place`, in the text the map comes from, is in the new one.

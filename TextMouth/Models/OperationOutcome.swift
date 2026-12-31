@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// What an operation the user asked for actually did, returned to the
 /// workflow that asked so it can report the result where the user is
@@ -21,7 +22,7 @@ enum OperationOutcome: Equatable {
     /// "<context>: <reason>", for example "Could not move books: The file
     /// already exists."
     static func failure(_ context: String, _ error: Error) -> OperationOutcome {
-        .failure("\(context): \(error.localizedDescription)")
+        .failure(SentenceWording.labelled(context, error.localizedDescription))
     }
 
     /// Whether the operation did what was asked.

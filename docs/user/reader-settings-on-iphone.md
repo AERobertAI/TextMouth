@@ -27,6 +27,7 @@ This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight e
 ## Under other headings
 <!-- id: iphone-reader-settings-others; keys: Shake to restart the timer, restart-timer gesture, Add gesture step, Gesture time window, Text, Repeated Symbols; src: TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Views/Settings/MiscellaneousSettingsView.swift -->
 
+- [Keep encrypted text for protected books](book-passwords.md#keeping-the-text-for-next-time), under Storage, is on at first.
 - Shake to restart the timer, under Sleep Timer.
 - Enable restart-timer gesture, under Sleep Timer, is off at first.
   Turn it on to [restart the timer from headphones](reader-media-and-sleep-timer.md#showing-setting-and-restarting-the-timer).

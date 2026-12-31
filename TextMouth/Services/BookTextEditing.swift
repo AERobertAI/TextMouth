@@ -319,7 +319,9 @@ final class BookTextEditSessions: Sendable {
     /// audiobook once its package holds a transcript, looked for off the
     /// main thread without reading it.
     static func hasText(_ book: Book) async -> Bool {
-        guard book.format.isAudio else { return true }
+        // An action can outlive its menu, or arrive before the Library
+        // checked a newly synced file. Verify the source on the worker.
+        guard book.format.isAudio else { return await OffMainWork.run { !book.isPasswordProtected } }
         guard !book.tmbDirectoryName.isEmpty else { return false }
         let transcript = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
         return await OffMainWork.run { FileManager.default.fileExists(atPath: transcript.path) }
@@ -385,7 +387,7 @@ final class BookTextEditSessions: Sendable {
                     let copy = try PlaceSnapshot.keep(
                         textAt: cacheURL,
                         record: Self.record(of: current),
-                        in: MachineLocalPaths.editTextSnapshots
+                        in: current.home.localFolder(MachineLocalPaths.editTextSnapshots)
                     )
                     // Discards the copy at once when the session ended meanwhile.
                     putOldText(copy, on: current.id)
@@ -412,7 +414,7 @@ final class BookTextEditSessions: Sendable {
     /// device made keeps the text it replaces the same way (`EditedTextTravel`).
     static func keepOldText(_ bytes: Data, of book: Book) -> PlaceSnapshot? {
         do {
-            return try PlaceSnapshot.keep(text: bytes, record: record(of: book), in: MachineLocalPaths.editTextSnapshots)
+            return try PlaceSnapshot.keep(text: bytes, record: record(of: book), in: book.home.localFolder(MachineLocalPaths.editTextSnapshots))
         } catch {
             logLine("PLACES_NOT_KEPT", about: book, error.localizedDescription)
             return nil
@@ -651,13 +653,13 @@ final class BookTextEditSessions: Sendable {
     ///   a package, a book being edited now, whose session checks it, and a
     ///   text whose record keeps no fingerprints to compare with.
     func settleEditSavedWhileClosed(of book: Book, access: MaintenanceFileAccess) -> BookTextEditCheck? {
-        guard !book.format.isAudio, !book.tmbDirectoryName.isEmpty, !isEditing(book.id) else { return nil }
+        guard !book.format.isAudio, !book.tmbDirectoryName.isEmpty, !isEditing(book.id), !book.isPasswordProtected else { return nil }
         return boundary.perform(.contentAnalysis) { _ in
             let current = boundary.rebasedToCurrent(book)
             guard let recorded = Self.recordedTextCacheFingerprint(of: current, access: access) else { return nil }
             let baseline = BookTextBaseline(source: recorded.source, cache: recorded.cache)
             // Oldest first, so the last is the newest copy of the book.
-            let copies = PlaceSnapshot.leftovers(in: MachineLocalPaths.editTextSnapshots)
+            let copies = PlaceSnapshot.leftovers(in: current.home.localFolder(MachineLocalPaths.editTextSnapshots))
                 .filter { $0.record.bookID == current.id }
             let found = Self.check(
                 current,
@@ -754,6 +756,14 @@ final class BookTextEditSessions: Sendable {
             let edit = recordingEdit
                 ? Self.record(ofEditWith: cache.digest, in: current, from: nil, access: access)
                 : Self.recordedEdit(of: current, access: access).flatMap { $0.cacheDigest == cache.digest ? $0 : nil }
+            // A print comparison can take seconds. Do not stamp an editor's
+            // intervening save as our own, or pair old text with a new PDF.
+            // Leave either change for the next launch's ordinary checks.
+            if edit == nil, refusedSource == nil, PageReaderVersions.checksPrintedPDF(current),
+               let recorded = Self.recordedTextCacheFingerprint(of: current, access: access),
+               cache.digest != recorded.cache.digest || source?.digest != recorded.source.digest {
+                return nil
+            }
             return try? LibraryPersistenceService.saveContentAnalysis(
                 for: current,
                 index: index,
@@ -1008,6 +1018,7 @@ final class BookTextEditSessions: Sendable {
     ///   its package, is in the cloud, or content.md is missing or cannot
     ///   be read.
     static func baseline(of book: Book, access: MaintenanceFileAccess) -> Result<BookTextBaseline, BookTextEditStartFailure> {
+        guard !book.isPasswordProtected else { return .failure(.missing) }
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let sourceURL = sourceURL(of: book)
         if access.isInCloud(book.tmbDirectory) || access.isInCloud(cacheURL) {
@@ -1084,10 +1095,10 @@ final class BookTextEditSessions: Sendable {
         // content.md is stamped before it is read, so a save while it is
         // read differs from this stamp next time.
         guard let cacheStamp = FileStamp(of: cacheURL) else { return (.missing, nil) }
-        // The upgrade for notes can have observed other bytes with this
-        // very stamp. Check them before taking or dismissing that save.
-        let firstNotes = PageReaderVersions.markdownNoteChange(of: book) != nil
-        if !firstNotes, baseline.cache.rulesOutEdit(with: cacheStamp, at: cacheURL) {
+        // The upgrade for notes or printed PDFs can have observed other
+        // bytes with this very stamp. Check them before dismissing a save.
+        let upgrading = PageReaderVersions.markdownNoteChange(of: book) != nil || PageReaderVersions.checksPrintedPDF(book)
+        if !upgrading, baseline.cache.rulesOutEdit(with: cacheStamp, at: cacheURL) {
             return (.unchanged, nil)
         }
         let bytes: Data
@@ -1189,9 +1200,8 @@ final class BookTextEditSessions: Sendable {
                 // The record that content.md holds this edit, so no
                 // automatic re-read replaces it (B12).
                 editedText: record(ofEditWith: digest, in: book, from: traveling, access: access),
-                // The edit already reads with silent marks. Its places
-                // must not move again when the next launch checks notes.
-                pageReaderVersion: firstNotes ? .some(PageReaderVersions.current(for: .markdown)) : nil
+                // The edit has already settled its words and places.
+                pageReaderVersion: upgrading ? .some(PageReaderVersions.current(for: book.format)) : nil
             )
         } catch {
             return refuse(.failed(error.localizedDescription), tag: "TEXT_EDIT_FAILED", error.localizedDescription)
@@ -1206,7 +1216,7 @@ final class BookTextEditSessions: Sendable {
             )
         }
         // The kept reading text was read from the content.md just replaced.
-        readingTexts.remove(bookID: book.id)
+        book.home.readingTexts(readingTexts).remove(bookID: book.id)
         // A picture description the user changed is theirs from now on, in
         // the book's descriptions as in its text.
         PictureDescriptionStore.takeEdit(of: parsed.chapters, in: book.tmbDirectory)
@@ -1352,7 +1362,7 @@ final class BookTextEditSessions: Sendable {
             return refuse(.failed(BookTextEditWording.recordUnavailable), "TEXT_EDIT_FAILED", "the book's record could not take the edit now") // l10n: no (debug-log reason)
         }
         // The kept reading text was read from the content.md just replaced.
-        readingTexts.remove(bookID: book.id)
+        book.home.readingTexts(readingTexts).remove(bookID: book.id)
         let chapterCount = taken.text.chapters.count
         let wordCount = taken.text.index.totalWordCount
         logLine("TEXT_EDIT_ADOPTED", about: book, "the transcript took it: \(chapterCount) chapter(s), \(wordCount) word(s)")

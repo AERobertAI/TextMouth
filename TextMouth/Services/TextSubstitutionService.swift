@@ -95,15 +95,45 @@ struct SubstitutionPass: Equatable, Sendable {
     struct Replacement: Sendable {
         let range: NSRange
         let replacement: String
+
+        /// A match in the joined spelling includes only the discretionary
+        /// breaks inside it. Keep breaks at its edges for the next rule.
+        func inMarkedText(using map: OffsetMap) -> Self {
+            let start = map.toSource(range.location)
+            let end = range.length == 0 ? start : map.toSource(NSMaxRange(range) - 1) + 1
+            return Self(range: NSRange(location: start, length: end - start), replacement: replacement)
+        }
+
+        /// If only the breaks moved, align the letters one for one.
+        /// At each boundary retain the marks both spellings have in common.
+        func alignSoftHyphens(in original: Substring) -> OffsetMap? {
+            var before = original.utf16.makeIterator(), after = replacement.utf16.makeIterator()
+            var map = SpanReplacementMap(), cursor = 0
+            map.mapsWholeSpans = true
+            while true {
+                var left = before.next(), right = after.next(), old = 0, new = 0
+                while left == 0xAD { old += 1; left = before.next() }
+                while right == 0xAD { new += 1; right = after.next() }
+                guard left == right else { return nil }
+                if old != new {
+                    let kept = min(old, new)
+                    map.replace(sourceRange: (cursor + kept)..<(cursor + old), withLength: new - kept)
+                }
+                guard left != nil else { return map.offsetMap }
+                cursor += old + 1
+            }
+        }
     }
 
     /// A text that rules look in, with the folded copy that those of several
-    /// words and those with an apostrophe share: made once, for the first of
-    /// them, since an imported lexicon can hold thousands.
+    /// words and those with an apostrophe or a double quotation mark share:
+    /// made once, for the first of them, since an imported lexicon can hold
+    /// thousands.
     struct SearchedText {
         let text: String
-        /// The text with its apostrophes straight and its spaces plain. The
-        /// fold moves no offset, so a match stands at the same place in `text`.
+        /// The text with its apostrophes and double quotation marks straight and
+        /// its spaces plain. The fold moves no offset, so a match stands at the
+        /// same place in `text`.
         private(set) lazy var folded = text.foldingApostrophesAndSpaces()
 
         /// `text`, not folded yet.
@@ -116,21 +146,57 @@ struct SubstitutionPass: Equatable, Sendable {
     /// No rules at all: what applies while substitutions are off.
     static let none = SubstitutionPass(rules: [])
 
-    /// `text` with every rule applied in order, each to the text the rules
-    /// before it made, and the map between offsets in `text` and in the
-    /// result.
-    func transform(_ text: String) -> TextTransformation {
+    /// An explicit pattern needs the marked spelling. Rewriting the pattern
+    /// could change a character class or leave a pattern empty.
+    var readsSoftHyphens: Bool { rules.contains { $0.rule.pattern.hasSoftHyphens } }
+
+    /// Restore the runs at their positions after equations, symbols and
+    /// pauses. The earlier maps already count them on both sides.
+    static func restoringSoftHyphens(in text: String, from map: OffsetMap) -> String {
+        let marks = stride(from: 0, to: map.points.count - 1, by: 2).map { index in
+            let first = map.points[index]
+            let count = map.points[index + 1].cumulativeDelta - first.cumulativeDelta
+            return Replacement(range: NSRange(location: first.targetPos, length: 0), replacement: String(repeating: "\u{AD}", count: count))
+        }
+        return applying(marks, to: text)?.text ?? text
+    }
+
+    /// Apply rules in order. When a rule can see a soft hyphen, keep
+    /// both spellings and start the map in the marked one.
+    func transform(_ text: String, marked: (text: String, map: OffsetMap)? = nil) -> TextTransformation {
         guard !rules.isEmpty else { return .identity(text) }
 
         // Apply rules sequentially and compose their coordinate maps. Sorting
         // all rules' breakpoints together mixes different intermediate texts.
-        var current = SearchedText(text)
+        var current = SearchedText(marked?.text ?? text)
+        var joined = SearchedText(text)
+        var omissions = marked?.map ?? .identity
         var stages: [OffsetMap] = []
 
         for rule in rules {
-            guard let stage = Self.applying(replacements(of: rule, in: &current), to: current.text) else { continue }
+            let edits: [Replacement]
+            if omissions.hasChanges, !rule.rule.pattern.hasSoftHyphens {
+                edits = replacements(of: rule, in: &joined).map { $0.inMarkedText(using: omissions) }
+            } else {
+                edits = replacements(of: rule, in: &current)
+            }
+            guard !edits.isEmpty else { continue }
+            // A mark elsewhere must not change an ordinary rule's map.
+            let changesMarks = rule.rule.replacement.hasSoftHyphens || (omissions.hasChanges && edits.contains {
+                omissions.toTarget(NSMaxRange($0.range)) - omissions.toTarget($0.range.location) != $0.range.length
+            })
+            guard let stage = Self.applying(edits, to: current.text, keepMarkedSpans: changesMarks) else { continue }
             current = SearchedText(stage.text)
             stages.append(stage.offsetMap)
+            if omissions.hasChanges || changesMarks {
+                let plain = stage.text.joiningSoftHyphens
+                joined = SearchedText(plain.text)
+                omissions = plain.map
+            }
+        }
+        if omissions.hasChanges {
+            stages.append(omissions)
+            current = joined
         }
 
         return TextTransformation(modifiedText: current.text, offsetMaps: stages)
@@ -157,15 +223,22 @@ struct SubstitutionPass: Equatable, Sendable {
 
     /// Every match of a plain rule's literal pattern in `searched`, each
     /// searched for after the one before, ignoring letter case unless the
-    /// rule is case sensitive. An apostrophe or a space in its words is any of
-    /// its kinds: a keyboard types one, and a book can have another.
+    /// rule is case sensitive. An apostrophe, a double quotation mark, or a
+    /// space in its words is any of its kinds: a keyboard types one, and a book
+    /// can have another.
     private static func literalReplacements(of rule: SubstitutionRule, in searched: inout SearchedText) -> [Replacement] {
         var results: [Replacement] = []
         let folds = rule.pattern.hasApostropheOrSpaceInWords
         let pattern = folds ? rule.pattern.foldingApostrophesAndSpaces() : rule.pattern
         let nsText = (folds ? searched.folded : searched.text) as NSString
         let fullLength = nsText.length
-        let options: NSString.CompareOptions = rule.caseSensitive ? [] : [.caseInsensitive]
+        // Ignoring case, the system searches by a looser comparison for a
+        // pattern that begins with a digit, or with a mark before one: it takes
+        // 6” for 6", 6… for 6..., 6² for 62, and a no-break space for a plain
+        // one. So case is ignored only where a letter has another case, and a
+        // rule without such a letter finds just what was typed.
+        let ignoresCase = !rule.caseSensitive && pattern.lowercased() != pattern.uppercased()
+        let options: NSString.CompareOptions = ignoresCase ? [.caseInsensitive] : []
         var remaining = NSRange(location: 0, length: fullLength)
 
         while remaining.length > 0 {
@@ -202,17 +275,16 @@ struct SubstitutionPass: Equatable, Sendable {
     /// here.
     static func applying(
         _ replacements: [Replacement],
-        to text: String
+        to text: String,
+        keepMarkedSpans: Bool = false
     ) -> (text: String, offsetMap: OffsetMap)? {
         var result = ""
         // Most rules change little, so the result is about as long as `text`.
         result.reserveCapacity(text.utf8.count)
         var copiedUpTo = text.startIndex
-        // The map has a breakpoint after each replacement, in the result:
-        // there, a result offset plus the total change in length so far is
-        // the offset in `text`. `shift` is how far the result's offsets have
-        // moved from `text`'s by then.
-        var shift = 0
+        // After a replacement, a result offset plus the cumulative
+        // difference in length gives its offset in the source.
+        var madeReplacement = false
         var totalDelta = 0
         var points: [(targetPos: Int, cumulativeDelta: Int)] = []
         points.reserveCapacity(replacements.count)
@@ -223,17 +295,31 @@ struct SubstitutionPass: Equatable, Sendable {
             result += text[copiedUpTo..<bounds.lowerBound]
             result += replacement.replacement
             copiedUpTo = bounds.upperBound
+            madeReplacement = true
 
             let replacementLength = replacement.replacement.utf16Length
             let lengthChange = replacement.range.length - replacementLength
+            let start = replacement.range.location - totalDelta
+            // A mark can become several words, or a run of marks can
+            // disappear inside a match. Keep both directions within it.
+            if keepMarkedSpans {
+                if let aligned = replacement.alignSoftHyphens(in: text[bounds]) {
+                    for edge in aligned.points {
+                        points.append((start + edge.targetPos, totalDelta + edge.cumulativeDelta))
+                    }
+                    totalDelta += lengthChange
+                    continue
+                }
+                guard lengthChange != 0 else { continue }
+                points.append((start, totalDelta))
+            }
             totalDelta += lengthChange
-            points.append((targetPos: replacement.range.location + shift + replacementLength, cumulativeDelta: totalDelta))
-            shift -= lengthChange
+            points.append((start + replacementLength, totalDelta))
         }
 
-        guard !points.isEmpty else { return nil }
+        guard madeReplacement else { return nil }
         result += text[copiedUpTo...]
-        return (result, OffsetMap(points: points))
+        return (result, OffsetMap(points: points, mapsWholeSpans: keepMarkedSpans))
     }
 }
 
@@ -570,7 +656,12 @@ final class TextSubstitutionService: ObservableObject {
 
     /// Apply all enabled rules to the text, returning the modified text and an offset mapping.
     func transform(_ text: String) -> TextTransformation {
-        substitutionPass.transform(text)
+        let (joined, hyphens) = text.joiningSoftHyphens
+        let pass = substitutionPass
+        guard hyphens.hasChanges else { return pass.transform(joined) }
+        if pass.readsSoftHyphens { return pass.transform(joined, marked: (text, hyphens)) }
+        let result = pass.transform(joined)
+        return TextTransformation(modifiedText: result.modifiedText, offsetMaps: [hyphens] + result.offsetMap.stages)
     }
 
     /// The rules in force now, each compiled and ready to apply: nothing
@@ -607,12 +698,16 @@ final class TextSubstitutionService: ObservableObject {
 
     /// Match a literal between Unicode word boundaries. A combining mark
     /// belongs to the preceding letter, and the literal itself can be
-    /// punctuation such as "|", where a plain \b would fail. An apostrophe
-    /// in the word is any of its kinds, as in a rule of no whole word.
+    /// punctuation such as "|", where a plain \b would fail. An apostrophe or
+    /// a double quotation mark in the word is any of its kinds, as in a rule
+    /// of no whole word. No space comes here, of any kind: a rule of several
+    /// words is never a whole-word one (`SubstitutionRule.isWholeWordEffective`).
     private static func wholeWordPattern(_ literal: String) -> String {
         var escaped = NSRegularExpression.escapedPattern(for: literal)
         if literal.hasApostropheOrSpaceInWords {
-            escaped = escaped.foldingApostrophes().replacingOccurrences(of: "'", with: "['\u{2018}\u{2019}\u{02BC}]")
+            escaped = escaped.foldingApostrophesAndSpaces()
+                .replacingOccurrences(of: "'", with: "['\u{2018}\u{2019}\u{02BC}]")
+                .replacingOccurrences(of: "\"", with: "[\"\u{201C}-\u{201F}]")
         }
         return "(?<![\\p{L}\\p{N}\\p{M}_])\(escaped)(?![\\p{L}\\p{N}\\p{M}_])"
     }

@@ -763,9 +763,9 @@ enum ArchiveLeftoversWording {
     }
 
     /// What an archive, a ZIP or any other, holds beside the one book imported from it and
-    /// TextMouth didn't import, by `names`, the first few by name (`CountWording.quotedNames(_:)`).
-    static func notImported(_ names: [String]) -> String {
+    /// TextMouth didn't import, by `names`, the first few by name (`CountWording.quotedNames(_:atMost:)`).
+    static func notImported(_ names: [String], atMost limit: Int = CountWording.namesGivenAtMost) -> String {
         // Translators: Notice about leftover files in imported DAISY/audiobook archive (ZIP/RAR/7z/tar). %@: quoted names list.
-        InterfaceText.line("daisyArchive.notImported", "Not imported from the archive: \(CountWording.quotedNames(names)). To import the rest, unpack the archive.")
+        InterfaceText.line("daisyArchive.notImported", "Not imported from the archive: \(CountWording.quotedNames(names, atMost: limit)). To import the rest, unpack the archive.")
     }
 }

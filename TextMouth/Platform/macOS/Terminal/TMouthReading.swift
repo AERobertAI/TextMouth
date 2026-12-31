@@ -66,11 +66,42 @@ extension TMouth {
 
     /// Use the importer's file checks, including a Kindle voucher beside
     /// the book. Unlock exclusively in memory and release even on failure.
-    func book(at url: URL) throws -> Reading {
+    func book(at url: URL, pipedAs format: BookFormat? = nil) throws -> Reading {
         do {
+            if let format {
+                // A binary pipe must not become a plausible book through
+                // the file decoder's single-byte encoding fallback.
+                let data = try pipedData()
+                guard !data.contains(where: { $0 < 32 && !(9...13).contains($0) }),
+                      let text = try? TextFileDecoder.decode(data, fileName: "-", format: format,
+                                                             policy: .chosen(TextFileDecoder.utf8Identifier))
+                else { throw Failure(message: TMouthWording.unreadable) }
+                return try Self.document(at: url, format: format, suppliedText: text)
+            }
             let folder = url.isFolder
             if !folder {
                 try Self.regularFile(url)
+                // A wrapper can keep the original extension. Inspect it
+                // before the file reader interprets the encrypted bytes.
+                if SealedFile.recognizes(url) {
+                    let file = try withPassword { try SealedFile.unlock(url, password: $0) }
+                    return try WorkingFolder.temporary { directory in
+                        let plan = try SealedBook.unpack(file, at: url, into: directory)
+                        let source = directory.appendingPathComponent(plan.source)
+                        let text = TextMouthPaths.contentMarkdownPath(in: directory)
+                        guard source != text, FileIdentity(itemAt: text) != nil else {
+                            return try Self.document(at: source, format: plan.format)
+                        }
+                        // An edited reading belongs to the listener. Use
+                        // it in preference to converting the source again.
+                        let record = TextMouthPaths.bookInfoPath(in: directory)
+                        let names = try BookInfo.decodeRecordFile(DocumentByteLimit.contents(of: record)).metadata
+                        let markdown = try ContentMarkdown.cacheText(from: DocumentByteLimit.contents(of: text), at: text,
+                                                                    tables: names.tableReading)
+                        return try Reading.text(markdown, title: names.title, author: names.author,
+                                                format: plan.format, language: names.language)
+                    }
+                }
             } else if let messages = EmailMailbox.exportedFile(in: url) {
                 // Give the reader Mail's folder name without staging a
                 // copy of the messages on the library's disk.
@@ -101,10 +132,7 @@ extension TMouth {
                 try withPassword { try UnlockedSources.unlock(fileAt: url, format: format, password: $0) }
             }
             defer { if locked { UnlockedSources.release(url) } }
-            let (markdown, names) = try MarkdownCacheService.standaloneText(at: url, format: format)
-            let reading = try Reading.text(markdown, title: names.title, author: names.author, format: format, language: names.language)
-            guard reading.chapters.contains(where: \.holdsText) else { throw FileImportError.noTextToRead }
-            return reading
+            return try Self.document(at: url, format: format)
         } catch let known as Failure { throw known }
         catch let large as DocumentTooLargeError { throw large }
         catch let locked as UnlockFailure { throw locked }
@@ -114,6 +142,15 @@ extension TMouth {
         catch EPUBParserError.copyProtected { throw Failure(message: EPUBParserError.copyProtected.localizedDescription) }
         catch FileImportError.noTextToRead { throw FileImportError.noTextToRead }
         catch { throw Failure(message: TMouthWording.unreadable) }
+    }
+
+    /// A file, the authenticated original in a private folder or text
+    /// already decoded from a pipe. All share the same chapter reader.
+    private static func document(at url: URL, format: BookFormat, suppliedText: DecodedText? = nil) throws -> Reading {
+        let (markdown, names) = try MarkdownCacheService.standaloneText(at: url, format: format, suppliedText: suppliedText)
+        let reading = try Reading.text(markdown, title: names.title, author: names.author, format: format, language: names.language)
+        guard reading.chapters.contains(where: \.holdsText) else { throw FileImportError.noTextToRead }
+        return reading
     }
 
     /// Use the app's guarded tag and chapter readers, including the Ogg
@@ -134,13 +171,9 @@ extension TMouth {
     }
 
     /// Chapter numbers start at one, both in the output and after --chapter.
-    func read(_ request: Request) throws {
-        let path = try request.single(["--chapter", "--headings"])
-        let wanted = try request.options["--chapter"].map { value in
-            guard let number = Int(value), number > 0 else { throw Failure(message: TMouthWording.chapter) }
-            return number - 1
-        }
-        let source = try book(at: URL(fileURLWithPath: path))
+    func read(_ request: Request, _ file: Input) throws {
+        let wanted = request.chapterIndex
+        let source = try book(at: file.url, pipedAs: file.pipedAs)
         let count = source.info.format.isAudio ? source.info.headings.count : source.chapters.count
         if let wanted, wanted >= count { throw Failure(message: TMouthWording.chapter) }
         if request.options["--headings"] != nil {
@@ -222,9 +255,9 @@ extension TMouth {
                       (PictureWording.countRow, info.pictures.map(String.init) ?? unknown),
                       (labels.durationRow, info.duration ?? unknown),
                       (BookExportWording.name(of: .headings), String(info.headings.count))]
-        for (key, value) in fields { try line(key + ": " + Self.field(value)) }
+        for (key, value) in fields { try line(Self.labelled(key, value)) }
         if let marks = info.bookmarks {
-            try line(MenuWording.bookmarks + ": " + String(marks.count))
+            try line(Self.labelled(MenuWording.bookmarks, String(marks.count)))
             for mark in marks {
                 let place = AudioEditorWording.chapterSubject(mark.chapterIndex + 1)
                 try line([mark.name, place, Self.field(mark.label)].filter { !$0.isEmpty }.joined(separator: ", "))

@@ -1,4 +1,5 @@
 import XCTest
+import TextMouthBase
 @testable import TextMouth
 @testable import TextMouthParsers
 
@@ -496,7 +497,7 @@ extension PhoneLibraryEditTests {
         let row = PhoneRowValue(id: .book(book.id), label: book.title, title: book.title, detail: nil, commands: commands)
         let ordinary = PhoneLibraryOffer.actions(on: row, editing: false)
         XCTAssertEqual(ordinary.map(\.action), [
-            .bookInfo, .select, .addToReadingList, .moveToFolder, .export,
+            .bookInfo, .select, .addToReadingList, .moveToFolder, .export, .setPassword,
             .moveUp, .moveDown, .remove, .spokenInfo(.brief), .spokenInfo(.full),
         ])
         XCTAssertEqual(ordinary.first { $0.action == .select }?.title, "Select")
@@ -1330,6 +1331,21 @@ extension PhoneLibraryEditTests {
         let recovered = try XCTUnwrap(store.recover(entry.id, into: &index))
         XCTAssertEqual(recovered.folderPath, "Trips")
         XCTAssertTrue(FileManager.default.fileExists(atPath: recovered.filePath))
+    }
+
+    /// A refusal joins a book's title and the reason as the listener's language does (FU145), not with the English colon.
+    func testARefusalJoinsItsTitleAsTheLanguageDoes() {
+        let book = PhoneLibraryFixture.book("Notes")
+        let host = PhoneLibraryFixture.model(books: [book])
+        host.audioEditorIsAtWork = { _ in true }
+        for (language, colon) in [("en", ": "), ("fr", "\u{a0}: "), ("ja", "：")] {
+            InterfaceLanguage.$scopedLanguage.withValue(language) {
+                let refusal = "Notes" + colon + RecentlyDeletedWording.busy
+                XCTAssertEqual(host.workRefusal(of: book), refusal, language)
+                let failure = LibraryEditFailure(message: RecentlyDeletedWording.busy)
+                XCTAssertEqual(OperationOutcome.failure("Notes", failure).message, refusal, language)
+            }
+        }
     }
 }
 

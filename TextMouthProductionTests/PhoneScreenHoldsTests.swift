@@ -59,4 +59,91 @@ final class PhoneScreenHoldsTests: XCTestCase {
         again()
         XCTAssertEqual(told, [true, false, true, false])
     }
+
+    // MARK: - The Library's Long Work
+
+    /// The device stays awake while its library imports, moves, or has a
+    /// book's pictures described, and during each hold its other long work
+    /// takes, which goes on giving that work its time in the background. It
+    /// may sleep while an import waits for an answer, which nobody may be
+    /// there to give. A Mac also stays awake for a transcription, and for a
+    /// conversion of audio somebody asked for, as Play does, which an iPhone
+    /// goes on with behind its lock.
+    func testTheDeviceStaysAwakeForTheLibrarysLongWork() async {
+        let library = LibraryViewModel(initializeServices: false), pictures = PictureDescriptionJobs()
+        let transcriptions = TranscribedBooks()
+        library.textRereads = TextRereads()
+        var background: [String] = [], awake: [String] = []
+        library.beginHold = { name in
+            background.append(name)
+            return { background.removeAll { $0 == name } }
+        }
+        let keeper = LibraryWorkPower { name in
+            awake.append(name)
+            return { awake.removeAll { $0 == name } }
+        }
+        // Its subscriptions end with it.
+        defer { withExtendedLifetime(keeper) {} }
+        keeper.attach(to: library, pictures: pictures, transcriptions: transcriptions)
+        // Each of the Mac's Library windows attaches the one library.
+        keeper.attach(to: library, pictures: pictures, transcriptions: transcriptions)
+        XCTAssertEqual(awake, [], "An idle library kept the device awake")
+
+        library.isImporting = true
+        XCTAssertEqual(awake, ["Importing books"])
+        library.collectionQuestion = CollectionQuestion(
+            id: UUID(), name: "Harbor Dramas", kind: .folder(books: 2, files: 3, CollectionAnswer())
+        )
+        XCTAssertEqual(awake, [], "A question nobody answered kept the device awake")
+        library.collectionQuestion = nil
+        XCTAssertEqual(awake, ["Importing books"])
+        library.isImporting = false
+        XCTAssertEqual(awake, [])
+
+        library.dataDirectoryMove = DataDirectoryMoveProgress(destination: URL(fileURLWithPath: "/Volumes/Ferry"))
+        XCTAssertEqual(awake, ["Moving the library"])
+        library.dataDirectoryMove = nil
+
+        _ = await pictures.run(UUID()) {
+            XCTAssertEqual(awake, ["Describing pictures"])
+            return "Described"
+        }
+        XCTAssertEqual(awake, [])
+
+        transcriptions.setTranscribing(UUID())
+        #if os(macOS)
+        XCTAssertEqual(awake, ["Transcribing audio"])
+        #else
+        XCTAssertEqual(awake, [])
+        #endif
+        transcriptions.setTranscribing(nil)
+        XCTAssertEqual(awake, [])
+
+        // The pass at launch asks for a conversion by itself.
+        for isAsked in [true, false] {
+            let conversion = library.oggConversion, book = UUID()
+            await conversion.enqueue(bookID: book, asked: isAsked) {
+                conversion.begin(bookID: book, title: "Canal Survey", tracks: 1)
+                #if os(macOS)
+                XCTAssertEqual(awake, isAsked ? ["Converting audio"] : [])
+                #else
+                XCTAssertEqual(awake, [])
+                #endif
+                conversion.end(bookID: book)
+                return .noOggAudio
+            }.value
+            XCTAssertEqual(awake, [])
+        }
+
+        for begin in [library.beginHold, library.textExtraction.beginHold, library.textRereads.beginHold] {
+            let end = begin("Reading again")
+            XCTAssertEqual(awake, ["Reading again"])
+            end()
+            XCTAssertEqual(awake, [])
+        }
+        let end = library.beginHold("Moving books")
+        XCTAssertEqual(background, ["Moving books"])
+        end()
+        XCTAssertEqual(background, [])
+    }
 }

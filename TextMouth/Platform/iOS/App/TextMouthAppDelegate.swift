@@ -131,6 +131,8 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     /// - the import copier (Slice 3), which takes the files other apps hand
     ///   over, so a file sent at a cold launch is copied under its scope
     ///   rather than imported directly;
+    /// - what keeps the screen on while the library works, over the holds the
+    ///   model gave the library;
     /// - the short sounds (B49), whose previews ask the audio session, which
     ///   hears each return to the screen on their account;
     /// - Speak Info's speaker (FR86), with whether VoiceOver runs, which
@@ -158,6 +160,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
             PlaybackMemoryGuard.mayRenderAhead()
         }
         PhoneBackgroundWork.install(on: model)
+        LibraryWorkPower.shared.attach(to: model.library)
         model.soundEffects.previewMayStart = { PhoneAudioSession.shared.previewMayStart() }
         model.lifeCycle.onWillEnterForeground { PhoneAudioSession.shared.returnsToTheScreen() }
         PhoneSpeakInfo.shared.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }

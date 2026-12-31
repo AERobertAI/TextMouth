@@ -40,6 +40,7 @@ struct FormattedBookSource: Equatable, Sendable {
     var fileURL: URL
     /// The book, which names its map in the Caches folder.
     var bookID: UUID
+    private(set) var home: LibraryHome = .shared
     /// How an HTML book's bytes are read aloud, so that its page shows the
     /// same letters.
     var encoding: TextFileDecoder.EncodingPolicy
@@ -55,6 +56,7 @@ struct FormattedBookSource: Equatable, Sendable {
         self.kind = kind
         fileURL = book.bookFileURL
         bookID = book.id
+        home = book.home
         encoding = book.textEncodingRecord.policy
     }
 
@@ -159,8 +161,8 @@ struct FormattedBookSource: Equatable, Sendable {
     /// extension. A document is XHTML when its extension says so, when the
     /// book is an EPUB (whose documents are XHTML whatever they are named),
     /// or when it begins as XML does, so a self-closing tag and MathML read
-    /// as the book wrote them; a document that is not well formed then
-    /// fails to line up and is shown as TextMouth writes it.
+    /// as the book wrote them; a document that is not well formed is
+    /// refused (`prepare`) and shown as TextMouth writes it.
     static func contentType(forPath path: String, data: Data, kind: Kind) -> String {
         let fileExtension = (path as NSString).pathExtension.lowercased()
         switch fileExtension {
@@ -290,7 +292,7 @@ actor FormattedBookFiles {
     /// The files of the book at `source`, with its map kept in `maps`.
     init(source: FormattedBookSource, maps: FormattedDocumentMapCache = .shared) {
         self.source = source
-        self.maps = maps
+        self.maps = source.home.documentMaps(maps)
     }
 
     // MARK: The Map
@@ -633,12 +635,31 @@ struct FormattedDocumentMapCache: Sendable {
     /// reading the book as an import reads it, and then kept. Nil for a book
     /// that cannot be read.
     func documents(ofEPUBAt file: URL, bookID: UUID) -> [String]? {
+        // A reader may predate the password. Even an EPUB's file names
+        // can quote a heading, so it must not keep or reuse that map.
+        guard ProtectionDetector.scheme(ofFileAt: file, format: .epub) == nil else {
+            remove(bookID: bookID)
+            return nil
+        }
         let key = Key(file: file)
         if let key, let kept = paths(for: bookID, key: key) { return kept }
         guard let book = try? EPUBParser.prepareBook(url: file) else { return nil }
         let paths = book.chapters.map(\.path)
-        if let key { store(paths, for: bookID, key: key) }
+        if let key {
+            store(paths, for: bookID, key: key)
+            // The package may have been exchanged during the parse,
+            // after its old map was discarded and before this write.
+            guard Key(file: file) == key, ProtectionDetector.scheme(ofFileAt: file, format: .epub) == nil else {
+                remove(bookID: bookID)
+                return nil
+            }
+        }
         return paths
+    }
+
+    /// Discard just this book's map when it becomes protected (FR41).
+    func remove(bookID: UUID) {
+        try? FileManager.default.removeItem(at: url(for: bookID))
     }
 
     /// The map kept for `bookID` under `key`; nil when there is none that

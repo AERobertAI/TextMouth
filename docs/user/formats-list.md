@@ -40,7 +40,9 @@ Details: [Text, HTML, and PDF files](reads-text-files.md) and [Pages](reads-page
 - Markdown (.md, .markdown) opens on Mac and iPhone with text, headings, lists, tables, emphasis, [footnotes](reads-text-files.md#footnotes-in-markdown), and pages where it holds page lines.
   Well tested.
 - Plain text (.txt): text in any common encoding, which TextMouth recognizes or lets you choose, headings from chapter lines, underlines, and capitals, and pages from form feeds; iPhone: yes; Tested with real files.
-- PDF (.pdf): text, headings from the PDF's outline and font sizes, pages with the PDF's page labels, and recognized text for a scanned page; iPhone: yes; Tested with made samples.
+- PDF (.pdf) opens on Mac and iPhone with [text, headings, and the PDF's own page labels](reads-text-files.md#pdf-files).
+  TextMouth uses text recognition for a scanned page.
+  Tested with real files, including a comparison of reading order in 60 published PDFs, and with made samples.
 - SSML (.ssml, or .xml): text, with the speech markup it holds, and no pages; iPhone: yes; Tested with made samples.
 - Picture (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff): the words on the page, found by text recognition, with a chapter for each page of a TIFF that has text; iPhone: yes; Tested with made samples.
 - Comic book archive (.cbz): the words on each picture, a chapter for each page, with the title, writer, and cover titles of its ComicInfo.xml; iPhone: yes; Tested with made samples.

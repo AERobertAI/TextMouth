@@ -410,9 +410,13 @@ final class ImportProgress: ObservableObject {
 
     /// What the overlay shows now.
     @Published private(set) var state = ImportProgressState()
-    /// Tells the time each report arrives, which times the books: the
-    /// system's clock in the app, a test's own clock in a test.
-    private let now: @MainActor () -> Date
+    /// The time now, which times the books and which the overlay's lines are
+    /// read at: a date that moves only while TextMouth runs, or a test's own.
+    let now: @MainActor () -> Date
+    /// What `now` counts by; nil in a test with its own.
+    private let clock: RunningClock?
+    /// Whether the clock is held, as it is while imports run.
+    private var holdsClock = false
     /// What the import shown is called in announcements: its archive's name,
     /// or its one book's; nil for an import that names neither.
     private var subject: String?
@@ -420,9 +424,18 @@ final class ImportProgress: ObservableObject {
     private var startedAt: Date?
     private var quarters = QuarterTracker()
 
-    /// Progress timed by `now`: the system's clock unless a test passes its
-    /// own.
-    init(now: @escaping @MainActor () -> Date = { Date() }) {
+    /// Progress timed by `clock`, so a night the Mac slept through, or an
+    /// evening iOS kept the app suspended, counts for no book. Counted, it
+    /// made one book take hours, and the time left of its batch days.
+    init(clock: RunningClock = .work) {
+        self.clock = clock
+        let start = Date().addingTimeInterval(-clock.now())
+        now = { start.addingTimeInterval(clock.now()) }
+    }
+
+    /// Progress timed by a test's own `now`.
+    init(now: @escaping @MainActor () -> Date) {
+        clock = nil
         self.now = now
     }
 
@@ -491,8 +504,13 @@ final class ImportProgress: ObservableObject {
     /// Takes the import queue's count of the imports queued or running
     /// (`SerialImportQueue.onActivityChanged`): those behind the one shown
     /// are waiting, and the overlay counts them (FR10). Publishes only a
-    /// change, since the overlay redraws for each.
+    /// change, since the overlay redraws for each. The clock is held while
+    /// there are any, or it would count little of a book between two reports.
     func noteImportsQueued(_ count: Int) {
+        if holdsClock != (count > 0) {
+            holdsClock.toggle()
+            if holdsClock { clock?.hold() } else { clock?.release() }
+        }
         let waiting = max(0, count - 1)
         guard state.waitingImports != waiting else { return }
         state.waitingImports = waiting

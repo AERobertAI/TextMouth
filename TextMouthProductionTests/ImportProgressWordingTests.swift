@@ -448,6 +448,47 @@ final class ImportProgressWordingTests: XCTestCase {
         )
     }
 
+    /// Failure reasons, partial books, warnings and companion files share
+    /// one allowance. Counting the others changes neither the full result
+    /// nor the decision to keep the original.
+    func testABatchNamesFiveAcrossSectionsAndCountsEveryOtherFile() throws {
+        let failures = (1...8).map { ZipImportFailure(fileName: "Book\($0).epub", message: "Unreadable.") }
+        let many = ZipImportResult(books: [], failures: failures)
+        let lines = try XCTUnwrap(many.failureSummary)
+        XCTAssertTrue(lines.hasPrefix("Imported 0 books, but 8 files failed:"), lines)
+        XCTAssertTrue(lines.hasSuffix("Book5.epub: Unreadable.\n3 more"), lines)
+        for (index, failure) in failures.enumerated() {
+            XCTAssertEqual(lines.contains(failure.fileName), index < 5, lines)
+        }
+        XCTAssertEqual(many.failedCount, 8)
+        XCTAssertEqual(many.failures, failures)
+        XCTAssertTrue(many.keepsOriginal)
+        let mixed = ZipImportResult(
+            books: [], failures: Array(failures.prefix(3)) + [.companion("Cover.png")],
+            notices: [notice("Waiting.mp3", "Incomplete.")],
+            incompleteBooks: Array(failures.dropFirst(3).prefix(3))
+        )
+        let summary = try XCTUnwrap(mixed.failureSummary)
+        XCTAssertTrue(summary.contains("Book5.epub: Unreadable."), summary)
+        for hidden in ["Book6.epub", "Cover.png", "Waiting.mp3"] {
+            XCTAssertFalse(summary.contains(hidden), summary)
+        }
+        XCTAssertTrue(summary.contains("\n3 more\n"), summary)
+        XCTAssertTrue(summary.hasSuffix(ZipImportResult.originalKeptSentence))
+        // Three failures leave two names to the files that stayed in the archive, whose sentence counts its others itself.
+        // What to do about them, and about the captions among them, comes right after it.
+        let left = ["Cover.png", "One.srt", "Two.srt", "Notes.cue"]
+        let named = ZipImportResult(books: [], failures: Array(failures.prefix(3)) + left.map { ZipImportFailure.companion($0) })
+        XCTAssertEqual(
+            try XCTUnwrap(named.failureSummary).components(separatedBy: "Book3.epub: Unreadable.\n").last,
+            [ArchiveLeftoversWording.notImported(left, atMost: 2), TranscriptionWording.howToAttach(), ZipImportResult.originalKeptSentence]
+                .joined(separator: "\n")
+        )
+        XCTAssertTrue(ArchiveLeftoversWording.notImported(left, atMost: 2).contains("“Cover.png”, “One.srt”, and 2 more."))
+        let five = ZipImportResult(books: [], failures: Array(failures.prefix(5)))
+        XCTAssertTrue(try XCTUnwrap(five.failureSummary).hasSuffix("Book5.epub: Unreadable."))
+    }
+
     /// The alert about an archive tells of its books after how many came in
     /// and what failed, and says that the archive was kept when it holds the
     /// only copy of some sound (B165). A notice alone doesn't keep it.

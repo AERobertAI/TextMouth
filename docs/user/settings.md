@@ -333,7 +333,10 @@ Without sync, a lexicon exported on one device and imported on the other moves t
 The Text tab's Reset to Defaults asks first, naming how many rules it replaces, as in "The 17 rules in the list will be replaced by TextMouth's 15 default rules.
 Rules you added or changed will be lost."
 While sync is on, it adds that what you remove is also deleted on your other devices.
-A plain text rule finds its words whichever kind of apostrophe or space the book has.
+Text rules find "timetable" even across a [soft hyphen](what-textmouth-reads.md#soft-hyphens).
+A pattern containing the mark still looks for it.
+A plain text rule accepts any kind of apostrophe, double quotation mark, or space.
+One with no letter or space, such as 6" for inches, otherwise matches exactly.
 In a regular expression rule's replacement, $1, $2, and so on put back what each group of the pattern matched, as the replacement field's hint says, naming the dollar sign in words.
 The iPhone's Text screen asks the same question, and VoiceOver then says the new count, as in "15 rules (15 enabled)".
 

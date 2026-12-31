@@ -48,6 +48,9 @@ Transcribe Audio…, in an audiobook's context menu, its actions in VoiceOver's 
 Once the book has a transcript, the command reads Retranscribe Audio… in all three places, in place of Transcribe Audio…, and the sheet is headed "Retranscribe Moby-Dick" (see Retranscribe Audio…, below).
 Transcription works on one audiobook at a time, and chosen for several books, with a transcribed one among them or not, the command reads Transcribe Audio… and the sheet only says so.
 On macOS 14 and 15 it only says that transcription needs macOS 26 or later, and on a Mac that can't run the speech model, that it can't.
+In a book's window, the transcription commands, Export… and Move to Library… open in place of Headings, Bookmarks, Search in Book or the Sleep Timer.
+While Book Settings or another of these dialogs is open, they say "Close this first."
+
 ## The Transcribe Audio sheet
 <!-- id: transcribe-audio-sheet; keys: language model, model download, time estimate, progress; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptionSheetModel.swift, TextMouth/Views/Transcription/TranscriptionSheet.swift -->
 
@@ -65,7 +68,9 @@ While the book is transcribed, the sheet shows the file it is on, how much of th
 Cancel, which Escape presses, stops it and leaves the book as it was.
 VoiceOver hears the start, as in "Transcribing Moby-Dick, about 6 minutes.", each quarter, as in "Moby-Dick: 25 percent transcribed.", and the end, as in "Transcribed Moby-Dick: 7,077 words in 51 seconds."
 A transcription goes on when the window it began in closes, and Transcribe Audio… for that book shows it again.
+It also goes on when you move the book to another folder.
 Quitting TextMouth cancels it without asking.
+A Mac you leave alone stays awake until the transcription ends, though its display can turn off and a MacBook sleeps when you close it.
 ## After a transcript is saved
 <!-- id: after-transcript-saved; keys: Transcribed badge, library row, reader text, MP3 tags; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/Services/TranscriptTextLoader.swift -->
 

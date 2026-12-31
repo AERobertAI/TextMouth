@@ -142,12 +142,16 @@ extension LibraryViewModel {
     }
 
     /// Asks about the protected file `urls` is, before it is added.
-    /// - Parameter proceed: Carries on with the import, once the person has
-    ///   answered; never called when they cancel.
+    /// - Parameters:
+    ///   - origin: The Library window it was chosen in, which asks.
+    ///   - proceed: Carries on with the import, once the person has
+    ///     answered; never called when they cancel.
     /// - Returns: Whether a question was asked, so the caller waits for `proceed`.
     @MainActor
-    func askForPasswordsBeforeImporting(_ urls: [URL], proceed: @escaping @MainActor () -> Void) -> Bool {
-        askForPasswords(of: Self.protectedFiles(in: urls), proceed: proceed)
+    func askForPasswordsBeforeImporting(
+        _ urls: [URL], from origin: ImportOrigin? = nil, proceed: @escaping @MainActor () -> Void
+    ) -> Bool {
+        askForPasswords(of: Self.protectedFiles(in: urls), chosenIn: origin, proceed: proceed)
     }
 
     /// Asks about `files`, which the caller found protected: the iPhone has
@@ -158,9 +162,10 @@ extension LibraryViewModel {
     /// question of its own (FR107, Q30).
     func askForPasswords(
         of files: [ImportPasswordRequest.File], moment: ImportPasswordRequest.Moment = .beforeAdding,
-        proceed: @escaping @MainActor () -> Void
+        chosenIn origin: ImportOrigin? = nil, proceed: @escaping @MainActor () -> Void
     ) -> Bool {
         guard !files.isEmpty else { return false }
+        placePasswordSheet(chosenIn: origin)
         let request = ImportPasswordRequest(remaining: files, moment: moment, proceed: proceed)
         waitingProtectedImports.append(request)
         advanceProtectedImports()
@@ -174,6 +179,31 @@ extension LibraryViewModel {
         }
         #endif
         return true
+    }
+
+    /// Names the one Library window whose password sheet asks what is asked
+    /// next (`passwordWindow`): the one the import started in, `origin`, as
+    /// for its other questions, or else the one in front, as for the
+    /// library's alert.
+    ///
+    /// A sheet that is up stays where it is, with what was typed in it. It
+    /// comes along only to a listener who has started another import in
+    /// another window and is still there: they would hear nothing of that
+    /// one until they went back to the sheet. VoiceOver then says again what
+    /// it asks.
+    func placePasswordSheet(chosenIn origin: ImportOrigin?) {
+        let chosen = windowRouter.window(of: origin)
+        guard needsPasswordSheet else {
+            passwordWindow = chosen ?? windowRouter.libraryWindowInFront
+            return
+        }
+        guard let chosen, chosen === windowRouter.libraryWindowInUse, chosen !== passwordWindow else { return }
+        // The question stays the same, so nothing else has the windows look again.
+        objectWillChange.send()
+        passwordWindow = chosen
+        #if os(macOS)
+        tellQuestionOnceLanded()
+        #endif
     }
 
     /// Asks once about every book the imports added locked, when they have
@@ -439,7 +469,7 @@ extension LibraryViewModel {
     func removePassword(of bookID: UUID, then finished: @escaping @MainActor (OperationOutcome) -> Void) {
         // A book without a package, of an old library that could not be
         // moved yet, is read from the listener's own file: never rewritten.
-        guard let book = bookByID(bookID), !book.tmbDirectoryName.isEmpty else {
+        guard home == .shared, let book = bookByID(bookID), !book.tmbDirectoryName.isEmpty, library.booksInPackage(of: bookID).count == 1 else {
             return finished(.failure(ProtectionWording.removeFailed))
         }
         if let refusal = textRewriteRefusal(of: bookID) { return finished(.failure(refusal)) }
@@ -449,14 +479,21 @@ extension LibraryViewModel {
         Task {
             let removal = await OffMainWork.run {
                 StorageBoundary.shared.perform(.textExtraction) { _ in
-                    Result { try ProtectionRemoval.removePassword(fromFileAt: file, format: book.format) }
+                    Result {
+                        LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
+                        if let held = UnlockedSources.sealedFile(for: file) {
+                            return try BookProtection.apply(.remove(held), to: book).book
+                        }
+                        return try BookProtection.apply(.removeNative, to: book).book
+                    }
                 }
             }
             UnlockedSources.release(file)
             let outcome: OperationOutcome
             switch removal {
-            case .success(let newHash):
-                passwordWasRemoved(bookID: bookID, oldHash: book.md5Hash, newHash: newHash)
+            case .success(let plain):
+                publishReplacement(plain, of: book)
+                bookUpdates.passwordRemoved(bookID: bookID, newHash: plain.md5Hash)
                 outcome = .success(ProtectionWording.removed)
             case .failure(ProtectionRemoval.Failure.wouldChangeDocument):
                 outcome = .failure(ProtectionWording.removeWouldChangeDocument)
@@ -470,15 +507,110 @@ extension LibraryViewModel {
         }
     }
 
-    /// The row of the book whose file lost its password becomes the row of a
-    /// new book: the checksum of the file it is now, no password kept for the
-    /// file it was, and the metadata reader's version cleared so the next
-    /// refresh reads its real title and author (FR41). A device that syncs
-    /// the plain copy then finds a book that is not the protected one.
-    private func passwordWasRemoved(bookID: UUID, oldHash: String, newHash: String) {
-        updateBook(id: bookID) { $0.becomeBook(withoutPassword: newHash) }
-        forgetPassword(ofFile: oldHash)
-        bookUpdates.passwordRemoved(bookID: bookID, newHash: newHash)
+    /// The file changed while a reader may have moved. Take the newer
+    /// numbers, never the words of an old position over a protected file.
+    /// The index must follow the package before sync and quit are released.
+    private func publishReplacement(_ replacement: Book, of previous: Book) {
+        updateBook(id: previous.id) { current in
+            var next = replacement
+            if current.readingPosition != previous.readingPosition {
+                next.readingPosition = current.readingPosition
+                next.readingPosition?.omitWords()
+            }
+            next.localVoiceSettings = current.localVoiceSettings
+            current = next
+        }
+        // Keep the recovery record if the index cannot be written. The
+        // persistence failure is reported by the normal library alert.
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: previous.id)
+        if LibraryPersistenceService.saveAndWait(library) { PasswordChangeJournal.finish(previous.id) }
+        if replacement.isProtectedForDisplay { ReadingStatsService.shared.omitTitles(of: [replacement.id]) }
+        forgetPassword(ofFile: previous.md5Hash)
+    }
+
+    /// Refuse unavailable books before the password field appears. The
+    /// final exchange repeats the ownership and editing checks.
+    func protectionRefusal(for book: Book, changing: Bool, access: MaintenanceFileAccess = .live) async -> String? {
+        guard home == .shared else { return ProtectionWording.unavailable }
+        let jobs = PictureDescriptionJobs.shared
+        if jobs.isRunning(book.id) { return PictureWording.waitForDescriptions }
+        if book.format.isAudio { return ProtectionWording.audioRefusal }
+        if book.isFeedItem && !changing { return ProtectionWording.feedRefusal }
+        if textEditSessions.isEditing(book.id) { return ProtectionWording.editingRefusal }
+        if reloadingWebBooks.contains(book.id) { return WebSourceWording.working }
+        if library.booksInPackage(of: book.id).count > 1 { return ProtectionWording.unavailable }
+        if let refusal = textEncodingChangeRefusal(of: book) { return refusal }
+        let refusal: String? = await OffMainWork.run {
+            DatalessFiles.withoutDownloading {
+                if FileManager.default.fileExists(atPath: HeldTextReadings.file(of: book.id, home: book.home).path) {
+                    return ProtectionWording.pendingScan
+                }
+                if access.fileInCloud(of: book, reading: .all) != nil ||
+                    StoreFetch.pointer(in: book.tmbDirectory)?.files.contains(where: { !$0.onThisDevice && $0.travels }) == true {
+                    return ProtectionWording.cloudRefusal
+                }
+                guard (try? BookProtection.checkedPackage(of: book)) != nil,
+                      changing ? book.protectionScheme == .sealed : !book.isPasswordProtected
+                else { return ProtectionWording.unavailable }
+                return nil
+            }
+        }
+        // The reader can have started a run while we examined the files.
+        return jobs.isRunning(book.id) ? PictureWording.waitForDescriptions : refusal
+    }
+
+    /// Protect a book or change its password. An open book has
+    /// already proved its password. A closed one needs the current one.
+    func setPassword(
+        of id: UUID, changing: Bool, current: Secret?, password: Secret, remember: Bool,
+        access: MaintenanceFileAccess = .live
+    ) async -> OperationOutcome {
+        guard let offered = bookByID(id), !password.isEmpty else { return .failure(ProtectionWording.unavailable) }
+        if let refusal = await protectionRefusal(for: offered, changing: changing, access: access) { return .failure(refusal) }
+        // A second window can add a note during the file check. Take
+        // its latest row just before reserving this particular edition.
+        guard let book = bookByID(id), book.filePath == offered.filePath, book.md5Hash == offered.md5Hash,
+              book.format == offered.format, library.booksInPackage(of: id).count == 1,
+              !textEditSessions.isEditing(id), !reloadingWebBooks.contains(id),
+              textEncodingChangeRefusal(of: book) == nil else {
+            return .failure(ProtectionWording.unavailable)
+        }
+        textRereads.begin(id, for: .passwordChange)
+        defer { textRereads.end(id) }
+        do {
+            let result = try await OffMainWork.runThrowing {
+                try StorageBoundary.shared.perform(.textExtraction) { _ in
+                    LibraryPersistenceService.writePendingBookInfoNow(bookID: id)
+                    var edit = BookProtection.Edit.protect(password)
+                    if changing {
+                        let source = book.bookFileURL
+                        let file: SealedFile
+                        if let current { file = try SealedFile.unlock(source, password: current) }
+                        else if let open = UnlockedSources.sealedFile(for: source) { file = open }
+                        else { throw UnlockFailure.wrongPassword }
+                        edit = .change(file, password)
+                    }
+                    return try BookProtection.apply(edit, to: book)
+                }
+            }
+            if let file = result.file {
+                UnlockedSources.holdReplacement(file, at: result.book.bookFileURL)
+                defer { UnlockedSources.release(result.book.bookFileURL) }
+                publishReplacement(result.book, of: book)
+            }
+            if remember {
+                let store = CredentialStores.current
+                let kept = await OffMainWork.run(on: CredentialStores.writes) {
+                    store.remember(password, forBook: result.book.md5Hash)
+                }
+                if !kept { return .success(ProtectionWording.notRemembered) }
+            }
+            return .success(ProtectionWording.passwordSet)
+        } catch let error as UnlockFailure {
+            return .failure(error.words)
+        } catch {
+            return .failure(ProtectionWording.setFailed)
+        }
     }
 }
 
@@ -511,6 +643,9 @@ extension LibraryViewModel {
         DispatchQueue.global(qos: .utility).async {
             var epubs = 0
             DatalessFiles.withoutDownloading {
+                // A stopped reading may have left a partial, private
+                // extraction even if the book since left the library.
+                ImportStaging.removeAbandoned(in: MachineLocalPaths.importStaging, now: now)
                 for book in books where !DatalessFiles.isDataless(book.package) {
                     // One listing of the package serves both.
                     guard let names = try? FileManager.default.contentsOfDirectory(atPath: book.package.path) else { continue }
@@ -538,16 +673,53 @@ extension LibraryViewModel {
     /// model, the iPhone's by `lockedNotesChanged`, row by row.
     /// - Parameter changedBooks: Files sync has replaced, or nil at launch.
     func lookForProtectedBooks(among changedBooks: [Book]? = nil) {
+        guard home == .shared else { return }
         let books = changedBooks ?? library.books
         // What the rows say now, asked before another pass, such as a reader that opens, can look at a file first.
         let shown = books.map(\.isProtectedForDisplay)
+        let keepText = SealedText.preference.read(from: TextMouthRuntime.current.preferences)
         DispatchQueue.global(qos: .utility).async { [weak self] in
+            var protectedIDs = Set<UUID>()
+            var swept = Set<URL>()
             for book in books where !book.format.isAudio {
-                _ = ProtectionDetector.scheme(ofFileAt: book.bookFileURL, format: book.format, afterReplacement: changedBooks != nil)
+                let scheme = ProtectionDetector.scheme(ofFileAt: book.bookFileURL, format: book.format, afterReplacement: changedBooks != nil)
+                guard scheme != nil else { continue }
+                protectedIDs.insert(book.id)
+                // An opt-out in Settings, in config.json or arriving with
+                // the package also applies to an existing copy (FR41).
+                StorageBoundary.shared.perform(.textExtraction) { _ in
+                    DatalessFiles.withoutDownloading {
+                        // A stop during password removal can leave its
+                        // sibling stage before the exchange was journalled.
+                        if let parent = SealedText.package(of: book)?.deletingLastPathComponent(), swept.insert(parent).inserted {
+                            ImportStaging.removeAbandoned(in: parent)
+                        }
+                        BookProtection.discardDerivedReading(of: book)
+                        if !keepText || !SealedText.enabled(for: book) { SealedText.remove(from: book) }
+                    }
+                }
+            }
+            let protected = protectedIDs
+            BookProtection.discardPlainCopies(of: protected, home: .shared)
+            let staleRows = books.filter { book in
+                protected.contains(book.id) && ProtectionDetector.keptScheme(ofFileAt: book.bookFileURL) == .sealed
+                    && book.withoutPrivateDetails(keepingUnknownKeys: changedBooks == nil) != book
             }
             let changed = Set(zip(books, shown).filter { book, wasProtected in book.isProtectedForDisplay != wasProtected }.map(\.0.id))
-            guard !changed.isEmpty else { return }
+            guard !protected.isEmpty || !changed.isEmpty else { return }
             DispatchQueue.main.async {
+                if !protected.isEmpty { ReadingStatsService.shared.omitTitles(of: protected) }
+                // Sync installs the file first. Retire words left by the
+                // old edition only while this is still the file we saw.
+                for earlier in staleRows {
+                    guard let row = self?.bookByID(earlier.id), row.md5Hash == earlier.md5Hash,
+                          row.filePath == earlier.filePath, ProtectionDetector.keptScheme(ofFileAt: row.bookFileURL) == .sealed
+                    else { continue }
+                    self?.updateBook(id: row.id) {
+                        $0 = $0.withoutPrivateDetails(keepingUnknownKeys: changedBooks == nil)
+                    }
+                }
+                guard !changed.isEmpty else { return }
                 self?.objectWillChange.send()
                 self?.lockedNotesChanged.send(changed)
             }
@@ -559,10 +731,11 @@ extension LibraryViewModel {
 
 extension View {
     /// Shows the question about protected books being added, and the
-    /// questions of an archive being imported, as a sheet. On the Mac it
-    /// `waits` while another sheet goes first (`LibraryWindowSheets`).
-    func importPasswordSheet(for libraryViewModel: LibraryViewModel, waits: Bool = false) -> some View {
-        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel, waits: waits))
+    /// questions of an archive being imported, as a sheet. On the Mac one
+    /// Library window shows it (`isHere`), and it `waits` there while another
+    /// sheet goes first (`LibraryWindowSheets`).
+    func importPasswordSheet(for libraryViewModel: LibraryViewModel, isHere: Bool = true, waits: Bool = false) -> some View {
+        modifier(ImportPasswordPresenter(libraryViewModel: libraryViewModel, isHere: isHere, waits: waits))
     }
 }
 
@@ -574,14 +747,16 @@ extension View {
 /// beside it, it would never show, and the import would wait on it for good.
 private struct ImportPasswordPresenter: ViewModifier {
     @ObservedObject var libraryViewModel: LibraryViewModel
+    /// Whether this window is the one that asks.
+    let isHere: Bool
     /// Whether another sheet of the window goes first.
     let waits: Bool
     /// Whether the sheet is up, which then waits for none.
     @State private var isUp = false
 
-    /// Whether a password question is to be asked now.
+    /// Whether a password question is to be asked here now.
     private var isAsking: Bool {
-        (isUp || !waits) && libraryViewModel.mayPresentImportSheet(.password) && libraryViewModel.needsPasswordSheet
+        isHere && (isUp || !waits) && libraryViewModel.mayPresentImportSheet(.password) && libraryViewModel.needsPasswordSheet
     }
 
     /// Bind both kinds of password question to one presentation.

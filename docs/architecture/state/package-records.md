@@ -39,10 +39,43 @@ Beside it, contentIndex.json holds the content index alone, compact with sorted 
 - How others observe it: BookInfo.load(from:) reads bookInfo.json with the index from contentIndex.json.
   An index an older version kept inside bookInfo.json wins, and the next save moves it into its own file, while an older version reading a record written since finds no index and builds one once.
   A missing or damaged contentIndex.json leaves the record without an index, which the book's next load builds afresh, and a read refused because either file is only in the cloud is passed up rather than downloading it.
-  Content analysis reads the saved index and fingerprints from the record (Book.storedBookInfo()), and saveContentAnalysis reads it back as a Book (Book(record:filePath:folderPath:tmbDirectoryName:)) to merge an analysis into.
+  Content analysis reads the saved index and fingerprints from the record (Book.storedBookInfo()), and saveContentAnalysis reads it back as a Book (Book(record:filePath:folderPath:tmbDirectoryName:home:)) to merge an analysis into.
   Orphan adoption, which also builds the provisional library while the index cannot be read, and importing a .tmb package (FileImportService.bookFromPackageInfo) rebuild library rows from records with that initializer too.
   Each leaves out the feed link its record may hold (Book.placedInLibraryFolder(), FR11), since a package in the Library folder is a book of the library's own.
   A feed's index rebuilds its rows the same way, keeping the link (see [Feed records](feeds.md)).
+
+## A separate home for one book
+<!-- id: temporary-library-home; keys: FR131, temporary book, library.json, checkpoints, backup, cache; src: TextMouth/Services/LibraryHome.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Models/Book.swift, TextMouth/Models/Library.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Bookmarks.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/DataDirectoryMigrator.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouthProductionTests/TemporaryLibraryTests.swift -->
+
+On Mac and iPhone, a `LibraryHome` tells the model and its books where their changes belong.
+The default, `LibraryHome.shared`, follows the listener's data folder when it moves.
+The home travels with a copy of a book or library in memory.
+The model puts its home on an empty replacement before `libraryPublisher` sends it to readers, and never takes a private library in place of the listener's.
+It adds no field to the listener's index or package records.
+A function that takes only a book's ID also takes its home, without a default, so the compiler finds a caller that forgets it.
+
+For a temporary book, pass the same result of `try LibraryHome.temporary()` to `LibraryViewModel(home:)` and the book's initializer.
+The new home is a folder named with a UUID under `MachineLocalPaths.temporaryBooks` in Application Support, which only the owner may enter.
+Creation fails if the folder overlaps the data folder, leads elsewhere, allows other users access or cannot be kept local and excluded from backups.
+The source goes in `Book.tmb` inside that folder.
+The book's pictures and audio follow the package.
+Working copies and caches named by book ID go beside it, so even two books with the same ID have separate files.
+So do the notes of work that a stop can interrupt, which only the home's own model settles or clears.
+
+The private model starts no library maintenance or sync, makes no folder, moves no book, forgets no password and keeps no book on all devices.
+Its serial queue saves bookmarks and the reading place in the package record, with no separate index or checkpoint journal.
+A queued save holds the book after the model has gone away.
+Before taking the package away, the caller waits for `LibraryHome.waitForSaves()`, which throws if the latest save failed.
+The editors of text, audio, transcripts and manifests, a reread, and an audio conversion still save through `LibraryPersistenceService` alone, which refuses a private book: each needs a way through the home before a reader offers it for one.
+
+`LibraryPersistenceService` checks ownership before replacing any waiting work.
+It refuses a private library, even an empty one, and private rows alone, which would empty the listener's index.
+One private row that strays among the listener's books is left out of the index, the feeds, the sync and the search.
+The rest is saved, since the listener would not hear of a refused save, and the debug log says that a row strayed.
+A repair goes by the names of packages, so it refuses such a library as a whole.
+`tmouth` writes into no private home.
+`SyncEngine.record` checks before comparing with the baseline, since an empty library could otherwise mean removing every book.
+`TemporaryLibraryTests` compares both index and journal, the sync baseline and the listener's package files byte for byte.
 
 ## Revisions
 <!-- id: revisions; keys: revision counter, revisionFloor, record version, monotonic; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/LibraryPersistenceService.swift -->
@@ -129,7 +162,7 @@ Hand edits (FR06): which of a book's metadata fields the user edited by hand.
   A nil record means nothing was recorded: every row saved before the record existed, and every book since that the file import did not make, until an editor's save begins its record.
   library.json decodes it leniently (LenientFields.optionalValue), a record that can't be read counting as none.
   A field name a later TextMouth writes is kept and written back, though 0.6.9 and earlier drop one they don't know (B119), and a record without sinceImport reads as begun by an edit.
-  The record passes both ways between the row and bookInfo.json (makeBookInfo() and Book(record:filePath:folderPath:tmbDirectoryName:)), and Book.EditableMetadata carries it, so a reader's copy takes the row's through libraryFields.
+  The record passes both ways between the row and bookInfo.json (makeBookInfo() and Book(record:filePath:folderPath:tmbDirectoryName:home:)), and Book.EditableMetadata carries it, so a reader's copy takes the row's through libraryFields.
 - Who may write it: LibraryViewModel.updateBookMetadata(_:of:contentHash:), the one save every metadata editor goes through.
   The editors that call it are those of Edit Details… in [Book Settings](book-settings.md): on the Mac SimpleDetailsEditor, for a plain text, Markdown, or HTML book, EPUBMetadataEditor, and AudioMetadataEditor, and on the iPhone PhoneBookDetailsEditor's three.
   The EPUB editor is the library's and the reader's (ReaderViewModel.saveEPUBMetadata(_:openedAs:writeToFile:writer:)), through LibraryViewModel.saveEPUBMetadata(_:openedAs:for:writingToFile:writer:).

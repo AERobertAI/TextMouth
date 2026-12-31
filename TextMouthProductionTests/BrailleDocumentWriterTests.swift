@@ -271,6 +271,49 @@ final class BrailleDocumentWriterTests: XCTestCase {
         XCTAssertNotEqual(item[0], BrailleCells.blank)
     }
 
+    /// The rows of text on the pages that `markdown` makes in uncontracted UEB, on lines of 20 cells, in braille ASCII.
+    private func rows(ofMarkdown markdown: String) throws -> [String] {
+        let document = try ExportDocumentWalker.document(
+            fromMarkdown: markdown, book: ExportBookDetails(title: ""), options: .pages
+        )
+        var options = options("en-ueb-g1.ctb")
+        options.page = BraillePageFormat(cellsPerLine: 20, linesPerPage: 30, numbersPages: false)
+        let blocks = BrailleExportBlocks.printBlocks(of: document)
+        let pages = try BrailleDocumentWriter.pages(of: blocks, options: options, workingIn: work)
+        assertWorkFolderEmpty()
+        var rows = pages.joined().map(brailleASCII)
+        while rows.last?.isEmpty == true { rows.removeLast() }
+        return rows
+    }
+
+    /// The lines of a poem stay lines: each begins in cell 1 and runs over in cell 3 (Braille Formats 2016, §13.3.1), and a
+    /// blank line parts the poem from the text around it and one stanza from the next (§13.3.1a and §13.4.1a). A line in the
+    /// middle of which a page begins goes on after it, and one a page begins with is a line of its own.
+    func testAPoemKeepsItsLines() throws {
+        let poem = [
+            "<!-- page: 1 -->\n\nstart here", "the tide comes in at six  \nand goes",
+            "so we <!-- page: 2 -->wait<!-- page: 3 -->  \nand row", "after that",
+        ]
+        XCTAssertEqual(try rows(ofMarkdown: poem.joined(separator: "\n\n")), [
+            "  START HERE      #A", "", "THE TIDE COMES IN AT", "  SIX", "AND GOES", "",
+            "SO WE", "------------------#B", "  WAIT", "------------------#C", "AND ROW", "", "  AFTER THAT",
+        ])
+        // A list and a poem beside it are two things as well.
+        XCTAssertEqual(try rows(ofMarkdown: "- one\n- two\n\nred  \nblue"), ["ONE", "TWO", "", "RED", "BLUE"])
+    }
+
+    /// A list's item with a line break has its later lines where it runs over, and a heading and a paragraph that only ends in
+    /// line breaks are laid out as ever.
+    func testLineBreaksOutsideAPoem() throws {
+        XCTAssertEqual(
+            try rows(ofMarkdown: "1. name  \n   street and number of it\n2. other"),
+            ["#A4 NAME", "  STREET AND NUMBER", "  OF IT", "#B4 OTHER"]
+        )
+        let runs = [ExportRun("one"), ExportRun("\n\n")]
+        let blocks: [BraillePrintBlock] = [.paragraph(EmphasizedText(runs: runs)), .heading(level: 3, EmphasizedText("two\nthree"))]
+        XCTAssertEqual(BraillePrintBlock.linesApart(in: blocks), blocks)
+    }
+
     /// The translator's errors pass on unchanged, and leave the folder empty.
     func testTranslatorErrorsPassOn() throws {
         let bad = options("en-xx.ctb")

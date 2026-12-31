@@ -208,6 +208,23 @@ final class BookTextSearchMatcherTests: XCTestCase {
         }
     }
 
+    /// The double quotation marks beside a word are any of their kinds too, high and low ones among them. A mark alone, and
+    /// a regular expression, find just what was typed, and guillemets are marks of their own.
+    func testALiteralQueryFindsItsWordsBesideEachKindOfDoubleQuotationMark() throws {
+        let pairs = [("\"", "\""), ("\u{201C}", "\u{201D}"), ("\u{201E}", "\u{201C}"), ("\u{201F}", "\u{201D}")]
+        let text = "🙂 " + (pairs + [("\u{AB}", "\u{BB}")]).map { "\($0)No,\($1) he" }.joined(separator: " ")
+        let every = pairs.indices.map { NSRange(location: 3 + $0 * 9, length: 8) }
+        for (index, (opening, closing)) in pairs.enumerated() {
+            let query = "\(opening)no,\(closing) HE"
+            XCTAssertEqual(try BookTextSearch.ranges(in: text, query: query, useRegex: false), every, query)
+            XCTAssertEqual(
+                try BookTextSearch.ranges(in: text, query: "\(opening)No", useRegex: true),
+                [NSRange(location: every[index].location, length: 3)], query
+            )
+        }
+        XCTAssertEqual(try BookTextSearch.ranges(in: text, query: "\"", useRegex: false).map(\.location), [3, 7])
+    }
+
     /// A space between words is any that a typesetter puts there, such as the no-break one of "Mr. Darcy", and each match
     /// stands where the text has it. A space alone, and a regular expression, find just what was typed.
     func testALiteralQueryFindsItsWordsAcrossEachKindOfSpace() throws {
@@ -221,6 +238,39 @@ final class BookTextSearchMatcherTests: XCTestCase {
         }
         XCTAssertEqual(try BookTextSearch.ranges(in: text, query: "\u{A0}", useRegex: false), [NSRange(location: 17, length: 1)])
         XCTAssertEqual(try BookTextSearch.ranges(in: "10\u{202F}000", query: "10 0", useRegex: false).count, 1, "Numbers are words too")
+    }
+
+    /// A word is found through its soft hyphens, and each match runs from its first letter to its last in the text itself:
+    /// with the marks inside it, and without one that stands beside it. Match Case, a folded apostrophe, and a look at one
+    /// part of the text keep to that, and a mark alone is looked for as it is.
+    func testALiteralQueryFindsItsWordThroughSoftHyphens() throws {
+        let text = "🙂 Do\u{AD}nau\u{AD}dampf\u{AD}schiff, donaudampfschiff, Kapi\u{AD}t\u{E4}n\u{2019}s\u{AD} Do\u{AD}nau"
+        let cases: [(query: String, matchCase: Bool, found: [String])] = [
+            ("donaudampfschiff", false, ["Do\u{AD}nau\u{AD}dampf\u{AD}schiff", "donaudampfschiff"]),
+            ("Donaudampfschiff", true, ["Do\u{AD}nau\u{AD}dampf\u{AD}schiff"]),
+            ("dampf", false, ["dampf", "dampf"]),
+            ("Do\u{AD}nau", false, ["Do\u{AD}nau", "donau", "Do\u{AD}nau"]),
+            ("kapit\u{E4}n's", false, ["Kapi\u{AD}t\u{E4}n\u{2019}s"]),
+            ("n's donau", false, ["n\u{2019}s\u{AD} Do\u{AD}nau"]),
+            ("\u{AD}", false, Array(repeating: "\u{AD}", count: 6)),
+            ("Donaukapit\u{E4}n", false, []),
+        ]
+        for (query, matchCase, found) in cases {
+            let ranges = try BookTextSearch.ranges(in: text, query: query, useRegex: false, matchCase: matchCase)
+            XCTAssertEqual(ranges.map { (text as NSString).substring(with: $0) }, found, query.debugDescription)
+        }
+        // The very places of the first query's matches, the emoji counting two units and each mark one.
+        XCTAssertEqual(
+            try BookTextSearch.ranges(in: text, query: "donaudampfschiff", useRegex: false),
+            [NSRange(location: 3, length: 19), NSRange(location: 24, length: 16)]
+        )
+        let matcher = try XCTUnwrap(BookTextSearch.Matcher(query: "nau", useRegex: false))
+        var part: [NSRange] = []
+        matcher.enumerateLiteralRanges(in: text as NSString, within: NSRange(location: 5, length: 6)) {
+            part.append($0)
+            return true
+        }
+        XCTAssertEqual(part, [NSRange(location: 6, length: 3)], "the part begins at the mark before the word")
     }
 
     /// An empty query compiles to nothing, even as a regular expression (an

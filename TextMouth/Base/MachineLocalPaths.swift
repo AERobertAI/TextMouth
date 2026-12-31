@@ -25,6 +25,20 @@ package enum MachineLocalPaths {
     /// Where `logs` is inside the home directory.
     private static let logsInHome = "Library/Logs/TextMouth"
 
+    /// Private readers stay on this device, outside the movable data directory.
+    package static var temporaryBooks: URL {
+        root.appendingPathComponent("Temporary Books", isDirectory: true)
+    }
+
+    /// The spelling used by imports and the one used by the protection cache.
+    private static let temporaryPrefixes = Set([temporaryBooks.path + "/", temporaryBooks.standardizedFileURL.path + "/"])
+
+    /// A last check for callers with just a source path, including a row
+    /// reconstructed from a package without passing its home.
+    package static func isTemporarySource(_ path: String) -> Bool {
+        !path.isEmpty && temporaryPrefixes.contains { path.hasPrefix($0) }
+    }
+
     /// Copies of the books open in readers, so an open audiobook keeps
     /// playing when the sync service removes its download or the network
     /// goes away.
@@ -127,6 +141,15 @@ package enum MachineLocalPaths {
     package static var conflictCopiesReported: URL {
         root.appendingPathComponent("Conflict Copies Reported.json", isDirectory: false)
     }
+
+    #if os(macOS)
+    /// Where the TextMouth that runs takes what `tmouth` asks of it
+    /// (`AppChannel`, FR132): a folder only this user can open, with a
+    /// socket in it. Another Mac sharing the library has its own.
+    package static var terminalChannel: URL {
+        root.appendingPathComponent("Terminal", isDirectory: true)
+    }
+    #endif
 
     /// The hidden staging folders data-directory moves have begun and not yet
     /// cleaned up (`MigrationStagingLeftovers`): a journal of this Mac's own,

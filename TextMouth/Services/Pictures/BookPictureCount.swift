@@ -110,6 +110,7 @@ enum BookPictureCount {
         let package = book.tmbDirectory
         let hasReaderVersion = PageReaderVersions.current(for: book.format) != nil
         return await OffMainWork.run {
+            guard !book.isPasswordProtected else { return nil }
             guard let markdown = try? book.pictureText(at: TextMouthPaths.contentMarkdownPath(in: package)) else { return nil }
             // Before a requested reading, KFX names only the pictures
             // with author text. A note or a caption identifies a later text.

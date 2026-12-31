@@ -340,7 +340,7 @@ final class BookCloudStorageService: BookCloudStorage {
             logEvent("CLOUD_DOWNLOAD_FAILED: \(name): \(isEpisode ? error.logSummary : error.logDescription)")
             throw error
         } catch {
-            logEvent("CLOUD_DOWNLOAD_FAILED: \(name): \(isEpisode ? error.logSummary : error.localizedDescription)")
+            logEvent("CLOUD_DOWNLOAD_FAILED: \(name): \(error.logSummary)")
             throw BookCloudError.provider(error.localizedDescription)
         }
     }
@@ -759,7 +759,8 @@ final class BookCloudStorageService: BookCloudStorage {
         if FeedItemPackage.isInFeedFolder(package.url) {
             return (package.bookID.logTag, true)
         }
-        return (DiagnosticLog.loggablePath(package.url), false)
+        // A text book can be locked before we can see its file.
+        return (package.isAudio ? DiagnosticLog.loggablePath(package.url) : package.bookID.logTag, false)
     }
 }
 
@@ -800,8 +801,7 @@ private extension BookCloudError {
         switch self {
         case .offline: return "this Mac is offline"
         case .stalled(let seconds): return "nothing arrived for \(seconds) seconds"
-        case .provider(let message), .removalFailed(let message): return "the sync service said: \(message)"
-        case .webAddress, .sharedFiles: return logReason
+        case .provider, .removalFailed, .webAddress, .sharedFiles: return logReason
         case .notUploaded: return "changes are waiting to upload"
         case .cloudCopyNotProven(let doubt): return BookCloudWording.logReason(doubt)
         case .bookIsOpen: return "the book is open"
@@ -810,7 +810,7 @@ private extension BookCloudError {
         case .keptOnThisMacAndForReadingList: return "the book is kept on this Mac and for the reading list"
         case .packageMissing: return "the package is not on this Mac"
         case .keptOnAllDevices: return "the book is kept on all devices"
-        case .bookInUse: return "the book is in use"
+        case .bookInUse, .describingPictures: return "the book is in use"
         case .syncRemoval(let refusal): return refusal.logReason
         }
     }

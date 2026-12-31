@@ -26,6 +26,8 @@ struct PhoneReaderView: View {
 
     /// The sheet open over the reader, if any.
     @State private var sheet: PhoneReaderSheet?
+    /// Protect or change the book chosen when Book Actions opened (FR41).
+    @State private var passwordRequest: BookPasswordRequest?
     /// Snapshot for the Export sheet alone, scoped to the reader it came from.
     @State private var exportSelection: (reader: ObjectIdentifier, text: String)?
     /// The control that opened it, which focus returns to when it closes.
@@ -73,6 +75,9 @@ struct PhoneReaderView: View {
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $sheet, onDismiss: sheetClosed) { shown in
                 sheetView(shown)
+            }
+            .sheet(item: $passwordRequest, onDismiss: sheetClosed) { request in
+                BookPasswordPanel(request: request, library: session.library, window: nil)
             }
             .phoneAlert(
                 bookmarkToRemove?.title ?? "",
@@ -367,6 +372,14 @@ struct PhoneReaderView: View {
             }
             // Edit Text… and Edit Manifest…, each for a book the Mac offers its command for, open the editor over the reader (FR84).
             items += PhoneBookEditCommand.menuItems(for: reader)
+            if let request = BookPasswordRequest(reader.book) {
+                items.append(UIAction(title: request.title) { _ in
+                    Task { @MainActor in
+                        sheetOpener = .bookActions
+                        passwordRequest = request
+                    }
+                })
+            }
             // Keep these after the book's own commands and before the spoken reports.
             items += [ShortcutAction.searchLibrary, .releaseMediaControls, .syncNow].compactMap {
                 menuAction($0, for: reader, keys: keys)

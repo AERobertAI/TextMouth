@@ -70,7 +70,9 @@ The library list:
 - When TextMouth rebuilds the text of many books at once, as at the first launch after an update that reads a format better, the finished books reach the list together, in batches, instead of one at a time.
 - A playing reader's Headings, Voice, Bookmarks, and Sleep Timer sheets are drawn again only when what they show changes, such as the heading being read.
 - Moving books to another folder, and renaming, moving, or deleting a folder while keeping its contents, move the books' packages in the background.
-  The sheet says what it is doing, as in "Moving 3 books...", and keeps its buttons unavailable until it is done, and a change that moved 25 books or more ends with an announcement, as in "Done.
+  The sheet shows what it is doing, as in "Moving 3 books...", and keeps its buttons unavailable until it is done.
+  VoiceOver says it once when that takes longer than a second.
+  A change that moved 25 books or more ends with an announcement, as in "Done.
   Moved 30 books."
   Such a change first waits for an import, text extraction, or analysis under way, and VoiceOver hears what it waits for.
   It is refused while the data directory moves, while Rebuild Directory runs, or while another such change moves books, and the refusal says which, as in "TextMouth is moving books between folders.
@@ -104,14 +106,15 @@ Saving your place:
 - A change in Settings is saved to config.json a moment after the last one, so dragging a slider writes the file once.
 
 ## Quitting while work is under way
-<!-- id: speed-quitting; keys: Command-Q, Quit, Quitting TextMouth window, 28 seconds, feed downloads, text re-read, speech export, log out; src: TextMouth/App/QuitFinisher.swift, TextMouth/App/QuitHold.swift, TextMouth/App/QuitRequest.swift, TextMouth/App/QuitReason.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift -->
+<!-- id: speed-quitting; keys: Command-Q, Quitting TextMouth window, 38 seconds, feed downloads, text re-read, speech export, Describe Pictures, log out; src: TextMouth/App/QuitFinisher.swift, TextMouth/App/QuitHold.swift, TextMouth/App/QuitRequest.swift, TextMouth/App/QuitReason.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift -->
 
 Quitting while work is under way (0.4.4):
 
-- TextMouth waits for four kinds of work before it quits, and no longer cuts it off or hangs:
+- TextMouth waits for five kinds of work before it quits, and no longer cuts it off or hangs:
   - feed episodes downloading or waiting to download keep their place, for up to 3 seconds;
   - a book's text being read again, as in another encoding or with column names before table cells, finishes, for up to 10 seconds;
   - a speech export stops with the chapters it finished kept, for up to 5 seconds;
+  - Describe Pictures stops and saves what it has described so far, for up to 10 seconds;
   - changes to your feed subscriptions still waiting to be written finish, for up to 10 seconds, and one it gives up on is named in the unsaved-changes question.
 - When you press Command-Q, choose Quit from the TextMouth menu, or choose Quit in the Dock while any of that runs, a small window titled "Quitting TextMouth" appears.
   And VoiceOver says the same words: "TextMouth is finishing up before it quits: " and what it is doing, then "It quits when that is done."
@@ -121,6 +124,7 @@ Quitting while work is under way (0.4.4):
   - A re-read: "reading a book's text again", or "reading the text of 3 books again" when several run; while Remove Password works, "removing a book's password".
   - A speech export: "stopping a speech export with the chapters it finished kept", or "stopping 2 speech exports with the chapters they finished kept" when several run.
   - Feed changes: "saving the changes to your feed subscriptions".
+  - Describe Pictures: "saving the picture descriptions written so far".
   - Work of several kinds is said in one sentence, joined with "and".
 - The window does not take the keyboard from the window you were in.
 - Pressing Command-Q again, or choosing Quit in the Dock again, while TextMouth finishes no longer quits at once and cuts the work off.
@@ -130,7 +134,7 @@ Quitting while work is under way (0.4.4):
   TextMouth does not stay open with its windows stuck.
 - Log out, restart, and shut down wait for the same work as before, with the same words, and are not cancelled by it.
   If you log out while TextMouth is finishing for your Quit, the log out goes on when the work has ended.
-- Work that cannot end gives up after its limit, so the waits add up to about 28 seconds at most (3, 10, 10, and 5).
+- Work that cannot end gives up after its limit, so the waits add up to about 38 seconds at most (3, 10, 10, 5, and 10).
 - The iPhone has no Quit, since iOS gives an app no way to quit itself.
 
 ## Opening and importing books

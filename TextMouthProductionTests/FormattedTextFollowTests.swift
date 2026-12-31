@@ -155,14 +155,6 @@ final class FormattedTextFollowTests: XCTestCase {
         XCTAssertFalse(following.playsFromVoiceOverPlace)
     }
 
-    /// Highlight each word off paints the sentence alone; on, both.
-    func testTheWordIsPaintedOnlyWhenHighlightEachWordIsOn() {
-        let ranges = Policy.Ranges(sentence: 18..<36, word: 25..<28)
-        XCTAssertEqual(ranges.painted(highlightingEachWord: true), ranges)
-        XCTAssertEqual(ranges.painted(highlightingEachWord: false), Policy.Ranges(sentence: 18..<36, word: 0..<0))
-        XCTAssertEqual(Policy.Ranges.none.painted(highlightingEachWord: false), .none)
-    }
-
     /// VoiceOver is moved only with the setting on, only while it is in the
     /// text, and only when speech has come to another paragraph: never from
     /// outside the text, never back to a paragraph speech has not left, and

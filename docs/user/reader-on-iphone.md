@@ -5,11 +5,14 @@ Part of [TextMouth's documentation](../../README.md).
 The Mac's reader windows are in [Reader windows](reader-windows.md); this page says how the iPhone's reader is laid out and what VoiceOver reads there.
 
 ## What VoiceOver passes, in order
-<!-- id: iphone-reader-order; keys: swipe order, controls, Book Actions, skips hidden, timer under Play; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift -->
+<!-- id: iphone-reader-order; keys: swipe order, controls, Book Actions, skips hidden, timer under Play; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Phone/PhoneReaderState.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneHeadingsSheet.swift, TextMouth/Phone/PhoneHeadingsModel.swift -->
 
-When you open a book, VoiceOver goes to Play once the controls are ready.
-When you open Headings, it goes to the current heading or, if that heading isn't listed, the first one.
-Current Heading, after Back to Book, brings the list and VoiceOver back to it, as Control-C does on a hardware keyboard.
+VoiceOver goes to Play once the book's controls are ready.
+Headings opens on the current heading or, if absent, the first.
+Current Heading, after Back to Book, returns the list and VoiceOver to it, as does Control-C on a keyboard.
+Choose [Skip Section](reader-book-end.md#sections-you-skip) in a row's Actions rotor or context menu.
+VoiceOver says "Skipped" on that heading and each subheading.
+Include Section on any of them restores and names the whole section.
 If you used the Headings button, closing the sheet takes you back to it.
 
 If you start at Back and swipe past the title, VoiceOver passes these, one swipe each:
@@ -109,10 +112,10 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
   It closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
   See [Editing audio](editing-audio.md).
 - [The transcript commands](transcribing.md#on-the-iphone) follow for an audiobook, [Describe Pictures…](describing-pictures.md) for books whose pictures TextMouth can use, and [Reload from Web](book-information.md#web-address-and-reading) for a book added from a web address.
-- Edit Text… is for a text book that is no feed's article and has no password, and for a transcribed audiobook.
-  Edit Manifest… is for an audiobook of tracks.
+- Edit Text… is for a transcribed audiobook or an unprotected text book other than a feed's article, and Edit Manifest… is for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
-- [Search Library…](search-library.md#on-the-iphone) searches the text of all your books, or just the folder or view you came from.
+- [Protect with Password… or Change Password…](book-passwords.md) follows the editing commands.
+- [Search Library…](search-library.md#on-the-iphone) searches all your unprotected books or just the folder or view you came from.
 - [Release Media Controls](reader-media-and-sleep-timer.md#stop-and-release-media-controls) stops the book and lets other apps take the controls, and appears only while this book holds them.
 - [Sync Now](syncing-on-iphone.md#sync-now) syncs without leaving the book when sync is on and no removals are held for you to check.
 - Just before Speak Info, [Speak Import Progress](import-progress-and-errors.md#cancel-and-speaking-the-overlay) appears while files are being copied or imported, and Speak Download Progress while a feed download runs.

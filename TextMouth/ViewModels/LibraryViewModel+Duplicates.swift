@@ -256,6 +256,7 @@ extension LibraryViewModel {
             return false
         }
         completion(.success(book))
+        followFolder(of: book)
         return true
     }
 
@@ -293,7 +294,7 @@ extension LibraryViewModel {
     /// Why the index could not be written just now, as a sentence: it can't
     /// be read, so nothing replaces it; the library is out of reach; or what
     /// the system said of the write.
-    private var reasonIndexWasNotSaved: String {
+    var reasonIndexWasNotSaved: String {
         if LibraryPersistenceService.areIndexWritesSuspended { return LibraryIndexRecoveryText.banner }
         if let dataDirectoryUnavailability { return dataDirectoryUnavailability.explanation }
         let failure = failureCenter.outstandingFailures().last { $0.key == .libraryIndex }
@@ -330,7 +331,8 @@ extension LibraryViewModel {
     /// `request` is for a working copy TextMouth made itself (B43), when
     /// the preference keeps it, or when it deletes it now, which this does.
     func originalFileQuestion(for url: URL?, of bookID: UUID?, request: ImportRequest) -> ImportDecision? {
-        guard let url, request.appliesAfterImportingBehavior else { return nil }
+        guard let url, request.appliesAfterImportingBehavior,
+              !Self.hasCloudOriginal(request.originalStamp, and: request.laterOriginals) else { return nil }
         switch configService.config.importDeleteBehavior {
         case .keepOriginal:
             return nil
@@ -1101,8 +1103,8 @@ extension LibraryViewModel {
         // The new record holds the book's state now: nothing of the old
         // copy's counts as unsaved.
         LibraryPersistenceService.forgetDeletedBook(existing)
-        ReadingTextCache.shared.remove(bookID: existing.id)
-        HeldTextReadings.remove(existing.id)
+        existing.home.readingTexts().remove(bookID: existing.id)
+        HeldTextReadings.remove(existing.id, home: existing.home)
         endEditingSessions(of: existing)
         if book.format.isAudio || existing.format.isAudio {
             TranscribedBooks.shared.record(book.id, isTranscribed: preparation.hasTranscript)
@@ -1220,7 +1222,7 @@ extension LibraryViewModel {
         var proposed = library
         let folder: BookFolder
         do {
-            folder = try proposed.createFolderThrowing(name: name, parentPath: batch.folderPath)
+            folder = try proposed.createFolderThrowing(name: name, parentPath: folderNow(at: batch.folderPath))
         } catch {
             return Self.outcome(refusing: error, context: LibraryViewModelWording.couldNotCreateFolder)
         }
@@ -1471,6 +1473,12 @@ extension LibraryViewModel {
     /// it wasn't looked at.
     typealias ImportedOriginal = (url: URL, stamp: OriginalFileStamp?)
 
+    /// The first read of a cloud placeholder can change its size and
+    /// date. Keep the whole set silently, before a question or removal.
+    private static func hasCloudOriginal(_ first: OriginalFileStamp?, and later: [ImportedOriginal]) -> Bool {
+        first?.wasDataless == true || later.contains { $0.stamp?.wasDataless == true }
+    }
+
     /// Deletes `url`, the original file of a book just imported, to the
     /// Trash or permanently as "Move to Trash instead of deleting" chooses
     /// (TODO S09). A deletion that fails is reported to the failure center
@@ -1507,6 +1515,7 @@ extension LibraryViewModel {
             try FileImportService.deleteOriginalFile(at: url)
         }
     ) {
+        guard !Self.hasCloudOriginal(imported, and: later) else { return }
         let originals: [ImportedOriginal] = [(url, imported)] + later
         /// What hasn't gone yet, which a retry removes.
         var left = originals

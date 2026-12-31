@@ -83,7 +83,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     /// The copies kept of `book`, read off the main actor; none for a book without a package.
     /// - Parameter isAwaitingVersion: As in `AudioEditSetAside.found(in:isAwaitingVersion:)`, for whoever offers to delete one.
     static func list(of book: Book, isAwaitingVersion: Bool = false) async -> [Self] {
-        guard !book.tmbDirectoryName.isEmpty else { return [] }
+        guard !book.tmbDirectoryName.isEmpty, !book.isProtectedForDisplay else { return [] }
         let package = book.tmbDirectory, source = book.bookFileURL
         return await OffMainWork.run {
             DatalessFiles.withoutDownloading {
@@ -117,6 +117,9 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     private static func rows(in package: URL, excluding source: URL?) throws -> [Self] {
         let names = try FileManager.default.contentsOfDirectory(atPath: package.path)
         let original = sourceName(in: package, source: source)
+        // A device can receive the password while older copies remain
+        // on disk. No copy can be read, shared or restored through them.
+        if isProtected(package, source: original) { return [] }
         let files = names.compactMap { name -> File? in
             guard PackageFileNames.isKeptCopy(name, source: original) else { return nil }
             let url = package.appendingPathComponent(name, isDirectory: false)
@@ -174,6 +177,14 @@ struct PhoneKeptCopy: Identifiable, Sendable {
         return SyncActivity.isOn ? StoreFetch.sourceName(in: package, recorded: recorded) : recorded
     }
 
+    /// Consult only the named book file inside this package. A malformed
+    /// record cannot authorize a look at another path.
+    private static func isProtected(_ package: URL, source: String?) -> Bool {
+        guard let source else { return false }
+        guard !source.contains("/"), !source.utf8.contains(0), StoreFetch.isSafePackagePath(source) else { return true }
+        return StoreBackup.isProtected(package.appendingPathComponent(source))
+    }
+
     /// Refuse links and folders, including a link swapped in after listing.
     private static func regularFile(_ url: URL) -> ContentFileIdentity? {
         guard (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false else { return nil }
@@ -182,6 +193,10 @@ struct PhoneKeptCopy: Identifiable, Sendable {
 
     /// Check the package again too, since the book can move or be replaced.
     func check(in package: URL) throws {
+        // Recheck the current source for an action in a sheet left open.
+        if Self.isProtected(package, source: Self.sourceName(in: package, source: nil)) {
+            throw BookLockedError()
+        }
         // Through a link in the place of a folder, the file could be another book's.
         if let audioPackage {
             guard FileIdentity(itemAt: package) == audioPackage, !AudioEditPackage.holdsLink(in: package) else {

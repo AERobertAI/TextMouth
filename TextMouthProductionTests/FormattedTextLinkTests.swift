@@ -307,6 +307,49 @@ final class FormattedTextLinkTests: XCTestCase {
         XCTAssertEqual(host.opened, [], "Cancel opened a link")
     }
 
+    /// While a link's question is up, and until VoiceOver is back, the text
+    /// stays where the link is, though the iPhone's VoiceOver is in the alert
+    /// then and speech is in another chapter. The text used to go to the
+    /// speech meanwhile, and Cancel found the link gone.
+    func testTheTextStaysWithTheLinkWhileItsQuestionIsUp() async throws {
+        let made = try chapter(Self.linked)
+        let host = FormattedTextHost(chapters: [Chapter(title: "One", text: "The first chapter."), made.chapter])
+        defer { host.takeDown() }
+        host.coordinator.reader?.structure = { index, _ in index == 1 ? made.structure : nil }
+        host.coordinator.voiceOverRuns = { true }
+        var clock = Date()
+        host.coordinator.now = { clock }
+        guard await host.load(ReaderSpokenPlace(chapterIndex: 1, offset: 0)) else { return }
+        // The listener reads on here while speech goes to another chapter.
+        host.focusIsInView = true
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
+        await host.script("document.querySelectorAll('a')[1].click()")
+        let asked = await host.wait(10) { host.coordinator.linkQuestion != nil }
+        XCTAssertTrue(asked, "the link's press did not reach the question")
+
+        // The alert takes VoiceOver, and stays up for a while.
+        clock += 60
+        host.focusIsInView = false
+        host.coordinator.voiceOverLeftText()
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 4))
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1, "the text left the link while its question was up")
+
+        host.coordinator.cancelLinkQuestion()
+        clock += 1
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 8))
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1, "the text left the link before VoiceOver was back")
+        let focused = await host.script("return document.activeElement.textContent") as? String
+        XCTAssertEqual(focused, "write")
+
+        // A listener who went elsewhere has the text follow speech again.
+        clock += 60
+        let loads = host.settled.count
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
+        let followed = await host.wait { host.settled.count > loads }
+        XCTAssertTrue(followed)
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 0)
+    }
+
     /// A press soon after Cancel asks again: only a link opened at once, with
     /// the question off, makes a second press within a second the second
     /// click of a double click. Until December 9 every press counted, so a
@@ -498,6 +541,57 @@ final class FormattedTextLinkTests: XCTestCase {
         ) as? [Bool]
         XCTAssertEqual(shown, [false, true], "a link's menu was not cancelled, or the paragraph's words lost theirs")
         XCTAssertTrue(FormattedTextScript.styleSheet.contains("a{-webkit-touch-callout:none}"))
+    }
+
+    /// The context menu loses WebKit's commands that do nothing here (FU145), and keeps the rest. A menu that had no others is
+    /// left with nothing to open for.
+    func testTheMenuLosesWhatDoesNothingHere() throws {
+        let page = FormattedTextWebView(frame: NSRect(x: 0, y: 0, width: 50, height: 50))
+        let click = try FormattedTextHost.rightClick(at: .zero, in: page)
+        /// What is left of a menu of WebKit's `commands`, a divider where one is empty.
+        func left(of commands: [String]) -> NSMenu {
+            let menu = NSMenu()
+            menu.items = commands.map { command in
+                guard !command.isEmpty else { return .separator() }
+                let item = NSMenuItem(title: command, action: nil, keyEquivalent: "")
+                item.identifier = NSUserInterfaceItemIdentifier("WKMenuItemIdentifier\(command)")
+                return item
+            }
+            page.willOpenMenu(menu, with: click)
+            return menu
+        }
+
+        let onAWord = left(of: ["LookUp", "", "Copy", "SpeechMenu"])
+        XCTAssertEqual(onAWord.items.map(\.title), ["LookUp", "", "Copy", "SpeechMenu"])
+        XCTAssertTrue(onAWord.allowsContextMenuPlugIns)
+        XCTAssertEqual(left(of: ["GoBack", "GoForward", "Reload", "Copy"]).items.map(\.title), ["Copy"])
+        XCTAssertEqual(left(of: ["OpenImageInNewWindow", "DownloadImage", "CopyImage"]).items.map(\.title), ["CopyImage"])
+        let besideTheWords = left(of: ["GoBack", "", "Reload"])
+        XCTAssertEqual(besideTheWords.items, [])
+        XCTAssertFalse(besideTheWords.allowsContextMenuPlugIns)
+    }
+
+    /// The same of the menus WebKit opens itself, in a second chapter, where it has Back too: a right click on a word offers to
+    /// copy it, and one below the text, where Back and Reload were all there was, opens nothing.
+    func testNoMenuOpensForWhatGoesSomewhere() async throws {
+        try TestMachine.skipUnlessGitHubRunner("The page's menus open on screen")
+        let chapters = [try chapter("The first chapter.").chapter, try chapter("Second chapter's words.").chapter]
+        let host = FormattedTextHost(chapters: chapters)
+        defer { host.takeDown() }
+        for index in chapters.indices {
+            guard await host.load(ReaderSpokenPlace(chapterIndex: index, offset: 0)) else { return }
+        }
+        let word = await host.script("const box = document.getElementById('b0').getBoundingClientRect(); return [box.x, box.y];")
+        let corner = try XCTUnwrap(word as? [Double])
+        guard corner.count == 2 else { return XCTFail("The paragraph is nowhere") }
+        let onAWord = try await host.menuCommands(at: NSPoint(x: corner[0] + 12, y: corner[1] + 12), within: 20)
+        let names = try XCTUnwrap(onAWord, "No menu opened on a word")
+        XCTAssertTrue(names.contains(NSUserInterfaceItemIdentifier("WKMenuItemIdentifierCopy")), "\(names)")
+        XCTAssertTrue(FormattedTextWebView.refusedCommands.isDisjoint(with: names), "\(names)")
+
+        let page = host.coordinator.webView.bounds
+        let below = try await host.menuCommands(at: NSPoint(x: page.midX, y: page.maxY - 20), within: 3)
+        XCTAssertNil(below, "A menu opened below the text")
     }
 
     /// Focus on a link, where VoiceOver's cursor puts it, makes Return the

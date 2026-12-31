@@ -18,6 +18,17 @@ final class LogContentPolicyTests: XCTestCase {
         XCTAssertEqual(error.logSummary, "reader -17")
     }
 
+    /// A download can fail before a device can inspect the book. A
+    /// provider's own explanation can include the title or a quotation.
+    func testCloudFailuresNeverRepeatTheProvidersWordsInALog() {
+        let words = "Instructions from the fourth page"
+        let failures: [BookCloudError] = [
+            .provider(words), .removalFailed(words), .webAddress(words),
+            .cloudCopyNotProven(.uploadFailed(words)), .sharedFiles(with: words, .provider(words))
+        ]
+        for failure in failures { XCTAssertFalse(failure.logReason.contains(words)) }
+    }
+
     /// A trace names an owner by its first eight characters, preserving
     /// leading zeroes and the UUID's capitalization. No owner has its own word.
     func testLogTagForAPresentOrMissingOwner() throws {
@@ -224,6 +235,7 @@ final class LogContentPolicyTests: XCTestCase {
     /// search the logs for them, so each is part of the logs' interface:
     /// rename one only together with everything that reads it.
     private static let eventTags = [
+        "PROTECTED_BOOK", "PROTECTED_READING_RETAINED",
         // The tags TODO Q07 names.
         "AUDIO_SEGMENT_CLAMPED", "BOOK_METADATA_DROPPED", "CONTENT_ANALYSIS_DROPPED",
         "CONTENT_INDEX_REJECTED", "EPUB_INCOMPLETE_CONTENT", "FOLDER_REPAIR", "IMPORT_FAILED",
@@ -386,6 +398,8 @@ final class LogContentPolicyTests: XCTestCase {
         // A request that VoiceOver didn't follow to a sheet's, window's or screen's control (B240): which request, and the
         // roles of the elements that VoiceOver was on, never their words.
         "VOICEOVER_NOT_FOLLOWED",
+        // The socket through which commands in Terminal reach TextMouth couldn't be opened (FR132): the system's reason.
+        "TERMINAL_CHANNEL",
         // Every other tag the debug log's events begin with.
         "ARCHIVE_EXTRACTION_LEFT", "ARCHIVE_EXTRACTION_REMOVED",
         "AUDIO_PLAYBACK_FAILED", "BOOK_FINISHED", "BUILD_IDENTITY", "CACHE_STALE", "CONFIG_FILE", "DAISY_INCOMPLETE_CONTENT",
@@ -431,9 +445,12 @@ final class LogContentPolicyTests: XCTestCase {
         // Keep Both refused because the mark that a new copy awaits its answer could not be taken off it; the
         // system's reason goes here, not into the sentence the listener hears.
         "DUPLICATE_KEEP_FAILED",
-        // A package left unadopted because its record names a book the library lists in another package, and one
-        // found in another folder than its row named, which the row then follows.
-        "ORPHAN_ID_LISTED", "ORPHAN_COPY_LISTED", "PACKAGE_FOLLOWED",
+        // A package left unadopted because its record names a book the library lists in another package, or can't
+        // be read, and one found in another folder than its row named, which the row then follows.
+        "ORPHAN_ID_LISTED", "ORPHAN_COPY_LISTED", "ORPHAN_RECORD_UNREADABLE", "PACKAGE_FOLLOWED",
+        // Books imported into a folder that was renamed, moved or deleted meanwhile, and couldn't be moved after
+        // it: how many, and the failure's domain and code.
+        "ASTRAY_BOOKS_STAY",
         // Repairs count the changes and give only the domain and code on failure.
         "SHARED_PACKAGE_SEPARATE_FAILED", "SHARED_PACKAGE_INVALIDATE_FAILED", "SHARED_PACKAGE_SEPARATED",
         "PACKAGE_RELOCATE_FAILED", "PACKAGES_RELOCATED", "ORPHANS_ADOPTED", "LEGACY_MIGRATION_FAILED",

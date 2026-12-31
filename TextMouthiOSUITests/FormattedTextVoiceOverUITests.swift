@@ -18,7 +18,7 @@ import XCTest
 /// the development Mac runs them.
 ///
 /// Every call is written as it returns, on a line that begins `VOPROBE` and the test's place (`formatted-hold`,
-/// `formatted-follow`, `formatted-pause`, `formatted-way`, `formatted-structure`, `formatted-size`;
+/// `formatted-follow`, `formatted-pause`, `formatted-way`, `formatted-breaks`, `formatted-structure`, `formatted-size`;
 /// `VoiceOverProbeRecord`), so the job's log keeps what VoiceOver said even where a test fails or never ends. The service
 /// moves VoiceOver and reads its words, and has no call for a double tap or the two-finger double tap, so Play from
 /// VoiceOver's place and a paragraph's activation stay hand checks; the pause test tries the element's own `doubleTap()`
@@ -489,6 +489,44 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         XCTAssertEqual(forth.last?.hasPrefix("Play"), true, "The way back from the text didn't lead to Play:\n\(lines)")
         let twice = (back + forth).filter { $0.components(separatedBy: " is paragraph ").count > 2 }
         XCTAssertEqual(twice, [], "VoiceOver said a paragraph twice:\n\(lines)")
+    }
+
+    // MARK: - Paragraphs Parted by Line Breaks
+
+    /// The page's file name, without the extension.
+    static let breaksTitle = "VoiceOver Line Breaks Sample"
+
+    /// Eight paragraphs: 1 and 8 each in a `p` of its own, 2 to 4 and 6 to 7 parted by line breaks alone, and 5 of three lines.
+    static let breaksPage = """
+    <html><head><title>Line Breaks</title></head><body>
+    <p>Alder is paragraph 1, by itself.</p>
+    <p>Birch is paragraph 2.<br><br>Cedar is paragraph 3.<br><br>Damson is paragraph 4.</p>
+    <p>Elder is paragraph 5,<br>with a second line<br>and a third.</p>
+    <p>Fir is paragraph 6.<br><br><br>Gorse is paragraph 7.</p>
+    <p>Hazel is paragraph 8, by itself.</p>
+    </body></html>
+    """
+
+    /// VoiceOver stops once at each paragraph, also where a book parts several with line breaks in one `p`, and says that one
+    /// alone. The page makes each an element of its own (`FormattedTextScript`). The lines inside a paragraph stay stops of
+    /// their own, as a poem's do (`tellOfSwipes`). XCTest asks the page for nothing, as above.
+    func testVoiceOverStopsOnceAtParagraphsPartedByLineBreaks() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "formatted-breaks")
+        let book = try writeFileToSend(named: "\(Self.breaksTitle).html", data: Data(Self.breaksPage.utf8))
+        try turnOn(service, record: record)
+        _ = try launch(sendingBookAt: book, arguments: ["-bookContentMode", "formatted"])
+        _ = phrases(service, record: record, for: Self.openingSeconds, every: 0.1)
+
+        // Back from Play over Skip backward and the whole text, and forward again. The fifth paragraph's lines come last
+        // first on the way back, and only its first one has the number.
+        let stops = [1, 2, 3, 4, 5, nil, nil, 6, 7, 8, nil].map { number in number.map { [$0] } ?? [] }
+        let back = (1...stops.count).compactMap { step in record.speech("back \(step)") { try service.moveBackward() } }
+        let forth = (1..<stops.count).compactMap { step in record.speech("forth \(step)") { try service.moveForward() } }
+        let numbers = { (words: String) in words.components(separatedBy: " is paragraph ").dropFirst().compactMap { Int($0.prefix(1)) } }
+        let lines = record.lines.joined(separator: "\n")
+        XCTAssertEqual(back.map(numbers), stops.reversed(), "One stop for each paragraph and line, back:\n\(lines)")
+        XCTAssertEqual(forth.map(numbers), Array(stops.dropFirst()), "One stop for each paragraph and line, forward:\n\(lines)")
     }
 
     // MARK: - The Book's Structure (FR78's Phase 3)

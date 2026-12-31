@@ -13,20 +13,13 @@ import TextMouthBase
 
 // MARK: - The iPhone's Forms of the Sync Lines
 
-/// The lines of the Sync section that differ on the iPhone from the Mac's: a sentence that names the other device, or this
-/// one. They are `SyncWording`'s, with the Mac's lines beside them; each chooses by the platform flag.
+/// The lines of the Sync section that differ on the iPhone from the Mac's: a sentence that names this device. They are
+/// `SyncWording`'s, with the Mac's lines beside them; each chooses by the platform flag.
 extension SyncWording {
     /// Replaces the previous sync's result while the library is provisional.
     static var indexUnreadable: String {
         // Translators: iPhone Sync status and Sync Now announcement while index is unreadable.
         InterfaceText.line("phoneSync.status.indexUnreadable", "Sync is unavailable because the library index could not be read.")
-    }
-
-    /// The status when another device's changes haven't downloaded: the Mac's line names the iPhone, so the iPhone's names the Mac.
-    static func statusNotDownloaded(isPhone: Bool) -> String {
-        guard isPhone else { return statusNotDownloaded }
-        // Translators: iPhone Sync status while Mac changes have not downloaded from iCloud Drive.
-        return InterfaceText.line("phoneSync.status.notDownloaded", "Some changes from your Mac haven't downloaded yet. TextMouth will try again.")
     }
 
     /// The question asked before syncing stops: the Mac's names "this Mac", the iPhone's "this iPhone".
@@ -284,11 +277,12 @@ enum PhoneKeepOnAllDevices {
         KeptBooks.shared.isKeptOnAllDevices(bookID)
     }
 
-    /// Keeps `book` on all devices, or stops. A choice that is already so changes nothing and says nothing.
+    /// Keeps `book` on all devices, or stops. A choice that is already so changes nothing and says nothing, and so does one
+    /// for a private book, which no other device has.
     /// - Returns: Whether anything was stamped.
     @discardableResult
     static func set(_ keeping: Bool, _ book: Book) -> Bool {
-        guard isKept(book.id) != keeping else { return false }
+        guard book.belongsToSharedLibrary, isKept(book.id) != keeping else { return false }
         SyncCenter.shared.setKeep(keeping, for: [book.id])
         // The set follows at once, so the switch and the rows read the new value as VoiceOver asks, before the sync's own
         // registers say so.

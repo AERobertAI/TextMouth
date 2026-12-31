@@ -267,6 +267,37 @@ final class BraillePageAnalyzerTests: XCTestCase {
         XCTAssertEqual(structure.pages.last?.printPageNumber, "⠼⠉")
     }
 
+    /// A blank row at a page's foot cuts no sentence: a paragraph from cell 3 that stops within one, on a full row, goes on in
+    /// cell 1 of the next page. So does one that stops on a short row where a print page ends, since the next begins on
+    /// another braille page when its change line and a line of text have no room (Braille Formats 2016, §1.11.4).
+    func testABlankRowAtAPagesFootCutsNoSentence() {
+        /// The blocks of a page whose text ends in `last` above a blank row, and of a page that begins with `first`, beside
+        /// the print page number `print` when there is one.
+        func blocks(_ last: String, _ first: String, print: String = "") -> [BrailleBlock] {
+            let pages = [
+                [rightAligned(print.isEmpty ? "" : "#D", text: "  ONE"), row(2, last), "", rightAligned("#A")],
+                [rightAligned(print, text: first), row(2, "NEW"), rightAligned("#B")],
+            ]
+            return BraillePageAnalyzer.structure(of: pages, formatted: true).blocks
+        }
+        let full = "A PARAGRAPH THAT FILLS ALL OF ITS ROW", short = "A SHORT END"
+        for (last, print) in [(full, ""), (full, "A#D"), (short, "#E")] {
+            XCTAssertEqual(blocks(last, "GOES ON", print: print), [paragraph("ONE"), paragraph(last + " GOES ON"), paragraph("NEW")], "\(last) \(print)")
+        }
+        // A sentence or an introduction that ends there, and a row with room for more in the middle of a print page.
+        for (last, print) in [(full + "4", ""), (full + "3", ""), (short + "4", "#E"), (short + "3", "#E"), (short, ""), (short, "A#D")] {
+            XCTAssertEqual(
+                blocks(last, "GOES ON", print: print), [paragraph("ONE"), paragraph(last), paragraph("GOES ON"), paragraph("NEW")], "\(last) \(print)"
+            )
+        }
+        // Paragraphs in block style are set apart by such rows.
+        let inBlocks = [[row(0, "ONE4"), "", row(0, full), "", rightAligned("#A")], [row(0, "GOES ON"), "", row(0, "NEW"), rightAligned("#B")]]
+        XCTAssertEqual(
+            BraillePageAnalyzer.structure(of: inBlocks, formatted: true).blocks,
+            [paragraph("ONE4"), paragraph(full), paragraph("GOES ON"), paragraph("NEW")]
+        )
+    }
+
     // MARK: Block-style paragraphs
 
     /// A book of block-style paragraphs (the reviewer's `block-style.brf`):
@@ -1415,6 +1446,27 @@ final class BraillePageAnalyzerTests: XCTestCase {
         let declared = BraillePageAnalyzer.structure(of: pef(declaring: 40, rows))
         XCTAssertNil(declared.pages.first?.braillePageNumber)
         XCTAssertEqual(declared.blocks.first, .heading(level: 1, text: cells("THE TITLE")))
+    }
+
+    /// A PEF's `cols` is the width of its page, and its lines may end before it: three page numbers or more in one column, on
+    /// the first line or the last, say where. Two are too few to say so.
+    func testPageNumbersInAnotherColumnShowWhereAPEFsLinesEnd() {
+        /// The structure of pages 40 cells wide whose lines hold 30, numbered `numbers` on the first line or the last.
+        func read(_ numbers: [String], onLastLine: Bool) -> BrailleStructure {
+            var file = BrailleFilePages(kind: .pef, pages: numbers.map { number in
+                let text = [centered("THE TITLE", width: 30), "", row(2, "TEXT")], line = rightAligned(number, width: 30)
+                return onLastLine ? text + [line] : [line, ""] + text
+            })
+            file.lineWidth = 40
+            return BraillePageAnalyzer.structure(of: file)
+        }
+        for onLastLine in [true, false] {
+            let structure = read(["#A", "#B", "#C"], onLastLine: onLastLine)
+            XCTAssertEqual(structure.pages.map(\.braillePageNumber), ["⠼⠁", "⠼⠃", "⠼⠉"], "\(onLastLine)")
+            XCTAssertEqual(structure.blocks.prefix(2), [.heading(level: 1, text: cells("THE TITLE")), paragraph("TEXT")], "\(onLastLine)")
+            XCTAssertEqual(structure.blocks.count, 6, "\(onLastLine)")
+            XCTAssertEqual(read(["#A", "#B"], onLastLine: onLastLine).pages.map(\.braillePageNumber), [nil, nil], "\(onLastLine)")
+        }
     }
 
     /// A width outside 18 to 80 is ignored, so the rows measure it.

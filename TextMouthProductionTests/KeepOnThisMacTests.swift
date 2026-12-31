@@ -285,7 +285,9 @@ final class KeepOnThisMacTests: XCTestCase {
             fixture.commands.stopKeeping([arriving], from: nil)
         }
 
-        let lines = debugLogLines(containing: marker)
+        // One line can name both books by ID. Count it only once.
+        let lines = Set([arriving, failing].flatMap { debugLogLines(containing: $0.id.logTag) })
+        XCTAssertTrue(debugLogLines(containing: marker).isEmpty, "A title reached the log before the download")
         for tag in ["KEEP_ON_MAC", "KEPT_BOOK_DOWNLOAD_STARTED", "KEPT_BOOK_DOWNLOAD_FAILED"] {
             XCTAssertTrue(lines.contains { $0.contains(": \(tag): ") }, "\(tag) is missing from \(lines)")
         }
@@ -921,11 +923,12 @@ final class KeepOnThisMacTests: XCTestCase {
             await waitForPlanning(of: fixture.commands)
         }
 
-        XCTAssertEqual(fixture.fake.downloadsStarted, [books[0].id], "the unsized books downloaded together")
+        XCTAssertEqual(fixture.fake.downloadsStarted, books.prefix(1).map(\.id), "the unsized books downloaded together")
         XCTAssertEqual(fixture.space.readCount, 2, "the free space was not read again after the first book")
-        let lines = debugLogLines(containing: marker).filter { $0.contains(": DOWNLOAD_SKIPPED_NO_ROOM: ") }
+        let lines = books.flatMap { debugLogLines(containing: $0.id.logTag) }.filter { $0.contains(": DOWNLOAD_SKIPPED_NO_ROOM: ") }
         XCTAssertEqual(lines.count, 2, "\(lines)")
-        XCTAssertTrue(lines.allSatisfy { !$0.contains("Unsized 1") }, "the book that started was logged: \(lines)")
+        for book in books.dropFirst() { XCTAssertTrue(lines.contains { $0.contains(book.id.logTag) }) }
+        XCTAssertTrue(debugLogLines(containing: marker).isEmpty)
     }
 
     /// With room for all, books of unknown size still download one after
@@ -1057,8 +1060,9 @@ final class KeepOnThisMacTests: XCTestCase {
 
         XCTAssertEqual(said, [])
         XCTAssertEqual(fixture.fake.downloadsStarted, [])
-        let lines = debugLogLines(containing: marker).filter { $0.contains(": DOWNLOAD_SKIPPED_NO_ROOM: ") }
+        let lines = debugLogLines(containing: book.id.logTag).filter { $0.contains(": DOWNLOAD_SKIPPED_NO_ROOM: ") }
         XCTAssertEqual(lines.count, 1, "\(lines)")
+        XCTAssertTrue(debugLogLines(containing: marker).isEmpty)
     }
 
     /// Clearing the choice keeps no list book downloaded, and a library

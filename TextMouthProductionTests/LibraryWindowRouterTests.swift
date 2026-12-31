@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -48,6 +49,219 @@ final class LibraryWindowRouterTests: XCTestCase {
         )
 
         XCTAssertTrue(selected === existingLibrary)
+    }
+
+    /// The library's alert comes up in the Library window in front, or in the first one while the listener is elsewhere, and
+    /// what came up in a window shows in that one alone (FU145). Once it is closed, the first one left shows it.
+    func testWhatComesUpInALibraryWindowShowsInThatOneAlone() {
+        let harness = RouterHarness()
+        let first = harness.addLibraryWindow(named: "first"), second = harness.addLibraryWindow(named: "second")
+        let reader = harness.addReaderWindow(named: "reader")
+        let router: LibraryWindowRouter = harness.router
+        let places: [(name: String, key: NSWindow?, inUse: NSWindow?, front: NSWindow)] = [
+            ("the first", first, first, first), ("the second", second, second, second),
+            ("a reader", reader, nil, first), ("no window", nil, nil, first),
+        ]
+        for place in places {
+            harness.keyWindow = place.key
+            XCTAssertIdentical(router.libraryWindowInUse, place.inUse, "With \(place.name) in front")
+            XCTAssertIdentical(router.libraryWindowInFront, place.front, "With \(place.name) in front")
+        }
+        XCTAssertIdentical(router.window(of: ImportOrigin(window: second)), second)
+        XCTAssertNil(router.window(of: ImportOrigin(window: reader)), "A reader was taken for a Library window")
+        XCTAssertNil(router.window(of: nil))
+
+        XCTAssertTrue(router.shows(second, whatCameUpIn: second))
+        XCTAssertFalse(router.shows(first, whatCameUpIn: second), "The other window shows it too")
+        XCTAssertFalse(router.shows(nil, whatCameUpIn: second), "A view without its window yet shows it too")
+        XCTAssertTrue(router.shows(first, whatCameUpIn: nil))
+        XCTAssertFalse(router.shows(second, whatCameUpIn: nil))
+
+        router.unregister(second)
+        XCTAssertNil(router.window(of: ImportOrigin(window: second)), "A closed window was named")
+        XCTAssertTrue(router.shows(first, whatCameUpIn: second), "Nobody shows what came up in a window that closed")
+        router.unregister(first)
+        XCTAssertNil(router.libraryWindowInFront)
+        XCTAssertTrue(router.shows(first, whatCameUpIn: nil), "With no window registered none shows it")
+        XCTAssertFalse(router.shows(nil, whatCameUpIn: nil), "A view without its window yet shows it too")
+    }
+
+    /// With the listener in a reader, an alert over a Library window in the Dock would wait unseen: one on screen shows it.
+    func testAnAlertPassesOverALibraryWindowInTheDock() {
+        /// A window that says it is in the Dock.
+        final class DockedWindow: SilentTestWindow {
+            override var isMiniaturized: Bool { true }
+        }
+        let harness = RouterHarness()
+        let docked = DockedWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        harness.router.register(docked) { _ in }
+        XCTAssertIdentical(harness.router.libraryWindowInFront, docked, "The only one open")
+        let onScreen = harness.addLibraryWindow(named: "on screen")
+        XCTAssertIdentical(harness.router.libraryWindowInFront, onScreen)
+    }
+
+    /// A library that knows the windows of `harness`, which lives until the test ends, since its router asks it for the key window.
+    private func makeLibrary(knowing harness: RouterHarness) -> LibraryViewModel {
+        addTeardownBlock { @MainActor in _ = harness }
+        let library = LibraryViewModel(initializeServices: false)
+        library.windowRouter = harness.router
+        return library
+    }
+
+    /// Has `library` ask for the password of the book `title`, chosen in `window` or, with none, added from elsewhere.
+    private func askForAPassword(of title: String, chosenIn window: NSWindow? = nil, in library: LibraryViewModel) {
+        let file = ImportPasswordRequest.File(url: URL(fileURLWithPath: "/nonexistent/\(title).pdf"), format: .pdf, title: title)
+        XCTAssertTrue(library.askForPasswords(of: [file], chosenIn: ImportOrigin(window: window)) {})
+    }
+
+    /// The password sheet comes up in the Library window where the import started, or else in the one in front (FU145). Once
+    /// up it stays there, with what is typed in it, unless the listener starts another import in the other window and is
+    /// still there: it comes along, and VoiceOver says again what it asks.
+    func testThePasswordSheetComesUpInOneLibraryWindow() {
+        let harness = RouterHarness()
+        let first = harness.addLibraryWindow(named: "first"), second = harness.addLibraryWindow(named: "second")
+        let library = makeLibrary(knowing: harness)
+        harness.keyWindow = first
+        recordingAnnouncementsAsHeard { heard in
+            askForAPassword(of: "Sluice Notes", chosenIn: second, in: library)
+            XCTAssertIdentical(library.passwordWindow, second, "Not where the book was chosen")
+            library.cancelImportSheet()
+            askForAPassword(of: "Sluice Notes", in: library)
+            XCTAssertIdentical(library.passwordWindow, first, "Not in the window in front")
+
+            harness.keyWindow = second
+            askForAPassword(of: "Weir Log", in: library)
+            askForAPassword(of: "Tide Tables", chosenIn: first, in: library)
+            XCTAssertIdentical(library.passwordWindow, first, "It left, with what was typed in it")
+            let question = "Add “Sluice Notes”"
+            XCTAssertEqual(heard.announcements.map(\.message), [question, question])
+            askForAPassword(of: "Ferry Times", chosenIn: second, in: library)
+            XCTAssertIdentical(library.passwordWindow, second, "It stayed in the window the listener left")
+            XCTAssertEqual(library.importPasswordRequest?.heading, question, "The question changed on the way")
+            XCTAssertTrue(waitUntil(timeout: 10) { heard.announcements.count > 2 }, "VoiceOver never said what came along")
+            XCTAssertEqual(heard.announcements.map(\.message), [question, question, question])
+        }
+    }
+
+    /// So does the question that an archive asks while it is imported, on the import's own thread.
+    func testAnArchivesQuestionComesUpWhereItsImportStarted() {
+        let harness = RouterHarness()
+        harness.keyWindow = harness.addLibraryWindow(named: "first")
+        let second = harness.addLibraryWindow(named: "second")
+        let library = makeLibrary(knowing: harness)
+        let request = ImportRequest(origin: ImportOrigin(window: second))
+        DispatchQueue.global().async {
+            _ = LibraryCollectionQuestions(library: library, request: request).password(forCollection: "Weir Log.zip", failure: nil)
+        }
+        XCTAssertTrue(waitUntil(timeout: 10) { library.collectionQuestion != nil }, "The archive never asked")
+        XCTAssertIdentical(library.passwordWindow, second)
+        library.cancelImportSheet()
+    }
+
+    /// The options for an index that can't be read come up in the Library window in front, as when another library is opened
+    /// from it while two are open (FU145).
+    func testTheIndexRecoveryComesUpInTheLibraryWindowInFront() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        defer { sandbox.restore() }
+        try sandbox.stage(.truncated, at: sandbox.indexURL)
+        let harness = RouterHarness()
+        harness.addLibraryWindow(named: "first")
+        harness.keyWindow = harness.addLibraryWindow(named: "second")
+        let library = makeLibrary(knowing: harness)
+
+        library.loadLibraryIndex()
+
+        XCTAssertTrue(library.showIndexRecoveryOptions)
+        XCTAssertIdentical(library.recoveryWindow, harness.keyWindow)
+    }
+
+    /// Two windows of one library, on screen: an alert comes up in the window in front, and the question of Remove, that for
+    /// a password and the options of the index recovery in the window they were asked for in, not in both (FU145). Asked for
+    /// anew from the other window, the question of Remove moves there and stays up, and the password's comes along.
+    func testWhatTheLibraryAsksComesUpInOneOfTwoWindows() throws {
+        try TestMachine.skipUnlessGitHubRunner("Its windows and alerts open on screen")
+        let config = ConfigService.shared, asksFirst = config.config.confirmBeforeDelete
+        config.config.confirmBeforeDelete = true
+        defer { config.config.confirmBeforeDelete = asksFirst }
+        let harness = RouterHarness()
+        let router: LibraryWindowRouter = harness.router
+        let library = makeLibrary(knowing: harness)
+        library.library = Library(books: ["Sluice Notes", "Weir Log"].map { title in
+            Book(title: title, format: .epub, filePath: "/nonexistent/\(title).epub", md5Hash: title)
+        }, folders: [])
+        let index = URL(fileURLWithPath: "/nonexistent/library.json")
+        let failure = LibraryIndexReadFailure(indexURL: index, quarantineURL: nil, error: CocoaError(.fileReadCorruptFile), byteCount: 0)
+        /// Shows a Library window of `library` while `body` runs, the `count`th of them.
+        func withLibraryWindow(_ count: Int, _ body: (NSWindow) throws -> Void) throws {
+            let view = LibraryWindowView()
+                .environmentObject(library)
+                .environmentObject(SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false))
+                .environmentObject(router)
+            let size = NSSize(width: 900, height: 700)
+            try withHostedView(view, size: size, until: { _ in router.registeredLibraryWindows.count == count }) { hosting in
+                let window = try XCTUnwrap(hosting.window)
+                window.orderFrontRegardless()
+                try body(window)
+            }
+        }
+        try withLibraryWindow(1) { first in
+            try withLibraryWindow(2) { second in
+                XCTAssertEqual(router.registeredLibraryWindows, [first, second])
+                /// Checks that an alert or another sheet comes up over `window`, and none over `other` within a second.
+                @MainActor func expectSheet(over window: NSWindow, notOver other: NSWindow, _ what: String) {
+                    XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet != nil && other.attachedSheet == nil }, what)
+                    XCTAssertFalse(waitUntil(timeout: 1) { window.attachedSheet == nil || other.attachedSheet != nil }, "\(what), for a second")
+                }
+                /// Waits until nothing is over `window` any more.
+                @MainActor func expectNothing(over window: NSWindow) {
+                    XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet == nil }, "It stayed up")
+                }
+                /// Presses the button of the alert over `window` that changes nothing, and waits until it is gone.
+                @MainActor func leave(_ window: NSWindow) throws {
+                    let alert = try XCTUnwrap(window.attachedSheet?.contentView)
+                    let leaving = descendants(of: alert, as: NSButton.self).first { ["OK", "Cancel"].contains($0.title) }
+                    try XCTUnwrap(leaving, "No button that changes nothing").performClick(nil)
+                    expectNothing(over: window)
+                    XCTAssertFalse(library.showError || library.showRemoveBookDialog, "The alert's end never reached the library")
+                }
+                for (window, other) in [(first, second), (second, first)] {
+                    harness.keyWindow = window
+                    library.presentAlert("Nothing was moved.")
+                    expectSheet(over: window, notOver: other, "An alert")
+                    try leave(window)
+                    library.removeBooks(library.library.books, in: window)
+                    expectSheet(over: window, notOver: other, "The question of Remove")
+                    try leave(window)
+                    askForAPassword(of: "Tide Tables", chosenIn: window, in: library)
+                    expectSheet(over: window, notOver: other, "The question for a password")
+                    library.cancelImportSheet()
+                    expectNothing(over: window)
+                    library.indexRecovery = LibraryIndexRecovery(failure: failure)
+                    let content = try XCTUnwrap(window.contentView)
+                    settleHostedView(content)
+                    try pressButton(named: LibraryIndexRecoveryText.recoveryOptionsTitle, in: content)
+                    expectSheet(over: window, notOver: other, "The options of the index recovery")
+                    library.showIndexRecoveryOptions = false
+                    expectNothing(over: window)
+                    library.indexRecovery = nil
+                }
+                harness.keyWindow = first
+                askForAPassword(of: "Tide Tables", chosenIn: first, in: library)
+                expectSheet(over: first, notOver: second, "The first book's question")
+                harness.keyWindow = second
+                askForAPassword(of: "Ferry Times", chosenIn: second, in: library)
+                expectSheet(over: second, notOver: first, "The question that came along")
+                library.cancelImportSheet()
+                library.cancelImportSheet()
+                expectNothing(over: second)
+                library.removeBooks(library.library.books, in: first)
+                expectSheet(over: first, notOver: second, "The first question")
+                library.removeBooks(Array(library.library.books.prefix(1)), in: second)
+                expectSheet(over: second, notOver: first, "The question asked anew")
+                try leave(second)
+                XCTAssertEqual(library.library.books.count, 2)
+            }
+        }
     }
 
     func testAppDelegateAllowsInitialUntitledLibrary() {
@@ -549,6 +763,43 @@ final class LibraryWindowRouterTests: XCTestCase {
         harness.post(.importDAISYFolder)
         harness.runDueWork()
         XCTAssertEqual(harness.libraryWindowRequests, 1)
+    }
+
+    /// A launch that brings no window at all gets a Library window, once,
+    /// which takes what waited for one (B388).
+    func testALaunchWithoutAWindowOpensALibraryWindow() {
+        let harness = RouterHarness()
+        harness.router.expectLibraryWindow()
+        harness.router.openLibraryWindowIfNoneCame()
+        harness.post(.openBookFile)
+        harness.advance(by: LibraryWindowRouter.finderOpenGracePeriod - 0.1)
+        XCTAssertEqual(harness.libraryWindowRequests, 0, "asked before the launch's own window could come")
+        harness.advance(by: 0.1)
+        XCTAssertEqual(harness.libraryWindowRequests, 1)
+        harness.addLibraryWindow(named: "Library 1")
+        harness.runDueWork()
+        XCTAssertEqual(harness.takings, ["Library 1: openBookFile"])
+        harness.advance(by: 60)
+        XCTAssertEqual(harness.libraryWindowRequests, 1)
+    }
+
+    /// A launch that brought a window gets no second one: neither beside the
+    /// Library, nor after the listener closed it at once, nor beside a
+    /// reader that macOS 14 brings back.
+    func testALaunchWithAWindowOpensNoSecondOne() {
+        for window in ["library", "closed library", "reader"] {
+            let harness = RouterHarness()
+            harness.router.expectLibraryWindow()
+            harness.router.openLibraryWindowIfNoneCame()
+            if window == "reader" {
+                harness.addReaderWindow(named: "Reader 1")
+            } else {
+                let library = harness.addLibraryWindow(named: "Library 1")
+                if window == "closed library" { harness.router.unregister(library) }
+            }
+            harness.advance(by: 60)
+            XCTAssertEqual(harness.libraryWindowRequests, 0, window)
+        }
     }
 
     /// Expecting a Library window changes nothing once one has registered:

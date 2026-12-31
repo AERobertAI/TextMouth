@@ -318,8 +318,8 @@ final class PhoneTranscriptionHub: ObservableObject {
         library.acceptedTranscriptionOffers
             .sink { [weak self] acceptance in self?.acceptedOfferBookID = acceptance.bookID }
             .store(in: &subscriptions)
-        // `$library` publishes before the library changes, so the books are read a turn later, once they are in place.
-        library.$library
+        // The library sends the new value before storing it. Read the books a turn later, once they are in place.
+        library.libraryPublisher
             .map(\.books.count)
             .removeDuplicates()
             .receive(on: DispatchQueue.main)

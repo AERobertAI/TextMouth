@@ -43,7 +43,7 @@ final class RecentlyDeletedBooks: ObservableObject {
             let title = copy.record?.book.title ?? RecentlyDeletedWording.damaged
             switch result {
             case .success: removed.append(title)
-            case .failure(let error): failures.append("\(title): \(RecentlyDeletedWording.problem(error))")
+            case .failure(let error): failures.append(SentenceWording.labelled(title, RecentlyDeletedWording.problem(error)))
             }
         }
         guard date == nil, !removed.isEmpty else { return failures }
@@ -322,7 +322,7 @@ extension LibraryViewModel {
             library.books[row].filePath = path
             if let editedHash {
                 library.books[row].takeEditedAudioHash(editedHash)
-                ReadingTextCache.shared.remove(bookID: library.books[row].id)
+                library.books[row].home.readingTexts().remove(bookID: library.books[row].id)
             }
             library.books[row].applyContentAnalysis(index, cacheFormatVersion: nil)
         }
@@ -491,7 +491,7 @@ extension LibraryViewModel {
                 let result = RecentlyDeletedWording.recovered(title, in: destination)
                 reports.append(SentenceWording.joined([result, RecentlyDeletedWording.availability(entry)].compactMap { $0 }))
                 LibraryPersistenceService.saveBookInfo(for: book, asMerged: true)
-            } catch { reports.append("\(title): \(RecentlyDeletedWording.problem(error))") }
+            } catch { reports.append(SentenceWording.labelled(title, RecentlyDeletedWording.problem(error))) }
         }
         if !restored.isEmpty {
             library = proposed

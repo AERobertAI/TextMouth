@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 This page is the iPhone's half of [Syncing your library between your devices](syncing-your-library.md), which says what sync carries, when it runs, and what the status line means.
-The words are the Mac's, with "this iPhone" where the Mac says "this Mac", and "your Mac" where the Mac says "iPhone".
+The words are the Mac's, with "this iPhone" where the Mac says "this Mac".
 Everything here is words that VoiceOver and a braille display read; nothing depends on colour or position.
 
 ## The Sync section

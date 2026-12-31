@@ -175,7 +175,7 @@ Part of [TextMouth's documentation](../../README.md).
 ## PlaybackUITests
 <!-- id: playbackuitests; keys: transport controls, skip sentence, end of heading timer, regression proof, mutation; src: TextMouthiOSUITests/PlaybackUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSTests/PhoneControlButtonTests.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouth/Phone/PhoneSleepTimerModel.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
 
-- They press Play, Pause, the skip buttons, and the Sleep Timer's buttons in the reader, on Alice's Adventures in Wonderland (an EPUB, so nothing is played through Apple's players but the app's own speech), and read what VoiceOver would be given.
+- They press Play, Pause, the skip buttons, and the Sleep Timer's buttons in the reader, on Alice's Adventures in Wonderland (an EPUB, so nothing is played through Apple's players but the app's own speech) or, in one test, silent tracks, and read what VoiceOver would be given.
   Each starts with `requireSound`, so each skips on this Mac, saying why.
   XCUITest reads a control's label, value, and type (button), and whether it is enabled; it does not read the hint or the other traits (adjustable, starts a media session), which `PhoneControlButtonTests` and the Mac's `PhoneReaderControlsTests` hold.
 - The tests:
@@ -196,6 +196,7 @@ Part of [TextMouth's documentation](../../README.md).
     It passed in run 43041108180 with the fix, in 23 seconds, and fails without it (see the proof, below).
   - `testTheSleepTimerUnderPlayOpensItsSheet`: while a timer runs, the control under Play opens the sheet, and Close leaves it on the reader.
   - `testTheSleepTimerIsUnderPlayInAnotherBookPlayedOverTheFirst`: a timer set in one book is under Play in another that plays over it, with no more time left, and counts on (B68).
+  - `testAnAudiobookAtAPitchPlaysFromTrackToTrackToItsEnd`: with the Audio pitch slider dragged off 1 in Book Settings, an audiobook of two silent tracks plays from the first into the second by itself, and Play is back at its end (FU47).
 - **End of heading at the cover.**
   A timer set to the end of the heading takes the heading Play starts in (`retargetSleepTimerHeading(toPlayStartingAt:)`, since 0.4.6), not the first heading after the cursor, since Play skips a silent cover chapter to the first chapter with words.
   The Mac's reader shares the code.

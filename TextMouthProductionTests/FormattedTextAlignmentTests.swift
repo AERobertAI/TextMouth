@@ -201,6 +201,33 @@ final class FormattedTextAlignmentTests: XCTestCase {
         }
     }
 
+    /// A block is read from its first words though those lined up with nothing: a formula's reading, or the letter that a
+    /// picture stands for. It used to be read from the first that did, and a move to its beginning went to the block before.
+    /// Words of another line are none of its, nor are those that a block between the two on the page may have.
+    func testABlockIsReadFromFirstWordsThatLinedUpWithNothing() {
+        let chapter = [
+            "The square root of 2 is not whole.", "The ferry left.", "A map of the bay", "It was noon.",
+            "Height: minus 3, Depth: minus 4.", "One pear, two plums.",
+        ].joined(separator: "\n\n")
+        /// Where `words` begin in the chapter.
+        func start(of words: String) -> Int { (chapter as NSString).range(of: words).location }
+        let names = ["Height: ", "Depth: "].map { start(of: $0)..<(start(of: $0) + $0.utf16.count) }
+        let page = makePage([
+            ("√2 is not whole.", 0), ("he ferry left.", 1), ("It was noon.", 2), ("−3", 3), ("−4", 4), ("1 🍐", 5), ("two plums.", 6),
+        ])
+        let result = Alignment.align(chapter: chapter, names: names, page: page)
+        XCTAssertEqual(
+            result.blocks.map(\.spokenStart),
+            ["The square", "The ferry", "It was", "Height: ", "Depth: ", "two plums"].map(start(of:))
+        )
+        // The page's script is told where the words are that it has.
+        XCTAssertEqual(
+            result.blocks.map(\.range.lowerBound), ["2 is", "ferry", "It was", "3,", "4.", "two plums"].map(start(of:))
+        )
+        let shown = FormattedChapter(html: "", blocks: result.blocks, range: 0..<chapter.utf16.count)
+        XCTAssertEqual(shown.blockIndex(at: start(of: "The ferry")), 1)
+    }
+
     // MARK: - The Score
 
     /// A chapter whose text was edited away from its document lines up

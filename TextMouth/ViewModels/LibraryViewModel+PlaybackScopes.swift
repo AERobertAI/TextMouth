@@ -34,7 +34,7 @@ final class PlaybackScopes: ObservableObject {
         keptFeeds = PlaybackFeedPlaces.preference.read(from: preferences)
         // Each publisher sends its new value before it is stored, so the
         // places are made from the values sent.
-        let arrangement = library.$library
+        let arrangement = library.libraryPublisher
             .map { Arrangement(folders: $0.folders, readingList: $0.readingList.playbackScope) }
             .removeDuplicates()
         let store = library.feeds.store

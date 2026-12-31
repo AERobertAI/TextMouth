@@ -41,6 +41,9 @@ ALLOWED_VARIABLE = "TEST_RUNNER_TEXTMOUTH_MAC_UI_TESTS"
 APP_VARIABLE = "TEST_RUNNER_TEXTMOUTH_MAC_UI_APP"
 # The most one test may take, in seconds.
 TEST_ALLOWANCE = 300
+# Launch Services' own tool: with -u it forgets the app at a path.
+LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/"
+              "lsregister")
 # What a failed run appends to its log: the app's own debug log (the default data folder's) and the unified log's lines,
 # the last APP_LINES of each.
 DEBUG_LOG = Path.home() / ".TextMouth" / "Logs" / "textmouth_debug.log"
@@ -62,10 +65,22 @@ def test_command(project, derived, classes):
             *(f"-only-testing:{SCHEME}/{name}" for name in classes)]
 
 
-def run_tests(classes, derived, log, environment, run=subprocess.run):
-    """Generates the project, builds the app, writes the book, and runs `classes`, all output in `log`. `run` runs each
-    command (a test's stand-in records them instead). Returns the exit status of the first step that failed, or of
-    the tests."""
+def forget_other_copies(app, run=common.run, build=ROOT / "build"):
+    """Has Launch Services forget each copy of TextMouth in `build` but `app`. Returns a line for the log on each.
+
+    A test opens a book as Finder does, so the system looks for the app by its bundle ID. On a Mac that had run
+    another part of the list it started that part's copy, and XCTest never saw its own app come up (December 30,
+    2026)."""
+    app = app.resolve()
+    others = sorted(path for path in build.resolve().rglob(app.name) if path != app)
+    return [f"FORGOTTEN by Launch Services, exit {run([LSREGISTER, '-u', str(path)])[0]}: {path}\n"
+            for path in others]
+
+
+def run_tests(classes, derived, log, environment, run=subprocess.run, app_run=common.run):
+    """Generates the project, builds the app, and runs `classes`, all output in `log`. `run` runs each command and
+    `app_run` the ones about other copies of the app (a test's stand-ins record them instead). Returns the exit
+    status of the first step that failed, or of the tests."""
     work = Path(derived) / "mac-ui"
     project = work / "project"
     # XcodeGen writes the project into a folder that exists, and fails when there is none.
@@ -77,6 +92,7 @@ def run_tests(classes, derived, log, environment, run=subprocess.run):
              (test_command(project / PROJECT, work / "bundle-DerivedData", classes),
               {ALLOWED_VARIABLE: "1", APP_VARIABLE: str(app)})]
     with open(log, "wb") as out:
+        out.writelines(line.encode() for line in forget_other_copies(app, app_run))
         for command, variables in steps:
             out.flush()
             status = run(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
@@ -111,7 +127,7 @@ def main(argv, environment=None, run=subprocess.run, app_run=common.run):
     if not runner_settings.on_github_runner(environment):
         print("runner_mac_ui.py: the Mac's interface tests run on GitHub's runners only\nFAILED")
         return 1
-    status = run_tests(args.classes, args.derived, args.log, environment, run)
+    status = run_tests(args.classes, args.derived, args.log, environment, run, app_run)
     summary = testkit.summarize_log(Path(args.log).read_text(encoding="utf-8", errors="replace"), ROOT)
     if status:
         summary = replace(summary, succeeded=False)

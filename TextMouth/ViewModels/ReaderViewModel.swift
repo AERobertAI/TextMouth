@@ -166,8 +166,18 @@ final class ReaderViewModel: ObservableObject {
         // Derive the published heading list from whatever content the reader
         // holds, so the headings panel and every heading-based location label
         // always count exactly the same headings.
-        didSet { headings = content?.allHeadings ?? [] }
+        didSet {
+            cachedSkippedSections = nil
+            finishingSkippedPiece = nil
+            headings = content?.allHeadings ?? []
+        }
     }
+    /// A whole-book pass belongs to one text and list of choices. Speech
+    /// asks for each chapter and the Headings sheet for each update.
+    var cachedSkippedSections: (choices: [SkippedHeading], reach: SkippedSections)?
+    /// A skip ahead can force a restart during a piece just skipped too.
+    /// Finish only that piece, and only for the play the change interrupted.
+    var finishingSkippedPiece: (play: ChapterPlay, range: Range<Int>)?
     @Published var currentChapterIndex = 0 {
         didSet {
             passageCursor = nil
@@ -450,6 +460,9 @@ final class ReaderViewModel: ObservableObject {
     /// A chapter without timed words always uses the recording.
     var prefersNarrationText = false
     var transcriptPlay: ChapterPlay?
+    /// A silent tail still owes the recording a turn. No synthesizer
+    /// runs while that finish waits on the main actor.
+    var isWaitingForNarrationEnd = false
     /// Where the words that the voice speaks begin in their chapter's text
     /// (`NarrationSpeech.start`).
     var narrationVoiceStart = 0
@@ -507,9 +520,12 @@ final class ReaderViewModel: ObservableObject {
     /// Accessed from Playback extension when speaking chapters.
     var currentTransformation: TextTransformation?
 
-    /// Composed offset map covering the full text pipeline (filter → pause → substitution).
-    /// Used to convert between original-text offsets and modified-text offsets for seeking.
+    /// Between the book's offsets and the words handed to the voice.
+    /// Includes every edit, even a soft hyphen left out of a transcript.
     var currentOffsetMap: ComposedOffsetMap?
+    /// The cuts actually in the loaded speech. A choice behind the cursor
+    /// can change without interrupting this play.
+    var currentSpeechSkips: [Range<Int>] = []
     /// A chapter with equations but no supported voice still needs a restart when one arrives.
     var spokenEquations = (present: false, language: String?.none)
 
@@ -1040,7 +1056,7 @@ final class ReaderViewModel: ObservableObject {
         self.loadQueue = loadQueue ?? .global(qos: .userInitiated)
         self.nextBookDelay = nextBookDelay
         self.libraryJumpRequests = libraryJumpRequests ?? .shared
-        self.bookmarks = book.bookmarks
+        self.bookmarks = book.readerBookmarks
 
         // A timer held for this book is this reader's to take, or to release
         // on every way it can fail, for as long as it is open: the library's
@@ -1194,7 +1210,7 @@ final class ReaderViewModel: ObservableObject {
             .sink { [weak self] _ in self?.claimReadingListRequest() }
             .store(in: &cancellables)
         // Published as each change is made, with the library as it will be.
-        libraryViewModel.$library
+        libraryViewModel.libraryPublisher
             .sink { [weak self] library in self?.followReadingList(in: library) }
             .store(in: &cancellables)
         // The book marked played by hand (a feed item) while it is read from
@@ -1229,7 +1245,10 @@ final class ReaderViewModel: ObservableObject {
             .receive(on: DispatchQueue.main)
             // A late Stop from speech cannot silence the next recording's UI.
             .filter { [weak self] _ in self?.usesAudioPlayer == false }
-            .map { [weak self] in $0 || self?.isWaitingForChapterSpeech == true || self?.isWaitingOutChapterPause == true }
+            .map { [weak self] in
+                $0 || self?.isWaitingForChapterSpeech == true || self?.isWaitingOutChapterPause == true
+                    || self?.isWaitingForNarrationEnd == true
+            }
             .assign(to: &$isCurrentlyPlaying)
         speechService.$isPaused
             .receive(on: DispatchQueue.main)
@@ -1292,10 +1311,18 @@ final class ReaderViewModel: ObservableObject {
         content?.percentComplete(globalOffset: currentGlobalOffset) ?? 0
     }
 
+    /// The time from the cursor to the book's end, without the sections
+    /// skipped on the way (`Book.skippedLength(from:)`, FU143).
     var timeRemaining: TimeInterval {
+        timeRemaining(from: cursorPlace)
+    }
+
+    /// The time from `place` to the book's end, as `timeRemaining` counts it.
+    private func timeRemaining(from place: TextPlace) -> TimeInterval {
         ReadingTimeEstimator.remaining(
             totalDuration: totalEstimatedTime,
-            globalOffset: currentGlobalOffset,
+            globalOffset: content?.globalOffset(chapterIndex: place.chapter, localOffset: place.offset) ?? 0,
+            skippedAhead: book.skippedLength(from: place),
             totalCharacterCount: content?.totalCharacterCount ?? 0
         )
     }
@@ -1342,9 +1369,8 @@ final class ReaderViewModel: ObservableObject {
                 self.followNarrationWord(at: range.location)
                 return
             }
-            // Map from modified-text (speech service) offset back to original-text offset
-            // using the full composed offset map that tracks all transformation stages
-            // (filtering, punctuation pauses, substitutions).
+            // The voice reports a place within its utterance. Find it in
+            // the spoken chapter before mapping it back to the book.
             let offset = range.location.clampedPlus(self.utteranceRange?.lowerBound ?? 0)
             self.currentCharacterOffset = self.currentOffsetMap?.toOriginal(offset) ?? offset
         }
@@ -1894,7 +1920,9 @@ final class ReaderViewModel: ObservableObject {
             }
             manifestLook = found
         }
-        let cacheOutdated = !format.isAudio
+        // A protected book deliberately has no plain cache version.
+        // SealedText authenticates its own reader and format versions.
+        let cacheOutdated = !format.isAudio && !book.isPasswordProtected
             && MarkdownCacheService.isCacheOutdated(stored: book.cacheFormatVersion)
         let analysis = try fromSavedText
             ? BookContentAnalysisService.loadSavedText(of: book, readingTexts: readingTexts)
@@ -1913,12 +1941,15 @@ final class ReaderViewModel: ObservableObject {
         // the copy stays and the next launch finishes the move. The reader
         // takes them into its own copy back on the main actor.
         if let moved = analysis.movedPlaces {
-            _ = try? LibraryPersistenceService.saveContentAnalysis(
-                for: book,
-                index: analysis.index,
-                cacheFormatVersion: analysis.cacheFormatVersion,
-                movedPlaces: moved
-            )
+            // A private book's one record is saved with its row, as the reader takes the moves.
+            if book.home == .shared {
+                _ = try? LibraryPersistenceService.saveContentAnalysis(
+                    for: book,
+                    index: analysis.index,
+                    cacheFormatVersion: analysis.cacheFormatVersion,
+                    movedPlaces: moved
+                )
+            }
             movedPlaces.append(moved)
         }
         // The backstop for every path a rebuild did not take (a feed article
@@ -2114,6 +2145,8 @@ final class ReaderViewModel: ObservableObject {
             deviceSyncedWhileLoading = nil
             takeSyncedReadingState(SyncedReadingState(bookID: book.id, state: row.readingState, device: device))
         }
+        // Every place and skip is now this text's own.
+        measureSkippedSections()
         // A book that played to its end was saved exactly there, and opens
         // finished, as it rested before TextMouth quit (TODO P07): its next
         // backward skip plays its end again, and Play does what Play does at
@@ -2624,11 +2657,7 @@ final class ReaderViewModel: ObservableObject {
 
     /// UI-facing remaining time, derived from the throttled display cursor.
     var displayTimeRemaining: TimeInterval {
-        ReadingTimeEstimator.remaining(
-            totalDuration: totalEstimatedTime,
-            globalOffset: displayCurrentGlobalOffset,
-            totalCharacterCount: content?.totalCharacterCount ?? 0
-        )
+        timeRemaining(from: TextPlace(chapter: displayChapterIndex, offset: displayCharacterOffset))
     }
 
     var displayFormattedTimeRemaining: String {
@@ -2917,6 +2946,7 @@ final class ReaderViewModel: ObservableObject {
         speechService.releaseSpeech()
         currentTransformation = nil
         currentOffsetMap = nil
+        currentSpeechSkips = []
         spokenEquations = (false, nil)
         utteranceRange = nil
         pendingPlaybackUIRefresh = nil

@@ -21,18 +21,44 @@ Help shows a shell command that links the current executable, leaving its execut
 ## One request
 <!-- id: terminal-request; keys: options, errors, streams, JSON, localization, Strings.pack, iPhone; src: TextMouth/Platform/macOS/Terminal/TMouth.swift, Scripts/l10n/pack.py, project.yml, TextMouthProductionTests/InterfaceTextShippedPackTests.swift -->
 
-`TMouth.Request` separates options from words, then checks the count and allowed options of the chosen command.
+`TMouth.Request` separates options from words and checks the command's allowed options before opening any file.
+`Request.flags(in:)` expands each short group and stops at a flag that takes a value.
+It reads the flag as an ASCII scalar so a combining mark at the start of the value stays with the value.
+It keeps the spelling separate from the value, including after an equals sign.
+Help for one command and the unknown-option error use the same list of flags.
+The general overview keeps its original bytes, with `delete` after them.
 The streams and the password prompt are arguments of `TMouth` so a test can capture the real dispatcher's output in process.
 Plain text fields flatten embedded control characters before reaching the terminal.
+`TMouth.labelled` gives a label and its value the colon of the interface's language.
+It leaves out the invisible marks for right-to-left text, one of which would follow an address copied from Terminal.
 A reading retains its line breaks.
-The diagnostic leaves out raw parser errors, paths and arguments, which can include a secret.
+Syntax errors leave out option values and positional arguments, which can include a secret.
+Once a batch is valid, each failure names the file by its last path component.
+`TMouth.each` processes one input at a time and streams the successfully serialized values into one JSON array.
+It leaves a single input's output unchanged and returns 1 after a batch with any failures.
+An output error stops the batch before another conversion can replace a file without reporting it.
 
 Only the Mac builds the files in `Platform/macOS/Terminal`.
 The string pack builder and verifier take Xcode's platform name, also part of the build stamp.
 They omit the `tmouth.` IDs from device and simulator packs.
 
+## Standard input
+<!-- id: terminal-input; keys: pipe, EOF, OPML, UTF-8, binary, password; src: TextMouth/Platform/macOS/Terminal/TMouth.swift, TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Feeds/FeedParser.swift -->
+
+`Request.pipeIndex` identifies the single dash before `--`, leaving later dashes as filenames.
+`TMouth.pipedInput` refuses a terminal before any read or check for an existing output.
+`TMouth.pipedData` follows short reads to EOF and reads at most one byte beyond `DocumentByteLimit.current`.
+For a book, the command rejects binary control bytes and asks `TextFileDecoder` for strict UTF-8.
+`MarkdownCacheService.standaloneText` passes the decoded text into the same extraction as a file, without staging it on disk.
+The synthetic name `stdin` gives the writer a title and a default output name.
+
+For a feed, the stream uses `FeedParser.maximumBytes` or the document limit, whichever is smaller.
+At the first byte over the smaller OPML limit, `FeedOPML.hasOPMLRoot` checks the XML root and stops an oversized subscription list.
+A feed can continue to its own limit.
+Only a complete subscription list or a complete feed reaches the output.
+
 ## Files and saved books
-<!-- id: terminal-data; keys: read, info, list, search, bookmarks, data directory, password, staging; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/WorkingFolder.swift, TextMouth/Archives/ArchiveStandIn.swift -->
+<!-- id: terminal-data; keys: read, info, list, search, bookmarks, data directory, password, staging; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/WorkingFolder.swift, TextMouth/Archives/ArchiveStandIn.swift, TextMouth/Parsers/SealedFile.swift, TextMouth/Services/Protection/SealedBook.swift -->
 
 `MarkdownCacheService.standaloneText` calls the same extraction as import below the code that saves a cache.
 `finishedText` applies the same table marks and picture notes in both paths.
@@ -42,6 +68,7 @@ The RTFD, BARD and DAISY readers accept their folders directly.
 `TextMouthRuntime.isTerminalCommand` applies for the duration of each command.
 It keeps protection checks out of the saved answers, braille scratch files out of the source folder and temporary archives out of the minute-long reuse cache.
 Passwords come from `readpassphrase` with echo off and a terminal required.
+For a [TextMouth file](state/protected-books.md#the-file-an-older-textmouth-sees), `SealedBook.unpack` prepares the original in a private temporary folder.
 The reader releases the unlocked source on every exit.
 
 `TMouth.Shelf` reads one saved `library.json` with `LibraryPersistenceService.decodeIndex`.
@@ -49,7 +76,10 @@ It uses the chosen data folder or asks `TextMouthPaths.root(for:)` to follow the
 Package paths come from that root and the library row, ignoring old absolute source paths.
 `DatalessFiles.withoutDownloading` leaves unavailable cloud files alone.
 A `bookInfo.json` can already hold a bookmark that the next index save will include.
-If its book ID differs from the row's, `info` and a search that found a passage refuse to attribute the package to that row.
+If its book ID differs from the row's, `info` and a search of that package refuse to attribute it to that row.
+`Shelf.locked` checks the record's source before using saved text, headings or bookmarks.
+If the source is missing it checks for a wrapper ahead of the record or the exact name of an offline wrapper for this ID.
+Title and author can still match.
 Text headings and pages come from `content.md` when available.
 For audio, that file is a searchable transcript.
 The recording's headings, printed pages and any missing duration come from a current content index validated without opening a track.
@@ -57,19 +87,27 @@ Only `info` counts pictures.
 In a Markdown book it counts the image elements, including those without alternative text, and ignores examples in code.
 In converted text the app's own markers tell how many pictures a single note represents.
 
-Search uses `BookSearchEngine` on each book's saved reading text.
+`TMouth.Shelf` compares whole folder components in the index before opening any package, even if a child's name begins with a combining mark.
+As in `Library.booksInFolderTree`, a feed's items belong to the feed.
+Search uses `BookSearchEngine` on each selected book's saved reading text and stops when the requested number of books has matched.
 The app's library-wide search can prepare and remove search caches.
 The command keeps one excerpt per matching book and writes no index.
 
 ## Outputs and archive limits
-<!-- id: terminal-writing; keys: convert, extract, overwrite, force, links, OPML, RSS; src: TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Platform/macOS/Terminal/TMouthArchive.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Feeds/FeedOPML.swift -->
+<!-- id: terminal-writing; keys: convert, extract, overwrite, force, links, OPML, RSS; src: TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Platform/macOS/Terminal/TMouthArchive.swift, TextMouth/Platform/macOS/Terminal/TMouthFeed.swift, TextMouth/Services/BookExportService.swift, TextMouth/Base/CompanionFiles.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Feeds/FeedOPML.swift -->
 
 Conversions use the text writers' default options and `ExportDocumentWalker`, or the plain text exporter.
-`TMouth.publish` records the parent and previous item before conversion reads the book or asks for a password.
-It finishes the file or folder in the exporter's scratch space and checks both identities again before delivery.
+Only a single input can take the format from the output's extension, and an explicit `--to` wins.
+For several inputs, `--out` must name an existing directory, and a single input's file goes into one the same way.
+Before the first book is read, `TMouth.Destination` records each output's parent and the identity or absence of the previous item.
+`TMouth.publish` checks both before writing in the exporter's scratch space and again before delivery.
 New names use `BookExportService.moveExclusively` even with `--force`.
 Only a replaceable regular file distinct from the input can take the replacement path.
-The configured, default and selected library folders and the insides of book packages are excluded.
+The check includes every other input's file identity and the open descriptor of redirected input.
+A batch reserves source paths, their contents and each successful output so equal stems cannot replace one another.
+`Request.reservedPath` resolves the parent separately and uses `CompanionFiles.caseFolded` so a missing file has the same reservation through a folder link or a change of case.
+`Request.protectedLibraries` looks up the configured, default and selected library folders once per command.
+Outputs stay outside all three and outside book packages.
 
 Archive listing streams the bytes to a counting sink before printing the names.
 Extraction uses `ArchiveExtractor` on the same open archive that supplied the names.
@@ -78,8 +116,52 @@ An encrypted ZIP needs a temporary plain copy outside the library.
 A local feed uses its parser's size and item limits without a base URL or network client.
 A repaired or partial list would be indistinguishable from a complete response, so the command requires a complete feed or OPML file.
 
+## The channel to the running app
+<!-- id: terminal-channel; keys: FR132, Unix socket, AppRequest, AppAnswer, getpeereid, version, notYet, open and import; src: TextMouth/Platform/macOS/Terminal/AppChannel.swift, TextMouth/Platform/macOS/Terminal/AppRequest.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift; status: incomplete; issues: B391 -->
+
+Only the app writes its library, so a command that changes it asks the app that runs.
+`AppChannelListener` listens on the Unix socket `Terminal/app` below `MachineLocalPaths.root`, from the first Library window until the app quits.
+The folder is the user's own with mode 0700, and each side asks `getpeereid` for the other's user.
+There is no further protection: a program that runs as the listener can delete the files itself.
+
+A connection carries one `AppRequest` and one `AppAnswer`.
+Each is a frame of four bytes of length and at most 1 MiB of JSON, `{"version": 1, "body": …}`.
+Raise `AppChannel.version` with any change to a request or an answer: each side reads the version first and refuses another one.
+A request is named after what it asks, so that `findBooks` can serve other commands too.
+`AppConnection` gives a frame five seconds, and the listener serves 16 commands at once, so one that hangs holds up nobody.
+The TextMouth that started last takes the socket over.
+None removes the file as it quits, since it may be the next one's.
+If it can't listen, `TERMINAL_CHANNEL` in the debug log says why, and the next Library window tries again.
+
+`AppCaller.ask` opens the app if none runs, and asks again for a minute while there is no answer or `notYet`.
+It asks macOS to leave the app in the background, but after a real removal the app has stood in front, for a cause not known yet (B391).
+It sends a removal only once, since a lost answer doesn't tell whether the book has gone.
+An app that has long been open without listening, unless the command opened it, or that answers in another version, is from before an update.
+
+## Removing a book from Terminal
+<!-- id: terminal-delete-code; keys: tmouth delete, RemovalOffer, offerRemoval, removeBook, removalWaits, RemovalMode, takeOutOfLibraryOnly, --yes; src: TextMouth/Platform/macOS/Terminal/TMouthDelete.swift, TextMouth/Platform/macOS/Terminal/LibraryViewModel+AppRequests.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/RemovalWording.swift -->
+
+`TMouth.delete` first asks for all the names, holds what the app found against them, and goes on only if each fits one book.
+For each book the app then makes a `RemovalOffer`: the book, the way its files go, and the app's own question about it.
+The command asks that question and sends the offer back unchanged.
+`LibraryViewModel.answer(_:trash:isWanted:)` makes the offer again from its own row and removes the book only if the two are equal.
+So a book whose title, package or consequences have changed since the question stays.
+Private books are never found, nor removed by their ID, and an ID that two rows have removes neither.
+
+The answer is one uninterrupted step on the main actor.
+It removes with the functions of [the Library's own removal](state/removals.md), but the way comes from the offer and never from the preference.
+What the Library would close, stop or ask about first refuses the removal instead (`removalWaits(for:)`), so a command changes nothing the listener has open.
+A list whose last save failed is saved again before the question, since the old one would bring the book back without its files.
+
+The book keeps its row, with the listener's place, until the disk shows its package gone, and in the Trash if it was to go there.
+Then the list is saved, once for each book, and only then does the app report the removal.
+If that save fails, the answer is `notSaved` and says where the files are, while the Library window offers to save again.
+The app removes nothing for a command that has ended meanwhile.
+
+The question goes to standard error, which keeps it out of the results, and only what is typed after it counts.
+
 ## Checking a build
-<!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments; src: TextMouthProductionTests/TMouthTests.swift, Scripts/l10n/tests/test_pack.py -->
+<!-- id: terminal-tests; keys: TMouthTests, launch time, microseconds, TestData, attachments; src: TextMouthProductionTests/TMouthTests.swift, TextMouthProductionTests/AppChannelTests.swift, TextMouthProductionTests/AppRequestTests.swift, TextMouthProductionTests/TMouthDeleteTests.swift, Scripts/agents/probes/tmouth-delete/run.py, Scripts/l10n/tests/test_pack.py -->
 
 `TMouthTests` keeps two attachments in the hosted test results.
 `tmouth TestData output` holds the command output for the sample EPUB, its library copy and a local feed.
@@ -87,3 +169,12 @@ A repaired or partial list would be indistinguishable from a complete response, 
 The timing excludes the app's own initialization and the link resolution that only a command performs.
 The read-only test checks every file in a private library copy after all commands run.
 Separate tests use a writable copy so a permission failure cannot hide a missing destination check.
+Fixed single-input examples check the output bytes, including the JSON keys and final newline.
+A ten-file batch checks the order, names of both failures, eight saved files and final status.
+Another test saves two later outputs during the first password prompt and checks that both survive `--force`.
+
+`AppChannelTests` has both ends of the channel in a temporary folder, `AppRequestTests` the app's answers and removals, and `TMouthDeleteTests` the command as it is typed.
+A folder stands in for the Trash, and no test looks for the app that runs.
+`Scripts/agents/probes/tmouth-delete/run.py`, a [program of a shared list](../developer/testing-github-list.md#time-limits-and-logs-of-a-part), runs the built command and app on GitHub's Macs.
+Only it shows that the command finds or opens the app, and only once, and that files reach the real Trash.
+Its check that the same app stays in front fails while B391 is open.

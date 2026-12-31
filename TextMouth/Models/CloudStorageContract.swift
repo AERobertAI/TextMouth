@@ -229,6 +229,7 @@ struct LocalItemStatusProvider: CloudItemStatusProviding {
 /// The files of one book as the cloud services see them: made on the main
 /// actor from a library row, then handed to background work.
 struct BookPackage: Equatable, Sendable {
+    private(set) var home: LibraryHome = .shared
     /// The book's ID.
     let bookID: UUID
     /// The book's .tmb package folder or, for an old book without one, its file.
@@ -247,6 +248,7 @@ struct BookPackage: Equatable, Sendable {
             isPackage: hasPackage,
             isAudio: book.format.isAudio
         )
+        home = book.home
     }
 
     /// A package at `url`: for tests, and for packages the library does not
@@ -388,6 +390,8 @@ enum BookCloudError: Error, Equatable, Sendable {
     /// Remove Download refused: the book is in use, being exported,
     /// transcribed, edited, or played (FR46).
     case bookInUse
+    /// The book's pictures or its new descriptions are still being read.
+    case describingPictures
     /// Remove Download refused in a synced library: the sync folder is not
     /// proven to hold every file of the book, or the files could not be
     /// taken off this device (FR46).
@@ -404,10 +408,14 @@ enum BookCloudError: Error, Equatable, Sendable {
             return "offline" // l10n: no (debug log text)
         case .stalled(let seconds):
             return "stalled for \(seconds) seconds" // l10n: no (debug log text)
-        case .provider(let message), .removalFailed(let message):
-            return "the sync service said: \(message)" // l10n: no (debug log text)
-        case .webAddress(let reason):
-            return "its web address: \(reason)" // l10n: no (debug log text)
+        // A provider or web server can quote a package name and part of
+        // the file. Keep its own words for the listener's alert only.
+        case .provider:
+            return "the sync service reported an error" // l10n: no (debug log text)
+        case .removalFailed:
+            return "the sync service refused removal" // l10n: no (debug log text)
+        case .webAddress:
+            return "the web download failed" // l10n: no (debug log text)
         case .notUploaded:
             return "changes not uploaded" // l10n: no (debug log text)
         case .cloudCopyNotProven(let doubt):
@@ -424,7 +432,7 @@ enum BookCloudError: Error, Equatable, Sendable {
             return "the package is not on this Mac" // l10n: no (debug log text)
         case .keptOnAllDevices:
             return "the book is kept on all devices" // l10n: no (debug log text)
-        case .bookInUse:
+        case .bookInUse, .describingPictures:
             return "the book is in use" // l10n: no (debug log text)
         case .syncRemoval(let refusal):
             return refusal.logReason
@@ -524,6 +532,8 @@ enum BookCloudError: Error, Equatable, Sendable {
             return SentenceWording.joined([SyncWording.removeKeptOnAllDevices, Self.stopKeepingFirst(SyncWording.stopKeepingTitle)])
         case .bookInUse:
             return SyncWording.removeBookInUse
+        case .describingPictures:
+            return PictureWording.waitForDescriptions
         case .syncRemoval(let refusal):
             return SyncWording.removalRefusal(refusal, isPhone: isPhone)
         case .sharedFiles(let title, let reason):
@@ -616,7 +626,7 @@ enum BookCloudWording {
     static func logReason(_ doubt: CloudCopyDoubt) -> String {
         switch doubt {
         case .uploadNotReported: return "the sync service gave no upload state" // l10n: no (debug log text)
-        case .uploadFailed(let message): return "the upload failed: \(message)" // l10n: no (debug log text)
+        case .uploadFailed: return "the upload failed" // l10n: no (debug log text)
         case .inConflict: return "the sync service holds conflicting versions" // l10n: no (debug log text)
         case .notCurrent: return "the copy here is not said to be current" // l10n: no (debug log text)
         case .currentNotReported: return "the sync service reports no downloading status at all" // l10n: no (debug log text)

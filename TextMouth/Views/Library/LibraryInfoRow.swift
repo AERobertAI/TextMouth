@@ -197,7 +197,7 @@ extension BookInfoFacts {
         self.init(
             title: book.title,
             author: book.author,
-            format: book.format.displayName,
+            format: book.originalReadingFormat.displayName,
             folderPath: book.folderPath,
             progress: BookRow.spokenProgress(for: shown, besideDownloadPercentage: false),
             timeRemaining: BookRow.timeRemaining(for: shown, wpm: speeds.wpm, defaultAudioSpeed: speeds.audio),

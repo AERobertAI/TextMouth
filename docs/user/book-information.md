@@ -27,7 +27,9 @@ There are up to four headings, in this order, and one with nothing under it isn'
   - [a web page's address, Reading, and Reload](#web-address-and-reading),
   - or an audiobook's [Narrator or Text](reads-transcripts-and-feeds.md#narrator-or-text), or a talking book's [chapter names](#a-talking-books-chapter-names).
 - File: its format, when you added and last opened it, its word count, its [pictures](#pictures), Kept on all devices while [sync](syncing-your-library.md) is on, and [Kept Copies](kept-copies.md) if it has any.
-  On the iPhone, [Remove Password…](import-progress-and-errors.md#documents-protected-by-a-password) comes last, for an open book you unlocked.
+  A protected book leaves out Pictures and Kept Copies.
+  Once downloaded, it offers [Keep an encrypted copy of this book’s text](book-passwords.md#keeping-the-text-for-next-time).
+  On the iPhone, [Remove Password…](book-passwords.md#changing-or-removing-a-password) comes last for an open book you unlocked.
 
 A feed's episode or article has the same headings, with nothing to edit, read again, or keep on all devices ([more](feed-commands.md#book-settings-of-an-episode)).
 
@@ -102,7 +104,7 @@ One with nothing to do is dimmed.
   A chapter whose place for its name isn't known is heard at its start.
   - While it works the button reads Cancel, and the sheet stays open.
     Cancel keeps every name as it was.
-    On the iPhone, leaving TextMouth cancels too.
+    On the iPhone, leaving TextMouth cancels too, but the iPhone doesn't lock by itself meanwhile.
   - It hears the book's language; for a book added before TextMouth kept that, the languages Transcribe Audio… would use.
     Without the speech model it says to download it with [Transcribe Audio…](transcribing.md).
 - Use the Book's Own Chapter Names puts back the names the book gave.

@@ -61,6 +61,8 @@ final class KeyboardReachabilityTests: XCTestCase {
         "TranscriptCleanupWording.commandTitle": "A Book menu command that cleans up a transcript; it has no shortcut action and is reached from the menu bar.",
         "TranscriptionWording.deleteCommandTitle": "A Book menu command that deletes a book's transcript; it has no shortcut action and is reached from the menu bar.",
         "ProtectionWording.removeCommandTitle": "A Book menu command that takes the password off the unlocked book's file; it has no shortcut action and is reached from the menu bar.",
+        "setBookPasswordTitle ?? RemovalText.withEllipsis(ProtectionWording.protect)":
+            "A Book menu command that gives the book a password, or changes the one it has; it has no shortcut action and is reached from the menu bar.",
         "PictureWording.describeCommand": "A Book menu command that describes the book's pictures that have no description; it has no shortcut action and is reached from the menu bar.",
         "PictureWording.cancelCommand": "Takes the place of Describe Pictures in the Book menu during a run and is reached from that same menu.",
         "AudioEditorWording.editAudioCommand": "A Book menu command that opens the audio editor; it has no shortcut action and is reached from the menu bar.",

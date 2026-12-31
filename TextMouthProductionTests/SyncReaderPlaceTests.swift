@@ -75,6 +75,29 @@ final class SyncReaderPlaceTests: XCTestCase {
         XCTAssertEqual(recorder.announcements.map(\.message), [SyncWording.announceMovedToPlace(from: "iPhone")])
     }
 
+    /// Go Back returns from the place a sync brought, as after every other jump, for a listener who pressed Sync Now for
+    /// something else. A sync that moves nothing leaves the last jump's own way back.
+    func testGoBackReturnsFromTheOtherDevicesPlace() {
+        let (reader, library, book) = makeReader()
+        /// A merge that gives the book the place at `offset` of chapter 1, saved `seconds` after its own.
+        func merge(offset: Int, savedAfter seconds: TimeInterval) {
+            library.syncedReadingStates.send(
+                SyncedReadingState(bookID: book.id, state: state(of: book, offset: offset, savedAfter: seconds), device: "iPhone")
+            )
+        }
+        let recorder = recordingAnnouncements {
+            merge(offset: 200, savedAfter: 60)
+            XCTAssertTrue(reader.hasSavedPosition)
+            merge(offset: 200, savedAfter: 120)
+            reader.goBack()
+        }
+        XCTAssertEqual(reader.cursorPlace, TextPlace(chapter: 0, offset: 10))
+        XCTAssertFalse(reader.hasSavedPosition)
+        XCTAssertEqual(recorder.announcements.map(\.message), [
+            SyncWording.announceMovedToPlace(from: "iPhone"), "Returned to previous position",
+        ])
+    }
+
     /// Closing the reader after a sync moved it keeps the merged place's own
     /// date, so it never outranks later reading on the other device.
     func testClosingAfterASyncKeepsTheMergedPlacesDate() {
@@ -500,7 +523,9 @@ final class SyncReaderPlaceTests: XCTestCase {
 
     /// A heading skipped on another device while the book is open here is
     /// skipped here too, and stays so when the listener skips one here: the
-    /// reader once saved its own older list over it, on every device.
+    /// reader once saved its own older list over it, on every device. The
+    /// time remaining leaves out both, though an older TextMouth sent the
+    /// first without its length (FU143).
     func testASkipMadeHereKeepsTheOneFromAnotherDevice() throws {
         for state in Self.readerStates {
             let (reader, library, book) = makeReader(showing: MillBook.chapters)
@@ -515,8 +540,11 @@ final class SyncReaderPlaceTests: XCTestCase {
             XCTAssertEqual(said, [], state.name)
             XCTAssertTrue(reader.isHeadingSkipped(theirs), state.name)
 
+            XCTAssertEqual(library.bookByID(book.id)?.skippedHeadings?.map(\.length), [MillBook.wheel.utf16.count], state.name)
+
             _ = recordingAnnouncements { reader.toggleHeadingSkip(ours) }
             XCTAssertEqual(library.bookByID(book.id)?.skippedHeadingIDs, [theirs.id, ours.id], state.name)
+            XCTAssertEqual(reader.book.skippedLength(from: nil), MillBook.wheel.utf16.count + MillBook.stones.utf16.count, state.name)
         }
     }
 }

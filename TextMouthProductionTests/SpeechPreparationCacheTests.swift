@@ -25,6 +25,48 @@ final class SpeechPreparationCacheTests: XCTestCase {
 
     // MARK: - Kept while the inputs stay the same
 
+    /// Stop saves the letter reported inside a joined word. A new play
+    /// uses the same prepared speech and starts at that letter.
+    func testStopAndResumeInsideADividedWord() throws {
+        let chapter = Chapter(text: "At \u{AD}time\u{AD}\u{AD}table\u{AD} nine.")
+        try withReader(chapters: [chapter]) { reader, _ in
+            let start = try XCTUnwrap(reader.speechStartFromCursor())
+            reader.startSpeaking(start)
+            let report = NSRange(location: "At time".utf16.count, length: 5)
+            reader.speechService.onWordSpoken?(report, "table")
+            let middle = "At \u{AD}time\u{AD}\u{AD}".utf16.count
+            XCTAssertEqual(reader.currentCharacterOffset, middle)
+            XCTAssertEqual(SpeechService.wordStart(around: report.location, in: start.speech.text), "At ".utf16.count)
+            reader.stop()
+            XCTAssertEqual(reader.libraryViewModel.bookByID(reader.book.id)?.readingPosition?.characterOffset, middle)
+            let misses = reader.chapterSpeechCache.misses
+            let resume = try XCTUnwrap(reader.speechStartFromCursor())
+            XCTAssertEqual(reader.chapterSpeechCache.misses, misses)
+            XCTAssertEqual(resume.offset, SpeechService.resumeOffset(
+                reportedWord: report, usingDirectMode: true, directModeBaseOffset: 0, engineOffset: nil
+            ))
+            XCTAssertEqual(reader.playbackStartPlace(of: resume).characterOffset, middle)
+            var spoken: String?
+            reader.speechService._directUtteranceRecorderForTesting = { spoken = $0.speechString }
+            reader.startSpeaking(resume)
+            XCTAssertEqual(spoken, "table nine.")
+            silence(reader)
+        }
+    }
+
+    /// A summary uses a separate synthesizer, and the sentence it quotes
+    /// is shortened before the summary is handed over.
+    func testWhereAmIJoinsTheWordsItQuotes() throws {
+        let text = "The time\u{AD}\u{AD}table\u{AD}."
+        try withReader(chapters: [Chapter(text: text)]) { reader, _ in
+            var spoken: String?
+            reader._whereAmIUtteranceRecorderForTesting = { spoken = $0.speechString }
+            reader.speakWhereAmI(text)
+            XCTAssertEqual(spoken, "The timetable.")
+            XCTAssertEqual(ReaderViewModel.whereAmIQuote(of: text), spoken)
+        }
+    }
+
     /// A chapter asked for again with nothing changed is not prepared again,
     /// and is the same speech.
     func testAChapterIsPreparedOnceWhileItsInputsStayTheSame() throws {
@@ -1111,7 +1153,7 @@ final class SpeechPreparationCacheTests: XCTestCase {
     // MARK: - The old pipeline
 
     /// `ReaderViewModel.preparedSpeech(forChapterAt:)` as it was before
-    /// PERF02, line for line, with nothing kept: each stage run on the
+    /// PERF02, with nothing kept: each stage run on the
     /// chapter's text with the settings in force, the skipped sections
     /// filtered with the whole book's skipped headings.
     private func legacyPreparedSpeech(
@@ -1121,13 +1163,15 @@ final class SpeechPreparationCacheTests: XCTestCase {
         let content = try XCTUnwrap(reader.content)
         let text = try XCTUnwrap(content.chapters[safe: chapterIndex], "the book has no chapter \(chapterIndex)").text
         let skippedIDs = reader.skippedHeadingIDs
-        let (filteredText, filterMap) = skippedIDs.isEmpty
-            ? (text, OffsetMap.identity)
-            : SkippedSectionFilter.apply(
-                text: text,
-                headings: reader.headings.filter { $0.chapterIndex == chapterIndex },
-                skippedIDs: skippedIDs
-            )
+        // Keep the former rule independent of the reader's range builder.
+        // Pair each heading with the next in its file or the file's end.
+        let headings = reader.headings.filter { $0.chapterIndex == chapterIndex }
+        let ends = headings.dropFirst().map(\.characterOffset) + [text.utf16.count]
+        var ranges: [Range<Int>] = []
+        for (heading, end) in zip(headings, ends) where skippedIDs.contains(heading.id) && heading.characterOffset < end {
+            ranges.append(heading.characterOffset..<end)
+        }
+        let (filteredText, filterMap) = SkippedSectionFilter.removing(ranges, from: text)
         let (symbolText, symbolMap) = reader.substitutionService.repeatedSymbolRule.apply(to: filteredText)
         let (pausedText, pauseMap) = ReaderViewModel.applyPunctuationPauses(
             symbolText,

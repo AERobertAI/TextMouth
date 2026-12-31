@@ -192,6 +192,7 @@ The book starts when that finishes."
   Pause lets the conversion go on.
 - It doesn't start by itself over a sheet, while you type in the reader, or on a locked Mac.
   VoiceOver then says "“Harbour Pilots” is ready to play."
+- A Mac you leave alone stays awake until the conversion ends, though a MacBook sleeps when you close it.
 - When the Mac slept, or iOS paused TextMouth, for more than 20 seconds, VoiceOver says "TextMouth was paused, and so was the conversion of “Harbour Pilots”.
   It goes on now, but the book won't start by itself."
 - The book keeps its name, your place, its bookmarks, its chapters, and its transcript.

@@ -84,10 +84,7 @@ enum ImportScratchSpace {
                 // Another import made it meanwhile.
             }
         }
-        var excluded = folder
-        var values = URLResourceValues()
-        values.isExcludedFromBackup = true
-        try? excluded.setResourceValues(values)
+        try? FolderContents.excludeFromBackup(folder)
     }
 
     // MARK: - What a Stop Left Half Made

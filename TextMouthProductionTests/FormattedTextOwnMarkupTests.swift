@@ -539,6 +539,30 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertFalse(loaded, "a path outside the book was served")
     }
 
+    /// The menu that WebKit opens on a picture offers to copy it, and neither a new window, of which there is none, nor a
+    /// download, which nobody saves (FU145).
+    func testAPicturesMenuOffersNoWindowAndNoDownload() async throws {
+        try TestMachine.skipUnlessGitHubRunner("The page's menu opens on screen")
+        let host = try makeShown().host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let isIn = await pageComesTo(host, "return document.getElementById('described').naturalWidth > 0")
+        XCTAssertTrue(isIn, "the book's own picture did not load")
+        // The picture is one pixel: big enough to click on, and in sight.
+        let corner = await host.script("""
+        const picture = document.getElementById('described');
+        picture.style.width = picture.style.height = '80px';
+        picture.scrollIntoView({block: 'center'});
+        const box = picture.getBoundingClientRect();
+        return [box.x, box.y];
+        """) as? [Double] ?? []
+        guard corner.count == 2 else { return XCTFail("the picture is nowhere") }
+        let offered = try await host.menuCommands(at: NSPoint(x: corner[0] + 40, y: corner[1] + 40), within: 20)
+        let names = try XCTUnwrap(offered, "no menu opened on the picture")
+        XCTAssertTrue(names.contains(NSUserInterfaceItemIdentifier("WKMenuItemIdentifierCopyImage")), "\(names)")
+        XCTAssertTrue(FormattedTextWebView.refusedCommands.isDisjoint(with: names), "\(names)")
+    }
+
     // MARK: - TextMouth's Own Page Instead
 
     /// A chapter whose text was edited away from its document lines up
@@ -1047,6 +1071,21 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         let count = chapters.count
         host.coordinator.reader?.ownMarkup = FormattedTextCoordinator.OwnMarkup(files: files, chapterCount: { count })
         return host
+    }
+
+    /// The book's language reaches a document that names none, as it does
+    /// TextMouth's own page.
+    func testADocumentWithNoLanguageIsShownInTheBooks() async throws {
+        let text = "Die Fähre legte mittags ab. Am Kai sah niemand auf."
+        let host = try makeFolderBook(
+            content: "<html><body><p>\(text)</p></body></html>", chapters: [Chapter(title: "Fähre", text: text)]
+        )
+        host.coordinator.reader?.language = "de"
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        XCTAssertEqual(host.coordinator.ownPage?.path, "content.html")
+        let language = await answer(host, "return document.body.lang")
+        XCTAssertEqual(language, "de")
     }
 
     /// A document that asks to go elsewhere by itself, with a refresh to

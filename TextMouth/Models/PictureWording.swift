@@ -217,6 +217,12 @@ enum PictureWording {
         InterfaceText.line("describePictures.describing", "Describing pictures…")
     }
 
+    /// Protecting a book and removing its download share this refusal.
+    static var waitForDescriptions: String {
+        // Translators: Password or download removal refused during captions.
+        InterfaceText.line("describePictures.wait", "Wait for TextMouth to finish describing this book’s pictures, then try again.")
+    }
+
     /// Announced from time to time while a long run goes on
     /// (`PictureProgressPace`), so a listener knows it is still at work.
     static func progress(done: Int, total: Int) -> String {
@@ -250,6 +256,13 @@ enum PictureWording {
     static var stopped: String {
         // Translators: Announced before described/left counts when Describe Pictures is interrupted.
         InterfaceText.line("describePictures.stopped", "Stopped describing pictures.")
+    }
+
+    /// What a quit of the Mac app waits for while a book is described
+    /// (`QuitHoldWording`).
+    static var savingAtQuit: String {
+        // Translators: Follows "TextMouth is finishing up before it quits:". Lowercase, no full stop.
+        InterfaceText.line("describePictures.savingAtQuit", "saving the picture descriptions written so far")
     }
 
     /// Only the file immediately preceding the new one is kept.

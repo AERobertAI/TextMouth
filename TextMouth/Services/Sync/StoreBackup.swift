@@ -225,7 +225,8 @@ struct StoreBackup: Sendable {
     /// Every file of the package at `package` that the manifest holds, by path. Throws
     /// `SyncProblem.damaged` when it holds a symbolic link, so such a book isn't backed up.
     static func files(of package: URL, source: String? = nil) throws -> [PackageFile] {
-        withoutDerivedText(ofProtectedBookIn: try listedFiles(of: package, source: source)).sortedStably { $0.path < $1.path }
+        guard !DataDirectoryLocation(package).overlapsTemporaryBooks else { throw CocoaError(.fileReadNoPermission) }
+        return withoutDerivedText(ofProtectedBookIn: try listedFiles(of: package, source: source)).sortedStably { $0.path < $1.path }
     }
 
     /// Every regular file of the package at `package` but the ones left out, found without reading any of
@@ -293,8 +294,18 @@ struct StoreBackup: Sendable {
     /// library (FR41). A package whose own file has no password is whole.
     private static func withoutDerivedText(ofProtectedBookIn files: [PackageFile]) -> [PackageFile] {
         guard isProtected(files) else { return files }
-        // The text a person edited is the book's words too (FU26).
-        return files.filter { ($0.confirmedSource || !isDerivedText($0.path)) && $0.path != EditedTextTravel.fileName }
+        // A wrapper already holds all the source files. An older device
+        // may still have separate copies of the text or its companions.
+        let wrapped = files.contains { $0.role == "content" && !$0.path.contains("/") && SealedFile.recognizes($0.url) }
+        return files.filter { file in
+            if !file.confirmedSource && isDerivedText(file.path) { return false }
+            if wrapped {
+                return file.role == "record" || file.path == SealedText.name || file.path == SealedText.optOut
+                    || (file.role == "content" && !file.path.contains("/") && SealedFile.recognizes(file.url))
+            }
+            return file.path != EditedTextTravel.fileName && !PackageFileNames.isPictureDescriptionsFile(file.path)
+                && !PackageFileNames.isTranscriptFile(file.path)
+        }
     }
 
     /// Whether the book's own file among `files` has a password.
@@ -304,7 +315,10 @@ struct StoreBackup: Sendable {
 
     /// Whether the book file at `url` has a password.
     static func isProtected(_ url: URL) -> Bool {
-        BookFormat.detect(from: url).map { ProtectionDetector.isProtected(fileAt: url, format: $0) } ?? false
+        // A folder publication can have a name with no extension. Its
+        // contents no longer identify its format after protection.
+        BookFormat.detect(from: url).map { ProtectionDetector.isProtected(fileAt: url, format: $0) }
+            ?? SealedFile.recognizes(url)
     }
 
     /// The bytes of the files of the package at `package`, for the backup's order; 0 when it can't be read.
@@ -657,7 +671,7 @@ struct StoreBackup: Sendable {
     /// duplicate check repaired the local row (B269). Only the device
     /// that made this exact, unchanged backup can vouch for the edit.
     static func needsAudioCorrection(_ content: SyncContent, of book: Book, held: String?, storeID: UUID) -> Bool {
-        guard book.format.isAudio, content.format.isAudio, content.audioImportHash == nil,
+        guard book.belongsToSharedLibrary, book.format.isAudio, content.format.isAudio, content.audioImportHash == nil,
               content.md5Hash != book.md5Hash, !content.md5Hash.isEmpty, !book.md5Hash.isEmpty,
               held == content.manifest, let pointer = StoreFetch.pointer(in: book.tmbDirectory),
               pointer.storeID == storeID, pointer.bookID == book.id, pointer.madeHere == true,
@@ -762,6 +776,7 @@ struct StoreBackup: Sendable {
     /// One whose files aren't here has no times either, and none of them was replaced: noted as deleted, they would go from
     /// the other devices too. So every file of a replacement is here, as `StoreFetch.carryPointer` leaves it, and there is one.
     func handOn(_ result: StoreBackupResult, bookID: UUID, to new: URL) throws {
+        guard !DataDirectoryLocation(new).overlapsTemporaryBooks else { throw CocoaError(.fileWriteNoPermission) }
         guard let carried = StoreFetch.storedPointer(in: new)?.files, !carried.isEmpty,
               carried.allSatisfy({ $0.onThisDevice && $0.modified == 0 }) else { return }
         try StoreFetch.handOn(StorePointer(
@@ -807,6 +822,7 @@ extension StoreBackup {
     ///   doubt could then cost a download, up to the whole library's, so the look ends there.
     /// - Throws: why a doubtful copy can't be read or replaced now. A later look tries again.
     func sendDamagedFilesAgain(of package: URL, bookID: UUID, mayFetch: @Sendable (_ bytes: Int64) -> Bool) async throws -> Bool {
+        guard !DataDirectoryLocation(package).overlapsTemporaryBooks else { throw CocoaError(.fileReadNoPermission) }
         let bookFolder = folder.bookFolder(bookID)
         // What a listing leaves behind goes at once: a look over 1,000 books of 20 files held 130 MB more by its end (FU128).
         guard let pointer = StoreFetch.pointer(in: package), pointer.storeID == storeID, pointer.bookID == bookID,

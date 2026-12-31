@@ -93,6 +93,27 @@ class CommandTests(unittest.TestCase):
         self.assertEqual((status, len(ran)), (1, 2), output)
 
 
+class OtherCopiesTests(unittest.TestCase):
+    """The system must find only the copy of the app under test."""
+
+    def test_every_other_built_copy_is_forgotten_and_the_tested_one_is_not(self):
+        ran = []
+
+        def fake(command):
+            ran.append(command)
+            return 0, ""
+
+        with tempfile.TemporaryDirectory() as folder:
+            build = Path(folder).resolve()
+            tested, hosted, candidate = (build / name / "TextMouth.app" for name in ("mac-ui", "Debug", "candidate"))
+            for app in (tested, hosted, candidate):
+                (app / "Contents").mkdir(parents=True)
+            lines = runner_mac_ui.forget_other_copies(tested, run=fake, build=build)
+        self.assertEqual(ran, [[runner_mac_ui.LSREGISTER, "-u", str(app)] for app in (hosted, candidate)])
+        self.assertEqual(len(lines), 2)
+        self.assertIn(str(hosted), lines[0])
+
+
 class AppLinesTests(unittest.TestCase):
     """What a failed run says of the app."""
 

@@ -289,13 +289,14 @@ Its rotors reach every row.
 ### Show Headings
 <!-- id: reader-show-headings; keys: heading list, Actions menu, Skip Section, Include Section, Show levels, level filter; src: TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift -->
 
-VoiceOver starts on the current heading, or the first.
-Each row offers Go To and [Skip Section](reader-book-end.md#sections-you-skip) or Include Section in its context menu and VoiceOver's Actions menu (VO-Command-Space).
-Its hint says "Goes to this heading and closes the list."
-Show levels appears for two or more levels and offers only those in the book.
-With levels 1, 2 and 3 it offers Level 1, Levels 1 to 2, and All levels.
-Current Heading brings the list and VoiceOver back to the heading being read.
-Its key is Control-C in this list alone.
+VoiceOver starts on the current heading or the first.
+Each row's hint is "Goes to this heading and closes the list."
+Its context menu and VoiceOver's Actions menu (VO-Command-Space) offer Go To and [Skip Section](reader-book-end.md#sections-you-skip) or Include Section.
+VoiceOver says "Skipped" on that heading and each subheading.
+Include Section on any restores and names the whole section.
+Show levels offers the book's levels if it has at least two.
+For 1, 2 and 3 it offers Level 1, Levels 1 to 2, and All levels.
+Current Heading (Control-C here only) returns the list and VoiceOver to the heading being read.
 The list stays open and playback is unchanged.
 
 ### Show Bookmarks
@@ -362,10 +363,10 @@ Reset removes the book's own speed and pitch together, and says where they went:
 <!-- id: reader-go-back; keys: Command-[, Return button, last jump, previous position, undo jump, link within the book; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift -->
 
 Go Back (Command-[), in the Navigate menu, and the toolbar's Return button, which VoiceOver calls "Return to previous reading position" and which is there only while there is a place to return to, take a reader back to where its last jump began.
-The jump may have been to a search result, a heading, a bookmark, a page, a percent, or a time.
+The jump may have been to a search result, a heading, a bookmark, a page, a percent, a time, or another device's place.
 VoiceOver says "Returned to previous position."
 Only the last jump is remembered, and Go Back with no place to return to says "No previous position to return to."
-After a jump to a Markdown footnote or a link within the book's own pages, Go Back (Command-Left Bracket) brings the text and VoiceOver back to the very link you pressed.
+After a jump to a Markdown footnote or a link within the book's own pages, Go Back brings the text and VoiceOver back to the very link you pressed.
 Speech keeps its place.
 A second Go Back then takes the speech back from its own last jump, if it made one.
 
@@ -374,15 +375,16 @@ A second Go Back then takes the speech back from its own last jump, if it made o
 
 The Book menu holds:
 
-- Edit Text in Default Editor and Edit Text With…, available for a text book and a transcribed audiobook, a feed's episode included, but not a feed's article,
+- Edit Text in Default Editor and Edit Text With…, for unprotected text books except feed articles, and transcribed audiobooks including episodes,
 - then Transcribe Audio…, available for an audiobook and named Retranscribe Audio… once it has a transcript,
 - Attach Transcript…, available for the audiobooks Transcribe Audio… is available for (see [Transcribing an audiobook](transcribing.md)),
 - Clean Up Transcript (Experimental)… and Delete Transcript…, for a transcribed one,
 - [Describe Pictures…](describing-pictures.md), for books whose pictures TextMouth can use,
 - Edit Audio…, for an audiobook other than a feed's episode (see [Editing audio](editing-audio.md)),
 - Move to Library…, for an episode or article downloaded in its feed (see [Feed, episode, and article commands](feed-commands.md)),
-- [Reload from Web](book-information.md#web-address-and-reading), for a book added from a web address,
-- and last Remove Password…, for a book you unlocked with its password (see [Documents protected by a password](import-progress-and-errors.md#documents-protected-by-a-password)).
+- [Reload from Web](book-information.md#web-address-and-reading), for a book with a web address,
+- [Protect with Password… or Change Password…](book-passwords.md),
+- and Remove Password… for a book you unlocked.
 
 File menu, Export… exports the reader's book.
 

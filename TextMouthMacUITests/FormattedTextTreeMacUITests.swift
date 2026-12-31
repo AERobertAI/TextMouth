@@ -24,7 +24,7 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     /// Opens the sample book as Finder does, which imports it and shows its reader, has the reader show formatted text,
     /// and checks what the web view's tree holds. (File, Open Book… would only add it to the library.)
     func testTheTreeHoldsTheBooksParts() throws {
-        let app = try launch(opening: URL(fileURLWithPath: FormattedTreeSample.path))
+        let app = try launch(opening: Self.ownBook("FormattedTreeSample.md"))
         waitForReader(of: FormattedTreeSample.title, in: app)
         pressSwitchKey(in: app)
         let web = app.webViews.firstMatch
@@ -38,14 +38,13 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     }
 
     /// A book opened while TextMouth isn't running, as from Finder, shows a window, each time: the first launch finds an
-    /// empty library, the later ones a library with books and windows that must not come back. The books are the
-    /// repository's, not the tree's, so the two tests import nothing twice; the first comes again at the end, as a book
-    /// that the library has already.
+    /// empty library, the later ones a library with books and windows that must not come back. The first book comes again
+    /// at the end, as one that the library has already.
     func testABookOpenedWhileNotRunningShowsAWindow() throws {
-        let folder = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent()
+        let books = ["alice.epub", "pride.txt", "frankenstein.html", "alice.docx"].map { ($0, Self.ownBook($0)) }
         var windowless: [String] = []
-        for name in ["alice.epub", "pride.txt", "frankenstein.html", "alice.docx", "alice.epub"] {
-            let app = try launch(opening: folder.appendingPathComponent(name))
+        for (name, book) in books + books.prefix(1) {
+            let app = try launch(opening: book)
             let began = Date()
             let came = app.windows.firstMatch.waitForExistence(timeout: Self.launchPatience)
             // Each launch leaves its line in the log, so that a slow window is seen as well as a missing one.
@@ -56,13 +55,63 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertTrue(windowless.isEmpty, "No window for \(windowless.count) of 5 launches:\n\(windowless.joined(separator: "\n"))")
     }
 
+    /// After TextMouth was ended by force, macOS opens its windows again at the next launch, whatever the app asks for at an
+    /// ordinary quit: a reader that had been open for 20 s or longer came back alone, without the Library (B384). After 3 and
+    /// 10 s none did, so the reader stays open for 30 here.
+    func testNoReaderComesBackAfterTextMouthWasEndedByForce() throws {
+        // An ordinary quit first, so that no window of an earlier test is running or remembered.
+        let earlier = try launch()
+        XCTAssertTrue(earlier.windows.firstMatch.waitForExistence(timeout: Self.patience), "No window:\n\(earlier.debugDescription)")
+        earlier.typeKey("q", modifierFlags: .command)
+        XCTAssertTrue(earlier.wait(for: .notRunning, timeout: Self.patience), "TextMouth didn't quit")
+
+        let read = try launch(opening: Self.ownBook("format-samples/fb2/harbour-utf8.fb2"))
+        waitForReader(of: "Harbour Notes by A. Sample", in: read)
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 30))
+        // XCTest ends the app by force.
+        read.terminate()
+        XCTAssertTrue(read.wait(for: .notRunning, timeout: Self.patience), "TextMouth didn't end")
+
+        let app = try launch()
+        let library = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Library'")).firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: Self.patience), "No Library:\n\(app.debugDescription)")
+        let reader = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Book: '")).firstMatch
+        XCTAssertFalse(reader.waitForExistence(timeout: 3), "The reader came back")
+    }
+
+    /// The Library and a book's window open where and as large as they were left (B385). SwiftUI forgets that for windows that
+    /// don't come back by themselves, as these don't (B384), and it centers a new window, so the place is looked at too.
+    func testWindowsOpenAsTheyWereLeft() throws {
+        var left: [String: CGRect] = [:]
+        for book in ["format-samples/fb2/tariff-office.fb2", "format-samples/odt/handwritten.odt"].map(Self.ownBook) {
+            let app = try launch()
+            for title in ["Library", "Book: "] {
+                if title != "Library" { app.open(book) }
+                let window = app.windows.matching(NSPredicate(format: "title BEGINSWITH %@", title)).firstMatch
+                XCTAssertTrue(window.waitForExistence(timeout: Self.launchPatience), "No window \(title):\n\(app.debugDescription)")
+                // A window that has just come may still move.
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 3))
+                if let frame = left[title] {
+                    XCTAssertEqual(window.frame, frame, title)
+                    continue
+                }
+                let opened = window.frame
+                let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 1)).withOffset(CGVector(dx: -2, dy: -2))
+                corner.click(forDuration: 0.4, thenDragTo: corner.withOffset(CGVector(dx: -90, dy: 60)))
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 2))
+                left[title] = window.frame
+                XCTAssertNotEqual(window.frame.size, opened.size, "\(title) kept its size, so nothing is proven")
+            }
+            app.typeKey("q", modifierFlags: .command)
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 20), "TextMouth didn't quit")
+        }
+    }
+
     /// View > Show Text As chooses how the text shows, by the menu's own keys, as a VoiceOver user goes through it, and by the
     /// pointer. Each way chooses Formatted Text from Plain Text. One that fails doesn't stop the other, and its line in the log
     /// says what came of it.
     func testTheViewMenuChoosesHowTheTextShows() throws {
-        // A book of its own: opened again, the tree's would bring up the question about a duplicate.
-        let book = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("sample.md")
-        let app = try launch(opening: book)
+        let app = try launch(opening: Self.ownBook("sample.md"))
         waitForReader(of: "sample", in: app)
         choose("the menu's keys", in: app) {
             app.menuBars.menuBarItems["View"].click()
@@ -83,10 +132,9 @@ final class FormattedTextTreeMacUITests: XCTestCase {
     /// the Sleep Timer; its own key then closes it, and none of the others comes up. Until 0.6.20 the second waited, unseen and
     /// unsaid, for the first to be closed. Each press leaves its line in the log.
     func testAnotherPanelsKeyTakesTheFirstPanelsPlace() throws {
-        // A book of its own, as above; a reader's title names the author too.
+        // A reader's title names the author too.
         let title = "The Lighthouse Operator's Handbook by Harriet Pemberton"
-        let book = URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent("test_book.docx")
-        let app = try launch(opening: book)
+        let app = try launch(opening: Self.ownBook("test_book.docx"))
         waitForReader(of: title, in: app)
         let sheet = app.sheets.firstMatch
         for (key, panel) in [("h", "Headings"), ("b", "Bookmarks"), ("t", "Sleep Timer")] {
@@ -130,16 +178,25 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         app.typeKey("r", modifierFlags: [.option, .command])
     }
 
-    /// Launches the app the script names by opening `file`, tracing its debug log, without what was open last time.
+    /// The names given to `ownBook(_:)`: the tests of a run share a library.
+    private static var opened: Set<String> = []
+
+    /// The repository's sample `name`, for one test and one launch alone. Opened again, a book brings up the question about a
+    /// duplicate, and no reader.
+    private static func ownBook(_ name: String) -> URL {
+        XCTAssertTrue(opened.insert(name).inserted, "\(name) has been opened before, so TextMouth asks about a duplicate")
+        return URL(fileURLWithPath: FormattedTreeSample.path).deletingLastPathComponent().appendingPathComponent(name)
+    }
+
+    /// Launches the app the script names, by opening `file` if there is one, tracing its debug log.
     /// Skips unless the script's variables are set.
-    private func launch(opening file: URL) throws -> XCUIApplication {
+    private func launch(opening file: URL? = nil) throws -> XCUIApplication {
         let environment = ProcessInfo.processInfo.environment
         try XCTSkipUnless(environment[Self.allowedVariable] == "1", "Only runner_mac_ui.py runs this, on a GitHub runner.")
         let path = try XCTUnwrap(environment[Self.appVariable], "The script names the app in \(Self.appVariable)")
         let app = XCUIApplication(url: URL(fileURLWithPath: path))
         app.launchEnvironment = ["TEXTMOUTH_TRACE_LOG": "1"]
-        app.launchArguments = ["-ApplePersistenceIgnoreState", "YES"]
-        app.open(file)
+        if let file { app.open(file) } else { app.launch() }
         return app
     }
 }

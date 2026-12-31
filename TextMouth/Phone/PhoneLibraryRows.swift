@@ -251,9 +251,9 @@ final class PhoneLibraryRows: ObservableObject {
         ) { [weak self] _ in
             self?.libraryChanged()
         }
-        // `$library` publishes before the library changes, so the change is
+        // The library sends the new value before storing it, so the change is
         // read a turn of the main queue later, once it is in place.
-        library.$library
+        library.libraryPublisher
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -263,7 +263,7 @@ final class PhoneLibraryRows: ObservableObject {
             .store(in: &subscriptions)
         // A feed subscribed, refreshed, or unsubscribed, and an item downloaded, played, or deleted (FR53): the engine
         // publishes for these, never for how far a download has got, so the rows are built again only when it matters.
-        // Read a turn later, as `$library` is, once the change is in place.
+        // Read a turn later, as for the library, once the change is in place.
         library.feeds.objectWillChange
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in

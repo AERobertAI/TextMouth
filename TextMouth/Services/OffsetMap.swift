@@ -72,6 +72,23 @@ struct OffsetMap: Equatable {
         return OffsetMap(points: edges, mapsWholeSpans: true)
     }
 
+    /// Carry silent marks through an edit when a rule can pronounce them.
+    /// Retaining a mark on both sides moves the edit's edges equally and
+    /// preserves its delta. A mark at a shared edge follows the first span
+    /// and precedes the second. Both maps have their edges in source order.
+    mutating func carryDeletions(through edit: inout OffsetMap) {
+        guard edit.hasChanges else { return }
+        let shifted = edit.points.enumerated().map { index, point in
+            let source = point.targetPos + point.cumulativeDelta
+            let startsSpan = edit.mapsWholeSpans && index.isMultiple(of: 2)
+            let unit = startsSpan ? source : source - 1
+            return (point.targetPos + toSource(unit) - unit, point.cumulativeDelta)
+        }
+        self = OffsetMap(points: points.map { (edit.mapped($0.targetPos, fromSource: true), $0.cumulativeDelta) },
+                         mapsWholeSpans: true)
+        edit = OffsetMap(points: shifted, mapsWholeSpans: edit.mapsWholeSpans)
+    }
+
     /// Find the last boundary at or before this offset. Whole spans are
     /// ordered in both texts, including a shared end and start.
     private func mapped(_ offset: Int, fromSource: Bool) -> Int {

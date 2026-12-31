@@ -137,26 +137,39 @@ enum LibraryCategory: String, CaseIterable, Codable {
 /// Per-window navigation state (folder path, category, search) lives in the views.
 @MainActor
 final class LibraryViewModel: ObservableObject {
+    /// Survives replacing the entire library, including a reset to an empty one.
+    let home: LibraryHome
     /// The Mac uses the system Trash and never scans the phone's store.
-    var recentlyDeleted: RecentlyDeletedBooks? = ThisDevice.isPhone ? RecentlyDeletedBooks() : nil
-    /// Every change is offered first to `listCache`, so no Library window
-    /// reads a list derived from the library before it (TODO PERF10), then
-    /// to `bookUpdates`, which keeps the readers with a book open up to date
-    /// with its row (TODO P10).
+    var recentlyDeleted: RecentlyDeletedBooks?
     /// Where the Library window, on the iPhone the Library screen, is now:
     /// the view and folder it shows, which it sets as it moves and Search
     /// Library's "Search in" reads (DR02); nil until a Library has shown.
     /// With several Library windows open it is the one that moved last.
     var shownLocation: LibraryLocation?
 
-    @Published var library = Library() {
+    /// Published sends the new value before didSet. Even the first subscriber
+    /// to see a reset must receive a library that still owns its home.
+    var library: Library {
+        get { libraryValue }
+        set {
+            // A private library never takes the place of the listener's.
+            guard LibraryHome.acceptsSharedWrite(home != .shared || newValue.home == .shared) else { return }
+            libraryValue = newValue.inHome(home)
+        }
+    }
+    /// Each change, including the initial value, as the reader sees it.
+    var libraryPublisher: Published<Library>.Publisher { $libraryValue }
+
+    /// Offer the change to the list cache before updating the open readers.
+    @Published private var libraryValue: Library {
         didSet {
-            listCache.libraryDidChange(from: oldValue, to: library)
-            bookUpdates.libraryDidChange(library)
+            listCache.libraryDidChange(from: oldValue, to: libraryValue)
+            bookUpdates.libraryDidChange(libraryValue)
+            if oldValue.folders != libraryValue.folders { noteFormerFolders(oldValue.folders) }
             // The sync's recorder compares the library with what it last
             // recorded, a moment after the last change; inert until a sync
             // folder is set up (FR43).
-            SyncCenter.shared.libraryDidChange()
+            if home == .shared { SyncCenter.shared.libraryDidChange() }
         }
     }
     /// The lists Library windows show, each derived once and kept until a
@@ -165,11 +178,14 @@ final class LibraryViewModel: ObservableObject {
     let listCache = LibraryListCache()
     /// Tells open readers when the library changes or moves their book.
     let bookUpdates = LibraryBookUpdates()
+    /// The folders renamed, moved or deleted since TextMouth opened: the ID of each by the path it had, by which an
+    /// import chosen for one finds it again (`folderNow(at:)`).
+    var formerFolders: [String: UUID] = [:]
     /// Begins work the system must let finish should the app leave the
     /// screen, and returns what ends it (`PhoneLifeCycle.beginHold`): a
     /// folder move holds the iPhone app until the index on disk names every
-    /// package's new place (`performLibraryTransition`). With nothing
-    /// installed, as on the Mac, it holds nothing.
+    /// package's new place (`performLibraryTransition`). The device stays
+    /// awake meanwhile (`LibraryWorkPower`).
     var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
     /// Keeps the cloud notes saying whether sync is on (`observeSyncStatus()`, FR43).
     var syncStatusSubscription: AnyCancellable?
@@ -212,7 +228,7 @@ final class LibraryViewModel: ObservableObject {
     /// instead of changing the library, so a playing reader no longer
     /// publishes this model once a second.
     let livePositions = LiveReadingPositions()
-    /// What the library alert says. Only `presentAlert(_:title:keeping:shown:)` sets it and
+    /// What the library alert says. Only `presentWaiting()` sets it and
     /// the title, so no message takes another's place before it is heard.
     @Published private(set) var errorMessage: String?
     /// The library alert's title, or nil for "Error", which most of its
@@ -241,6 +257,15 @@ final class LibraryViewModel: ObservableObject {
             }
         }
     }
+    /// The Library windows the alert came up in, the question of Remove, the options of the index recovery, and the password
+    /// sheet (`placePasswordSheet(chosenIn:)`). With two windows open, only that one shows it
+    /// (`LibraryWindowRouter.shows(_:whatCameUpIn:)`): both did until 0.6.21 (FU145).
+    private(set) weak var alertWindow: PlatformWindow?
+    weak var removalWindow: PlatformWindow?
+    weak var recoveryWindow: PlatformWindow?
+    weak var passwordWindow: PlatformWindow?
+    /// Knows the open Library windows. A test gives its own.
+    var windowRouter = LibraryWindowRouter.shared
     /// Runs work once the alert, or a question's sheet, has closed: a moment
     /// after its binding fell. A test of the order things come in gives a
     /// shorter wait.
@@ -248,7 +273,7 @@ final class LibraryViewModel: ObservableObject {
     /// Whether the library alert shows or, for a moment more, still closes.
     @Published private(set) var isAlertUp = false
     /// The messages the library alert has still to show, oldest first
-    /// (`presentAlert(_:title:keeping:shown:)`). Only the visible alert needs publishing.
+    /// (`presentAlert`). Only the visible alert needs publishing.
     /// A slice drops one group without shifting every following message.
     private var waitingAlerts: ArraySlice<WaitingAlert> = []
     /// Book IDs currently open in a reader window. A book that leaves it
@@ -371,7 +396,7 @@ final class LibraryViewModel: ObservableObject {
     /// `books`, including books skipped as duplicates. Pass nil if anything
     /// is unaccounted for.
     /// - Returns: The files that stay on this device, for the alert that tells
-    ///   of the end to offer again (`presentAlert(_:title:keeping:shown:)`).
+    ///   of the end to offer again (`presentAlert`).
     @discardableResult
     func endImport(of sources: [URL], wholeIn books: [UUID]?) -> [URL] {
         importEnded?(sources, books) ?? []
@@ -391,7 +416,8 @@ final class LibraryViewModel: ObservableObject {
     var lockedArrivals: [UUID] = []
 
     /// The question about protected books being added, while one waits for
-    /// its answer (FR41, `ImportPasswordRequest`); each Library window shows it as a sheet.
+    /// its answer (FR41, `ImportPasswordRequest`): a sheet, on the Mac of one
+    /// Library window (`passwordWindow`).
     @Published var importPasswordRequest: ImportPasswordRequest? {
         didSet { importQuestionsChanged() }
     }
@@ -554,6 +580,8 @@ final class LibraryViewModel: ObservableObject {
     /// Hears of each change of "Say column names before cells" (FR58, FR25,
     /// `observeColumnNamesSwitch()`).
     var columnNamesObserver: PreferenceObserver?
+    /// A global opt-out also retires readings made before the change.
+    private var sealedTextObserver: PreferenceObserver?
     /// The library's books with tables being read again as the switch says,
     /// while they are (`followColumnNamesSwitch(in:atLaunch:access:)`).
     var columnNamesPass: Task<Void, Never>?
@@ -572,7 +600,8 @@ final class LibraryViewModel: ObservableObject {
     /// then provisional and index writes are suspended. Only the recovery
     /// actions in LibraryViewModel+IndexRecovery change it.
     @Published var indexRecovery: LibraryIndexRecovery?
-    /// Presents the index recovery options (a sheet in the library window).
+    /// Presents the index recovery options (a sheet, on the Mac of one
+    /// Library window, `recoveryWindow`).
     @Published var showIndexRecoveryOptions = false
 
     /// Why the data directory can't be used, while it can't (FR02): at
@@ -728,12 +757,16 @@ final class LibraryViewModel: ObservableObject {
     init(
         initializeServices: Bool = true,
         dataDirectoryEnvironment: DataDirectoryEnvironment = .app,
-        importProgress: ImportProgress = ImportProgress()
+        importProgress: ImportProgress = ImportProgress(),
+        home: LibraryHome = .shared
     ) {
+        self.home = home
+        libraryValue = Library(home: home)
+        recentlyDeleted = home == .shared && ThisDevice.isPhone ? RecentlyDeletedBooks() : nil
         self.importProgress = importProgress
-        runsBackgroundWork = initializeServices
+        runsBackgroundWork = initializeServices && home == .shared
         self.dataDirectoryEnvironment = dataDirectoryEnvironment
-        guard initializeServices else { return }
+        guard runsBackgroundWork else { return }
         // Migrate from old sandbox container if needed (before loading library)
         migrateFromSandboxContainer()
 
@@ -758,7 +791,7 @@ final class LibraryViewModel: ObservableObject {
     /// (`startupMaintenanceDidEnd()`). It runs once: at launch, or on the Try
     /// Again that first finds the library.
     func startLibrary() {
-        guard !hasStartedLibrary else { return }
+        guard home == .shared, !hasStartedLibrary else { return }
         hasStartedLibrary = true
 
         // Ensure directory structure exists on first launch
@@ -812,6 +845,10 @@ final class LibraryViewModel: ObservableObject {
         // The library's tables follow "Say column names before cells"
         // (FR58, FR25), and its documents the Documents switches (DR15, DR16).
         observeReadingSwitches()
+        let preferences = TextMouthRuntime.current.preferences
+        sealedTextObserver = PreferenceObserver(keys: [SealedText.preference.key], in: preferences) { [weak self] _ in
+            if !SealedText.preference.read(from: preferences) { self?.lookForProtectedBooks() }
+        }
         // Once the rows are measured, the books Books Finished counts at
         // 100 percent are put at their ends, once (TODO P07), and then
         // Search Library's texts are prepared in the background.
@@ -876,6 +913,10 @@ final class LibraryViewModel: ObservableObject {
     private struct WaitingAlert {
         let message: String
         let title: String?
+        /// A complete archive summary already has its own count.
+        var batchSummary = false
+        /// Non-nil for a list of file errors whose first is `message`.
+        var moreFailures: ArraySlice<String>?
         /// An alert with its own buttons stays with its presenter. Only
         /// its place in this same queue belongs to the library (B101).
         var presenter: UUID?
@@ -932,11 +973,21 @@ final class LibraryViewModel: ObservableObject {
     ///
     /// `files` are those it tells of that another app sent and that stay on
     /// the iPhone, whose alert then offers to try them again (B274).
-    func presentAlert(_ message: String, title: String? = nil, keeping files: [URL] = [], shown: AnnouncementResults.Work? = nil) {
+    func presentAlert(
+        _ message: String, title: String? = nil, keeping files: [URL] = [], batchSummary: Bool = false,
+        moreFailures: ArraySlice<String>? = nil, shown: AnnouncementResults.Work? = nil
+    ) {
         let failedAgain = title == ImportProgressWording.nothingImportedTitle && !files.isEmpty
             && filesTriedAgain.isSuperset(of: files.map(\.lastPathComponent))
         let message = failedAgain ? SentenceWording.joined([ImportProgressWording.failedAgain, message]) : message
-        queue(WaitingAlert(message: message, title: title, keeping: files, shown: shown))
+        queue(WaitingAlert(message: message, title: title, batchSummary: batchSummary, moreFailures: moreFailures, keeping: files, shown: shown))
+    }
+
+    /// Keep the reasons separate until we know how many are waiting
+    /// together. An error itself may contain several lines.
+    func presentAlert(_ failures: [String], title: String?, keeping files: [URL]) {
+        guard let first = failures.first else { return }
+        presentAlert(first, title: title, keeping: files, moreFailures: failures.dropFirst())
     }
 
     /// Says in the library alert, under "Book Imported", what the import of
@@ -1084,18 +1135,28 @@ final class LibraryViewModel: ObservableObject {
             phoneAlertPresenter = presenter
             return
         }
-        let together = waitingAlerts.prefix {
-            $0.presenter == nil && $0.title == oldest.title && ($0.notice == nil) == (oldest.notice == nil)
+        let together = oldest.batchSummary ? waitingAlerts.prefix(1) : waitingAlerts.prefix {
+            !$0.batchSummary && $0.presenter == nil && $0.title == oldest.title
+                && ($0.notice == nil) == (oldest.notice == nil) && ($0.moreFailures == nil) == (oldest.moreFailures == nil)
         }
         waitingAlerts.removeFirst(together.count)
         // Release the slice's backing storage when the queue drains.
         if waitingAlerts.isEmpty { waitingAlerts = [] }
         let notices = together.compactMap(\.notice)
-        // One book is told of in its import's own words, without its name.
-        let lines = notices.count > 1 ? ImportedBookNotice.lines(for: notices) : together.map(\.message)
+        // Count the first book too, before grouping notices with the same wording.
+        var batch = ImportProgressWording.BatchNames()
+        let lines: [String]
+        if notices.count > 1 {
+            lines = ImportedBookNotice.lines(for: batch.take(notices))
+        } else if oldest.moreFailures != nil {
+            lines = batch.take(together.flatMap { [$0.message] + ($0.moreFailures ?? []) })
+        } else {
+            lines = together.map(\.message)
+        }
         errorTitle = notices.count > 1 ? ImportProgressWording.booksImportedTitle : oldest.title
-        errorMessage = lines.joined(separator: "\n")
+        errorMessage = (lines + batch.remainder).joined(separator: "\n")
         errorFiles = together.flatMap(\.keeping)
+        alertWindow = windowRouter.libraryWindowInFront
         showError = true
         for alert in together { alert.shown?() }
     }
@@ -1245,8 +1306,7 @@ final class LibraryViewModel: ObservableObject {
     /// Saves the library, and then the record of the row at `index`.
     @inline(never)
     private func saveBookUpdate(at index: Int) {
-        save()
-        LibraryPersistenceService.saveBookInfo(for: library.books[index])
+        home.save(library, updating: library.books[index])
     }
 
     // MARK: - Persistence
@@ -1254,7 +1314,7 @@ final class LibraryViewModel: ObservableObject {
     /// Save the library index, debounced to avoid rapid repeated writes.
     /// Position updates happen very frequently; this coalesces them.
     func save() {
-        LibraryPersistenceService.save(library)
+        home.save(library)
     }
 
     /// Route externally edited config paths through the same validated migration
@@ -1630,6 +1690,13 @@ enum LibraryViewModelWording {
     static func stillNotAvailable(_ explanation: String) -> String {
         // Translators: Announced after Try Again on Library Not Available screen. %@: reason sentence.
         InterfaceText.line("libraryViewModel.stillNotAvailable", "The library is still not available. \(explanation)")
+    }
+
+    /// What to do when TextMouth can't go on as it is: it couldn't open again
+    /// on another library, or an update has replaced it while it ran.
+    static var openAgain: String {
+        // Translators: Last sentence of Use This Library relaunch failure. Also alone in Terminal.
+        InterfaceText.line("libraryViewModel.quitOpenAgain", "Quit TextMouth and open it again.")
     }
 
     /// What VoiceOver hears when the library is found again.

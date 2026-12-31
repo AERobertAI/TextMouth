@@ -35,6 +35,15 @@ Each is deleted when its reader window closes, and any that a crash left behind 
 
 Import Staging: the packages imports are building, while the data directory is on the same disk as this folder: the startup disk, which also holds the folders of iCloud Drive and other cloud drives.
 A data directory on another drive keeps them in its own library folders instead, so a new book is always put in place with one rename on one disk.
+Reading a book you [protected in TextMouth](book-passwords.md) can also unpack it into Import Staging, even for a library on another disk.
+The temporary folder is private to this user and TextMouth asks the system to leave Import Staging out of backups.
+
+### Password Changes
+<!-- id: device-password-changes; keys: password, stopped save, interrupted, package; src: TextMouth/Services/Protection/BookProtection.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Password Changes lets TextMouth finish a save interrupted while setting, changing or removing a password.
+It records the book's identifier, the temporary folder's name and checksums for the two versions.
+It holds no password or book text.
 
 ### Archive Extraction on this Mac
 <!-- id: archive-extraction-this-mac; keys: ZIP import, unzip, same disk; src: TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/ImportScratchSpace.swift -->
@@ -138,6 +147,13 @@ Opening it may close TextMouth again."
 TextMouth leaves the book alone until its file, TextMouth, or the system changes.
 Opening the book and Redo Text Extraction still read it, and a reading that ends well removes the note.
 Quitting, and leaving the app on the iPhone, remove the notes first.
+
+### Terminal
+<!-- id: this-mac-terminal; keys: tmouth delete, socket, command, running app; src: TextMouth/Platform/macOS/Terminal/AppChannel.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Terminal: a single file named app, through which [`tmouth delete`](terminal.md#removing-books) reaches TextMouth while it is open.
+Only your user account can open the folder.
+It holds nothing of yours, and TextMouth makes the file anew each time it starts.
 
 ### Kept Books.json
 <!-- id: kept-books-json; keys: Keep on This Mac, Download Now, cloud, local choice; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/KeptBooks.swift -->
@@ -248,5 +264,6 @@ Time Machine leaves it out of backups.
 ## ProtectionLooks.json
 <!-- id: protection-looks-json; keys: password, protected book, encrypted, Caches; src: TextMouth/Parsers/UnlockedSources.swift -->
 
-~/Library/Caches/com.textmouth.TextMouth/ProtectionLooks.json: which of your books' files need a password, so that TextMouth looks into a file again only once its size or date has changed.
+~/Library/Caches/com.textmouth.TextMouth/ProtectionLooks.json records which files need a password.
+TextMouth can look again when a file's number, format, size or date changes.
 It holds no password.

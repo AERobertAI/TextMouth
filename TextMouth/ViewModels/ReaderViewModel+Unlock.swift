@@ -11,6 +11,14 @@ extension ReaderViewModel {
     /// stays unlocked here once that window closes.
     func mustUnlockFirst() -> Bool {
         if !holdsUnlockedBook && !hasClosed { holdsUnlockedBook = UnlockedSources.hold(book.bookFileURL) }
+        if holdsUnlockedBook {
+            libraryViewModel.protectEarlierNotes(of: book.id)
+            let record = libraryViewModel.bookByID(book.id) ?? book
+            book.bookmarks = record.bookmarks
+            let reading = record.openingBookmarks()
+            bookmarks = reading.marks
+            if reading.damaged { announceToVoiceOver(ProtectionWording.notesFailed) }
+        }
         return !holdsUnlockedBook && book.isLocked
     }
 
@@ -204,6 +212,11 @@ extension ReaderViewModel {
     /// password opens the book.
     func followRemovedPassword(newHash: String) {
         releaseUnlockedBook()
+        if let restored = libraryViewModel.bookByID(book.id) {
+            book.format = restored.format
+            book.bookmarks = restored.bookmarks
+            bookmarks = restored.readerBookmarks
+        }
         book.becomeBook(withoutPassword: newHash)
         if unlockPrompt != nil {
             unlockPrompt = nil

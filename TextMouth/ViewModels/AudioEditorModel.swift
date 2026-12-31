@@ -207,7 +207,7 @@ final class AudioEditorModel: ObservableObject {
         player: AudioEditorPlayback,
         store: UserDefaults,
         recorder: AudioEditorRecorder,
-        clipFolder: URL = AudioEditCaches.newClipFolder(),
+        clipFolder: URL? = nil,
         freeSpace: @escaping AudioEditorClip.FreeSpaceReader = AudioEditorClip.systemFreeSpace(at:),
         announce: @escaping @MainActor (String, NSAccessibilityPriorityLevel) -> Void
     ) {
@@ -218,7 +218,7 @@ final class AudioEditorModel: ObservableObject {
         self.player = player
         self.store = store
         self.recorder = recorder
-        self.clipFolder = clipFolder
+        self.clipFolder = clipFolder ?? AudioEditCaches.newClipFolder(home: session.home)
         self.freeSpace = freeSpace
         announcer = announce
         sessionChanges = session.objectWillChange.sink { [weak self] _ in

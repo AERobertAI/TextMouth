@@ -116,11 +116,12 @@ extension FileImportService {
         observer: ImportStepObserver? = nil
     ) throws -> ImportedBook {
         try ImportRun.perform(importing: source.packageURL.lastPathComponent, observer: observer) { run in
-            if let retained = try retainedPackage(matching: source),
-               let reinstated = try reinstate(retained, for: source, run: &run) {
-                return reinstated
-            }
-            return try importPackageCopy(source, run: &run)
+            var takenBack: ImportedBook?
+            if let retained = try retainedPackage(matching: source) { takenBack = try reinstate(retained, for: source, run: &run) }
+            let imported = try takenBack ?? importPackageCopy(source, run: &run)
+            // A text TextMouth made before the file had its password goes.
+            if imported.isLocked { BookProtection.discardDerivedReading(of: imported.book) }
+            return imported
         }
     }
 
@@ -167,7 +168,8 @@ extension FileImportService {
                 copied.info,
                 packageURL: staging.directory,
                 folderPath: "",
-                tmbName: staging.name
+                tmbName: staging.name,
+                home: .shared
             )
         } else {
             staged = try reconstructedBook(
@@ -188,7 +190,11 @@ extension FileImportService {
         // Publication renames this directory. If the volume cannot give
         // us its identity, err on the side of keeping the copy.
         let identity = FileIdentity(of: staging.directory)
-        var imported = try publishReadableBook(staged, from: staging, run: &run)
+        // A book whose file has a password comes in locked, as from a file
+        // of its own (`publishLockedBook`).
+        var imported = staged.isPasswordProtected
+            ? try publishLockedBook(staged, from: staging, run: &run)
+            : try publishReadableBook(staged, from: staging, run: &run)
         imported.packageIdentity = identity
         imported.packageIsOwnCopy = true
         return imported
@@ -348,14 +354,17 @@ extension FileImportService {
         // cannot tell whether content.md holds an edit, so what content.md
         // holds is kept below should reading the book's file replace it.
         let textIsUnrecorded = !book.format.isAudio && book.textCacheFingerprint == nil
+        // Its file may have a password. It then comes back locked, with
+        // nothing read, though it be unlocked for now.
+        let isLocked = book.isPasswordProtected
         do {
-            let content = try readableContent(of: &book, run: &run)
+            let content = isLocked ? ReadableContent(index: unreadIndex(of: book.format)) : try readableContent(of: &book, run: &run)
             let keptNotice = try keepingUnrecordedText(of: book, held: textIsUnrecorded ? previousText : nil)
             try run.begin(.savingRecord, in: location)
             try writeVerifiedRecord(of: book, contentIndex: content.index, into: location)
             try run.begin(.reinstating, in: location)
             try LibraryPersistenceService.reinstatePackage(of: book)
-            var imported = ImportedBook(book: book, report: content.report)
+            var imported = ImportedBook(book: book, isLocked: isLocked, report: content.report)
             imported.packageIdentity = identity
             imported.notice = keptNotice
             return imported
@@ -413,7 +422,7 @@ extension FileImportService {
         // checked against its whole content as it was identified, so that
         // check is taken rather than made a second time.
         if let own = isSource ? source.inspection : try inspectionUnlessCancelled({ try inspectTMBPackage(at: location) }) {
-            return bookFromPackageInfo(own.info, packageURL: location, folderPath: folderPath, tmbName: tmbName)
+            return bookFromPackageInfo(own.info, packageURL: location, folderPath: folderPath, tmbName: tmbName, home: .shared)
         }
         // The record of another package of the book, which serves only if
         // it describes exactly the content this package holds.
@@ -421,7 +430,7 @@ extension FileImportService {
             guard try inspectionUnlessCancelled({ try inspectContent(of: location, describedBy: info) }) != nil else {
                 return nil
             }
-            return bookFromPackageInfo(info, packageURL: location, folderPath: folderPath, tmbName: tmbName)
+            return bookFromPackageInfo(info, packageURL: location, folderPath: folderPath, tmbName: tmbName, home: .shared)
         }
         // Rebuilt from the removal marker.
         guard let marker = try? RemovedFromLibraryMarker.read(in: location) else {
@@ -519,6 +528,9 @@ extension FileImportService {
         } else {
             throw FileImportError.unsupportedFormat(content.pathExtension.lowercased())
         }
+        // A book protected in TextMouth is read as the format it had, whose
+        // choices the marker keeps, though its file is an archive now.
+        let reading = SealedFile.recognizes(content) ? SealedFile.libraryFormat(of: content) ?? format : format
         // A braille book's title page is read with the table and characters
         // the marker kept, so adding a book back runs no fresh guess
         // (brfguess); a marker that kept no table reads with the setting's.
@@ -566,21 +578,21 @@ extension FileImportService {
             // marker carries them; without them the text would be read again
             // with the default table, as North American Braille ASCII. Only
             // a braille book has either.
-            brailleTable: format == .braille ? marker.brailleTable : nil,
-            brailleTableVersion: format == .braille ? marker.brailleTableVersion : nil,
-            brailleFileCode: format == .braille ? marker.brailleFileCode : nil,
+            brailleTable: reading == .braille ? marker.brailleTable : nil,
+            brailleTableVersion: reading == .braille ? marker.brailleTableVersion : nil,
+            brailleFileCode: reading == .braille ? marker.brailleFileCode : nil,
             // A text book is read in the encoding it was guessed to be in
             // (FMT16), or chosen in (encodingchoice), which the deleted
             // record held as well. Without it the book would be read by the
             // fallback, and its text would change.
-            textEncoding: format.usesTextFileDecoder ? marker.textEncoding : nil,
-            textEncodingSource: format.usesTextFileDecoder ? marker.textEncodingSource : nil,
+            textEncoding: reading.usesTextFileDecoder ? marker.textEncoding : nil,
+            textEncodingSource: reading.usesTextFileDecoder ? marker.textEncodingSource : nil,
             // Who chose the braille table goes with it (brfguess).
-            brailleTableOrigin: format == .braille ? marker.brailleTableOrigin : nil,
+            brailleTableOrigin: reading == .braille ? marker.brailleTableOrigin : nil,
             // An HTML page is read as it was, reader mode's article or the
             // whole page, which the deleted record held; and a book added
             // from a web address keeps it, so it can still be reloaded (FR67).
-            htmlReading: format == .html || format == .webarchive ? marker.htmlReading : nil,
+            htmlReading: reading == .html || reading == .webarchive ? marker.htmlReading : nil,
             // A text book reads its tables as it did (B26), which the
             // deleted record held: without it, a book whose content.md is
             // read again would read them as books did before.

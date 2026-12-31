@@ -52,7 +52,13 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
 - `importFolderItem` imports a DAISY book whose files hold audio as an audiobook (`talkingBookInventory`).
 
 ## Copying tracks, and room for them
-<!-- id: copying-tracks-room-them; keys: disk space, free space, reserve, APFS clone, copy on write, playlist, M3U; src: TextMouth/Services/FileImportService.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/SpeechExport/SpeechExportSpace.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
+<!-- id: copying-tracks-room-them; keys: free space, reserve, APFS clone, copy on write, playlist, M3U, CUE sheet, OriginalFileStamp; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+CueSheets.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Base/FileStamp.swift, TextMouth/Parsers/ContentChecksum.swift, TextMouth/Models/OriginalFileDeletionWording.swift, TextMouth/Services/SpeechExport/SpeechExportSpace.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouthProductionTests/ImportFinishedAfterDuplicateTests.swift -->
+
+`ImportRun.reading` takes an `OriginalFileStamp` before reading a local file or after reading a cloud placeholder.
+The playlist or CUE sheet gets a stamp when parsed, and `trackHash` stamps each file as `ContentChecksum.folderHash` reads it.
+After copying tracks or extracting an archive, `checkSources` compares identity, size and modification time before publication.
+A changed file stops the import with `OriginalFileChanged`.
+If a source has disappeared, `checkUnchanged` leaves the copy alone since it may be the only one.
 
 A folder of tracks and a playlist copy their tracks through FileImportService.copyTracks(_:into:), which first asks requireRoom(forCopying:onVolumeOf:).
 The check is the rule of the archives (ArchiveLimits.current, so its freeSpace and freeSpaceReserve, which tests replace), applied to the sum of the tracks' sizes (the reserve is 1 GB) before the first byte is copied.
@@ -83,3 +89,13 @@ A folder's original is never deleted.
 ImportedBook.isFromFolder is set for both folder branches, the DAISY book's and importAudioFolderWithReport's, so mayDeleteOriginal is false for a folder of tracks too.
 It holds files the import did not copy (a cover, lyrics, a Bonus folder), and is never deleted or offered for deletion.
 FileImportService.deleteOriginalFile(at:) refuses a folder too, or a link to one (fileExists(atPath:isDirectory:) follows links), whatever its caller decided: it removes nothing, sends nothing to the Trash, and does not throw, since nothing failed; it writes one ORIGINAL_KEPT line.
+
+## The library folder an import goes into
+<!-- id: import-goes-with-its-folder; keys: renamed folder, moved folder, deleted folder, formerFolders, folderNow, moveAstrayBooks, waiting import; src: TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift -->
+
+An import holds the path of the library folder it was chosen for, and may wait for hours behind others.
+- `LibraryViewModel.formerFolders` notes the ID of each folder that is renamed, moved or deleted, by the path it had.
+- `folderNow(at:)` gives the folder's path now, or that of the nearest folder above one that is gone.
+  Each import asks as its turn comes, and so does an archive's question before it makes a folder.
+- An import under way as its folder changes still puts its book at the old path, which no list shows.
+  `moveAstrayBooks()` moves it after the folder: `followFolder(of:)` calls it as such a book joins the library, and `performLibraryTransition` once it has let the storage work go.

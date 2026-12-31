@@ -357,8 +357,8 @@ enum AudioEditScratch {
 
     /// The scratch folder of the book `bookID`, made when missing. Call it
     /// once a use of the book has begun (`AudioEditActivity`).
-    static func folder(for bookID: UUID) throws -> URL {
-        let folder = root.appendingPathComponent(bookID.uuidString, isDirectory: true)
+    static func folder(for bookID: UUID, home: LibraryHome) throws -> URL {
+        let folder = home.localFolder(root).appendingPathComponent(bookID.uuidString, isDirectory: true)
         return try lock.withLock {
             try make(folder)
             return folder
@@ -393,8 +393,8 @@ enum AudioEditScratch {
     }
 
     /// Removes the scratch folder of the book `bookID`, when there is one.
-    static func remove(for bookID: UUID) {
-        try? FileManager.default.removeItem(at: root.appendingPathComponent(bookID.uuidString, isDirectory: true))
+    static func remove(for bookID: UUID, home: LibraryHome) {
+        try? FileManager.default.removeItem(at: home.localFolder(root).appendingPathComponent(bookID.uuidString, isDirectory: true))
     }
 
     /// A silent file, `AudioEditComposition.silenceSeconds` long, of 32-bit

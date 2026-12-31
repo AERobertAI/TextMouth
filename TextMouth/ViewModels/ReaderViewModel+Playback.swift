@@ -324,6 +324,7 @@ extension ReaderViewModel {
     /// them, and Where Am I?'s keeps those the announcement left running.
     func restartPlaybackAtCursor() {
         restartPlaybackBackendOnNextResume = false
+        defer { finishingSkippedPiece = nil }
         if isAudioBook {
             stopTranscriptPlay()
             restartAudioAtCursor(volume: audioPlaybackService.intendedVolume)
@@ -516,6 +517,7 @@ extension ReaderViewModel {
     /// This reader's minutes sleep timer's countdown halts until Play, as at
     /// a pause (`finishStopping(wasActive:wasSleepTimerFading:)`).
     func stop() {
+        finishingSkippedPiece = nil
         // What was under way counts, as for `pause()`: playback playing or
         // paused, or waiting to play (`isPlaybackUnderWay`): for a chapter's
         // files to download or a Where Am I announcement to end, for a move
@@ -871,6 +873,7 @@ extension ReaderViewModel {
 
         currentTransformation = speech.transformation
         currentOffsetMap = speech.offsetMap
+        currentSpeechSkips = speech.inputs.skippedRanges
         spokenEquations = (!speech.inputs.equations.isEmpty, speech.inputs.language)
         utteranceRange = section.range
         let offset = section.range == nil ? start.offset : 0
@@ -1866,8 +1869,8 @@ extension ReaderViewModel {
     }
 
     /// Run one chapter through the playback text pipeline: remove skipped
-    /// sections and silent pictures, expand equations, rewrite runs of a
-    /// repeated symbol, add punctuation pauses,
+    /// sections and silent pictures, join words across soft hyphens,
+    /// expand equations, rewrite runs of a repeated symbol, add punctuation pauses,
     /// then apply text substitutions (`ChapterSpeechInputs.prepare()`).
     /// Speaking a chapter and pre-rendering the next one both use this, so
     /// look-ahead audio always matches what playback would speak. Every
@@ -1891,15 +1894,20 @@ extension ReaderViewModel {
     /// Nil when no content is loaded or the index is out of range.
     func speechInputs(forChapterAt chapterIndex: Int) -> ChapterSpeechInputs? {
         guard let content, content.chapters.indices.contains(chapterIndex) else { return nil }
-        // `headings` always equals `content.allHeadings`. Reading it avoids
-        // rebuilding every heading of the book for each chapter.
+        var cuts = skippedSections.ranges[chapterIndex] ?? []
+        // Keep the current words only while restarting the interrupted play.
+        // A move elsewhere or a later Play follows all skips as usual.
+        if let piece = finishingSkippedPiece, piece.play == cursorChapterPlay,
+           chapterIndex == piece.play.chapterIndex, piece.range.contains(currentCharacterOffset) {
+            cuts.removeAll { $0 == piece.range }
+        }
         return SpeechPreparationSettings(
             repeatedSymbolRule: substitutionService.repeatedSymbolRule,
             punctuationPauseLevel: settingsViewModel.punctuationPauseLevel,
             substitutions: substitutionService.substitutionPass,
             pictureReading: settingsViewModel.pictureReading, pictureNote: soundEffectService?.pictureNote,
             language: content.chapters[chapterIndex].equations.isEmpty ? nil : speechService.currentVoice?.language
-        ).inputs(forChapterAt: chapterIndex, of: content, headings: headings, skippedHeadingIDs: skippedHeadingIDs)
+        ).inputs(forChapterAt: chapterIndex, of: content, skippedRanges: cuts)
     }
 
     /// The speech `inputs` describe: the speech kept for exactly those
@@ -2587,18 +2595,34 @@ extension ReaderViewModel {
             narrationVoiceStart = speech.start
             speechService.onUtteranceFinished = { [weak self, last = speech.lastPassage] in
                 guard let self, self.transcriptPlay == play, !self.speechService.isPaused else { return }
+                // Where Am I cannot pause an idle voice. Hold the handoff
+                // at the same saved place until the announcement ends.
+                let hold = self.isWaitingForNarrationEnd && self.isWhereAmISpeakingOrSoundingItsEnd
                 self.releaseNarrationVoice()
+                if hold {
+                    self.isChapterHeldByWhereAmI = true
+                    return
+                }
                 if let last, self.playRecordingAfterPassages(upTo: last) { return }
                 self.audioDidFinish(play)
             }
             applyNarrationVoiceSettings()
             let marks = speech.equations
             let language = marks.isEmpty ? nil : equationLanguage
-            let (words, map) = ChapterSpeechInputs.expandingEquations(in: speech.text, marks: marks, language: language)
+            let (words, hyphens, equations) = ChapterSpeechInputs.spokenWords(in: speech.text, marks: marks, language: language)
+            let map = ComposedOffsetMap(stages: [hyphens, equations].filter(\.hasChanges))
             spokenEquations = (!marks.isEmpty, language)
-            currentOffsetMap = map.hasChanges ? ComposedOffsetMap(stages: [map]) : nil
-            speechService.speak(words, fromCharOffset: map.toTarget(speech.offset), duringFade: narrationFade)
-            guard transcriptPlay == play, speechService.isSpeaking else { return }
+            currentOffsetMap = map.hasChanges ? map : nil
+            let offset = map.toModified(speech.offset)
+            if Self.hasSpeakableText(in: words, fromSpokenOffset: offset) {
+                speechService.speak(words, fromCharOffset: offset, duringFade: narrationFade)
+                guard transcriptPlay == play, speechService.isSpeaking else { return }
+            } else {
+                // Finish this play on the next turn so consecutive empty
+                // passages cannot recurse. Its callback checks it is still live.
+                isWaitingForNarrationEnd = true
+                Task { @MainActor [finish = speechService.onUtteranceFinished] in finish?() }
+            }
             isCurrentlyPlaying = true
             isCurrentlyPaused = false
             nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.author, isPlaying: true)
@@ -3072,6 +3096,9 @@ extension ReaderViewModel {
         let newSpeed = AudioSpeed.normalized(requestedSpeed)
         audioSpeed = newSpeed
         audioPlaybackService.setSpeed(newSpeed)
+        // The iPhone's lock screen counts on from the time and at the speed
+        // it was last given (`PhoneNowPlayingInfo`).
+        showSavedMetadataInNowPlaying()
         // The persisted schema stores an audio book's multiplier in the
         // `localWPM` slot; it is never interpreted as words per minute.
         keepPlaybackChoice(newSpeed, as: \.speed, saying: AudioSpeed.spokenLabel(for: newSpeed))
@@ -3362,7 +3389,7 @@ extension ReaderViewModel {
         let outcome: String
         if replayingAFinishedEnd {
             outcome = "a rewind replayed its end; not counted again" // l10n: no (debug-log reason)
-        } else if readingStatsService.markBookFinished(bookID: book.id, title: book.title) {
+        } else if readingStatsService.markBookFinished(bookID: book.id, title: book.isPasswordProtected ? "" : book.title) {
             outcome = "counted in Books Finished" // l10n: no (debug-log reason)
         } else {
             outcome = "counted in Books Finished already" // l10n: no (debug-log reason)
@@ -4036,6 +4063,9 @@ extension ReaderViewModel {
         // playback, a sleep fade needs stronger handling than pause(): the
         // engine is stopped at volume 0 so downstream time-pitch/mixer
         // buffers cannot be exposed when volume is restored.
+        // No voice will receive this pause at a silent passage end.
+        // Retire the queued finish before it can bring the recording back.
+        if isWaitingForNarrationEnd { stopTranscriptPlay() }
         if usesAudioPlayer {
             // Stop waiting for a chapter's download, or for the end of a
             // move of the book's package, so that nothing starts the book
@@ -4161,7 +4191,7 @@ extension ReaderViewModel {
                 || isWaitingForConversion
         }
         return Self.wasActivelyPlaying(isPlaying: speechService.isSpeaking, isPaused: speechService.isPaused)
-            || isWaitingForChapterSpeech || isWaitingOutChapterPause
+            || isWaitingForChapterSpeech || isWaitingOutChapterPause || isWaitingForNarrationEnd
     }
 
     // MARK: - Rewind on Resume
@@ -4207,39 +4237,37 @@ extension ReaderViewModel {
             }
         }
 
-        guard let content = content,
-              currentChapterIndex < content.chapters.count else { return }
-
+        guard let content, content.chapters.indices.contains(currentChapterIndex) else { return }
         let text = content.chapters[currentChapterIndex].text
         let offset = currentCharacterOffset
-
+        var target: Int
         switch unit {
         case .none:
-            break
+            return
         case .sentence:
-            let newOffset = findSentenceStart(in: text, before: offset)
-            if newOffset < offset {
-                DiagnosticLog.trace(.playback, "rewindOnResume: sentence rewind \(offset) -> \(newOffset)")
-                currentCharacterOffset = newOffset
-                seekSpeechService(toOriginalOffset: newOffset)
-            }
+            target = findSentenceStart(in: text, before: offset)
         case .paragraph:
-            let newOffset = findParagraphStart(in: text, before: offset)
-            if newOffset < offset {
-                DiagnosticLog.trace(.playback, "rewindOnResume: paragraph rewind \(offset) -> \(newOffset)")
-                currentCharacterOffset = newOffset
-                seekSpeechService(toOriginalOffset: newOffset)
-            }
+            target = findParagraphStart(in: text, before: offset)
         case .heading:
-            if let heading = currentHeadingAtPosition() {
-                let headingOffset = heading.chapterIndex == currentChapterIndex ? heading.characterOffset : 0
-                if headingOffset < offset {
-                    DiagnosticLog.trace(.playback, "rewindOnResume: heading rewind \(offset) -> \(headingOffset)")
-                    currentCharacterOffset = headingOffset
-                    seekSpeechService(toOriginalOffset: headingOffset)
-                }
-            }
+            guard let heading = currentHeadingAtPosition() else { return }
+            target = heading.chapterIndex == currentChapterIndex ? heading.characterOffset : 0
         }
+
+        // A sentence or paragraph can cross a heading. While finishing a
+        // skipped piece, rewind only within it. Elsewhere, a change behind
+        // the pause can mean the loaded speech no longer fits the target.
+        let canSeek: Bool
+        if let piece = skippedSections.section(holding: cursorPlace), !currentSpeechSkips.contains(piece) {
+            target = max(target, piece.lowerBound)
+            canSeek = true
+        } else {
+            canSeek = loadedSpeechMatchesSkips(from: target)
+        }
+        guard target < offset else { return }
+        DiagnosticLog.trace(.playback, "rewindOnResume: \(unit.rawValue.lowercased()) rewind \(offset) -> \(target)")
+        currentCharacterOffset = target
+        if canSeek { seekSpeechService(toOriginalOffset: target) }
+        else { restartPlaybackBackendOnNextResume = true }
     }
 
     /// Determine whether a paused book has been idle long enough for smart rewind.

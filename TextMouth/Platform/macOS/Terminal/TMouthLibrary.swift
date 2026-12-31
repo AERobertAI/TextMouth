@@ -8,31 +8,53 @@ extension TMouth {
     /// which can repair records, move old files and schedule another save.
     func library(_ request: Request, name: String? = nil) throws {
         let searching = request.command == "search"
-        if name == nil { try request.check(searching ? request.words.count : 0, ["--json"]) }
+        if name == nil { try request.check(searching ? request.words.count : 0) }
         let query = request.words.joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
         if searching, query.isEmpty { throw Failure.usage }
+        let limit = try request.options["--limit"].map { value in
+            guard let count = Int(value), count > 0 else { throw Failure.usage }
+            return count
+        }
         try DatalessFiles.withoutDownloading {
             let shelf = Shelf(root: request.libraryRoot.resolvingSymlinksInPath())
-            let books = try shelf.books()
+            let books = try shelf.books(in: request.options["--folder"])
             if let name {
-                let id = UUID(uuidString: name)
-                let matches = books.filter { id == nil ? $0.title.localizedCaseInsensitiveCompare(name) == .orderedSame : $0.id == id }
+                let matches = Self.books(named: name, in: books)
                 guard matches.count == 1, let book = matches.first else { throw Failure(message: TMouthWording.whichBook) }
                 try show(shelf.info(book), json: request.json)
                 return
             }
             // Finish reading before printing, so a damaged file cannot
             // leave a partial list or half a JSON document.
+            let typed = query.foldingApostrophesAndSpaces()
             var rows: [(Book, BookSearchResult?)] = []
             for book in books {
                 let hit = try searching ? shelf.firstMatch(in: book, query: query) : nil
-                if !searching || hit != nil || book.title.localizedStandardContains(query)
-                    || (!Book.isUnknownAuthor(book.author) && book.author.localizedStandardContains(query)) {
+                let names = Book.isUnknownAuthor(book.author) ? [book.title] : [book.title, book.author]
+                if !searching || hit != nil || names.contains(where: { $0.foldingApostrophesAndSpaces().localizedStandardContains(typed) }) {
                     rows.append((book, hit))
+                    // Count matches, not books examined. Do not open
+                    // another package once the listener has enough.
+                    if rows.count == limit { break }
                 }
             }
             try list(rows, json: request.json)
         }
+    }
+
+    /// The books of `books` that the listener can mean by `name`.
+    static func books(named name: String, in books: [Book]) -> [Book] {
+        let fits = matcher(for: name)
+        return books.filter { fits($0.title, $0.id) }
+    }
+
+    /// Tells of a book's title and ID whether `name` stands for it: `name`
+    /// is the ID, or else the whole title, in capitals or not. A shell's
+    /// keyboard types a straight apostrophe, and a title has any kind.
+    static func matcher(for name: String) -> (_ title: String, _ id: UUID) -> Bool {
+        if let typed = UUID(uuidString: name) { return { _, id in id == typed } }
+        let typed = name.foldingApostrophesAndSpaces()
+        return { title, _ in title.foldingApostrophesAndSpaces().localizedCaseInsensitiveCompare(typed) == .orderedSame }
     }
 
     /// Put the book and its first matching passage before its reusable ID.
@@ -49,8 +71,7 @@ extension TMouth {
             return
         }
         for (book, hit) in rows {
-            let author = Book.isUnknownAuthor(book.author) ? "" : ", " + book.author
-            try line(Self.field(book.title + author))
+            try line(Self.field(FoundBook(book).titleAndAuthor))
             if let hit { try line("\(hit.chapterIndex + 1). " + Self.field(hit.contextSnippet)) }
             try line(book.id.uuidString)
         }
@@ -61,13 +82,19 @@ extension TMouth {
     private struct Shelf {
         let root: URL
 
-        /// Package files are optional. A cold cloud copy stays in the
-        /// cloud. A link to a different folder cannot supply reading text.
-        func bytes(_ file: URL) throws -> Data? {
+        /// Require both saved text and the source inspected for a password
+        /// to be under the selected root. Never follow the index's old path.
+        func exists(_ file: URL) throws -> Bool {
             let target = file.resolvingSymlinksInPath()
             guard target.pathComponents.starts(with: root.pathComponents),
                   target.pathComponents == file.standardizedFileURL.pathComponents else { throw Failure.failed }
-            guard FileIdentity(itemAt: file) != nil else { return nil }
+            return FileIdentity(itemAt: file) != nil
+        }
+
+        /// Package files are optional. A cold cloud copy stays in the
+        /// cloud. A link to a different folder cannot supply reading text.
+        func bytes(_ file: URL) throws -> Data? {
+            guard try exists(file) else { return nil }
             do {
                 try TMouth.regularFile(file)
                 return try DocumentByteLimit.contents(of: file)
@@ -75,13 +102,19 @@ extension TMouth {
         }
 
         /// Decode only the bytes seen at open, even during an atomic save.
-        func books() throws -> [Book] {
+        func books(in folder: String?) throws -> [Book] {
             let limit = min(DocumentByteLimit.current, Int64(LibraryPersistenceService.indexInspectionLimit))
             return try DocumentByteLimit.$current.withValue(limit) {
                 guard let data = try bytes(LibraryFileAwaited.index.url(in: root)) else {
                     throw Failure(message: TMouthWording.noLibrary)
                 }
-                return try LibraryPersistenceService.decodeIndex(from: data).books
+                let library = try LibraryPersistenceService.decodeIndex(from: data)
+                guard let folder else { return library.books }
+                // Like booksInFolderTree, leave feed items to their feeds.
+                // Split on the slash even if a leading mark joins it into
+                // one Character. No library name becomes a URL to open.
+                let parts = (folder as NSString).pathComponents
+                return library.books.filter { !$0.isFeedItem && ($0.folderPath as NSString).pathComponents.starts(with: parts) }
             }
         }
 
@@ -113,19 +146,39 @@ extension TMouth {
             return record
         }
 
+        /// A replacement can reach the package before the index or before
+        /// the old reading is retired. Never read notes or text through it.
+        func locked(_ row: Book, record: BookInfo?, in folder: URL) throws -> Bool {
+            let format = record?.metadata.format ?? row.format
+            guard !format.isAudio else { return false }
+            let recorded = record?.metadata.originalFileName ?? ""
+            let name = recorded.isEmpty ? row.bookFileURL.lastPathComponent : recorded
+            guard !name.contains("/"), !name.contains("\0"), name != ".", name != ".." else { throw Failure.failed }
+            let source = folder.appendingPathComponent(name)
+            guard try exists(source) else {
+                // The wrapper can be offline, or have reached this
+                // package before either the index or the record.
+                if format == .comic, SealedFile.libraryFormat(of: source, for: row.id) != nil { return true }
+                let replacement = SealedFile.libraryName(for: row.id, format: format)
+                return try exists(folder.appendingPathComponent(replacement))
+            }
+            guard !source.isFolder else { return false }
+            if DatalessFiles.isDataless(source) { return true }
+            guard try source.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { throw Failure.failed }
+            return ProtectionDetector.scheme(ofFileAt: source, format: format) != nil
+        }
+
         /// Use the reader's literal search, one book at a time. One excerpt
         /// per book bounds the output even when a short word occurs often.
         func firstMatch(in book: Book, query: String) throws -> BookSearchResult? {
-            guard let folder = try package(book), let text = try reading(of: book, in: folder) else { return nil }
+            guard let folder = try package(book), try exists(TextMouthPaths.contentMarkdownPath(in: folder)),
+                  try !locked(book, record: record(for: book, in: folder), in: folder),
+                  let text = try reading(of: book, in: folder) else { return nil }
             let corpus = BookSearchCorpus(chapterTexts: text.chapters.map(\.text), chapterTitles: text.chapters.map(\.title),
                                           headings: text.info.headings, bookTitle: book.title)
             let result = try BookSearchEngine.search(query: query, useRegex: false, in: corpus, limit: 1)
             guard case .matches(let hits, _) = result else { throw Failure.failed }
-            // Only a passage needs this extra read. A title or author
-            // from the index alone is still useful for an offline book.
-            guard let hit = hits.first else { return nil }
-            _ = try record(for: book, in: folder)
-            return hit
+            return hits.first
         }
 
         /// The package can be one save ahead of library.json. Use its
@@ -135,11 +188,19 @@ extension TMouth {
             var book = row
             var index: BookContentIndex?
             let folder = try package(book)
-            if let folder, let record = try record(for: row, in: folder) {
-                book = Book(record: record, filePath: row.filePath, folderPath: row.folderPath, tmbDirectoryName: row.tmbDirectoryName)
+            let saved = try folder.flatMap { try record(for: row, in: $0) }
+            if let record = saved {
+                book = Book(
+                    record: record, filePath: row.filePath, folderPath: row.folderPath, tmbDirectoryName: row.tmbDirectoryName, home: row.home
+                )
                 index = record.contentIndex
             }
             var info = Info(title: book.title, author: book.author, format: book.format, language: book.epubLanguage, headings: [])
+            if let folder, try locked(book, record: saved, in: folder) {
+                info.id = book.id
+                info.language = nil
+                return info
+            }
             var duration = book.audioDuration
             // An audiobook's content.md is its transcript. Its headings
             // and page count describe the text, not the recording.

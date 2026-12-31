@@ -6,11 +6,14 @@ Part of [TextMouth's documentation](../../README.md).
 The reader window itself and its menus are in [Reader windows](reader-windows.md), and the iPhone's search in [The reader on the iPhone](reader-on-iphone.md#book-actions-and-the-sleep-timer).
 
 ## Search in Book
-<!-- id: reader-windows-search-book; keys: find in book, BookSearchModel, regular expression, Match Case, Command-F, Search Results rotor; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Models/BookSearchTiming.swift, TextMouth/Search/BookSearchEngine.swift, TextMouth/Views/Reader/ReaderView.swift -->
+<!-- id: reader-windows-search-book; keys: find in book, BookSearchModel, regular expression, Match Case, Command-F, Search Results rotor; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Models/BookSearchTiming.swift, TextMouth/Search/BookSearchEngine.swift, TextMouth/Search/BookTextSearch.swift, TextMouth/Views/Reader/ReaderView.swift -->
 
 Search in Book, in the Playback menu (Command-F) and as the toolbar's Search button, which VoiceOver calls "Search in book", opens a sheet with VoiceOver in the field "Search text".
 After it come the search's status and two checkboxes, Match Case and "Use regular expression", both unchecked unless you check them.
-Neither the kind of apostrophe nor the kind of space in what you type matters, except in a regular expression.
+The kind of apostrophe, double quotation mark, or space in the words you type doesn't matter, except in a regular expression.
+Type "timetable" to find the word even across a [soft hyphen](what-textmouth-reads.md#soft-hyphens).
+In a text book, choosing the match takes you to that word.
+A regular expression sees the soft hyphen.
 The matches are listed as you type, and VoiceOver says how many there are, as in "12 matches".
 It lists the first 500, saying so when it finds more, in a list that keeps every row, so VoiceOver's cursor stays put in a long list.
 For a text book each result gives its words in context, the heading it is under, and where it is, as a percentage, a time or, in a book with several pages, a page, as the picker VoiceOver calls "Position display mode" chooses, as in "a drowned harbour, The Battle, at 12.5 percent of book".

@@ -333,6 +333,12 @@ private struct SyncApplier {
         } else {
             appliedKeys.insert(.book(id, .presence))
         }
+        // A peer can still send its last plain position, headings and
+        // publisher. Take the new numbers without putting those words
+        // back into the library index. Keep a pending note for unlock.
+        if book.isKnownWrapper {
+            return book.withoutPrivateDetails(keepingUnknownKeys: true)
+        }
         return book
     }
 
@@ -483,8 +489,14 @@ private struct SyncApplier {
     private mutating func applyRowValues(to book: inout Book) {
         for shared in BookSharedValues.rowValues where SyncBookValues.canSync(shared, in: book) {
             let key = SyncKey.bookValue(book.id, name: shared.name)
-            guard let entry = entries[key],
-                  shared.value(book) == entry.value || shared.set(entry.value, &book) else { continue }
+            guard let entry = entries[key] else { continue }
+            // An empty register retires an earlier public detail. It
+            // must not override the original inside the protected file.
+            if shared.detail != nil, book.isProtectedForDisplay {
+                if entry.value == .string("") { appliedKeys.insert(key) }
+                continue
+            }
+            guard shared.value(book) == entry.value || shared.set(entry.value, &book) else { continue }
             if let detail = shared.detail, entry.byHand, !book.details.editedByHand.contains(detail) {
                 book.markEditedByHand([detail])
             }

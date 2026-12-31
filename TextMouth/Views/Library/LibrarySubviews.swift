@@ -592,7 +592,7 @@ struct FolderRow: View {
 struct BookRow: View {
     let book: Book
     /// Both apps speak the format in the row's label. Its icon is decorative.
-    var formatSymbol: String? { book.format == .email ? "envelope" : nil }
+    var formatSymbol: String? { book.originalReadingFormat == .email ? "envelope" : nil }
     /// The title the row shows and speaks in place of the book's own, as
     /// the Leading articles setting has the Library show titles while
     /// sorting passes over articles ("Hobbit, The"); nil, the default,
@@ -779,7 +779,7 @@ struct BookRow: View {
                         Image(systemName: formatSymbol)
                             .accessibilityHidden(true)
                     }
-                    Text(book.format.displayName)
+                    Text(book.originalReadingFormat.displayName)
                         .font(.caption)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
@@ -889,7 +889,7 @@ struct BookRow: View {
         if let remaining = Self.timeRemaining(for: shownBook, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed) {
             parts.append(Self.remainingText(remaining).spoken)
         }
-        parts.append(book.format.displayName)
+        parts.append(book.originalReadingFormat.displayName)
         return SentenceWording.commaJoined(parts)
     }
 
@@ -1041,6 +1041,8 @@ struct LibraryBookRowActions {
     /// true, in an app they choose (FR05). Doing nothing unless the list
     /// supplies it.
     var editText: (Book, _ choosingApp: Bool) -> Void = { _, _ in }
+    /// Only a single row acts on the package it names.
+    var setPassword: (BookPasswordRequest) -> Void = { _ in }
     /// Opens an audiobook's manifest in the user's own editor, or, when the
     /// flag is true, in an app they choose (FR17). Doing nothing unless the
     /// list supplies it.
@@ -1253,6 +1255,9 @@ struct LibraryBookListRow: View, Equatable {
         // The Export dialog for the row's book or the selection (FR05).
         Button(BookExportWording.commandTitle(count: targets.count)) {
             actions.export(targets)
+        }
+        if !isMulti, let request = BookPasswordRequest(book) {
+            Button(request.title) { actions.setPassword(request) }
         }
         // A text book's text, or a transcribed audiobook's, in the user's
         // own editor (FR05).

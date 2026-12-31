@@ -91,8 +91,9 @@ final class OggConversionProgress: ObservableObject {
 
     /// Ends the hold of the book under way.
     private var endHold: (@MainActor () -> Void)?
-    /// Whether somebody asked for the conversion under way as it began.
-    private var isAskedUnderWay = false
+    /// Whether somebody asked for the conversion under way as it began. An
+    /// idle Mac stays awake for one (`LibraryWorkPower`).
+    @Published private(set) var isAskedUnderWay = false
 
     /// Names each book as it can be played, somebody waiting for it or not.
     let converted = PassthroughSubject<UUID, Never>()

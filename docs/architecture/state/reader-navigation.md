@@ -167,7 +167,8 @@ Reading from the reading list (FR09): whether a reader reads its book from the r
 - Who may write it: LibraryView.openBook(_:), which a row's default action, its Open item, and the Open Selected Book key (Return) call, makes a request before onOpenBook at the Reading List alone, and not while the library moves (ReadingListOpenRequests.open(_:shownIn:libraryIsMoving:with:)).
   A book read from the list makes one for the book it continues to (continueThroughReadingList(to:)) or opens with Next or Previous in Reading List (openFromReadingList(_:)).
   The book's reader claims a request once: as it is created (observeReadingList()), so a long load or a cloud download can't outlive it, or, for a window already open, as the request is made (requestsMade).
-  It then keeps the book's place current from LibraryViewModel.$library (followReadingList(in:)) until the book leaves the list or the library, and from then on reads as any reader does, even if the book is put back.
+  It keeps the book's place current from LibraryViewModel.libraryPublisher (followReadingList(in:)) until the book leaves the list or the library.
+  From then on it reads as any reader does, even if the book is put back.
 - How others observe it: BookReaderWindowView.windowTitle(for:readFromReadingList:) titles the window "Reading List: TITLE by AUTHOR" in place of "Book: …".
   ReaderLocationHeader shows the place under the title (ReadingListReaderWording.place, "Reading list, book 3 of 12"), and the full Where Am I? says it after the times (fullWhereAmISummary).
   At its end, handleEndOfBook() hands a book read from the list to finishBookReadFromReadingList(sleepTimerEndsListening:sleepTimerStoppedHere:replayingAFinishedEnd:), in place of the book's own end-of-book behavior.

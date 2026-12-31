@@ -191,25 +191,34 @@ final class FormattedBookSourceTests: XCTestCase {
         #endif
     }
 
-    /// Serve one book through the app's handler and line up its actual DOM
-    /// with the spoken chapter, on both platforms (FU55).
+    /// Serve one book through the app's handler and ready its page. The
+    /// answer is nil where the script refuses it.
     @MainActor
-    private func load(
-        _ html: String, reading text: String, in page: FormattedTextPage, styled: Bool = true,
-        following: [String] = [], window: Range<Int>? = nil
-    ) async throws {
+    private func prepare(
+        _ html: String, in page: FormattedTextPage, styled: Bool = true, language: String = ""
+    ) async throws -> [String: Any]? {
         let file = try makeSandboxDirectory("OwnHTML").appendingPathComponent("book.html")
         try Data(html.utf8).write(to: file)
         page.handler.files = FormattedBookFiles(source: FormattedBookSource(kind: .htmlFile, fileURL: file), maps: try mapCache())
         page.handler.documentPath = file.lastPathComponent
         page.handler.usesBookStyle = styled
         let url = try XCTUnwrap(FormattedBookSource.url(forPath: file.lastPathComponent))
-        guard await page.load(at: url) else { return XCTFail("The book's page did not load") }
-
-        let prepared = await page.script("return textmouth.prepare(options)", ["options": [
+        let isLoaded = await page.load(at: url)
+        XCTAssertTrue(isLoaded, "The book's page did not load")
+        return await page.script("return textmouth.prepare(options)", ["options": [
             "style": styled, "css": FormattedTextScript.ownStyleSheet(usesBookStyle: styled),
-            "name": "Reading", "picture": "Picture", "footnote": "Note %@"
+            "name": "Reading", "language": language, "ourLanguage": "en", "picture": "Picture", "footnote": "Note %@"
         ]]) as? [String: Any]
+    }
+
+    /// Ready a book's page and line up its actual DOM with the spoken
+    /// chapter, on both platforms (FU55).
+    @MainActor
+    private func load(
+        _ html: String, reading text: String, in page: FormattedTextPage, styled: Bool = true,
+        language: String = "", following: [String] = [], window: Range<Int>? = nil
+    ) async throws {
+        let prepared = try await prepare(html, in: page, styled: styled, language: language)
         let texts = try XCTUnwrap(prepared?["texts"] as? [String])
         let blocks = try XCTUnwrap(prepared?["blocks"] as? [Int])
         let aligned = FormattedTextAlignment.align(chapter: 0, of: [text] + following, page: .init(texts: texts, blocks: blocks))
@@ -222,6 +231,20 @@ final class FormattedBookSourceTests: XCTestCase {
             "trims": !following.isEmpty, "edges": aligned.edges(of: shown)
         ]) as? [String: Any]
         XCTAssertEqual(result?["ok"] as? Bool, true)
+    }
+
+    /// WebKit shows an XHTML document that is not well formed up to its first error, below "This page contains the following
+    /// errors". With the error near a chapter's end enough words lined up, and VoiceOver met that message at the chapter's start.
+    @MainActor
+    func testADocumentThatIsNotWellFormedIsRefused() async throws {
+        for (ending, isShown) in [("Rowe &amp; Sons", true), ("Rowe & Sons", false)] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            let answer = try await prepare("""
+                <?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml"><body><p>One.</p><p>\(ending)</p></body></html>
+                """, in: page)
+            XCTAssertEqual(answer != nil, isShown, ending)
+        }
     }
 
     /// Spoken words under aria-hidden must reach VoiceOver too, even the
@@ -239,6 +262,226 @@ final class FormattedBookSourceTests: XCTestCase {
               !!document.querySelector(s).closest('[aria-hidden="true" i]'));
             """) as? [Bool]
         XCTAssertEqual(hidden, [false, false, true, true, true, true])
+    }
+
+    /// A large first letter that the book sets afloat begins its paragraph's first word, and a page number that it places in
+    /// the margin leaves the paragraph whole. WebKit calls both blocks: the word was lost to the paragraph, which was played
+    /// from the next one, and what stood after the number was taken for the number's.
+    @MainActor
+    func testAFloatingFirstLetterAndAPlacedPageNumberAreTheirParagraphs() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><head><style>.first { float: left; font-size: 3em } .page { position: absolute; left: 92% }</style></head>
+            <body><p><span class="first">T</span>he ferry left.</p><p>We <span class="page">[12]</span>rowed home.</p></body></html>
+            """, reading: "The ferry left.\n\nWe [12]rowed home.", in: page)
+        let found = await page.script("""
+            textmouth.show(0, 15, 0, 3, false, true);
+            const {word, texts, starts} = textmouth.state(true);
+            return [...word, ...texts, ...starts.map(String), String(textmouth.show(24, 35, 24, 29, false, true))];
+            """) as? [String]
+        XCTAssertEqual(found, ["The", "The ferry left.", "We [12]rowed home.", "0", "17", "1"])
+    }
+
+    /// Words in elements of their own, with no more than a space, a mark or a line break between them, are words by themselves.
+    /// They were joined to one that lined up with nothing, so a book with a span for each word never showed its own pages.
+    @MainActor
+    func testWordsInElementsOfTheirOwnLineUp() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("<html><body><p><span>the</span> <span>tide</span> <i>comes</i>-<b>in</b><br>and goes</p></body></html>",
+                       reading: "the tide comes-in and goes", in: page)
+        let found = await page.script("""
+            return [[0, 3], [4, 8], [9, 14], [15, 17], [18, 21], [22, 26]].map(([start, end]) => {
+              textmouth.show(0, 26, start, end, false, true);
+              return textmouth.state(false).word.join();
+            });
+            """) as? [String]
+        XCTAssertEqual(found, ["the", "tide", "comes", "in", "and", "goes"])
+    }
+
+    /// A document that names no language is in the book's, so VoiceOver reads it in that language's voice, as it does TextMouth's
+    /// own page. One that names its own keeps it, also by `xml:lang`, which alone says nothing in HTML.
+    @MainActor
+    func testADocumentThatNamesNoLanguageIsInTheBooks() async throws {
+        for (named, expected) in [("", "de"), ("lang=\"fr\"", "fr"), ("xml:lang=\"fr\"", "fr")] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("<html \(named)><body><p>Halt</p></body></html>", reading: "Halt", in: page, language: "de")
+            let language = await page.script("return document.querySelector('p').closest('[lang]')?.lang ?? 'none'") as? String
+            XCTAssertEqual(language, expected, named)
+        }
+    }
+
+    /// "Picture" and "Note 1" are TextMouth's words, in the interface's language, among a German book's own.
+    @MainActor
+    func testTextMouthsWordsInABooksPageSayTheirLanguage() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body><p>Halt<sup><a href="#n">1</a></sup></p><img src="a.png"><img src="b.png" title="Boot">
+            <svg width="9" height="9"></svg></body></html>
+            """, reading: "Halt1", in: page, language: "de")
+        let languages = await page.script("""
+            return Array.from(document.querySelectorAll('a, img, svg'), (element) => element.closest('[lang]').getAttribute('lang')).join();
+            """) as? String
+        XCTAssertEqual(languages, "en,en,de,en")
+    }
+
+    /// A page saved out of an editor (`contenteditable`) could be typed into, which changed the words shown.
+    @MainActor
+    func testNobodyTypesIntoABooksPage() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("<html><body contenteditable><p>One.</p></body></html>", reading: "One.", in: page)
+        let found = await page.script("return [textmouth.focusBlock(0), document.querySelector('p').isContentEditable]") as? [Bool]
+        XCTAssertEqual(found, [true, false])
+    }
+
+    /// A web page saved with a dialog open kept VoiceOver and the keyboard from the text behind it, which is read aloud.
+    @MainActor
+    func testADialogInASavedPageShutsNothingOff() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body><main inert><p>The ferry leaves at nine.</p></main>
+            <div role="dialog" aria-modal="true"><p>Take our cookies?</p></div></body></html>
+            """, reading: "The ferry leaves at nine.\n\nTake our cookies?", in: page)
+        let found = await page.script("return [textmouth.focusBlock(0), document.querySelector('[aria-modal]') === null]") as? [Bool]
+        XCTAssertEqual(found, [true, true])
+    }
+
+    /// What the reading text leaves out is no copy for its words: a title that the book hides before the one that shows, or an
+    /// entry of its landmarks. The words lined up with the first copy, which was then shown and highlighted.
+    @MainActor
+    func testATitleTheReaderLeavesOutStaysHidden() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body><h1 hidden>The ferry</h1><nav epub:type="landmarks" style="display:none"><a href="#one">The ferry</a></nav>
+            <h1 id="one">The ferry</h1><p>It leaves at nine.</p></body></html>
+            """, reading: "The ferry\n\nIt leaves at nine.", in: page)
+        let found = await page.script("""
+            textmouth.show(0, 9, 0, 3, false, true);
+            return [document.querySelectorAll('[data-tm-shown]').length, document.querySelector('[aria-current]').id].join();
+            """) as? String
+        XCTAssertEqual(found, "0,one")
+    }
+
+    /// What a closed `details` holds is read aloud, so the page opens it: its words had no highlight, and a move to one of its
+    /// paragraphs left VoiceOver where it was. A press on the summary plays from there, and does not close what is read next.
+    @MainActor
+    func testClosedDetailsAreOpenedAndStayOpen() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body><p>How deep?</p><details name="a"><summary>Answer</summary><p>Four fathoms.</p></details>
+            <details name="a"><summary>Hint</summary><p>Ask the pilot.</p></details></body></html>
+            """, reading: "How deep?\n\nAnswer\n\nFour fathoms.\n\nHint\n\nAsk the pilot.", in: page)
+        let found = await page.script("""
+            const moves = [2, 4].map((block) => textmouth.focusBlock(block));
+            document.querySelector('summary').click();
+            return [...moves, ...Array.from(document.querySelectorAll('details p'), (element) => element.checkVisibility())];
+            """) as? [Bool]
+        XCTAssertEqual(found, [true, true, true, true])
+    }
+
+    /// A post whose paragraphs only line breaks part, an old web page with words right in its body, and an item with a list inside:
+    /// each paragraph of the reading text is a block, so a press plays from it, and a move to it takes VoiceOver there. They had
+    /// one block together, the element around them, whose beginning every press and every move went to. A heading that its book
+    /// sets in the line of its paragraph is a block itself, and stays a heading to VoiceOver. A paragraph that goes on after a note
+    /// its book hides is one block: it had two, and a press on its first words played from those after the note.
+    @MainActor
+    func testParagraphsRightInOneElementAreBlocksOfTheirOwn() async throws {
+        let pages = [
+            ("<div>One <i>oar</i>.<br><br>[<a href='#x'>Two</a>] oars.<br>\n<br>Three<br>oars.</div>",
+             ["span One oar.", "span [Two] oars.", "span Three oars."]),
+            ("One oar.<h2>Two</h2>Three oars.<center>* * *</center>Four oars.<p>Five.</p>",
+             ["span One oar.", "h2 Two", "span Three oars.", "span Four oars.", "p Five."]),
+            ("<ul><li>One<ul><li>Two</li></ul></li></ul><h1>Three<br><br>oars</h1>", ["span One", "li Two", "h1 Three oars"]),
+            ("<style>h4, h4 + p { display: inline }</style><div><h4>One.</h4> <p>Two oars.</p></div>", ["h4 One.", "p Two oars."]),
+            ("<p>One <span style='display:none'>oar, two</span> oars.</p><p>Three.</p>", ["p One oar, two oars.", "p Three."]),
+        ]
+        for (body, blocks) in pages {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            let paragraphs = blocks.map { $0.drop { $0 != " " }.dropFirst() }
+            try await load("<html><body>\(body)</body></html>", reading: paragraphs.joined(separator: "\n\n"), in: page)
+            let found = await page.script("""
+                return Array.from({length: count}, (_, block) => {
+                  textmouth.focusBlock(block);
+                  const element = document.activeElement;
+                  return element.localName + ' ' + element.innerText.replace(/\\s+/g, ' ').trim();
+                });
+                """, ["count": blocks.count]) as? [String]
+            XCTAssertEqual(found, blocks, body)
+        }
+    }
+
+    /// On the iPhone a paragraph that only line breaks part tells of VoiceOver's swipe onto it, as a `p` does, and is a paragraph
+    /// again once it needn't. One with a link stays as it is.
+    @MainActor
+    func testAParagraphPartedByLineBreaksTellsOfSwipes() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("<html><body><div>One.<br><br><a href='#x'>Two</a>.</div><p>Three.</p></body></html>",
+                       reading: "One.\n\nTwo.\n\nThree.", in: page)
+        let roles = await page.script("""
+            return [true, false].map((tells) => {
+              textmouth.tellOfSwipes(tells);
+              return Array.from(document.querySelectorAll('span, p'), (element) => element.getAttribute('role') ?? 'none').join();
+            });
+            """) as? [String]
+        XCTAssertEqual(roles, ["text,paragraph,text", "paragraph,paragraph,none"])
+    }
+
+    /// A web page read as several chapters shows only the words of the one shown, also where they stand right in the body or only
+    /// line breaks part them. Text in no element of its own can't be hidden, so the other chapters' words showed as well.
+    @MainActor
+    func testAChapterShowsOnlyItsOwnWordsOfAnOldWebPage() async throws {
+        for body in ["<h1>One</h1>By the rowers.<h1>Two</h1>Up the road.",
+                     "<div><b>One</b><br><br>By the rowers.<br><br><b>Two</b><br><br>Up the road.</div>"] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("<html><body>\(body)</body></html>", reading: "One\n\nBy the rowers.", in: page,
+                           following: ["Two\n\nUp the road."])
+            let shown = await page.script("return document.body.innerText.trim().split(/\\s+/).join(' ')") as? String
+            XCTAssertEqual(shown, "One By the rowers.", body)
+        }
+    }
+
+    /// Old web pages have words right in the body, beside other blocks. A link to a place among them goes to the block that begins
+    /// there: it used to go to the body, whose beginning is the page's.
+    @MainActor
+    func testALinkGoesToItsPlaceWhereTheBodyHasWordsOfItsOwn() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("""
+            <html><body>By the rowers<p>One.</p><a name="two"><h2>Two</h2></a><p>The end.<a name="end"></a></p></body></html>
+            """, reading: "By the rowers\n\nOne.\n\nTwo\n\nThe end.", in: page)
+        let places = await page.script("""
+            return ['two', 'end'].map((name) => {
+              const {found, block} = textmouth.goToAnchor(name);
+              return [found, block, document.activeElement.textContent].join();
+            });
+            """) as? [String]
+        XCTAssertEqual(places, ["true,2,Two", "true,3,The end."])
+    }
+
+    /// "Back to top" in a web page goes to `#top`, which is its beginning though no element has that name.
+    @MainActor
+    func testALinkToTheTopGoesToThePagesBeginning() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        try await load("<html><body><p>One.</p><p>Two.</p></body></html>", reading: "One.\n\nTwo.", in: page)
+        let places = await page.script("""
+            textmouth.focusBlock(1);
+            return ['nowhere', 'Top'].map((name) => {
+              const {found, block} = textmouth.goToAnchor(name);
+              return [found, block, document.activeElement.textContent].join();
+            });
+            """) as? [String]
+        XCTAssertEqual(places, ["false,-1,Two.", "true,0,One."])
     }
 
     /// The last word of a shared chapter can end inside an inline element.

@@ -87,12 +87,6 @@ enum FormattedTextFollowPolicy {
 
         /// Nothing painted.
         static let none = Ranges(sentence: 0..<0, word: 0..<0)
-
-        /// These ranges as the person has them painted: without the word
-        /// when Highlight each word is off.
-        func painted(highlightingEachWord: Bool) -> Ranges {
-            highlightingEachWord ? self : Ranges(sentence: sentence, word: 0..<0)
-        }
     }
 
     /// The sentence and the word at `offset` in `text`.

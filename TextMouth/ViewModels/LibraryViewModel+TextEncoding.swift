@@ -160,6 +160,8 @@ enum TextRereadWork: Equatable, Sendable {
     /// A book's file being rewritten without its password (FU09,
     /// `LibraryViewModel.removePassword(of:)`).
     case passwordRemoval
+    /// A new password or a different password for the library copy.
+    case passwordChange
 
     /// The work a re-read of `choice` is.
     init(_ choice: TextRereadChoice) {
@@ -186,6 +188,7 @@ enum TextRereadWork: Equatable, Sendable {
         case .tableReading, .marginReading, .scannedPages: return HTMLReadingWording.readingAgainRefusal(bookTitle: bookTitle)
         case .travelingEdit: return SyncWording.takingEditedTextRefusal(bookTitle: bookTitle)
         case .passwordRemoval: return ProtectionWording.removingRefusal(bookTitle: bookTitle)
+        case .passwordChange: return ProtectionWording.changing
         }
     }
 }
@@ -619,6 +622,8 @@ extension LibraryViewModel {
                 let record = chosen ?? TextEncodingRecord(identifier: updated.textEncoding, source: .automatic)
                 updated.textEncodingRecord = record
                 decidedEncoding = record
+                // The text holds the page as the row has it read, which Replace Existing may have just set.
+                decidedReading = updated.htmlReading
                 decidedCode = nil
                 decidedTable = nil
             case .brailleFileCode(let code):
@@ -977,7 +982,7 @@ final class TextRereads {
     /// suspend an app that leaves the screen and then end it without a word.
     /// A re-read holds the app from its first book to its last, so leaving
     /// TextMouth mid-read lets the book's text and its record both be
-    /// written. With nothing installed, as on the Mac, it holds nothing.
+    /// written. The device stays awake meanwhile (`LibraryWorkPower`).
     var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
 
     /// What ends the hold of the re-reads under way, or nil when none runs.
@@ -1049,6 +1054,7 @@ final class TextRereads {
             kind: "text re-reads",
             finishing: {
                 if self.works.values.contains(.passwordRemoval) { return ProtectionWording.removingQuitWork }
+                if self.works.values.contains(.passwordChange) { return ProtectionWording.changingQuitWork }
                 // One whole phrase for each count, as a plural string, that is
                 // true of every other kind of re-read (`TextRereadWork`).
                 let count = self.bookIDs.count

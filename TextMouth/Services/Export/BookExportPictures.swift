@@ -153,7 +153,7 @@ final class BookExportPictures {
         self.source = source
         self.access = access
         self.cancellation = cancellation
-        self.maps = maps
+        self.maps = source.book.home.documentMaps(maps)
     }
 
     /// The walk knows what is missing before the writer starts. The writer

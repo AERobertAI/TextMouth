@@ -406,7 +406,7 @@ final class AudioSectionSaveTests: XCTestCase {
             try await session.save()
         }
         let now = try XCTUnwrap(model.bookByID(book.id))
-        let scratch = AudioEditCaches.newClipFolder()
+        let scratch = AudioEditCaches.newClipFolder(home: .shared)
         defer { AudioEditCaches.endClipFolder(scratch) }
         let makeProcessor = model.audioEditProcessorFactory()
         let heard = try await AudioEditSession.preview(ofSetAside: earlier, in: now, scratch: scratch, makeProcessor: makeProcessor)
