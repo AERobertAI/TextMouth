@@ -15,9 +15,18 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
     /// any of the original file's private metadata (B398).
     @MainActor
     func testRefreshSkipsReplacedAndProtectedFilesBeforeStamping() throws {
-        let first = try makePackagedEPUB(author: "Pilar Solís", fileNames: "Pilar Solís")
+        var first = try makePackagedEPUB(author: "Pilar Solís", fileNames: "Pilar Solís")
         let second = try makePackagedEPUB(author: "Pilar Solís", fileNames: "Pilar Solís")
+        // Protect verifies the file and its saved record before the swap.
+        // This fixture normally needs just the EPUB for a metadata read.
+        let file = first.bookFileURL
+        let id = first.id
+        first.md5Hash = try ContentChecksum.contentChecksum(of: file, format: first.format)
+        try first.makeBookInfo().save(to: first.tmbDirectory)
+        addTeardownBlock { ProtectionDetector.forget(file) }
+        addTeardownBlock { PasswordChangeJournal.finish(id) }
         let protected = try BookProtection.apply(.protect(Secret("fixture password")), to: first).book
+        addTeardownBlock { ProtectionDetector.forget(protected.bookFileURL) }
         var replacement = second
         replacement.md5Hash = UUID().uuidString
         let model = makeModel(with: [protected, replacement])
