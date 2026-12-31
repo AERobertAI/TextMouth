@@ -78,6 +78,13 @@ struct SyncRowMerge: Equatable {
         func updated(_ current: Book) -> Book? {
             guard let merged = changes.removeValue(forKey: current.id), let startRow = startRows[current.id] else { return nil }
             guard current.feedLink == startRow.feedLink else { result.staleBookIDs.insert(current.id); return nil }
+            // Protecting a book replaces its file. A merge prepared for
+            // the plain edition may still carry private details, even
+            // ones this row never held. Retry against the protected file.
+            if current.md5Hash != startRow.md5Hash, current.isProtectedForDisplay {
+                result.staleBookIDs.insert(current.id)
+                return nil
+            }
             var row = current
             let outcome = mergeFields(from: startRow, merged: merged, into: &row, folderPaths: folderPaths)
             if outcome.stale {
