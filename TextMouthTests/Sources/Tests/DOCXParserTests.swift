@@ -208,9 +208,9 @@ test("DOCX produces valid DocumentContent") {
     let url = try requireFile("test_book.docx")
     let markdown = try parseDOCXToMarkdown(from: url)
     let content = try parseMarkdown(markdown: markdown, title: "Test Book")
-    try assertGreater(content.chapters.count, 0, "Should have at least one chapter")
-    try assertGreater(content.chapters[0].headings.count, 0, "Should have headings")
-    try assertGreater(content.chapters[0].text.count, 100, "Should have substantial text")
+    let chapter = try requireScenarioValue(content.chapters.first, "Should have at least one chapter")
+    try assertGreater(chapter.headings.count, 0, "Should have headings")
+    try assertGreater(chapter.text.count, 100, "Should have substantial text")
 }
 
 test("Alice DOCX file converts to Markdown") {
@@ -228,7 +228,8 @@ test("Alice DOCX produces DocumentContent with text") {
     let url = try requireFile("alice.docx")
     let markdown = try parseDOCXToMarkdown(from: url)
     let content = try parseMarkdown(markdown: markdown, title: "Alice")
-    try assertGreater(content.chapters[0].text.count, 1000, "Should have substantial text")
+    let chapter = try requireScenarioValue(content.chapters.first, "Expected a chapter")
+    try assertGreater(chapter.text.count, 1000, "Should have substantial text")
 }
 
 // Every byte of each fixture's Markdown, pinned on September 30, 2026, before
