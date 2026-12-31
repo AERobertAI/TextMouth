@@ -12,7 +12,7 @@ import TextMouthParsers
 ///   (`authors`, or 1.0's single `author`) are its own fields.
 /// - An item's id is its guid, its `url` (else its `external_url`) its
 ///   page, its `date_published` (else its `date_modified`) its date, and
-///   its authors its author.
+///   its authors the names to use for the downloaded book.
 /// - `content_html`, else `content_text`, is its content, and `summary` its
 ///   summary; content that only repeats the summary is dropped, as for RSS.
 /// - Its attachments are its enclosures, chosen as RSS enclosures are
@@ -63,7 +63,7 @@ package enum JSONFeedParser {
             title: FeedJSON.string(document["title"]).map { FeedTextConverter.plainLine($0) } ?? "",
             siteLink: webAddress(document["home_page_url"], baseURL: baseURL),
             summary: FeedJSON.string(document["description"]).map { FeedTextSource(text: $0, kind: .plain) },
-            author: authorNames(in: document),
+            authors: authorNames(in: document),
             isSerial: false,
             newFeedURL: nil,
             items: items,
@@ -99,7 +99,7 @@ package enum JSONFeedParser {
             published: date(entry["date_published"]) ?? date(entry["date_modified"]),
             enclosure: chosen,
             duration: attachments.first { $0.enclosure == chosen }?.duration,
-            author: authorNames(in: entry),
+            authors: authorNames(in: entry),
             episodeNumber: nil,
             transcripts: [],
             chapters: nil,
@@ -130,13 +130,13 @@ package enum JSONFeedParser {
     }
 
     /// The names of the authors `object` lists (`authors`, or JSON Feed
-    /// 1.0's single `author`), joined by commas, or nil when it names none.
-    private static func authorNames(in object: [String: Any]) -> String? {
+    /// 1.0's single `author`), in order with each entry kept whole.
+    private static func authorNames(in object: [String: Any]) -> [String] {
         var authors = FeedJSON.objects(object["authors"])
         if authors.isEmpty, let single = object["author"] as? [String: Any] {
             authors = [single]
         }
-        return authors.compactMap { FeedJSON.string($0["name"]) }.joinedNames
+        return NamedDetails.names(authors.compactMap { FeedJSON.string($0["name"]) })
     }
 
     /// The date an RFC 3339 field names, read as Atom's dates are.
