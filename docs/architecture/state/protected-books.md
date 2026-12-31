@@ -211,13 +211,15 @@ A plain book's label that begins with the marker is opened only if its record ho
 The identifiers bind the contents to a book and bookmark, without a history of earlier versions of the same note.
 
 ## What a protected book never writes
-<!-- id: protected-books-no-copies; keys: content.md, contentIndex.json, anchors, skipped headings, Edit Text, sync backup, cache; src: TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/Protection/BookProtection.swift, TextMouth/Base/DiagnosticLog.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift -->
+<!-- id: protected-books-no-copies; keys: content.md, contentIndex.json, anchors, skipped headings, Edit Text, sync backup, cache; src: TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Sync/StoreBackup.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Services/Protection/BookProtection.swift, TextMouth/Base/DiagnosticLog.swift, TextMouth/Services/ReadingStatsService.swift, TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Models/Sync/SyncApplier.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift -->
 
 - The ordinary reading, search and formatted text caches and saved place snapshots are discarded.
   The protected row omits the content index, words around the reading position and skipped headings.
   A TextMouth file holds the previous record, including web details, private metadata and any original path.
-  The current title, author, package name, dates, counts and numeric places remain visible.
+  The current title, first author, package name, dates, counts and numeric places remain visible.
+  The remaining authors stay in the sealed record.
 - The launch re-reads, cache rebuilds, Redo Text Extraction, metadata refresh, anchor backfill and statistics pass skip the book silently.
+  Before stamping a row, `applyMetadataReadings` checks the format and checksum against the original and skips protected books.
   The backstops are `generateReportedCacheContent`, `saveContentAnalysis`, `saveBookInfo(for:contentIndex:)`, and `updateContentIndex`.
   A reading that began before the password asks again before it writes, and takes back what it wrote (`MarkdownCacheService.refuseTextOfBookProtectedMeanwhile`).
 - `StoreBackup` sends the TextMouth file, record, encrypted reading and exception marker when present.
@@ -225,7 +227,8 @@ The identifiers bind the contents to a book and bookmark, without a history of e
   If an older backup left that file out, the upgraded device can still send its protected copy after another one removed the password.
   A device with the plain file keeps it and saves the protected one as a [kept download](library-sync-store.md#a-local-edit-during-a-download).
 - `SyncProjection.retirePrivateValues` replaces the position even when only its words changed.
-  It clears a previously shared series, series number or narrator at the same editing priority.
+  It clears a previously shared series, series number, narrator or list of coauthors at the same editing priority.
+  When the checksum changed and the book is now protected, `SyncRowMerge` leaves the row alone until sync can start with the current file.
   `SyncApplier` takes a movement from an older peer without putting the old words, headings or publisher back in the wrapped row.
 - A protected diagnostic scope logs an identifier and category, and the statistics service omits titles of protected books.
   Earlier exports, deleted copies, logs, provider versions and backups can outlive protection (see [what a password covers](../../user/book-passwords.md#what-a-password-covers)).

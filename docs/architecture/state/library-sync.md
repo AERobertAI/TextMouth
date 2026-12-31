@@ -172,21 +172,26 @@ A folded folder keeps local listening options under the survivor's ID and sort s
 ## A book's data and its shared values
 <!-- id: library-sync-book-data; keys: BookDataTravel, BookSharedValues, bookValue, FU25, textEncoding, EditedTextTravel, policyAtLastEdit; src: TextMouth/Models/Sync/BookDataTravel.swift, TextMouth/Models/Sync/BookSharedValues.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Models/AudioOriginalPolicy.swift, research/SYNC-BOOK-DATA-2026-11-30.md -->
 
-`BookDataTravel` is the one table of what travels and what stays: every key of a library row, of a package's record, and every file at the top of a package has a verdict: a `Carrier` (a typed register, the bookmarks, a shared value, the content, or the files), or a reason to stay.
-A reason is a path, a cache each device makes again, or this device's own history.
-A key or file the table does not name fails `BookDataTravelTests`, so no one adds per-book data without deciding.
-- A shared value has the key `bookValue/<book id>/<name>` and an entry in `BookSharedValues.all`.
-  A book that holds none projects no key.
-  A name this TextMouth does not know is kept in the registers and applied to nothing, as a later TextMouth's.
-- `BookSharedValues.rowValues` update the row without reading the book again.
-  The shared value `headingPause` carries the row's `localHeadingPause` in seconds.
-  Zero turns off the listener's pause, while −0.25 explicitly returns another device to its own Settings.
-  An older row with no key leaves the other device's choice alone.
-- A book new to a device takes the winners as its first reading (`setSharedValues`).
+`BookDataTravel` covers every row key, record key and top-level package file.
+Each has a `Carrier` (register, bookmarks, shared value, content or files) or a reason to stay.
+Paths, caches and device history stay local.
+`BookDataTravelTests` fails on an unlisted key or file.
+- `BookSharedValues.all` lists the keys `bookValue/<book id>/<name>`.
+  Absent values send no key.
+  The registers keep unknown keys for later versions.
+- `BookSharedValues.rowValues` update a row without a re-read.
+  The first author keeps the `book/<id>/author` register.
+  `coauthors` lists the remaining names in order, even for a placeholder.
+  A missing key preserves them, an empty array clears them, and clearing the first author on an older device clears them too.
+  If someone edits the author during sync, the incoming list waits for the next merge.
+  `headingPause` carries `localHeadingPause` in seconds.
+  Zero disables the pause and −0.25 restores the device's own Settings.
+  No key leaves the choice alone.
+- `setSharedValues` starts a new book with the winning values.
   A book this device has read is read again for a person's change to `BookSharedValues.choices` (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`).
-  An import's guess changes no book already read, and a value this device can't use leaves the book as it is.
+  An import's guess or an unusable value leaves an existing book alone.
   [Column names before table cells](table-column-names.md) never replace a text edited on this device, and a book being edited waits.
-  The key is applied only once the book follows it, and a busy book is tried at the next sync.
+  Only a successful change marks the key applied, so sync retries a busy book.
   A re-read that failed for a passing reason, such as a full disk (B93), retries after 10 minutes, then 20, up to a day, or at once with Sync Now.
   A device's first recording of its books stamps no shared value as a fresh choice (`hasRecordedSharedValues`).
 - Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, when it was taken, and the edits it was written over; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
@@ -286,7 +291,7 @@ Applying a merge, on the main actor:
 2. A book the merge adds that this iPhone had removed comes back from Recently Deleted with its own files (`returnRemovedBooks`), and the merge is made again from its row.
    Recovering a book by hand records its values as old as they are, so what another device changed meanwhile wins.
 3. `LibraryViewModel.applySync` makes a placeholder for each other new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
-4. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
+4. `SyncRowMerge` applies each change unless the person changed that field meanwhile, in which case the row comes up again at the next sync.
 5. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
    Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, Go Back leading back, or leaves them to the next opening when it can't find them for certain (`takeSyncedReadingState(_:)`).
    A reader whose book's bookmarks or skipped headings changed takes those too, with or without a later place, moving neither its cursor nor playback (`takeSyncedMarks(of:)`); a reader whose text still loads takes nothing before it is here.
