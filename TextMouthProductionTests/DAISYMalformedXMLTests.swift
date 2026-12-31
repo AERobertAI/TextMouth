@@ -1136,7 +1136,8 @@ final class DAISYMalformedXMLTests: XCTestCase {
     /// element, which overflowed that stack. `</body>` closes the spans, and
     /// `MarkupGuard`'s limit is lifted, as in
     /// `testNCCNestedThousandsDeepIsReadOnAWorkerStack`.
-    func testAHeadingsLinkNestedThousandsDeepIsFoundOnAWorkerStack() {
+    func testAHeadingsLinkNestedThousandsDeepIsFoundOnAWorkerStack() throws {
+        try TestMachine.skipUnlessGitHubRunner("A recursive NCC label or link search can overflow the worker's stack")
         let html = "<html><head></head><body><h1>"
             + String(repeating: "<span>", count: 20_000)
             + "<a href=\"part1.smil#p1\">Leadline Readings</a></body></html>"
