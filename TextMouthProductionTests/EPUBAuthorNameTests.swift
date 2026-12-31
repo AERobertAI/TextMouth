@@ -118,9 +118,8 @@ final class EPUBAuthorNameTests: XCTestCase {
 
     // MARK: - Writing an Edited Author
 
-    /// An author saved into a package with no `dc:creator` gets one, which
-    /// names the author from then on, for the reader as for Book Settings.
-    func testSavingAnAuthorIntoAPackageWithoutACreatorAddsOne() throws {
+    /// A name held in a meta is edited there, and both readers see it.
+    func testSavingAnAuthorNamedByAMetaEditsThatMeta() throws {
         let metadata = "<dc:title>Century Rain</dc:title><meta property=\"dcterms:creator\">Alastair Reynolds</meta>"
         let file = try writtenEPUB(opf: package(metadata: metadata))
         var edited = try EPUBParser.readMetadata(url: file)
@@ -129,6 +128,7 @@ final class EPUBAuthorNameTests: XCTestCase {
         _ = try EPUBParser.writeMetadata(edited, to: file)
 
         XCTAssertEqual(try EPUBParser.readMetadata(url: file).author, "A. Reynolds")
+        XCTAssertTrue(try packageDocument(of: file).contains(">A. Reynolds</meta>"))
         XCTAssertEqual(try EPUBParser.parseOPF(try packageDocument(of: file)).author, "A. Reynolds")
     }
 

@@ -174,6 +174,139 @@ final class EPUBPackageEditorTests: XCTestCase {
         }
     }
 
+    /// Exercise the byte writer on both platforms and the tree writer on
+    /// the Mac, comparing the whole package as well as the names read back.
+    private func checkAuthorEdit(_ source: String, to author: String, expected: String, names: [String]) throws {
+        var typed = try metadata(of: source)
+        typed.author = author
+        let kept = try edited(source) { $0.author = author }
+        XCTAssertEqual(kept, expected)
+        var results = [kept]
+#if os(macOS)
+        let rebuilt = try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: typed)
+        XCTAssertEqual(try PackageShapes.nodes(of: rebuilt), try PackageShapes.nodes(of: expected))
+        results.append(rebuilt)
+#endif
+        for result in results {
+            let read = try metadata(of: result)
+            XCTAssertEqual(read.author, names.first ?? "")
+            XCTAssertEqual(read.details.authors, names.count > 1 ? names : nil)
+            XCTAssertEqual(read.details.narrator, typed.details.narrator)
+            XCTAssertEqual(try EPUBParser.parseOPF(result).author, names.first ?? AuthorPlaceholder.unknownAuthor)
+            XCTAssertEqual(try edited(result) { $0.author = author }, result)
+        }
+    }
+
+    /// An edit goes where the first name was found. An explicit clear
+    /// reaches every source, so no second name takes its place (B394).
+    func testEditingAndClearingAuthorsInEverySource() throws {
+        let creators = """
+            <dc:creator>J. Portillo</dc:creator>
+            <dc:creator opf:file-as="Morin, Claire">Claire Morin</dc:creator>
+            <dc:creator>J.   Portillo</dc:creator>
+            """
+        let terms = """
+            <meta property="dcterms:creator">J. Portillo</meta>
+            <meta property="dcterms:creator">Claire Morin</meta>
+            """
+        let contributors = """
+            <dc:contributor id="writer">J. Portillo</dc:contributor>
+            <meta refines="#writer" property="role">aut</meta>
+            <dc:contributor opf:role="aut">Claire Morin</dc:contributor>
+            """
+        for (source, fallback) in [(creators, ""), (terms, ""), (contributors, ""), (creators, terms + contributors)] {
+            /// A package with two unrelated contributors beside its authors.
+            func package(_ credits: String) -> String {
+                """
+                <package xmlns:opf="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <metadata><dc:title>Notes</dc:title>
+                <dc:creator>Unknown</dc:creator>
+                <dc:contributor opf:role="nrt">Ellis Baird</dc:contributor>
+                \(credits)
+                <dc:contributor opf:role="edt">S. Keane</dc:contributor>
+                </metadata><spine><itemref idref="one"/></spine></package>
+                """
+            }
+            /// Change only the text of the repeated first credit.
+            func replacingFirst(in credits: String, with text: String) -> String {
+                credits.replacingOccurrences(of: ">J. Portillo<", with: ">\(text)<")
+                    .replacingOccurrences(of: ">J.   Portillo<", with: ">\(text)<")
+            }
+            let original = package(source + fallback)
+            let renamed = replacingFirst(in: source, with: "José &amp; Co.") + fallback
+            try checkAuthorEdit(original, to: "José & Co.", expected: package(renamed), names: ["José & Co.", "Claire Morin"])
+            let cleared = replacingFirst(in: source + fallback, with: "Unknown")
+                .replacingOccurrences(of: ">Claire Morin<", with: ">Unknown<")
+            for empty in ["", AuthorPlaceholder.unknownAuthor] {
+                try checkAuthorEdit(original, to: empty, expected: package(cleared), names: [])
+            }
+        }
+    }
+
+    /// Clearing the author must leave the translator, illustrator and
+    /// narrator alone. A genuine name in a fallback source is still read.
+    func testClearingAnAuthorDoesNotPromoteOtherRoles() throws {
+        for (source, name) in [(Self.epub2, "Tove Brandt"), (Self.epub3, "Oskar Lindqvist")] {
+            let withNarrator = Self.holding(source, ##"""
+                <dc:creator id="n">Ellis Baird</dc:creator>
+                <meta refines="#n" property="role">nrt</meta>
+                """##)
+            let cleared = withNarrator.replacingOccurrences(of: ">\(name)<", with: ">Unknown<")
+            try checkAuthorEdit(withNarrator, to: "", expected: cleared, names: [])
+            let fallback = Self.holding(cleared, #"<meta property="dcterms:creator">S. Keane</meta>"#)
+            XCTAssertEqual(try metadata(of: fallback).author, "S. Keane")
+            let later = Self.holding(cleared, ##"""
+                <dc:creator id="later">T. Anders</dc:creator>
+                <meta refines="#later" property="role">aut</meta>
+                """##)
+            XCTAssertEqual(try metadata(of: later).author, "T. Anders")
+        }
+    }
+
+    /// A name credited once in both roles cannot be rewritten as an author
+    /// without rewriting the narrator. A title edit is still safe.
+    func testAnAuthorWhoAlsoNarratesKeepsBothCredits() throws {
+        let shared = Self.holding(Self.epub3, ##"<meta refines="#c2" property="role">nrt</meta>"##)
+        // A direct role may take precedence on import, but never license
+        // an edit that would silently change a second, refined role.
+        let mixed = Self.epub2.replacingOccurrences(of: #"opf:role="aut""#, with: #"id="c2" opf:role="aut""#)
+        let refined = Self.holding(mixed, ##"<meta refines="#c2" property="role">nrt</meta>"##)
+        for source in [shared, refined] {
+            for change in ["", "T. Anders"] {
+                XCTAssertThrowsError(try edited(source) { $0.author = change }) { error in
+                    let reason = "Changing the author in this EPUB would also change other book details."
+                    XCTAssertEqual(error.localizedDescription, reason)
+                    XCTAssertEqual((error as? EPUBParserError)?.logDescription, reason)
+                }
+#if os(macOS)
+                var typed = try metadata(of: source)
+                typed.author = change
+                XCTAssertThrowsError(try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: typed))
+#endif
+            }
+        }
+        let retitled = try edited(shared) { $0.title = "Names" }
+        XCTAssertEqual(try metadata(of: retitled).details.narrator, "Oskar Lindqvist")
+    }
+
+    /// Removing a series can move a later author meta to a new ordinal.
+    func testEditingAnAuthorMetaWhileRemovingTheSeries() throws {
+        let source = """
+            <package xmlns:dc="http://purl.org/dc/elements/1.1/"><metadata>
+            <meta name="calibre:series" content="Notes"/>
+            <meta property="dcterms:creator">J. Portillo</meta>
+            <meta property="dcterms:creator">Claire Morin</meta>
+            </metadata></package>
+            """
+        let saved = try edited(source) {
+            $0.author = "José Portillo"
+            $0.seriesToWrite = EPUBSeries(name: "", number: "")
+        }
+        let read = try metadata(of: saved)
+        XCTAssertTrue(read.details.series.isEmpty)
+        XCTAssertEqual(read.details.authors, ["José Portillo", "Claire Morin"])
+    }
+
     // MARK: - Nothing Changed
 
     /// A save that changed nothing returns the document's own bytes.
@@ -405,10 +538,9 @@ final class EPUBPackageEditorTests: XCTestCase {
         )
     }
 
-    /// A package that names its author only in a `dcterms:creator` meta gets
-    /// no `dc:creator` for that same author, and gets one when the author
-    /// changes.
-    func testAnAuthorNamedOnlyInAMetaGetsACreatorOnlyWhenChanged() throws {
+    /// An author named only by a `dcterms:creator` meta stays there,
+    /// even when that name changes (B394).
+    func testAnAuthorNamedOnlyInAMetaIsEditedInPlace() throws {
         let source = """
             <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
               <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
@@ -422,14 +554,14 @@ final class EPUBPackageEditorTests: XCTestCase {
         try assertEdit(
             of: source,
             { $0.author = "D. Holt" },
-            replaces: [("Dagny Holt</meta>\n", "Dagny Holt</meta>\n    <dc:creator>D. Holt</dc:creator>\n")]
+            replaces: [("Dagny Holt</meta>", "D. Holt</meta>")]
         )
     }
 
     /// A package in which no creator names anyone is left as written while
     /// the author stays the one it reads as: a creator holding the
     /// placeholder is not emptied, an empty one is not given the placeholder
-    /// or the author a meta names, and only a new author is written into it.
+    /// or the author a meta names. A new author takes an author slot.
     func testACreatorThatNamesNoOneIsLeftAloneUntilTheAuthorChanges() throws {
         let placeholder = Self.epub3
             .replacingOccurrences(of: ">Ines Varga<", with: ">Unknown<")
@@ -441,7 +573,7 @@ final class EPUBPackageEditorTests: XCTestCase {
         try assertEdit(
             of: placeholder,
             { $0.author = "Ines Varga" },
-            replaces: [("<dc:creator id=\"c1\">Unknown</dc:creator>", "<dc:creator id=\"c1\">Ines Varga</dc:creator>")]
+            replaces: [("<dc:creator id=\"c2\"> </dc:creator>", "<dc:creator id=\"c2\">Ines Varga</dc:creator>")]
         )
 
         let namedByAMeta = """
@@ -458,7 +590,7 @@ final class EPUBPackageEditorTests: XCTestCase {
         try assertEdit(
             of: namedByAMeta,
             { $0.author = "D. Holt" },
-            replaces: [("<dc:creator/>", "<dc:creator>D. Holt</dc:creator>")]
+            replaces: [("Dagny Holt</meta>", "D. Holt</meta>")]
         )
     }
 
@@ -1037,7 +1169,7 @@ final class EPUBPackageEditorTests: XCTestCase {
         var titleOnly = try metadata(of: source)
         titleOnly.title = composedTitle
         let titleChanges = try EPUBParser.readingXML(source, file: "content.opf") {
-            EPUBPackageEditor.plan(for: titleOnly, in: $0)
+            try EPUBPackageEditor.plan(for: titleOnly, in: $0)
         }
         XCTAssertEqual(titleChanges.count, 1)
         XCTAssertEqual(titleChanges.first?.name, "title")
@@ -1059,7 +1191,7 @@ final class EPUBPackageEditorTests: XCTestCase {
         XCTAssertNil(writtenData.range(of: Data("content=\"\(decomposedSeries)\"".utf8)))
 
         let unchangedChanges = try EPUBParser.readingXML(writtenText, file: "content.opf") {
-            EPUBPackageEditor.plan(for: allComposed, in: $0)
+            try EPUBPackageEditor.plan(for: allComposed, in: $0)
         }
         XCTAssertTrue(unchangedChanges.isEmpty)
         XCTAssertEqual(try EPUBPackageEditor.edited(writtenData, file: "content.opf", taking: allComposed), writtenData)

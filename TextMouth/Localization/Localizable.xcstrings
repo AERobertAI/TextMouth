@@ -233089,6 +233089,162 @@
         }
       }
     },
+    "epubParserError.sharedAuthorCredit" : {
+      "comment" : "EPUB save error. Editing the author would overwrite another book detail.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سيؤدي تغيير اسم المؤلف في ملف EPUB هذا إلى تغيير تفاصيل أخرى للكتاب أيضًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই EPUB ফাইলে লেখকের নাম বদলালে বইটির অন্যান্য বিবরণও বদলে যাবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wenn du den Autor in dieser EPUB-Datei änderst, ändern sich auch andere Buchdetails."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changing the author in this EPUB would also change other book details."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si cambias el autor de este EPUB, también cambiarán otros detalles del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "با تغییر نام نویسنده در این فایل EPUB، سایر مشخصات کتاب نیز تغییر می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Modifier l’auteur de cet EPUB changerait aussi d’autres détails du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שינוי שם המחבר בקובץ EPUB זה ישנה גם פרטים אחרים של הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस EPUB फ़ाइल में लेखक का नाम बदलने से पुस्तक के अन्य विवरण भी बदल जाएँगे।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jika Anda mengubah nama penulis dalam file EPUB ini, detail buku lainnya juga akan berubah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se cambi l’autore di questo EPUB, cambieranno anche altri dettagli del libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このEPUBの著者を変更すると、ブックのほかの詳細も変わります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 EPUB의 저자를 변경하면 책의 다른 세부 정보도 변경됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als je de auteur in dit EPUB-bestand wijzigt, veranderen ook andere gegevens van het boek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zmiana autora w tym pliku EPUB spowoduje również zmianę innych szczegółów książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alterar o autor neste arquivo EPUB também alteraria outros detalhes do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Если изменить автора в этом файле EPUB, изменятся и другие сведения о книге."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om du ändrar författaren i den här EPUB-filen ändras även andra uppgifter om boken."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หากเปลี่ยนชื่อผู้แต่งในไฟล์ EPUB นี้ รายละเอียดอื่น ๆ ของหนังสือจะเปลี่ยนไปด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu EPUB dosyasındaki yazar adını değiştirirseniz kitabın diğer ayrıntıları da değişir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Якщо змінити автора в цьому файлі EPUB, зміняться й інші відомості про книгу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس EPUB فائل میں مصنف کا نام تبدیل کرنے سے کتاب کی دیگر تفصیلات بھی تبدیل ہو جائیں گی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nếu bạn thay đổi tác giả trong tệp EPUB này, các thông tin khác về sách cũng sẽ thay đổi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "更改此 EPUB 的作者也会更改图书的其他详细信息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "更改此 EPUB 的作者也會更改書籍的其他詳細資訊。"
+          }
+        }
+      }
+    },
     "epubParserError.writeFailed" : {
       "comment" : "EPUB metadata save error. %@: reason phrase in English.",
       "extractionState" : "manual",
