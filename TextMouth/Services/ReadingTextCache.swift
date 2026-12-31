@@ -230,7 +230,10 @@ struct ReadingTextCache: Sendable {
                 guard let text = try readText(byteCount: entry.byteCount, from: handle) else {
                     return .damaged("chapter \(position)'s text is cut short or is not UTF-8")
                 }
-                chapters.append(entry.chapter(text: text))
+                guard let chapter = entry.chapter(text: text) else {
+                    return .damaged("chapter \(position) has a picture outside its text")
+                }
+                chapters.append(chapter)
             }
             if let extra = try handle.read(upToCount: 1), !extra.isEmpty {
                 return .damaged("it holds more than its chapters")
@@ -433,10 +436,18 @@ struct ReadingTextCache: Sendable {
             columnNames = chapter.columnNames
         }
 
-        /// Put the chapter's navigation and its words together again.
-        func chapter(text: String) -> Chapter {
-            Chapter(title: title, text: text, headings: headings.map(\.heading), pages: pages.map(\.page),
-                    pictures: pictures.map(\.picture), equations: equations ?? [], columnNames: columnNames)
+        /// Rebuild either kind of reading copy only if its picture ranges
+        /// fit the actual text. Never add two unchecked stored numbers (B392).
+        func chapter(text: String) -> Chapter? {
+            if !pictures.isEmpty {
+                let end = text.utf16.count
+                for picture in pictures {
+                    guard picture.characterOffset >= 0, picture.characterOffset <= end,
+                          picture.length > 0, picture.length <= end - picture.characterOffset else { return nil }
+                }
+            }
+            return Chapter(title: title, text: text, headings: headings.map(\.heading), pages: pages.map(\.page),
+                           pictures: pictures.map(\.picture), equations: equations ?? [], columnNames: columnNames)
         }
     }
 
@@ -461,8 +472,13 @@ struct ReadingTextCache: Sendable {
         /// Reject a partial copy so its original is read again.
         var content: DocumentContent? {
             guard chapters.count == text.count, index.chapters.count == chapters.count else { return nil }
-            return DocumentContent(title: title, author: author,
-                                   chapters: zip(chapters, text).map { $0.chapter(text: $1) }, contentIndex: index)
+            var restored: [Chapter] = []
+            restored.reserveCapacity(chapters.count)
+            for (entry, words) in zip(chapters, text) {
+                guard let chapter = entry.chapter(text: words) else { return nil }
+                restored.append(chapter)
+            }
+            return DocumentContent(title: title, author: author, chapters: restored, contentIndex: index)
         }
     }
 

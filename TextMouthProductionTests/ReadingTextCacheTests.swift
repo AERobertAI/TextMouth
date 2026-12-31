@@ -230,6 +230,37 @@ final class ReadingTextCacheTests: XCTestCase {
 
     // MARK: - Damaged Files
 
+    /// Both kinds of reading copy reject the whole book if even one picture
+    /// is out of bounds. The fixture never asks for a damaged range (B392).
+    func testPictureMustFitItsChapterInBothReadingCopies() throws {
+        let cache = try makeCache()
+        let key = Self.key()
+        let book = UUID()
+        let first = Chapter(text: "First")
+        let valid = PictureLine(characterOffset: 2, length: 1, source: .author)
+        let second = Chapter(text: "😀x", pictures: [valid])
+        let original = DocumentContent(title: "Pictures", author: "", chapters: [first, second])
+        let sealed = ReadingTextCache.SealedReading(original)
+        XCTAssertEqual(sealed.content?.chapters.last?.pictures, [valid])
+
+        // The chapter ends at three UTF-16 units. Keep the original index
+        // so its construction never needs to inspect a damaged picture.
+        let invalid = [(-1, 1), (0, -1), (2, 0), (2, 2), (4, 1), (Int.max, 1), (1, Int.max)]
+        for (offset, length) in invalid {
+            var damaged = second
+            damaged.pictures.append(PictureLine(characterOffset: offset, length: length, source: .machine))
+            let chapters = [first, damaged]
+            let copy = DocumentContent(title: "Pictures", author: "", chapters: chapters, contentIndex: original.contentIndex)
+            XCTAssertNil(ReadingTextCache.SealedReading(copy).content)
+            try cache.store(chapters, for: book, key: key)
+            guard case .damaged = cache.chapters(for: book, key: key) else {
+                XCTFail("Accepted picture at \(offset) of length \(length)")
+                continue
+            }
+            XCTAssertFalse(FileManager.default.fileExists(atPath: cache.url(for: book).path))
+        }
+    }
+
     /// A file that cannot be what the cache wrote is reported as damaged and
     /// removed, whatever is wrong with it, and reading it never stops the
     /// app: other bytes, an empty file, a cut-short header or text, a header
