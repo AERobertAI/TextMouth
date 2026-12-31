@@ -805,6 +805,14 @@ final class VoiceOverLanding: NSObject {
         if let beneath = sheet.sheetParent { windowsToReturnTo.add(beneath) }
     }
 
+    /// Whether the sheet has asked for a return and its parent has been
+    /// noted for this closing. Tests can see a mark before either happens
+    /// or an old arrival count after the previous return was consumed (Q87).
+    func hasRegisteredReturn(afterSheet sheet: NSWindow) -> Bool {
+        guard let parent = sheet.sheetParent else { return false }
+        return returningSheets.contains(sheet) && windowsToReturnTo.contains(parent)
+    }
+
     /// A sheet begins over `window`: the element VoiceOver stands on there is where it should return, or the one it was still on
     /// its way to, such as Play after Control-Tab.
     func sheetBegins(over window: NSWindow) {
