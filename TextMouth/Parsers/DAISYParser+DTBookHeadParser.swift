@@ -8,15 +8,14 @@ import Foundation
 ///
 /// The title is the first `meta` in `head` named `dc:Title` (compared
 /// without regard to case) with its `content`, else the text of the first
-/// `doctitle`. The author is the first `meta` named `dc:Creator`, else the
-/// text of the first `docauthor`. White space is collapsed and trimmed, and
-/// a name the file does not give is empty.
+/// `doctitle`. Every `dc:Creator` names an author. Only when the head
+/// names none do the `docauthor` elements supply the names.
 package class DAISYDTBookHeadParser: DAISYSAXParser {
     /// What the file says, from its `head` and from its front matter.
     private var metaTitle = ""
-    private var metaCreator = ""
+    private var metaCreators = DublinCoreAuthors()
     private var docTitle = ""
-    private var docAuthor = ""
+    private var docAuthors = DublinCoreAuthors()
 
     /// Whether the parse is inside the `head` element.
     private var insideHead = false
@@ -34,7 +33,7 @@ package class DAISYDTBookHeadParser: DAISYSAXParser {
         try parseDocument()
         return DAISYMetadata(
             title: metaTitle.isEmpty ? docTitle : metaTitle,
-            author: metaCreator.isEmpty ? docAuthor : metaCreator
+            authors: metaCreators.names.isEmpty ? docAuthors.names : metaCreators.names
         )
     }
 
@@ -58,7 +57,7 @@ package class DAISYDTBookHeadParser: DAISYSAXParser {
             readMeta(attributes)
         case "doctitle" where docTitle.isEmpty:
             startCollecting(name)
-        case "docauthor" where docAuthor.isEmpty:
+        case "docauthor" where metaCreators.names.isEmpty:
             startCollecting(name)
         default:
             break
@@ -87,14 +86,13 @@ package class DAISYDTBookHeadParser: DAISYSAXParser {
 
     // MARK: - Helpers
 
-    /// Take the title or the creator from a `meta` element of the head, when
-    /// it is the first of its kind and has a content.
+    /// Take the first title and every creator from the head.
     private func readMeta(_ attributes: [String: String]) {
         let content = (attributes["content"] ?? "").whitespaceCollapsed
         guard !content.isEmpty else { return }
         switch (attributes["name"] ?? "").lowercased() {
         case "dc:title" where metaTitle.isEmpty: metaTitle = content
-        case "dc:creator" where metaCreator.isEmpty: metaCreator = content
+        case "dc:creator": metaCreators.append(content)
         default: break
         }
     }
@@ -109,7 +107,7 @@ package class DAISYDTBookHeadParser: DAISYSAXParser {
     /// Keep the collected text as the doctitle or the docauthor.
     private func finishCollecting(_ element: String) {
         let text = collectedText.whitespaceCollapsed
-        if element == "doctitle" { docTitle = text } else { docAuthor = text }
+        if element == "doctitle" { docTitle = text } else { docAuthors.append(text) }
         collecting = nil
     }
 }

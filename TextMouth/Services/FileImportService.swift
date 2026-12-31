@@ -358,6 +358,8 @@ struct ImportedFileMetadata {
     static let detailsReaderVersion = "1.1.0"
     /// EPUBs read before 1.2.0 kept only the first creator (B390).
     static let epubReaderVersion = "1.2.0"
+    /// The DAISY text reader now keeps repeated creators (B390).
+    static let daisyReaderVersion = "1.2.0"
 
     /// The version of the reader of `format`'s metadata: what a row of that
     /// format is stamped with, and what the launch refresh compares its stamp
@@ -367,7 +369,8 @@ struct ImportedFileMetadata {
         switch format {
         case .braille: return brailleReaderVersion
         case .epub: return epubReaderVersion
-        case .fictionBook, .comic, .daisy, .audio: return detailsReaderVersion
+        case .daisy: return daisyReaderVersion
+        case .fictionBook, .comic, .audio: return detailsReaderVersion
         default: return readerVersion
         }
     }
@@ -565,11 +568,12 @@ struct ImportedFileMetadata {
             let named = try SlideBookReader.readMetadata(from: url)
             adopt(title: named.title, author: named.author)
         case .daisy:
-            // Title, author, and narrator from the OPF or ncc.html.
+            // Text and audio imports share the same authors and narrators.
             if let daisy = try ImportCancellation.attempt({
                 try DAISYParser.readMetadata(in: daisyProvider ?? DAISYParser.makeFileProvider(from: url))
             }) {
-                adopt(title: daisy.title, author: daisy.author, details: NamedDetails(narrators: daisy.narrators))
+                adopt(title: daisy.title, author: daisy.author,
+                      details: NamedDetails(narrators: daisy.narrators, authors: daisy.authors))
             }
         case .audio:
             let tags = audioTags(of: url)

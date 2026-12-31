@@ -36,6 +36,32 @@ final class DAISYPackageImportTests: XCTestCase {
 
     // MARK: - Loose Books
 
+    /// An unqualified creator and an author with a role both reach the
+    /// row and its record. Other credits and repetitions add no authors.
+    func testDAISYThreeKeepsEachAuthorInOrder() throws {
+        let opf = try XCTUnwrap(Fixtures.packageBook["book.opf"])
+        let credits = """
+            <dc:Creator>Ottilie Vandermeer</dc:Creator>
+            <dc:Creator role="ill">A. Girard</dc:Creator>
+            <dc:Creator role="aut">López, Inés</dc:Creator>
+            <dc:Creator role="nrt">J. Peters</dc:Creator>
+            <dc:Creator role="AUT"> López,  Inés </dc:Creator>
+            <dc:Creator>Unknown</dc:Creator>
+            <dc:Creator>René Morel</dc:Creator>
+            """
+        let changed = opf.replacingOccurrences(of: "<dc:Creator>Ottilie Vandermeer</dc:Creator>", with: credits)
+        let files = Fixtures.files(Fixtures.packageBook, changing: ["book.opf": changed])
+        let folder = try Fixtures.writeFolder(files, named: "Joint report", in: XCTUnwrap(sources))
+        let imported = try FileImportService.importFileWithReport(
+            from: folder.appendingPathComponent("book.opf"), toFolder: XCTUnwrap(folderPath)
+        ).book
+        let expected = ["Ottilie Vandermeer", "López, Inés", "René Morel"]
+        XCTAssertEqual(imported.author, expected.first)
+        XCTAssertEqual(imported.authorNames, expected)
+        XCTAssertEqual(try BookInfo.load(from: imported.tmbDirectory).metadata.details?.authors, expected)
+        XCTAssertEqual(imported.metadataReaderVersion, ImportedFileMetadata.readerVersion(for: .daisy))
+    }
+
     /// A DAISY 3 book chosen by its package file imports with every file
     /// its manifest lists, laid out as in its folder, and nothing else from
     /// beside it. With its folder deleted, it reads every section from the
