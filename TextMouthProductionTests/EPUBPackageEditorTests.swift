@@ -266,16 +266,26 @@ final class EPUBPackageEditorTests: XCTestCase {
     /// A name credited once in both roles cannot be rewritten as an author
     /// without rewriting the narrator. A title edit is still safe.
     func testAnAuthorWhoAlsoNarratesKeepsBothCredits() throws {
-        let source = Self.holding(Self.epub3, ##"<meta refines="#c2" property="role">nrt</meta>"##)
-        for change in ["", "T. Anders"] {
-            XCTAssertThrowsError(try edited(source) { $0.author = change })
+        let shared = Self.holding(Self.epub3, ##"<meta refines="#c2" property="role">nrt</meta>"##)
+        // A direct role may take precedence on import, but never license
+        // an edit that would silently change a second, refined role.
+        let mixed = Self.epub2.replacingOccurrences(of: #"opf:role="aut""#, with: #"id="c2" opf:role="aut""#)
+        let refined = Self.holding(mixed, ##"<meta refines="#c2" property="role">nrt</meta>"##)
+        for source in [shared, refined] {
+            for change in ["", "T. Anders"] {
+                XCTAssertThrowsError(try edited(source) { $0.author = change }) { error in
+                    let reason = "Changing the author in this EPUB would also change other book details."
+                    XCTAssertEqual(error.localizedDescription, reason)
+                    XCTAssertEqual((error as? EPUBParserError)?.logDescription, reason)
+                }
 #if os(macOS)
-            var typed = try metadata(of: source)
-            typed.author = change
-            XCTAssertThrowsError(try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: typed))
+                var typed = try metadata(of: source)
+                typed.author = change
+                XCTAssertThrowsError(try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: typed))
 #endif
+            }
         }
-        let retitled = try edited(source) { $0.title = "Names" }
+        let retitled = try edited(shared) { $0.title = "Names" }
         XCTAssertEqual(try metadata(of: retitled).details.narrator, "Oskar Lindqvist")
     }
 

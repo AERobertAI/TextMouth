@@ -13,6 +13,15 @@ private enum EPUBProtectionWording {
     }
 }
 
+/// Explain why the writer kept a credit that serves more than one purpose.
+private enum EPUBAuthorWording {
+    /// A shared name, for example an author who also narrates the book.
+    static var sharedCredit: String {
+        // Translators: EPUB save error. Editing the author would overwrite another book detail.
+        InterfaceText.line("epubParserError.sharedAuthorCredit", "Changing the author in this EPUB would also change other book details.")
+    }
+}
+
 package enum EPUBParserError: LocalizedError, LogDescribing {
     case invalidArchive
     /// A chapter of the reading order is encrypted (B28): the book's
@@ -24,6 +33,8 @@ package enum EPUBParserError: LocalizedError, LogDescribing {
     case missingOPF
     case invalidOPF
     case missingSpine
+    /// Editing this credit would also overwrite other metadata.
+    case sharedAuthorCredit
     case writeFailed(String)
     /// A file in the package is present but unusable: its data could not be
     /// decompressed, it does not match the checksum the archive stores for
@@ -63,6 +74,8 @@ package enum EPUBParserError: LocalizedError, LogDescribing {
         case .missingSpine:
             // Translators: EPUB import error; "spine" is EPUB's term for reading order.
             return InterfaceText.line("epubParserError.missingSpine", "The EPUB has no reading order (spine).")
+        case .sharedAuthorCredit:
+            return EPUBAuthorWording.sharedCredit
         case .writeFailed(let msg):
             // Translators: EPUB metadata save error. %@: reason phrase in English.
             return InterfaceText.line("epubParserError.writeFailed", "Failed to write EPUB metadata: \(msg)")
@@ -102,6 +115,7 @@ package enum EPUBParserError: LocalizedError, LogDescribing {
         case .missingOPF: return "The EPUB is missing its package document (OPF file)." // l10n: no (debug log)
         case .invalidOPF: return "The EPUB package document could not be parsed." // l10n: no (debug log)
         case .missingSpine: return "The EPUB has no reading order (spine)." // l10n: no (debug log)
+        case .sharedAuthorCredit: return "Changing the author in this EPUB would also change other book details." // l10n: no (debug log)
         case .writeFailed(let msg): return "Failed to write EPUB metadata: \(msg)" // l10n: no (debug log)
         case .unsafeFile(let file, let problem):
             return XMLInputGuard.logRefusalSentence(for: problem, file: file, in: .epubBook) ?? ""
@@ -844,9 +858,9 @@ package enum EPUBParser {
         // Refuse the whole save before changing a name shared with another
         // role (such as author and narrator) or replacing nested metadata.
         for target in targets {
-            guard roles(of: target, refinedRoles: refined).allSatisfy({ $0 == "aut" }),
+            guard roles(of: target, refinedRoles: refined, includingAllRoles: true).allSatisfy({ $0 == "aut" }),
                   refinedID(of: target) == nil, !(target.children ?? []).contains(where: { $0 is XMLElement }) else {
-                throw EPUBParserError.writeFailed("The author credit also describes other metadata") // l10n: no (a parser's damage reason)
+                throw EPUBParserError.sharedAuthorCredit
             }
         }
         return .replace(targets, clearing ? AuthorPlaceholder.unknownAuthor : value)
@@ -951,11 +965,21 @@ package enum EPUBParser {
         roles(of: element, refinedRoles: refinedRoles).contains(role)
     }
 
-    /// Normalize role names once for each lookup. An empty role leaves a
-    /// creator unqualified, as in an EPUB that supplies no role at all.
-    private static func roles(of element: XMLElement, refinedRoles: [String: [String]]) -> [String] {
-        let written = element.attribute(forName: "opf:role")?.stringValue ?? element.attribute(forName: "role")?.stringValue
-        let roles = written.map { [$0] } ?? element.attribute(forName: "id")?.stringValue.flatMap { refinedRoles[$0] } ?? []
+    /// Read the direct role in preference to refinements, as before. For
+    /// write safety also check roles that the direct one would hide, such
+    /// as an EPUB 3 narrator refinement beside an EPUB 2 author attribute.
+    private static func roles(
+        of element: XMLElement, refinedRoles: [String: [String]], includingAllRoles: Bool = false
+    ) -> [String] {
+        let prefixed = element.attribute(forName: "opf:role")?.stringValue
+        let plain = element.attribute(forName: "role")?.stringValue
+        let roles: [String]
+        if !includingAllRoles, let written = prefixed ?? plain {
+            roles = [written]
+        } else {
+            let refined = element.attribute(forName: "id")?.stringValue.flatMap { refinedRoles[$0] } ?? []
+            roles = [prefixed, plain].compactMap { $0 } + refined
+        }
         return roles.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
     }
 
