@@ -35,6 +35,18 @@ final class BookDetailsTests: XCTestCase {
 
     // MARK: - What They Hold
 
+    /// A peer can send the new name before a list. Do not manufacture an
+    /// empty credit for a book that has never had other authors (B395).
+    func testNormalizingTheFirstNameKeepsAnAbsentListAbsent() {
+        var book = Self.book()
+        book.author = "Jo Duval"
+        book.normalizeAuthorList()
+        XCTAssertNil(book.details.stored)
+        book.details.authors = ["J. Duval", "Jo Duval", "Paola Conti"]
+        book.normalizeAuthorList()
+        XCTAssertEqual(book.details.authors, ["Jo Duval", "Paola Conti"])
+    }
+
     /// A list alone is enough to keep the details. The single author used
     /// by older apps is still the first name and a comma belongs to a name.
     func testAuthorListSurvivesSavingAndEditingTheFirstName() throws {
@@ -51,8 +63,12 @@ final class BookDetailsTests: XCTestCase {
         book.applyMetadataEdit(Book.MetadataEdit(opened: [.author: book.author], saved: [.author: "Jo Duval"]))
         XCTAssertEqual(book.authorNames, ["Jo Duval", "Paola Conti", "Lars Lund"])
         XCTAssertEqual(read.authorNames, names)
-        book.author = Book.unknownAuthor
+        XCTAssertEqual(book.details.authors, book.authorNames)
+        book.applyMetadataEdit(Book.MetadataEdit(opened: [.author: book.author], saved: [.author: Book.unknownAuthor]))
         XCTAssertTrue(book.authorNames.isEmpty)
+        XCTAssertEqual(book.details.filled(from: read.details).authors, [])
+        book.applyMetadataEdit(Book.MetadataEdit(opened: [.author: book.author], saved: [.author: "New credit"]))
+        XCTAssertEqual(book.authorNames, ["New credit"])
     }
 
     /// What a file names becomes values, and what it leaves empty has none,

@@ -143,6 +143,22 @@ final class BookSettingsLayoutTests: XCTestCase {
         XCTAssertEqual(Book.authorCredit(first: "A", listed: ["A", "B"], full: false), "A and B")
     }
 
+    /// A hand-entered name without a list means the same thing when the
+    /// EPUB is available as when only the library row can be read (B396).
+    func testBookSettingsDoesNotAddFileAuthorsToAnEditedCredit() {
+        var file = epubMetadata
+        file.details = NamedDetails(authors: [file.author, "Jo Duval"])
+        var row = book(.epub)
+        XCTAssertEqual(row.mergingEditableEPUBMetadata(file).details.authors, file.details.authors)
+        row.author = "I. Varga"
+        XCTAssertNil(row.mergingEditableEPUBMetadata(file).details.authors)
+        row.author = file.author
+        row.markEditedByHand([.author])
+        XCTAssertNil(row.mergingEditableEPUBMetadata(file).details.authors)
+        row.details.authors = ["Ines Varga", "Paola Conti"]
+        XCTAssertEqual(row.mergingEditableEPUBMetadata(file).details.authors, row.details.authors)
+    }
+
     /// The series, its number, and the narrator stand after the author.
     func testTheSeriesAndTheNarratorFollowTheAuthor() {
         var metadata = AudioMetadata(title: "Harbour Soundings", artist: "Ines Varga", album: "Tides")

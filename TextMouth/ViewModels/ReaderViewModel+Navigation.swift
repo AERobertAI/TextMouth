@@ -830,7 +830,7 @@ extension ReaderViewModel {
 
         if isStillPlaying {
             nowPlayingService.updateNowPlayingInfo(
-                title: book.title, author: book.author, isPlaying: true
+                title: book.title, author: book.briefAuthor, isPlaying: true
             )
         }
     }
@@ -972,7 +972,7 @@ extension ReaderViewModel {
             // that playback continues.
             if wasPlaying && speakCurrentChapter() {
                 nowPlayingService.updateNowPlayingInfo(
-                    title: book.title, author: book.author, isPlaying: true
+                    title: book.title, author: book.briefAuthor, isPlaying: true
                 )
             }
         }

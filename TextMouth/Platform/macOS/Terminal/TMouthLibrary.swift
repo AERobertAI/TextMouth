@@ -30,7 +30,7 @@ extension TMouth {
             var rows: [(Book, BookSearchResult?)] = []
             for book in books {
                 let hit = try searching ? shelf.firstMatch(in: book, query: query) : nil
-                let names = Book.isUnknownAuthor(book.author) ? [book.title] : [book.title, book.author]
+                let names = [book.title] + book.authorNames
                 if !searching || hit != nil || names.contains(where: { $0.foldingApostrophesAndSpaces().localizedStandardContains(typed) }) {
                     rows.append((book, hit))
                     // Count matches, not books examined. Do not open
@@ -63,6 +63,8 @@ extension TMouth {
             try self.json(rows.map { book, hit -> [String: Any] in
                 var row: [String: Any] = ["id": book.id.uuidString, "title": book.title, "format": book.format.rawValue,
                                           "author": Book.isUnknownAuthor(book.author) ? NSNull() : book.author as Any]
+                // Keep the original field for scripts that read one name.
+                if book.authorNames.count > 1 { row["authors"] = book.authorNames }
                 if let hit {
                     row["match"] = ["chapter": hit.chapterIndex + 1, "offset": hit.characterOffset, "text": hit.contextSnippet] as [String: Any]
                 }
@@ -71,7 +73,8 @@ extension TMouth {
             return
         }
         for (book, hit) in rows {
-            try line(Self.field(FoundBook(book).titleAndAuthor))
+            let author = Book.isUnknownAuthor(book.author) ? nil : book.briefAuthor
+            try line(Self.field(FoundBook.credit(title: book.title, author: author)))
             if let hit { try line("\(hit.chapterIndex + 1). " + Self.field(hit.contextSnippet)) }
             try line(book.id.uuidString)
         }
@@ -222,6 +225,7 @@ extension TMouth {
             }
             guard book.bookmarks.allSatisfy({ $0.chapterIndex >= 0 && $0.chapterIndex < Int.max }) else { throw Failure.failed }
             info.id = book.id
+            info.author = Book.authorCredit(first: book.author, listed: book.details.authors, full: true)
             info.bookmarks = book.bookmarks
             info.duration = duration.map(TimeFormatting.format)
             return info

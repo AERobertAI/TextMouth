@@ -51,7 +51,7 @@ extension LibrarySearchBook {
         self.init(
             id: book.id,
             title: book.title,
-            author: book.author,
+            author: book.briefAuthor,
             contentURL: TextMouthPaths.contentMarkdownPath(in: package),
             packageURL: book.tmbDirectoryName.isEmpty ? nil : package,
             isAudiobook: book.format.isAudio
