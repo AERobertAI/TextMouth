@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 /// The style sheet and the script of the formatted Book content (FR78), as
 /// Swift strings: the iPhone app has no `Resources/` folder, and both apps
@@ -632,7 +633,11 @@ enum FormattedTextScript {
         // The first and the last kept node of each block, and the place in
         // `kept` where its paragraph of the reading text began.
         const ends = [];
-        const unread = /^(script|style|noscript|template|title|desc|annotation|annotation-xml)$/i;
+        // Leave ruby notes on the printed page, but give VoiceOver only
+        // the base words. Ignore the same subtrees as the HTML reader
+        // when mapping a press or a spoken word to the page (FU146).
+        body.querySelectorAll('rt,rp,rtc,noscript').forEach((node) => node.setAttribute('aria-hidden', 'true'));
+        const unread = /^(\#(PublicationSemantics.unreadTags.sorted().joined(separator: "|"))|title|desc|annotation|annotation-xml)$/i;
         // The reading text leaves out what the book hides, its list of pages
         // and its landmarks too (`PublicationSemantics`). A title in one of
         // them would be taken for the title that is read, and shown.

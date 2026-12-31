@@ -101,11 +101,11 @@ enum FormattedOwnBookFixtures {
     private static let inlineTags: Set<String> = [
         "a", "abbr", "b", "bdi", "bdo", "big", "br", "cite", "code", "del", "dfn", "em", "font", "i", "img", "ins",
         "kbd", "label", "mark", "math", "mi", "mn", "mo", "mrow", "q", "s", "samp", "small", "span", "strike",
-        "strong", "sub", "sup", "svg", "time", "tt", "u", "var",
+        "ruby", "rb", "strong", "sub", "sup", "svg", "time", "tt", "u", "var",
     ]
 
     /// The elements whose text is never read.
-    private static let unreadTags: Set<String> = ["head", "noscript", "script", "style", "template", "title"]
+    private static let unreadTags = PublicationSemantics.unreadTags.union(["head", "title"])
 
     /// The text nodes of `html` with a letter or a digit, each with a
     /// number for the nearest element around it that is not set inside a
@@ -349,6 +349,28 @@ final class FormattedBookSourceTests: XCTestCase {
             """, reading: "The ferry leaves at nine.\n\nTake our cookies?", in: page)
         let found = await page.script("return [textmouth.focusBlock(0), document.querySelector('[aria-modal]') === null]") as? [Bool]
         XCTAssertEqual(found, [true, true])
+    }
+
+    /// Formatted Text must map the visible base words, even when a media
+    /// fallback or a pronunciation before them repeats the next word.
+    @MainActor
+    func testOwnPageSkipsMediaFallbacksAndRubyNotes() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        let html = """
+            <html><body><video>Platform</video><audio>Change</audio>
+            <noscript>Station</noscript><template>Exit</template>
+            <p><ruby>東京<rp>(</rp><rt>とうきょう</rt><rp>)</rp></ruby>駅</p>
+            <p>Platform change</p></body></html>
+            """
+        let prepared = try await prepare(html, in: page)
+        let texts = try XCTUnwrap(prepared?["texts"] as? [String])
+        let blocks = try XCTUnwrap(prepared?["blocks"] as? [Int])
+        XCTAssertEqual(texts.joined(), "東京駅Platform change")
+        let aligned = FormattedTextAlignment.align(chapter: "東京駅\n\nPlatform change", page: .init(texts: texts, blocks: blocks))
+        XCTAssertTrue(aligned.isGood)
+        let hidden = await page.script("return document.querySelector('rt').getAttribute('aria-hidden')") as? String
+        XCTAssertEqual(hidden, "true")
     }
 
     /// What the reading text leaves out is no copy for its words: a title that the book hides before the one that shows, or an

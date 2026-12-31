@@ -366,8 +366,7 @@ package enum HTMLToMarkdownConverter {
         // Non-content elements are ignored without running selector queries.
         // Content outside the rendered reading flow (the hidden attribute, page
         // lists, and landmarks) contributes no words, headings, or destinations.
-        guard tag != "script", tag != "style",
-              !context.readingFlow.excludes(element) else { return }
+        guard !context.readingFlow.excludes(element, tag: tag) else { return }
         context.tally?.count(tag: tag)
 
         // Keep the element's words apart from its neighbors' exactly where the
@@ -712,7 +711,7 @@ package enum HTMLToMarkdownConverter {
     ) -> MarkdownHeadingAnnotation? {
         // Most chapters have no fragment destinations. Avoid attribute lookups
         // at every node when there is no possible navigation match.
-        guard !headingTargets.isEmpty, tag != "script", tag != "style" else { return nil }
+        guard !headingTargets.isEmpty else { return nil }
         let id = (try? element.attr("id")) ?? ""
         let legacyName = tag == "a" ? ((try? element.attr("name")) ?? "") : ""
         return headingTargets[id] ?? headingTargets[legacyName]
@@ -768,7 +767,6 @@ package enum HTMLToMarkdownConverter {
             guard let element = child as? Element,
                   !context.readingFlow.excludes(element) else { continue }
             let tag = element.tagName().lowercased()
-            guard tag != "script", tag != "style" else { continue }
             let isBreak = isPageBreakElement(element, context: context)
             let page = pageMarker(for: element, tag: tag, isPageBreak: isBreak, context: context)
             enclosed.markers += destinationMarkers(for: element, tag: tag, page: page, context: context)

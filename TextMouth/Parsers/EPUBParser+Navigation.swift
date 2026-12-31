@@ -600,11 +600,11 @@ extension EPUBParser {
             guard let html = try? extractString(archive: archive, path: path),
                   let doc = try? MarkupGuard.parse(html) else { continue }
             for list in pageListContainers(in: doc) {
-                for link in elements(in: list, pruning: { _ in false }) where link.tagName() == "a" {
+                for link in elements(in: list, pruning: isUnread) where link.tagName() == "a" {
                     guard link.hasAttr("href") else { continue }
                     entryCount += 1
                     let href = (try? link.attr("href")) ?? ""
-                    let text = (try? link.text()) ?? ""
+                    let text = HTMLReadingText.label(of: link)
                     if let target = pageTarget(
                         href: href, labels: [text], entryID: link.id(), ordinal: entryCount, relativeTo: path
                     ) {
@@ -650,6 +650,7 @@ extension EPUBParser {
         var lists: [Element] = []
         var stack = childElementsLastFirst(of: node)
         while let element = stack.popLast() {
+            guard !isUnread(element) else { continue }
             if PublicationSemantics.isPageList(element) {
                 lists.append(element)
             } else {
@@ -759,9 +760,10 @@ extension EPUBParser {
 
     /// EPUB 3 TOCs are `nav` elements typed `toc` (or given the `doc-toc` role).
     /// They remain navigation data even when hidden from the rendered page
-    /// (EPUB 3.3 §7.5), so only page lists and landmarks are pruned here.
+    /// (EPUB 3.3 §7.5). A TOC in a template or media fallback, however,
+    /// belongs to neither the book's navigation nor the reading text.
     private static func tableOfContentsNavigations(in node: Node) -> [Element] {
-        elements(in: node, pruning: PublicationSemantics.isSupplementaryNavigation).filter {
+        elements(in: node, pruning: { isUnread($0) || PublicationSemantics.isSupplementaryNavigation($0) }).filter {
             $0.tagName() == "nav" && PublicationSemantics.isTableOfContents($0)
         }
     }
@@ -860,7 +862,7 @@ extension EPUBParser {
         while let (element, listLevel, parentInsideTOC) = stack.popLast() {
             let withinTOC = parentInsideTOC || PublicationSemantics.isTableOfContents(element)
             // A skipped element is skipped together with everything inside it.
-            guard !PublicationSemantics.isSupplementaryNavigation(element),
+            guard !isUnread(element), !PublicationSemantics.isSupplementaryNavigation(element),
                   withinTOC || !readingFlow.isHidden(element) else { continue }
             let tag = element.tagName()
             if tag == "a", let href = try? element.attr("href"),
@@ -917,6 +919,12 @@ extension EPUBParser {
         if PublicationSemantics.isTableOfContents(element) { return true }
         let id = ((try? element.attr("id")) ?? "").lowercased()
         return ["toc", "contents", "table-of-contents"].contains(id) || id.hasSuffix("-toc")
+    }
+
+    /// Fallbacks and pronunciation notes are never navigation, even
+    /// where EPUB allows a hidden table of contents or page list.
+    private static func isUnread(_ element: Element) -> Bool {
+        PublicationSemantics.unreadTags.contains(element.tagName().lowercased())
     }
 
     /// The elements among `node`'s children, last first: pushed onto a

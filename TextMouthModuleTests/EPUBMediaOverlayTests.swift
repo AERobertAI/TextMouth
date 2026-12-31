@@ -109,6 +109,17 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(narration.unnarratedLetters, 0)
     }
 
+    /// Timed text and ordinary chapters agree on the words of the
+    /// recording. Media fallback text counts towards neither total.
+    func testANarratedRubyWordHasNoPronunciationOrMediaFallback() throws {
+        let book = try narration("""
+            <p id="a">Next <ruby>駅<rt>えき</rt></ruby>.</p>
+            <video><p>Play instead.</p></video><audio>Transcript</audio>
+            """, [Par("one.xhtml#a", 0, 1)])
+        XCTAssertEqual(book.phrases.flatMap(\.passages).map(\.text), ["Next 駅."])
+        XCTAssertEqual(book.unnarratedLetters, 0)
+    }
+
     /// MathML's source annotation is not a second reading of a timed word.
     func testANarratedFormulaKeepsItsPower() throws {
         let book = try narration("""

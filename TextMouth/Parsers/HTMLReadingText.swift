@@ -51,8 +51,8 @@ package enum HTMLReadingBoundary: Equatable {
 /// converter reads with it every part it writes as plain text rather than
 /// as Markdown structure: heading labels, code spans, and preformatted
 /// blocks. So both readings follow the same rules:
-/// - `script` and `style`, and content outside the rendered reading flow
-///   (`PublicationSemantics.isExcludedFromReadingFlow`), contribute nothing.
+/// - Content outside the reading flow, including media fallback text and
+///   ruby notes (`PublicationSemantics.isExcludedFromReadingFlow`), contributes nothing.
 /// - An element the caller leaves out (`leavingOut`) contributes no words
 ///   either, though it keeps the words on either side apart as any element
 ///   of its kind does. The converter leaves out, from a heading's label, the
@@ -202,7 +202,7 @@ package struct HTMLReadingText {
             if let text = node as? TextNode { run.read(node, text: text.getWholeText(), write: write); continue }
             guard let element = node as? Element else { continue }
             let tag = element.tagName().lowercased()
-            guard tag != "script", tag != "style", !flow.excludes(element) else { continue }
+            guard !flow.excludes(element, tag: tag) else { continue }
             // DTBook's own rules, not HTML's, which keep the spaces of
             // a title, apply to its recording. An absent xml:space
             // leaves the element's default in force.
@@ -361,8 +361,7 @@ package struct HTMLReadingText {
         // are never read.
         guard let element = node as? Element else { return }
         let tag = element.tagName().lowercased()
-        guard tag != "script", tag != "style",
-              !PublicationSemantics.isExcludedFromReadingFlow(element) else { return }
+        guard !PublicationSemantics.ReadingFlow.unknownSource.excludes(element, tag: tag) else { return }
         // An element left out adds no words, nor does anything it holds, but
         // it still keeps the words on either side apart as the converter
         // keeps them apart around an element it does not read: a block is a

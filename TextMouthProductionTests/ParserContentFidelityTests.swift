@@ -461,6 +461,37 @@ final class ParserContentFidelityTests: XCTestCase {
         }
     }
 
+    /// The direct and cached text used for speech and search must agree,
+    /// including the offset of the heading after a surrogate pair (FU146).
+    func testHTMLLeavesOutFallbacksAndReadsRubyOnce() throws {
+        let html = """
+        <html><body><p>🚆<audio>Play this instead</audio> Departures</p>
+        <video><h2>Wrong heading</h2><img alt="Wrong picture"></video>
+        <noscript>Enable scripts</noscript><template>Sample row</template>
+        <h2><ruby>東京<rp>(</rp><rt>とうきょう</rt><rp>)</rp></ruby>駅</h2>
+        <p>改<ruby>札<rt>さつ</rt></ruby>\n口 <code>time<VIDEO>film</VIDEO>table</code></p></body></html>
+        """
+        let direct = try assertHTMLReadingsAgree(html)
+        XCTAssertEqual(direct.text, "🚆 Departures 東京駅 改札口 timetable")
+        XCTAssertEqual(direct.headings.map(\.text), ["東京駅"])
+        XCTAssertEqual(direct.headings.map(\.characterOffset), ["🚆 Departures ".utf16.count])
+        let cached = try cachedHTMLReading(html)
+        XCTAssertEqual(cached.headings.map(\.characterOffset), ["🚆 Departures\n\n".utf16.count])
+    }
+
+    /// A fallback heading cannot make the only visible navigation look
+    /// redundant. A target inside a ruby note is not a destination either.
+    func testHTMLFallbacksCannotReplaceOrSupplyNavigation() throws {
+        let source = "<nav><h2>Departures</h2></nav><video><h3>Fallback</h3></video>"
+        let chapter = try assertHTMLReadingsAgree(source)
+        XCTAssertEqual(chapter.headings.map(\.text), ["Departures"])
+        let targets = ["note": MarkdownHeadingAnnotation(level: 2, text: "Spurious target")]
+        let markdown = try HTMLToMarkdownConverter.convert(
+            "<h1><ruby>駅<rt id='note'>えき</rt></ruby></h1>", headingTargets: targets)
+        let cached = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
+        XCTAssertEqual(cached.headings.map(\.text), ["駅"])
+    }
+
     /// Every boundary keeps the words on either side apart in the direct
     /// reading, after the element as well as before it: nested blocks, text
     /// after a block, table rows and cells, definition entries, line breaks,
