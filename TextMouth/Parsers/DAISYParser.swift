@@ -69,10 +69,27 @@ package enum DAISYVersion {
 
 // MARK: - Metadata
 
+/// Repeated Dublin Core creators in a DAISY or braille book (B390).
+/// Each element is one name, even when it contains commas. Skip empty
+/// names and placeholders before choosing the first name for the row.
+struct DublinCoreAuthors {
+    private(set) var names: [String] = []
+    private var seen = Set<String>()
+
+    /// Keep the first occurrence of each name, in source order.
+    mutating func append(_ text: String) {
+        let name = NamedDetails.oneLine(text)
+        guard !AuthorPlaceholder.isUnknownAuthor(name), seen.insert(name).inserted else { return }
+        names.append(name)
+    }
+}
+
 /// Basic metadata extracted from a DAISY book
 package struct DAISYMetadata {
     package var title: String
-    package var author: String
+    /// The first name still determines sorting and the package name.
+    package var author: String { authors.first ?? "" }
+    package var authors: [String]
     /// Who reads the book aloud, each in the book's order (FR114): a person,
     /// or the name of a synthetic voice. DAISY has no place for a series.
     package var narrators: [String] = []
@@ -902,7 +919,7 @@ package enum DAISYParser {
             return try ImportCancellation.attempt { try DAISYDTBookHeadParser(path: xmlPath, in: provider).parse() }
         }
         let result = try DAISYOPFParser(path: opfPath, in: provider).parse()
-        return DAISYMetadata(title: result.title, author: result.author, narrators: result.narrators)
+        return DAISYMetadata(title: result.title, authors: result.creators.names, narrators: result.narrators)
     }
 
     // MARK: - DAISY 2.02 Extraction
@@ -1292,7 +1309,7 @@ package enum DAISYParser {
             return nil
         }
         let result = try DAISY202NCCParser(path: nccPath, in: provider).parse()
-        return DAISYMetadata(title: result.title, author: result.author, narrators: result.narrators)
+        return DAISYMetadata(title: result.title, authors: result.creators.names, narrators: result.narrators)
     }
 }
 

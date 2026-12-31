@@ -354,7 +354,7 @@ final class DTBookImportTests: XCTestCase {
 
     // MARK: - The Head Parser
 
-    /// The head parser takes the first non-empty `dc:Title` and `dc:Creator`
+    /// The head parser takes the first non-empty title and all creator
     /// metas, whatever their case, collapsing white space, and ignores a
     /// meta outside the head.
     func testTheHeadParserPrefersTheMetaElements() throws {
@@ -365,6 +365,8 @@ final class DTBookImportTests: XCTestCase {
                  Notes  "/>
               <meta name="dc:Title" content="Second Title"/>
               <meta name="dc:Creator" content="A.   Sample"/>
+              <meta name="dc:creator" content="López, Inés"/>
+              <meta name="dc:creator" content="A. Sample"/>
             </head>
             <book><frontmatter><doctitle>Doc Title</doctitle><docauthor>Doc Author</docauthor></frontmatter></book></dtbook>
             """
@@ -373,9 +375,10 @@ final class DTBookImportTests: XCTestCase {
 
         XCTAssertEqual(metadata.title, "Harbour Notes")
         XCTAssertEqual(metadata.author, "A. Sample")
+        XCTAssertEqual(metadata.authors, ["A. Sample", "López, Inés"])
     }
 
-    /// Without metas, the first `doctitle` and `docauthor` name the book,
+    /// Without metas, the first `doctitle` and all `docauthor` elements name the book,
     /// including text inside an inline element, with white space collapsed.
     func testTheHeadParserFallsBackToTheFrontMatter() throws {
         let xml = """
@@ -383,6 +386,7 @@ final class DTBookImportTests: XCTestCase {
             <doctitle>The   <em>Long</em>
                Ferry</doctitle><doctitle>Another</doctitle>
             <docauthor> Ottilie  Vandermeer </docauthor>
+            <docauthor>René <em>Morel</em></docauthor>
             </frontmatter></book></dtbook>
             """
 
@@ -390,6 +394,7 @@ final class DTBookImportTests: XCTestCase {
 
         XCTAssertEqual(metadata.title, "The Long Ferry")
         XCTAssertEqual(metadata.author, "Ottilie Vandermeer")
+        XCTAssertEqual(metadata.authors, ["Ottilie Vandermeer", "René Morel"])
     }
 
     /// A DTBook that names neither gives empty strings, and a damaged one

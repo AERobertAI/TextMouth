@@ -6,7 +6,9 @@ import SwiftSoup
 /// Parsed NCC (Navigation Control Center) data from a DAISY 2.02 book
 package struct DAISY202NCCResult {
     package var title: String = ""
-    package var author: String = ""
+    /// The first creator names the audio manifest. The row keeps them all.
+    var creators = DublinCoreAuthors()
+    package var author: String { creators.names.first ?? "" }
     /// The book's `dc:language`, as the NCC writes it ("en", "en-US"); empty
     /// when it gives none.
     package var language: String = ""
@@ -178,16 +180,16 @@ package struct DAISY202NCCParser {
         )
     }
 
-    /// Keep the first non-empty `dc:title`, `dc:creator`, and `dc:language` values, and
-    /// every `ncc:narrator`. Meta names match regardless of case, as DAISY producers vary.
+    /// Keep the first non-empty title and language, and each creator and
+    /// narrator. Meta names match regardless of case, as DAISY producers vary.
     private static func recordMetadata(from meta: Element, into result: inout DAISY202NCCResult) {
         let name = ((try? meta.attr("name")) ?? "").lowercased()
         let content = normalizedWhitespace((try? meta.attr("content")) ?? "")
         switch name {
         case "dc:title" where result.title.isEmpty:
             result.title = content
-        case "dc:creator" where result.author.isEmpty:
-            result.author = content
+        case "dc:creator":
+            result.creators.append(content)
         case "dc:language" where result.language.isEmpty:
             result.language = content
         case "ncc:narrator":

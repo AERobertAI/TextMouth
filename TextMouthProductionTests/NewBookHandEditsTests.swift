@@ -180,6 +180,9 @@ final class NewBookHandEditsTests: XCTestCase {
 
         XCTAssertEqual(lectures.title, "Harbour Lectures")
         XCTAssertEqual(survey.title, "Tide Survey")
+        XCTAssertEqual(survey.author, "Harbour Office")
+        XCTAssertEqual(survey.authorNames, ["Harbour Office", "Santos, Luis"])
+        XCTAssertEqual(try BookInfo.load(from: survey.tmbDirectory).metadata.details?.authors, survey.authorNames)
         XCTAssertEqual(survey.details[.narrator], "Ute Halvorsen", "its audio's tags could not say so later (FR114)")
         try assertRecord(of: lectures, is: nil)
         try assertRecord(of: survey, is: nil)
@@ -342,6 +345,8 @@ final class NewBookHandEditsTests: XCTestCase {
         <?xml version="1.0" encoding="utf-8"?>
         <html xmlns="http://www.w3.org/1999/xhtml"><head>
         <meta name="dc:title" content="\(title)"/>
+        <meta name="dc:creator" content="Harbour Office"/>
+        <meta name="DC:Creator" content="Santos, Luis"/>
         <meta name="dc:creator" content="Harbour Office"/>
         <meta name="ncc:narrator" content="Ute Halvorsen"/>
         </head><body>
