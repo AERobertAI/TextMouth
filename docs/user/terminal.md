@@ -154,9 +154,12 @@ tmouth info "Crates and Pages"
 tmouth --data-dir "Library copy" list --json
 ```
 
-`list` gives each book's title, author when known and ID.
-`search` looks for the phrase in titles, authors and saved reading text on this Mac.
+`list` gives the title, up to two authors and the number of any others, then the ID.
+`search` looks in the title, every author's name and the saved reading text on this Mac.
 It gives the first matching passage per book when it finds one in the text.
+In the `--json` output of both commands, `author` is the first name or `null`.
+For a book with several authors, `authors` lists all of them, including the first.
+
 With either command, give `--folder` the folder's name in the library, including any parent folders separated by `/`.
 It includes books in all the folders inside that one.
 Give `--limit` a positive whole number to stop after that many matching books, in library order.
@@ -167,7 +170,7 @@ A [book with a password](book-passwords.md) can match by title or author alone.
 An existing file takes precedence over a title.
 Start a path with `./`, `../` or `/` to ask for a file even if it has gone missing.
 Use the ID from `list` or `search` if a title looks like a path, matches a file or belongs to several books.
-For a library book, `info` includes saved bookmarks and headings when available.
+For a library book, `info` gives all the authors and includes saved bookmarks and headings when available.
 For a protected library book it omits them, even if the book is open in TextMouth.
 To read the book, give `tmouth read` the path to the protected file and enter the password in Terminal.
 For an audiobook, `search` can find words in a saved transcript, while `info` gives the recording's chapters.
