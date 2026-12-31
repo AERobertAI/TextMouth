@@ -351,8 +351,8 @@ struct ImportedFileMetadata {
     /// author are read from its braille title page (`BrailleTitlePage`), so
     /// each braille book is read again once at launch, and no other format's
     /// book is (`readerVersion(for:)`). 1.2.0: as `detailsReaderVersion`, for
-    /// an eBraille book.
-    static let brailleReaderVersion = "1.2.0"
+    /// an eBraille book. 1.3.0: keep all PEF and BARD creators (B390).
+    static let brailleReaderVersion = "1.3.0"
     /// The version of the reader of the formats that may name a series or a
     /// narrator, which 1.1.0 reads (`details`; FR110, FR114).
     static let detailsReaderVersion = "1.1.0"
@@ -476,7 +476,7 @@ struct ImportedFileMetadata {
             // date, language, and identifier in its package (FMT56), which a
             // BRF's title page is no match for.
             if let named = try bard?.metadata ?? BardBraillePackage.readMetadata(from: url) {
-                adopt(title: named.title, author: named.author)
+                adopt(title: named.title, author: named.author, details: named.epub.details)
                 metadata.epub = named.epub
             }
         case .braille where BrailleBookReader.isEBrailleSource(url):
@@ -498,8 +498,9 @@ struct ImportedFileMetadata {
             // unknown author, as does a BRF whose title page names none.
             switch BrailleBookReader.kind(of: url) {
             case .pef:
-                let named = BrailleFileReader.pefMetadata(of: url)
-                adopt(title: named.title ?? "", author: named.author ?? "")
+                let named = BrailleFileReader.pefCredits(of: url)
+                adopt(title: named.title ?? "", author: named.authors.first ?? "",
+                      details: NamedDetails(authors: named.authors))
             case .brf:
                 // The reading a caller gave, else the import's own decision,
                 // made only when none was given (it reads the whole file).

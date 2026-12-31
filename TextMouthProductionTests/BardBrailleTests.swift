@@ -696,6 +696,27 @@ final class BardBrailleTests: XCTestCase {
 
     // MARK: - Importing
 
+    /// A BARD package uses the same repeated creators as a DAISY book.
+    /// Leave the illustrator out and the author's own comma in (B390).
+    func testCoauthorsFromThePackageReachTheRowAndRecord() throws {
+        let xml = String(decoding: packageText(), as: UTF8.self)
+        let extra = """
+            <dc:Creator role="ill">Loïc Gauthier</dc:Creator>
+            <dc:Creator>D. Patel</dc:Creator>
+            <dc:Creator role="aut">Santos, Luis</dc:Creator>
+            </dc-metadata>
+            """
+        let changed = xml.replacingOccurrences(of: "</dc-metadata>", with: extra)
+        let file = try packageFolder(Data(changed.utf8)).file
+        let book = try BraillePreferences.$tableForImports.withValue("en-ueb-g1.ctb") {
+            try FileImportService.importFileWithReport(from: file, toFolder: folderPath).book
+        }
+        let names = ["Brandvold, Henrik", "D. Patel", "Santos, Luis"]
+        XCTAssertEqual(book.author, names.first)
+        XCTAssertEqual(book.authorNames, names)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.details?.authors, names)
+    }
+
     /// The package file, its folder, and the ZIP import as the same braille
     /// book: titled and authored by the package, its table the package's
     /// whatever the setting says, its braille file characters North American

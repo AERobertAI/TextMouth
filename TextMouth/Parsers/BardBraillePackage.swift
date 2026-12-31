@@ -200,7 +200,8 @@ package struct BardBraillePackage {
         let language = package.language.lowercased() == "und" ? "" : package.language
         return (title, author, EPUBMetadata(
             title: title, author: author, publisher: package.publisher, publicationDate: package.date,
-            isbn: "", language: language, identifier: package.identifier, epubVersion: ""
+            isbn: "", language: language, identifier: package.identifier, epubVersion: "",
+            details: NamedDetails(authors: package.creators.names)
         ))
     }
 
