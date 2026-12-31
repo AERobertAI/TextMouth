@@ -7,10 +7,10 @@ import TextMouthParsers
 /// Merges what a feed lists now into the record TextMouth keeps of it
 /// (FR03).
 ///
-/// Items are matched by identity (`FeedItemIdentity`): an item whose
-/// identity the record knows is the same item; failing that, one with the
-/// guid or the enclosure address of an item the record knows is that item,
-/// so a feed that renumbers its guids does not list every episode twice. A
+/// Items are matched by identity (`FeedItemIdentity`), then by current
+/// guid. Only records that neither identifies anywhere in the feed can
+/// match by enclosure address, so a feed can renumber its guids without
+/// listing every episode twice, or reuse an address for a new episode. A
 /// match takes the feed's new title, texts, dates, and enclosure and keeps
 /// everything the listener did: its download, its played and deleted dates.
 /// An item no match finds is added.
@@ -109,18 +109,25 @@ enum FeedReconciler {
         var result = MergeResult()
         let isFirstRefresh = record.feed.updatedDate == nil
         let newestBefore = record.feed.newestItemDate
-        var matcher = ItemMatcher(record.items)
+        // Compute each identity once, including any digest of a summary.
+        // A repeated entry gets only one chance to claim a record, even
+        // when a change of guid left its stored ID different from today's.
+        let identities = feed.items.map(\.identity)
+        var remainingIDs = Set(identities)
+        let listedCount = remainingIDs.count
+        var matcher = ItemMatcher(
+            record.items, listedIDs: remainingIDs, listedGuids: Set(feed.items.compactMap(\.guid))
+        )
 
         // Each item the feed lists, matched to the record's or added.
         var candidates: [FeedItem] = []
         var pendingTexts: [FeedItem.ID: (summary: FeedTextSource?, content: FeedTextSource?)] = [:]
         var positions: [FeedItem.ID: Int] = [:]
-        var listedIDs = Set<FeedItem.ID>()
         var addedIDs = Set<FeedItem.ID>()
         var markedIDs = Set<FeedItem.ID>()
-        for parsed in feed.items {
-            if var item = matcher.claim(parsed) {
-                guard !listedIDs.contains(item.id) else { continue }
+        for (parsed, identity) in zip(feed.items, identities) {
+            guard remainingIDs.remove(identity) != nil else { continue }
+            if var item = matcher.claim(parsed, identity: identity) {
                 if item.deletedDate == nil {
                     update(&item, from: parsed)
                     pendingTexts[item.id] = (parsed.summary, parsed.content)
@@ -129,12 +136,9 @@ enum FeedReconciler {
                     item.guid = parsed.guid
                     item.enclosure = parsed.enclosure ?? item.enclosure
                 }
-                listedIDs.insert(item.id)
                 positions[item.id] = parsed.position
                 candidates.append(item)
             } else {
-                let identity = parsed.identity
-                guard !listedIDs.contains(identity) else { continue }
                 var item = FeedItem(id: identity, title: parsed.title, firstSeen: now)
                 update(&item, from: parsed)
                 // A deletion frees a slot. A played date keeps an older
@@ -147,7 +151,6 @@ enum FeedReconciler {
                     markedIDs.insert(identity)
                 }
                 if item.deletedDate == nil { pendingTexts[identity] = (parsed.summary, parsed.content) }
-                listedIDs.insert(identity)
                 addedIDs.insert(identity)
                 positions[identity] = parsed.position
                 candidates.append(item)
@@ -229,7 +232,7 @@ enum FeedReconciler {
         // The feed's size: every entry it lists, each once, the ones the
         // listener deleted among them, and whether it lists more than
         // TextMouth reads of a feed.
-        record.feed.entryTotal = FeedEntryTotal(count: listedIDs.count, listsMore: feed.reachedItemLimit)
+        record.feed.entryTotal = FeedEntryTotal(count: listedCount, listsMore: feed.reachedItemLimit)
         record.feed.usesInsecureTransport = FeedTransport.isInsecure(record.feed.feedURL)
             || feed.items.contains { $0.enclosure.map { FeedTransport.isInsecure($0.url) } ?? false }
 
@@ -368,20 +371,23 @@ enum FeedReconciler {
 private struct ItemMatcher {
     /// The record's items not matched yet, by identity.
     private var byID: [FeedItem.ID: FeedItem] = [:]
-    /// The identity of the record's item with each guid.
+    /// Items reserved by their current guid after an earlier renumbering.
     private var byGuid: [String: FeedItem.ID] = [:]
-    /// The identity of the record's item with each enclosure address.
+    /// The first unreserved item at each enclosure address.
     private var byEnclosure: [String: FeedItem.ID] = [:]
     /// The record's items in their order, for `unclaimed`.
     private let order: [FeedItem.ID]
 
-    /// A matcher over `items`.
-    init(_ items: [FeedItem]) {
+    /// Reserve each stored item for its strongest match across the whole
+    /// listing. A new episode can use the old address of one listed later.
+    init(_ items: [FeedItem], listedIDs: Set<FeedItem.ID>, listedGuids: Set<String>) {
         order = items.map(\.id)
         for item in items {
             byID[item.id] = item
-            if let guid = item.guid, byGuid[guid] == nil {
+            guard !listedIDs.contains(item.id) else { continue }
+            if let guid = item.guid, listedGuids.contains(guid), byGuid[guid] == nil {
                 byGuid[guid] = item.id
+                continue
             }
             if let enclosure = item.enclosure?.url.absoluteString, byEnclosure[enclosure] == nil {
                 byEnclosure[enclosure] = item.id
@@ -391,9 +397,9 @@ private struct ItemMatcher {
 
     /// The record's item `parsed` is, taken out of the matcher, or nil when
     /// it is none of them.
-    mutating func claim(_ parsed: ParsedItem) -> FeedItem? {
+    mutating func claim(_ parsed: ParsedItem, identity: FeedItem.ID) -> FeedItem? {
         let candidates = [
-            parsed.identity,
+            identity,
             parsed.guid.flatMap { byGuid[$0] },
             parsed.enclosure.flatMap { byEnclosure[$0.url.absoluteString] },
         ]
