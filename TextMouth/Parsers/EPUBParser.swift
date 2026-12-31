@@ -783,7 +783,9 @@ package enum EPUBParser {
                 apply(seriesEdits(for: series, in: XMLElementIndex(doc)), to: doc, metadata: metadataElement(in: doc))
             }
 
-            return doc.xmlString(options: [.nodePrettyPrint])
+            // Indenting the tree can insert a line break into the text
+            // after an inline comment in an untouched description (B406).
+            return doc.xmlString(options: [])
         }
     }
 

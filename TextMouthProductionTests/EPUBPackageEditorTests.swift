@@ -174,6 +174,24 @@ final class EPUBPackageEditorTests: XCTestCase {
         }
     }
 
+#if os(macOS)
+    /// The Mac tree writer must leave both text runs around an inline
+    /// comment intact, even while it changes a different detail (B406).
+    func testTitleEditPreservesTextAfterAnInlineDescriptionComment() throws {
+        let source = Self.epub2
+        var edited = try metadata(of: source)
+        edited.title = "The Customs Ledger"
+        let saved = try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: edited)
+        let before = try XMLDocument(xmlString: source, options: [.nodeLoadExternalEntitiesNever])
+        let after = try XMLDocument(xmlString: saved, options: [.nodeLoadExternalEntitiesNever])
+        let path = "//*[local-name()='description']/text()"
+        let original = try before.nodes(forXPath: path).compactMap(\.stringValue)
+        XCTAssertEqual(original.count, 2)
+        XCTAssertEqual(try after.nodes(forXPath: path).compactMap(\.stringValue), original)
+        XCTAssertEqual(try metadata(of: saved).title, edited.title)
+    }
+#endif
+
     /// Exercise the byte writer on both platforms and the tree writer on
     /// the Mac, comparing the whole package as well as the names read back.
     private func checkAuthorEdit(_ source: String, to author: String, expected: String, names: [String]) throws {
