@@ -568,6 +568,71 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertEqual(record.listedItems.map(\.id), ["guid:kept"])
     }
 
+    /// B430. When B takes A's old address, A keeps its own history even if
+    /// B comes first. The same holds after a publisher has renumbered A.
+    func testReusedEnclosureLeavesTheDownloadPlayedDateAndDeletionWithTheirEpisode() throws {
+        let address = try XCTUnwrap(URL(string: "https://show.example/feed.xml"))
+        let oldAudio = try XCTUnwrap(URL(string: "https://show.example/x.mp3"))
+        let subscribed = Date(timeIntervalSince1970: 1_791_000_000)
+        let now = subscribed.addingTimeInterval(86_400)
+        var feed = Feed(feedURL: address, folderID: UUID(), subscribedDate: subscribed)
+        feed.updatedDate = subscribed
+
+        let enclosure = FeedEnclosure(url: oldAudio, mimeType: "audio/mpeg", length: 1_000)
+        let played = FeedItem(id: "guid:a", guid: "a", title: "A", firstSeen: subscribed, enclosure: enclosure, playedDate: subscribed)
+        var downloaded = played
+        downloaded.state = .downloaded(bookID: UUID())
+        var deleted = played
+        deleted.deletedDate = subscribed
+        // A renumbered episode keeps the ID used to link its download.
+        let renumbered = FeedItem(
+            id: "guid:original", guid: "a", title: "A", firstSeen: subscribed,
+            enclosure: enclosure, state: downloaded.state, playedDate: subscribed
+        )
+
+        let moved = FeedXML.Item(guid: "a", title: "A", published: subscribed, enclosure: "https://show.example/y.mp3")
+        let fresh = FeedXML.Item(guid: "b", title: "B", published: now, enclosure: oldAudio.absoluteString)
+        var distinct = fresh
+        distinct.enclosure = "https://show.example/z.mp3"
+        let listings = [
+            ("B first", [fresh, moved]), ("A first", [moved, fresh]),
+            ("distinct addresses", [distinct, moved]), ("repeated A", [fresh, moved, moved]),
+        ]
+        let histories = [("downloaded", downloaded), ("played", played), ("deleted", deleted), ("renumbered", renumbered)]
+        for (order, listing) in listings {
+            let parsed = try FeedParser.parse(Data(FeedXML.rss(items: listing).utf8), baseURL: address)
+            for (history, prior) in histories {
+                let context = "\(order), \(history)"
+                var record = FeedRecord(feed: feed, items: [prior])
+                var texts = FeedTextCache()
+                let result = FeedReconciler.merge(parsed, into: &record, keepEntries: -1, now: now, texts: &texts)
+
+                XCTAssertEqual(result.addedItemIDs, ["guid:b"], context)
+                XCTAssertEqual(result.newItemIDs, ["guid:b"], context)
+                XCTAssertEqual(result.removedItemIDs, [], context)
+                XCTAssertEqual(record.feed.entryTotal, FeedEntryTotal(count: 2), context)
+                XCTAssertEqual(record.items.map(\.id), ["guid:b", prior.id], context)
+                XCTAssertEqual(record.listedItems.map(\.id), prior.deletedDate == nil ? ["guid:b", prior.id] : ["guid:b"], context)
+
+                let original = record.item(prior.id)
+                XCTAssertEqual(original?.guid, "a", context)
+                XCTAssertEqual(original?.enclosure?.url.absoluteString, moved.enclosure, context)
+                XCTAssertEqual(original?.firstSeen, subscribed, context)
+                XCTAssertEqual(original?.state, prior.state, context)
+                XCTAssertEqual(original?.playedDate, prior.playedDate, context)
+                XCTAssertEqual(original?.deletedDate, prior.deletedDate, context)
+
+                let added = record.item("guid:b")
+                XCTAssertEqual(added?.guid, "b", context)
+                XCTAssertEqual(added?.enclosure?.url.absoluteString, listing.first { $0.guid == "b" }?.enclosure, context)
+                XCTAssertEqual(added?.firstSeen, now, context)
+                XCTAssertEqual(added?.state, .notDownloaded, context)
+                XCTAssertNil(added?.playedDate, context)
+                XCTAssertNil(added?.deletedDate, context)
+            }
+        }
+    }
+
     /// A feed that renumbers its guids keeps its items: each is found again
     /// by its enclosure, keeps its identity and what the listener did, and
     /// nothing arrives as new.

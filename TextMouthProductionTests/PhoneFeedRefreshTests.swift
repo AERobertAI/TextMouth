@@ -11,6 +11,41 @@ import XCTest
 /// scheduler or network. Only the receipt deadline uses a real clock.
 @MainActor
 final class PhoneFeedRefreshTests: XCTestCase {
+    /// B430. After a change of guid and a restart, the next refresh must
+    /// still find a download by the current guid when its address changes.
+    func testRenumberedDownloadSurvivesAddressReuseOutsideTheNewestEntry() throws {
+        let url = try XCTUnwrap(URL(string: "https://show.example/feed.xml"))
+        var record = FeedRecord(feed: Feed(feedURL: url, folderID: UUID(), subscribedDate: now))
+        var texts = FeedTextCache()
+
+        /// Read the episodes in the given order, keeping the newest and any downloads.
+        func refresh(_ episodes: [(String, String)]) throws -> [FeedItem.ID] {
+            let entries = episodes.map { guid, file in
+                """
+                <entry><id>\(guid)</id><title>\(guid)</title>
+                <link rel="enclosure" type="audio/mpeg" href="https://show.example/\(file).mp3"/></entry>
+                """
+            }.joined()
+            let body = "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Show</title>\(entries)</feed>"
+            let parsed = try FeedParser.parse(Data(body.utf8), baseURL: url)
+            return FeedReconciler.merge(parsed, into: &record, keepEntries: 1, now: now, texts: &texts).newItemIDs
+        }
+
+        XCTAssertEqual(try refresh([("original", "x")]), [])
+        let index = try XCTUnwrap(record.index(of: "guid:original"))
+        let bookID = UUID()
+        record.items[index].state = .downloaded(bookID: bookID)
+        XCTAssertEqual(try refresh([("a", "x")]), [])
+        let saved = try FeedRecordCoding.encoder().encode(record)
+        record = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: saved)
+
+        XCTAssertEqual(try refresh([("b", "x"), ("a", "y")]), ["guid:b"])
+        XCTAssertEqual(record.listedItems.map(\.id), ["guid:b", "guid:original"])
+        XCTAssertEqual(record.item(downloadedAs: bookID)?.guid, "a")
+        XCTAssertEqual(record.item(downloadedAs: bookID)?.enclosure?.url.lastPathComponent, "y.mp3")
+        XCTAssertEqual(record.item("guid:b")?.state, .notDownloaded)
+    }
+
     /// The next download can use separate names after a feed refresh,
     /// even when the app quit in between. A byline that the listener
     /// chose must stay one name even when it happens to look identical.
