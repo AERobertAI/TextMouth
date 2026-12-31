@@ -148,7 +148,9 @@ extension LibraryViewModel {
         DispatchQueue.global(qos: .utility).async { [weak self] in
             let boundary = StorageBoundary.shared
             let skips = CloudSkips(.metadataRefresh)
-            var readings: [MetadataReading] = []
+            // A book may be replaced under the same ID while other files
+            // are read. Keep its original row to recognize that change.
+            var readings: [UUID: (source: Book, reading: MetadataReading)] = [:]
             for listed in books {
                 let reading = autoreleasepool {
                     boundary.perform(.metadataRefresh) { _ in
@@ -158,7 +160,7 @@ extension LibraryViewModel {
                     }
                 }
                 if let reading {
-                    readings.append(reading)
+                    readings[reading.bookID] = (listed, reading)
                 }
             }
             skips.log()
@@ -241,15 +243,20 @@ extension LibraryViewModel {
     /// rebuilt from its records before then reads those books again once.
     /// One `METADATA_REFRESH` line in the debug log counts the books read,
     /// the fields replaced, and the rows they were replaced on. A book no
-    /// longer in the library is skipped.
-    private func applyMetadataReadings(_ readings: [MetadataReading]) {
+    /// longer in the library or replaced while the pass ran is skipped.
+    func applyMetadataReadings(_ readings: [UUID: (source: Book, reading: MetadataReading)]) {
         guard !readings.isEmpty else { return }
-        let latest = Dictionary(readings.map { ($0.bookID, $0) }, uniquingKeysWith: { _, later in later })
         var books = library.books
         var changed: [Book] = []
         var replaced = 0
         for index in books.indices {
-            guard let reading = latest[books[index].id] else { continue }
+            // Protect keeps the ID and first author. Never stamp a new
+            // edition or put private names back in its public row (B398).
+            // A library move alone leaves both checksum and format intact.
+            let current = books[index]
+            guard let (source, reading) = readings[current.id],
+                  current.md5Hash == source.md5Hash, current.format == source.format,
+                  !current.isProtectedForDisplay else { continue }
             books[index].metadataReaderVersion = ImportedFileMetadata.readerVersion(for: books[index].format)
             let values = Self.refreshedValues(of: books[index], from: reading)
             for (field, value) in values {

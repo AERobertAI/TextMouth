@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// The launch's metadata refresh: a row an older metadata reader read is
@@ -8,6 +9,33 @@ import XCTest
 /// edited by hand; every row read is stamped; and a book whose file is in
 /// the cloud is left as it is (FR02).
 final class MetadataRefreshTests: CloudMaintenanceTestCase {
+
+    /// Protect and an ordinary file replacement can each finish while the
+    /// launch pass reads another book. Neither should inherit a stamp or
+    /// any of the original file's private metadata (B398).
+    @MainActor
+    func testRefreshSkipsReplacedAndProtectedFilesBeforeStamping() throws {
+        let first = try makePackagedEPUB(author: "Pilar Solís", fileNames: "Pilar Solís")
+        let second = try makePackagedEPUB(author: "Pilar Solís", fileNames: "Pilar Solís")
+        let protected = try BookProtection.apply(.protect(Secret("fixture password")), to: first).book
+        var replacement = second
+        replacement.md5Hash = UUID().uuidString
+        let model = makeModel(with: [protected, replacement])
+        let originalRows = model.library.books
+        let pending = [first, second].map { source in
+            let reading = MetadataReading(
+                bookID: source.id, named: [.series: "Private series 892"], authors: [source.author, "Private author 371"])
+            return (source.id, (source: source, reading: reading))
+        }
+
+        model.applyMetadataReadings(Dictionary(pending, uniquingKeysWith: { _, later in later }))
+
+        XCTAssertEqual(model.library.books, originalRows)
+        let index = try LibraryPersistenceService.encodedIndex(model.library)
+        for name in ["Private series 892", "Private author 371"] {
+            XCTAssertNil(index.range(of: Data(name.utf8)), name)
+        }
+    }
 
     /// The older reader already got the first name right. A refresh still
     /// has to save the others, unless the person chose the author (B390).
