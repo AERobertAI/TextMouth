@@ -229,7 +229,8 @@ The [XPath reference for the tests](../developer/testing-goldens.md#import-speed
 <!-- id: epubpackageeditor; keys: EPUB metadata save, write-back, package document, OPF, byte-identical, PackageMarkup, EPUBPackageWriter, FR90; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBPackageEditor.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Phone/PhoneEPUBDetailsSave.swift, TextMouthProductionTests/EPUBPackageEditorTests.swift, TextMouthProductionTests/EPUBMetadataKeptBytesTests.swift -->
 
 Book Settings' "Also write to the library's copy of the EPUB file" ends in `EPUBParser.writeMetadata`, whose `packageWriter` says how the package document is rewritten (`EPUBPackageWriter`).
-The Mac's is `.rebuildingTree`: Foundation's tree is changed and its pretty printer writes the whole document.
+The Mac's `.rebuildingTree` writer edits Foundation's tree and writes the whole document without adding indentation.
+Indentation can change text after an inline comment in a description, even when only the author changed.
 The iPhone uses `.keepingBytes` and `EPUBPackageEditor` to preserve namespaces, comments, entities and spacing.
 
 - Both writers use `EPUBParser.authorEdit(in:to:)` to leave an unchanged credit alone or replace the first author's name wherever it occurs in the chosen source.
