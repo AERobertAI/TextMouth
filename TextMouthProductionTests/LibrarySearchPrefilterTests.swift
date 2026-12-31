@@ -94,6 +94,12 @@ final class LibrarySearchPrefilterTests: XCTestCase {
         XCTAssertEqual(candidateLines(name, in: spaced), ["Mr. Darcy", "Mr.\u{A0}Darcy", "10\u{202F}000"])
         XCTAssertEqual(candidateLines(window, in: spaced), [])
 
+        // A typeset hyphen or an en dash matters only for an anchor with a hyphen.
+        let marks = "co-op\nco\u{2010}op\nco\u{2011}op\nco\u{2013}op\nco\u{2014}op"
+        let hyphen = try XCTUnwrap(LibrarySearchPrefilter(query: "co-op", options: TextSearchOptions()))
+        XCTAssertEqual(candidateLines(hyphen, in: marks), ["co-op", "co\u{2010}op", "co\u{2011}op", "co\u{2013}op"])
+        XCTAssertEqual(candidateLines(window, in: marks), [])
+
         // A soft hyphen may stand inside any anchor of more than one character.
         XCTAssertEqual(candidateLines(window, in: "win\u{AD}dow\nwin dow"), ["win\u{AD}dow"])
         let letter = try XCTUnwrap(LibrarySearchPrefilter(query: "w", options: TextSearchOptions()))
