@@ -280,6 +280,8 @@ At the end it collects once more and keeps `pending.json` for [another send](#co
   Runs that never got a Mac count among the 12: then send what is left as a new list.
 - When GitHub has no Mac free, it cancels the run's jobs after 15 minutes ("The job was not acquired by Runner of type hosted even after multiple attempts").
   Nothing is wrong with the list then, and the sender asks again by itself.
+- It gives a run up 390 minutes after its push, and the wait for a Mac counts, which can last hours.
+  The run goes on without it: give `send` the original list file and folder again, and it collects that run without a push.
 - A push of main takes all five Macs for its own check.
   A list sent in the next half hour waits that long for its first one, and jobs of the check can end without any.
 - When no job waits any more, some never got a Mac, and a new run with one Mac fewer than it asks for would finish all that is left 30 minutes sooner, the sender ends the run after the parts at work (TL112).
@@ -330,6 +332,7 @@ If `pending.json` still names a `commit`, its first parent is that original comm
     python3 -I -B Scripts/agents/mac-list.py send build/lists/NAME.json build/lists/NAME --resume-at COMMIT --dry-run
     python3 -I -B Scripts/agents/mac-list.py send build/lists/NAME.json build/lists/NAME --resume-at COMMIT
 
+Without `--resume-at` a dry run doesn't look into the folder: it counts the parts that are done too, though `send` won't repeat them.
 Both commands check the original version and parts against `list.json`, allowing for parts added since.
 If `pending.json` names a different tree or changes a part, both commands stop and leave the folder intact.
 The second collects any pending run and can start a new run for missing parts.
