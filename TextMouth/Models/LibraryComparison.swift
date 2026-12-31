@@ -91,7 +91,7 @@ struct LibraryBookName: Equatable, Sendable {
     init(_ book: Book) {
         id = book.id
         title = book.title
-        author = book.author.isEmpty || book.author == Book.unknownAuthor ? nil : book.author
+        author = book.author.isEmpty || book.author == Book.unknownAuthor ? nil : book.briefAuthor
     }
 
     /// The name of a book the copy's library does not hold, only the

@@ -755,7 +755,7 @@ struct BookRow: View {
                     }
                 }
                 HStack {
-                    Text(Book.displayAuthor(book.author))
+                    Text(Book.displayAuthor(book.briefAuthor))
                         .font(.subheadline)
                         .foregroundColor(.secondary)
 
@@ -849,7 +849,7 @@ struct BookRow: View {
             parts.append(LibrarySubviewWording.selected)
         }
         parts.append(title)
-        parts.append(LibrarySubviewWording.byAuthor(Book.displayAuthor(book.author)))
+        parts.append(LibrarySubviewWording.byAuthor(Book.displayAuthor(book.briefAuthor)))
         // The narrator right after the author (FR121).
         if let narratorWords {
             parts.append(narratorWords)

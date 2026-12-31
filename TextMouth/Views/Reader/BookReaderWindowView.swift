@@ -242,6 +242,6 @@ struct BookReaderWindowView: View {
             return InterfaceText.line("common.valueColonValue", "\(prefix): \(book.title)")
         }
         // Translators: Reader window title. %1$@: "Book" or "Reading List". %2$@: book title. %3$@: author.
-        return InterfaceText.line("bookReaderWindowView.windowTitle", "\(prefix): \(book.title) by \(book.author)")
+        return InterfaceText.line("bookReaderWindowView.windowTitle", "\(prefix): \(book.title) by \(book.briefAuthor)")
     }
 }

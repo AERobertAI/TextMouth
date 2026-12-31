@@ -13,6 +13,23 @@ final class EPUBAuthorNameTests: XCTestCase {
         XCTAssertEqual(try author(metadata: "<dc:creator>Wilhelmina Achterberg</dc:creator>"), "Wilhelmina Achterberg")
     }
 
+    /// A real archive, read for the text cache and for import, must keep
+    /// the complete list as well as the familiar first name (B390).
+    func testThirteenCreatorsSurviveBothReadingsAndImport() throws {
+        let names = (1...13).map { "Author \($0), A." }
+        let credits = names.map { "<dc:creator>\($0)</dc:creator>" }.joined()
+        let file = try writtenEPUB(opf: package(metadata: "<dc:title>Contributions</dc:title>" + credits))
+        let direct = try EPUBParser.prepareBook(url: file)
+        let read = try EPUBParser.readMetadata(url: file)
+        let imported = ImportedFileMetadata.read(from: file, format: .epub)
+        XCTAssertEqual(direct.author, names.first)
+        XCTAssertEqual(direct.authors, names)
+        XCTAssertEqual(read.author, names.first)
+        XCTAssertEqual(read.details.authors, names)
+        XCTAssertEqual(imported.author, names.first)
+        XCTAssertEqual(imported.details.authors, names)
+    }
+
     /// The name is read without the line breaks and indentation a
     /// pretty-printed package puts around it.
     func testTheNameIsReadWithoutTheSpaceAroundIt() throws {

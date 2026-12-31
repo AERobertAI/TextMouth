@@ -310,6 +310,15 @@ final class ReadingListReaderTests: XCTestCase {
             "Book: The Salt Road by Wanjiru Abernethy"
         )
         XCTAssertEqual(BookReaderWindowView.windowTitle(for: unknown, readFromReadingList: false), "Book: The Salt Road")
+
+        // VoiceOver hears the same credit as in the library, even when the
+        // window was opened through the Reading List (B390).
+        var anthology = known
+        anthology.details.authors = [known.author, "Jean Duval", "Paola Conti", "A. Correa"]
+        XCTAssertEqual(
+            BookReaderWindowView.windowTitle(for: anthology, readFromReadingList: true),
+            "Reading List: The Salt Road by Wanjiru Abernethy, Jean Duval, and 2 more"
+        )
     }
 
     /// The full Where Am I? says where a book read from the list stands in

@@ -14,12 +14,12 @@ extension ExportBookDetails {
     init(_ book: Book) {
         self.init(
             title: book.title,
-            author: Book.isUnknownAuthor(book.author) ? nil : book.author,
             language: book.epubLanguage.flatMap(Self.languageTag),
             identifier: book.id,
             series: book.details[.series]?.nonBlank,
             seriesNumber: book.details[.seriesNumber]?.nonBlank
         )
+        authors = book.authorNames
         isMadeFromBraille = book.format == .braille
     }
 }

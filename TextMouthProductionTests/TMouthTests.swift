@@ -1234,6 +1234,24 @@ final class TMouthTests: XCTestCase {
         refused(call(prefix + ["info", "An absent book"]))
     }
 
+    /// A name hidden by the short credit can find the book. A script can
+    /// still read the old primary field, or take each name separately.
+    func testASearchByTheFourthAuthorShowsTheShortCredit() throws {
+        let root = try TextPipelineFixtures.temporaryFolder(for: self)
+        var row = Book(title: "Index", author: "Duval", format: .txt, filePath: "Index.txt", md5Hash: "index")
+        let names = ["Duval", "Alves", "Conti", "Martínez"]
+        row.details.authors = names
+        try writeIndex([row], in: root)
+        let prefix = ["--data-dir", root.path]
+        let result = call(prefix + ["search", "Martínez"])
+        XCTAssertEqual(result.text, "Index, Duval, Alves, and 2 more\n\(row.id.uuidString)\n", result.error)
+        let listing = call(prefix + ["list", "--json"])
+        let rows = try XCTUnwrap(try JSONSerialization.jsonObject(with: listing.bytes) as? [[String: Any]])
+        XCTAssertEqual(rows.first?["author"] as? String, "Duval")
+        XCTAssertEqual(rows.first?["authors"] as? [String], names)
+        XCTAssertTrue(call(prefix + ["info", "Index"]).text.contains("Martínez"))
+    }
+
     /// Select whole folder names in library order, then count matches.
     /// A prefix in another folder is neither a child nor a search hit.
     func testFolderAndLimitForListAndSearch() throws {

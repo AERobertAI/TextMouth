@@ -286,7 +286,7 @@ enum LibraryViewFilterEvaluator {
             guard let threshold = context.dayThresholds[days], let opened = row.lastOpened else { return false }
             return opened >= threshold
         case .titleOrAuthorContains(let query):
-            return contains(query, title: row.title, author: row.author)
+            return contains(query, in: row.title) || row.matchesAuthor { contains(query, in: $0) }
         case .seriesContains(let query):
             return contains(query, in: row.details[.series] ?? "")
         case .narratorContains(let query):

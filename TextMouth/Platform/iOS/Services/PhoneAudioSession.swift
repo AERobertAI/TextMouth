@@ -111,7 +111,7 @@ final class PhoneAudioSession {
             let book = reopened.book
             // Shown paused at once, so the app stays the Now Playing app, as
             // the engineer's review (F1) asks of every pause.
-            reopened.nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.author, isPlaying: false)
+            reopened.nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.briefAuthor, isPlaying: false)
         }
 
         // Each reader is attached once as the session makes it, whichever slot

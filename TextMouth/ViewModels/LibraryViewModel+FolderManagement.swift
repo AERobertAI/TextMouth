@@ -657,8 +657,9 @@ extension LibraryViewModel {
     /// titles show as written); or its author, its series, or its narrator
     /// does (FU100).
     nonisolated static func book(_ book: Book, isFoundBy query: String, shownTitle: String?) -> Bool {
-        [book.title, book.author, shownTitle, book.details[.series], book.details[.narrator]]
+        [book.title, shownTitle, book.details[.series], book.details[.narrator]]
             .contains { $0?.foldingCaseApostrophesAndSpaces().contains(query) ?? false }
+            || book.matchesAuthor { $0.foldingCaseApostrophesAndSpaces().contains(query) }
     }
 
     /// How many books are in the folder `path` and every folder below it,

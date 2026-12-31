@@ -793,6 +793,20 @@ final class LibraryViewFilterEvaluatorTests: XCTestCase {
         XCTAssertEqual(CountWording.booksHeader(of: rows), "Books (2), Episodes (1), Articles (2)")
     }
 
+    /// A coauthor omitted from a short credit is still searchable in both
+    /// the Library and a saved view, using the keyboard apostrophe (B390).
+    func testTheLibraryAndAViewFindAnUnshownCoauthor() {
+        var book = Book(title: "Index", author: "Alves", format: .epub, filePath: "/nonexistent/index.epub", md5Hash: "index")
+        book.details.authors = ["Alves", "Denis", "O’Brien"]
+        let query = "O'BRIEN"
+        XCTAssertFalse(book.briefAuthor.contains("Brien"))
+        XCTAssertTrue(LibraryViewModel.book(book, isFoundBy: LibraryViewModel.searchQuery(in: query), shownTitle: nil))
+        let condition = LibraryViewCondition(test: .titleOrAuthorContains(query))
+        let filter = LibraryViewFilter(lists: [.books], conditions: [condition])
+        let rows = LibraryViewFilterEvaluator.items(of: filter, in: [book], context: LibraryViewFilterContext()) { $0 }
+        XCTAssertEqual(rows.map(\.id), [book.id])
+    }
+
     // MARK: - Helpers
 
     /// "Series contains" and "narrator contains" (FU100) match the book's
