@@ -9,6 +9,7 @@ from pathlib import Path
 
 import testkit_path  # noqa: F401  (puts Scripts/test on the path)
 import github_only
+import difflint
 import testkit
 
 # The repository's root: Scripts/agents/tests is three folders below it.
@@ -100,6 +101,18 @@ class ClassesTests(unittest.TestCase):
 
 class RealTreeTests(unittest.TestCase):
     """This repository's own tests: the skips are still found, so a renamed helper is noticed."""
+
+    def test_both_deep_daisy_walks_skip_before_building_the_fixture(self):
+        """Check each method without running it. Either can overflow the worker stack (Q90)."""
+        source = ROOT / "TextMouthProductionTests/DAISYMalformedXMLTests.swift"
+        code = difflint.mask_swift(source.read_text(encoding="utf-8")).code
+        walks = {name: body for name, _, body in github_only._functions(code, github_only._scopes(code))
+                 if ".withoutDepthLimit" in body}
+        self.assertIn("testNCCNestedThousandsDeepIsReadOnAWorkerStack", walks)
+        self.assertIn("testAHeadingsLinkNestedThousandsDeepIsFoundOnAWorkerStack", walks)
+        for name, body in walks.items():
+            with self.subTest(method=name):
+                self.assertTrue(body.lstrip().startswith("try TestMachine.skipUnlessGitHubRunner("), name)
 
     def test_the_skip_message_and_the_three_calls_are_in_the_sources(self):
         support = (ROOT / "TextMouthProductionTests/HostedTestIsolationSupport.swift").read_text(encoding="utf-8")

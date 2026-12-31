@@ -114,9 +114,13 @@ package enum MarkupGuard {
         }
         var limits = limits
         if let deepestNesting { limits.deepestNesting = deepestNesting }
-        _ = try inspect(Array(markup.utf8), as: .html, limits: limits)
+        let depth = try inspect(Array(markup.utf8), as: .html, limits: limits).deepest
         let treeLimit = limits.deepestParsedTree
-        return try onLargeStack { try requireDepth(of: SwiftSoup.parseHTML(markup, baseURI), atMost: treeLimit) }
+        return try onLargeStack {
+            try requireDepth(of: SwiftSoup.parseHTML(markup, baseURI), atMost: treeLimit)
+        } checkingCaller: {
+            try requireCallerDepth(depth)
+        }
     }
 
     /// `markup` parsed by SwiftSoup's XML parser, whatever it opens with, with
@@ -131,10 +135,7 @@ package enum MarkupGuard {
         return try onLargeStack {
             try requireDepth(of: SwiftSoup.parse(neutral, baseURI, Parser.xmlParser()), atMost: treeLimit)
         } checkingCaller: {
-            // A feed can ask for thousands of levels because it walks
-            // iteratively. SwiftSoup itself needs the larger stack (B300).
-            let usual = Limits.standard.deepestNesting
-            guard depth <= usual else { throw MarkupRefusal.nestedTooDeeply(limit: usual) }
+            try requireCallerDepth(depth)
         }
     }
 
@@ -143,9 +144,20 @@ package enum MarkupGuard {
     /// same two layers as `parse(_:baseURI:deepestNesting:)`.
     /// - Throws: `MarkupRefusal` when the markup passes a limit, or SwiftSoup's error.
     package static func parseBodyFragment(_ markup: String) throws -> Document {
-        _ = try inspect(Array(markup.utf8), as: .bodyFragment, limits: limits)
+        let depth = try inspect(Array(markup.utf8), as: .bodyFragment, limits: limits).deepest
         let treeLimit = limits.deepestParsedTree
-        return try onLargeStack { try requireDepth(of: SwiftSoup.parseBodyFragment(markup), atMost: treeLimit) }
+        return try onLargeStack {
+            try requireDepth(of: SwiftSoup.parseBodyFragment(markup), atMost: treeLimit)
+        } checkingCaller: {
+            try requireCallerDepth(depth)
+        }
+    }
+
+    /// Iterative readers can request more depth than the caller's stack
+    /// holds. SwiftSoup still needs the parser thread for such a tree.
+    private static func requireCallerDepth(_ depth: Int) throws {
+        let usual = Limits.standard.deepestNesting
+        guard depth <= usual else { throw MarkupRefusal.nestedTooDeeply(limit: usual) }
     }
 
     /// `document`, once its deepest element is found no deeper than `limit`
@@ -156,6 +168,13 @@ package enum MarkupGuard {
     package static func requireDepth(of document: Document, atMost limit: Int) throws -> Document {
         var pending: [(node: Node, depth: Int)] = [(document, 0)]
         while let (node, depth) = pending.popLast() {
+            // SwiftSoup materializes deferred attributes on a lookup
+            // miss. Even a missing 'hidden' on a DAISY link (Q98) makes
+            // ownerDocument() recurse up the whole parent chain. Beyond
+            // the normal limit, finish this work on the parser's stack.
+            // An empty name always misses and, unlike getAttributes(),
+            // hasAttr allocates nothing for a tag without attributes.
+            if depth > Limits.standard.deepestNesting { _ = node.hasAttr("") }
             guard depth < limit else {
                 // Its children are elements one level deeper than the limit.
                 if node.getChildNodes().contains(where: { $0 is Element }) { throw MarkupRefusal.nestedTooDeeply(limit: limit) }
@@ -243,7 +262,7 @@ package enum MarkupGuard {
     ///   and so on while it is at least `smallestStack`: with today's limits,
     ///   490 MiB, then 122 and 30 MiB, the last holding a tree of about 59,000
     ///   levels. Only then does the body run on the caller's own thread,
-    ///   subject to the caller's depth check for XML.
+    ///   subject to the caller's depth check for markup.
     package static func onLargeStack<Value>(_ body: @escaping () throws -> Value) throws -> Value {
         try onLargeStack(body, checkingCaller: {})
     }
