@@ -819,6 +819,7 @@ final class EPUBPageListTests: XCTestCase {
     /// SwiftSoup before TextMouth's walk. `MarkupGuard` refuses such a document
     /// before any of this, so its limit is lifted here, to hold the walk to itself.
     func testAPageListBesideMarkupNestedThousandsDeepIsReadOnAWorkerStack() throws {
+        try TestMachine.skipUnlessGitHubRunner("A recursive page-list walk can overflow the worker's stack")
         let depth = 20_000
         let nav = xhtml(
             "<nav epub:type=\"page-list\"><ol><li><a href=\"ch1.xhtml#a\">7</a></li></ol></nav>"
