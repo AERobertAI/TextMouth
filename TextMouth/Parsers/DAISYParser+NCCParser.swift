@@ -113,6 +113,9 @@ package struct DAISY202NCCParser {
         var stack = childElementsLastFirst(of: node)
         while let element = stack.popLast() {
             let tag = element.tagName().lowercased()
+            // A heading or page entry inside a media fallback or template
+            // is not a destination in the talking book (B404).
+            guard !PublicationSemantics.unreadTags.contains(tag) else { continue }
             if tag == "meta" {
                 recordMetadata(from: element, into: &result)
             } else if let level = headingLevels[tag] {
@@ -175,7 +178,7 @@ package struct DAISY202NCCParser {
     /// its place in the NCC gives it its ordinal label.
     private static func page(from element: Element) -> NCCPage {
         NCCPage(
-            label: normalizedWhitespace((try? element.text()) ?? ""),
+            label: normalizedWhitespace(HTMLReadingText.label(of: element)),
             href: firstLinkDestination(in: element) ?? ""
         )
     }
@@ -202,7 +205,7 @@ package struct DAISY202NCCParser {
     /// The navigation entry for a heading: its words, and the destination of
     /// its first link. A heading without words is no destination at all.
     private static func heading(from element: Element, level: Int) -> NCCHeading? {
-        let text = normalizedWhitespace((try? element.text()) ?? "")
+        let text = normalizedWhitespace(HTMLReadingText.label(of: element))
         guard !text.isEmpty else { return nil }
         return NCCHeading(level: level, text: text, href: firstLinkDestination(in: element) ?? "")
     }
@@ -214,6 +217,8 @@ package struct DAISY202NCCParser {
     private static func firstLinkDestination(in node: Node) -> String? {
         var stack = childElementsLastFirst(of: node)
         while let element = stack.popLast() {
+            // Follow only links that belong to the label we just read.
+            guard !PublicationSemantics.isExcludedFromReadingFlow(element) else { continue }
             if element.tagName().lowercased() == "a",
                let href = try? element.attr("href"), !href.isEmpty {
                 return href

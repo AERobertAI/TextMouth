@@ -176,7 +176,7 @@ struct EPUBNarratedDocument {
                 }
                 guard let element = node as? Element else { continue }
                 let tag = element.tagName().lowercased()
-                guard tag != "script", tag != "style", !readingFlow.excludes(element) else { continue }
+                guard !readingFlow.excludes(element, tag: tag) else { continue }
 
                 elementsRead += 1
                 isInHeading = isInHeading || HTMLReadingText.headingLevel(of: tag) != nil

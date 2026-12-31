@@ -64,6 +64,30 @@ final class EPUBHeadingRecoveryTests: XCTestCase {
         XCTAssertEqual(direct.chapters.map(\.text), content.chapters.map(\.text))
     }
 
+    /// A semantic TOC can be hidden. A link inside its media fallback
+    /// never becomes a heading, and ruby contributes its base alone.
+    func testEPUBNavigationLeavesOutMediaFallbacksAndRubyNotes() throws {
+        let book = try makeBook(
+            chapters: [("Text/one.xhtml", "<html><body><p id='part'>Departures</p></body></html>")],
+            extraFiles: ["Navigation/nav.xhtml": """
+            <html xmlns:epub="http://www.idpf.org/2007/ops"><body>
+            <nav epub:type="toc" hidden=""><ol>
+            <li><audio><a href="../Text/one.xhtml#part">Unused</a></audio></li>
+            <li><a href="../Text/one.xhtml"><ruby>東京<rt>とうきょう</rt></ruby>駅</a></li>
+            </ol></nav></body></html>
+            """],
+            manifest: """
+            <item id="nav" href="../Navigation/nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+            """
+        )
+        let cached = try MarkdownCacheService.loadFromCache(for: book)
+        let direct = try EPUBParser.parse(url: URL(fileURLWithPath: book.filePath))
+        for content in [cached, direct] {
+            XCTAssertEqual(content.chapters.first?.title, "東京駅")
+            XCTAssertEqual(content.allHeadings.map(\.text), ["東京駅"])
+        }
+    }
+
     /// An EPUB 3 TOC link holding MathML reads the equation cleanly without
     /// concatenating `<annotation>` sources into chapter titles or headings.
     func testEPUB3NavigationReadsEquationsInTOCLabelsWithoutAnnotations() throws {
