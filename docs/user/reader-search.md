@@ -6,11 +6,15 @@ Part of [TextMouth's documentation](../../README.md).
 The reader window itself and its menus are in [Reader windows](reader-windows.md), and the iPhone's search in [The reader on the iPhone](reader-on-iphone.md#book-actions-and-the-sleep-timer).
 
 ## Search in Book
-<!-- id: reader-windows-search-book; keys: find in book, BookSearchModel, regular expression, Match Case, Command-F, Search Results rotor; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Models/BookSearchTiming.swift, TextMouth/Search/BookSearchEngine.swift, TextMouth/Search/BookTextSearch.swift, TextMouth/Views/Reader/ReaderView.swift -->
+<!-- id: reader-windows-search-book; keys: find in book, BookSearchModel, regular expression, Match Case, Command-F, Search Results rotor; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Models/BookSearchTiming.swift, TextMouth/Search/BookSearchEngine.swift, TextMouth/Search/BookTextSearch.swift, TextMouth/Base/Apostrophes.swift, TextMouth/Views/Reader/ReaderView.swift -->
 
 Search in Book, in the Playback menu (Command-F) and as the toolbar's Search button, which VoiceOver calls "Search in book", opens a sheet with VoiceOver in the field "Search text".
 After it come the search's status and two checkboxes, Match Case and "Use regular expression", both unchecked unless you check them.
-The kind of apostrophe, double quotation mark, or space in the words you type doesn't matter, except in a regular expression.
+The kind of apostrophe, double quotation mark, or space in the words you type doesn't matter.
+A hyphen in a word or number also finds a typeset hyphen, a nonbreaking hyphen or an en dash.
+For example, type "well-read" or "1-3" even if the book uses a nonbreaking hyphen in the word or an en dash in the range.
+An em dash and a minus sign stay distinct.
+To find just the mark you typed, search for the mark alone or use a regular expression.
 Type "timetable" to find the word even across a [soft hyphen](what-textmouth-reads.md#soft-hyphens).
 In a text book, choosing the match takes you to that word.
 A regular expression sees the soft hyphen.
