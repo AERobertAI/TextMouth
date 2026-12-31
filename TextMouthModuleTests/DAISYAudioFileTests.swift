@@ -9,6 +9,26 @@ final class DAISYAudioFileTests: XCTestCase {
 
     // MARK: - A Talking Book's Printed Pages
 
+    /// A link offered instead of a media player cannot take the place of
+    /// the real SMIL link. Ruby adds no second name to either entry (B404).
+    func testNCCFollowsTheLinksThatBelongToTheSpokenLabels() throws {
+        let html = """
+        <html><body>
+        <video><h2><a href="wrong.smil">Fallback</a></h2></video>
+        <h1><audio><a href="wrong.smil">Listen</a></audio>\
+        <a href="one.smil#start"><ruby>東京<rp>(</rp><rt>とうきょう</rt><rp>)</rp></ruby>駅</a></h1>
+        <template><span class="page-normal"><a href="wrong.smil">9</a></span></template>
+        <span class="page-normal"><audio><a href="wrong.smil">Page</a></audio>\
+        <a href="one.smil#page"><ruby>十<rt>じゅう</rt></ruby></a></span>
+        </body></html>
+        """
+        let ncc = try DAISY202NCCParser(html: html, file: "ncc.html").parse()
+        XCTAssertEqual(ncc.headings.map(\.text), ["東京駅"])
+        XCTAssertEqual(ncc.headings.map(\.href), ["one.smil#start"])
+        XCTAssertEqual(ncc.pages.map(\.label), ["十"])
+        XCTAssertEqual(ncc.pages.map(\.href), ["one.smil#page"])
+    }
+
     /// Page targets share the heading map's vocabulary. Keep the two lists
     /// separate and use the printed label before the numeric fallback.
     func testNCXKeepsPageLabelsAndDestinationsApartFromHeadings() throws {
