@@ -919,8 +919,7 @@ private struct FeedFields {
     /// Keep the feed's usual preference for the show's iTunes credit.
     /// Each vocabulary supplies a complete list, never extra authors.
     var authors: [String] {
-        let sources = [itunesAuthors, dublinCoreCreators, atomAuthors]
-        return NamedDetails.names(sources.first { !$0.isEmpty } ?? [])
+        FeedAuthors.names(in: itunesAuthors, dublinCoreCreators, atomAuthors)
     }
 }
 
@@ -1002,8 +1001,7 @@ private struct ItemFields {
     /// An item's own creators take precedence over the show's credits.
     /// Read each RSS address separately so a comma in a name stays there.
     private var authors: [String] {
-        let sources = [dublinCoreCreators, itunesAuthors, atomAuthors]
-        return NamedDetails.names(sources.first { !$0.isEmpty } ?? rssAuthors.map(Self.authorName))
+        FeedAuthors.names(in: dublinCoreCreators, itunesAuthors, atomAuthors, rssAuthors.map(Self.authorName))
     }
 
     /// The name in an RSS author, which RSS writes as an address and a name
@@ -1015,6 +1013,19 @@ private struct ItemFields {
         }
         let name = author[author.index(after: open)..<close].trimmingCharacters(in: .whitespaces)
         return name.isEmpty ? author : name
+    }
+}
+
+/// The feed formats supply several alternative lists of credits (B401).
+enum FeedAuthors {
+    /// Take the first list with a real name. A placeholder in front of
+    /// actual writers would make the book present all of them as unknown.
+    static func names(in sources: [String]...) -> [String] {
+        for source in sources where !source.isEmpty {
+            let names = NamedDetails.names(source).filter { !AuthorPlaceholder.isUnknownAuthor($0) }
+            if !names.isEmpty { return names }
+        }
+        return []
     }
 }
 

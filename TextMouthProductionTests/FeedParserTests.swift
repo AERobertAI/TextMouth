@@ -176,6 +176,7 @@ final class FeedParserTests: XCTestCase {
         <dc:creator>Barros, Ana</dc:creator><dc:creator>Adil Malik</dc:creator>
         <dc:creator> Barros,   Ana </dc:creator></item>
         <item><title>Two</title>
+        <dc:creator>Unknown</dc:creator>
         <author>l@example.org (Patel, L.)</author><author>S. Lin</author></item>
         </channel></rss>
         """
@@ -183,6 +184,20 @@ final class FeedParserTests: XCTestCase {
         XCTAssertEqual(feed.authors, ["Rao, S.", "J. Patel"])
         XCTAssertEqual(feed.author, "Rao, S., J. Patel")
         XCTAssertEqual(feed.items.map(\.authors), [["Barros, Ana", "Adil Malik"], ["Patel, L.", "S. Lin"]])
+    }
+
+    /// B401. Neither a feed's nor an article's first placeholder can
+    /// hide a later credit, including a single remaining author.
+    func testJSONCreditsIgnorePlaceholdersBeforeRealNames() throws {
+        let document = """
+        {"version":"https://jsonfeed.org/version/1.1","title":"Ticket office",
+         "authors":[{"name":"Unknown"},{"name":"M. Sanabria"}],
+         "items":[{"id":"7","title":"Fares","content_text":"Prices",
+                   "authors":[{"name":"Unknown"},{"name":"T. Lang"},{"name":"G. Khan"}]}]}
+        """
+        let feed = try FeedParser.parse(Data(document.utf8), baseURL: nil)
+        XCTAssertEqual(feed.authors, ["M. Sanabria"])
+        XCTAssertEqual(feed.items.first?.authors, ["T. Lang", "G. Khan"])
     }
 
     /// swift.org's Atom feed: entries with several authors, an id for a

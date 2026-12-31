@@ -33,7 +33,7 @@ final class PhoneFeedRefreshTests: XCTestCase {
             return try XCTUnwrap(record.items.first)
         }
 
-        let pair = "<author><name>Diaz, P.</name></author><author><name>R. Park</name></author>"
+        let pair = "<author><name>Unknown</name></author><author><name>Diaz, P.</name></author><author><name>R. Park</name></author>"
         let one = "<author><name>T. Addo</name></author>"
         let first = try refresh(pair, one)
         XCTAssertNil(first.authors)

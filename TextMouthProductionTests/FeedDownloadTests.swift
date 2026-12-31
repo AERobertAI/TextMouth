@@ -333,7 +333,7 @@ final class FeedDownloadTests: XCTestCase {
         <rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
         <channel><title>Bus Archive</title><item><guid isPermaLink="false">post-1</guid>
         <title>Tickets</title><description>A paper ticket from 1932.</description>
-        <dc:creator>Reddy, V.</dc:creator><dc:creator>L. Abbas</dc:creator>
+        <dc:creator>Unknown</dc:creator><dc:creator>Reddy, V.</dc:creator><dc:creator>L. Abbas</dc:creator>
         <dc:creator>F. Mendes</dc:creator></item></channel></rss>
         """
         world.server.serve("/feed.xml", .feed(document))

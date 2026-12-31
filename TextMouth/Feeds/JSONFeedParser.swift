@@ -136,7 +136,7 @@ package enum JSONFeedParser {
         if authors.isEmpty, let single = object["author"] as? [String: Any] {
             authors = [single]
         }
-        return NamedDetails.names(authors.compactMap { FeedJSON.string($0["name"]) })
+        return FeedAuthors.names(in: authors.compactMap { FeedJSON.string($0["name"]) })
     }
 
     /// The date an RFC 3339 field names, read as Atom's dates are.
