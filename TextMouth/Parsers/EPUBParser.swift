@@ -926,7 +926,8 @@ package enum EPUBParser {
         return authorCreators(in: index, refinedRoles: refinedRoles ?? refinements("role", in: index)).first
     }
 
-    /// Keep the same first author for sorting and edits. Then take all
+    /// Prefer an explicit author, then an unqualified creator. Only fall
+    /// back to another role if there are no author slots to read. Take all
     /// other authors and unqualified creators in document order, leaving
     /// out people credited only as translators, narrators or illustrators.
     private static func authorCreators(in index: XMLElementIndex, refinedRoles: [String: [String]]) -> [XMLElement] {
@@ -944,6 +945,7 @@ package enum EPUBParser {
             $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) == AuthorPlaceholder.unknownAuthor && authorSlot($0)
         }) { return [] }
         guard let first = named.first(where: { hasRole("aut", $0, refinedRoles: refinedRoles) })
+                ?? named.first(where: authorSlot)
                 ?? named.first(where: { !hasRole("nrt", $0, refinedRoles: refinedRoles) }) ?? named.first else { return [] }
         let others = named.filter { $0 !== first && authorSlot($0) }
         return [first] + others
