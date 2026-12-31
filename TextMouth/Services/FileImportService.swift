@@ -358,6 +358,8 @@ struct ImportedFileMetadata {
     static let detailsReaderVersion = "1.1.0"
     /// EPUBs read before 1.2.0 kept only the first creator (B390).
     static let epubReaderVersion = "1.2.0"
+    /// The version that keeps repeated names from a FictionBook (B390).
+    static let fictionBookReaderVersion = "1.2.0"
 
     /// The version of the reader of `format`'s metadata: what a row of that
     /// format is stamped with, and what the launch refresh compares its stamp
@@ -367,7 +369,8 @@ struct ImportedFileMetadata {
         switch format {
         case .braille: return brailleReaderVersion
         case .epub: return epubReaderVersion
-        case .fictionBook, .comic, .daisy, .audio: return detailsReaderVersion
+        case .fictionBook: return fictionBookReaderVersion
+        case .comic, .daisy, .audio: return detailsReaderVersion
         default: return readerVersion
         }
     }
@@ -445,7 +448,10 @@ struct ImportedFileMetadata {
         /// names, keeping the defaults for any it leaves empty.
         func adopt(title: String, author: String, details: NamedDetails = NamedDetails()) {
             if !title.isEmpty { metadata.title = title }
-            if !author.isEmpty { metadata.author = author }
+            // A direct reader can give its full credit line as a string.
+            // The library has a separate field for the remaining names.
+            if let first = details.authors?.first { metadata.author = first }
+            else if !author.isEmpty { metadata.author = author }
             metadata.details = details
         }
 
