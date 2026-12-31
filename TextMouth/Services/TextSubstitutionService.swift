@@ -59,6 +59,41 @@ struct TextTransformation {
     }
 }
 
+/// The literal matches of pronunciation rules and transcript corrections
+/// within words. Both need the text's own UTF-16 ranges, even when changing
+/// the case of a letter would change its length.
+enum LiteralRuleSearch {
+    /// Visit nonoverlapping matches in order. The caller has already made
+    /// any allowances for different quotation marks and spaces.
+    static func enumerate(_ pattern: String, in text: String, caseSensitive: Bool, visit: (NSRange) -> Void) {
+        guard !pattern.isEmpty else { return }
+        // A case-insensitive search beginning with a digit, even after
+        // punctuation, can take 6” for 6", 6… for 6... and ²x for 2x.
+        // Ask for it only for letters with case. Where numbers and letters
+        // mix, verify each candidate by folding case alone. Swift equality
+        // still recognizes an accent written as a separate combining mark.
+        let ignoresCase = !caseSensitive && pattern.lowercased() != pattern.uppercased()
+        let options: NSString.CompareOptions = ignoresCase ? [.caseInsensitive] : []
+        let verify = ignoresCase && pattern.unicodeScalars.contains { $0.properties.numericType != nil }
+        let expected = verify ? pattern.folding(options: .caseInsensitive, locale: nil) : nil
+        let source = text as NSString
+        var start = 0
+        while start < source.length {
+            let remaining = NSRange(location: start, length: source.length - start)
+            let match = source.range(of: pattern, options: options, range: remaining)
+            guard match.location != NSNotFound, match.length > 0 else { break }
+            if let expected, source.substring(with: match).folding(options: .caseInsensitive, locale: nil) != expected {
+                // A real match can start inside a rejected one, as the
+                // second "2x2x" in "²x2x2x" does.
+                start = NSMaxRange(source.rangeOfComposedCharacterSequence(at: match.location))
+                continue
+            }
+            visit(match)
+            start = NSMaxRange(match)
+        }
+    }
+}
+
 /// The substitution rules in force at one moment, each compiled and ready
 /// to match: everything applying them reads, as values.
 ///
@@ -228,25 +263,10 @@ struct SubstitutionPass: Equatable, Sendable {
     /// can have another.
     private static func literalReplacements(of rule: SubstitutionRule, in searched: inout SearchedText) -> [Replacement] {
         var results: [Replacement] = []
-        let folds = rule.pattern.hasApostropheOrSpaceInWords
-        let pattern = folds ? rule.pattern.foldingApostrophesAndSpaces() : rule.pattern
-        let nsText = (folds ? searched.folded : searched.text) as NSString
-        let fullLength = nsText.length
-        // Ignoring case, the system searches by a looser comparison for a
-        // pattern that begins with a digit, or with a mark before one: it takes
-        // 6” for 6", 6… for 6..., 6² for 62, and a no-break space for a plain
-        // one. So case is ignored only where a letter has another case, and a
-        // rule without such a letter finds just what was typed.
-        let ignoresCase = !rule.caseSensitive && pattern.lowercased() != pattern.uppercased()
-        let options: NSString.CompareOptions = ignoresCase ? [.caseInsensitive] : []
-        var remaining = NSRange(location: 0, length: fullLength)
-
-        while remaining.length > 0 {
-            let match = nsText.range(of: pattern, options: options, range: remaining)
-            guard match.location != NSNotFound else { break }
+        let folded = rule.pattern.foldingMarksInWords()
+        let text = folded == nil ? searched.text : searched.folded
+        LiteralRuleSearch.enumerate(folded ?? rule.pattern, in: text, caseSensitive: rule.caseSensitive) { match in
             results.append(Replacement(range: match, replacement: rule.replacement))
-            let nextLocation = NSMaxRange(match)
-            remaining = NSRange(location: nextLocation, length: fullLength - nextLocation)
         }
         return results
     }
