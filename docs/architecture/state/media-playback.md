@@ -149,7 +149,7 @@ Audiobook playback and its failures are in [Audiobook pitch and playback](media-
 ## Now Playing and media keys
 <!-- id: now-playing-media-keys; keys: MPRemoteCommandCenter, Control Center, AirPods, headphones, Bluetooth, remote commands; src: TextMouth/Services/NowPlayingService.swift, TextMouth/Services/MediaGestureDetector.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/App/MenuCommands.swift -->
 
-Now Playing and media keys.
+Now Playing uses `Book.briefAuthor` so the shortened list of authors stays the same during playback, after a metadata save and when the speed changes.
 
 - Owner: NowPlayingService.shared, the one coordinator of the system's remote commands and Now Playing information for the whole process.
   It also blocks the play command macOS sends by mistake when Bluetooth headphones disconnect, and feeds the experimental restart-timer gesture (MediaGestureDetector).

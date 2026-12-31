@@ -184,7 +184,8 @@ The classes, each placed in an area of `Scripts/test/areas.conf`:
 - `RTFSizeHeadingsTests`: the 120 and 121 character boundary, kinds of white space, CJK, emoji, accents, and bold, against the old expressions;
 - `EPUBBlankChapterTests`: named and long chapters, and 20,000 random texts against the old regular expression;
 - `EPUBXMLIndexTests` compares the index with XPath on 1,000 random packages, the container, an NCX and a 2,000-deep document.
-  If all author credits are blank and one explicitly says "Unknown", the reference checks the other sources before accepting that the author is unknown.
+  The XPath reading independently prefers an author over a creator without a role and either over an illustrator.
+  If no usable author remains and one credit explicitly says "Unknown", it tries the other sources.
   It never promotes an illustrator in place of a cleared author.
 - `PublicationSemanticsTypeNamesTests`: the type names against the full attribute search.
 

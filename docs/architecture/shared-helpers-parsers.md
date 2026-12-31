@@ -217,7 +217,9 @@ The space and the tab are trimmed as bytes; a line with any other byte at an edg
 `XMLElement.childElements(localName:)` and `firstNavLabelText` replace the two relative paths the NCX entries used.
 The EPUB reader indexes the package document, each NCX and each page list once.
 `EPUBParser.authorNames(in:)` uses the first source with usable names, in order of `dc:creator`, `dcterms:creator` metadata and `dc:contributor` with role `aut`.
-A creator marked `aut` takes priority, then the remaining authors and creators without a role follow in document order.
+The first creator marked `aut` takes priority, followed by the remaining authors and creators without a role in document order.
+Without an explicit author, a creator with no role takes precedence over a translator or illustrator.
+If every named creator has another role and no author credit was explicitly cleared, the reader takes the first creator without a narrator role, or the first narrator if all are narrators.
 Repeated names count once, and a comma inside one element stays part of the name.
 The walk keeps its own stack, since a document may nest thousands deep and an import runs on a worker thread's small stack.
 An index is a picture of the tree when it was made, so it is made again after any change.

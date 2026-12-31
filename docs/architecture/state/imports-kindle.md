@@ -31,6 +31,7 @@ Kindle KFX books (FMT52): DRM-free KFX books, read by TextMouth's own reader, th
   KFXSymbols knows the shared table by number and the container's local symbols, which start after the import's max_id (860 when max_id is 859).
   KFXFragments indexes the fragments of all a book's containers by type and name.
   `KFXMetadata` keeps each author separately beside the joined names, title and language.
+  For KFX, MOBI and FictionBook, `NamedDetails.setAuthors` removes repeated names, blanks and placeholders before joining the names, even if only one remains.
   Only for books from Kindle Previewer does it reverse each name from “Last, First”.
   It also reads the capability marks that say a book has no flowing text (fixed layout, textbook, publisher panels, facing page, double-page spread, text popups, dictionary, a magazine's content type, a comic's panel mode, a notebook).
   They throw KFXError.noFlowingText, as does a book whose every section is fixed layout or only pictures.
