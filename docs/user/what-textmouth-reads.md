@@ -10,6 +10,20 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A member the book names in another letter case than its ZIP spells it, as a badly made book may, is found all the same: the exact spelling is looked for first.
 - An EPUB never brings in the text of a file on your Mac: an XML entity that names a file, which a crafted book could use to put one into its title, author, or headings, reads as nothing, and the book still reads.
 
+## Pronunciation notes and fallback text in EPUB and HTML
+<!-- id: pronunciation-notes-fallback-text; keys: ruby, rt, rp, rtc, noscript, template, video, audio; src: TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/HTMLReadingText.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Views/Reader/FormattedTextScript.swift -->
+
+A pronunciation printed above a word is called ruby.
+TextMouth reads the word once and leaves out the pronunciation and its parentheses.
+On the book's own page in Formatted Text, the pronunciation stays on the page but is hidden from VoiceOver.
+
+Speech and search also skip templates and the messages a web page offers when a browser can't run scripts or play a recording.
+A heading or link inside one of those messages won't turn up in an EPUB's contents.
+
+If a book still reads a pronunciation twice, it may be using text saved before this change.
+[Redo Text Extraction…](settings-storage.md#redo-text-extraction) in Storage settings reads the files of all your text books again.
+It saves any text you edited in Kept Copies before replacing it.
+
 ## EPUB books with a recorded narration
 <!-- id: narrated-epub; keys: Media Overlays, read-along, publisher's narration, SMIL, transcript, Replace Existing, FMT46; src: TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Services/NarrationTranscript.swift -->
 

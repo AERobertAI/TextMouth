@@ -105,7 +105,9 @@ The coordinator checks the page again before passing the words to Export.
 ## Lining the words up
 <!-- id: formatted-text-own-alignment; keys: FormattedTextAlignment, chapterFloor, spanFloor, isGood, chapterScore, spanScore, FineWords, PatienceDiff; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedBookSourceTests.swift -->
 
-- `prepare` collects each text node of the body that holds a letter or a digit, outside `script`, `style`, `noscript`, `template`, `title`, `desc`, and MathML's annotations, with its block: the nearest element around it not laid out inline.
+- `prepare` collects each text node of the body that holds a letter or a digit, with the nearest enclosing block.
+  It skips [the same elements as the HTML reader](state/text-caches.md#which-html-words-count), plus `title`, `desc` and MathML annotations.
+  It sets `aria-hidden` on ruby notes, their parentheses and `noscript` so VoiceOver can follow the same words without removing the printed notes.
   An element whose tag parts paragraphs in the reading text (`p`, `li`, `h4`) is a block also where the book sets it in a line, as the items of a menu.
   An element that stands in a line by its name (`span`, `b`, `a`) counts as inline where the book sets it afloat or places it, as a large first letter and a page's number: WebKit calls it a block then, but the reading text runs on through it.
   An element amid a paragraph's words that stands in no line, as a note that the book hides, is that paragraph's for the same reason.
