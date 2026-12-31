@@ -1109,6 +1109,23 @@ final class DAISYMalformedXMLTests: XCTestCase {
         XCTAssertEqual(result.pages.map { "\($0.label) → \($0.href)" }, ["1 → part1.smil#pg1", "ii → part2.smil#pg2"])
     }
 
+    /// Emphasis can split a word. Inserted text has a space on each
+    /// side. Hidden links and ruby notes supply neither words nor targets.
+    func testNCCLabelsKeepTheirBoundariesAndFirstReadableLinks() throws {
+        let html = """
+        <html><body>
+        <h2><span HIDDEN><a href="omit.smil">Omit</a></span>Re<em>pair</em><br>
+        <a href="map.smil#h"><img alt="route" src="map.png"></a>&nbsp;  <b>12</b></h2>
+        <span class="page-front"><a href="skip.smil" hidden="">Skip</a>\
+        <a href="map.smil#p"><ruby>十<rt>じゅう</rt></ruby><ins>bis</ins>A</a></span>
+        </body></html>
+        """
+        let result = try DAISY202NCCParser(html: html, file: "ncc.html").parse()
+        XCTAssertEqual(Self.outline(result), ["h2 Repair route 12 → map.smil#h"])
+        XCTAssertEqual(result.pages.map(\.label), ["十 bis A"])
+        XCTAssertEqual(result.pages.map(\.href), ["map.smil#p"])
+    }
+
     /// An NCC nesting 5,000 divisions around a heading is read on a worker
     /// thread's 512 KiB stack, where an import reads it, and gives that
     /// heading. A recursive walk using even 128 bytes per level would fit
@@ -1145,6 +1162,48 @@ final class DAISYMalformedXMLTests: XCTestCase {
             MarkupGuard.$limits.withValue(.withoutDepthLimit) { DAISYMalformedXMLTests.outlineOfNCC(html) }
         }
         XCTAssertEqual(outline, ["h1 Leadline Readings → part1.smil#p1"])
+    }
+
+    /// A page needs its class before reading the label. An unrelated
+    /// attribute on a visible span must not send a missing hidden lookup
+    /// back up the tree on the worker stack (Q98).
+    func testDeepNCCPageKeepsVisibleWordsAndSkipsTheHiddenLink() throws {
+        try TestMachine.skipUnlessGitHubRunner("A deferred attribute lookup can overflow the worker's stack")
+        let html = "<html><body>" + String(repeating: "<div>", count: 5_000)
+            + """
+            <span class="page-normal"><a hidden href="wrong.smil">Wrong</a>\
+            <span id="number"><a href="part.smil#page">14</a></body></html>
+            """
+        let pages = try XCTUnwrap(onWorkerSizedStack {
+            Result {
+                try MarkupGuard.$limits.withValue(.withoutDepthLimit) {
+                    try DAISY202NCCParser(html: html, file: "ncc.html").parse().pages.map { "\($0.label) → \($0.href)" }
+                }
+            }
+        })
+        XCTAssertEqual(try pages.get(), ["14 → part.smil#page"])
+    }
+
+    /// The ordinary limit holds both during an import and when a test
+    /// requests more depth but the parser thread cannot start.
+    func testNCCRefusesExcessNestingOnTheCallerStack() throws {
+        try TestMachine.skipUnlessGitHubRunner("A regression could parse deep HTML on the caller's stack")
+        let limit = MarkupGuard.Limits.standard.deepestNesting
+        let html = "<html><body>" + String(repeating: "<div>", count: limit + 1)
+            + "<h1><a href=\"part.smil\">Index</a></body></html>"
+        let parser = DAISY202NCCParser(html: html, file: "ncc.html")
+        XCTAssertThrowsError(try parser.parse()) {
+            XCTAssertEqual($0 as? MarkupRefusal, .nestedTooDeeply(limit: limit))
+        }
+        var limits = MarkupGuard.Limits.withoutDepthLimit
+        limits.allowsParserThread = false
+        try MarkupGuard.$limits.withValue(limits) {
+            let shallow = try DAISY202NCCParser(html: Self.htmlNCC, file: "ncc.html").parse()
+            XCTAssertEqual(shallow.headings.count, 2)
+            XCTAssertThrowsError(try parser.parse()) {
+                XCTAssertEqual($0 as? MarkupRefusal, .nestedTooDeeply(limit: limit))
+            }
+        }
     }
 
     /// An NCC cut off partway, in XHTML or in HTML, fails by name instead of
