@@ -28,8 +28,8 @@ extension TMouth {
             // leave a partial list or half a JSON document.
             let typed = query.foldingApostrophesAndSpaces()
             var rows: [(Book, BookSearchResult?)] = []
-            for book in books {
-                let hit = try searching ? shelf.firstMatch(in: book, query: query) : nil
+            for row in books {
+                let (book, hit) = try shelf.listing(row, matching: searching ? query : nil)
                 let names = [book.title] + book.authorNames
                 if !searching || hit != nil || names.contains(where: { $0.foldingApostrophesAndSpaces().localizedStandardContains(typed) }) {
                     rows.append((book, hit))
@@ -171,17 +171,25 @@ extension TMouth {
             return ProtectionDetector.scheme(ofFileAt: source, format: format) != nil
         }
 
-        /// Use the reader's literal search, one book at a time. One excerpt
-        /// per book bounds the output even when a short word occurs often.
-        func firstMatch(in book: Book, query: String) throws -> BookSearchResult? {
-            guard let folder = try package(book), try exists(TextMouthPaths.contentMarkdownPath(in: folder)),
-                  try !locked(book, record: record(for: book, in: folder), in: folder),
-                  let text = try reading(of: book, in: folder) else { return nil }
+        /// A protected file can arrive before its public row. Check once
+        /// before using either a stale list of authors or an excerpt (B405).
+        /// A title and a primary author alone need no package for a list.
+        func listing(_ book: Book, matching query: String?) throws -> (Book, BookSearchResult?) {
+            let hasPrivateNames = !book.format.isAudio && book.details.authors != nil
+            guard hasPrivateNames || query != nil, let folder = try package(book) else { return (book, nil) }
+            let hasText = query != nil ? try exists(TextMouthPaths.contentMarkdownPath(in: folder)) : false
+            guard hasPrivateNames || hasText else { return (book, nil) }
+            if try locked(book, record: record(for: book, in: folder), in: folder) {
+                return (book.withoutPrivateDetails(), nil)
+            }
+            // Only search reads the saved text, and only one excerpt is
+            // needed even when a short word occurs often.
+            guard let query, hasText, let text = try reading(of: book, in: folder) else { return (book, nil) }
             let corpus = BookSearchCorpus(chapterTexts: text.chapters.map(\.text), chapterTitles: text.chapters.map(\.title),
                                           headings: text.info.headings, bookTitle: book.title)
             let result = try BookSearchEngine.search(query: query, useRegex: false, in: corpus, limit: 1)
             guard case .matches(let hits, _) = result else { throw Failure.failed }
-            return hits.first
+            return (book, hits.first)
         }
 
         /// The package can be one save ahead of library.json. Use its

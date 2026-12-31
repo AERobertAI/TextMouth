@@ -1188,6 +1188,11 @@ final class TMouthTests: XCTestCase {
         // A saved byline can name people absent from the original file.
         // Only the unlocked command may read these private credits.
         let authors = [local.author, "Caro, Josefina", "Tavi Reis"]
+        // Reproduce a second device that has the new file but whose
+        // index and saved record still both have the private list (B405).
+        var stale = data.row
+        stale.details.authors = authors
+        try writeIndex([stale], in: data.root)
         var saved = try StoredBookRecord.read(from: data.package).info
         saved.metadata.details = BookDetails(NamedDetails(authors: authors))
         try saved.saveRecord(to: data.package)
@@ -1198,8 +1203,20 @@ final class TMouthTests: XCTestCase {
         let prefix = ["--data-dir", data.root.path]
         // Every ordering of the record and source must give only
         // public information, even when the previous reading remains.
-        func checkSavedWordsAreHidden() {
+        func checkSavedWordsAreHidden() throws {
             XCTAssertEqual(call(prefix + ["search", "coil of cable", "--json"]).text, "[]\n")
+            assertOutput(prefix + ["search", "Josefina"], "")
+            assertOutput(prefix + ["search", "Tavi Reis", "--json"], "[]\n")
+            // The original author and title stay public in both a listing
+            // and a successful search, including the output for scripts.
+            for command in [["list"], ["search", local.author]] {
+                assertOutput(prefix + command, "\(local.title), \(local.author)\n\(local.id.uuidString)\n")
+                let result = call(prefix + command + ["--json"])
+                XCTAssertEqual(result.status, 0, result.error)
+                let rows = try XCTUnwrap(try JSONSerialization.jsonObject(with: result.bytes) as? [[String: Any]])
+                XCTAssertEqual(rows.first?["author"] as? String, local.author)
+                XCTAssertNil(rows.first?["authors"])
+            }
             let info = call(prefix + ["info", data.row.id.uuidString, "--json"])
             XCTAssertEqual(info.status, 0, info.error)
             XCTAssertTrue(info.text.contains(data.row.title))
@@ -1208,7 +1225,7 @@ final class TMouthTests: XCTestCase {
             XCTAssertFalse(info.text.contains("Caro, Josefina"))
             XCTAssertFalse(info.text.contains("Tavi Reis"))
         }
-        checkSavedWordsAreHidden()
+        try checkSavedWordsAreHidden()
         refused(call(["read", source.path]))
         refused(call(["read", source.path]) { Secret("wrong") })
         let read = call(["read", source.path]) { Secret("receipt") }
@@ -1227,13 +1244,13 @@ final class TMouthTests: XCTestCase {
         let name = SealedFile.libraryName(for: local.id, format: local.format)
         let current = data.package.appendingPathComponent(name)
         try FileManager.default.moveItem(at: source, to: current)
-        checkSavedWordsAreHidden()
+        try checkSavedWordsAreHidden()
         var record = try StoredBookRecord.read(from: data.package).info
         record.metadata.originalFileName = name
         record.metadata.format = .comic
         try record.saveRecord(to: data.package)
         try FileManager.default.moveItem(at: current, to: data.root.appendingPathComponent("Offline.cbz"))
-        checkSavedWordsAreHidden()
+        try checkSavedWordsAreHidden()
     }
 
     /// Inspect the saved record and reading text using either title or ID.
