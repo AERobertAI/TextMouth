@@ -44,6 +44,22 @@ final class BookDetailsImportTests: XCTestCase {
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.details, BookDetails(named).stored, book.title, line: line)
     }
 
+    /// All thirteen names must reach both the row and the package even
+    /// when the file has no series or narrator to save beside them (B390).
+    func testAnEPUBWithThirteenAuthorsKeepsEveryName() throws {
+        let names = (1...13).map { "Author, \($0)" }
+        let creators = names.map { "<dc:creator>\($0)</dc:creator>" }.joined()
+        let package = TextPipelineFixtures.packageDocument(metadata: "<dc:title>Contributors</dc:title>" + creators)
+        let zipped = try makeTemporaryZip(prefix: "ManyAuthors", orderedEntries: TextPipelineFixtures.minimalEPUB(packageDocument: package))
+        let epub = try XCTUnwrap(sourceDirectory).appendingPathComponent("Contributors.epub")
+        try FileManager.default.moveItem(at: zipped, to: epub)
+        let book = try FileImportService.importFileWithReport(from: epub, toFolder: folderPath).book
+        XCTAssertEqual(book.author, names.first)
+        XCTAssertEqual(book.authorNames, names)
+        try assertDetails(of: book, are: NamedDetails(authors: names))
+        XCTAssertFalse(LibraryViewModel.needsMetadataRefresh(book))
+    }
+
     /// A file of each kind keeps what it names, and is stamped with the
     /// reader that reads it, so no launch reads it for them again.
     func testAnImportedFileKeepsWhatItNames() throws {

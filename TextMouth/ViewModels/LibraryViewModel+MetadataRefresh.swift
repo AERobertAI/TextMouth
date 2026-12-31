@@ -13,11 +13,14 @@ import TextMouthParsers
 struct MetadataReading: Sendable {
     let bookID: UUID
     let named: Book.MetadataValues
+    /// The file's complete list, when it named more than one author.
+    let authors: [String]?
 
     /// The reading of `bookID`'s file, which names `named`, or nothing.
-    init(bookID: UUID, named: Book.MetadataValues = [:]) {
+    init(bookID: UUID, named: Book.MetadataValues = [:], authors: [String]? = nil) {
         self.bookID = bookID
         self.named = named
+        self.authors = authors
     }
 
     /// What `metadata`, read from `bookID`'s file with an empty fallback
@@ -41,7 +44,7 @@ struct MetadataReading: Sendable {
                 named[.publicationDate] = epub.publicationDate
             }
         }
-        self.init(bookID: bookID, named: named)
+        self.init(bookID: bookID, named: named, authors: metadata.details.authors)
     }
 }
 
@@ -249,9 +252,21 @@ extension LibraryViewModel {
             guard let reading = latest[books[index].id] else { continue }
             books[index].metadataReaderVersion = ImportedFileMetadata.readerVersion(for: books[index].format)
             let values = Self.refreshedValues(of: books[index], from: reading)
-            guard !values.isEmpty else { continue }
             for (field, value) in values {
                 field.set(value, in: &books[index])
+            }
+            // A better reading can add names even when the old first name
+            // was right. Compare after the ordinary refresh has protected
+            // edits made while the file was being read, including older
+            // rows whose edits TextMouth did not yet record.
+            let row = books[index]
+            if let authors = reading.authors, authors.first == row.author,
+               !row.fieldsEditedByHand.contains(.author), !row.hasUnreadableDetails,
+               row.details.authors != authors {
+                books[index].details.authors = authors
+                if values[.author] == nil { replaced += 1 }
+            } else if values.isEmpty {
+                continue
             }
             changed.append(books[index])
             replaced += values.count

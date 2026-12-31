@@ -9,6 +9,29 @@ import XCTest
 /// the cloud is left as it is (FR02).
 final class MetadataRefreshTests: CloudMaintenanceTestCase {
 
+    /// The older reader already got the first name right. A refresh still
+    /// has to save the others, unless the person chose the author (B390).
+    @MainActor
+    func testEPUBRefreshAddsCoauthorsWithoutReplacingTypedNames() async throws {
+        let creators = "<dc:creator>Koh, Lin</dc:creator><dc:creator>Pilar Solís</dc:creator>"
+        var old = try makePackagedEPUB(author: "Koh, Lin", fileNames: nil, moreMetadata: creators)
+        old.metadataReaderVersion = "1.1.0"
+        var typed = try makePackagedEPUB(author: "Koh, Lin", fileNames: nil, moreMetadata: creators)
+        typed.markEditedByHand([.author])
+        let model = makeModel(with: [old, typed])
+        XCTAssertTrue(LibraryViewModel.needsMetadataRefresh(old))
+        await runRefresh(of: model)
+
+        let refreshed = try XCTUnwrap(model.bookByID(old.id))
+        XCTAssertEqual(refreshed.authorNames, ["Koh, Lin", "Pilar Solís"])
+        XCTAssertEqual(refreshed.tmbDirectory, old.tmbDirectory)
+        XCTAssertFalse(LibraryViewModel.needsMetadataRefresh(refreshed))
+        XCTAssertEqual(model.bookByID(typed.id)?.authorNames, ["Koh, Lin"])
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: old.id)
+        let stored = try BookInfo.load(from: old.tmbDirectory)
+        XCTAssertEqual(stored.metadata.details?.authors, refreshed.authorNames)
+    }
+
     /// A row listing the placeholder takes the author its file names, on
     /// the row, in its record, and in the index, and is stamped.
     @MainActor

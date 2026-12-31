@@ -356,6 +356,8 @@ struct ImportedFileMetadata {
     /// The version of the reader of the formats that may name a series or a
     /// narrator, which 1.1.0 reads (`details`; FR110, FR114).
     static let detailsReaderVersion = "1.1.0"
+    /// EPUBs read before 1.2.0 kept only the first creator (B390).
+    static let epubReaderVersion = "1.2.0"
 
     /// The version of the reader of `format`'s metadata: what a row of that
     /// format is stamped with, and what the launch refresh compares its stamp
@@ -364,7 +366,8 @@ struct ImportedFileMetadata {
     static func readerVersion(for format: BookFormat) -> String {
         switch format {
         case .braille: return brailleReaderVersion
-        case .epub, .fictionBook, .comic, .daisy, .audio: return detailsReaderVersion
+        case .epub: return epubReaderVersion
+        case .fictionBook, .comic, .daisy, .audio: return detailsReaderVersion
         default: return readerVersion
         }
     }
