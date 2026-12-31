@@ -167,7 +167,7 @@ extension Book {
     }
 
     /// Resolve the same names from a library row or the file's metadata.
-    private static func authorNames(first author: String, listed: [String]?) -> [String] {
+    static func authorNames(first author: String, listed: [String]?) -> [String] {
         guard !Self.isUnknownAuthor(author) else { return [] }
         guard let names = listed, names.count > 1 else { return [author] }
         return [author] + names.dropFirst().filter { $0 != author }
