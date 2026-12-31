@@ -239,7 +239,7 @@ test("Library: bookmark operations update numbering correctly") {
     library.addBookmark(bookID: bookID, chapterIndex: 1, characterOffset: 200, label: "Second")
     library.addBookmark(bookID: bookID, chapterIndex: 2, characterOffset: 300, label: "Third")
 
-    let bookmarks = library.books.first!.bookmarks
+    let bookmarks = try requireScenarioValue(library.books.first, "Missing bookmarked book").bookmarks
     try assertEqual(bookmarks.count, 3)
     try assertEqual(bookmarks[0].number, 1)
     try assertEqual(bookmarks[1].number, 2)
@@ -248,7 +248,7 @@ test("Library: bookmark operations update numbering correctly") {
     // Remove middle bookmark → remaining should renumber
     let middleID = bookmarks[1].id
     library.removeBookmark(bookID: bookID, bookmarkID: middleID)
-    let updated = library.books.first!.bookmarks
+    let updated = try requireScenarioValue(library.books.first, "Missing bookmarked book").bookmarks
     try assertEqual(updated.count, 2)
     try assertEqual(updated[0].number, 1)
     try assertEqual(updated[1].number, 2)
@@ -275,7 +275,7 @@ test("Library: update reading position → time estimation uses position") {
     library.addBook(book)
 
     // Time at beginning (no position)
-    let fullTime = library.books[0].estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal)
+    let fullTime = try requireScenarioValue(library.books.first, "Missing book for time estimate").estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal)
     try assertTrue(fullTime != nil)
     // 50000 words / 200 wpm * 60 = 15000 seconds
     try assertTrue(abs(fullTime! - 15000.0) < 1.0, "Full time should be 15000s, got \(fullTime!)")
@@ -284,7 +284,7 @@ test("Library: update reading position → time estimation uses position") {
     let pos = ReadingPosition(chapterIndex: 5, characterOffset: 0, globalCharacterOffset: 125000)
     library.updateReadingPosition(bookID: bookID, position: pos)
 
-    let halfTime = library.books[0].estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal)
+    let halfTime = try requireScenarioValue(library.books.first, "Missing book for time estimate").estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal)
     try assertTrue(halfTime != nil)
     // Should be approximately half of full time
     try assertTrue(abs(halfTime! - 7500.0) < 1.0, "Half time should be 7500s, got \(halfTime!)")
@@ -302,7 +302,7 @@ test("Per-book WPM override affects time estimation") {
     )
 
     // With local WPM of 400 (not global 200)
-    let timeWithLocal = book.estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal)!
+    let timeWithLocal = try requireScenarioValue(book.estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal), "Missing time estimate")
     // 10000 / 400 * 60 = 1500s
     try assertTrue(abs(timeWithLocal - 1500.0) < 1.0, "Should use local WPM 400, got \(timeWithLocal)")
 
@@ -315,7 +315,7 @@ test("Per-book WPM override affects time estimation") {
         totalWordCount: 10000,
         totalCharacterCount: 50000
     )
-    let timeWithGlobal = bookNoLocal.estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal)!
+    let timeWithGlobal = try requireScenarioValue(bookNoLocal.estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal), "Missing time estimate")
     // 10000 / 200 * 60 = 3000s
     try assertTrue(abs(timeWithGlobal - 3000.0) < 1.0, "Should use global WPM 200, got \(timeWithGlobal)")
 }
@@ -602,7 +602,7 @@ test("Library: full serialize → deserialize preserves books and folders") {
     try assertEqual(restored.folders.count, 2)
 
     // Verify book details survived
-    let restoredBook1 = restored.books.first { $0.md5Hash == "hash1" }!
+    let restoredBook1 = try requireScenarioValue(restored.books.first { $0.md5Hash == "hash1" }, "Book was not restored")
     try assertEqual(restoredBook1.title, "Book One")
     try assertEqual(restoredBook1.folderPath, "Nonfiction/History")
     try assertEqual(restoredBook1.readingPosition?.chapterIndex, 3)
@@ -612,7 +612,7 @@ test("Library: full serialize → deserialize preserves books and folders") {
     try assertEqual(restoredBook1.totalWordCount, 80000)
 
     // Verify folder hierarchy
-    let historyFolder = restored.folders.first { $0.name == "History" }!
+    let historyFolder = try requireScenarioValue(restored.folders.first { $0.name == "History" }, "Folder was not restored")
     try assertEqual(historyFolder.parentPath, "Nonfiction")
     try assertEqual(historyFolder.fullPath, "Nonfiction/History")
     try assertEqual(historyFolder.depth, 2)
