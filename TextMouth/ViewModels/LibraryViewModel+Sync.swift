@@ -78,6 +78,13 @@ struct SyncRowMerge: Equatable {
         func updated(_ current: Book) -> Book? {
             guard let merged = changes.removeValue(forKey: current.id), let startRow = startRows[current.id] else { return nil }
             guard current.feedLink == startRow.feedLink else { result.staleBookIDs.insert(current.id); return nil }
+            // Protecting a book replaces its file. A merge prepared for
+            // the plain edition may still carry private details, even
+            // ones this row never held. Retry against the protected file.
+            if current.md5Hash != startRow.md5Hash, current.isProtectedForDisplay {
+                result.staleBookIDs.insert(current.id)
+                return nil
+            }
             var row = current
             let outcome = mergeFields(from: startRow, merged: merged, into: &row, folderPaths: folderPaths)
             if outcome.stale {
@@ -157,6 +164,17 @@ struct SyncRowMerge: Equatable {
                   detail: SyncBookValues.metadataField(of: field))
         }
         for shared in BookSharedValues.rowValues {
+            // While a list was on its way, a person could type the primary
+            // author on a row that had no list. The list alone then looks
+            // unchanged. Leave that new credit intact and retry the merge
+            // against it, even if the person typed the same name (B395).
+            if shared.detail == .author, row.handEdits?.contains(.author) == true,
+               row.author != merged.author || merged.handEdits?.contains(.author) != true,
+               let incoming = shared.value(merged), incoming != shared.clearedDetail,
+               incoming != shared.value(start), incoming != shared.value(row) {
+                stale = true
+                continue
+            }
             merge({ shared.value($0) ?? .null }, set: shared.set, detail: shared.detail)
         }
         // The folder, so a rename that moved the merged row still moves this one.
