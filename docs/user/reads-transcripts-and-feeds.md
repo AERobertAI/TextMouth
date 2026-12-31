@@ -82,10 +82,12 @@ You might hear a dedication before the recording starts, or a footnote between t
 - TextMouth itself still runs on macOS 14 and 15, which can't transcribe: there Transcribe Audio… only says that transcription needs macOS 26 or later.
 
 ## Podcasts and article feeds
-<!-- id: podcasts-article-feeds; keys: RSS, Atom, JSON Feed, iTunes namespace, podcast namespace, OPML; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift -->
+<!-- id: podcasts-article-feeds; keys: RSS, Atom, JSON Feed, iTunes namespace, podcast namespace, OPML; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift -->
 
 - TextMouth reads podcasts and article feeds in RSS 2.0, RSS 1.0, Atom, or JSON Feed (1.0 and 1.1), with Apple's podcast elements and Podcasting 2.0's.
   The iPhone reads the same feeds (see [Feeds on the iPhone](feeds-on-iphone.md)).
+- A download keeps the authors the episode or article names separately.
+  If it names none, TextMouth uses the feed's authors or, if those too are missing, the feed's title.
 
 ### Subscribing to a feed
 <!-- id: subscribing-feed; keys: feed:, pcast:, itpc:, discovery, podcast directory, search; src: TextMouth/Feeds/FeedDiscovery.swift, TextMouth/Services/Feeds/FeedDirectory.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Views/Feeds/AddFeedSheet.swift -->
