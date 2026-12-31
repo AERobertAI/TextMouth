@@ -83,7 +83,9 @@ enum SyncBookValues {
 
     /// The same of a shared value, which one or more fields of the row hold.
     static func canSync(_ shared: BookSharedValue, in book: Book) -> Bool {
-        !shared.rowKeys.contains { book.unreadableFields[$0] != nil }
+        // Coauthors use the hand-edit note kept beside the primary name.
+        if shared.detail == .author, !canSync(.author, in: book) { return false }
+        return !shared.rowKeys.contains { book.unreadableFields[$0] != nil }
     }
 
     /// The value of a book's `source` register (FR69): its web address and reload interval, or null
@@ -131,6 +133,12 @@ enum SyncBookValues {
         case .author:
             guard let text = value.stringValue else { return false }
             book.author = text
+            // An older app can clear the primary name without knowing
+            // the coauthors key. Never bring the previous list back on
+            // the next edit or the next save of the package.
+            if Book.isUnknownAuthor(text), !book.hasUnreadableDetails, book.details.authors != nil {
+                book.details.authors = []
+            }
         case .publisher: return setText(value) { book.epubPublisher = $0 }
         case .publicationDate: return setText(value) { book.epubPublicationDate = $0 }
         case .album: return setText(value) { book.audioAlbum = $0 }
@@ -403,7 +411,7 @@ struct SyncProjection: Equatable, Sendable {
     }
 
     /// Removing only the words beside a position is normally invisible
-    /// to sync. Series and narrator normally have no key once absent.
+    /// to sync. Coauthors, series and narrator have no key once absent.
     /// Retire the former values in an existing store without inventing
     /// entries for a book that never had them, or changing a place's date.
     mutating func retirePrivateValues(from previous: Self, in changes: inout [SyncKey: JSONValue]) {
@@ -416,12 +424,12 @@ struct SyncProjection: Equatable, Sendable {
                 publicPlace.omitWords()
                 if publicPlace != saved { changes[place] = safe }
             }
-            // An empty string is the existing wire spelling of a cleared
-            // detail. Keep its priority or an earlier hand edit wins.
+            // Clear each detail in its own wire format. Keep its priority
+            // or an earlier hand edit wins.
             for detail in BookSharedValues.details {
                 let key = SyncKey.bookValue(id, name: detail.name)
-                guard let old = previous.values[key]?.stringValue, !old.isEmpty else { continue }
-                changes[key] = .string("")
+                guard let old = previous.values[key], old != detail.clearedDetail else { continue }
+                changes[key] = detail.clearedDetail
                 if previous.byHand.contains(key) { byHand.insert(key) }
             }
         }
@@ -759,7 +767,7 @@ extension SyncProjection {
                 guard let value = shared.value(book) else { continue }
                 let key = SyncKey.bookValue(book.id, name: shared.name)
                 values[key] = value
-                if let detail = shared.detail, book.details.editedByHand.contains(detail) { byHand.insert(key) }
+                if let detail = shared.detail, book.fieldsEditedByHand.contains(detail) { byHand.insert(key) }
             }
             for bookmark in book.bookmarks {
                 let key = SyncKey.bookmark(book: book.id, id: bookmark.id)
