@@ -259,8 +259,8 @@ package final class FictionBookContentReader: PackageSAXParser {
         case ["title-info"]:
             // Direct reading keeps its original credit line. The library
             // takes the names from the elements before commas are added.
-            metadata.author = authors.joined(separator: ", ")
-            metadata.details.authors = NamedDetails(authors: authors).authors
+            let names = metadata.details.setAuthors(authors)
+            metadata.author = names.joined(separator: ", ")
         case ["title-info", "lang"]:
             metadata.language = text
         case ["publish-info", "publisher"]:

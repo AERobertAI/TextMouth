@@ -403,6 +403,10 @@ final class MOBIBookStructureTests: XCTestCase {
         XCTAssertEqual(read.details.authors, ["Imre Falk", "Tom & Jerry Brannock"])
         fixture.authors = ["Falk, Imre"]
         XCTAssertNil(try opened(fixture).metadata.details.authors)
+        fixture.authors = ["Unknown", "Falk, Imre", "Falk, Imre"]
+        let single = ImportedFileMetadata.read(from: try writeMOBI(fixture.data()), format: .mobi)
+        XCTAssertEqual(single.author, "Falk, Imre")
+        XCTAssertNil(single.details.authors)
         fixture.authors = []
         XCTAssertEqual(try prepared(fixture).author, Book.unknownAuthor)
         XCTAssertEqual(try prepared(fixture).language, "en")
