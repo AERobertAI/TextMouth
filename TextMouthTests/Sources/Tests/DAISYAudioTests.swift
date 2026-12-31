@@ -18,8 +18,10 @@ func parseDAISYAudioSMIL(_ xml: String) throws -> [DAISYAudioClip] {
     try DAISYAudioSMILParser(data: Data(xml.utf8), file: "test.smil").parse()
 }
 
-func testResolvedAudioPath(for clip: DAISYAudioClip, smilPath: String) -> String {
-    DAISYAudioConverter.resolvedAudioPath(for: clip, smilPath: smilPath)
+/// Resolve the named SMIL clip, failing this scenario if the parser omitted it.
+private func testResolvedAudioPath(for fragment: String, in parser: TestFragmentAwareSMILParser) throws -> String {
+    let clip = try requireScenarioValue(parser.clip(forFragment: fragment), "Missing SMIL clip \(fragment)")
+    return DAISYAudioConverter.resolvedAudioPath(for: clip, smilPath: "OPS/nav.smil")
 }
 
 /// The sections of `fragments` (one heading per SMIL fragment) in the SMIL
@@ -177,8 +179,8 @@ test("DAISY sections compare resolved audio paths, not basenames") {
     """
     let parser = TestFragmentAwareSMILParser(data: smil.data(using: .utf8)!, file: "test.smil")
     _ = try parser.parse()
-    let currentPath = testResolvedAudioPath(for: parser.clip(forFragment: "a")!, smilPath: "OPS/nav.smil")
-    let nextPath = testResolvedAudioPath(for: parser.clip(forFragment: "b")!, smilPath: "OPS/nav.smil")
+    let currentPath = try testResolvedAudioPath(for: "a", in: parser)
+    let nextPath = try testResolvedAudioPath(for: "b", in: parser)
     try assertEqual((currentPath as NSString).lastPathComponent,
                     (nextPath as NSString).lastPathComponent,
                     "Basenames intentionally match")
@@ -205,8 +207,8 @@ test("DAISY section ends where the next heading starts in the same canonical fil
     """
     let parser = TestFragmentAwareSMILParser(data: smil.data(using: .utf8)!, file: "test.smil")
     _ = try parser.parse()
-    let currentPath = testResolvedAudioPath(for: parser.clip(forFragment: "a")!, smilPath: "OPS/nav.smil")
-    let nextPath = testResolvedAudioPath(for: parser.clip(forFragment: "b")!, smilPath: "OPS/nav.smil")
+    let currentPath = try testResolvedAudioPath(for: "a", in: parser)
+    let nextPath = try testResolvedAudioPath(for: "b", in: parser)
     try assertEqual(currentPath, nextPath, "Dot segments should canonicalize to the same package path")
 
     try assertEqual(try testSections(ofFragments: ["a", "b"], in: smil), [

@@ -2,6 +2,15 @@ import Foundation
 @testable import TextMouth
 @testable import TextMouthParsers
 
+/// Put each scenario in a fresh library. A setup error must reach the scenario harness before adoption starts.
+private func createTempLibrary() throws -> URL {
+    let directory = FileManager.default.temporaryDirectory
+        .appendingPathComponent("TextMouthAdoptionTest-\(UUID().uuidString)")
+        .appendingPathComponent("Library")
+    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+    return directory
+}
+
 /// Tests for the orphaned .tmb package adoption feature.
 /// Verifies that .tmb directories on disk but not in library.json
 /// are discovered, reconstructed from their bookInfo.json, and added
@@ -18,15 +27,6 @@ func runOrphanAdoptionTests() {
         return e
     }()
 
-    /// Create a temporary directory to act as a library root
-    func createTempLibrary() -> URL {
-        let tempDir = fm.temporaryDirectory
-            .appendingPathComponent("TextMouthOrphanTest-\(UUID().uuidString)")
-            .appendingPathComponent("Library")
-        try! fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        return tempDir
-    }
-
     /// Write a bookInfo.json into a .tmb directory with the given metadata
     func writeBookInfo(
         in tmbDir: URL,
@@ -37,7 +37,7 @@ func runOrphanAdoptionTests() {
         tmbName: String,
         folderPath: String = "",
         bookID: UUID = UUID()
-    ) {
+    ) throws {
         let info = BookInfo(
             metadata: BookMetadata(
                 title: title,
@@ -55,8 +55,8 @@ func runOrphanAdoptionTests() {
             ),
             bookmarks: []
         )
-        let data = try! encoder.encode(info)
-        try! data.write(to: tmbDir.appendingPathComponent("bookInfo.json"))
+        let data = try encoder.encode(info)
+        try data.write(to: tmbDir.appendingPathComponent("bookInfo.json"))
     }
 
     /// Create a .tmb package with a dummy book file and bookInfo.json
@@ -68,7 +68,7 @@ func runOrphanAdoptionTests() {
         author: String,
         md5Hash: String,
         bookID: UUID = UUID()
-    ) -> URL {
+    ) throws -> URL {
         let base: URL
         if folderPath.isEmpty {
             base = libraryDir
@@ -76,14 +76,14 @@ func runOrphanAdoptionTests() {
             base = libraryDir.appendingPathComponent(folderPath, isDirectory: true)
         }
         let tmbDir = base.appendingPathComponent(tmbName, isDirectory: true)
-        try! fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
 
         // Create a dummy book file
         let bookFile = tmbDir.appendingPathComponent("\(title).epub")
-        fm.createFile(atPath: bookFile.path, contents: Data("dummy epub data".utf8))
+        try Data("dummy epub data".utf8).write(to: bookFile)
 
         // Write bookInfo.json
-        writeBookInfo(
+        try writeBookInfo(
             in: tmbDir,
             title: title,
             author: author,
@@ -99,11 +99,11 @@ func runOrphanAdoptionTests() {
     // ---- Tests ----
 
     test("Adopts single orphaned .tmb at library root") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         let tmbName = "Orphan_Book-Some_Writer-12345.tmb"
-        _ = createOrphanTMB(
+        _ = try createOrphanTMB(
             in: libraryDir,
             tmbName: tmbName,
             title: "Orphan Book",
@@ -126,11 +126,11 @@ func runOrphanAdoptionTests() {
     }
 
     test("Skips .tmb already tracked in library") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         let tmbName = "Known_Book-Known_Author-12345.tmb"
-        _ = createOrphanTMB(
+        _ = try createOrphanTMB(
             in: libraryDir,
             tmbName: tmbName,
             title: "Known Book",
@@ -159,14 +159,14 @@ func runOrphanAdoptionTests() {
     // A folder edit cut off between its packages' moves and the index's save
     // leaves rows that name the old folder.
     test("A row whose package is in another folder follows it there") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         // One book was moved from a folder, the other from the library's top.
-        let rows = ["Old Shelf", ""].enumerated().map { number, oldFolder -> Book in
+        let rows = try ["Old Shelf", ""].enumerated().map { number, oldFolder -> Book in
             let name = "Moved_\(number)-Author-12345.tmb"
             let id = UUID()
-            _ = createOrphanTMB(
+            _ = try createOrphanTMB(
                 in: libraryDir, folderPath: "New Shelf/Inner", tmbName: name,
                 title: "Moved \(number)", author: "Author", md5Hash: "moved\(number)", bookID: id
             )
@@ -193,20 +193,20 @@ func runOrphanAdoptionTests() {
     }
 
     test("A row keeps its folder while its own package is there, and follows no other book's") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         // A folder copied in Finder holds a second package of the same book.
         let copied = UUID()
         for folder in ["Shelf", "Shelf copy"] {
-            _ = createOrphanTMB(
+            _ = try createOrphanTMB(
                 in: libraryDir, folderPath: folder, tmbName: "Copied-Author-1.tmb",
                 title: "Copied", author: "Author", md5Hash: "copied", bookID: copied
             )
         }
         // This row's package is gone, and the one of its name holds another
         // book with the same content.
-        _ = createOrphanTMB(
+        _ = try createOrphanTMB(
             in: libraryDir, folderPath: "Shelf copy", tmbName: "Gone-Author-2.tmb",
             title: "Gone", author: "Author", md5Hash: "gone"
         )
@@ -225,11 +225,11 @@ func runOrphanAdoptionTests() {
     }
 
     test("Adopts orphan in subfolder with correct folderPath") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         let tmbName = "Nested_Book-Nested_Author-12345.tmb"
-        _ = createOrphanTMB(
+        _ = try createOrphanTMB(
             in: libraryDir,
             folderPath: "Science Fiction/Space Opera",
             tmbName: tmbName,
@@ -242,22 +242,23 @@ func runOrphanAdoptionTests() {
         let adopted = FileImportService.adoptOrphanedTMBPackages(library: &library, libraryDirectory: libraryDir)
 
         try assertEqual(adopted, 1, "Should adopt nested orphan")
+        try assertEqual(library.books.count, 1, "The adopted book must be present in the library")
         try assertEqual(library.books[0].folderPath, "Science Fiction/Space Opera",
                        "Folder path derived from disk location")
     }
 
     test("Adopts multiple orphans across different folders") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
-        _ = createOrphanTMB(
+        _ = try createOrphanTMB(
             in: libraryDir,
             tmbName: "Book_A-Writer_A-11111.tmb",
             title: "Book A",
             author: "Writer A",
             md5Hash: "hashA"
         )
-        _ = createOrphanTMB(
+        _ = try createOrphanTMB(
             in: libraryDir,
             folderPath: "Fantasy",
             tmbName: "Book_B-Writer_B-22222.tmb",
@@ -265,7 +266,7 @@ func runOrphanAdoptionTests() {
             author: "Writer B",
             md5Hash: "hashB"
         )
-        _ = createOrphanTMB(
+        _ = try createOrphanTMB(
             in: libraryDir,
             folderPath: "Fantasy/Epic",
             tmbName: "Book_C-Writer_C-33333.tmb",
@@ -288,14 +289,14 @@ func runOrphanAdoptionTests() {
     }
 
     test("Skips .tmb without bookInfo.json") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         // Create a .tmb with only a book file, no bookInfo.json
         let tmbDir = libraryDir.appendingPathComponent("No_Info-Unknown-12345.tmb", isDirectory: true)
-        try! fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
         let bookFile = tmbDir.appendingPathComponent("book.epub")
-        fm.createFile(atPath: bookFile.path, contents: Data("dummy".utf8))
+        try Data("dummy".utf8).write(to: bookFile)
 
         var library = Library()
         let adopted = FileImportService.adoptOrphanedTMBPackages(library: &library, libraryDirectory: libraryDir)
@@ -305,13 +306,13 @@ func runOrphanAdoptionTests() {
     }
 
     test("Skips .tmb without any book file") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         // Create a .tmb with only bookInfo.json, no actual book file
         let tmbDir = libraryDir.appendingPathComponent("Empty_Book-Unknown-12345.tmb", isDirectory: true)
-        try! fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
-        writeBookInfo(
+        try fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
+        try writeBookInfo(
             in: tmbDir,
             title: "Empty Book",
             author: "Unknown",
@@ -326,11 +327,11 @@ func runOrphanAdoptionTests() {
     }
 
     test("Deduplicates by md5Hash during adoption") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         // Create an orphan with a hash that already exists in the library
-        _ = createOrphanTMB(
+        _ = try createOrphanTMB(
             in: libraryDir,
             tmbName: "Dupe_Book-Dupe_Author-12345.tmb",
             title: "Dupe Book",
@@ -358,16 +359,16 @@ func runOrphanAdoptionTests() {
     }
 
     test("Preserves reading state from bookInfo.json") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         let tmbName = "Stateful_Book-Author-12345.tmb"
         let tmbDir = libraryDir.appendingPathComponent(tmbName, isDirectory: true)
-        try! fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
 
         // Create book file
         let bookFile = tmbDir.appendingPathComponent("Stateful Book.epub")
-        fm.createFile(atPath: bookFile.path, contents: Data("book data".utf8))
+        try Data("book data".utf8).write(to: bookFile)
 
         // Write bookInfo with reading state data
         let bookID = UUID()
@@ -392,13 +393,14 @@ func runOrphanAdoptionTests() {
                 Bookmark(number: 1, chapterIndex: 3, characterOffset: 1500, label: "Good part")
             ]
         )
-        let data = try! encoder.encode(info)
-        try! data.write(to: tmbDir.appendingPathComponent("bookInfo.json"))
+        let data = try encoder.encode(info)
+        try data.write(to: tmbDir.appendingPathComponent("bookInfo.json"))
 
         var library = Library()
         let adopted = FileImportService.adoptOrphanedTMBPackages(library: &library, libraryDirectory: libraryDir)
 
         try assertEqual(adopted, 1, "Should adopt stateful orphan")
+        try assertEqual(library.books.count, 1, "The adopted book must be present in the library")
         let book = library.books[0]
         try assertEqual(book.totalWordCount, 50000, "Word count preserved")
         try assertEqual(book.totalCharacterCount, 250000, "Char count preserved")
@@ -408,7 +410,7 @@ func runOrphanAdoptionTests() {
     }
 
     test("Mixed scenario: known books, orphans, and duplicates") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         let knownTMB = "Known-Author-11111.tmb"
@@ -416,11 +418,11 @@ func runOrphanAdoptionTests() {
         let dupeTMB = "Dupe-Author-33333.tmb"
 
         // Create all three on disk
-        _ = createOrphanTMB(in: libraryDir, tmbName: knownTMB, title: "Known",
+        _ = try createOrphanTMB(in: libraryDir, tmbName: knownTMB, title: "Known",
                            author: "Author", md5Hash: "hash1")
-        _ = createOrphanTMB(in: libraryDir, tmbName: orphanTMB, title: "Orphan",
+        _ = try createOrphanTMB(in: libraryDir, tmbName: orphanTMB, title: "Orphan",
                            author: "Author", md5Hash: "hash2")
-        _ = createOrphanTMB(in: libraryDir, tmbName: dupeTMB, title: "Dupe",
+        _ = try createOrphanTMB(in: libraryDir, tmbName: dupeTMB, title: "Dupe",
                            author: "Author", md5Hash: "hash1") // same hash as Known
 
         // Library knows about the first one
@@ -449,31 +451,22 @@ func runRelocationTests() {
 
     let fm = FileManager.default
 
-    /// Create a temporary directory to act as a library root
-    func createTempLibrary() -> URL {
-        let tempDir = fm.temporaryDirectory
-            .appendingPathComponent("TextMouthRelocationTest-\(UUID().uuidString)")
-            .appendingPathComponent("Library")
-        try! fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        return tempDir
-    }
-
     /// Create a .tmb at a given location with a dummy book file
-    func createTMB(in base: URL, tmbName: String, fileName: String) -> URL {
+    func createTMB(in base: URL, tmbName: String, fileName: String) throws -> URL {
         let tmbDir = base.appendingPathComponent(tmbName, isDirectory: true)
-        try! fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
         let bookFile = tmbDir.appendingPathComponent(fileName)
-        fm.createFile(atPath: bookFile.path, contents: Data("dummy book data".utf8))
+        try Data("dummy book data".utf8).write(to: bookFile)
         return tmbDir
     }
 
     test("Moves .tmb from root to assigned folder") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         let tmbName = "Misplaced-Author-12345.tmb"
         let fileName = "Misplaced.epub"
-        let rootTmb = createTMB(in: libraryDir, tmbName: tmbName, fileName: fileName)
+        let rootTmb = try createTMB(in: libraryDir, tmbName: tmbName, fileName: fileName)
 
         // Book says it belongs in "Science Fiction" but .tmb is at root
         var library = Library(books: [
@@ -496,18 +489,19 @@ func runRelocationTests() {
 
         // filePath should be updated
         let expectedFile = expectedDir.appendingPathComponent(fileName).path
+        try assertEqual(library.books.count, 1, "The relocated book must remain in the library")
         try assertEqual(library.books[0].filePath, expectedFile, "filePath updated")
     }
 
     test("Skips .tmb already in correct folder") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         let tmbName = "Correct-Author-12345.tmb"
         let fileName = "Correct.epub"
         let subDir = libraryDir.appendingPathComponent("Fantasy", isDirectory: true)
-        try! fm.createDirectory(at: subDir, withIntermediateDirectories: true)
-        let tmbDir = createTMB(in: subDir, tmbName: tmbName, fileName: fileName)
+        try fm.createDirectory(at: subDir, withIntermediateDirectories: true)
+        let tmbDir = try createTMB(in: subDir, tmbName: tmbName, fileName: fileName)
 
         var library = Library(books: [
             Book(title: "Correct", author: "Author", format: .epub,
@@ -521,12 +515,12 @@ func runRelocationTests() {
     }
 
     test("Skips books with no folder assignment") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         let tmbName = "RootBook-Author-12345.tmb"
         let fileName = "RootBook.epub"
-        let tmbDir = createTMB(in: libraryDir, tmbName: tmbName, fileName: fileName)
+        let tmbDir = try createTMB(in: libraryDir, tmbName: tmbName, fileName: fileName)
 
         // folderPath is empty — book belongs at root
         var library = Library(books: [
@@ -541,15 +535,15 @@ func runRelocationTests() {
     }
 
     test("Relocates multiple books to different folders") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         let tmb1 = "Book_A-Author-11111.tmb"
         let tmb2 = "Book_B-Author-22222.tmb"
         let tmb3 = "Book_C-Author-33333.tmb"
-        let rootA = createTMB(in: libraryDir, tmbName: tmb1, fileName: "A.epub")
-        let rootB = createTMB(in: libraryDir, tmbName: tmb2, fileName: "B.epub")
-        let rootC = createTMB(in: libraryDir, tmbName: tmb3, fileName: "C.epub")
+        let rootA = try createTMB(in: libraryDir, tmbName: tmb1, fileName: "A.epub")
+        let rootB = try createTMB(in: libraryDir, tmbName: tmb2, fileName: "B.epub")
+        let rootC = try createTMB(in: libraryDir, tmbName: tmb3, fileName: "C.epub")
 
         var library = Library(books: [
             Book(title: "A", author: "Author", format: .epub,
@@ -588,23 +582,15 @@ func runEmptyDirectoryCleanupTests() {
 
     let fm = FileManager.default
 
-    func createTempLibrary() -> URL {
-        let tempDir = fm.temporaryDirectory
-            .appendingPathComponent("TextMouthCleanupTest-\(UUID().uuidString)")
-            .appendingPathComponent("Library")
-        try! fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        return tempDir
-    }
-
     test("Removes empty directories not tracked as folders") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         // Create some empty directories (as if folders were removed from model but not disk)
         let emptyDir1 = libraryDir.appendingPathComponent("OldFolder", isDirectory: true)
         let emptyDir2 = libraryDir.appendingPathComponent("AnotherEmpty", isDirectory: true)
-        try! fm.createDirectory(at: emptyDir1, withIntermediateDirectories: true)
-        try! fm.createDirectory(at: emptyDir2, withIntermediateDirectories: true)
+        try fm.createDirectory(at: emptyDir1, withIntermediateDirectories: true)
+        try fm.createDirectory(at: emptyDir2, withIntermediateDirectories: true)
 
         // Library has no folders
         let library = Library()
@@ -615,11 +601,11 @@ func runEmptyDirectoryCleanupTests() {
     }
 
     test("Keeps directories that are tracked as folders") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         let keepDir = libraryDir.appendingPathComponent("ActiveFolder", isDirectory: true)
-        try! fm.createDirectory(at: keepDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: keepDir, withIntermediateDirectories: true)
 
         // This folder IS tracked in the library
         let library = Library(folders: [BookFolder(name: "ActiveFolder")])
@@ -629,13 +615,13 @@ func runEmptyDirectoryCleanupTests() {
     }
 
     test("Keeps non-empty directories even if untracked") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         // Directory with a .tmb inside (not empty)
         let dirWithContent = libraryDir.appendingPathComponent("HasBooks", isDirectory: true)
         let tmbDir = dirWithContent.appendingPathComponent("Book-Author-12345.tmb", isDirectory: true)
-        try! fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
 
         let library = Library()
         FileImportService.removeEmptyLibrarySubdirectories(library: library, libraryDirectory: libraryDir)
@@ -644,12 +630,12 @@ func runEmptyDirectoryCleanupTests() {
     }
 
     test("Does not remove .tmb directories") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         // An empty .tmb directory (unusual but should not be removed by cleanup)
         let emptyTmb = libraryDir.appendingPathComponent("Empty-Book-12345.tmb", isDirectory: true)
-        try! fm.createDirectory(at: emptyTmb, withIntermediateDirectories: true)
+        try fm.createDirectory(at: emptyTmb, withIntermediateDirectories: true)
 
         let library = Library()
         FileImportService.removeEmptyLibrarySubdirectories(library: library, libraryDirectory: libraryDir)
@@ -658,12 +644,12 @@ func runEmptyDirectoryCleanupTests() {
     }
 
     test("Removes nested empty directories deepest-first") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         // Create nested empty dirs
         let nested = libraryDir.appendingPathComponent("A/B/C", isDirectory: true)
-        try! fm.createDirectory(at: nested, withIntermediateDirectories: true)
+        try fm.createDirectory(at: nested, withIntermediateDirectories: true)
 
         let library = Library()
         FileImportService.removeEmptyLibrarySubdirectories(library: library, libraryDirectory: libraryDir)
@@ -685,24 +671,16 @@ func runOrphanNonReAdoptionTests() {
 
     let fm = FileManager.default
 
-    func createTempLibrary() -> URL {
-        let tempDir = fm.temporaryDirectory
-            .appendingPathComponent("TextMouthNonReAdoptTest-\(UUID().uuidString)")
-            .appendingPathComponent("Library")
-        try! fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        return tempDir
-    }
-
     test("Does not adopt .tmb without bookInfo.json (simulates library-only removal)") {
-        let libraryDir = createTempLibrary()
+        let libraryDir = try createTempLibrary()
         defer { try? fm.removeItem(at: libraryDir.deletingLastPathComponent()) }
 
         // Create a .tmb with a book file but NO bookInfo.json
         // (this is what happens when removeBooksFromLibraryOnly deletes bookInfo.json)
         let tmbDir = libraryDir.appendingPathComponent("Removed_Book-Author-12345.tmb", isDirectory: true)
-        try! fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
+        try fm.createDirectory(at: tmbDir, withIntermediateDirectories: true)
         let bookFile = tmbDir.appendingPathComponent("Removed Book.epub")
-        fm.createFile(atPath: bookFile.path, contents: Data("book data".utf8))
+        try Data("book data".utf8).write(to: bookFile)
 
         var library = Library()
         let adopted = FileImportService.adoptOrphanedTMBPackages(library: &library, libraryDirectory: libraryDir)

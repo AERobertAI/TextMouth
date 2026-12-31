@@ -436,8 +436,8 @@ test("Segments from same SMIL get distinct non-overlapping time ranges") {
     let clips = try parser.parse()
 
     // NavPoint 1 references heading_ch1, NavPoint 2 references heading_ch2
-    let clip1 = parser.clip(forFragment: "heading_ch1")!
-    let clip2 = parser.clip(forFragment: "heading_ch2")!
+    let clip1 = try requireScenarioValue(parser.clip(forFragment: "heading_ch1"), "Missing SMIL clip heading_ch1")
+    let clip2 = try requireScenarioValue(parser.clip(forFragment: "heading_ch2"), "Missing SMIL clip heading_ch2")
 
     // Segment 1: starts at clip1.startTime, ends at clip2.startTime (same audio file)
     let seg1Start = clip1.startTime
@@ -445,7 +445,7 @@ test("Segments from same SMIL get distinct non-overlapping time ranges") {
 
     // Segment 2: starts at clip2.startTime, ends at last clip's endTime
     let seg2Start = clip2.startTime
-    let seg2End = clips.last!.endTime
+    let seg2End = try requireScenarioValue(clips.last, "Expected a final SMIL clip").endTime
 
     try assertTrue(abs(seg1Start - 0.0) < 0.001, "Segment 1 should start at 0")
     try assertTrue(abs(seg1End - 300.0) < 0.001, "Segment 1 should end at 300 (5:00)")
@@ -480,12 +480,12 @@ test("Segments from different SMIL files use their own clip ranges") {
     let parser2 = TestFragmentAwareSMILParser(data: smil2.data(using: .utf8)!, file: "test.smil")
     let clips2 = try parser2.parse()
 
-    let seg1Clip = parser1.clip(forFragment: "s1") ?? clips1[0]
-    let seg2Clip = parser2.clip(forFragment: "s2") ?? clips2[0]
+    let seg1Clip = try requireScenarioValue(parser1.clip(forFragment: "s1") ?? clips1.first, "Missing clip in segment 1")
+    let seg2Clip = try requireScenarioValue(parser2.clip(forFragment: "s2") ?? clips2.first, "Missing clip in segment 2")
 
     // Different audio files → each segment ends at its own SMIL's last clip
-    let seg1End = clips1.last!.endTime
-    let seg2End = clips2.last!.endTime
+    let seg1End = try requireScenarioValue(clips1.last, "Expected a final SMIL clip").endTime
+    let seg2End = try requireScenarioValue(clips2.last, "Expected a final SMIL clip").endTime
 
     let seg1File = (seg1Clip.file as NSString).lastPathComponent
     let seg2File = (seg2Clip.file as NSString).lastPathComponent

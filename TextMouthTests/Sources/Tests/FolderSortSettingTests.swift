@@ -351,7 +351,7 @@ func runFolderSortSettingTests() {
         try assertTrue(folderSetting.sortAscending)
 
         // Step 2: switch to recent → load recent default
-        let recentKey = LibraryCategory.recent.sortSettingsKey!
+        let recentKey = try requireScenarioValue(LibraryCategory.recent.sortSettingsKey, "Missing sort key for Recent")
         let recentSetting = library.sortSetting(for: recentKey, default: LibraryCategory.recent.defaultSortSetting)
         try assertEqual(recentSetting.sortField, .lastOpened)
         try assertTrue(!recentSetting.sortAscending)
@@ -376,7 +376,7 @@ func runFolderSortSettingTests() {
         library.setSortSetting(customSort, for: folderPath)
 
         // Switch to recent
-        let recentKey = LibraryCategory.recent.sortSettingsKey!
+        let recentKey = try requireScenarioValue(LibraryCategory.recent.sortSettingsKey, "Missing sort key for Recent")
         let recentSetting = library.sortSetting(for: recentKey, default: LibraryCategory.recent.defaultSortSetting)
         library.setSortSetting(recentSetting, for: recentKey)
 

@@ -47,9 +47,7 @@ func runManualOrderTests() {
 
         // Verify order: Beta(0), Alpha(1), Gamma(2)
         let sorted = library.booksInFolder("F").sorted { ($0.manualSortOrder ?? 0) < ($1.manualSortOrder ?? 0) }
-        try assertEqual(sorted[0].id, idB, "Beta should be first")
-        try assertEqual(sorted[1].id, idA, "Alpha should be second")
-        try assertEqual(sorted[2].id, idC, "Gamma should be third")
+        try assertEqual(sorted.map(\.id), [idB, idA, idC])
     }
 
     test("Manual order: move book up swaps with previous book") {
@@ -64,9 +62,7 @@ func runManualOrderTests() {
         try assertEqual(result?.newIndex, 1, "Gamma should move to index 1")
 
         let sorted = library.booksInFolder("F").sorted { ($0.manualSortOrder ?? 0) < ($1.manualSortOrder ?? 0) }
-        try assertEqual(sorted[0].id, idA, "Alpha should be first")
-        try assertEqual(sorted[1].id, idC, "Gamma should be second")
-        try assertEqual(sorted[2].id, idB, "Beta should be third")
+        try assertEqual(sorted.map(\.id), [idA, idC, idB])
     }
 
     test("Manual order: move first book up returns nil") {
@@ -115,9 +111,7 @@ func runManualOrderTests() {
         try assertEqual(result?.newIndex, 1, "Alpha should move from 0 to 1")
 
         let sorted = library.booksInFolder("F").sorted { ($0.manualSortOrder ?? 0) < ($1.manualSortOrder ?? 0) }
-        try assertEqual(sorted[0].title, "Beta")
-        try assertEqual(sorted[1].title, "Alpha")
-        try assertEqual(sorted[2].title, "Charlie")
+        try assertEqual(sorted.map(\.title), ["Beta", "Alpha", "Charlie"])
     }
 
     test("Manual order: only affects books in the same folder") {
@@ -131,7 +125,7 @@ func runManualOrderTests() {
         simulateMoveBookInManualOrder(library: &library, bookID: idA, direction: 1, folderPath: "F")
 
         // Book in folder G should be unaffected
-        let otherBook = library.books.first(where: { $0.id == idOther })!
+        let otherBook = try requireScenarioValue(library.books.first(where: { $0.id == idOther }), "Missing book outside the folder")
         try assertEqual(otherBook.manualSortOrder, 0, "Book in other folder unchanged")
     }
 
@@ -150,10 +144,7 @@ func runManualOrderTests() {
         simulateMoveBookInManualOrder(library: &library, bookID: idD, direction: -1, folderPath: "F")
 
         let sorted = library.booksInFolder("F").sorted { ($0.manualSortOrder ?? 0) < ($1.manualSortOrder ?? 0) }
-        try assertEqual(sorted[0].id, idD, "D should be first")
-        try assertEqual(sorted[1].id, idA, "A should be second")
-        try assertEqual(sorted[2].id, idB, "B should be third")
-        try assertEqual(sorted[3].id, idC, "C should be fourth")
+        try assertEqual(sorted.map(\.id), [idD, idA, idB, idC])
 
         // Verify orders are sequential 0,1,2,3
         for (i, book) in sorted.enumerated() {

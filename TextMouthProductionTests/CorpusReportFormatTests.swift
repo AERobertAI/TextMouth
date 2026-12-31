@@ -159,7 +159,7 @@ final class CorpusReportFormatTests: XCTestCase {
         let section = CorpusReportBuilder.section(for: imported(lines: lines), context: context())
         let shown = section.filter { $0.hasPrefix("  - ") && !$0.contains("level") }
         XCTAssertEqual(shown.count, 5, "Only five lines are shown")
-        XCTAssertEqual(shown[4], "  - " + String(repeating: "x", count: 120) + "...")
+        XCTAssertEqual(shown.last, "  - " + String(repeating: "x", count: 120) + "...")
         XCTAssertFalse(section.contains("  - 6"))
     }
 

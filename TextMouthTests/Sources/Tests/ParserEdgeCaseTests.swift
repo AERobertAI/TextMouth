@@ -36,7 +36,8 @@ test("HTML parser handles empty document") {
     let html = "<html><body></body></html>"
     let content = try parseHTML(html: html, title: "Empty")
     try assertEqual(content.title, "Empty", "Should use fallback title")
-    try assertEqual(content.chapters[0].headings.count, 0, "Should have no headings")
+    let chapter = try requireScenarioValue(content.chapters.first, "Expected a chapter")
+    try assertEqual(chapter.headings.count, 0, "Should have no headings")
 }
 
 test("HTML parser handles whitespace-only document") {
@@ -48,13 +49,15 @@ test("HTML parser handles whitespace-only document") {
 test("Markdown parser handles empty input") {
     let content = try parseMarkdown(markdown: "", title: "Empty")
     try assertEqual(content.title, "Empty", "Should use fallback title")
-    try assertEqual(content.chapters[0].text.count, 0, "Should have empty text")
+    let chapter = try requireScenarioValue(content.chapters.first, "Expected a chapter")
+    try assertEqual(chapter.text.count, 0, "Should have empty text")
 }
 
 test("Markdown parser handles no headings") {
     let content = try parseMarkdown(markdown: "Just a paragraph of text.\n\nAnother paragraph.", title: "NoHeadings")
-    try assertEqual(content.chapters[0].headings.count, 0, "Should have no headings")
-    try assertTrue(content.chapters[0].text.contains("Just a paragraph"), "Should contain text")
+    let chapter = try requireScenarioValue(content.chapters.first, "Expected a chapter")
+    try assertEqual(chapter.headings.count, 0, "Should have no headings")
+    try assertTrue(chapter.text.contains("Just a paragraph"), "Should contain text")
 }
 
 test("Markdown parser handles duplicate heading text with searchStart tracking") {
@@ -72,7 +75,8 @@ test("Markdown parser handles duplicate heading text with searchStart tracking")
     Final text.
     """
     let content = try parseMarkdown(markdown: md, title: "Test")
-    let headings = content.chapters[0].headings
+    let chapter = try requireScenarioValue(content.chapters.first, "Expected a chapter")
+    let headings = chapter.headings
     try assertEqual(headings.count, 3, "Should have 3 headings")
 
     // The two "Introduction" headings must have different offsets
@@ -95,7 +99,8 @@ test("HTML parser handles duplicate heading text with searchStart tracking") {
     </body></html>
     """
     let content = try parseHTML(html: html, title: "Test")
-    let headings = content.chapters[0].headings
+    let chapter = try requireScenarioValue(content.chapters.first, "Expected a chapter")
+    let headings = chapter.headings
     try assertEqual(headings.count, 3, "Should have 3 headings")
     // Each "Section" heading should have a different offset
     try assertTrue(headings[0].characterOffset < headings[1].characterOffset, "Second should be after first")
@@ -105,13 +110,15 @@ test("HTML parser handles duplicate heading text with searchStart tracking") {
 
 test("PlainText parser handles empty input") {
     let content = parsePlainText(text: "", title: "Empty")
-    try assertEqual(content.chapters[0].headings.count, 0, "Should have no headings")
-    try assertEqual(content.chapters[0].text, "", "Should have empty text")
+    let chapter = try requireScenarioValue(content.chapters.first, "Expected a chapter")
+    try assertEqual(chapter.headings.count, 0, "Should have no headings")
+    try assertEqual(chapter.text, "", "Should have empty text")
 }
 
 test("PlainText parser handles whitespace-only input") {
     let content = parsePlainText(text: "   \n  \n  \t  \n", title: "Whitespace")
-    try assertEqual(content.chapters[0].headings.count, 0, "Should have no headings")
+    let chapter = try requireScenarioValue(content.chapters.first, "Expected a chapter")
+    try assertEqual(chapter.headings.count, 0, "Should have no headings")
 }
 
 test("PlainText parser handles setext + all-caps mutual exclusion") {
