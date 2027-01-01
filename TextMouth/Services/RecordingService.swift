@@ -155,6 +155,9 @@ final class RecordingService: ObservableObject {
     /// An event the backend reported before `start` had finished, such as a
     /// microphone lost at once, handled as soon as the take is under way.
     private var eventBeforeStart: RecordingCaptureEvent?
+    /// An interruption already closing the file. A simultaneous Stop or an
+    /// editor whose start has just returned must wait for the same result.
+    private var interruptedStop: Task<Void, Never>?
 
     /// A recorder using `backend` and `permission`, recording into
     /// `takesFolder`.
@@ -233,29 +236,31 @@ final class RecordingService: ObservableObject {
             return
         }
 
-        // Capture has started into the file, or could not, either way.
+        // Even a failed start can leave audio. Until the file has been
+        // measured or handed to current, recovery must not offer it.
         defer { startingTake = nil }
+        let take = Take(url: url, startedAt: startedAt, device: device)
         do {
             try await backend.start(deviceID: device.id, writingTo: url) { [weak self] event in
-                Task { @MainActor in self?.handle(event) }
+                Task { @MainActor in self?.handle(event, for: url) }
             }
         } catch {
-            RecordingTakeFiles.remove(url)
             let failure: RecordingFailure = error as? RecordingCaptureError == .deviceUnavailable
                 ? .deviceUnavailable(device.name)
                 : .couldNotStart(device.name)
             DiagnosticLog.event(.playback, "RECORDING_START_FAILED: \(Self.describe(error))")
-            state = .failed(failure, nil)
+            let recorded = await finished(take)
+            state = .failed(recorded == nil ? failure : .stoppedUnexpectedly, recorded)
             return
         }
 
-        current = Take(url: url, startedAt: startedAt, device: device)
+        current = take
         state = .recording
         DiagnosticLog.event(.playback, "RECORDING_STARTED")
         startPolling()
         if let early = eventBeforeStart {
             eventBeforeStart = nil
-            handle(early)
+            handle(early, for: url)
         }
     }
 
@@ -360,6 +365,10 @@ final class RecordingService: ObservableObject {
     /// `.finished` with the take, or `.failed` when the file could not be
     /// finished properly, keeping what was written.
     func stop() async {
+        if let interruptedStop {
+            await interruptedStop.value
+            return
+        }
         guard isRecording, let take = current else { return }
         state = .stopping
         stopPolling()
@@ -444,7 +453,10 @@ final class RecordingService: ObservableObject {
     /// Stops the take the backend says ended: a lost microphone, a full
     /// disk, or a failure. What was recorded is kept, as the failure's
     /// words say.
-    private func handle(_ event: RecordingCaptureEvent) {
+    private func handle(_ event: RecordingCaptureEvent, for url: URL) {
+        // A late callback from the previous microphone must never end the
+        // next take, even when it arrives during that take's start.
+        guard takeInUse == url else { return }
         if state == .starting {
             // `start` is still finishing: the event waits for it.
             eventBeforeStart = eventBeforeStart ?? event
@@ -463,13 +475,14 @@ final class RecordingService: ObservableObject {
         }
         state = .stopping
         stopPolling()
-        Task {
+        interruptedStop = Task {
             // The backend lets go of the microphone; the file AVFoundation
             // finished holds what came before.
             try? await backend.stop()
             let recorded = await finished(take)
             current = nil
             levels = nil
+            interruptedStop = nil
             DiagnosticLog.event(
                 .playback,
                 "RECORDING_INTERRUPTED: \(event.logDescription) after \(Self.seconds(recorded?.duration ?? 0)) seconds"
@@ -487,12 +500,8 @@ final class RecordingService: ObservableObject {
     /// (B253).
     private func finished(_ take: Take) async -> RecordedTake? {
         let url = take.url
-        let measured = await Task.detached { RecordingTakeFiles.duration(of: url) }.value
-        guard let duration = measured, duration > 0 else {
-            let isEmptyFile = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize == 0
-            if measured != nil || isEmptyFile { RecordingTakeFiles.remove(url) }
-            return nil
-        }
+        let measured = await Task.detached { RecordingTakeFiles.measureAndRemoveEmptyTake(at: url) }.value
+        guard let duration = measured else { return nil }
         elapsed = duration
         return RecordedTake(
             url: url,

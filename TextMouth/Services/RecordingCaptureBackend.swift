@@ -79,7 +79,7 @@ protocol RecordingCaptureBackend: Sendable {
     /// Starts recording from the microphone `deviceID` into a new 16-bit
     /// linear PCM file in the Core Audio Format at `url`, and returns once
     /// audio is being written. `events` hears about a lost device, a full
-    /// disk, or a failure, from any thread, after `start` returned.
+    /// disk, or a failure, from any thread, even just before `start` returns.
     func start(
         deviceID: String,
         writingTo url: URL,
@@ -214,8 +214,14 @@ actor CaptureSessionRecordingBackend: RecordingCaptureBackend {
         do {
             try await record(to: url, with: Self.pcmSettings(sampleRate: Self.sampleRate(of: device)), events: events)
         } catch {
+            // A timeout or failed start is no guarantee of an empty file.
+            // Never replace a first attempt that might hold sound (B462).
+            if !output.isRecording { _ = RecordingTakeFiles.measureAndRemoveEmptyTake(at: url) }
+            guard !output.isRecording, !FileManager.default.fileExists(atPath: url.path) else {
+                tearDown()
+                throw error
+            }
             DiagnosticLog.event(.playback, "RECORDING_FORMAT_FALLBACK: 16-bit capture did not start (\(error.logSummary)); recording in the microphone's own format")
-            try? FileManager.default.removeItem(at: url)
             do {
                 try await record(to: url, with: nil, events: events)
             } catch {

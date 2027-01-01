@@ -140,6 +140,20 @@ enum RecordingTakeFiles {
         return Double(file.length) / file.fileFormat.sampleRate
     }
 
+    /// Once capture lets go, measure the take and remove only a file known
+    /// to be empty. A failed start can leave sound, even with a bad header.
+    /// Read the file off the main thread.
+    static func measureAndRemoveEmptyTake(at url: URL) -> TimeInterval? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        if let seconds = duration(of: url) {
+            if seconds > 0 { return seconds }
+            if seconds == 0 { remove(url) }
+        } else if (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize == 0 {
+            remove(url)
+        }
+        return nil
+    }
+
     /// Removes the file at `url`, if it is there: a take, or the encoding a
     /// save made beside one. With a take go the markers kept beside it; an
     /// encoding's removal leaves them, since its take may be kept for Save

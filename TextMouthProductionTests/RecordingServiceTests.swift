@@ -285,6 +285,94 @@ final class RecordingServiceTests: XCTestCase {
         XCTAssertTrue(stopped, "the lost microphone was missed: \(service.state)")
     }
 
+    /// B462. The editor used to wait for a start that had already ended.
+    /// Read the replacement from its package, then use the same recorder again.
+    func testAPunchInInterruptedBeforeStartReturnsKeepsTheTakeOnce() async throws {
+        let harness = try await openRamp(seconds: 6)
+        let model = harness.model
+        model.select(AudioTimeRange(start: 1, end: 2))
+        await harness.backend.interruptNextStart(after: 0.5, with: .deviceDisconnected)
+        await model.startPunchIn()
+
+        let settled = await eventually { model.punchIn == nil && !model.isWorking }
+        XCTAssertTrue(settled, "the interrupted take is stuck in \(model.recorder.service.state)")
+        XCTAssertTrue(model.recorder.service.canStart)
+        XCTAssertEqual(model.duration, 5.5, accuracy: 0.001)
+        let failure = RecordingFailure.deviceDisconnected(TestMicrophones.builtIn.name)
+        XCTAssertEqual(harness.announcements.sentences.filter { $0 == failure.errorDescription }.count, 1)
+        let file = try XCTUnwrap(model.session.list.nextUndo?.edit.take?.file)
+        let saved = harness.fixture.package.appendingPathComponent(file)
+        XCTAssertEqual(RecordingTakeFiles.duration(of: saved), 0.5)
+        XCTAssertEqual(try AudioEditPackage.allTakes(inPackage: harness.fixture.package), [file])
+
+        let earlierEvents = await harness.backend.events
+        await model.startPunchIn()
+        XCTAssertEqual(model.punchIn?.isRecording, true)
+        // A second notice of the first loss must not stop the next take.
+        earlierEvents?(.deviceDisconnected)
+        await harness.backend.record(seconds: 1)
+        XCTAssertEqual(model.recorder.service.state, .recording)
+        await model.stopPunchIn()
+        XCTAssertEqual(model.duration, 6, accuracy: 0.001)
+        XCTAssertEqual(RecordingTakeFiles.duration(of: saved), 0.5, "the first edit must still be undoable")
+    }
+
+    /// B462. Start can fail after writing sound. When the package cannot
+    /// take the edit, New Recording must find and open the original instead.
+    func testAnInterruptedPunchInTheEditorCannotKeepIsRecoverable() async throws {
+        let harness = try await openRamp(seconds: 3)
+        let model = harness.model
+        let package = harness.fixture.package
+        try FileManager.default.createDirectory(at: AudioEditPackage.folder(in: package), withIntermediateDirectories: true)
+        let blocked = package.appendingPathComponent(AudioEditPackage.takesFolder)
+        try Data("occupied".utf8).write(to: blocked, options: .withoutOverwriting)
+        await harness.backend.interruptNextStart(after: 0.75, with: nil)
+        await model.startPunchIn()
+
+        XCTAssertNil(model.punchIn)
+        XCTAssertTrue(model.recorder.service.canStart)
+        XCTAssertEqual(model.duration, 3, accuracy: 0.001)
+        let recovered = await RecordingTakeFiles.readLeftBehind(in: model.recorder.service.takesFolder)
+        XCTAssertEqual(recovered.compactMap { $0.take?.duration }, [0.75])
+        XCTAssertEqual(try Data(contentsOf: blocked), Data("occupied".utf8))
+    }
+
+    /// The order of failed starts, interrupted starts, Stop and a failed
+    /// finish must not change the sum of the insertions or hide an older one.
+    func testSuccessivePunchInsKeepExactlyTheSoundCaptured() async throws {
+        let harness = try await openRamp(seconds: 2)
+        let model = harness.model
+        var random = SeededGenerator(state: 462)
+        var expected: [TimeInterval] = []
+        enum End: CaseIterable { case empty, disk, capture, start, stop, ordinary }
+        for end in End.allCases.shuffled(using: &random) {
+            model.clearSelection()
+            let seconds = Double(Int.random(in: 1...8, using: &random)) / 8
+            switch end {
+            case .empty: await harness.backend.interruptNextStart(after: 0, with: .deviceDisconnected)
+            case .disk: await harness.backend.interruptNextStart(after: seconds, with: .diskFull)
+            case .capture: await harness.backend.interruptNextStart(after: seconds, with: .failed("lost input"))
+            case .start: await harness.backend.interruptNextStart(after: seconds, with: nil)
+            case .stop: await harness.backend.failNextStop()
+            case .ordinary: break
+            }
+            await model.startPunchIn()
+            if end == .ordinary || end == .stop {
+                await harness.backend.record(seconds: seconds)
+                await model.stopPunchIn()
+            }
+            if end != .empty { expected.append(seconds) }
+            let settled = await eventually { model.punchIn == nil && !model.isWorking }
+            guard settled else { return XCTFail("\(end) left the recorder in \(model.recorder.service.state)") }
+            XCTAssertTrue(model.recorder.service.canStart, "\(end)")
+            XCTAssertEqual(model.duration, 2 + expected.reduce(0, +), accuracy: 0.001, "\(end)")
+            let package = harness.fixture.package
+            let files = try AudioEditPackage.allTakes(inPackage: package)
+            let lengths = files.compactMap { RecordingTakeFiles.duration(of: package.appendingPathComponent($0)) }
+            XCTAssertEqual(lengths.sorted(), expected.sorted(), "\(end)")
+        }
+    }
+
     /// A disk come near full stops the take the same way, keeping it.
     func testAFullDiskStopsTheTakeAndKeepsIt() async throws {
         let backend = FakeCaptureBackend()

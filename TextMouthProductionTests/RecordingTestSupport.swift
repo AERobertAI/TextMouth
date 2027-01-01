@@ -135,7 +135,7 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     /// The file it records into, once started.
     private(set) var url: URL?
     /// Where it reports a take that ends on its own.
-    private var events: (@Sendable (RecordingCaptureEvent) -> Void)?
+    private(set) var events: (@Sendable (RecordingCaptureEvent) -> Void)?
     /// Seconds recorded so far, pauses left out.
     private var recorded: TimeInterval = 0
     /// The levels it reports.
@@ -144,9 +144,10 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     private var isPaused = false
     /// Whether its file is finished.
     private var isFinished = false
-    /// Whether its microphone goes away while it is still starting, before
-    /// `start` returns, as a microphone unplugged at that moment does.
-    private let losesMicrophoneWhileStarting: Bool
+    /// What ends the next start before it can return, and how much it wrote.
+    private var earlyEnd: (event: RecordingCaptureEvent?, seconds: TimeInterval)?
+    /// A failed finish can leave an intact, readable recording.
+    private var stopFails = false
     /// The error resumes throw, while set, as the iPhone's capture throws
     /// when a call still holds the microphone.
     private var resumeError: Error?
@@ -162,9 +163,11 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     init(sampleRate: Double = 8_000, startError: Error? = nil, losesMicrophoneWhileStarting: Bool = false) {
         self.sampleRate = sampleRate
         self.startError = startError
-        self.losesMicrophoneWhileStarting = losesMicrophoneWhileStarting
+        if losesMicrophoneWhileStarting { earlyEnd = (.deviceDisconnected, 0.5) }
     }
 
+    /// Starts a fresh file. A scripted loss reports its event while the
+    /// service still awaits this call, or throws after writing the audio.
     func start(
         deviceID: String,
         writingTo url: URL,
@@ -182,9 +185,16 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
         isFinished = false
         // Capture creates its file at once.
         try RecordingAudioFixtures.writeTake(to: url, duration: 0, sampleRate: sampleRate)
-        if losesMicrophoneWhileStarting {
-            recorded = 0.5
-            try disconnect()
+        if let earlyEnd {
+            self.earlyEnd = nil
+            recorded = earlyEnd.seconds
+            try finishFile()
+            guard let event = earlyEnd.event else {
+                throw RecordingCaptureError.didNotStart("interrupted")
+            }
+            // Deliver on the main actor before returning to the recorder,
+            // so its event handler queues ahead of the start's completion.
+            await MainActor.run { events(event) }
         }
     }
 
@@ -200,9 +210,14 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
         hasStoppedCapturing = false
     }
 
+    /// Close the file even when the backend reports a failure afterwards.
     func stop() async throws {
         calls.append("stop")
         try finishFile()
+        if stopFails {
+            stopFails = false
+            throw RecordingCaptureError.didNotFinish("interrupted")
+        }
     }
 
     func snapshot() async -> RecordingCaptureSnapshot {
@@ -216,6 +231,16 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     }
 
     // MARK: What the Test Does
+
+    /// End just the next start. With no event the start itself throws.
+    func interruptNextStart(after seconds: TimeInterval, with event: RecordingCaptureEvent?) {
+        earlyEnd = (event, seconds)
+    }
+
+    /// Make the next Stop fail after closing its file.
+    func failNextStop() {
+        stopFails = true
+    }
 
     /// Capture stops on its own, as the iPhone's does when the system's
     /// media services are reset: the take still counts as recording, and
