@@ -15793,6 +15793,510 @@
         }
       }
     },
+    "audioEditor.chapterLimit" : {
+      "comment" : "First sentence after saving or exporting audio. %lld: chapter markers beyond the format's limit.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "لم تُدرج %lld علامات فصل لأن الملف بلغ الحد الأقصى لعدد الفصول."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "لم تُدرج %lld علامة فصل لأن الملف بلغ الحد الأقصى لعدد الفصول."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "لم تُدرج %lld علامة فصل لأن الملف بلغ الحد الأقصى لعدد الفصول."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "لم تُدرج %lld من علامات الفصل لأن الملف بلغ الحد الأقصى لعدد الفصول."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "لم تُدرج %lld من علامات الفصل لأن الملف بلغ الحد الأقصى لعدد الفصول."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "لم تُدرج %lld من علامات الفصل لأن الملف بلغ الحد الأقصى لعدد الفصول."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ফাইলে অধ্যায়ের সর্বোচ্চ সংখ্যা পূর্ণ হওয়ায় %lldটি অধ্যায় মার্কার বাদ পড়েছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ফাইলে অধ্যায়ের সর্বোচ্চ সংখ্যা পূর্ণ হওয়ায় %lldটি অধ্যায় মার্কার বাদ পড়েছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Kapitelmarke wurde ausgelassen, weil die Datei die Höchstzahl an Kapiteln erreicht hat."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld Kapitelmarken wurden ausgelassen, weil die Datei die Höchstzahl an Kapiteln erreicht hat."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld chapter marker was left out because the file reached its chapter limit."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "%lld chapter markers were left out because the file reached its chapter limit."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Se omitieron %lld marcas de capítulo porque el archivo alcanzó el límite de capítulos."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Se omitió %lld marca de capítulo porque el archivo alcanzó el límite de capítulos."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Se omitieron %lld marcas de capítulo porque el archivo alcanzó el límite de capítulos."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "به‌دلیل رسیدن فایل به سقف تعداد فصل‌ها، %lld علامت فصل در فایل گنجانده نشد."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "به‌دلیل رسیدن فایل به سقف تعداد فصل‌ها، %lld علامت فصل در فایل گنجانده نشد."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld marqueurs de chapitre ont été omis car le fichier a atteint le nombre maximal de chapitres."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld marqueur de chapitre a été omis car le fichier a atteint le nombre maximal de chapitres."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld marqueurs de chapitre ont été omis car le fichier a atteint le nombre maximal de chapitres."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "מספר נקודות ציון של פרקים שהושמטו עקב מגבלת הקובץ הוא %lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הקובץ הגיע למספר הפרקים המרבי ולכן הושמטו %lld נקודות ציון של פרקים."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "הקובץ הגיע למספר הפרקים המרבי ולכן הושמטו %lld נקודות ציון של פרקים."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "फ़ाइल में अध्यायों की अधिकतम संख्या पूरी होने के कारण %lld अध्याय मार्कर छोड़ दिया गया।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "फ़ाइल में अध्यायों की अधिकतम संख्या पूरी होने के कारण %lld अध्याय मार्कर छोड़ दिए गए।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld penanda bab tidak disertakan karena file telah mencapai batas jumlah bab."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Sono stati omessi %lld marcatori di capitolo perché il file ha raggiunto il numero massimo di capitoli."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "È stato omesso %lld marcatore di capitolo perché il file ha raggiunto il numero massimo di capitoli."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Sono stati omessi %lld marcatori di capitolo perché il file ha raggiunto il numero massimo di capitoli."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ファイルのチャプタ数が上限に達したため、%lld個のチャプタマーカーを省略しました。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "파일의 챕터 수가 한도에 도달하여 챕터 마커 %lld개를 제외했습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hoofdstukmarkering is weggelaten omdat het bestand het maximale aantal hoofdstukken heeft bereikt."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld hoofdstukmarkeringen zijn weggelaten omdat het bestand het maximale aantal hoofdstukken heeft bereikt."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Pominięto %lld znaczniki rozdziałów, ponieważ plik osiągnął limit rozdziałów."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Pominięto %lld znaczników rozdziałów, ponieważ plik osiągnął limit rozdziałów."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Pominięto %lld znacznik rozdziału, ponieważ plik osiągnął limit rozdziałów."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Pominięto %lld znacznika rozdziału, ponieważ plik osiągnął limit rozdziałów."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld marcas de capítulo foram omitidas porque o arquivo atingiu o limite de capítulos."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld marca de capítulo foi omitida porque o arquivo atingiu o limite de capítulos."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld marcas de capítulo foram omitidas porque o arquivo atingiu o limite de capítulos."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Пропущены %lld метки глав, так как файл достиг предельного числа глав."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Пропущены метки для %lld глав, так как файл достиг предельного числа глав."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Пропущена %lld метка главы, так как файл достиг предельного числа глав."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Пропущено %lld метки главы, так как файл достиг предельного числа глав."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kapitelmärke utelämnades eftersom filen har nått gränsen för antalet kapitel."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%lld kapitelmärken utelämnades eftersom filen har nått gränsen för antalet kapitel."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ละเว้นเครื่องหมายบท %lld รายการ เนื่องจากไฟล์มีบทครบตามจำนวนสูงสุดแล้ว"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Dosya bölüm sınırına ulaştığı için %lld bölüm işareti dahil edilmedi."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Dosya bölüm sınırına ulaştığı için %lld bölüm işareti dahil edilmedi."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Пропущено %lld мітки розділів, оскільки файл досяг граничної кількості розділів."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Пропущено %lld міток розділів, оскільки файл досяг граничної кількості розділів."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Пропущено %lld мітку розділу, оскільки файл досяг граничної кількості розділів."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Пропущено %lld мітки розділу, оскільки файл досяг граничної кількості розділів."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فائل میں ابواب کی تعداد حد کو پہنچ گئی، اس لیے %lld باب مارکر شامل نہیں کیا گیا۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "فائل میں ابواب کی تعداد حد کو پہنچ گئی، اس لیے %lld باب مارکر شامل نہیں کیے گئے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Đã bỏ qua %lld điểm đánh dấu chương vì tệp đã đạt giới hạn số chương."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "文件的章节数已达上限，因此省略了 %lld 个章节标记。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "檔案的章節數已達上限，因此略過了 %lld 個章節標記。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "audioEditor.chapterMarkersNotWritten" : {
       "comment" : "Save or export notice: chapter markers not written. %lld: marker count.",
       "extractionState" : "manual",

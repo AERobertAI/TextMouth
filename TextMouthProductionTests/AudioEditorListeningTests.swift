@@ -292,7 +292,7 @@ final class AudioEditorListeningTests: XCTestCase {
         XCTAssertEqual(digitalSilence.pauseThreshold, -60)
         let noisyRoom = recording(background: -40, speech: -10)
         XCTAssertEqual(noisyRoom.pauseThreshold, -30)
-        XCTAssertEqual(AudioEditorLevels(decibels: [], frames: 0, sampleRate: 0).pauses(), [])
+        XCTAssertEqual(AudioEditorLevels(decibels: [], frames: 0, sampleRate: 0).pauses, [])
         XCTAssertEqual(noisyRoom.envelope(5), [-40, -10, -10, -10, -10])
         XCTAssertEqual(noisyRoom.envelope(0), [])
     }

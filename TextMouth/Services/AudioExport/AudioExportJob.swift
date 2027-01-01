@@ -125,9 +125,7 @@ enum AudioExportJob {
             progress: progress
         )
         try await checkLength(of: scratch, against: timeline.duration)
-        let total = AudioEditRenderer.chapterList(of: timeline, leadingTitle: source.title).count
-        let kept = outcome.chapterMarkersLeftOut ? 0 : min(total, format.mostChapters ?? total)
-        return kept < total ? (kept, total) : nil
+        return outcome.chapterLoss.map { ($0.kept, $0.total) }
     }
 
     // MARK: The Tracks
