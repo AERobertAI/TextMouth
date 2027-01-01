@@ -251,6 +251,72 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
     }
 
+    // MARK: - Texts for the Pictures of a Reading Order
+
+    /// Pictures in an EPUB's reading order were left out, without a word,
+    /// though its package names a text for each (B442). Only a book that has
+    /// such a text is read again, and once (B482). The place, the bookmark, and
+    /// the skipped heading are on their words, with pages added before, between,
+    /// and after them. A text changed by hand stays as it is.
+    @MainActor
+    func testTheNextLaunchAddsTheTextsOfPicturesAndPlacesStay() async throws {
+        for (pictures, edited) in [([2], false), ([0, 1, 4], false), ([3, 5], false), ([2, 4], true), ([], false)] as [(Set<Int>, Bool)] {
+            let context = "pictures \(pictures.sorted()), edited \(edited)", log = Self.watchLog
+            let empty = try makeEmptyBook(format: .epub, file: "source.epub", tables: nil)
+            try watchBook(pictures: pictures, namingTexts: false).write(to: empty.bookFileURL)
+            let old = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            try watchBook(pictures: pictures, namingTexts: true).write(to: empty.bookFileURL)
+            let new = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            XCTAssertEqual(log.indices.filter { !old.contains(log[$0]) }, pictures.sorted(), context)
+            XCTAssertEqual(log.filter { new.components(separatedBy: $0).count != 2 }, [], context)
+
+            let read = log.indices.filter { !pictures.contains($0) }
+            let first = try XCTUnwrap(read.first), last = try XCTUnwrap(read.last)
+            let book = try reading(
+                empty, as: old, byReader: "1.0.7", position: log[last], bookmark: log[first], skipping: "Watch \(last)", recordingEdit: edited
+            )
+            if !edited {
+                XCTAssertEqual(
+                    try LibraryViewModel.pageUpgradeCheck(of: book, access: .live), pictures.isEmpty ? .writtenWithPages : .readAgain, context
+                )
+            }
+
+            let row = try await launched(book)
+
+            XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), edited ? old : new, context)
+            try assertPlaces(of: row, position: log[last], bookmark: log[first], skipped: "Watch \(last)")
+            XCTAssertEqual(row.editedText != nil, edited, context)
+            XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .epub), context)
+            XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], context)
+        }
+    }
+
+    /// What each page of `watchBook(pictures:namingTexts:)` says.
+    private static let watchLog = [
+        "The pilot marks a sandbank on her chart", "Fog hides the breakwater until noon", "Two crates of oranges go ashore",
+        "A gull steals a sandwich from the clerk", "The tide gauge reads four meters", "Lanterns burn along the quay",
+    ]
+
+    /// An EPUB of those pages. The reading order has a picture in the place of
+    /// each page in `pictures`, for which the package names the page with
+    /// `namingTexts`, and none as an older reader took it.
+    private func watchBook(pictures: Set<Int>, namingTexts: Bool) throws -> Data {
+        var manifest = "", spine = "", files: [String: String] = [:]
+        for (number, entry) in Self.watchLog.enumerated() {
+            files["t\(number).xhtml"] = "<html><body><h1>Watch \(number)</h1><p>\(entry).</p></body></html>"
+            manifest += "<item id=\"t\(number)\" href=\"t\(number).xhtml\" media-type=\"application/xhtml+xml\"/>"
+            guard pictures.contains(number) else { spine += "<itemref idref=\"t\(number)\"/>"; continue }
+            files["p\(number).png"] = "picture"
+            manifest += "<item id=\"p\(number)\" href=\"p\(number).png\" media-type=\"image/png\"\(namingTexts ? " fallback=\"t\(number)\"" : "")/>"
+            spine += "<itemref idref=\"p\(number)\"/>"
+        }
+        files["META-INF/container.xml"] = "<container><rootfiles><rootfile full-path=\"book.opf\"/></rootfiles></container>"
+        files["book.opf"] = "<package version=\"3.0\"><metadata/><manifest>\(manifest)</manifest><spine>\(spine)</spine></package>"
+        let file = try makeTemporaryZip(prefix: "WatchBook", entries: files.mapValues { Data($0.utf8) })
+        defer { try? FileManager.default.removeItem(at: file) }
+        return try Data(contentsOf: file)
+    }
+
     // MARK: - Markdown Footnotes
 
     /// Only the former reading of a note needs a new index. An example
