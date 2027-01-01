@@ -251,7 +251,8 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// taken, even when Undo gets all the way back to the opening text.
     private var savedText: String?
     /// Keep a restored draft's original baseline until a save is taken.
-    /// For a new draft (or a missing digest), compute it at the first write.
+    /// Compute it on the first write only for a new edit. The empty
+    /// string marks a restored draft whose original digest is missing.
     private lazy var openedDigest = PhoneFileEditorDrafts.digest(of: document.text)
 
     /// A model of an editor on `document`, which says a refused save's
@@ -348,7 +349,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         guard isSaving || hasChanges(in: text) else {
             draftRevision += 1
             draftFailure = nil
-            drafts.remove(document.kind)
+            drafts.remove(document.kind, waiting: waiting)
             return
         }
         keep(text, in: drafts, waiting: waiting)

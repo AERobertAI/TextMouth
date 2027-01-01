@@ -85,10 +85,12 @@ final class PhoneFileEditorDrafts: Sendable {
         queue.sync { write(text, openedDigest: openedDigest, for: kind) }
     }
 
-    /// Removes the draft of `kind`, if there is one, after whatever was
-    /// asked before it.
-    func remove(_ kind: PhoneFileEditorDocument.Kind) {
-        queue.async { [self] in try? delete(kind) }
+    /// If Undo returned to the saved words just before suspension, wait
+    /// for the removal too. Otherwise the older edit could reappear.
+    func remove(_ kind: PhoneFileEditorDocument.Kind, waiting: Bool = false) {
+        let work: @Sendable () -> Void = { [self] in try? delete(kind) }
+        if waiting { queue.sync(execute: work) }
+        else { queue.async(execute: work) }
     }
 
     /// Share and Discard belong to this version of the file, even if a

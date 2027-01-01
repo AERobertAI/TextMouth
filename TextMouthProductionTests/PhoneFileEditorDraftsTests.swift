@@ -189,7 +189,9 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
                 let text = "draft \(batch)-\(step) é"
                 switch random.next() % 5 {
                 case 0:
-                    drafts.remove(kind)
+                    let suspending = Bool.random(using: &random)
+                    drafts.remove(kind, waiting: suspending)
+                    if suspending { XCTAssertNil(textOnDisk(of: kind, in: drafts), "Before suspension in batch \(batch)") }
                     expected[name] = nil
                 case 1:
                     drafts.keep("full " + text, openedDigest: baseline, for: kind)
@@ -385,6 +387,9 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         desk.text = Self.savedText
         model.keepDraftNow()
 
+        // A read through the store would wait for pending writes. iOS
+        // may stop the app before any of those have run.
+        XCTAssertNil(textOnDisk(of: .interfaceText, in: drafts), "Undo must reach disk before suspension")
         let draft = await drafts.draft(for: .interfaceText)
         XCTAssertNil(draft, "a draft of the saved text itself was left")
     }
