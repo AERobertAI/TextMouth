@@ -716533,6 +716533,162 @@
         }
       }
     },
+    "recording.markerNeedsAudio" : {
+      "comment" : "Add Marker pressed before any audio arrived.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سجّل بعض الصوت قبل إضافة علامة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "মার্কার যোগ করার আগে কিছু অডিও রেকর্ড করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nimm etwas Audio auf, bevor du einen Marker hinzufügst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Record some audio before adding a marker."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Graba algo de audio antes de añadir una marca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پیش از افزودن علامت، کمی صدا ضبط کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enregistrez un peu de son avant d’ajouter un marqueur."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש להקליט מעט שמע לפני הוספת נקודת ציון."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "मार्कर जोड़ने से पहले कुछ ऑडियो रिकॉर्ड करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rekam sedikit audio sebelum menambahkan penanda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Registra un po’ di audio prima di aggiungere un marcatore."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "少し録音してからマーカーを追加してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "오디오를 조금 녹음한 다음 마커를 추가하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Neem eerst wat audio op voordat je een markering toevoegt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przed dodaniem znacznika nagraj trochę dźwięku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Grave um pouco de áudio antes de adicionar uma marca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прежде чем добавить метку, запишите немного звука."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spela in lite ljud innan du lägger till ett ljudmärke."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บันทึกเสียงสักครู่ก่อนเพิ่มเครื่องหมาย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "İşaret eklemeden önce biraz ses kaydedin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перш ніж додати мітку, запишіть трохи звуку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مارکر شامل کرنے سے پہلے کچھ آڈیو ریکارڈ کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hãy ghi âm một chút trước khi thêm điểm đánh dấu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请先录一段音，再添加标记。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請先錄製一小段音訊，再加入標記。"
+          }
+        }
+      }
+    },
     "recording.microphoneConnectedAndChosen" : {
       "comment" : "Announced in Record window when a new microphone connects and is chosen. %@: microphone name.",
       "extractionState" : "manual",

@@ -486,8 +486,11 @@ final class RecordingWindowModel: ObservableObject {
     /// and where: "Marker 2 at 1 minute, 4 seconds." The markers become the
     /// audiobook's chapters when the take is saved.
     func addMarker() async {
-        guard let marker = await service.addMarker() else { return }
-        tell(RecordingWording.markerAdded(marker.number, at: marker.time))
+        if let marker = await service.addMarker() {
+            tell(RecordingWording.markerAdded(marker.number, at: marker.time))
+        } else if service.isRecording, service.elapsed == 0 {
+            tell(RecordingWording.markerNeedsAudio)
+        }
     }
 
     // MARK: Paused by the System (the iPhone)

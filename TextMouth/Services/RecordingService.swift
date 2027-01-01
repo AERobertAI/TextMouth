@@ -343,17 +343,21 @@ final class RecordingService: ObservableObject {
     /// are kept beside the take's file meanwhile, so a take a crash leaves
     /// behind keeps them (`RecordingTakeFiles.writeMarkers`).
     /// - Returns: the marker's number, counted from 1, and its time in
-    ///   seconds into the take; nil when no take is under way.
+    ///   seconds into the take; nil until the take has some sound.
     func addMarker() async -> (number: Int, time: TimeInterval)? {
-        guard isRecording else { return nil }
+        guard isRecording, let url = current?.url else { return nil }
         // The time is read now, not at the last poll.
         await refresh()
-        guard isRecording, var take = current else { return nil }
+        guard isRecording, current?.url == url else { return nil }
         let time = elapsed
-        take.markers.append(time)
-        current = take
-        RecordingTakeFiles.writeMarkers(take.markers, for: take.url)
-        return (take.markers.count, time)
+        // Chapters start strictly inside the audio. Until capture advances
+        // (particularly while paused), this is still the same marker. Say
+        // its number again so the next number agrees with the book (B461).
+        if let last = current?.markers.last, time <= last { return (markerCount, last) }
+        guard time.isFinite, time > 0 else { return nil }
+        current?.markers.append(time)
+        if let markers = current?.markers { RecordingTakeFiles.writeMarkers(markers, for: url) }
+        return (markerCount, time)
     }
 
     /// How many moments of the take under way are marked.
@@ -423,8 +427,9 @@ final class RecordingService: ObservableObject {
     /// Reads the time recorded and the levels from the backend now. The
     /// recorder does this every `pollInterval` while a take is under way.
     func refresh() async {
+        let url = current?.url
         let snapshot = await backend.snapshot()
-        guard isRecording || state == .stopping else { return }
+        guard current?.url == url, isRecording || state == .stopping else { return }
         elapsed = snapshot.recordedDuration
         levels = snapshot.levels
     }

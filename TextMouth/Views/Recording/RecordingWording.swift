@@ -235,6 +235,11 @@ enum RecordingWording {
     static func markerAdded(_ number: Int, at time: TimeInterval) -> String {
         AudioEditorWording.markerAdded(number, at: time)
     }
+    /// No chapter can start at zero. Do not spend a marker number there.
+    static var markerNeedsAudio: String {
+        // Translators: Add Marker pressed before any audio arrived.
+        InterfaceText.line("recording.markerNeedsAudio", "Record some audio before adding a marker.")
+    }
 
     // MARK: - Elapsed Time
 

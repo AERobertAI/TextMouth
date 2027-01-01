@@ -189,6 +189,48 @@ final class RecordingMarkerTests: XCTestCase {
         XCTAssertFalse(harness.model.canAddMarker)
     }
 
+    /// B461. Before the first sample, and again while paused at an already
+    /// marked moment, a press must not use up a chapter number. Check what
+    /// the listener heard against both the recovery file and the audiobook.
+    func testSpokenNumbersMatchTheChaptersAfterMarkingTwiceWhilePaused() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        let model = harness.model
+        defer { model.windowClosed() }
+        await model.record()
+        await model.addMarker()
+        XCTAssertEqual(model.status, "Record some audio before adding a marker.")
+        XCTAssertEqual(model.service.markerCount, 0)
+        await harness.backend.record(seconds: 2)
+        await model.togglePause()
+        await model.addMarker()
+        await model.addMarker()
+        await model.togglePause()
+        await harness.backend.record(seconds: 3)
+        await model.addMarker()
+        await harness.backend.record(seconds: 1)
+        XCTAssertEqual(harness.announcements.sentences.filter { $0.hasPrefix("Marker ") }, [
+            "Marker 1 at 2 seconds.", "Marker 1 at 2 seconds.", "Marker 2 at 5 seconds."
+        ])
+        XCTAssertEqual(model.service.markerCount, 2)
+        // Stop the stand-in directly to check the file before a save can
+        // remove it, then use the real encoder and chapter writer.
+        await model.service.stop()
+        guard case .finished(let take) = model.service.state else { return XCTFail("take did not finish") }
+        XCTAssertEqual(RecordingTakeFiles.markers(for: take.url), [2, 5])
+        let file = RecordingTakeFiles.encodingURL(for: take.url)
+        try await RecordingEncoder.encode(take: take.url, to: file, title: "Lessons")
+        let wrote = await RecordingEncoder.addChapters(
+            for: take.markers, to: file, through: RecordingTakeFiles.chapteredEncodingURL(for: take.url),
+            lasting: take.duration, title: "Lessons"
+        )
+        XCTAssertTrue(wrote)
+        let chapters = await AudioPlaybackService.extractChapters(from: file)
+        XCTAssertEqual(chapters.map(\.title), ["Lessons", "Marker 1", "Marker 2"])
+        for (chapter, time) in zip(chapters, [0.0, 2, 5]) {
+            XCTAssertEqual(chapter.startTime, time, accuracy: 0.01)
+        }
+    }
+
     /// The button's words: the audio editor's command's title, and a hint
     /// that says what a marker becomes.
     func testTheAddMarkerButtonsWords() {
