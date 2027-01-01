@@ -99,7 +99,7 @@ enum SyncBookValues {
 
     /// Writes a `source` register's `value` to `book` (FR69). Null leaves the book as it is: a web
     /// record is never taken away by a device that holds none. Otherwise the book's record takes the
-    /// address and the interval, keeping what its own server said of its copy; a book without a record
+    /// address and interval, keeping the server's answer for the same resource. A book without a record
     /// gets one, with nothing fetched under it yet. False for a value that is no source.
     private static func setSource(_ value: JSONValue, in book: inout Book) -> Bool {
         // A device that still holds the former address cannot make
@@ -108,13 +108,7 @@ enum SyncBookValues {
         if value == .null { return true }
         guard let decoded = SyncValueCoding.decode(SyncSourceValue.self, from: value) else { return false }
         var source = book.webSource ?? WebSource(address: decoded.address)
-        // An older device can change the interval without knowing about
-        // members. Such an edit must not erase the book's path. Another
-        // address means that the book was replaced there, by a plain file.
-        if decoded.archiveMember != nil || source.comparisonKey != WebSource.comparisonKey(of: decoded.address) {
-            source.archiveMember = decoded.archiveMember
-        }
-        source.address = decoded.address
+        source.takeLocation(decoded.address, member: decoded.archiveMember)
         // An interval this TextMouth can't keep (a later one's) reads as never, as the record's reader takes it.
         source.reloadHours = decoded.reload.flatMap { WebSource.reloadHoursRange.contains($0) ? $0 : nil }
         book.webSource = source

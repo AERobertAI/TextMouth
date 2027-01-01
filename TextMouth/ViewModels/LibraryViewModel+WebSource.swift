@@ -684,7 +684,9 @@ extension LibraryViewModel {
         guard let digest, let source = book.webSource, source.archiveMember != nil else { return [] }
         return library.libraryBooks.filter { other in
             guard other.id != book.id, !reloadingWebBooks.contains(other.id), let its = other.webSource else { return false }
-            return its.archiveMember != nil && !its.awaitsFirstLoad && its.digest == digest && its.comparisonKey == source.comparisonKey
+            // Sharing a validator requires the same request URL. Add's
+            // looser duplicate comparison can also match a different server.
+            return its.archiveMember != nil && !its.awaitsFirstLoad && its.digest == digest && its.address == source.address
         }.map(\.id)
     }
 

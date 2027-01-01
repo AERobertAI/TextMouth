@@ -826,6 +826,52 @@ final class LostWebBookTests: XCTestCase {
         try assertIsBack(book, in: model, with: "sails at six", every: nil)
     }
 
+    /// The new address serves a changed article with the exact same tag.
+    /// The server would reply 304 if the earlier tag were sent to it.
+    func testASyncedAddressIsAskedWithoutThePreviousServersTag() async throws {
+        let model = try makeLibrary()
+        var book = try addBook(to: model)
+        let moved = Self.address.appendingPathComponent("new")
+        let source = SyncSourceValue(address: moved, reload: 6)
+        XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(source), in: &book))
+        model.library.books = [book]
+        OnePageServer.page.value = Self.page(news: Self.news)
+
+        let answer = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .updated = answer else { return XCTFail("\(answer)") }
+        XCTAssertEqual(OnePageServer.validators.value, [nil])
+        try assertIsBack(book, in: model, with: "sails at six")
+        XCTAssertEqual(try row(book, in: model).webSource?.address, moved)
+
+        // The second request can use the validator this address returned.
+        let again = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .unchanged = again else { return XCTFail("\(again)") }
+        XCTAssertEqual(OnePageServer.validators.value, [nil, OnePageServer.etag])
+    }
+
+    /// Two mirrors can serve the same archive today and differ tomorrow.
+    /// A check of one must not count as a check of the other.
+    func testAnArchiveCheckOnlyCoversTheSameURL() async throws {
+        let model = try makeLibrary()
+        let first = try addBook(to: model)
+        let other = try addBook(to: model, named: "Return.html", holding: Self.page(news: Self.news).body)
+        let address = Self.address.appendingPathComponent("Routes.zip")
+        let mirror = try XCTUnwrap(URL(string: address.absoluteString + "/"))
+        for (book, url, member) in [(first, address, "Ferry.html"), (other, mirror, "Return.html")] {
+            model.updateBook(id: book.id) {
+                $0.webSource?.address = url
+                $0.webSource?.archiveMember = [member]
+                $0.webSource?.digest = "same-archive"
+            }
+        }
+        OnePageServer.page.value = Self.page()
+        let now = Date(timeIntervalSince1970: 1_790_100_000)
+        let answer = await model.reloadFromWeb(bookID: first.id, network: network, now: now)
+        guard case .unchanged = answer else { return XCTFail("\(answer)") }
+        XCTAssertEqual(try row(first, in: model).webSource?.lastChecked, now)
+        XCTAssertEqual(try row(other, in: model).webSource?.lastChecked, other.webSource?.lastChecked)
+    }
+
     // MARK: Stopping a download
 
     /// The scheduled reload must leave a waiting question to its listener.
