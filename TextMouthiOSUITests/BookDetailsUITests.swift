@@ -21,7 +21,7 @@ final class BookDetailsUITests: TextMouthUITestCase {
         try waitUntilStill(app)
         let moved = try fields(holding: "Author, 2 of 2", in: app)
         XCTAssertEqual(moved.first { $0.label == "Author, 2 of 2" }?.value, original, Self.describe(moved))
-        tap(app.buttons["Remove: Author, 2 of 2"], until: app.buttons["Edit: Author"], in: app, what: "Remove")
+        tap(app.buttons["Remove: Author, 2 of 2"], until: app.buttons["Remove: Author"], in: app, what: "Remove")
         editor.buttons["Cancel"].tap()
         XCTAssertTrue(editor.disappears(within: Self.patience))
         _ = try openEditDetails(in: app)

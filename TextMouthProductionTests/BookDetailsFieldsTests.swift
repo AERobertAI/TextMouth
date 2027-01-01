@@ -49,9 +49,8 @@ final class BookDetailsFieldsTests: XCTestCase {
             XCTAssertTrue(labels.contains("Narrator, 1 of 2"), "\(labels)")
             XCTAssertTrue(labels.contains("Narrator, 2 of 2"), "\(labels)")
             let buttons = controls.filter { $0.role == .button }.map(\.label)
-            for command in ["Move Up", "Move Down", "Remove", "Edit"] {
-                XCTAssertTrue(buttons.contains("\(command): Author, 3 of 13"), "\(buttons)")
-            }
+            // The field is where a name is edited, so no button says so again.
+            XCTAssertEqual(buttons.filter { $0.hasSuffix(": Author, 3 of 13") }.map { $0.prefix { $0 != ":" } }, ["Move Up", "Move Down", "Remove"])
             XCTAssertFalse(buttons.contains("Move Up: Author, 1 of 13"))
             XCTAssertFalse(buttons.contains("Move Down: Author, 13 of 13"))
         }

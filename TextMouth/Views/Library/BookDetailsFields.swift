@@ -115,7 +115,6 @@ struct BookNameFields: View {
     }
 
     @State private var rows: [Row]
-    @FocusState private var editing: UUID?
     private let name: String
     private let label: String
     private let field: Book.MetadataField
@@ -174,7 +173,6 @@ struct BookNameFields: View {
             let commands = actions(for: row, at: index, place: place)
             VStack(alignment: .leading) {
                 textField(row, at: index, key: \.text, title: name, place: place)
-                    .focused($editing, equals: row.id)
                     .accessibilityLabel(MetadataEditorWording.fieldLabel(place, for: field, in: typed))
                     .voiceOverActions(commands + [addAction])
                 if field == .contributors {
@@ -235,10 +233,10 @@ struct BookNameFields: View {
         }
     }
 
-    /// Buttons and VoiceOver actions share operations. Only an explicit
-    /// Edit requests keyboard focus. No action sets VoiceOver's cursor.
+    /// Buttons and VoiceOver actions share operations. None moves the
+    /// keyboard or VoiceOver's cursor: the field itself is where to edit.
     private func actions(for row: Row, at index: Int, place: String) -> [VoiceOverAction] {
-        var result = [VoiceOverAction(CommonWording.edit, systemImage: "pencil") { editing = row.id }]
+        var result: [VoiceOverAction] = []
         if index > 0 {
             result.append(VoiceOverAction(LibraryViewsSettingsWording.moveUpAction, systemImage: "arrow.up") { move(row, by: -1) })
         }
