@@ -166,6 +166,34 @@ final class PhoneBookTextViewTests: XCTestCase {
         assertBegins(view, with: sentence(3, place: "marina"))
     }
 
+    /// Once it has its password, a short book can load before the screen draws again. The view then goes from the book that
+    /// asks to the book that has loaded, neither of them loading, and an unlocked book's text has no file to tell them apart.
+    func testTheTextComesAfterThePasswordThoughTheLoadWasNotSeen() {
+        let (view, reader) = makeView(plain: "Boat 7 is back")
+        /// Tells the view what the reader shows, a turn of the main queue later, and returns it.
+        func tell() -> PhoneReaderSnapshot {
+            model?.invalidate()
+            let snapshot = PhoneReaderSnapshot(of: reader)
+            view.snapshotChanged(to: snapshot)
+            return snapshot
+        }
+        let content = reader.content
+        reader.content = nil
+        reader.isLoading = true
+        _ = tell()
+        reader.unlockPrompt = UnlockPromptState()
+        reader.isLoading = false
+        let asking = tell()
+
+        assertBegins(view, with: "Loading Harbour Survey")
+
+        reader.unlockPrompt = nil
+        reader.content = content
+
+        XCTAssertNotEqual(tell(), asking, "SwiftUI gives the view only a snapshot that differs")
+        assertBegins(view, with: "Boat 7 is back")
+    }
+
     /// A transcript replaced while VoiceOver is in the text, as by a transcription that ends, waits for VoiceOver to
     /// leave it, so that a person reading keeps their place. One made while VoiceOver is on the words that say the book
     /// has none shows at once.

@@ -69,6 +69,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - The ten-second tick follows the book only while it plays and Book content has no focus, or Move VoiceOver to the spoken paragraph is on.
   - A pause, and a text replaced while the book is open (edited, read again, or a transcript made, cleaned up, or deleted: `PhoneReaderSnapshot.textDigest`), change it only without focus.
     Until focus leaves, the pages and places are those of the text VoiceOver is in (`PhoneBookTextView.shownContent`).
+    A text with no file of its own, as an unlocked book's, has an empty digest: its arrival still differs from the wait for the password.
   - The book loading, focus leaving, and the listener's own request always change it.
 - An audiobook with a transcript shows the transcript, as on the Mac (`ReaderViewModel.shownText`).
   - Read All and Previous use `transcriptSentenceStart` to keep timed entries together where they fit.

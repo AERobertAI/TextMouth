@@ -484,8 +484,11 @@ extension ReaderViewModel {
 
     /// What tells the text shown from any other: the digest of the content.md
     /// it was read from, which changes as an open book is edited, or as its
-    /// transcript is made, cleaned up, or deleted. Nil with no such file.
+    /// transcript is made, cleaned up, or deleted. Empty for a text with no
+    /// such file, as an unlocked book's (FR41), and nil only with no text.
     var shownTextDigest: String? {
-        (content?.transcript?.index.textCacheFingerprint ?? content?.contentIndex.textCacheFingerprint)?.cache.digest
+        content.map {
+            ($0.transcript?.index.textCacheFingerprint ?? $0.contentIndex.textCacheFingerprint)?.cache.digest ?? ""
+        }
     }
 }
