@@ -157,7 +157,20 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
         if let names = all.narrators, names.count > 1, names.joined(separator: ", ") == shown.narrator {
             shown.narrators = names
         }
+        // A name or subject is one line by construction. The details
+        // dictionary can therefore carry each list as a single text field
+        // through older devices without guessing about commas in a name.
+        shown.translators = all.lines(.translators)
+        shown.editors = all.lines(.editors)
+        shown.subjects = all.lines(.subjects)
+        shown.contributors = all.lines(.contributors)?.map(NamedDetails.Contributor.init(creditLine:))
+        shown.bookDescription = all[.bookDescription]
         return shown
+    }
+
+    /// Nil for a field that was never read, [] after a deliberate clear.
+    private func lines(_ field: Book.MetadataField) -> [String]? {
+        self[field]?.split(separator: "\n").map(String.init)
     }
 
     // MARK: - Coding
@@ -204,6 +217,19 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
 }
 
 // MARK: - What a File Names
+
+extension NamedDetails.Contributor {
+    /// A contributor is one row of two single-line fields. Both have
+    /// their whitespace collapsed on input, so a tab unambiguously
+    /// separates them, even for a name or role containing punctuation.
+    var creditLine: String { role.isEmpty ? name : "\(name)\t\(role)" }
+
+    /// Read a row, including a credit for which no role was supplied.
+    init(creditLine: String) {
+        let parts = creditLine.split(separator: "\t", maxSplits: 1, omittingEmptySubsequences: false)
+        self.init(String(parts.first ?? ""), role: String(parts.dropFirst().first ?? ""))
+    }
+}
 
 extension NamedDetails {
     /// The details named here, by field; one left empty is absent.

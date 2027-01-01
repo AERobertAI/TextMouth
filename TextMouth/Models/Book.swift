@@ -2392,10 +2392,15 @@ extension Book {
         case seriesNumber
         case narrator
         case language
+        case translators
+        case bookDescription
+        case subjects
+        case editors
+        case contributors
 
         /// The fields a book of any kind may have (FR110, FR114), kept
         /// together with their hand edits in `Book.details`.
-        static let details: [MetadataField] = [.series, .seriesNumber, .narrator]
+        static let details: [MetadataField] = [.series, .seriesNumber, .narrator, .translators, .bookDescription, .subjects, .editors, .contributors]
 
         /// The fields the launch metadata refresh may replace with what a
         /// book's file names (`LibraryViewModel.refreshedValues(of:from:)`):
@@ -2423,7 +2428,8 @@ extension Book {
             case .audioAlbum: return metadata.audioAlbum
             case .audioGenre: return metadata.audioGenre
             case .audioYear: return metadata.audioYear
-            case .series, .seriesNumber, .narrator: return metadata.details[self]
+            case .series, .seriesNumber, .narrator, .translators, .bookDescription, .subjects, .editors, .contributors:
+                return metadata.details[self]
             }
         }
 
@@ -2438,7 +2444,8 @@ extension Book {
             case .audioAlbum: book.audioAlbum = value
             case .audioGenre: book.audioGenre = value
             case .audioYear: book.audioYear = value
-            case .series, .seriesNumber, .narrator: book.details[self] = value
+            case .series, .seriesNumber, .narrator, .translators, .bookDescription, .subjects, .editors, .contributors:
+                book.details[self] = value
             }
         }
 
@@ -2481,6 +2488,11 @@ extension Book {
             values[.publisher] = publication?.publisher
             values[.publicationDate] = publication?.publicationDate
             values[.language] = publication?.language
+            values[.bookDescription] = named.bookDescription
+            values[.translators] = named.translators?.joined(separator: "\n")
+            values[.editors] = named.editors?.joined(separator: "\n")
+            values[.subjects] = named.subjects?.joined(separator: "\n")
+            values[.contributors] = named.contributors?.map(\.creditLine).joined(separator: "\n")
             return values
         }
     }

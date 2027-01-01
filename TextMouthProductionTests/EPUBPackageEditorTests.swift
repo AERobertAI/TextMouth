@@ -951,8 +951,16 @@ final class EPUBPackageEditorTests: XCTestCase {
 #if os(macOS)
         results.append(("rebuilding", try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: typed)))
 #endif
+        // A series edit also leaves all the newly readable credits,
+        // description and subjects of the source intact.
+        var expected = reads
+        expected.translators = typed.details.translators
+        expected.editors = typed.details.editors
+        expected.contributors = typed.details.contributors
+        expected.subjects = typed.details.subjects
+        expected.bookDescription = typed.details.bookDescription
         for (writer, package) in results {
-            XCTAssertEqual(try metadata(of: package).details, reads, writer, line: line)
+            XCTAssertEqual(try metadata(of: package).details, expected, writer, line: line)
             let left = try EPUBParser.readingXML(package, file: "content.opf") {
                 EPUBParser.seriesEdits(for: series, in: XMLElementIndex($0))
             }
@@ -1123,7 +1131,10 @@ final class EPUBPackageEditorTests: XCTestCase {
         typed.seriesToWrite = series
         let result = try EPUBPackageEditor.edited(latin1, file: "content.opf", taking: typed)
         XCTAssertNotNil(String(data: result, encoding: .ascii), "every other character as a reference")
-        XCTAssertEqual(try metadata(of: TextFileDecoder.markupText(result)).details, NamedDetails(series: "Häfen", number: "2"))
+        var expected = typed.details
+        expected.series = "Häfen"
+        expected.seriesNumber = "2"
+        XCTAssertEqual(try metadata(of: TextFileDecoder.markupText(result)).details, expected)
     }
 
     /// A package that names an encoding of its own reads with its accented

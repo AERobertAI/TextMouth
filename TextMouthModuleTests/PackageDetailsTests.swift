@@ -13,6 +13,29 @@ final class PackageDetailsTests: XCTestCase {
             """, file: "package.opf")
     }
 
+    /// One package may mix old attributes with new refinements. A
+    /// contributor can have several roles, and some have no code at all.
+    func testDescriptionSubjectsAndPeopleWithTheirRoles() throws {
+        let book = try read("""
+            <dc:creator>J. Salas</dc:creator>
+            <dc:creator opf:role="TRL">Díaz, Ana</dc:creator>
+            <dc:contributor id="b">B. Meyers</dc:contributor>
+            <meta refines="#b" property="role">edt</meta>
+            <meta refines="#b" property="role">ill</meta>
+            <dc:contributor>J. Apte</dc:contributor>
+            <dc:subject>Maps, early</dc:subject><dc:subject> Travel </dc:subject>
+            <dc:description>One &amp; two.
+
+            Another paragraph.</dc:description>
+            """)
+        XCTAssertEqual(book.author, "J. Salas")
+        XCTAssertEqual(book.details.translators, ["Díaz, Ana"])
+        XCTAssertEqual(book.details.editors, ["B. Meyers"])
+        XCTAssertEqual(book.details.subjects, ["Maps, early", "Travel"])
+        XCTAssertEqual(book.details.contributors, [.init("B. Meyers", role: "ill"), .init("J. Apte")])
+        XCTAssertEqual(book.details.bookDescription, "One & two.\n\nAnother paragraph.")
+    }
+
     /// EPUB 3 names a series as a collection, whose type and the book's
     /// place refine it: one said to be a series comes before a set, and a
     /// larger collection that the series itself belongs to is not the book's.

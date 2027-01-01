@@ -17,7 +17,8 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(Book.MetadataField.ordered(Set(Book.MetadataField.allCases)), Book.MetadataField.allCases)
         XCTAssertEqual(
             Book.MetadataField.refreshable,
-            [.title, .author, .publisher, .publicationDate, .language, .series, .seriesNumber, .narrator]
+            [.title, .author, .publisher, .publicationDate, .language, .series, .seriesNumber, .narrator,
+             .translators, .bookDescription, .subjects, .editors, .contributors]
         )
     }
 

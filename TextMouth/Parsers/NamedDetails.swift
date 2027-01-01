@@ -32,6 +32,45 @@ package struct NamedDetails: Codable, Equatable, Sendable {
     /// Every author, including the first, in reading order. A single name
     /// already has the book's author field. Older files omit this key.
     package var authors: [String]?
+    /// Ordered, separate entries. Older tags contain none of these keys.
+    package var translators: [String]?
+    package var editors: [String]?
+    package var subjects: [String]?
+    package var contributors: [Contributor]?
+    /// Keep paragraph breaks in the description, unlike a person's name.
+    package var bookDescription: String?
+
+    /// Another credited person with the role the file gives them. A person
+    /// can have more than one role, and a role can be missing.
+    package struct Contributor: Codable, Hashable, Sendable {
+        package let name: String
+        package let role: String
+
+        /// Both fields are single lines even when an XML file wrapped them.
+        package init(_ name: String, role: String = "") {
+            self.name = NamedDetails.oneLine(name)
+            self.role = NamedDetails.oneLine(role)
+        }
+    }
+
+    /// File readers group the two principal roles. Keep all other credits
+    /// in file order, including two people with the same name but different
+    /// roles. The author and narrator have their own reading rules.
+    package mutating func setContributors(_ entries: [Contributor]) {
+        var seen = Set<Contributor>()
+        let credits = entries.filter { !$0.name.isEmpty && seen.insert($0).inserted }
+        translators = Self.list(credits.filter { $0.role == "trl" }.map(\.name))
+        editors = Self.list(credits.filter { $0.role == "edt" }.map(\.name))
+        let other = credits.filter { !["aut", "nrt", "trl", "edt"].contains($0.role) }
+        contributors = other.isEmpty ? nil : other
+    }
+
+    /// An absent list names nothing. Editors supply [] for a deliberate
+    /// clear so that it can be told from a field never present in a file.
+    package static func list(_ entries: [String]) -> [String]? {
+        let names = names(entries)
+        return names.isEmpty ? nil : names
+    }
 
     /// The details a file's reader found, each on one line and without the
     /// blanks around it. A number is kept only beside a series, since alone
@@ -96,6 +135,11 @@ package struct NamedDetails: Codable, Equatable, Sendable {
             filled.narrators = other.narrators
         }
         if filled.authors == nil { filled.authors = other.authors }
+        if filled.translators == nil { filled.translators = other.translators }
+        if filled.editors == nil { filled.editors = other.editors }
+        if filled.subjects == nil { filled.subjects = other.subjects }
+        if filled.contributors == nil { filled.contributors = other.contributors }
+        if filled.bookDescription == nil { filled.bookDescription = other.bookDescription }
         return filled
     }
 

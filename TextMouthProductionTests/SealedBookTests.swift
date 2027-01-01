@@ -94,6 +94,9 @@ final class SealedBookTests: XCTestCase {
         book.epubLanguage = "en-x-hidden96"
         book.setSkippedHeadings([SkippedHeading(level: 1, label: "Skipped93", chapterIndex: 0, characterOffset: 3, anchor: anchor)])
         book.details[.series] = "PrivateSeries90"
+        book.details[.bookDescription] = "PrivateDescription97"
+        book.details[.translators] = "PrivateTranslator98"
+        book.details[.contributors] = "PrivateContributor99\till"
         book.details[.narrator] = "PrivateNarrator91, PrivateReader95"
         book.details.narrators = ["PrivateNarrator91", "PrivateReader95"]
         book.details.authors = [book.author, "PrivateCoauthor94"]
@@ -109,6 +112,9 @@ final class SealedBookTests: XCTestCase {
         let narrators = SyncKey.bookValue(book.id, name: "narrators")
         let coauthors = SyncKey.bookValue(book.id, name: "coauthors")
         let language = SyncKey.bookValue(book.id, name: "language")
+        let extended = [Book.MetadataField.bookDescription, .translators, .contributors].map {
+            SyncKey.bookValue(book.id, name: $0.rawValue)
+        }
         let delayed = local.loadRegisters()
         let previous = delayed.entries
         XCTAssertNotNil(previous[place]?.value["anchor"])
@@ -117,6 +123,7 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(previous[narrators]?.value, .array([.string("PrivateNarrator91"), .string("PrivateReader95")]))
         XCTAssertEqual(previous[coauthors]?.value, .array([.string("PrivateCoauthor94")]))
         XCTAssertEqual(previous[language]?.value, .string("en-x-hidden96"))
+        for key in extended { XCTAssertNotNil(previous[key]) }
 
         // A stop after the book save makes this the first record of a new launch.
         let result = try BookProtection.apply(.protect(password), to: book)
@@ -133,7 +140,8 @@ final class SealedBookTests: XCTestCase {
         XCTAssertNil(moved.epubLanguage)
         XCTAssertNil(moved.skippedHeadings)
         let bytes = try LibraryPersistenceService.encodedIndex(received.library)
-        for word in ["Adjacent88", "PrivatePublisher92", "Skipped93", "PrivateCoauthor94", "PrivateReader95", "hidden96"] {
+        for word in ["Adjacent88", "PrivatePublisher92", "Skipped93", "PrivateCoauthor94", "PrivateReader95",
+                     "hidden96", "PrivateDescription97", "PrivateTranslator98", "PrivateContributor99"] {
             XCTAssertNil(bytes.range(of: Data(word.utf8)), word)
         }
 
@@ -148,6 +156,7 @@ final class SealedBookTests: XCTestCase {
             XCTAssertEqual(values[narrators], .array([]))
             XCTAssertEqual(values[coauthors], .array([]))
             XCTAssertEqual(values[language], .string(""))
+            for key in extended { XCTAssertEqual(values[key], .string("")) }
         }
         XCTAssertEqual(registers.entries[series]?.byHand, true)
         XCTAssertEqual(registers.entries[narrator]?.byHand, false)

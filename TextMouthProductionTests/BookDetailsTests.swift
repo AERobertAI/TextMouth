@@ -35,6 +35,35 @@ final class BookDetailsTests: XCTestCase {
 
     // MARK: - What They Hold
 
+    /// Non-primary credits and subjects have one value each, with
+    /// punctuation inside a name, and a description keeps its paragraphs.
+    func testAdditionalDetailsSurviveEditsClearsAndRecordReloads() throws {
+        var book = Self.book()
+        var named = NamedDetails()
+        named.bookDescription = "First paragraph.\n\nSecond paragraph."
+        named.subjects = ["Maps, early", "Travel"]
+        named.setContributors([
+            .init("K. Sharp", role: "trl"), .init("López, Gil", role: "trl"),
+            .init("D. Webb", role: "edt"), .init("K. Sharp", role: "ill"),
+            .init("P. Duval", role: "additional\tart"), .init("R. Larsen"),
+        ])
+        let saved = Book.MetadataField.values(in: named)
+        book.applyMetadataEdit(.init(opened: [:], saved: saved))
+        let fields: Set<Book.MetadataField> = [.translators, .editors, .subjects, .contributors, .bookDescription]
+        XCTAssertEqual(book.fieldsEditedByHand, fields)
+        let decoded = try Self.decode(Book.self, from: Self.object(of: book))
+        XCTAssertEqual(decoded.namedDetails, named)
+        XCTAssertEqual(decoded.makeBookInfo().metadata.details?.over(NamedDetails()), named)
+        book.applyMetadataEdit(.init(opened: saved, saved: saved.mapValues { _ in "" }))
+        let reread = book.details.over(named)
+        XCTAssertEqual(reread.translators, [])
+        XCTAssertEqual(reread.editors, [])
+        XCTAssertEqual(reread.contributors, [])
+        XCTAssertEqual(reread.subjects, [])
+        XCTAssertEqual(reread.bookDescription, "")
+        XCTAssertTrue(LibraryViewModel.refreshedValues(of: book, from: MetadataReading(bookID: book.id, named: named.values)).isEmpty)
+    }
+
     /// Neither the first author nor the comma-joined narrator text changes.
     /// The new boundaries alone still count as hand edits, in every editor.
     func testListOnlyEditsSaveTheBylinesAndMarkThem() throws {

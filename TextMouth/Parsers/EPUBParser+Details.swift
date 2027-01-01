@@ -276,6 +276,23 @@ extension EPUBParser {
         index.elements(named: "meta").filter { isBookProperty($0, "media:narrator") }
     }
 
+    /// Keep a person once per role, including an unqualified contributor.
+    /// An unqualified creator, by contrast, belongs in the byline.
+    static func additionalCredits(in index: XMLElementIndex, roles: [String: [String]]) -> [(XMLElement, NamedDetails.Contributor)] {
+        var result: [(XMLElement, NamedDetails.Contributor)] = []
+        for kind in ["creator", "contributor"] {
+            for node in index.elements(named: kind) {
+                guard let name = name(of: node) else { continue }
+                var codes = self.roles(of: node, refinedRoles: roles)
+                if codes.isEmpty, kind == "contributor" { codes.append("") }
+                for code in codes where code != "aut" && code != "nrt" {
+                    result.append((node, NamedDetails.Contributor(name, role: code)))
+                }
+            }
+        }
+        return result
+    }
+
     /// The series, the book's number there, the narrators and the authors
     /// named by the package (FR110, FR114, B390). Reuse the authors when
     /// the caller has already read them for the primary author field.
@@ -313,6 +330,11 @@ extension EPUBParser {
         )
         let names = authors ?? authorNames(in: index)
         if names.count > 1 { details.authors = names }
+        details.setContributors(additionalCredits(in: index, roles: roles).map(\.1))
+        details.subjects = NamedDetails.list(index.elements(named: "subject").compactMap(\.stringValue))
+        details.bookDescription = index.elements(named: "description").firstResult {
+            $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).nonBlank
+        }
         return details
     }
 }
