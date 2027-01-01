@@ -1476,6 +1476,28 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(files.loadDevice()?.deviceID, device)
     }
 
+    /// A Keep on All Devices that couldn't be saved is taken back in the rows, and the listener hears that it wasn't saved. The
+    /// next try works (B416).
+    func testAKeepThatCouldNotBeSavedIsTakenBackAndSaid() async throws {
+        let book = SyncTestFixtures.book(title: "Tide Tables")
+        let (world, _) = try await makeDriveWorld(books: [book])
+        let outbox = try ownFiles(of: world).outboxFolder.path
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: outbox)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: outbox) }
+        world.host.lastKept = nil
+        world.center.setKeep(true, for: [book.id])
+        try await waitUntil { world.host.lastKept != nil }
+        XCTAssertEqual(world.host.lastKept, [], "the rows show what holds")
+        XCTAssertEqual(world.center.keptBookIDs, [])
+        XCTAssertEqual(world.spoken.lines.count, 1)
+        XCTAssertTrue(world.spoken.lines.first?.hasPrefix("Changes to “Tide Tables” could not be saved") == true, "\(world.spoken.lines)")
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: outbox)
+        world.center.setKeep(true, for: [book.id])
+        try await waitUntil { world.center.keptBookIDs == [book.id] }
+        XCTAssertEqual(world.spoken.lines.count, 1)
+    }
+
     // MARK: - As the Mac's TextMouth quits (B299)
 
     /// Joins a drive that the test can take away or make read-only after the first exchange.

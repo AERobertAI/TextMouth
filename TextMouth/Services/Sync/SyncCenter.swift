@@ -634,21 +634,41 @@ struct SyncCenterEnvironment {
         if let booksShortOfRoom, status.booksShortOfRoom != booksShortOfRoom { status.booksShortOfRoom = booksShortOfRoom }
     }
 
-    /// Stamps Keep on All Devices on or off for `bookIDs`, as a person chose.
+    /// Stamps Keep on All Devices on or off for `bookIDs`, as a person chose. The command has said so already: where the
+    /// choice couldn't be saved, the listener hears that it wasn't, and the rows show what holds (B416).
     func setKeep(_ keep: Bool, for bookIDs: [UUID]) {
         guard status.isOn, !bookIDs.isEmpty else { return }
         // A quit can follow before the task starts. Make the send due at the command itself (B299).
         scheduler.noteChange(at: environment.now())
         rearm()
-        let previous = keepTask, target = engineTask
+        // The same store of the same library, though its engine may have been opened again meanwhile.
+        let previous = keepTask, target = local?.root
         keepTask = Task { [weak self] in
             await previous?.value
-            guard let self, engineTask == target, let engine = await readyEngine() else { return }
-            try? await engine.recordKeep(keep, for: bookIDs)
-            let kept = await engine.keptBookIDs()
-            guard self.engine === engine else { return }
-            keptBookIDs = kept
+            guard let self, local?.root == target else { return }
+            var failure: (any Error)?
+            if let engine = await readyEngine() {
+                do { try await engine.recordKeep(keep, for: bookIDs) } catch { failure = error }
+                let kept = await engine.keptBookIDs()
+                guard self.engine === engine else { return }
+                keptBookIDs = kept
+            } else {
+                failure = openingFailure
+            }
+            // What the outbox has is sent, even if a save after it failed.
+            if let failure, bookIDs.contains(where: { keptBookIDs.contains($0) != keep }) { sayUnsavedKeep(of: bookIDs, failure) }
         }
+    }
+
+    /// Takes back the shown choice of `bookIDs`, which couldn't be saved, and says why.
+    private func sayUnsavedKeep(of bookIDs: [UUID], _ failure: any Error) {
+        host?.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: false)
+        guard let first = bookIDs.firstResult({ host?.bookByID($0) }) else { return }
+        let reason = PersistenceFailure.sentence(failure.localizedDescription)
+        environment.announce(SentenceWording.joined([
+            PersistenceFailure.Subject.bookRecord(bookID: first.id, title: first.title).sentence(reason: reason),
+            PersistenceSubsystem.bookRecord.othersSentence(count: bookIDs.count - 1)
+        ].compactMap { $0 }))
     }
 
     // MARK: Timers
