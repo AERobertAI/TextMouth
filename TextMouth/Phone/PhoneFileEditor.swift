@@ -166,14 +166,20 @@ enum PhoneFileEditorLimits {
 /// draft's text (`openingText`) and says so above it, and its Save and
 /// Cancel still measure changes against the latest saved text, so
 /// Cancel asks before the draft is thrown away. The
-/// draft goes as the editor closes, by Save or by Discard.
+/// draft goes as the editor closes, by Save or by Discard. Oversized
+/// drafts stay on disk and offer a copy instead of a text view.
 @MainActor
 final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// What is edited.
     let document: PhoneFileEditorDocument
     /// The text the text view opens with: the draft kept from an editor
-    /// that never closed, or else the text that is saved.
+    /// that never closed, or else the text that is saved. Recovery has
+    /// no text view and never places the oversized draft in this string.
     let openingText: String
+    /// Keep the explanation available after retrying a failed share.
+    private let recoveryNotice: String?
+    /// True when this screen offers the draft as a file instead of editing.
+    var isRecoveringDraft: Bool { recoveryNotice != nil }
     /// Gives the text view's text now, or nil before the view is made; set
     /// by the screen, and asked whenever a draft is kept.
     var currentText: @MainActor () -> String? = { nil }
@@ -182,7 +188,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// then why the last save was refused. Static text, so VoiceOver and a
     /// braille display read it where it is, as often as wanted.
     @Published private(set) var notice: String?
-    /// Whether a save is under way: Save and Cancel wait for it.
+    /// Save, or the copy made for sharing, blocks another action until it finishes.
     @Published private(set) var isSaving = false
     /// Whether Cancel's question about the changes is up.
     @Published var isAskingToDiscard = false
@@ -226,7 +232,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     ///   - waitToKeepDraft: The wait between a change and its draft.
     init(
         document: PhoneFileEditorDocument,
-        draft: PhoneFileEditorDraft? = nil,
+        draft: PhoneFileEditorDrafts.Restoration? = nil,
         drafts: PhoneFileEditorDrafts? = nil,
         waitToKeepDraft: @escaping @MainActor () async -> Void = {
             try? await Task.sleep(for: .seconds(PhoneFileEditorLimits.draftDelaySeconds))
@@ -239,11 +245,19 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         self.waitToKeepDraft = waitToKeepDraft
         self.announce = announce
         self.finished = finished
-        openingText = draft?.text ?? document.text
-        notice = Self.openingNotice(of: document, restoring: draft)
+        if case .oversized(let bytes) = draft {
+            recoveryNotice = PhoneFileEditorWording.oversizedDraft(bytes: bytes)
+            openingText = document.text
+            notice = recoveryNotice
+            return
+        }
+        recoveryNotice = nil
+        let editable = draft?.editableDraft
+        openingText = editable?.text ?? document.text
+        notice = Self.openingNotice(of: document, restoring: editable)
         // Opening a draft over newer saved text is no permission to replace
         // that text. Even an immediate suspension must preserve the warning.
-        if let original = draft?.openedDigest { openedDigest = original }
+        if let original = editable?.openedDigest { openedDigest = original }
     }
 
     /// What the screen says above the text as it opens: that the text is a
@@ -290,7 +304,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// nothing before the text view exists. With `waiting`, the write is
     /// done before this returns.
     private func keepDraft(waiting: Bool) {
-        guard let drafts, !isClosed, let text = currentText() else { return }
+        guard let drafts, !isClosed, !isRecoveringDraft, let text = currentText() else { return }
         guard isSaving || hasChanges(in: text) else {
             drafts.remove(document.kind)
             return
@@ -315,7 +329,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// the text, and says it once. A text the same as the editor opened
     /// with, before any save, has nothing to save, and closes the editor.
     func save(_ text: String) async {
-        guard !isClosed, !isSaving else { return }
+        guard !isClosed, !isSaving, !isRecoveringDraft else { return }
         guard hasSaved || hasChanges(in: text) else {
             await close(saying: nil)
             return
@@ -365,11 +379,33 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         announce(why)
     }
 
-    /// Cancel: closes the editor at once when `text` holds no changes, and
-    /// asks first when it does.
+    /// Make a private copy for sharing. A failed copy leaves recovery
+    /// available and the original intact, even if the sheet went away.
+    func shareDraft(using shares: KeptCopyShares = .current) async -> URL? {
+        guard isRecoveringDraft, !isClosed, !isSaving, let drafts else { return nil }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            let file = try await drafts.share(document.kind, using: shares)
+            guard !isClosed else {
+                await OffMainWork.run { shares.finish(file) }
+                return nil
+            }
+            notice = recoveryNotice
+            return file
+        } catch {
+            if !isClosed { showRefusal(KeptCopyWording.unavailable) }
+            return nil
+        }
+    }
+
+    /// Cancel asks about edits. Done or Escape during recovery leaves
+    /// the draft on disk, even after sharing, until an explicit Discard.
     func cancel(text: String) async {
         guard !isClosed, !isSaving else { return }
-        if hasChanges(in: text) {
+        if isRecoveringDraft {
+            await close(saying: nil, removingDraft: false)
+        } else if hasChanges(in: text) {
             isAskingToDiscard = true
         } else {
             await close(saying: nil)
@@ -391,16 +427,15 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         guard !isClosed else { return }
         keepDraftNow()
         isClosed = true
-        if !isSaving { Task { [document] in await document.close() } }
+        if !isSaving || isRecoveringDraft { Task { [document] in await document.close() } }
     }
 
-    /// Closes the editor, once: the draft goes, since its text was saved or
-    /// given up; the document ends what it began; and `finished` hears what
-    /// to say.
-    private func close(saying announcement: String?) async {
+    /// End the document and notify its opener once. Remove the draft on
+    /// Save or Discard, but keep it when leaving recovery with Done.
+    private func close(saying announcement: String?, removingDraft: Bool = true) async {
         guard !isClosed else { return }
         isClosed = true
-        drafts?.remove(document.kind)
+        if removingDraft { drafts?.remove(document.kind) }
         await document.close()
         finished(self, announcement)
     }
@@ -544,13 +579,14 @@ final class PhoneFileEditorHub: ObservableObject {
     /// The draft an editor on `document`'s text left without closing, for
     /// the new editor to open on. A draft that holds what is saved is
     /// nothing unsaved: it is removed, and nil is the answer.
-    private func unsavedChanges(to document: PhoneFileEditorDocument) async -> PhoneFileEditorDraft? {
-        guard let drafts = drafts?.forHome(document.home), let draft = await drafts.draft(for: document.kind) else { return nil }
-        guard !draft.text.utf8.elementsEqual(document.text.utf8) else {
+    private func unsavedChanges(to document: PhoneFileEditorDocument) async -> PhoneFileEditorDrafts.Restoration? {
+        guard let drafts = drafts?.forHome(document.home) else { return nil }
+        let restoration = await drafts.restoration(for: document.kind)
+        if case .editable(let draft) = restoration, draft.text.utf8.elementsEqual(document.text.utf8) {
             drafts.remove(document.kind)
             return nil
         }
-        return draft
+        return restoration
     }
 
     /// TextMouth is going to the background: the editor on screen keeps its
@@ -567,7 +603,7 @@ final class PhoneFileEditorHub: ObservableObject {
             await open(from: origin) {
                 // Unsaved changes were typed into the text as it was
                 // spelled then. Shortened, it would be called changed.
-                let hasDraft = await drafts?.forHome(book.home).draft(for: .bookText(book.id)) != nil
+                let hasDraft = await drafts?.forHome(book.home).hasDraft(for: .bookText(book.id)) ?? false
                 return await PhoneBookTextEditing.shared.open(book, in: library, shortening: !hasDraft)
             }
         case .editManifest:

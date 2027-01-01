@@ -180,6 +180,27 @@ final class FileEditorUITests: TextMouthUITestCase {
         )
     }
 
+    /// Recovery offers a copy, never an editor on a truncated draft. Done
+    /// leaves it available. Only a confirmed Discard restores normal editing.
+    func testAnOversizedDraftCanBeKeptOrDiscardedWithoutOpeningItsText() throws {
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_LARGE_EDITOR_DRAFT": "1"], settingsAt: .interfaceLanguage)
+        let edit = try interfaceTextButtons(in: app).edit
+        let bar = app.navigationBars["Interface Text"]
+        let share = app.buttons["Share…"]
+        tap(edit, until: share, in: app, what: "Edit Interface Text with an oversized draft")
+        XCTAssertFalse(textView(in: app).exists)
+        XCTAssertFalse(app.buttons["Save"].exists)
+        assertOrder(["Interface Text", "Done", "Your unsaved draft…", "Share…", "Discard"], in: try elementsInOrder(of: app))
+        closeSheet(titled: "Interface Text", with: "Done", in: app)
+        XCTAssertTrue(edit.becomesHittable(within: Self.patience))
+        tap(edit, until: share, in: app, what: "Edit Interface Text again")
+        let question = app.alerts["Discard your changes?"]
+        tap(app.buttons["Discard"], until: question, in: app, what: "Discard")
+        discardChanges(answering: question, closing: bar, returningTo: edit, in: app)
+        tap(edit, until: textView(in: app), in: app, what: "Edit Interface Text after discarding the draft")
+        closeSheet(titled: "Interface Text", with: "Cancel", in: app)
+    }
+
     /// Settings has Edit Interface Text… above Export Interface Text…; it
     /// opens the editor on the person's own lines, and Cancel closes it back
     /// to Settings with the button still there.

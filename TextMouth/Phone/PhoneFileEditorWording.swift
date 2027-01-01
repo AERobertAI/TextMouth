@@ -111,6 +111,14 @@ enum PhoneFileEditorWording {
         InterfaceText.line("phoneFileEditor.draftOverChangedText", "What is saved has changed since then, and Save replaces it with this text.")
     }
 
+    /// State exact sizes so one byte over the limit never sounds like a tie.
+    static func oversizedDraft(bytes: Int) -> String {
+        let size = bytes.interfaceFormatted()
+        let limit = PhoneFileEditorLimits.largestTextBytes.interfaceFormatted()
+        // Translators: iPhone editor draft recovery. First %@: byte count. Second %@: maximum byte count.
+        return InterfaceText.line("phoneFileEditor.oversizedDraft", "Your unsaved draft is too large to open (\(size) bytes, limit \(limit)). You can share a copy. Closing keeps the draft here.")
+    }
+
     // MARK: Why the Editor Did Not Open
 
     /// Why a text is not opened: it is larger than the editor takes. Said
