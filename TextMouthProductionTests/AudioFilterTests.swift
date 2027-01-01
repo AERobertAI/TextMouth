@@ -142,6 +142,60 @@ final class AudioFilterTests: XCTestCase {
         XCTAssertGreaterThan(abs(try XCTUnwrap(trimmed[checked: 10])), 0.3, "the start's silence stayed")
     }
 
+    /// Trim Silence at Both Ends makes four passes. At either trim only
+    /// that pass's source and destination should still take space (FU166).
+    func testTrimmingReleasesFinishedPassesAndPreservesBorrowedAudio() throws {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let input = folder.appendingPathComponent("signal.caf")
+        let output = folder.appendingPathComponent("trimmed.caf")
+        let filters = try AudioFilterChain.parse(PremadeFilterPreset.trimSilenceAtBothEnds.chain).builtInFilters()
+        let tones: [AudioTestFixtures.Tone] = [
+            .silence(0.5), .init(seconds: 1, frequency: 440, amplitude: 0.5), .silence(0.5)
+        ]
+        try AudioTestFixtures.writeTones(tones, to: input, sampleRate: Self.rate)
+        let original = try Data(contentsOf: input)
+        var counts: [Int] = []
+        try AudioFilterRunner.run(filters, input: input, output: output, scratch: folder, consumingInput: true) { _ in
+            let contents = try? FileManager.default.contentsOfDirectory(atPath: folder.path)
+            counts.append(contents?.filter { $0.hasSuffix(".caf") }.count ?? -1)
+        }
+        XCTAssertEqual(counts, [2, 2])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["trimmed.caf"])
+        let trimmed = try AudioTestFixtures.floatSamples(of: output)
+        XCTAssertEqual(trimmed.count, 8_000)
+
+        // A caller lending its own audio keeps it, even on a later failure.
+        try original.write(to: input, options: .withoutOverwriting)
+        let failed = folder.appendingPathComponent("failed.caf")
+        let invalid = try AudioFilterChain.parse("volume=0.5,highpass=f=5000,areverse").builtInFilters()
+        XCTAssertThrowsError(try AudioFilterRunner.run(invalid, input: input, output: failed, scratch: folder)) { error in
+            guard case AudioFilterError.badValue = error else { return XCTFail("Unexpected error \(error)") }
+        }
+        XCTAssertEqual(try Data(contentsOf: input), original)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted(), ["signal.caf", "trimmed.caf"])
+    }
+
+    /// Stop just as the first pass has written its file. The next pass
+    /// must never run and neither disposable file should remain (FU166).
+    func testCancellingBetweenTrimPassesDiscardsThePrivateFiles() async throws {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let input = folder.appendingPathComponent("signal.caf")
+        let output = folder.appendingPathComponent("trimmed.caf")
+        try AudioTestFixtures.writeIdentityRamp(to: input, frames: 8_000)
+        let filters = try AudioFilterChain.parse(PremadeFilterPreset.trimSilenceAtBothEnds.chain).builtInFilters()
+        do {
+            try await Task {
+                try AudioFilterRunner.run(filters, input: input, output: output, scratch: folder, consumingInput: true) { _ in
+                    withUnsafeCurrentTask { $0?.cancel() }
+                }
+            }.value
+            XCTFail("Trim finished after Stop")
+        } catch is CancellationError {}
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [])
+    }
+
     /// The compressor lowers a level above its threshold by its ratio, and
     /// leaves one below it alone.
     func testTheCompressorEvensOutTheLevel() throws {

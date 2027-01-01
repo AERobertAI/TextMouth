@@ -255,7 +255,7 @@ struct PhoneLibraryView: View {
                     PhoneLibrarySummaryText(summary: summary, library: library)
                 }
                 if !isFolderScreen, !rows.isSearching, bar == nil, let bin = library.recentlyDeleted {
-                    PhoneRecentlyDeletedButton(bin: bin, alwaysShown: false) {
+                    PhoneRecentlyDeletedButton(library: library, bin: bin, alwaysShown: false) {
                         open(.recentlyDeleted, from: .recentlyDeleted)
                     }
                     .accessibilityFocused($focus, equals: .recentlyDeleted)
@@ -834,7 +834,8 @@ struct PhoneLibraryView: View {
         } else if let opener = sheetOpener {
             let before = rowsWhenSheetOpened
             DispatchQueue.main.async {
-                if opener == .recentlyDeleted, library.recentlyDeleted?.entries.isEmpty == true { return }
+                if opener == .recentlyDeleted, let bin = library.recentlyDeleted,
+                   bin.entries.isEmpty, bin.drafts(in: library).isEmpty { return }
                 guard case .row(let row) = opener else {
                     requestFocus(opener)
                     return
@@ -907,14 +908,9 @@ struct PhoneLibraryView: View {
     /// Pushes the folder `folderID`, by its path now. Back returns focus to
     /// its row.
     private func openFolder(_ folderID: UUID) {
-        guard let folder = libraryFolder(folderID) else { return }
+        guard let folder = rows.libraryFolder(folderID) else { return }
         leave(PhoneFeedFocusRequest(row: .folder(folderID), successor: nil, oldRows: rows.rowIDs))
         model.path.append(.folder(path: folder.fullPath))
-    }
-
-    /// The library's folder `folderID`, or nil once it has gone.
-    private func libraryFolder(_ folderID: UUID) -> BookFolder? {
-        library.library.folders.first { $0.id == folderID }
     }
 
     /// Remembers the row focus returns to, and puts the keyboard down, keeping
@@ -1190,10 +1186,10 @@ struct PhoneLibraryView: View {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             let counts = rows.searchCounts
-            let foundNothing = counts.books == 0 && counts.folders == 0
+            let foundNothing = counts.books == 0 && counts.folders == 0 && counts.items == 0
             guard !(foundNothing && saidNoMatches) else { return }
             saidNoMatches = foundNothing
-            PhoneAnnouncer.say(PhoneRowWording.searchCount(books: counts.books, folders: counts.folders))
+            PhoneAnnouncer.say(rows.searchAnnouncement)
         }
     }
 
@@ -1415,16 +1411,11 @@ struct PhoneLibraryView: View {
         if case .book(let bookID) = id, let book = library.bookByID(bookID) { books = [book] }
         switch action {
         case .moveBookUp, .moveBookDown:
-            return {
-                PhoneAnnouncer.say(library.moveSelection(
-                    Set(books.map(\.id)), direction: action == .moveBookUp ? -1 : 1, at: rows.location,
-                    sortedBy: library.sortState(at: rows.location)
-                ))
-            }
+            return { PhoneAnnouncer.say(rows.moveRefusal(on: id, direction: action == .moveBookUp ? -1 : 1)) }
         case .addToReadingList:
-            return { library.addToReadingList(books, announcingFrom: nil) { words, _ in PhoneAnnouncer.say(words) } }
+            return { PhoneAnnouncer.say(ReadingListWording.addRefusal(selected: books.map(\.title))) }
         case .removeFromReadingList:
-            return { library.removeFromReadingList(books, announcingFrom: nil) { words, _ in PhoneAnnouncer.say(words) } }
+            return { PhoneAnnouncer.say(ReadingListWording.removeRefusal(selected: books.map(\.title))) }
         case .moveToFolder:
             // Only a feed's item is a book that Move to Folder leaves out.
             guard let left = LibraryTransitionWording.feedItemsLeft(titles: books.map(\.title)) else { return nil }
@@ -1525,7 +1516,7 @@ struct PhoneLibraryView: View {
                 rows.rebuild()
             }
         case .moveUp, .moveDown:
-            move(book, direction: action == .moveUp ? -1 : 1)
+            PhoneAnnouncer.say(rows.move(book, direction: action == .moveUp ? -1 : 1))
         case .remove:
             guard !library.refusesRemoval(of: [book]) else { return }
             let sync = SyncCenter.shared.maySendRemovals(from: library)
@@ -1573,7 +1564,7 @@ struct PhoneLibraryView: View {
             open(.exportFolder(selection), from: .row(row.id))
             return
         }
-        guard let folder = libraryFolder(folderID) else { return }
+        guard let folder = rows.libraryFolder(folderID) else { return }
         let shown: PhoneLibraryFolderSheet
         switch action {
         case .folderSettings:
@@ -1605,18 +1596,6 @@ struct PhoneLibraryView: View {
             bookInfo = info
             open(.bookInfo(book), from: .row(.book(book.id)))
         }
-    }
-
-    /// Moves `book` one place up (-1) or down (+1) in the order the list
-    /// shows, and says the Mac's place, "Dune, 3 of 12". Focus stays on the
-    /// row, whose identity is the same.
-    private func move(_ book: Book, direction: Int) {
-        let sort = library.sortState(at: rows.location)
-        guard let target = rows.location.reorderTarget(sortedBy: sort) else { return }
-        let said = library.moveBook(book.id, direction: direction, in: target)?.placeAnnouncement
-            ?? ManualBookOrder.cannotMoveAnnouncement(book.title, direction: direction)
-        rows.rebuild()
-        PhoneAnnouncer.say(said)
     }
 
     /// Removes the book once nothing writes into it any more.

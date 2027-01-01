@@ -197,7 +197,8 @@ targetTemplates:
   # GitHub extensions (tables, strikethrough, task lists, autolinks, the tag filter), built once
   # for each platform from the copy in Vendor/swift-cmark (Scripts/vendor/swiftcmark/
   # make_vendor.py, which says what is copied: the C sources and headers of the package's two
-  # products, byte for byte, and the licence). The copy replaces the Swift package, whose headers
+  # products, byte for byte but for the table of HTML's entities and the lookup that reads it
+  # (TL148), and the licence). The copy replaces the Swift package, whose headers
   # the libraries found in the folder where Xcode downloads packages, a path an Xcode update
   # could move. One library holds both products: cmark-gfm's src, and the extensions, which
   # include its headers. The Swift side finds the two module maps in src/include and
@@ -314,11 +315,18 @@ targetTemplates:
   # make build and make install make, sets no name and stays "TextMouth"; make check fails a
   # Release app that a test name reached.
   #
+  # INTERFACE_TEXT_PROGRAM, which only the iPhone's Release build sets, is the linked program whose lines
+  # alone go in, so the lines that only the Mac app shows stay out (TL127). The Mac's pack keeps every line:
+  # its Export Interface Text… still gives a translator both apps'. So does a Debug build's, which the
+  # tests compare with the catalog. The program is an input, so the phase waits for the linker.
+  #
   # Script sandboxing is off: the script reads the repository and writes into the product.
   PackInterfaceText:
     postBuildScripts:
       - name: Pack interface text
-        script: /usr/bin/python3 -I -B "$SRCROOT/Scripts/l10n/pack.py" build --catalog "$SRCROOT/TextMouth/Localization/Localizable.xcstrings" --out "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Strings.pack" --remove-apple-tables --display-name "$TEXTMOUTH_TEST_DISPLAY_NAME" --stamp "$DERIVED_FILE_DIR/Strings.pack.stamp" --platform "$PLATFORM_NAME"
+        script: /usr/bin/python3 -I -B "$SRCROOT/Scripts/l10n/pack.py" build --catalog "$SRCROOT/TextMouth/Localization/Localizable.xcstrings" --out "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Strings.pack" --remove-apple-tables --display-name "$TEXTMOUTH_TEST_DISPLAY_NAME" --stamp "$DERIVED_FILE_DIR/Strings.pack.stamp" --platform "$PLATFORM_NAME" --program "$INTERFACE_TEXT_PROGRAM"
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)
         basedOnDependencyAnalysis: false
     settings:
       base:
@@ -1260,6 +1268,8 @@ targets:
           # modules, and stripping leaves it as it is.
           STRIPFLAGS: -N
           LD_EXPORT_SYMBOLS: NO
+          # The pack holds only the interface lines this program can show (PackInterfaceText).
+          INTERFACE_TEXT_PROGRAM: $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)
     dependencies:
       - package: ZIPFoundation
       - target: SwiftSoup_iOS
@@ -1996,6 +2006,7 @@ targets:
       - TextMouthProductionTests/SyncConnectionTests.swift
       - TextMouthProductionTests/SyncEngineTests.swift
       - TextMouthProductionTests/SyncFeedTests.swift
+      - TextMouthProductionTests/SyncFolderHistoryTests.swift
       - TextMouthProductionTests/SyncFolderIOTests.swift
       - TextMouthProductionTests/SyncFolderTests.swift
       - TextMouthProductionTests/SyncFormatTests.swift

@@ -46,6 +46,7 @@ The reason reads, as in "The feed is damaged at line 1: it has a tag with too ma
 An OPML file fails with "That OPML file is damaged at line 1: " and the same reason.
 The check is made before the feed is read, so a feed built to stall the reader costs nothing.
 A feed that defines entities of its own, as some old feeds do, is still read.
+An Atom entry's web page is the one its publisher links to, also when the feed gives only part of the address.
 A moment after the sheet closes, VoiceOver hears what came, as in "Subscribed to Planet Money: 381 episodes.", or, under Only the newest 10 listed, "Subscribed to Planet Money: 10 of 381 episodes listed."
 (see Feeds in the library, below), or, for a feed that uses plain http, an alert warns once, saying the subscription was made.
 
@@ -149,6 +150,8 @@ A downloaded one as its book's row, and any other with, in this order:
 - its date;
 - and its duration.
 
+Some shows put each new episode at the same address, in place of the last.
+If the feed gives its episodes IDs and dates, the new one gets a row of its own, and the last one's row stays if you downloaded or played it.
 Before your first download here, you can hear a place saved on another device, as in "Not Downloaded, 12 minutes in, 1 bookmark".
 An article says "In Progress" in place of the time.
 Open the row to download the episode or article and resume there.

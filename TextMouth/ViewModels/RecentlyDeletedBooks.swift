@@ -10,6 +10,8 @@ import TextMouthParsers
 final class RecentlyDeletedBooks: ObservableObject {
     @Published private(set) var entries: [RecentlyDeleted.Entry] = []
     @Published private(set) var problem: String?
+    /// Drafts are device-local. Neither expiry nor Delete All consumes one.
+    @Published var bookDrafts = RemovedBookDrafts()
     /// Synchronous save at the rename boundary. Tests can model a full disk.
     var saveIndex: (Library) -> Bool = LibraryPersistenceService.saveAndWait
     /// Library and Settings can each have a sheet on screen.
@@ -108,7 +110,13 @@ final class RecentlyDeletedBooks: ObservableObject {
                         rows = try await OffMainWork.runThrowing { try disk.entries() }
                     }
                 }
-                if generation == token { entries = rows.filter { !erasing.contains($0.id) } }
+                guard generation == token else { return }
+                entries = rows.filter { !erasing.contains($0.id) }
+                // A missing receipt is what makes a draft eligible. A
+                // failed draft scan must not hide recoverable books.
+                let found = try await bookDrafts.refreshed(excluding: Set(rows.compactMap { $0.record?.book.id }))
+                guard generation == token else { return }
+                bookDrafts = found
             } catch {
                 if generation == token { problem = RecentlyDeletedWording.problem(error) }
             }

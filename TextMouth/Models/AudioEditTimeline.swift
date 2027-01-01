@@ -180,21 +180,25 @@ struct AudioEditTimeline: Equatable, Sendable {
 
     /// Applies `edit`, as the type describes. A filter or a gain change has
     /// its stretch rendered by `processor`.
+    /// - Returns: the processed stretch, including its original silence
+    ///   ranges, so the session can replay the edit without filtering again.
     /// - Throws: `AudioEditError.editDoesNotFit` for an edit that doesn't fit
     ///   this audio; `.invalidEdit` for a filter that leaves no sound;
     ///   `.processingUnavailable` for a filter or gain change without a
     ///   processor; or the processor's error.
-    mutating func apply(_ edit: AudioEdit, processor: (any AudioEditProcessing)?) async throws {
+    @discardableResult
+    mutating func apply(_ edit: AudioEdit, processor: (any AudioEditProcessing)?) async throws -> Segment? {
         switch edit {
         case .filter(let chain, let range):
-            try await process(range, chain: chain, processor: processor)
+            return try await process(range, chain: chain, processor: processor)
         case .gain(let decibels, let range):
             guard decibels.isFinite, abs(decibels) <= Self.largestGain else {
                 throw invalid("A volume change must be between -\(Int(Self.largestGain)) and +\(Int(Self.largestGain)) dB.") // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
             }
-            try await process(range, chain: Self.gainChain(decibels), processor: processor)
+            return try await process(range, chain: Self.gainChain(decibels), processor: processor)
         default:
             try applyRearranging(edit)
+            return nil
         }
     }
 
@@ -257,15 +261,24 @@ struct AudioEditTimeline: Equatable, Sendable {
             let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { throw invalid("A chapter marker needs a title.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
             guard place < length else { throw invalid("A chapter marker can't be at the very end of the audio.") } // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
-            chapters.removeAll { $0.frame == place }
-            chapters.append(Chapter(frame: place, title: trimmed))
-            normalizeChapters()
+            // The other markers are already unique and ordered. Search
+            // backwards so appending in playback order takes one look.
+            let marker = Chapter(frame: place, title: trimmed)
+            if let prior = chapters.lastIndex(where: { $0.frame <= place }) {
+                if chapters[prior].frame == place {
+                    chapters[prior] = marker
+                } else {
+                    chapters.insert(marker, at: prior + 1)
+                }
+            } else {
+                chapters.insert(marker, at: 0)
+            }
         case .removeChapter(let at):
             let place = try point(at)
-            guard chapters.contains(where: { $0.frame == place }) else {
+            guard let index = chapters.firstIndex(where: { $0.frame == place }) else {
                 throw invalid("There's no chapter marker at \(seconds(at: place)) seconds.") // l10n: no (for the debug log: AudioEditError.editDoesNotFit)
             }
-            chapters.removeAll { $0.frame == place }
+            chapters.remove(at: index)
         case .filter, .gain:
             throw AudioEditError.processingUnavailable
         }
@@ -307,10 +320,11 @@ struct AudioEditTimeline: Equatable, Sendable {
         _ range: AudioTimeRange?,
         chain: String,
         processor: (any AudioEditProcessing)?
-    ) async throws {
+    ) async throws -> Segment {
         let frames = try range.map(frameRange) ?? 0..<length
         guard let processor else { throw AudioEditError.processingUnavailable }
-        var processed = try await processor.process(excerpt(frames), chain: chain)
+        let result = try await processor.process(excerpt(frames), chain: chain)
+        var processed = result
         guard processed.length > 0 else { throw AudioEditError.invalidEdit(AudioEditWording.filterLeftNoSound) }
         // A filter with an unexplained change in length cannot safely
         // move sections, even when its output plays successfully.
@@ -331,6 +345,7 @@ struct AudioEditTimeline: Equatable, Sendable {
         }
         processed.silences = nil
         splice(frames, with: [processed], gaps: gaps)
+        return result
     }
 
     // MARK: Validation

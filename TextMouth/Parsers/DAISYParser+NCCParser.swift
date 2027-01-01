@@ -114,8 +114,9 @@ package struct DAISY202NCCParser {
         while let element = stack.popLast() {
             let tag = element.tagName().lowercased()
             // A heading or page entry inside a media fallback or template
-            // is not a destination in the talking book (B404).
-            guard !PublicationSemantics.unreadTags.contains(tag) else { continue }
+            // is not a destination in the talking book (B404), nor is one
+            // that is hidden or inside something hidden (B490).
+            guard !PublicationSemantics.unreadTags.contains(tag), !PublicationSemantics.isHidden(element) else { continue }
             if tag == "meta" {
                 recordMetadata(from: element, into: &result)
             } else if let level = headingLevels[tag] {

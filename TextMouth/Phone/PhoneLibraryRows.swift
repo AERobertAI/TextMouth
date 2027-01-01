@@ -117,6 +117,12 @@ final class PhoneLibraryRows: ObservableObject {
         })
     }
 
+    /// Resolve the ID the listener activated against the current library.
+    /// An older menu cannot act on a different folder at the same path.
+    func libraryFolder(_ folderID: UUID) -> BookFolder? {
+        library.library.folders.first { $0.id == folderID }
+    }
+
     /// A folder offered on opening Move may have gone away during sync.
     /// Library Root has no folder record.
     func hasDestination(_ path: String) -> Bool {
@@ -166,9 +172,21 @@ final class PhoneLibraryRows: ObservableObject {
         }
     }
 
-    /// How many books and folders the search found, for what is said once
-    /// typing stops.
-    private(set) var searchCounts = (books: 0, folders: 0)
+    /// Downloads appear as their feed's items, counted only once.
+    private(set) var searchCounts = (books: 0, folders: 0, items: 0)
+
+    /// Keep the usual count for ordinary results. Name episodes or articles
+    /// when a search has found those, even when it found no ordinary book.
+    var searchAnnouncement: String {
+        let counts = searchCounts
+        guard let matches = publishedContents?.feeds.matches, let first = matches.first else {
+            return PhoneRowWording.searchCount(books: counts.books, folders: counts.folders)
+        }
+        let noun = first.listing.noun
+        let items = FeedWording.count(counts.items, matches.allSatisfy { $0.listing.noun == noun } ? noun : .item)
+        return counts.books == 0 ? items : SentenceWording.commaJoined([CountWording.books(counts.books), items])
+    }
+
     /// How many times the whole list was built. At each new build the screen gives up a title being typed and a key's pending
     /// command, so what only changes a row by itself doesn't count (`rebuildRows(of:)`).
     private(set) var buildCount = 0
@@ -392,6 +410,36 @@ final class PhoneLibraryRows: ObservableObject {
         !searchText.isEmpty
     }
 
+    /// A missing keyboard action can only explain the refusal. Calling
+    /// moveSelection to obtain its words could move a book in the order
+    /// hidden by a search, or in one changed since the rows were built.
+    func moveRefusal(on id: PhoneRowID, direction: Int) -> String {
+        guard !isSearching else { return PhoneRowWording.clearSearchToMove }
+        guard let target = location.reorderTarget(sortedBy: library.sortState(at: location)) else {
+            return ManualBookOrder.noArrangedOrderAnnouncement(at: location)
+        }
+        guard case .book(let bookID) = id, let book = library.bookByID(bookID) else {
+            return ManualBookOrder.noBookToMoveAnnouncement
+        }
+        if case .folder = target, book.isFeedItem {
+            return ManualBookOrder.feedItemCannotMoveAnnouncement(book.title)
+        }
+        return ManualBookOrder.cannotMoveAnnouncement(book.title, direction: direction)
+    }
+
+    /// A menu may outlive the row that offered it. Recheck the visible
+    /// command before writing any order, then report the book's new place.
+    func move(_ book: Book, direction: Int) -> String {
+        let id = PhoneRowID.book(book.id)
+        let action: PhoneLibraryOffer.Action = direction < 0 ? .moveUp : .moveDown
+        guard !isSearching, row(id)?.commands.contains(where: { $0.action == action }) == true,
+              let target = location.reorderTarget(sortedBy: library.sortState(at: location))
+        else { return moveRefusal(on: id, direction: direction) }
+        let result = library.moveBook(book.id, direction: direction, in: target)
+        rebuild()
+        return result?.placeAnnouncement ?? ManualBookOrder.cannotMoveAnnouncement(book.title, direction: direction)
+    }
+
     // MARK: - Reading the Rows
 
     /// The Mac's routing for the current screen or a folder row, including
@@ -473,15 +521,12 @@ final class PhoneLibraryRows: ObservableObject {
         guard !bookIDs.isEmpty else { return }
         var built = sections
         var isChanged = false
+        // Read from the feeds once for all of them, and not at all for changes off screen (FU153).
+        lazy var feedActions = PhoneFeedRows.actionsByBook(for: bookIDs, in: contents.feeds.entries)
         for section in built.indices {
             for (place, row) in built[section].rows.enumerated() {
                 guard case .book(let id) = row.id, bookIDs.contains(id), let book = library.bookByID(id) else { continue }
-                // In its feed's own folder an episode has the feed's commands beside the book's.
-                let entry = contents.feeds.folder?.listing.entries.first { entry in
-                    if case .book(let listed, _) = entry { return listed.id == id }
-                    return false
-                }
-                let fresh = bookRow(book, in: contents, feedActions: entry.map(PhoneFeedRows.bookRowActions) ?? [])
+                let fresh = bookRow(book, in: contents, feedActions: feedActions[id] ?? [])
                 guard fresh != row else { continue }
                 built[section].rows[place] = fresh
                 isChanged = true
@@ -550,7 +595,7 @@ final class PhoneLibraryRows: ObservableObject {
         guard gathered.signature != publishedSignature else {
             // Two notes of a book change its own row alone: "New", gone once another device has opened it, and what the row says of a
             // web address, "Couldn't be reloaded" after three failures and "Not loaded on this iPhone yet" until it has come (FR69).
-            let noted = zip(publishedContents?.books ?? [], gathered.contents.books).filter { old, new in
+            let noted = zip(publishedContents?.booksForChanges ?? [], gathered.contents.booksForChanges).filter { old, new in
                 old.isUnopened != new.isUnopened || WebSourceWording.rowNote(for: old) != WebSourceWording.rowNote(for: new)
             }
             publishedContents = gathered.contents
@@ -580,6 +625,14 @@ final class PhoneLibraryRows: ObservableObject {
         var folders: [BookFolder] = []
         /// The books listed, in order.
         var books: [Book] = []
+        /// A feed folder already has its downloads in books. In a search
+        /// they appear only under their feed. Apply the same invalidation
+        /// rules to both, keeping the count of ordinary books separate.
+        var booksForChanges: [Book] {
+            var listed = books
+            for case .book(let book, _) in feeds.matches.map(\.listing.entries).joined() { listed.append(book) }
+            return listed
+        }
         /// The field the books are sorted by, which decides letter sections.
         var sortField: LibrarySortField = .title
         /// Each book's moves through the order the list shows, where the
@@ -602,9 +655,9 @@ final class PhoneLibraryRows: ObservableObject {
         /// The list's signature.
         var signature: Signature {
             Signature(
-                folders: folders.map { Signature.FolderEntry(path: $0.fullPath, name: $0.name) },
+                folders: folders.map { Signature.FolderEntry(id: $0.id, path: $0.fullPath, name: $0.name) },
                 feeds: feeds.signature,
-                books: books.map {
+                books: booksForChanges.map {
                     Signature.BookEntry(
                         id: $0.id, title: $0.title, author: $0.briefAuthor,
                         language: articles.sortsWithoutArticles ? $0.epubLanguage : nil,
@@ -622,8 +675,9 @@ final class PhoneLibraryRows: ObservableObject {
     /// rows in order and the words that name them, never a reading position.
     /// Folder counts are added as the folders are read.
     private struct Signature: Equatable {
-        /// A folder listed, by its place and its name.
+        /// A sync fold can change only the ID that Open and the rotor use.
         struct FolderEntry: Equatable {
+            let id: UUID
             let path: String
             let name: String
         }
@@ -699,7 +753,11 @@ final class PhoneLibraryRows: ObservableObject {
         let everything = LibraryLocation(category: .allItems, folderPath: "")
         contents.books = library.displayedBooks(at: everything, matching: searchText)
         contents.sortField = library.sortState(at: everything).field
-        if contents.books.isEmpty && contents.folders.isEmpty {
+        contents.feeds.matches = PhoneFeedRows.search(
+            searchText, in: library, alreadyListed: Set(contents.books.map(\.id)), articles: contents.articles,
+            wordsPerMinute: wordsPerMinute(), defaultAudioSpeed: defaultAudioSpeed()
+        )
+        if contents.books.isEmpty && contents.folders.isEmpty && contents.feeds.matches.isEmpty {
             contents.note = .noMatches
         }
     }
@@ -770,7 +828,8 @@ final class PhoneLibraryRows: ObservableObject {
         if newSummary != summary {
             summary = newSummary
         }
-        searchCounts = isSearching ? (contents.books.count, contents.folders.count) : (0, 0)
+        let items = contents.feeds.matches.reduce(0) { $0 + $1.listing.entries.count }
+        searchCounts = isSearching ? (contents.books.count, contents.folders.count, items) : (0, 0, 0)
         refreshContinueRow()
     }
 
@@ -792,6 +851,11 @@ final class PhoneLibraryRows: ObservableObject {
         if let feedFolder = contents.feeds.folder {
             sections += feedFolderSections(of: feedFolder, in: contents)
             return sections
+        }
+        for match in contents.feeds.matches {
+            sections.append(feedItemsSection(
+                match.listing, in: contents, id: "feed-items-\(match.feedID)", title: match.title
+            ))
         }
         // The Feeds section, after Folders and before Books, as the Mac's list has it (FR53).
         if !contents.feeds.feeds.isEmpty {
@@ -835,14 +899,15 @@ final class PhoneLibraryRows: ObservableObject {
         return sections
     }
 
-    /// The sections of a feed's own folder (FR53): its items under the Mac's
-    /// heading, and the folder's other books under theirs, each only when it
-    /// has rows.
-    private func feedFolderSections(of folder: PhoneFeedRows.FolderContents, in contents: Contents) -> [PhoneLibrarySection] {
-        let listing = folder.listing
-        var sections = [PhoneLibrarySection(
-            id: "feed-items",
-            header: FeedWording.sectionTitle(listing.noun, count: listing.entries.count, total: listing.total),
+    /// Search and a feed folder use the same commands and labels. Search
+    /// adds the feed's title so two identically named entries have context.
+    private func feedItemsSection(
+        _ listing: FeedFolderListing, in contents: Contents, id: String = "feed-items", title: String? = nil
+    ) -> PhoneLibrarySection {
+        let heading = FeedWording.sectionTitle(listing.noun, count: listing.entries.count, total: listing.total)
+        return PhoneLibrarySection(
+            id: id,
+            header: title.map { SentenceWording.commaJoined([$0, heading]) } ?? heading,
             indexLabel: nil,
             rows: listing.entries.map { entry in
                 switch entry {
@@ -852,7 +917,13 @@ final class PhoneLibraryRows: ObservableObject {
                     return PhoneFeedRows.itemRow(content)
                 }
             }
-        )]
+        )
+    }
+
+    /// The feed's items under the Mac's heading, and its other books under theirs.
+    private func feedFolderSections(of folder: PhoneFeedRows.FolderContents, in contents: Contents) -> [PhoneLibrarySection] {
+        let listing = folder.listing
+        var sections = [feedItemsSection(listing, in: contents)]
         if !listing.otherBooks.isEmpty {
             sections.append(PhoneLibrarySection(
                 id: "feed-other-books",
