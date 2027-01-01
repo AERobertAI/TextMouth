@@ -110,19 +110,32 @@ enum TranscriptPairing: Sendable, Equatable {
         return (books, unmatched)
     }
 
-    /// A caption of another name in a folder of tracks is reported once.
-    /// Ignore alternate extensions of a matching file (WebVTT wins as before).
-    private func unmatchedNames(beside found: [FoundFile]) -> [String] {
+    /// A second format is redundant only when the attached transcript
+    /// holds all its words and timings. Keep translations, damaged files
+    /// and different cuts of the same words with their original archive.
+    private func unmatchedNames(beside found: [FoundFile], outcomes: [Outcome]) -> [String] {
         guard case .inFolder(let folder, true) = self else { return [] }
-        let paired = Set(found.map { CompanionFiles.caseFolded(($0.name as NSString).deletingPathExtension) })
+        let selected = Set(found.map(\.name))
+        var stored: [String: [TranscriptSentence]] = [:]
+        for case .kept(let file, let sentences, 0, 0) in outcomes {
+            stored[file.name] = sentences
+        }
         let files = try? AudioBookParser.regularFiles(in: folder) {
             TimedTextFormat.cueFileFormat(forExtension: $0.pathExtension) != nil
         }
         return (files ?? []).compactMap { file in
             let name = AudioBookParser.relativeName(of: file, in: folder)
-            guard !PackageFileNames.liesInTMBPackage(name),
-                  !paired.contains(CompanionFiles.caseFolded((name as NSString).deletingPathExtension)) else { return nil }
-            return name
+            // Selected files already have their own notice if refused.
+            guard !PackageFileNames.liesInTMBPackage(name), !selected.contains(name) else { return nil }
+            // Ask the same disk which file wins beside this name. Folding
+            // a whole path could also merge two separate track folders.
+            guard !stored.isEmpty, let preferred = foundFile(forTrack: name),
+                  let sentences = stored[preferred.name],
+                  let format = TimedTextFormat.cueFileFormat(forExtension: file.pathExtension),
+                  !DatalessFiles.isDataless(file),
+                  let document = try? TimedTextReader.read(fileAt: file, as: format),
+                  document.skippedCueCount == 0, document.cutCueCount == 0 else { return name }
+            return document.sentences == sentences ? nil : name
         }
     }
 
@@ -228,8 +241,8 @@ enum TranscriptPairing: Sendable, Equatable {
             TranscriptionPlan.audioFileLocations(of: staged, index: index)
                 .compactMap { pairing.foundFile(forTrack: $0.path) }
         )
-        let unmatched = pairing.unmatchedNames(beside: found)
         let outcomes = found.isEmpty ? [] : attaching(found, to: staged, index: index)
+        let unmatched = pairing.unmatchedNames(beside: found, outcomes: outcomes)
         let setAside = outcomes.compactMap(\.asSetAside)
         for (file, refusal) in setAside {
             DiagnosticLog.event(
@@ -267,7 +280,7 @@ enum TranscriptPairing: Sendable, Equatable {
     static func unmatchedNotice(_ names: [String]) -> String? {
         guard !names.isEmpty else { return nil }
         for name in names {
-            DiagnosticLog.event(.import, "TRANSCRIPT_FOUND_AT_IMPORT_REFUSED: \(name): No matching track selected")
+            DiagnosticLog.event(.import, "TRANSCRIPT_FOUND_AT_IMPORT_REFUSED: \(name): Not attached to the selected tracks")
         }
         let advice = TranscriptionWording.howToAttach()
         return notice(forSetAside: names.map { (fileName: $0, reason: advice) })
