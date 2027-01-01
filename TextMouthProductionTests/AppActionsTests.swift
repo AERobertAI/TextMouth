@@ -234,8 +234,7 @@ final class AppActionsTests: XCTestCase {
     /// The page at the address becomes a book, and one that can't be fetched
     /// is refused in the sheet's words. Neither is said by VoiceOver too.
     func testThePageAtAnAddressIsAddedAndAFailureIsTold() async throws {
-        let shelf = makeModel(with: [])
-        library = shelf
+        let shelf = shelve([])
         let server = FeedStubServer()
         let network = makeNetwork(of: server)
         server.serve("/tide", StubResponse(headers: ["Content-Type": "text/html"], body: Data(WebTestPages.article().utf8)))
