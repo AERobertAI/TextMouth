@@ -12,3 +12,6 @@ Read fix-wave.md beside this file and B415, B418.
    Preserve the existing publication order and recovery semantics wherever no conflict exists.
 5. B498. Use the simulated drive's read hook to add a different file under a pending sequence during verification.
    Recheck after suspension before publishing or copying and avoid an unbounded retry.
+6. B499. A late conflict at copy planning must leave the original writer's advertised sequence intact.
+   Keep the sequence from before the first snapshot, respect the existing tests, and verify through retry and a third reader.
+   Use this correction to finish the conflict publication path.
