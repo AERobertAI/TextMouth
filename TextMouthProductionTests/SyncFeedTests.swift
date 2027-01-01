@@ -60,6 +60,7 @@ final class SyncFeedTests: XCTestCase {
         await store.flush()
         XCTAssertEqual(store.unsavedFeedIDs, [id])
         XCTAssertNotNil(store.removalProblem(id))
+        XCTAssertEqual(store.deletedForSync, [])
         let waiting = SyncProjection.of(Library(), contents: [:], feeds: store.feedsForSync)
         XCTAssertTrue(SyncMerge.changes(from: before, to: waiting, atLaunch: false).isEmpty)
         XCTAssertEqual(try Data(contentsOf: sentinel), original)
@@ -73,6 +74,9 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
         let after = SyncProjection.of(Library(), contents: [:], feeds: store.feedsForSync)
         XCTAssertEqual(SyncMerge.changes(from: before, to: after, atLaunch: false)[.feed(id, .presence)], .null)
+        XCTAssertEqual(store.deletedForSync, [id])
+        store.releaseUnplayed(in: store.records)
+        XCTAssertEqual(store.deletedForSync, [], "one recording has it")
     }
 
     /// B423. An older success on the main queue cannot stand in for
@@ -2282,6 +2286,32 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         XCTAssertEqual(start.recorded, 0)
         let again = await world.mac.engine.application(for: library, feeds: [saved], voices: nil)
         XCTAssertEqual(again.feeds.feedsToChange.map(\.unsubscribedDate), [left.unsubscribedDate])
+    }
+
+    /// The Mac can't save the feed that the iPhone's subscription brought, and the listener deletes it there before the next
+    /// recording. The iPhone deletes it too, and it doesn't come back (B381).
+    func testAFeedThatAnUnsavedMergeBroughtIsDeletedForGood() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-unsaved-deleted"))
+        let folder = BookFolder(name: "Show"), library = SyncTestFixtures.library(folders: [folder])
+        let show = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.com/deleted")), folderID: folder.id,
+                        subscribedDate: Date(timeIntervalSince1970: 1))
+        let mac = world.mac.engine, phone = world.phone.engine
+        try await phone.record(library: library, feeds: [show])
+        _ = try await phone.exchange(in: world.folder)
+        try await mac.record(library: library, feeds: [])
+        _ = try await mac.exchange(in: world.folder)
+        let merge = await mac.application(for: library, feeds: [], voices: nil)
+        XCTAssertEqual(merge.feeds.feedsToAdd.map(\.id), [show.id])
+        try await mac.didApply(merge, keys: merge.appliedKeys.filter { $0.subscription == nil })
+
+        let deletion = try await mac.record(library: library, feeds: [], unsaved: .init(deletedFeeds: [show.id]))
+        XCTAssertEqual(deletion.recorded, 1)
+        _ = try await mac.exchange(in: world.folder)
+        let again = await mac.application(for: library, feeds: [], voices: nil)
+        XCTAssertEqual(again.feeds.feedsToAdd, [])
+        _ = try await phone.exchange(in: world.folder)
+        let onPhone = await phone.application(for: library, feeds: [show], voices: nil)
+        XCTAssertEqual(onPhone.feeds.feedsToRemove, [show.id])
     }
 
     /// Delete Feed… can't remove the old record on the Mac, and the listener subscribes again. What they do in the new
