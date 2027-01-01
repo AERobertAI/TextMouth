@@ -362,7 +362,7 @@ final class RecordingSystemPauseTests: XCTestCase {
         await harness.backend.record(seconds: 2)
         XCTAssertTrue(harness.model.chosenMicrophoneIsConnected)
 
-        // The AirPods go into their case: the list is not read again while a take is under way.
+        // The AirPods go into their case before the catalog reports the change.
         harness.catalog.connected = [TestMicrophones.builtIn]
         harness.catalog.systemDefault = TestMicrophones.builtIn.id
         XCTAssertFalse(harness.model.chosenMicrophoneIsConnected)
@@ -700,6 +700,47 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertEqual(model.service.state, .recording)
         let resumes = await backend.resumes
         XCTAssertEqual(resumes, 2, "the second change of hardware was dropped")
+    }
+
+    /// Q96. A recovery that took longer than the take belongs to that
+    /// take alone. Its failure must not pause the following recording.
+    func testFailedRecoveryOfDiscardedTakeLeavesNextTakeRecording() async throws {
+        let backend = HeldResumeBackend()
+        let announcements = SentenceLog()
+        let model = try makeModel(backend: backend, announcements: announcements)
+        await model.record()
+        await backend.holdResumes(failing: true)
+        let recovery = Task { await model.recoverCapture() }
+        let held = await waitForAHeldResume(backend)
+        XCTAssertTrue(held)
+        await model.discard()
+        await model.record()
+        await backend.releaseResumes()
+        await recovery.value
+
+        XCTAssertEqual(model.service.state, .recording)
+        XCTAssertFalse(announcements.sentences.contains { $0.contains("was disconnected") })
+        await model.discard()
+    }
+
+    /// A late successful Resume likewise cannot unpause a newer take.
+    func testResumeOfDiscardedTakeLeavesNextTakePaused() async throws {
+        let backend = HeldResumeBackend()
+        let model = try makeModel(backend: backend, announcements: SentenceLog())
+        await model.record()
+        await model.togglePause()
+        await backend.holdResumes(failing: false)
+        let resume = Task { await model.togglePause() }
+        let held = await waitForAHeldResume(backend)
+        XCTAssertTrue(held)
+        await model.discard()
+        await model.record()
+        await model.togglePause()
+        await backend.releaseResumes()
+        await resume.value
+
+        XCTAssertEqual(model.service.state, .paused)
+        await model.discard()
     }
 
     /// A take the listener pauses while capture is being started again

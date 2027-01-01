@@ -420,6 +420,11 @@ final class RecordingWindowModel: ObservableObject {
     func record() async {
         guard canRecord, let device = selectedDevice else { return }
         startNumber &+= 1
+        // Stop can finish before a previous Resume or hardware check
+        // returns. Neither owns this take's controls or its pause reason.
+        isResuming = false
+        isRecoveringCapture = false
+        systemPause = nil
         interruptionInForceSinceStart = false
         phase = .recordingControls
         skippedLevel = false
@@ -454,15 +459,18 @@ final class RecordingWindowModel: ObservableObject {
     /// does. A second press during that moment does nothing more, and a Stop
     /// meanwhile wins: the recorder resumes only a take still paused.
     func togglePause() async {
+        let start = startNumber
         switch service.state {
         case .recording:
             await service.pause()
+            guard start == startNumber, service.state == .paused else { return }
             tell(explainingSkippedLevel(RecordingWording.paused))
         case .paused where !isResuming:
             isResuming = true
-            defer { isResuming = false }
+            defer { if start == startNumber { isResuming = false } }
             tell(RecordingWording.afterPausingReaders(pauseReaders(), RecordingWording.resuming))
             try? await Task.sleep(for: announcementLead)
+            guard start == startNumber, service.state == .paused else { return }
             // Also a microphone that left while the listener had the take
             // paused, which pauses nothing and so was never said: the take
             // goes on with another, and the screen names that one.
@@ -471,7 +479,9 @@ final class RecordingWindowModel: ObservableObject {
             }
             // `recorderChanged(to:)` shows the recording status once it has
             // resumed.
-            if await service.resume() {
+            let resumed = await service.resume()
+            guard start == startNumber else { return }
+            if resumed {
                 systemPause = nil
             } else if service.state == .paused {
                 // Capture could not start again, as during a call: the take
@@ -583,10 +593,12 @@ final class RecordingWindowModel: ObservableObject {
     @discardableResult
     func pauseForSystem(_ reason: SystemPause) async -> Bool {
         guard service.state == .recording else { return false }
+        let start = startNumber
         // Set first, so the recorder's own "Paused." never replaces the reason.
         systemPause = reason
         saidInterruptionEnded = false
         await service.pause()
+        guard start == startNumber else { return false }
         guard service.state == .paused else {
             systemPause = nil
             return false
@@ -719,9 +731,9 @@ final class RecordingWindowModel: ObservableObject {
             hardwareChangedAgain = true
             return
         }
-        isRecoveringCapture = true
-        defer { isRecoveringCapture = false }
         let start = startNumber
+        isRecoveringCapture = true
+        defer { if start == startNumber { isRecoveringCapture = false } }
         repeat {
             hardwareChangedAgain = false
             guard await startSettled(start), !interruptionInForceSinceStart else { return }
@@ -731,7 +743,7 @@ final class RecordingWindowModel: ObservableObject {
             systemPause = .lostMicrophone
             tell(explainingSkippedLevel(RecordingWording.pausedForLostMicrophone(selectedMicrophoneName, kept: service.elapsed)))
             return
-        } while hardwareChangedAgain
+        } while start == startNumber && hardwareChangedAgain
     }
 
     /// Permission has no deadline. The recorder wakes us on each change,

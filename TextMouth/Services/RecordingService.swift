@@ -288,16 +288,15 @@ final class RecordingService: ObservableObject {
     ///   it holds, and Resume can be tried again.
     @discardableResult
     func resume() async -> Bool {
-        guard state == .paused else { return false }
+        guard state == .paused, let url = current?.url else { return false }
         do {
             try await backend.resume()
         } catch {
             DiagnosticLog.event(.playback, "RECORDING_RESUME_FAILED: \(Self.describe(error))")
             return false
         }
-        // A Stop, or an end of the take, that came while capture started
-        // again wins: only a take still paused resumes.
-        guard state == .paused else { return false }
+        // A later take can already be paused by the time capture answers.
+        guard state == .paused, current?.url == url else { return false }
         state = .recording
         return true
     }
@@ -310,17 +309,17 @@ final class RecordingService: ObservableObject {
     /// - Returns: how the take was left (`CaptureRecovery`).
     @discardableResult
     func recoverCapture() async -> CaptureRecovery {
-        guard state == .recording else { return .notRecording }
+        guard state == .recording, let url = current?.url else { return .notRecording }
         do {
             try await backend.resume()
-            return state == .recording ? .recording : .notRecording
+            return state == .recording && current?.url == url ? .recording : .notRecording
         } catch {
             DiagnosticLog.event(.playback, "RECORDING_RECOVERY_FAILED: \(Self.describe(error))")
             // A pause or a stop that came while capture was starting stands
             // as it is: it is not this recovery's to report.
-            guard state == .recording else { return .notRecording }
+            guard state == .recording, current?.url == url else { return .notRecording }
             await pause()
-            return state == .paused ? .pausedForFailure : .notRecording
+            return state == .paused && current?.url == url ? .pausedForFailure : .notRecording
         }
     }
 
