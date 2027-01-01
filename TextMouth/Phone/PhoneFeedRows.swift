@@ -211,17 +211,9 @@ enum PhoneFeedRows {
         return offered(actions)
     }
 
-    /// One progress update needs only the first matching entry. Avoid
-    /// allocating an index or looking past that book.
-    static func bookActions(for id: UUID, in entries: some Sequence<FeedFolderEntry>) -> [FeedItemAction] {
-        entries.firstResult { entry in
-            guard case .book(let book, let actions) = entry, book.id == id else { return nil }
-            return offered(actions)
-        } ?? []
-    }
-
-    /// One pass for a batch, retaining only the changed books' actions.
-    /// An empty array is a match too, even if a later entry offers more.
+    /// `bookRowActions(of:)` for each of the books `ids` that `entries`
+    /// lists, in one pass that ends at the last of them. The first entry of
+    /// a book counts, even one that offers nothing.
     static func actionsByBook(for ids: Set<UUID>, in entries: some Sequence<FeedFolderEntry>) -> [UUID: [FeedItemAction]] {
         var found: [UUID: [FeedItemAction]] = [:]
         for case .book(let book, let actions) in entries where ids.contains(book.id) && found[book.id] == nil {
@@ -271,6 +263,10 @@ enum PhoneFeedRows {
         var folder: FolderContents?
         /// A title search reaches the listed items of every feed.
         var matches: [SearchSection] = []
+        /// The items on the screen: the folder's own, or the search's.
+        var entries: some Sequence<FeedFolderEntry> {
+            ([folder?.listing.entries ?? []] + matches.map(\.listing.entries)).joined()
+        }
 
         /// The words that decide whether the feeds on the screen changed: the
         /// feed rows' labels, each folder's feed counts, and the feed

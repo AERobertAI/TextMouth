@@ -934,9 +934,9 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
     // MARK: - What Changes One Row by Itself (DR27, FR43, FU60)
 
-    /// Count visits directly. A batch sees each entry at most once and
-    /// takes the first match, just like the single-change lookup. Print
-    /// both costs beside the FU60 timings without a machine-speed limit.
+    /// Count visits directly. A batch sees each entry at most once, a
+    /// single change none after its own, and both take the first match.
+    /// Print both costs beside the FU60 timings without a speed limit.
     func testOnePassForAThousandChangedFeedBooks() throws {
         let feed = UUID()
         let books = (0..<1_000).map { PhoneLibraryFixture.audiobook("Recording \($0)") }
@@ -955,10 +955,10 @@ final class PhoneLibraryRowsTests: XCTestCase {
             return entry
         }
         let start = clock.now
-        let single = PhoneFeedRows.bookActions(for: middle.id, in: counted)
+        let single = PhoneFeedRows.actionsByBook(for: [middle.id], in: counted)
         let singleTime = clock.now - start
         XCTAssertEqual(visits, 501)
-        XCTAssertEqual(single.map(\.command), [.markPlayed])
+        XCTAssertEqual(single[middle.id]?.map(\.command), [.markPlayed])
 
         visits = 0
         let batchStart = clock.now
@@ -966,14 +966,14 @@ final class PhoneLibraryRowsTests: XCTestCase {
         let batchTime = clock.now - batchStart
         XCTAssertEqual(visits, 1_000)
         XCTAssertEqual(all.count, ids.count)
-        XCTAssertEqual(all[middle.id], single)
+        XCTAssertEqual(all[middle.id], single[middle.id])
         print("PHONE_ROWS_TIMING: 1,000 feed books, single \(singleTime), batch \(batchTime)")
 
         // Ask for a missing ID too, so both copies are visited even if
         // collection stops as soon as every requested ID is found.
         let repeated = entries + [.book(middle, actions: [])]
         let subset = PhoneFeedRows.actionsByBook(for: [UUID(), middle.id], in: repeated)
-        XCTAssertEqual(subset, [middle.id: single])
+        XCTAssertEqual(subset, single)
         let reversed = PhoneFeedRows.actionsByBook(for: [UUID(), middle.id], in: repeated.reversed())
         XCTAssertEqual(reversed, [middle.id: []])
     }

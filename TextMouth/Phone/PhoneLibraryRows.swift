@@ -521,27 +521,12 @@ final class PhoneLibraryRows: ObservableObject {
         guard !bookIDs.isEmpty else { return }
         var built = sections
         var isChanged = false
-        // Build no index for a single change or for changes off screen.
-        // The temporary index spans the matching feeds of a title search.
-        lazy var actionsByBook: [UUID: [FeedItemAction]] = {
-            if let folder = contents.feeds.folder {
-                return PhoneFeedRows.actionsByBook(for: bookIDs, in: folder.listing.entries)
-            }
-            let entries = contents.feeds.matches.lazy.map(\.listing.entries).joined()
-            return PhoneFeedRows.actionsByBook(for: bookIDs, in: entries)
-        }()
+        // Read from the feeds once for all of them, and not at all for changes off screen (FU153).
+        lazy var feedActions = PhoneFeedRows.actionsByBook(for: bookIDs, in: contents.feeds.entries)
         for section in built.indices {
             for (place, row) in built[section].rows.enumerated() {
                 guard case .book(let id) = row.id, bookIDs.contains(id), let book = library.bookByID(id) else { continue }
-                let actions: [FeedItemAction]
-                if bookIDs.count > 1 {
-                    actions = actionsByBook[id] ?? []
-                } else {
-                    let listing = contents.feeds.folder?.listing
-                        ?? contents.feeds.matches.first { $0.feedID == book.feedLink?.feedID }?.listing
-                    actions = listing.map { PhoneFeedRows.bookActions(for: id, in: $0.entries) } ?? []
-                }
-                let fresh = bookRow(book, in: contents, feedActions: actions)
+                let fresh = bookRow(book, in: contents, feedActions: feedActions[id] ?? [])
                 guard fresh != row else { continue }
                 built[section].rows[place] = fresh
                 isChanged = true
@@ -645,9 +630,7 @@ final class PhoneLibraryRows: ObservableObject {
         /// rules to both, keeping the count of ordinary books separate.
         var booksForChanges: [Book] {
             var listed = books
-            for match in feeds.matches {
-                for case .book(let book, _) in match.listing.entries { listed.append(book) }
-            }
+            for case .book(let book, _) in feeds.matches.map(\.listing.entries).joined() { listed.append(book) }
             return listed
         }
         /// The field the books are sorted by, which decides letter sections.
