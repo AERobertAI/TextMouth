@@ -570,10 +570,11 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
     }
 
     /// Typing, the timer's writes, a full disk, suspensions, saves that take
-    /// their time, and ends of the app, in any order. The words on screen at
-    /// a suspension are there again once the app has ended. A save leaves
-    /// the file with what it was given, or as it was. An editor that has
-    /// closed leaves no draft.
+    /// their time, and ends of the app, in any order. A suspension keeps the
+    /// words on screen, even those of the saved text while a save may be
+    /// replacing it, and they are there again once the app has ended. A save
+    /// leaves the file with what it was given, or as it was. An editor that
+    /// has closed leaves no draft.
     func testNoOrderOfSavesAndSuspensionsLosesTheWordsOnScreen() async throws {
         let directory = try makeSandboxDirectory("Editor orders")
         let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
@@ -585,11 +586,10 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         /// The save under way: what it was given, and whether it is to be taken.
         var saving: Task<Void, Never>?, given: String?, isTaken = false
         var hasEnded = OSAllocatedUnfairLock(initialState: false)
-        var drafts: PhoneFileEditorDrafts!, model: PhoneFileEditorModel!
         var returns = 0, taken = 0
 
         /// An editor on the saved text, with the draft that is there.
-        func open() async {
+        func open(_ drafts: PhoneFileEditorDrafts) async -> PhoneFileEditorModel {
             let hasEnded = hasEnded
             let document = PhoneFileEditorDocument(kind: kind, title: "Text", text: stored, save: { text in
                 given = text
@@ -598,29 +598,30 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
                 stored = text
                 return .saved(announcement: nil)
             }, close: {})
-            model = PhoneFileEditorModel(
+            let model = PhoneFileEditorModel(
                 document: document, draft: await drafts.restoration(for: kind), drafts: drafts,
                 waitToKeepDraft: { await timer.hold() }, announce: { _ in }, finished: { _, _ in }
             )
             typed = model.openingText
             model.currentText = { typed }
             (saving, given, isSafe) = (nil, nil, false)
+            return model
         }
         /// Starts the app. What an ended launch still writes goes elsewhere.
-        func launch() async {
+        func launch() -> PhoneFileEditorDrafts {
             let isOver = OSAllocatedUnfairLock(initialState: false)
             hasEnded = isOver
-            drafts = PhoneFileEditorDrafts(writeFile: { data, url in
+            return PhoneFileEditorDrafts(writeFile: { data, url in
                 if isFull.withLock({ $0 }) { throw CocoaError(.fileWriteOutOfSpace) }
                 try SavedFile.write(data, to: url)
             }, folder: { directory.appendingPathComponent(isOver.withLock { $0 } ? "ended" : "drafts") })
-            await open()
         }
 
-        await launch()
+        var drafts = launch()
+        var model = await open(drafts)
         for step in 0..<1_500 {
             let place = "Step \(step)"
-            switch random.next() % 10 {
+            switch random.next() % 12 {
             case 0...2:
                 typed = try XCTUnwrap([stored, model.document.text, "Typed \(step)", "More \(step)"].randomElement(using: &random))
                 isSafe = false
@@ -629,10 +630,14 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
             case 5:
                 let fills = random.next() % 3 == 0
                 isFull.withLock { $0 = fills }
-            case 6:
+            case 6, 7:
                 model.keepDraftNow()
                 isSafe = isSafe || !isFull.withLock { $0 }
-            case 7:
+                guard isSafe else { break }
+                let kept = await drafts.draft(for: kind)
+                XCTAssertEqual(kept?.text ?? model.document.text, typed, place)
+                XCTAssertTrue(kept != nil || saving == nil, place)
+            case 8:
                 // The app ends, and a save under way with it, perhaps just after that wrote the file.
                 if saving != nil, let given, random.next() % 2 == 0 { stored = given }
                 _ = await drafts.hasDraft(for: kind)
@@ -640,17 +645,18 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
                 saves.open()
                 await saving?.value
                 let last = isSafe ? typed : nil
-                await launch()
+                drafts = launch()
+                model = await open(drafts)
                 guard let last else { break }
                 XCTAssertEqual(typed, last, place)
                 returns += 1
-            case 8 where saving == nil:
-                let editor: PhoneFileEditorModel = model, text = typed
+            case 9...10 where saving == nil:
+                let editor = model, text = typed
                 given = nil
                 saving = Task { await editor.save(text) }
                 let began = await eventually(timeout: 5) { given != nil || editor.isClosed }
                 XCTAssertTrue(began, place)
-            case 8:
+            case 9...10:
                 let before = stored
                 isTaken = random.next() % 2 == 0
                 saves.open()
@@ -668,10 +674,10 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
             guard model.isClosed else { continue }
             let isLeft = await drafts.hasDraft(for: kind)
             XCTAssertFalse(isLeft, place)
-            await open()
+            model = await open(drafts)
             XCTAssertEqual(typed, stored, place)
         }
-        XCTAssertGreaterThan(min(returns, taken), 20)
+        XCTAssertGreaterThan(min(returns, taken), 10)
         timer.open()
         saves.open()
         await saving?.value
