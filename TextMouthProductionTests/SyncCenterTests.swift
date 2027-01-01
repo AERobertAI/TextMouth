@@ -1476,8 +1476,8 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(files.loadDevice()?.deviceID, device)
     }
 
-    /// A Keep on All Devices that couldn't be saved is taken back in the rows, and the listener hears that it wasn't saved. The
-    /// next try works (B416).
+    /// A Keep on All Devices that couldn't be saved is taken back in the rows, the listener hears that it wasn't saved, and
+    /// choosing it again works (B416).
     func testAKeepThatCouldNotBeSavedIsTakenBackAndSaid() async throws {
         let book = SyncTestFixtures.book(title: "Tide Tables")
         let (world, _) = try await makeDriveWorld(books: [book])
