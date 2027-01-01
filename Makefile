@@ -318,8 +318,8 @@ full-build-note:
 install: SIZE_PROFILE = full
 install: full-build-note build
 	@echo "==> Installing to $(INSTALL_DIR)/$(APP_NAME).app..."
-	@rm -rf "$(INSTALL_DIR)/$(APP_NAME).app"
-	cp -R "$(APP_BUNDLE)" "$(INSTALL_DIR)/$(APP_NAME).app"
+	@# The app that is there stays until the new one is whole (TL137)
+	python3 -I -B Scripts/install-app.py "$(APP_BUNDLE)" "$(INSTALL_DIR)/$(APP_NAME).app"
 	@# Register the app with Launch Services so Open With menus update
 	"$(LSREGISTER)" -f "$(INSTALL_DIR)/$(APP_NAME).app"
 	@Scripts/keep-installed-dsym.sh "$(INSTALL_DIR)/$(APP_NAME).app" "$(BUILT_APP).dSYM" \

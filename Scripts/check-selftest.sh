@@ -15,8 +15,9 @@
 # target, whose swift command is then a stub that records what it was handed,
 # and one prints its build target's commands (make -n) without running them.
 # The install cases run the Makefile's install and uninstall targets, and the
-# Scripts/keep-installed-dsym.sh that install runs, without building (make -o
-# build) and never touching /Applications: the app goes to the case's own
+# two scripts that install runs (install-app.py, whose failures
+# test_install_app.py tests, and keep-installed-dsym.sh), without building (make
+# -o build) and never touching /Applications: the app goes to the case's own
 # Applications folder, Launch Services' tool is a stub that records its call,
 # and dwarfdump is a stub that reads the UUIDs the case planted. The signing
 # cases run Scripts/make-signing-identity.sh: one for real, twice, against a
@@ -1908,7 +1909,7 @@ run_make_install() {
   fi
   copy_makefile
   mkdir -p "$sandbox/Scripts" "$sandbox/Applications"
-  cp "$ROOT/Scripts/keep-installed-dsym.sh" "$sandbox/Scripts/keep-installed-dsym.sh"
+  cp "$ROOT/Scripts/keep-installed-dsym.sh" "$ROOT/Scripts/install-app.py" "$sandbox/Scripts/"
   output=$(cd "$sandbox" && env PATH="$STUBS:$PATH" STUB_LOG="$stub_log" \
       "$REAL_MAKE" -s -o build "$target" \
       INSTALL_DIR="$sandbox/Applications" LSREGISTER="$STUBS/lsregister" 2>&1)
