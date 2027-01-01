@@ -331,6 +331,27 @@ final class LostWebBookTests: XCTestCase {
         XCTAssertEqual(try attached(), edit)
     }
 
+    /// The archive still lists both files, but zero bytes cannot restore
+    /// the sound the listener has. Check before any conversion would run.
+    func testAnEmptyCorrectionCannotReplaceLosslessSound() throws {
+        let track = try makeSandboxDirectory("web-wavpack").appendingPathComponent("Lesson.wv")
+        let side = track.deletingPathExtension().appendingPathExtension("wvc")
+        try Data([1]).write(to: track)
+        try Data([2]).write(to: side)
+        var source = WebSource(address: Self.address.appendingPathComponent("Lessons.zip"))
+        source.archiveMember = [track.lastPathComponent]
+        var origin = try ArchiveCompanions.origin(for: track, web: WebImportOrigin(source: source), checksum: nil)
+        XCTAssertEqual(origin.source.companionDigests?[side.lastPathComponent], try FileDigest.sha256(of: side))
+        var held = Book(title: "Lesson", format: .audio, filePath: track.path, md5Hash: "original")
+        held.webSource = origin.source
+        origin.isReload = true
+        origin.heldBook = held
+        try Data().write(to: side)
+        XCTAssertThrowsError(try ArchiveCompanions.origin(for: track, web: origin, checksum: nil)) { error in
+            XCTAssertTrue(error.localizedDescription.contains(side.lastPathComponent))
+        }
+    }
+
     // MARK: - Lost book fixtures
 
     /// Deletes the package of `book`, and the folder that held it, as Finder does.

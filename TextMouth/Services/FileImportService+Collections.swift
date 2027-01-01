@@ -114,7 +114,10 @@ struct ArchiveCompanions {
         if format == .mobi || format == .audio {
             let pages = format == .mobi ? KindlePageFile.companion(of: file) : nil
             let caption = format == .audio ? TranscriptPairing.besideFile(file).foundFile(forTrack: file.lastPathComponent) : nil
-            let correction = format == .audio ? OwnAudioConverter.companion(of: file) : nil
+            var correction = format == .audio ? OwnAudioConverter.companion(of: file) : nil
+            // WavPackDecoder reads a hybrid track with an empty correction
+            // as lossy, just as it does when the correction is absent.
+            if let side = correction, FileStamp(of: side)?.byteCount == 0 { correction = nil }
             var digests: [String: String] = [:]
             for url in [pages, caption?.url, correction].compactMap({ $0 }) {
                 do {
