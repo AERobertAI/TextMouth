@@ -88,7 +88,8 @@ That heading's start is carried like a place, and a new heading there takes the 
 - its label is the skip's, or the skipped section continues in it, or most of the skipped heading's words went into it.
 
 Among several, the label decides, then the level, so a re-levelled heading keeps its skip.
-Failing that, the one new heading of its level with its label takes the skip unless the diff makes it another section; otherwise the skip waits, unchanged.
+Failing that, the one new heading of its level with its label takes the skip unless the diff makes it another section; failing that, the heading of its number, when both texts have as many headings of the same levels and most of that section's words came from the skipped one's.
+Otherwise the skip waits, unchanged.
 The relocator takes both texts' headings together, or neither (the initializers for places alone let every skip wait).
 Its relocate(_:) returns the places to save (anchors captured anew), how each was found, and the counts for the PLACES_RELOCATED line (Counts.logLine(title:)).
 A moved position's date is `ReadingPosition.dateOnceMoved` ([its rule](package-records.md#the-reading-state-of-a-record-and-its-row)).
