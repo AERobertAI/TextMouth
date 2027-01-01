@@ -130,7 +130,10 @@ struct BookSettingsLayout: Equatable, Sendable {
         /// What every book has: who wrote it, the feed it is in, its series,
         /// and its narrator.
         func common(author: BookInfoDetail, _ details: NamedDetails, _ publication: BookPublication, isbn: String) -> [BookInfoDetail] {
-            [
+            let contributors = (details.contributors ?? []).map {
+                $0.role.isEmpty ? $0.name : SentenceWording.labelled($0.name, $0.role)
+            }
+            return [
                 BookInfoDetail(label: Words.titleField, value: book.title),
                 BookInfoDetail(label: author.label, value: Book.displayAuthor(
                     Book.authorCredit(first: author.value, listed: details.authors, full: true)
@@ -143,6 +146,11 @@ struct BookSettingsLayout: Equatable, Sendable {
                 BookInfoDetail(label: Words.publicationDateField, value: publication.publicationDate),
                 BookInfoDetail(label: Words.isbnRow, value: isbn),
                 BookInfoDetail(label: Words.languageRow, value: publication.language),
+                BookInfoDetail(label: BookDetailsWording.translator, value: CountWording.list(details.translators ?? [])),
+                BookInfoDetail(label: BookDetailsWording.description, value: details.bookDescription ?? ""),
+                BookInfoDetail(label: BookDetailsWording.subject, value: CountWording.list(details.subjects ?? [])),
+                BookInfoDetail(label: BookDetailsWording.editor, value: CountWording.list(details.editors ?? [])),
+                BookInfoDetail(label: BookDetailsWording.contributor, value: CountWording.list(contributors)),
             ]
         }
         let facts: [BookInfoDetail] = switch info {

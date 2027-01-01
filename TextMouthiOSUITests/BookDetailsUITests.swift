@@ -31,6 +31,26 @@ final class BookDetailsUITests: TextMouthUITestCase {
         closeSheet(titled: "Edit Details", with: "Cancel", in: app)
     }
 
+    /// All credits are in the same form. Even an empty list offers Add,
+    /// and leaving after adding a role must not create an empty credit.
+    func testAContributorHasASeparateRoleAndCancelLeavesNoDraft() throws {
+        let file = try writeFileToSend(named: "List.txt", data: Data("First item.\n".utf8))
+        let app = try launchIntoTheReader(sendingBookAt: file)
+        try openBookSettings(in: app)
+        _ = try openEditDetails(in: app)
+        let add = app.buttons["Add Contributor"]
+        let role = app.descendants(matching: .any)["Role"].firstMatch
+        try scrollToTheRun(from: add, through: add, in: app)
+        tap(add, until: role, in: app, what: "Add Contributor")
+        try scrollToTheRun(from: role, through: role, in: app)
+        XCTAssertTrue(role.exists)
+        closeSheet(titled: "Edit Details", with: "Cancel", in: app)
+        _ = try openEditDetails(in: app)
+        try scrollToTheRun(from: add, through: add, in: app)
+        XCTAssertFalse(role.exists)
+        closeSheet(titled: "Edit Details", with: "Cancel", in: app)
+    }
+
     /// A series typed into Edit Details stands in Book Settings once it is
     /// saved, and is there when the fields are opened again, in a field that
     /// says "edited by hand". The number beside it, left alone, does not say

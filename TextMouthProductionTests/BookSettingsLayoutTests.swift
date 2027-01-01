@@ -146,6 +146,22 @@ final class BookSettingsLayoutTests: XCTestCase {
         }
     }
 
+    /// Every entry is in full information. Keep commas in a subject and
+    /// keep the role beside the person it belongs to.
+    func testFullInformationDoesNotShortenTheNewDetails() {
+        var named = NamedDetails()
+        named.setContributors([.init("B. Webb", role: "trl"), .init("S. Cole", role: "edt"), .init("J. Das", role: "ill")])
+        named.subjects = ["Maps, early", "Europe"]
+        named.bookDescription = "Part one.\n\nPart two."
+        let row = book(.txt) { $0.details = BookDetails(named) }
+        let facts = Layout(of: row, info: .simple).facts
+        XCTAssertEqual(facts.first { $0.label == "Translator" }?.value, "B. Webb")
+        XCTAssertEqual(facts.first { $0.label == "Editor" }?.value, "S. Cole")
+        XCTAssertEqual(facts.first { $0.label == "Contributor" }?.value, "J. Das: ill")
+        XCTAssertEqual(facts.first { $0.label == "Description" }?.value, named.bookDescription)
+        XCTAssertEqual(facts.first { $0.label == "Subject" }?.value, "Maps, early and Europe")
+    }
+
     /// A row says how many names remain, but Book Settings gives the
     /// listener every name in order, including the comma in a surname.
     func testAllAuthorsInDetailsAndTwoInTheRow() throws {

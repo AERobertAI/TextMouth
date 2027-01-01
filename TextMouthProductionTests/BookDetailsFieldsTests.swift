@@ -57,6 +57,27 @@ final class BookDetailsFieldsTests: XCTestCase {
         }
     }
 
+    /// There is one control per entry, with a contributor's role paired
+    /// with the right name and a button for every list, including empty ones.
+    func testContributorAndSubjectFieldsKeepTheirPositions() throws {
+        var named = NamedDetails()
+        named.setContributors([.init("F. Das", role: "trl"), .init("D. Berg", role: "ill"), .init("J. Hughes")])
+        named.subjects = ["Reference", "Maps, early"]
+        var book = Self.book(.txt, BookDetails(named))
+        book.markEditedByHand([.translators])
+        let sheet = SimpleDetailsEditor(book: book, library: LibraryViewModel(initializeServices: false))
+        try withHostedControls(sheet) { controls in
+            let labels = controls.filter { $0.role == .textField }.map(\.label)
+            XCTAssertTrue(labels.contains("Translator, edited by hand"), "\(labels)")
+            XCTAssertTrue(labels.contains("Subject, 2 of 2"), "\(labels)")
+            XCTAssertEqual(Array(labels.suffix(4)), ["Contributor, 1 of 2", "Role, 1 of 2", "Contributor, 2 of 2", "Role, 2 of 2"])
+            let buttons = controls.filter { $0.role == .button }.map(\.label)
+            for name in ["Translator", "Editor", "Subject", "Contributor"] {
+                XCTAssertTrue(buttons.contains("Add \(name)"), "\(buttons)")
+            }
+        }
+    }
+
     /// The sheet of a text book has the series and its number after the
     /// author, and a narrator only for a book that has one or whose narrator
     /// the person cleared. What the person typed says so.

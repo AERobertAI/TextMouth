@@ -66,6 +66,27 @@ struct BookDetailsFields<Line: View>: View {
             Text(MetadataEditorWording.languageHint)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        entries(BookDetailsWording.translator, .translators, $details.translators)
+        // A description can contain paragraphs. The one-line phone
+        // control deliberately drops line breaks in titles and names.
+        LabeledContent {
+            TextEditor(text: Binding(get: { details.bookDescription ?? "" }, set: { details.bookDescription = $0 }))
+                .frame(minHeight: 90)
+                .accessibilityLabel(MetadataEditorWording.fieldLabel(BookDetailsWording.description, for: .bookDescription, in: editedByHand))
+        } label: {
+            Text(BookDetailsWording.description).accessibilityHidden(true)
+        }
+        entries(BookDetailsWording.subject, .subjects, $details.subjects)
+        entries(BookDetailsWording.editor, .editors, $details.editors)
+        BookNameFields(contributors: $details.contributors, typed: editedByHand)
+    }
+
+    /// An absent list has just its Add button until the first entry.
+    private func entries(_ name: String, _ field: Book.MetadataField, _ values: Binding<[String]?>) -> some View {
+        BookNameFields(name: name, label: name, field: field, typed: editedByHand,
+                       names: values.wrappedValue ?? [], showsEmptyRow: false) {
+            values.wrappedValue = NamedDetails.names($0)
+        }
     }
 }
 
@@ -76,6 +97,7 @@ struct BookNameFields: View {
     private struct Row: Identifiable {
         let id = UUID()
         var text: String
+        var role = ""
     }
 
     @State private var rows: [Row]
@@ -84,18 +106,38 @@ struct BookNameFields: View {
     private let label: String
     private let field: Book.MetadataField
     private let typed: Set<Book.MetadataField>
-    private let change: ([String]) -> Void
+    private let change: ([Row]) -> Void
 
     /// Keep a blank field where the single-line editor always had one.
     init(name: String, label: String, field: Book.MetadataField, typed: Set<Book.MetadataField>,
          names: [String], showsEmptyRow: Bool, change: @escaping ([String]) -> Void) {
+        let initial = names.isEmpty && showsEmptyRow ? [""] : names
+        self.init(name: name, label: label, field: field, typed: typed, rows: initial.map { Row(text: $0) }) {
+            change($0.map(\.text))
+        }
+    }
+
+    /// Move and remove a role with the name it describes. A blank name
+    /// alone is never a contributor, even if a role is present.
+    init(contributors: Binding<[NamedDetails.Contributor]?>, typed: Set<Book.MetadataField>) {
+        let rows = (contributors.wrappedValue ?? []).map { Row(text: $0.name, role: $0.role) }
+        self.init(name: BookDetailsWording.contributor, label: BookDetailsWording.contributor,
+                  field: .contributors, typed: typed, rows: rows) { rows in
+            var seen = Set<NamedDetails.Contributor>()
+            contributors.wrappedValue = rows.map { NamedDetails.Contributor($0.text, role: $0.role) }
+                .filter { !$0.name.isEmpty && seen.insert($0).inserted }
+        }
+    }
+
+    /// Keep a stable draft separate from the normalized, saveable list.
+    private init(name: String, label: String, field: Book.MetadataField, typed: Set<Book.MetadataField>,
+                 rows: [Row], change: @escaping ([Row]) -> Void) {
         self.name = name
         self.label = label
         self.field = field
         self.typed = typed
         self.change = change
-        let initial = names.isEmpty && showsEmptyRow ? [""] : names
-        _rows = State(initialValue: initial.map { Row(text: $0) })
+        _rows = State(initialValue: rows)
     }
 
     /// An audiobook calls its author the artist. Every kind keeps the
@@ -117,10 +159,15 @@ struct BookNameFields: View {
             let place = ImportDecisionWording.counted(rows.count > 1 ? name : label, position: index + 1, total: rows.count)
             let commands = actions(for: row, at: index, place: place)
             VStack(alignment: .leading) {
-                textField(row, place: place)
+                textField(row, at: index, key: \.text, title: name, place: place)
                     .focused($editing, equals: row.id)
                     .accessibilityLabel(MetadataEditorWording.fieldLabel(place, for: field, in: typed))
                     .voiceOverActions(commands + [addAction])
+                if field == .contributors {
+                    let role = ImportDecisionWording.counted(BookDetailsWording.role, position: index + 1, total: rows.count)
+                    textField(row, at: index, key: \.role, title: BookDetailsWording.role, place: role)
+                        .accessibilityLabel(MetadataEditorWording.fieldLabel(role, for: field, in: typed))
+                }
                 HStack {
                     ForEach(Array(commands.enumerated()), id: \.offset) { _, command in
                         Button(action: command.perform) {
@@ -131,7 +178,7 @@ struct BookNameFields: View {
                                 #endif
                         }
                         .accessibilityLabel(SentenceWording.labelled(command.name, place))
-                        .accessibilityHint(row.text)
+                        .accessibilityValue(row.text)
                         .help(command.name)
                     }
                 }
@@ -144,14 +191,22 @@ struct BookNameFields: View {
 
     /// Use the same native field as the rest of the form. Look up by ID on
     /// each change, so a late edit cannot land in a former neighbour.
-    private func textField(_ row: Row, place: String) -> some View {
-        let text = Binding(get: { row.text }, set: { value in
-            guard let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
-            rows[index].text = value.filter { !$0.isNewline }
-            change(rows.map(\.text))
+    private func textField(_ row: Row, at index: Int, key: WritableKeyPath<Row, String>, title: String, place: String) -> some View {
+        /// A move can arrive between two input events. Prefer the usual
+        /// index, and find the row again after a move.
+        func position() -> Int? {
+            if rows.indices.contains(index), rows[index].id == row.id { return index }
+            return rows.firstIndex { $0.id == row.id }
+        }
+        let text = Binding(get: {
+            position().map { rows[$0][keyPath: key] } ?? row[keyPath: key]
+        }, set: { value in
+            guard let current = position() else { return }
+            rows[current][keyPath: key] = value.filter { !$0.isNewline }
+            change(rows)
         })
         #if os(macOS)
-        return TextField(name, text: text)
+        return TextField(title, text: text)
         #else
         return TextField(place, text: text, axis: .vertical).lineLimit(1...6)
         #endif
@@ -179,7 +234,7 @@ struct BookNameFields: View {
         result.append(VoiceOverAction(LibraryViewEditorWording.removeTitle, systemImage: "minus.circle") {
             guard let current = rows.firstIndex(where: { $0.id == row.id }) else { return }
             let removed = rows.remove(at: current)
-            change(rows.map(\.text))
+            change(rows)
             VoiceOverAnnouncer.announce(BookDetailsWording.removedName(removed.text.nonBlank ?? place))
         })
         return result
@@ -189,13 +244,49 @@ struct BookNameFields: View {
     private func move(_ row: Row, by step: Int) {
         guard let index = rows.firstIndex(where: { $0.id == row.id }), rows.indices.contains(index + step) else { return }
         rows.swapAt(index, index + step)
-        change(rows.map(\.text))
+        change(rows)
         VoiceOverAnnouncer.announce(ImportDecisionWording.counted(row.text.nonBlank ?? name, position: index + step + 1, total: rows.count))
     }
 }
 
 /// The names of the lines, which VoiceOver reads as their labels.
 enum BookDetailsWording {
+    /// A translator's name in the list and the full information.
+    static var translator: String {
+        // Translators: Name of someone who translated the book.
+        InterfaceText.line("bookDetails.translator", "Translator")
+    }
+
+    /// A summary of the book, including paragraph breaks.
+    static var description: String {
+        // Translators: Label of a book's full description.
+        InterfaceText.line("bookDetails.description", "Description")
+    }
+
+    /// One topic in the book's list of subjects.
+    static var subject: String {
+        // Translators: A topic covered by the book.
+        InterfaceText.line("bookDetails.subject", "Subject")
+    }
+
+    /// A credited editor, as distinct from the editing screen.
+    static var editor: String {
+        // Translators: A person who edited the book.
+        InterfaceText.line("bookDetails.editor", "Editor")
+    }
+
+    /// A person with a different or unspecified role.
+    static var contributor: String {
+        // Translators: A person who contributed to the book.
+        InterfaceText.line("bookDetails.contributor", "Contributor")
+    }
+
+    /// What a contributor did for the book.
+    static var role: String {
+        // Translators: A contributor's role in producing the book.
+        InterfaceText.line("bookDetails.role", "Role")
+    }
+
     /// Add to the named list, even when it has no rows yet.
     static func addName(_ field: String) -> String {
         // Translators: Add to a list in Edit Details. %@: singular field label, e.g. Author.
