@@ -207,6 +207,10 @@ actor SyncEngine {
     /// (never adopted, and never deleted), and empty registers, cursors, baseline, and clock, so the library is
     /// recorded afresh as a joining one. Returns the new state.
     private static func startNewIdentity(local: SyncLocalFiles, identity: SyncDeviceIdentity, replacing old: SyncDeviceState?) throws -> SyncDeviceState {
+        // Until all the rest is as new, the state is no install's: after a stop or a failed write in between, the next start
+        // comes here again. It would keep the old clock, whose stamps for the old ID no backup or removal may use.
+        var state = SyncDeviceState(deviceID: UUID().uuidString.lowercased(), incarnation: UUID(), installID: "", lastSeq: 0)
+        try local.saveDevice(state)
         let fileManager = FileManager.default
         if fileManager.fileExists(atPath: local.outboxFolder.path) {
             // Even when device.json is damaged, so no old file is adopted under the new ID.
@@ -214,13 +218,13 @@ actor SyncEngine {
             try fileManager.moveItem(at: local.outboxFolder, to: local.root.appendingPathComponent(name, isDirectory: true))
         }
         try local.prepare()
-        let state = SyncDeviceState(deviceID: UUID().uuidString.lowercased(), incarnation: UUID(), installID: identity.installID, lastSeq: 0)
-        try local.saveDevice(state)
         try local.write(SyncOutboxIndex(), to: local.outboxIndexURL)
         try local.saveRegisters(SyncRegisters())
         try local.saveCursors(SyncCursors())
         try local.saveBaseline(SyncProjection())
         try local.saveClock(SyncClock(device: state.deviceID))
+        state.installID = identity.installID
+        try local.saveDevice(state)
         return state
     }
 

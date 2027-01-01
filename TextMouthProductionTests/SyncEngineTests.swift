@@ -1450,6 +1450,33 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(kept, [book])
     }
 
+    /// TextMouth stops, or the disk is full, half way through a change of identity. The next start makes the change anew: with
+    /// the clock of the old ID this device's backups would be refused for good.
+    func testAChangeOfIdentityStoppedHalfWayIsMadeAnew() async throws {
+        let row = SyncTestFixtures.book()
+        for name in ["outbox.json", "registers.json", "cursors.json", "baseline.json", "clock.json"] {
+            let files = local(try makeSandboxDirectory("sync-half-identity"), "mac")
+            let old = try SyncEngine(local: files, identity: identity())
+            try await old.record(library: SyncTestFixtures.library(books: [row]))
+            try files.saveCursors(SyncCursors())
+            // A folder in the place of the file refuses its replacement.
+            let url = files.root.appendingPathComponent(name), before = try Data(contentsOf: url)
+            try FileManager.default.removeItem(at: url)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+            XCTAssertThrowsError(try SyncEngine(local: files, identity: identity(install: "install-2")), name)
+            try FileManager.default.removeItem(at: url)
+            try before.write(to: url)
+
+            let restored = try SyncEngine(local: files, identity: identity(install: "install-2"))
+            let pending = await restored.pendingChanges()
+            XCTAssertEqual(pending, 0, name)
+            try await restored.record(library: SyncTestFixtures.library(books: [row]))
+            let scan = await restored.beginBackup()
+            let sent = try await restored.recordContent(SyncTestFixtures.content(of: row), for: row.id, replacing: nil, scanned: scan)
+            XCTAssertTrue(sent, name)
+        }
+    }
+
     /// Only this metadata save fails. A directory at its name refuses atomic replacement while the change file
     /// can still be written. Put back the previous metadata as a failed write would leave it (B415).
     private func failKeepSave(on engine: SyncEngine, at url: URL) async throws {
