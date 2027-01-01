@@ -808,18 +808,31 @@ actor SyncEngine {
         return now().timeIntervalSince(last) >= snapshotInterval && device.lastSeq > (device.lastSnapshotSeq ?? 0)
     }
 
-    /// Looks at this device's own folder in the store: files past what this device wrote, or of another
-    /// incarnation, mean its library was restored or copied from an older state, so it takes a new identity (section 3).
-    private func checkOwnFolder(_ folder: SyncFolder) async -> Bool {
+    /// Verify the writer before publishing a sequence. If a restored copy advertised its next change
+    /// first, readers would wait forever for a file the new identity never sends under the old one (B496).
+    /// Returns the matching files so the copy needn't download them again.
+    private func verifyOwnFolder(_ folder: SyncFolder) async throws -> Set<String> {
         let own = folder.deviceFolder(outbox.device.deviceID)
-        guard let listing = try? folder.access.list(own) else { return false }
+        let listing: [SyncFolderItem]
+        do {
+            listing = try folder.access.list(own)
+        } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
+            return [] // A new device's first publication makes the folder.
+        } catch SyncProblem.folderMissing {
+            return [] // The iPhone maps a missing folder to this problem.
+        }
         let files = listing.compactMap { item in SyncNames.parseChangeFile(item.name).map { (seq: $0.seq, name: item.name) } }
-        guard let newest = files.max(by: { $0.seq < $1.seq }) else { return false }
-        if newest.seq > outbox.device.lastSeq { return true }
-        // Another incarnation in the newest file, where it can be read.
-        guard let data = try? await folder.access.read(own.appendingPathComponent(newest.name), within: .seconds(10)),
-              let file = try? SyncFormats.decodeChangeFile(data, named: newest.name) else { return false }
-        return file.incarnation != outbox.device.incarnation
+        guard let newest = files.max(by: { $0.seq < $1.seq }) else { return [] }
+        if newest.seq > outbox.device.lastSeq { throw SyncOutboxConflict.anotherWriter(seq: newest.seq) }
+        let verified = try await outbox.verifiedPresent(in: own, using: folder.access, publishing: Set(listing.map(\.name)))
+        // A copy already sent on a previous run can also reveal a different incarnation.
+        if !verified.contains(newest.name),
+           let data = try? await folder.access.read(own.appendingPathComponent(newest.name), within: .seconds(10)),
+           let file = try? SyncFormats.decodeChangeFile(data, named: newest.name),
+           file.incarnation != outbox.device.incarnation {
+            throw SyncOutboxConflict.anotherWriter(seq: newest.seq)
+        }
+        return verified
     }
 
     /// Writes a snapshot of every value this device knows into the outbox when one is due.
@@ -837,29 +850,30 @@ actor SyncEngine {
     /// folder problem is thrown after what could be done locally is saved.
     func exchange(in folder: SyncFolder, readsOthers: Bool = true, limits: SyncReadLimits = SyncReadLimits()) async throws -> SyncExchangeResult {
         var result = SyncExchangeResult()
-        // Whether or not this run reads: a restored library must not send under an identity another writer holds.
-        if await checkOwnFolder(folder) {
+        // A recording may arrive while verification waits. Advertise only the sequence we checked.
+        var publishing = outbox.device
+        let verified: Set<String>
+        do {
+            verified = try await verifyOwnFolder(folder)
+        } catch is SyncOutboxConflict {
+            // Leave both the other writer's files and its device.json alone. Only the new ID publishes.
             try takeNewIdentity()
             result.tookNewIdentity = true
+            publishing = outbox.device
+            verified = []
+        } catch {
+            // Before publishing we stop at the first unreadable copy. Keep the existing warning
+            // for a file that has held up several runs.
+            noteUnreadableCopies(1)
+            throw error
         }
-        try await publishDevice(in: folder)
+        try await publishDevice(publishing, in: folder)
+        let deviceFolder = folder.deviceFolder(publishing.deviceID)
         // Half-made files a crash left beside this device's own are cleared.
-        folder.access.sweepPartialFiles(in: folder.deviceFolder(outbox.device.deviceID))
+        folder.access.sweepPartialFiles(in: deviceFolder)
         try appendSnapshotIfDue()
-        var deviceFolder = folder.deviceFolder(outbox.device.deviceID)
         do {
-            do {
-                result.filesCopied = try await copyOutbox(into: deviceFolder, using: folder.access)
-            } catch is SyncOutboxConflict {
-                // A file of a seq this device wrote is in the folder with other bytes: another writer holds this
-                // identity. This library takes a new one, sets the old outbox aside, and sends a snapshot.
-                try takeNewIdentity()
-                result.tookNewIdentity = true
-                try await publishDevice(in: folder)
-                try appendSnapshotIfDue()
-                deviceFolder = folder.deviceFolder(outbox.device.deviceID)
-                result.filesCopied = try await copyOutbox(into: deviceFolder, using: folder.access)
-            }
+            result.filesCopied = try await copyOutbox(into: deviceFolder, using: folder.access, verified: verified)
             try stopAfter?(.copy)
             result.uploadProblem = try outbox.refreshUploads(in: deviceFolder, using: folder.access)
             try stopAfter?(.upload)
@@ -899,12 +913,10 @@ actor SyncEngine {
         return result
     }
 
-    /// Writes this device's `device.json`: its name, platform, version, last `seq`, and the time.
     /// Copies the outbox's files into the device's folder: each copy runs off the actor and is awaited, and the
     /// outbox is marked after, so no change to it spans a wait. A file in the folder under an outbox name is
     /// compared with the outbox's own first; one that stays unreadable for several runs is logged.
-    private func copyOutbox(into deviceFolder: URL, using access: any SyncFolderAccess) async throws -> Int {
-        let verified = try await outbox.verifiedPresent(in: deviceFolder, using: access)
+    private func copyOutbox(into deviceFolder: URL, using access: any SyncFolderAccess, verified: Set<String>) async throws -> Int {
         let plan = outbox.copyPlan(into: deviceFolder, using: access, verified: verified)
         var done = plan.alreadyThere
         do {
@@ -917,17 +929,23 @@ actor SyncEngine {
             throw error
         }
         try outbox.markCopied(done, now: now())
-        unreadableRuns = plan.unreadable.isEmpty ? 0 : unreadableRuns + 1
-        if unreadableRuns == 3 {
-            DiagnosticLog.event(.storage, "SYNC_RUN: \(plan.unreadable.count) files of this device in the sync folder have stayed unreadable for three runs") // l10n: no (debug log text)
-        }
+        noteUnreadableCopies(plan.unreadable.count)
         return plan.toCopy.count
     }
 
-    private func publishDevice(in folder: SyncFolder) async throws {
+    /// Count both files found during verification and files that arrived after it, once per run.
+    private func noteUnreadableCopies(_ count: Int) {
+        unreadableRuns = count == 0 ? 0 : unreadableRuns + 1
+        if unreadableRuns == 3 {
+            DiagnosticLog.event(.storage, "SYNC_RUN: \(count) files of this device in the sync folder have stayed unreadable for three runs") // l10n: no (debug log text)
+        }
+    }
+
+    /// Publishes the verified device and sequence before copying this run's files.
+    private func publishDevice(_ device: SyncDeviceState, in folder: SyncFolder) async throws {
         try await folder.publishDevice(SyncDeviceFile(
-            formatVersion: SyncFormats.currentVersion, deviceID: outbox.device.deviceID, name: identity.name,
-            platform: identity.platform, appVersion: identity.appVersion, lastSeq: outbox.device.lastSeq, updated: now()
+            formatVersion: SyncFormats.currentVersion, deviceID: device.deviceID, name: identity.name,
+            platform: identity.platform, appVersion: identity.appVersion, lastSeq: device.lastSeq, updated: now()
         ))
     }
 

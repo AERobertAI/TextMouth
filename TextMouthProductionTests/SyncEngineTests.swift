@@ -683,7 +683,9 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertTrue(names.contains(SyncNames.changeFile(seq: 2, kind: .snapshot)), "a new device publishes a snapshot")
         // The device file says who this is.
         let data = try Data(contentsOf: folder.deviceFolder(id).appendingPathComponent(SyncNames.deviceFile))
-        XCTAssertEqual((try? SyncFormats.decodeDeviceFile(data))?.name, "Mac")
+        let published = try SyncFormats.decodeDeviceFile(data)
+        XCTAssertEqual(published.name, "Mac")
+        XCTAssertEqual(published.lastSeq, 1, "the device is still published before its first snapshot")
     }
 
     /// Once uploaded, nothing waits.
@@ -1479,19 +1481,59 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(received?.stamp.device, old.deviceID)
     }
 
+    /// Add a pending change to the restored copy before it learns of the conflict. Advertising its
+    /// sequence under the original ID would leave every reader waiting for a file that never comes (B496).
+    private func checkConflictingPublication(
+        _ mac: SyncEngine, files: SyncLocalFiles, folder: SyncFolder, keptByOriginal: UUID
+    ) async throws {
+        let originalID = await mac.deviceID
+        let originalFolder = folder.deviceFolder(originalID)
+        let device = originalFolder.appendingPathComponent(SyncNames.deviceFile)
+        let before = try Data(contentsOf: device)
+        XCTAssertEqual(try SyncFormats.decodeDeviceFile(before).lastSeq, 2)
+        try await mac.recordKeep(false, for: [book])
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 3)
+
+        let result = try await mac.exchange(in: folder, readsOthers: false)
+        XCTAssertTrue(result.tookNewIdentity)
+        let replacementID = await mac.deviceID
+        XCTAssertNotEqual(replacementID, originalID)
+        XCTAssertEqual(try Data(contentsOf: device), before)
+        let sent = try folder.access.list(originalFolder).map(\.name)
+        XCTAssertFalse(sent.contains(SyncNames.changeFile(seq: 3, kind: .changes)))
+
+        // The restored copy under its new ID and a third device both see the original writer's
+        // choice. Neither this run nor the third device's next one waits for sequence three.
+        let reading = try await mac.exchange(in: folder)
+        XCTAssertTrue(reading.read.notArrived.isEmpty)
+        XCTAssertEqual(reading.read.cursors.merged[originalID], 2)
+        let onMac = await mac.keptBookIDs()
+        XCTAssertEqual(onMac, [keptByOriginal])
+        let thirdFiles = local(files.root.deletingLastPathComponent(), "third")
+        let third = try SyncEngine(local: thirdFiles, identity: identity("iPhone", install: "third"))
+        let received = try await third.exchange(in: folder)
+        XCTAssertTrue(received.read.notArrived.isEmpty)
+        XCTAssertEqual(received.read.cursors.merged[originalID], 2)
+        XCTAssertEqual(received.read.cursors.merged[replacementID], 1)
+        let onThird = await third.keptBookIDs()
+        XCTAssertEqual(onThird, onMac)
+        let next = try await third.exchange(in: folder)
+        XCTAssertTrue(next.read.notArrived.isEmpty)
+        XCTAssertTrue(next.read.entries.isEmpty)
+    }
+
     /// The uploaded flag of a recovered sequence cannot vouch for a different file of the same
     /// incarnation on the drive. The comparison must survive a restart after repair (B487).
     func testRecoveredSequenceWithDifferentSharedBytesTakesANewIdentity() async throws {
         let (files, folder, old, shared) = try await olderDeviceFile()
         var conflict = try SyncFormats.decodeChangeFile(Data(contentsOf: shared), named: shared.lastPathComponent)
-        conflict.entries = [SyncTestFixtures.entry(.book(UUID(), .keep), .bool(true), wall: 1, device: old.deviceID)]
+        let otherBook = UUID()
+        conflict.entries = [SyncTestFixtures.entry(.book(otherBook, .keep), .bool(true), wall: 1, device: old.deviceID)]
         let theirs = try SyncFormats.encode(conflict)
         try folder.access.write(theirs, to: shared, replacing: true)
         _ = try SyncEngine(local: files, identity: identity())
         let mac = try SyncEngine(local: files, identity: identity())
-        let result = try await mac.exchange(in: folder, readsOthers: false)
-        XCTAssertTrue(result.tookNewIdentity)
-        XCTAssertNotEqual(files.loadDevice()?.deviceID, old.deviceID)
+        try await checkConflictingPublication(mac, files: files, folder: folder, keptByOriginal: otherBook)
         XCTAssertEqual(try Data(contentsOf: shared), theirs)
     }
 
@@ -1504,11 +1546,38 @@ final class SyncEngineTests: XCTestCase {
         let name = SyncNames.changeFile(seq: snapshot.seq, kind: .snapshot)
         let url = folder.deviceFolder(old.deviceID).appendingPathComponent(name)
         try FileManager.default.removeItem(at: shared)
-        try folder.access.write(SyncFormats.encode(snapshot), to: url, replacing: false)
+        let theirs = try SyncFormats.encode(snapshot)
+        try folder.access.write(theirs, to: url, replacing: false)
         let mac = try SyncEngine(local: files, identity: identity())
-        let result = try await mac.exchange(in: folder, readsOthers: false)
-        XCTAssertTrue(result.tookNewIdentity)
+        try await checkConflictingPublication(mac, files: files, folder: folder, keptByOriginal: book)
         XCTAssertFalse(FileManager.default.fileExists(atPath: shared.path))
+        XCTAssertEqual(try Data(contentsOf: url), theirs)
+    }
+
+    /// An unreadable copy is neither proof of another writer nor permission to publish the next
+    /// sequence. When verification succeeds later the original writer can send its pending Keep (B496).
+    func testUnverifiedSequenceHoldsPublicationUntilItCanBeCompared() async throws {
+        let (files, folder, old, shared) = try await olderDeviceFile()
+        let drive = try XCTUnwrap(folder.access as? SyncTestDrive)
+        let device = folder.deviceFolder(old.deviceID).appendingPathComponent(SyncNames.deviceFile)
+        let before = try Data(contentsOf: device)
+        let mac = try SyncEngine(local: files, identity: identity())
+        try await mac.recordKeep(false, for: [book])
+        drive.setBusy(shared.lastPathComponent)
+        do {
+            _ = try await mac.exchange(in: folder)
+            XCTFail("the busy copy could not be verified")
+        } catch SyncProblem.folderBusy {}
+        XCTAssertEqual(try Data(contentsOf: device), before)
+        let pending = SyncNames.changeFile(seq: 3, kind: .changes)
+        XCTAssertFalse(try drive.list(folder.deviceFolder(old.deviceID)).map(\.name).contains(pending))
+
+        drive.setBusy(shared.lastPathComponent, false)
+        let retried = try await mac.exchange(in: folder)
+        XCTAssertFalse(retried.tookNewIdentity)
+        XCTAssertEqual(retried.pendingChanges, 0)
+        XCTAssertEqual(try SyncFormats.decodeDeviceFile(Data(contentsOf: device)).lastSeq, 3)
+        XCTAssertTrue(try drive.list(folder.deviceFolder(old.deviceID)).map(\.name).contains(pending))
     }
 
     /// A device ID alone cannot establish ownership of a restored outbox. Another incarnation
