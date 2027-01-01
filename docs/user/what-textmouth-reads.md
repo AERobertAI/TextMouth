@@ -32,6 +32,7 @@ It saves any text you edited in Kept Copies before replacing it.
 
 - An EPUB with its publisher's recorded narration (Media Overlays, as in a read-along book) imports as an audiobook, on the Mac and the iPhone.
   It has the book's own headings, and the book's text follows the recording as a transcript does, without speech recognition.
+  If a chapter's text is missing, TextMouth can follow the recording in the replacement text when the same passages are marked.
 - Book Settings can have your own voice read it instead of the narrator (see [Narrator or Text](reads-transcripts-and-feeds.md#narrator-or-text)).
 - A pause of up to 5 seconds between two phrases is heard, and a longer one is skipped, since it may be a part of the recording that the book leaves out on purpose.
 - A narration that plays its recording out of order is played in the book's order.

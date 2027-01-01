@@ -77,7 +77,7 @@ Snapshots omit them until a version understands them.
 <!-- id: library-sync-outbox; keys: Outbox, outbox.json, written, copied, uploaded, retireUploaded, offline, unconfirmedStay; src: TextMouth/Services/Sync/SyncOutbox.swift, TextMouth/Services/Sync/SyncEngine.swift -->
 
 A change leaves its device only through the outbox.
-1. The recorder writes each batch of stamped entries to `Outbox/<seq>.changes.json`, atomically, and then saves the clock, the registers, and the baseline.
+1. The recorder writes each batch to `Outbox/<seq>.changes.json` atomically, then follows [the save order](#the-save-order).
 2. Each run that reaches the folder copies every outbox file still `written`, or `copied` but now missing there, into `Devices/<id>/`.
    The copy is local, needs no network, and iCloud Drive uploads it when it can.
    A file already there with the outbox's bytes is left alone; one with other bytes is another writer's (`SyncOutboxConflict`).
@@ -86,7 +86,9 @@ A change leaves its device only through the outbox.
 5. Where no upload state is reported, a copy counts as sent, not uploaded.
 6. `pendingChanges` is the entries of every change file whose copy hasn't uploaded; snapshots hold no new change.
 
-A file sent again keeps its name and bytes, and an entry merged twice changes nothing: nothing is lost or doubled.
+A retry keeps the name and bytes, and merging twice changes nothing.
+If the index is ahead of the saved sequence, TextMouth checks the later files' device ID and incarnation before using their numbers.
+It rechecks their shared copies at the next sync.
 After a crash, outbox files past `throughSeq` go back into the registers when the engine opens, and a change in library.json that is in no outbox file is found by the next recording.
 A snapshot is due for a new device, after 100 files, or after a day.
 

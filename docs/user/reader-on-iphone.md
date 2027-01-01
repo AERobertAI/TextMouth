@@ -155,6 +155,7 @@ When the editor closes, VoiceOver returns to the menu, row or button that opened
 - VoiceOver passes, in order: the title, which names what you edit ("Text of" or "Manifest of" and the book's title, "Interface Text", or "Cleanup Rules"); Cancel; Save; a note, when there is one; and the text, a text field labeled "Text".
 - The field uses straight quotes and plain hyphens for JSON, with autocorrection and automatic capitals off.
 - Opening the editor pauses playback until you press Play.
+  If you open it during a call, the book stays paused when the call ends.
 - Edit Text… can [remove needless backslashes](editing-book-text.md#the-text-is-markdown) before showing a book's text.
   If you save it unchanged, the editor closes without saying "Text updated".
 - The first time you edit text or a manifest, the note explains the file and what Save does, as on the Mac.
