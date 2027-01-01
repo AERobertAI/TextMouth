@@ -211,6 +211,26 @@ enum PhoneFeedRows {
         return offered(actions)
     }
 
+    /// One progress update needs only the first matching entry. Avoid
+    /// allocating an index or looking past that book.
+    static func bookActions(for id: UUID, in entries: some Sequence<FeedFolderEntry>) -> [FeedItemAction] {
+        entries.firstResult { entry in
+            guard case .book(let book, let actions) = entry, book.id == id else { return nil }
+            return offered(actions)
+        } ?? []
+    }
+
+    /// One pass for a batch, retaining only the changed books' actions.
+    /// An empty array is a match too, even if a later entry offers more.
+    static func actionsByBook(for ids: Set<UUID>, in entries: some Sequence<FeedFolderEntry>) -> [UUID: [FeedItemAction]] {
+        var found: [UUID: [FeedItemAction]] = [:]
+        for case .book(let book, let actions) in entries where ids.contains(book.id) && found[book.id] == nil {
+            found[book.id] = offered(actions)
+            if found.count == ids.count { break }
+        }
+        return found
+    }
+
     // MARK: - What a Library Screen Holds of Feeds
 
     /// A feed's folder as its screen lists it: the feed, what its folder

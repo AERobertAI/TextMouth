@@ -521,17 +521,27 @@ final class PhoneLibraryRows: ObservableObject {
         guard !bookIDs.isEmpty else { return }
         var built = sections
         var isChanged = false
+        // Build no index for a single change or for changes off screen.
+        // The temporary index spans the matching feeds of a title search.
+        lazy var actionsByBook: [UUID: [FeedItemAction]] = {
+            if let folder = contents.feeds.folder {
+                return PhoneFeedRows.actionsByBook(for: bookIDs, in: folder.listing.entries)
+            }
+            let entries = contents.feeds.matches.lazy.map(\.listing.entries).joined()
+            return PhoneFeedRows.actionsByBook(for: bookIDs, in: entries)
+        }()
         for section in built.indices {
             for (place, row) in built[section].rows.enumerated() {
                 guard case .book(let id) = row.id, bookIDs.contains(id), let book = library.bookByID(id) else { continue }
-                // A download keeps its feed actions in a title search too.
-                let listing = contents.feeds.folder?.listing
-                    ?? contents.feeds.matches.first { $0.feedID == book.feedLink?.feedID }?.listing
-                let entry = listing?.entries.first { entry in
-                    if case .book(let listed, _) = entry { return listed.id == id }
-                    return false
+                let actions: [FeedItemAction]
+                if bookIDs.count > 1 {
+                    actions = actionsByBook[id] ?? []
+                } else {
+                    let listing = contents.feeds.folder?.listing
+                        ?? contents.feeds.matches.first { $0.feedID == book.feedLink?.feedID }?.listing
+                    actions = listing.map { PhoneFeedRows.bookActions(for: id, in: $0.entries) } ?? []
                 }
-                let fresh = bookRow(book, in: contents, feedActions: entry.map(PhoneFeedRows.bookRowActions) ?? [])
+                let fresh = bookRow(book, in: contents, feedActions: actions)
                 guard fresh != row else { continue }
                 built[section].rows[place] = fresh
                 isChanged = true

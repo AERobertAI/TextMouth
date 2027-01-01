@@ -551,6 +551,22 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertEqual(rows.rowIDs.count, 3)
         XCTAssertEqual(rows.searchAnnouncement, "1 book, 2 articles")
         XCTAssertEqual(Set(rows.listedBookIDs), [moved.id, download.id])
+
+        // A batch and a single update must preserve the same commands,
+        // including the absence of the feed's commands on the moved book.
+        drainMainQueue()
+        let before = rows.sections.flatMap(\.rows).map(\.commands)
+        let builds = rows.buildCount
+        let saved = try XCTUnwrap(rows.row(.book(download.id)))
+        XCTAssertTrue(saved.commands.contains { $0.action == .feedItem(.deleteDownload) })
+        library.openBookIDs = [moved.id, download.id]
+        drainMainQueue()
+        XCTAssertTrue(rows.row(.book(download.id))?.label.contains(LibrarySubviewWording.nowReading) == true)
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.commands), before)
+        library.openBookIDs = [moved.id]
+        drainMainQueue()
+        XCTAssertEqual(rows.row(.book(download.id)), saved)
+        XCTAssertEqual(rows.buildCount, builds)
     }
 
     /// A search at the top of a library kept in folders finds the books in
@@ -904,6 +920,50 @@ final class PhoneLibraryRowsTests: XCTestCase {
     }
 
     // MARK: - What Changes One Row by Itself (DR27, FR43, FU60)
+
+    /// Count visits directly. A batch sees each entry at most once and
+    /// takes the first match, just like the single-change lookup. Print
+    /// both costs beside the FU60 timings without a machine-speed limit.
+    func testOnePassForAThousandChangedFeedBooks() throws {
+        let feed = UUID()
+        let books = (0..<1_000).map { PhoneLibraryFixture.audiobook("Recording \($0)") }
+        let entries = books.map { book in
+            FeedFolderEntry.book(book, actions: [FeedItemAction(
+                command: .markPlayed, feedID: feed, itemID: book.title, itemTitle: book.title,
+                isArticle: false, title: "Mark Played"
+            )])
+        }
+        let ids = Set(books.map(\.id))
+        let middle = try XCTUnwrap(books.dropFirst(500).first)
+        let clock = ContinuousClock()
+        var visits = 0
+        let counted = entries.lazy.map { entry in
+            visits += 1
+            return entry
+        }
+        let start = clock.now
+        let single = PhoneFeedRows.bookActions(for: middle.id, in: counted)
+        let singleTime = clock.now - start
+        XCTAssertEqual(visits, 501)
+        XCTAssertEqual(single.map(\.command), [.markPlayed])
+
+        visits = 0
+        let batchStart = clock.now
+        let all = PhoneFeedRows.actionsByBook(for: ids, in: counted)
+        let batchTime = clock.now - batchStart
+        XCTAssertEqual(visits, 1_000)
+        XCTAssertEqual(all.count, ids.count)
+        XCTAssertEqual(all[middle.id], single)
+        print("PHONE_ROWS_TIMING: 1,000 feed books, single \(singleTime), batch \(batchTime)")
+
+        // Ask for a missing ID too, so both copies are visited even if
+        // collection stops as soon as every requested ID is found.
+        let repeated = entries + [.book(middle, actions: [])]
+        let subset = PhoneFeedRows.actionsByBook(for: [UUID(), middle.id], in: repeated)
+        XCTAssertEqual(subset, [middle.id: single])
+        let reversed = PhoneFeedRows.actionsByBook(for: [UUID(), middle.id], in: repeated.reversed())
+        XCTAssertEqual(reversed, [middle.id: []])
+    }
 
     /// A transcribed audiobook's row says Transcribed after its title, as the Mac's does, and offers Retranscribe
     /// Audio… and Delete Transcript…; one being transcribed says Transcribing. Each change of the rows' store of
