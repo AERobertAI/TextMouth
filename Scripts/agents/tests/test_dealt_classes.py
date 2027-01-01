@@ -142,6 +142,14 @@ class IphoneFitTests(unittest.TestCase):
         self.assertEqual(refused, {"refused": "would be cut off: its interface tests are estimated at 55.0 minutes (limit 40), "
                                               "and a single class exceeds the limit"})
 
+    def test_a_part_that_repeats_its_tests_is_judged_by_the_time_of_every_repeat(self):
+        """One class of 847 seconds fits once and twice, and four times it takes 62 minutes of the 40 a run has (TL133)."""
+        found = asked(REPO, "--check-limits", **{
+            f"times_{count}": ["iphone-tests", {"ios_ui_classes": ["ScreenOpeningUITests"], "test_iterations": count}, 1, 1]
+            for count in (1, 2, 4)})
+        self.assertEqual((found["times_1"], found["times_2"]), (["ScreenOpeningUITests"],) * 2)
+        self.assertRegex(found["times_4"]["refused"], r"interface tests are estimated at \d\d\.\d minutes \(limit 40\), and a single class")
+
     def test_an_older_version_lacking_limits_or_estimates_is_let_through_unchecked(self):
         tests = fake_ios_tests(["AlphaUITests"], [], {"AlphaUITests": 50 * 60})
         no_limits = dealt_classes.iphone_checked(tests, None, {"ios_ui": True}, 1, 1)

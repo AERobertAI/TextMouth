@@ -10,7 +10,8 @@ It does nothing anywhere but on a GitHub runner: the tests open the app, which w
 
 Python 3 standard library only.
 
-Usage: python3 -I -B Scripts/agents/runner_mac_ui.py --derived DIR --log FILE CLASS...
+Usage: python3 -I -B Scripts/agents/runner_mac_ui.py --derived DIR --log FILE [--xcodebuild-arg=ARG ...] CLASS...
+An ARG goes to the xcodebuild that runs the tests (the runner repeats them that way).
 """
 import argparse
 import os
@@ -25,6 +26,7 @@ AGENTS = Path(__file__).resolve().parent
 ROOT = AGENTS.parents[1]
 sys.path.insert(0, str(AGENTS))
 sys.path.insert(0, str(AGENTS.parent / "test"))
+import process_groups  # noqa: E402  (a stopped run ends xcodebuild with it)
 import runner_audio_probe as common  # noqa: E402  (the runner's shared command runner, `run`)
 import runner_settings  # noqa: E402  (the one check that a step runs on a GitHub runner)
 import runner_voiceover_probe  # noqa: E402  (the command that builds the Mac app)
@@ -56,12 +58,12 @@ def classes_of(request):
     return list(request.get(REQUEST_KEY, [])) if isinstance(request, dict) else []
 
 
-def test_command(project, derived, classes):
-    """The xcodebuild command that builds the bundle of `project` in `derived` and runs `classes` of it."""
+def test_command(project, derived, classes, extra=()):
+    """The xcodebuild command that builds the bundle of `project` in `derived` and runs `classes` of it, with the arguments `extra`."""
     return ["xcodebuild", "test", "-project", str(project), "-scheme", SCHEME, "-destination", "platform=macOS",
             "-derivedDataPath", str(derived), "-test-timeouts-enabled", "YES",
             "-default-test-execution-time-allowance", str(TEST_ALLOWANCE),
-            "-maximum-test-execution-time-allowance", str(TEST_ALLOWANCE),
+            "-maximum-test-execution-time-allowance", str(TEST_ALLOWANCE), *extra,
             *(f"-only-testing:{SCHEME}/{name}" for name in classes)]
 
 
@@ -77,10 +79,10 @@ def forget_other_copies(app, run=common.run, build=ROOT / "build"):
             for path in others]
 
 
-def run_tests(classes, derived, log, environment, run=subprocess.run, app_run=common.run):
-    """Generates the project, builds the app, and runs `classes`, all output in `log`. `run` runs each command and
-    `app_run` the ones about other copies of the app (a test's stand-ins record them instead). Returns the exit
-    status of the first step that failed, or of the tests."""
+def run_tests(classes, derived, log, environment, run=process_groups.run, app_run=common.run, extra=()):
+    """Generates the project, builds the app, and runs `classes` with the xcodebuild arguments `extra`, all output in `log`.
+    `run` runs each command and returns its exit status, and `app_run` runs the ones about other copies of the app (a
+    test's stand-ins record them instead). Returns the exit status of the first step that failed, or of the tests."""
     work = Path(derived) / "mac-ui"
     project = work / "project"
     # XcodeGen writes the project into a folder that exists, and fails when there is none.
@@ -89,14 +91,13 @@ def run_tests(classes, derived, log, environment, run=subprocess.run, app_run=co
     app = app_derived / "Build" / "Products" / "Debug" / "TextMouth.app"
     steps = [(["xcodegen", "generate", "--spec", str(SPEC), "--project", str(project)], {}),
              (runner_voiceover_probe.app_build_command(app_derived), {}),
-             (test_command(project / PROJECT, work / "bundle-DerivedData", classes),
+             (test_command(project / PROJECT, work / "bundle-DerivedData", classes, extra),
               {ALLOWED_VARIABLE: "1", APP_VARIABLE: str(app)})]
     with open(log, "wb") as out:
         out.writelines(line.encode() for line in forget_other_copies(app, app_run))
         for command, variables in steps:
             out.flush()
-            status = run(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
-                         env={**environment, **variables}).returncode
+            status = run(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, env={**environment, **variables})
             if status:
                 return status
     return 0
@@ -116,18 +117,19 @@ def append_app_lines(log, run=common.run, debug_log=DEBUG_LOG):
             out.writelines(f"APP-LOG {name}: {line}\n" for line in text.splitlines()[-APP_LINES:])
 
 
-def main(argv, environment=None, run=subprocess.run, app_run=common.run):
+def main(argv, environment=None, run=process_groups.run, app_run=common.run):
     """Runs the tests and prints the result; exits by it."""
     parser = argparse.ArgumentParser(prog="runner_mac_ui.py", description=__doc__.splitlines()[0])
     parser.add_argument("--derived", required=True)
     parser.add_argument("--log", required=True)
+    parser.add_argument("--xcodebuild-arg", action="append", default=[])
     parser.add_argument("classes", nargs="+")
     args = parser.parse_args(argv)
     environment = dict(os.environ if environment is None else environment)
     if not runner_settings.on_github_runner(environment):
         print("runner_mac_ui.py: the Mac's interface tests run on GitHub's runners only\nFAILED")
         return 1
-    status = run_tests(args.classes, args.derived, args.log, environment, run, app_run)
+    status = run_tests(args.classes, args.derived, args.log, environment, run, app_run, args.xcodebuild_arg)
     summary = testkit.summarize_log(Path(args.log).read_text(encoding="utf-8", errors="replace"), ROOT)
     if status:
         summary = replace(summary, succeeded=False)

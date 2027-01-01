@@ -9,7 +9,7 @@ import XCTest
 /// is full or holds a file busy, and the folder changes while a device reads it. It looks for what no single case shows
 /// (B485, B495): after enough quiet syncs
 /// - every device holds the same entries, and so does one that joins only then,
-/// - each value is the last one a person chose, in every library too, and all name the same authors (B395),
+/// - each value is the last one a person chose, in every library too, and all name the same authors and narrators (B395, FR133),
 /// - nobody waits for a change that is nowhere, and nothing more goes out.
 @MainActor
 private final class SyncFolderHistory {
@@ -121,9 +121,10 @@ private final class SyncFolderHistory {
         devices[at].isJoining = false
     }
 
-    /// A person types a title or an author, or changes Keep on All Devices, and the recorder writes it down.
+    /// A person types a title with the narrators, or an author with the translators, or changes Keep on All Devices, and the
+    /// recorder writes it down.
     private func edit(_ at: Int, _ trouble: Trouble = .none) async {
-        let book = books.randomElement(using: &random) ?? books[0]
+        guard let book = books.randomElement(using: &random) else { return }
         if Int.random(in: 0..<4, using: &random) == 0 {
             if devices[at].engine == nil { open(at) }
             guard let engine = devices[at].engine else { return }
@@ -144,24 +145,35 @@ private final class SyncFolderHistory {
             return
         }
         // As the metadata editor saves it: a name that no person typed gives way to any that one did.
-        let isTitle = Bool.random(using: &random), name = "\(isTitle ? "Title" : "Author") \(edits.count)"
+        let isTitle = Bool.random(using: &random), number = edits.count
+        let name = "\(isTitle ? "Title" : "Author") \(number)", names = ["Eva Lund \(number)", "Bo Park"]
+        let detail: Book.MetadataField = isTitle ? .narrator : .translators, credit = names.joined(separator: isTitle ? ", " : "\n")
         log.append("\(at) types for \(book.uuidString.suffix(1)): \(name)")
         devices[at].library.edit(book) { row in
-            row.applyMetadataEdit(Book.MetadataEdit(opened: isTitle ? [.title: row.title] : [.author: row.author], saved: [isTitle ? .title : .author: name]))
+            var lists = row.namedDetails
+            if isTitle { lists.setNarrators(names) }
+            row.applyMetadataEdit(Book.MetadataEdit(
+                opened: [isTitle ? .title : .author: isTitle ? row.title : row.author, detail: row.details[detail] ?? ""],
+                saved: [isTitle ? .title : .author: name, detail: credit], before: row.namedDetails, after: lists
+            ))
         }
-        edits.append(Edit(
-            key: .book(book, isTitle ? .title : .author), value: .string(name), device: at, made: now, mayBeGone: devices[at].isJoining
-        ))
+        for (key, value) in [(SyncKey.book(book, isTitle ? .title : .author), name), (.bookValue(book, name: detail.rawValue), credit)] {
+            edits.append(Edit(key: key, value: .string(value), device: at, made: now, mayBeGone: devices[at].isJoining))
+        }
         await noteLibrary(at, trouble)
     }
 
-    /// The device `at`, updated to a TextMouth that reads every author, finds more of them in the books' files, as
-    /// `applyMetadataReadings` does: an author that a person typed stays (B395).
+    /// The device `at`, updated to a TextMouth that reads every author and narrator, finds more of them in the books' files, as
+    /// `applyMetadataReadings` does: what a person typed stays (B395).
     private func readAuthors(_ at: Int, _ trouble: Trouble) async {
         log.append("\(at) reads the authors")
         for book in books {
             devices[at].library.edit(book) { row in
                 if !row.fieldsEditedByHand.contains(.author) { row.details.authors = [row.author, "Bo Park", "Cy Dunn"] }
+                if !row.fieldsEditedByHand.contains(.narrator) {
+                    row.details[.narrator] = "Di Falk, Bo Park"
+                    row.details.narrators = ["Di Falk", "Bo Park"]
+                }
             }
         }
         await noteLibrary(at, trouble)
@@ -332,7 +344,7 @@ private final class SyncFolderHistory {
     }
 
     /// Plays `count` random events and then the quiet syncs. Returns the first thing that is wrong.
-    func play(_ count: Int) async throws -> String? {
+    func replay(_ count: Int) async throws -> String? {
         for _ in 0..<count {
             time.withLock { $0 += 1 }
             let at = Int.random(in: devices.indices, using: &random)
@@ -380,7 +392,8 @@ private final class SyncFolderHistory {
         }
 
         // A device that joins now reads the same from the files there are.
-        devices.append(device(devices.count, root: devices[0].files.root.deletingLastPathComponent(), library: Library()))
+        guard let shared = devices.first?.files.root.deletingLastPathComponent() else { return "no device is left" }
+        devices.append(device(devices.count, root: shared, library: Library()))
         open(devices.count - 1)
         guard let engine = devices.last?.engine else { return "a new device does not open" }
         let read = try await engine.exchange(in: folder).read
@@ -409,15 +422,17 @@ private final class SyncFolderHistory {
             guard let value = entries[key]?.value, allowed.contains(value) else {
                 return "\(key.text) is \(describe(entries[key])), not of \(allowed)"
             }
-            guard case .book(let id, let field) = key, field != .keep else { continue }
-            for (at, device) in devices.dropLast().enumerated() {
-                let row = device.library.books.first { $0.id == id }
-                if (field == .title ? row?.title : row?.author) != value.stringValue { return "the library of \(at) lacks \(value) of \(id)" }
+            if case .book(_, .keep) = key { continue }
+            for (at, device) in devices.dropLast().enumerated()
+            where SyncProjection.of(device.library, contents: [:]).values[key] != value {
+                return "the library of \(at) lacks \(value) of \(key.text)"
             }
         }
         for id in books {
-            let credits = devices.dropLast().map { device in device.library.books.first { $0.id == id }?.authorNames ?? [] }
-            if Set(credits).count != 1 { return "the authors of \(id) differ: \(credits)" }
+            let credits = devices.dropLast().map { device in
+                device.library.books.first { $0.id == id }.map { [$0.authorNames, $0.namedDetails.narratorNames] } ?? []
+            }
+            if Set(credits).count != 1 { return "the authors or narrators of \(id) differ: \(credits)" }
         }
         return nil
     }
@@ -429,17 +444,17 @@ final class SyncFolderHistoryTests: XCTestCase {
     @MainActor
     private func check(seed: UInt64, count: Int = 40) async throws -> Bool {
         let history = try SyncFolderHistory(seed: seed, root: try makeSandboxDirectory("sync-folder-history"))
-        guard let problem = try await history.play(count) else { return true }
+        guard let problem = try await history.replay(count) else { return true }
         XCTFail("Seed \(seed): \(problem)\n\(history.log.suffix(160).joined(separator: "\n"))")
         return false
     }
 
     /// Whatever fails, every choice reaches every device, and nobody waits for what never comes. Each of these histories
     /// once failed: with a lost outbox file (15, 65), an old author or title sent as typed now (27, 67), a second author that
-    /// only some devices named (87), or older registers put back (138, 160). Play more of them, such as 1...400, after a
-    /// change of the sync.
+    /// only some devices named (87), older registers put back (138, 160), or narrators typed after an older device file came
+    /// back (32). Play more of them, such as 1...400, after a change of the sync.
     @MainActor
     func testRandomHistories() async throws {
-        for seed in [15, 27, 65, 67, 87, 138, 160] as [UInt64] { guard try await check(seed: seed) else { return } }
+        for seed in [15, 27, 32, 65, 67, 87, 138, 160] as [UInt64] { guard try await check(seed: seed) else { return } }
     }
 }

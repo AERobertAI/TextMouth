@@ -27,6 +27,8 @@ DEFAULT_SECONDS = 1.0
 TARGET_SECONDS = 600
 # The most shards: a free account runs a few macOS jobs at once, and the rest would only queue.
 MAX_SHARDS = 4
+# The key under which a shard's request keeps the whole one it is a part of (run-on-runner.py), for the joined results.
+WHOLE_REQUEST = "whole_request"
 
 
 def load_times(path=TIMES_FILE):

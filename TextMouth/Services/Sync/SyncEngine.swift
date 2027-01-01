@@ -265,7 +265,8 @@ actor SyncEngine {
         // A device's first record in a store is a joining, restored, or copied library: its old places and
         // undated values are stamped as old as they are, so they lose to what the store holds already.
         // So is this device's first record of its books' shared values (FU25): what each book held before
-        // they traveled is no fresh choice.
+        // they traveled is no fresh choice. One that the baseline has was recorded before, whatever an
+        // older device file that came back says.
         let joinsSharedValues = outbox.device.hasRecordedSharedValues != true
         let subscriptions = Set(pairs.compactMap(\.key.subscription))
         let aliases = subscriptions.isEmpty ? nil : SyncFeedAliases(registers)
@@ -280,7 +281,8 @@ actor SyncEngine {
                 clock.observe(reserved, at: time)
             } else if let answered = pair.answers {
                 stamp = answered.next(by: deviceID)
-            } else if joining || pair.recovering || pair.staysHere || (joinsSharedValues && pair.key.isSharedValue) {
+            } else if joining || pair.recovering || pair.staysHere
+                        || (joinsSharedValues && pair.key.isSharedValue && baseline.values[pair.key] == nil) {
                 stamp = SyncMerge.joiningStamp(for: pair.key, value: pair.value, device: deviceID, now: time)
             } else {
                 // Keep on All Devices is in no baseline: a person changes what the store says of it.

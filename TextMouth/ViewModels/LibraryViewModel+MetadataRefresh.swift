@@ -15,19 +15,21 @@ struct MetadataReading: Sendable {
     let named: Book.MetadataValues
     /// The file's complete list, when it named more than one author.
     let authors: [String]?
+    /// Names read separately, never recovered by splitting a comma.
+    let narrators: [String]?
 
     /// The reading of `bookID`'s file, which names `named`, or nothing.
-    init(bookID: UUID, named: Book.MetadataValues = [:], authors: [String]? = nil) {
+    init(bookID: UUID, named: Book.MetadataValues = [:], authors: [String]? = nil, narrators: [String]? = nil) {
         self.bookID = bookID
         self.named = named
         self.authors = authors
+        self.narrators = narrators
     }
 
     /// What `metadata`, read from `bookID`'s file with an empty fallback
     /// title (`ImportedFileMetadata.read(from:format:fallbackTitle:)`),
     /// names: a title the file names, an author other than the
-    /// placeholder, an EPUB's publisher and publication date where they are
-    /// not empty, and a series, its number, and a narrator.
+    /// placeholder and the publication details and credits it gives.
     init(bookID: UUID, read metadata: ImportedFileMetadata) {
         var named = metadata.details.values
         if !metadata.title.isEmpty {
@@ -36,15 +38,11 @@ struct MetadataReading: Sendable {
         if !Book.isUnknownAuthor(metadata.author) {
             named[.author] = metadata.author
         }
-        if let epub = metadata.epub {
-            if !epub.publisher.isEmpty {
-                named[.publisher] = epub.publisher
-            }
-            if !epub.publicationDate.isEmpty {
-                named[.publicationDate] = epub.publicationDate
-            }
-        }
-        self.init(bookID: bookID, named: named, authors: metadata.details.authors)
+        named[.language] = metadata.language?.nonBlank
+        named[.isbn] = metadata.isbn?.nonBlank
+        named[.publisher] = metadata.publisher?.nonBlank
+        named[.publicationDate] = metadata.publicationDate?.nonBlank
+        self.init(bookID: bookID, named: named, authors: metadata.details.authors, narrators: metadata.details.narrators)
     }
 }
 
@@ -75,8 +73,9 @@ extension LibraryViewModel {
     /// unrecorded fields may hold edits nothing recorded (every row from
     /// before October 7, 2026, with or without a record begun by an edit
     /// since), only an author at the placeholder is replaced, and only by
-    /// a name: a title or an author typed by hand before then stays. A
-    /// value the row already holds is not counted.
+    /// a name. A missing field first offered in FR133 can still be filled:
+    /// no earlier editor could have cleared it. A value the row already
+    /// holds is not counted.
     ///
     /// The series, its number, and the narrator (FR110, FR114) are taken on
     /// every row, since each of their edits has been recorded from the
@@ -103,6 +102,11 @@ extension LibraryViewModel {
             let replaceable: Bool
             if Book.MetadataField.details.contains(field) {
                 replaceable = !book.hasUnreadableDetails
+            } else if row[field] == nil, field == .language || field == .isbn
+                        || (book.format != .epub && (field == .publisher || field == .publicationDate)) {
+                // Older EPUB editors already let someone clear the publisher
+                // and date. Preserve their absence as well as an empty value.
+                replaceable = true
             } else {
                 replaceable = keptSinceImport || (field == .author && Book.isUnknownAuthor(row[.author] ?? ""))
             }
@@ -205,7 +209,7 @@ extension LibraryViewModel {
                     guard book.format.isAudio else { return MetadataReading(bookID: book.id) }
                     let tracks = ImportedFileMetadata.details(ofTracksIn: file, scan: .package)
                     let lacking = book.details.over(tracks).values.keepingEntries { book.details[$0.key] == nil }
-                    return MetadataReading(bookID: book.id, named: lacking)
+                    return MetadataReading(bookID: book.id, named: lacking, narrators: tracks.narrators)
                 }
                 // With an empty fallback title, a file that names no title
                 // reads as naming none, where an import would list the
@@ -267,14 +271,21 @@ extension LibraryViewModel {
             // edits made while the file was being read, including older
             // rows whose edits TextMouth did not yet record.
             let row = books[index]
+            var changedList = false
             if let authors = reading.authors, authors.first == row.author,
                !row.fieldsEditedByHand.contains(.author), !row.hasUnreadableDetails,
                row.details.authors != authors {
                 books[index].details.authors = authors
+                changedList = true
                 if values[.author] == nil { replaced += 1 }
-            } else if values.isEmpty {
-                continue
             }
+            if let narrators = reading.narrators, narrators.joined(separator: ", ") == row.details[.narrator],
+               !row.fieldsEditedByHand.contains(.narrator), !row.hasUnreadableDetails, row.details.narrators != narrators {
+                books[index].details.narrators = narrators
+                changedList = true
+                if values[.narrator] == nil { replaced += 1 }
+            }
+            if values.isEmpty && !changedList { continue }
             changed.append(books[index])
             replaced += values.count
         }

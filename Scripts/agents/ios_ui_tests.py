@@ -624,6 +624,15 @@ def wanted(request, root=ROOT, *, counts=None):
     return named
 
 
+def iterations_of(request):
+    """How many times the request's "test_iterations" asks each test to run: 2 to 100, else 1 (as the Mac's runner
+    reads it, `run-on-runner.py`'s `iteration_arguments`)."""
+    count = request.get("test_iterations") if isinstance(request, dict) else None
+    if isinstance(count, bool) or not isinstance(count, int) or not 2 <= count <= 100:
+        return 1
+    return count
+
+
 def executed_with_counts(lines):
     """The Executed line of an ios-ui-summary.txt (`lines`, its lines) with the per-bundle count lines joined on, so that a
     reader that shows one line shows how many unit tests and how many interface tests ran: "Executed 52 tests, ...;

@@ -3,6 +3,11 @@ import TextMouthBase
 import TextMouthParsers
 
 #if os(macOS)
+extension FocusedValues {
+    /// Return starts a paragraph here, even in a simple book's editor.
+    @Entry var typingBookDescription: Bool?
+}
+
 /// Edit Details… of Book Settings on the Mac (FR112): the text fields the
 /// book's kind has. Each editor keeps what it opened with, so its save changes,
 /// and marks as edited by hand, only what the listener changed in it
@@ -23,7 +28,9 @@ struct BookDetailsEditor: View {
 
     var body: some View {
         let book = model.book
-        switch info {
+        // Only the two public names are editable while a password keeps
+        // the original details inside the file, even in an unlocked reader.
+        switch book.isProtectedForDisplay ? LibraryBookInfo.simple : info {
         case .epub(let metadata, _):
             EPUBMetadataEditor(
                 metadata: metadata, canWriteToFile: book.format == .epub, editedByHand: book.fieldsEditedByHand
@@ -46,13 +53,14 @@ struct BookDetailsEditor: View {
 /// it was opened from.
 private struct MetadataEditorChrome<Fields: View>: View {
     @Environment(\.dismiss) private var dismiss
+    @FocusedValue(\.typingBookDescription) private var typingDescription
 
     /// Read the field again at Save, even before the next redraw.
     @Binding var title: String
     let openedTitle: String
     let saveLabel: String
-    /// What is held with Return to save: nothing where each field is one line
-    /// that Return leaves alone.
+    /// Keep a simple book's plain Return shortcut in its one-line fields.
+    /// Every editor uses Command-Return while typing a description.
     var saveModifiers: EventModifiers = .command
     var canSave = true
     @Binding var failureMessage: String?
@@ -72,7 +80,11 @@ private struct MetadataEditorChrome<Fields: View>: View {
 
             Divider()
 
-            Form { fields() }
+            // A byline can be dozens of rows. The title and both ways to
+            // leave stay in reach while the fields scroll.
+            ScrollView {
+                Form { fields() }.padding()
+            }
 
             Divider()
 
@@ -87,7 +99,7 @@ private struct MetadataEditorChrome<Fields: View>: View {
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
                 Button(CommonWording.save, action: save)
-                    .keyboardShortcut(.return, modifiers: saveModifiers)
+                    .keyboardShortcut(.return, modifiers: typingDescription == true ? .command : saveModifiers)
                     .accessibilityLabel(saveLabel)
                     .disabled(!canSave)
             }
@@ -121,8 +133,10 @@ private struct MetadataEditorLabels {
     }
 
     /// The original values decide which details appear, even as the user types.
-    func detailsFields(_ details: Binding<NamedDetails>, openedWith opened: Book.MetadataValues, isAudiobook: Bool) -> some View {
-        BookDetailsFields(details, openedWith: opened, isAudiobook: isAudiobook, editedByHand: editedByHand) { name, field, text in
+    func detailsFields(
+        _ details: Binding<NamedDetails>, publication: Binding<BookPublication>, openedWith opened: Book.MetadataValues, isAudiobook: Bool
+    ) -> some View {
+        BookDetailsFields(details, publication: publication, openedWith: opened, isAudiobook: isAudiobook, editedByHand: editedByHand) { name, field, text in
             TextField(name, text: text)
                 .accessibilityLabel(fieldLabel(name, for: field))
         }
@@ -140,6 +154,8 @@ struct SimpleDetailsEditor: View {
     @State private var author: String
     /// The book's series, its number there, and its narrator (FR110, FR114).
     @State private var details: NamedDetails
+    @State private var openedDetails: NamedDetails
+    @State private var publication: BookPublication
     /// What the sheet opened with, as Save stores it, for as long as it is open.
     @State private var opened: Book.MetadataValues
     private let labels: MetadataEditorLabels
@@ -152,25 +168,32 @@ struct SimpleDetailsEditor: View {
         _title = State(initialValue: book.title)
         _author = State(initialValue: book.author)
         _details = State(initialValue: details)
-        _opened = State(initialValue: SimpleBookDetails.values(title: book.title, author: book.author, details: details))
+        _openedDetails = State(initialValue: details)
+        _publication = State(initialValue: book.publication)
+        _opened = State(initialValue: SimpleBookDetails.values(title: book.title, author: book.author, details: details, publication: book.publication))
         labels = MetadataEditorLabels(editedByHand: book.fieldsEditedByHand)
     }
 
     /// What Save gives the library, or nil while the title is blank.
     private var edit: Book.MetadataEdit? {
-        SimpleBookDetails.edit(from: opened, title: title, author: author, details: details)
+        SimpleBookDetails.edit(from: opened, title: title, author: author, details: details, before: openedDetails, publication: publication)
     }
 
     var body: some View {
         MetadataEditorChrome(
             title: $title, openedTitle: opened[.title] ?? "", saveLabel: CommonWording.save, saveModifiers: [],
-            canSave: edit != nil, failureMessage: .constant(nil), onSave: save
+            canSave: edit != nil && publication.canSave(over: opened[.language], isbn: opened[.isbn]), failureMessage: .constant(nil), onSave: save
         ) {
             TextField(MetadataEditorWording.titleField, text: $title)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
-            TextField(MetadataEditorWording.authorField, text: $author)
-                .accessibilityLabel(labels.fieldLabel(LibrarySheetWording.bookAuthorLabel, for: .author))
-            labels.detailsFields($details, openedWith: opened, isAudiobook: book.format.isAudio)
+            if book.isProtectedForDisplay {
+                TextField(MetadataEditorWording.authorField, text: $author)
+                    .accessibilityLabel(labels.fieldLabel(LibrarySheetWording.bookAuthorLabel, for: .author))
+                Text(MetadataEditorWording.protectedDetails)
+            } else {
+                BookNameFields($author, details: $details, label: LibrarySheetWording.bookAuthorLabel, typed: labels.editedByHand)
+                labels.detailsFields($details, publication: $publication, openedWith: opened, isAudiobook: book.format.isAudio)
+            }
         }
     }
 
@@ -212,7 +235,9 @@ struct AudioMetadataEditor: View {
     var body: some View {
         MetadataEditorChrome(
             title: $editedAudioMetadata.title, openedTitle: openedAudioMetadata.title,
-            saveLabel: MetadataEditorWording.saveAudioLabel, failureMessage: $failureMessage,
+            saveLabel: MetadataEditorWording.saveAudioLabel,
+            canSave: editedAudioMetadata.publication.canSave(over: openedAudioMetadata.publication),
+            failureMessage: $failureMessage,
             onSave: saveAudioAfterClosing
         ) {
             audioFields
@@ -238,11 +263,12 @@ struct AudioMetadataEditor: View {
             TextField(MetadataEditorWording.titleField, text: $editedAudioMetadata.title)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
 
-            TextField(MetadataEditorWording.artistField, text: $editedAudioMetadata.artist)
-                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.artistLabel, for: .author))
+            BookNameFields($editedAudioMetadata.artist, details: $editedAudioMetadata.details,
+                           label: MetadataEditorWording.artistLabel, typed: labels.editedByHand, artist: true)
 
             labels.detailsFields(
-                $editedAudioMetadata.details, openedWith: Book.MetadataField.values(in: openedAudioMetadata), isAudiobook: true
+                $editedAudioMetadata.details, publication: $editedAudioMetadata.publication,
+                openedWith: Book.MetadataField.values(in: openedAudioMetadata), isAudiobook: true
             )
 
             TextField(MetadataEditorWording.albumField, text: $editedAudioMetadata.album)
@@ -291,12 +317,14 @@ struct EPUBMetadataEditor: View {
         MetadataEditorChrome(
             title: $editedEPUBMetadata.title, openedTitle: openedEPUBMetadata.title,
             saveLabel: EPUBMetadataSaveWording.saveButtonLabel(writesToFile: writesToFile),
+            canSave: editedEPUBMetadata.publication.canSave(over: openedEPUBMetadata.publication),
             failureMessage: $failureMessage, onSave: saveEPUB
         ) {
             epubFields
             epubWriteBackSection
         }
         .clearingFailure($failureMessage, whenChanged: Book.MetadataField.values(in: editedEPUBMetadata))
+        .clearingFailure($failureMessage, whenChanged: editedEPUBMetadata.details)
         .clearingFailure($failureMessage, whenChanged: writesToFile)
     }
 
@@ -318,18 +346,13 @@ struct EPUBMetadataEditor: View {
             TextField(MetadataEditorWording.titleField, text: $editedEPUBMetadata.title)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
 
-            TextField(MetadataEditorWording.authorField, text: $editedEPUBMetadata.author)
-                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.authorField, for: .author))
+            BookNameFields($editedEPUBMetadata.author, details: $editedEPUBMetadata.details,
+                           label: MetadataEditorWording.authorField, typed: labels.editedByHand)
 
             labels.detailsFields(
-                $editedEPUBMetadata.details, openedWith: Book.MetadataField.values(in: openedEPUBMetadata), isAudiobook: false
+                $editedEPUBMetadata.details, publication: $editedEPUBMetadata.publication,
+                openedWith: Book.MetadataField.values(in: openedEPUBMetadata), isAudiobook: false
             )
-
-            TextField(MetadataEditorWording.publisherField, text: $editedEPUBMetadata.publisher)
-                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.publisherField, for: .publisher))
-
-            TextField(MetadataEditorWording.publicationDateField, text: $editedEPUBMetadata.publicationDate)
-                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.publicationDateLabel, for: .publicationDate))
         }
     }
 
@@ -362,8 +385,10 @@ struct EPUBMetadataEditor: View {
 enum SimpleBookDetails {
     /// `title`, `author`, and `details` as Save stores them: each less the
     /// spaces around it.
-    static func values(title: String, author: String, details: NamedDetails = NamedDetails()) -> Book.MetadataValues {
-        var values = Book.MetadataField.values(in: details)
+    static func values(
+        title: String, author: String, details: NamedDetails = NamedDetails(), publication: BookPublication? = nil
+    ) -> Book.MetadataValues {
+        var values = Book.MetadataField.values(in: details, publication: publication)
         values[.title] = title
         values[.author] = author
         return values.mapValues { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -379,11 +404,12 @@ enum SimpleBookDetails {
     /// "Notes .txt" has, is no change, since what the sheet opened with is
     /// trimmed the same way.
     static func edit(
-        from opened: Book.MetadataValues, title: String, author: String, details: NamedDetails = NamedDetails()
+        from opened: Book.MetadataValues, title: String, author: String, details: NamedDetails = NamedDetails(),
+        before: NamedDetails? = nil, publication: BookPublication? = nil
     ) -> Book.MetadataEdit? {
-        let saved = values(title: title, author: author, details: details)
+        let saved = values(title: title, author: author, details: details, publication: publication)
         guard let savedTitle = saved[.title], !savedTitle.isEmpty else { return nil }
-        return Book.MetadataEdit(opened: opened, saved: saved)
+        return Book.MetadataEdit(opened: opened, saved: saved, before: before, after: details)
     }
 }
 
@@ -391,6 +417,12 @@ enum SimpleBookDetails {
 
 /// The words of a book's details, in Book Settings and in its Edit Details….
 enum MetadataEditorWording {
+    /// A wrapped book keeps only its two public names outside the password.
+    static var protectedDetails: String {
+        // Translators: Limit on editing a password-protected book.
+        InterfaceText.line("metadataEditor.protectedDetails", "Only the title and first author can be changed while this book has a password.")
+    }
+
     // MARK: The sheet
 
     /// What VoiceOver says for Save in an audiobook's sheet.
@@ -483,6 +515,18 @@ enum MetadataEditorWording {
         // Translators: Book Settings row label for book ISBN.
         InterfaceText.line("metadataEditor.isbnRow", "ISBN")
     }
+
+    /// The two ISBN lengths the editor recognizes.
+    static var isbnHint: String {
+        // Translators: ISBN field hint and validation. ISBN-10 and ISBN-13 are book number formats.
+        InterfaceText.line("metadataEditor.isbnHint", "Enter a valid ISBN-10 or ISBN-13, or leave this field blank.")
+    }
+    /// The language code expected in an edited book and its exports.
+    static var languageHint: String {
+        // Translators: Language field hint and validation. Keep en and fr-CA as examples of language tags.
+        InterfaceText.line("metadataEditor.languageHint", "Enter a language code such as en or fr-CA, or leave this field blank.")
+    }
+
     /// The language row.
     static var languageRow: String {
         // Translators: Book Settings row; braille code pop-up (Settings/Export); Voice settings pop-up and label.
@@ -513,6 +557,7 @@ enum MetadataEditorWording {
     /// `editedByHand` after it when `typed`, the fields of the book the user
     /// edited by hand, has the field.
     static func fieldLabel(_ label: String, for field: Book.MetadataField, in typed: Set<Book.MetadataField>) -> String {
+        let label = field == .publicationDate ? publicationDateLabel : label
         guard typed.contains(field) else { return label }
         // Translators: VoiceOver label of a user-edited field in Edit Details. %@: field name (like "Book title").
         return InterfaceText.line("metadataEditor.fieldLabel", "\(label), edited by hand")

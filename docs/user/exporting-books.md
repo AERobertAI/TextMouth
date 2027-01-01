@@ -239,8 +239,8 @@ The book's title becomes a level-1 heading, written first, only when the text ha
 ### Titles, authors, and links
 <!-- id: titles-authors-links; keys: http https mailto, percent-encoded, EPUB checker, metadata; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBLinkAddress.swift, TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/ExportDocument.swift -->
 
-Except for BRF and Markdown, each file carries the title and all known authors.
-EPUB lists each author separately.
+Except for BRF and Markdown, each file carries the title, all known authors, and the other [details](editing-book-details.md#the-fields) its format has a place for.
+EPUB keeps every name apart, with its role.
 A single author field holds all the names separated by commas.
 In Markdown, HTML, RTF, Word (.docx), OpenDocument, EPUB, and PDF, only http, https, and mailto addresses become links; any other link is plain text.
 EPUB, Word, OpenDocument and PDF use percent encoding for characters outside ASCII.
@@ -266,7 +266,7 @@ The Transcript's Markdown is written the same way.
 ### HTML
 <!-- id: export-html; keys: XHTML, contents list, navigation landmark, lang attribute, doc-pagebreak, page numbers; src: TextMouth/Export/HTMLExportWriter.swift, TextMouth/Export/XHTMLMarkup.swift -->
 
-HTML is a web page (XHTML), and it carries the book's language when the book has one.
+HTML is a web page (XHTML).
 When the text has headings, the page has a contents list, a navigation landmark named "Contents", that links each heading; the list leaves out the book's own title heading.
 A book that skips heading levels (a level 1, then 3, then 2) has one nested list for them, the 3 and the 2 beside each other under the 1.
 The page carries the book's language only when it is a well-formed language tag, and so do the PEF, EPUB, Word (.docx and .doc), and OpenDocument files.
@@ -285,7 +285,7 @@ A table of more than 63 columns becomes a paragraph for each row, its cells apar
 
 TextMouth writes both itself, on the Mac and on the iPhone.
 A heading is a real one, in the style "Heading 1" to "Heading 6" at its outline level, which is what a word processor's list of headings and a screen reader's heading commands go by.
-The document's properties hold the book's title, its author when the library has one, its language, and the date of the export, and the text is marked with the language too.
+The document's properties hold the book's title, authors, subjects, description, and language, and the date of the export, and the text is marked with the language too.
 
 - A list is the word processor's own, with the book's numbers, and a list inside another is one level deeper.
   TextEdit shows its own marks instead: a bullet for each item of a Word document, even one that Word made, and in an OpenDocument one a count from 1.
@@ -404,7 +404,7 @@ An empty book is one empty chapter, which is valid, though TextMouth's own reade
 <!-- id: epub-package-document; keys: content.opf, identifier, accessibility metadata, right-to-left, dc:language; src: TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/XHTMLMarkup.swift -->
 
 The package document names
-- the book's identifier (its library identity, so exporting a book twice gives one identifier), title, author, and series (with its number when written as digits with points between them),
+- the book's identifier (its library identity, so exporting a book twice gives one identifier), title, details, and series (with its number when written as digits with points between them),
 - its language where the book has one ("und", undetermined, where it does not, and then the chapters carry no language and each block takes its direction from its words),
 - and the date of the export.
 

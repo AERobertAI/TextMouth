@@ -182,10 +182,9 @@ Paths, caches and device history stay local.
   Absent values send no key.
   The registers keep unknown keys for later versions.
 - `BookSharedValues.rowValues` update a row without a re-read.
-  The first author keeps the `book/<id>/author` register.
-  `coauthors` lists the remaining names in order, even for a placeholder.
-  A missing key preserves them, an empty array clears them, and clearing the first author on an older device clears them too.
-  If someone edits the author during sync, the incoming list waits for the next merge.
+  [A book's details](package-records.md#a-books-details-and-its-lists-of-names) have a key each; the first author keeps `book/<id>/author`.
+  A missing list of names preserves them; an empty one clears them, as does an older device clearing the first author or the narrator.
+  If someone edits that line during sync, the list waits for the next.
   `headingPause` carries `localHeadingPause` in seconds.
   Zero disables the pause and −0.25 restores the device's own Settings.
   No key leaves the choice alone.
@@ -195,7 +194,7 @@ Paths, caches and device history stay local.
   [Column names before table cells](table-column-names.md) never replace a text edited on this device, and a book being edited waits.
   Only a successful change marks the key applied, so sync retries a busy book.
   A re-read that failed for a passing reason, such as a full disk (B93), retries after 10 minutes, then 20, up to a day, or at once with Sync Now.
-  A device's first recording of its books stamps no shared value as a fresh choice (`hasRecordedSharedValues`).
+  A device's first record of its books stamps no value new to its baseline as fresh (`hasRecordedSharedValues`).
 - Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, when it was taken, and the edits it was written over; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
   `EditedTextTravel.reconcile` writes the file from an edit made here or takes another device's through the check that moves the book's places by their words; text written here and unsaved to the file is kept beside content.md as a copy first, so sync never replaces it unseen.
   A text that a sync brought here needs no copy where the next edit was written over it (`isContinued`), so a device that only takes edits keeps none.
