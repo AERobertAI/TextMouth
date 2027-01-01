@@ -91,17 +91,18 @@ extension AudioEditRenderer {
         let settings = AudioRenderSettings.make(.mp3, for: sources.base)
         let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
         try? FileManager.default.removeItem(at: destination)
-        try await writeMP3(
-            to: destination, settings: settings, metadata: metadata,
-            chapters: chapterList(of: timeline, leadingTitle: metadata.title)
-        ) { consume in
+        let chapters = chapterList(of: timeline, leadingTitle: metadata.title)
+        try await writeMP3(to: destination, settings: settings, metadata: metadata, chapters: chapters) { consume in
             try await readStretches(
                 pieces, timelineRate: timeline.sampleRate, settings: settings, fillingUpTo: shortfall,
                 progress: progress, consume: consume
             )
             return nil
         }
-        return Outcome(frames: timeline.length, copiedSamples: false)
+        return Outcome(
+            frames: timeline.length, copiedSamples: false,
+            chapterLoss: ChapterLoss(keeping: MP3Tag.maximumChapters, of: chapters.count)
+        )
     }
 
     /// One LAME encoder for the whole file, whether the source is an edit

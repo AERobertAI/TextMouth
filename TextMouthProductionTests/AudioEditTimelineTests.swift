@@ -1153,6 +1153,43 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.chapterTimes.map(\.start), [0])
     }
 
+    /// The small reference sorts every level, including ties on either
+    /// side of a threshold clamp. Independent runs of quiet windows give
+    /// the exact expected pause edges, including a partial final one.
+    func testPauseSelectionMatchesSortedLevelsAndEveryRun() throws {
+        var random = SeededGenerator(state: 162)
+        for count in [1, 9, 10, 11, 99, 100, 101, 510, 5_123, 32_000] {
+            var levels: [Float] = []
+            for index in 0..<count {
+                switch index % 210 {
+                case 0: levels.append(AudioEditorLevels.silence)
+                case 1...8: levels.append(-75)
+                case 9...60: levels.append(Float.random(in: -74 ... -49, using: &random))
+                case 61...112: levels.append(-45)
+                default: levels.append(Float.random(in: -40 ... 0, using: &random))
+                }
+            }
+            let sorted = levels.map { max($0, -90) }.sortedStably()
+            let quiet = try XCTUnwrap(sorted[checked: count / 10])
+            let threshold = min(-30, max(-60, quiet + 15))
+            let frames = count * 10 - 3
+            let measured = AudioEditorLevels(decibels: levels, frames: Int64(frames), sampleRate: 1_000)
+            XCTAssertEqual(measured.pauseThreshold, threshold, "\(count) windows")
+            XCTAssertEqual(measured.windowCount, count)
+            XCTAssertEqual(measured.overview.count, min(AudioEditorLevels.overviewCount, count))
+
+            var expected: [AudioEditorPause] = []
+            for run in levels.enumerated().split(whereSeparator: { $0.element >= threshold }) {
+                let begin = try XCTUnwrap(run.first).offset * 10
+                let end = min(frames, (try XCTUnwrap(run.last).offset + 1) * 10)
+                if end - begin >= 400 {
+                    expected.append(AudioEditorPause(start: Double(begin) / 1_000, end: Double(end) / 1_000))
+                }
+            }
+            XCTAssertEqual(measured.pauses, expected, "\(count) windows")
+        }
+    }
+
     // MARK: - Helpers
 
     /// A timeline of `seconds` seconds of base sound at 100 frames a second,

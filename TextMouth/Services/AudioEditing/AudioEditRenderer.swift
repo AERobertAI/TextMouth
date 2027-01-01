@@ -554,16 +554,28 @@ enum AudioEditRenderer {
     /// it measured as its chapters arrived.
     typealias SampleFeed = (_ consume: (CMSampleBuffer) async throws -> Void) async throws -> [AudioRenderChapter]?
 
+    /// What the encoder could not include. Count the list it received,
+    /// including the opening chapter before a late first marker (B470).
+    struct ChapterLoss: Equatable, Sendable {
+        let kept: Int
+        let total: Int
+
+        /// A file exactly at the limit has lost nothing.
+        init?(keeping limit: Int, of total: Int) {
+            guard limit < total else { return nil }
+            kept = limit
+            self.total = total
+        }
+    }
+
     /// What a render wrote.
     struct Outcome: Equatable, Sendable {
         /// How many frames the file lasts, at the timeline's rate.
         let frames: Int64
         /// Whether its samples were copied as they were stored.
         let copiedSamples: Bool
-        /// Whether a WAVE, AIFF, or CAF file was written without the chapter
-        /// markers the timeline has, their marker list refused (FMT11): the
-        /// save or export that asked says so, rather than "saved" alone.
-        var chapterMarkersLeftOut = false
+        /// A refused marker list (FMT11) or chapters beyond a tag's limit.
+        var chapterLoss: ChapterLoss?
     }
 
     /// Renders `timeline`, whose stretches come from `sources`, into a new
@@ -650,8 +662,7 @@ enum AudioEditRenderer {
                     try await drain(output, of: reader, made: made, progress: progress, consume: consume)
                     return nil
                 }
-                let keptMarkers = writeMarkers(markers, to: destination)
-                return Outcome(frames: made.frames, copiedSamples: true, chapterMarkersLeftOut: !keptMarkers)
+                return Outcome(frames: made.frames, copiedSamples: true, chapterLoss: writeMarkers(markers, to: destination))
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
@@ -667,8 +678,7 @@ enum AudioEditRenderer {
             )
             return nil
         }
-        let keptMarkers = writeMarkers(markers, to: destination)
-        return Outcome(frames: timeline.length, copiedSamples: false, chapterMarkersLeftOut: !keptMarkers)
+        return Outcome(frames: timeline.length, copiedSamples: false, chapterLoss: writeMarkers(markers, to: destination))
     }
 
     /// The tag of the debug-log line saying a render's chapter markers could
@@ -683,16 +693,15 @@ enum AudioEditRenderer {
     /// (`FileChapterReaders`). Nothing for no markers. A failure leaves the
     /// file whole without markers, and is recorded as one line,
     /// `AUDIO_MARKERS_NOT_WRITTEN: <file>: <reason>`, which names no folder.
-    /// - Returns: whether the file holds every marker given: false only when
-    ///   there were markers and they could not be written.
-    private static func writeMarkers(_ markers: [AudioRenderChapter], to destination: URL) -> Bool {
-        guard !markers.isEmpty else { return true }
+    /// - Returns: the loss if the file refused the marker list.
+    private static func writeMarkers(_ markers: [AudioRenderChapter], to destination: URL) -> ChapterLoss? {
+        guard !markers.isEmpty else { return nil }
         do {
             try AudioMarkerList.write(markers.map { (title: $0.title, start: $0.start) }, to: destination)
-            return true
+            return nil
         } catch {
             DiagnosticLog.event(.storage, "\(markersNotWrittenLogTag): \(destination.lastPathComponent): \(error)")
-            return false
+            return ChapterLoss(keeping: 0, of: markers.count)
         }
     }
 
@@ -724,6 +733,7 @@ enum AudioEditRenderer {
             progress: { progress?($0 / 2) }
         )
         try? FileManager.default.removeItem(at: destination)
+        let chapters = chapterList(of: timeline, leadingTitle: metadata.title)
         try await ffmpeg.encodeMP3(
             intermediate,
             duration: timeline.duration,
@@ -732,11 +742,18 @@ enum AudioEditRenderer {
             sampleRate: settings.sampleRate,
             channels: settings.channels,
             metadata: metadata,
-            chapters: chapterList(of: timeline, leadingTitle: metadata.title),
+            chapters: chapters,
             scratch: sources.scratch
         )
+        // An external encoder gets the full list. Only on overflow, count
+        // the chapters TextMouth can actually reach in its output.
+        var loss: ChapterLoss?
+        if chapters.count > MP3Tag.maximumChapters {
+            let kept = await AudioPlaybackService.extractChapters(from: destination).count
+            loss = ChapterLoss(keeping: kept, of: chapters.count)
+        }
         progress?(1)
-        return Outcome(frames: rendered.frames, copiedSamples: false)
+        return Outcome(frames: rendered.frames, copiedSamples: false, chapterLoss: loss)
     }
 
     /// Whether `timeline`'s samples can be copied as `base` stores them into
@@ -868,7 +885,7 @@ enum AudioEditRenderer {
         if needsCopy {
             try await ChapterTrackWriter.copy(audio, with: measured, to: complete)
         }
-        let marked = !settings.format.isPCM || writeMarkers(measured, to: complete)
+        let marked = !settings.format.isPCM || writeMarkers(measured, to: complete) == nil
         try Task.checkCancellation()
         try BookExportService.moveExclusively(complete, to: destination)
         moved = true

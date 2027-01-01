@@ -45,7 +45,7 @@ The edit history (FR04): an edited audiobook's audioEdits/edits.json, and a reco
   FileImportService.isPackageContentName passes over the folder by its one name.
 
 ## Rendering the edited audio
-<!-- id: rendering-edited-audio; keys: save edits, export edited audio, preview, AVMutableComposition, filter engine, bookmarks follow edits, ffmpeg, scratch folder; src: TextMouth/Models/AudioEditTimeline.swift, TextMouth/Models/AudioFilterChain.swift, TextMouth/Models/AudioBuiltInFilter.swift, TextMouth/Models/AudioEditWording.swift, TextMouth/Models/AudioEditPlaces.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/Services/AudioEditing/AudioEditRenderer+MP3.swift, TextMouth/Services/AudioEditing/AudioEditBookRender.swift, TextMouth/Services/AudioEditing/AudioFilterProcessor.swift, TextMouth/Services/AudioEditing/AudioFilterRunner.swift, TextMouth/Services/AudioEditing/FFmpeg.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/ViewModels/AudioEditSession.swift, TextMouth/ViewModels/AudioEditorTimeMap.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/LibraryPersistenceService.swift -->
+<!-- id: rendering-edited-audio; keys: save edits, export edited audio, preview, AVMutableComposition, filter engine, bookmarks follow edits, ffmpeg, scratch folder; src: TextMouth/Models/AudioEditTimeline.swift, TextMouth/Models/AudioFilterChain.swift, TextMouth/Models/AudioBuiltInFilter.swift, TextMouth/Models/AudioEditWording.swift, TextMouth/Models/AudioEditPlaces.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/Services/AudioEditing/AudioEditRenderer+MP3.swift, TextMouth/Services/AudioEditing/AudioEditBookRender.swift, TextMouth/Services/AudioEditing/AudioFilterProcessor.swift, TextMouth/Services/AudioEditing/AudioFilterRunner.swift, TextMouth/Services/AudioEditing/FFmpeg.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/ViewModels/AudioEditorTimeMap.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/LibraryPersistenceService.swift -->
 
 From the list to sound: previewing, saving, and exporting edited audio.
 
@@ -55,7 +55,7 @@ From the list to sound: previewing, saving, and exporting edited audio.
   AudioFilterProcessor renders the stretch to float PCM, runs its chain on the engine chosen when the session or the save began (AudioFilterEngine: TextMouth's own filters through AudioFilterRunner, or the installed ffmpeg as a child process).
   An installed ffmpeg, for a filter or for MP3, runs under `WatchedProcess`: the stretch's length plus a minute, and a limit on memory that grows with a filter's input.
   Only the encoder is also stopped when its output no longer grows, since a filter may read everything before it writes.
-  It keeps the result in this Mac's Audio Edits folder (AudioEditScratch) under a digest of everything that decides it, so undo, redo, and a later render read it back.
+  It keeps the result in this Mac's Audio Edits folder (AudioEditScratch) under a digest of everything that decides it, so a later render reads it back.
   Whatever writes there makes the book's folder again first (AudioEditScratch.make), since a save removes it while an editor edits on, and macOS may empty the Caches folder.
   A stretch of the edited audio whose file macOS removed is made again when next needed (AudioEditSession.restorePurgedStretches, before an edit, a preview, a stretch copied or cut, and an export).
   Callers at once share one rebuild, one made for a list that changed meanwhile is not taken, and of two renders of one stretch at once, the result the first moved into place stands (AudioFilterProcessor).
@@ -83,7 +83,20 @@ From the list to sound: previewing, saving, and exporting edited audio.
   No link in place of the folder or its content is followed (FU134).
   A stopped 0.6.14 save identifies both versions of a track but lacks the earlier book checksum needed for a single file.
 - Every save logs `AUDIO_EDITS_SAVED` and makes the old transcript stale unless a [section save](audio-edits-sections.md) moves its times.
-  `AudioEditSession.export` writes all edits, saved or pending, to a new file in an `AudioExportFormat`, including MP3 without ffmpeg.
+
+### Undo, Revert, and Export
+<!-- id: audio-edit-undo-export; keys: Redo, replace file, exFAT, chapter limit, silence removal; src: TextMouth/ViewModels/AudioEditSession.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift -->
+
+- Undo and Redo apply the list again with the stretches the session keeps until a save, so they run no filter (FU163).
+- A chain of filters needs room for two renders, since each pass deletes the file it read (FU166).
+  Silence removal finds its gaps as it measures and keeps no levels (FU167).
+- Revert to Original makes its preview, then undoes every edit and deletes the markers in one write (B463).
+  It is refused when another program has changed either.
+- `AudioEditSession.export` writes all edits, saved or pending, to a file in an `AudioExportFormat`, including MP3 without ffmpeg.
+  It replaces only the file the Mac's save panel asked about (`AudioEditorReplacement`, B469).
+  The two change places in one step, and the old one is deleted only if it is still that file.
+  Files on exFAT can't, so there the system replaces it right after the last look.
+- `AudioEditRenderer.ChapterLoss` counts the chapters beyond a format's limit, which Save and Export say first (B470).
 
 ### The sample depth of a render
 <!-- id: render-sample-depth; keys: 64-bit float, bit depth, readableDepth, AVAssetWriterInput, 24-bit, FLAC, Apple Lossless, renderFailed; src: TextMouth/Services/AudioEditing/AudioEditRenderer.swift, TextMouth/Services/AudioEditing/AudioFilterProcessor.swift, TextMouth/Services/AudioEditing/AudioEditError.swift, TextMouth/Services/ObjCException.swift, TextMouth/Services/OwnAudioConverter.swift-->
@@ -187,20 +200,19 @@ The filter presets.
 - How others observe it: the editor's filter chains; AUDIO_FILTERS_FILE lines tell of each wait and preserved copy.
 
 ## The editor window
-<!-- id: editor-window; keys: Audio Editor, punch-in, waveform, cut copy paste, markers, Edit Audio, keyboard shortcuts, undo manager; src: TextMouth/ViewModels/AudioEditorModel.swift, TextMouth/ViewModels/AudioEditorModel+Commands.swift, TextMouth/ViewModels/AudioEditorModel+Editing.swift, TextMouth/ViewModels/AudioEditorModel+Filters.swift, TextMouth/ViewModels/AudioEditorModel+Listening.swift, TextMouth/ViewModels/AudioEditorModel+PunchIn.swift, TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/ViewModels/AudioEditorModel+Selecting.swift, TextMouth/ViewModels/AudioEditorPrompt.swift, TextMouth/ViewModels/AudioEditorTimeMap.swift, TextMouth/ViewModels/AudioEditSession.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/Models/AudioEditList.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/Models/TimeEntry.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/ShortcutEdits.swift, TextMouth/Services/AudioEditing/AudioEditorPlayer.swift, TextMouth/Services/AudioEditing/AudioEditorLevels.swift, TextMouth/Services/AudioEditing/AudioEditorPreferences.swift, TextMouth/Services/AudioEditing/AudioEditCaches.swift, TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/ShortcutPressDispatcher.swift, TextMouth/Services/RecordingService.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Views/AudioEditor/AudioEditorView.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouth/Views/AudioEditor/AudioEditorCommands.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/Views/AudioEditor/AudioEditorFilterSheet.swift, TextMouth/Views/AudioEditor/AudioEditorMarkersSheet.swift, TextMouth/Views/AudioEditor/AudioEditorWaveform.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift, TextMouth/Views/Settings/AudioEditingSettingsSection.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorEditMenu.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorWindowController.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorWindowController+iOS.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouthProductionTests/AudioEditorWindowTests.swift -->
+<!-- id: editor-window; keys: Audio Editor, punch-in, waveform, cut copy paste, markers, Edit Audio, keyboard shortcuts, undo manager; src: TextMouth/ViewModels/AudioEditorModel.swift, TextMouth/ViewModels/AudioEditorModel+Commands.swift, TextMouth/ViewModels/AudioEditorModel+Editing.swift, TextMouth/ViewModels/AudioEditorModel+Listening.swift, TextMouth/ViewModels/AudioEditorModel+PunchIn.swift, TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/ViewModels/AudioEditorModel+Selecting.swift, TextMouth/ViewModels/AudioEditorPrompt.swift, TextMouth/ViewModels/AudioEditorTimeMap.swift, TextMouth/ViewModels/AudioEditSession.swift, TextMouth/ViewModels/LibraryViewModel+AudioEditing.swift, TextMouth/Models/AudioEditList.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/Models/TimeEntry.swift, TextMouth/Services/AudioEditing/AudioEditorPlayer.swift, TextMouth/Services/AudioEditing/AudioEditorLevels.swift, TextMouth/Services/AudioEditing/AudioEditorPreferences.swift, TextMouth/Services/AudioEditing/AudioEditCaches.swift, TextMouth/Services/AudioEditing/AudioFilterPresets.swift, TextMouth/Services/ShortcutPressDispatcher.swift, TextMouth/Services/RecordingService.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Views/AudioEditor/AudioEditorView.swift, TextMouth/Views/AudioEditor/AudioEditorCommandViews.swift, TextMouth/Views/AudioEditor/AudioEditorCommands.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/Views/AudioEditor/AudioEditorWaveform.swift, TextMouth/Views/Settings/AudioFilterPresetsView.swift, TextMouth/Views/Settings/AudioEditingSettingsSection.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorWindowController.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorWindowController+iOS.swift, TextMouth/Platform/macOS/App/AppDelegate.swift -->
 
 The editor window (FR04): one audio file of a book, open for editing.
 
 - Owner: AudioEditorModel, on the main actor, one for each window, over one AudioEditSession, which it changes only through the session.
-  It holds the cursor and the selection.
-  It holds the markers (AudioEditMarker), which follow the sound through edits and undo (AudioEditorTimeMap), come back from the file's edit list as the window opens.
-  They are kept there after every change (AudioEditSession.keepMarkers: written off the main thread one at a time, a newer request taking the place of one waiting), Revert to Original deleting them.
-  A save waits for every marker asked before it, those waiting behind a write under way included, and only then marks itself under way, which holds later requests until it ends: marked first, it would hold back those waiting too, and the list could lack a marker dropped just before Save.
+  It holds the cursor, the selection, and the markers (AudioEditMarker), which follow the sound through edits and undo (AudioEditorTimeMap), come back from the file's edit list as the window opens.
+  They are kept there after every change (AudioEditSession.keepMarkers: written off the main thread one at a time, a newer request taking the place of one waiting).
+  A save waits for every marker asked before it, those waiting behind a write under way included, and only then marks itself under way, which holds later requests until it ends.
   It holds the audio a Cut or Copy keeps for Paste (AudioEditorClip: up to ten minutes, rendered losslessly by AudioEditSession.renderStretch(_:to:) into the window's own folder in this Mac's Audio Editor Clips, which AudioEditCaches.newClipFolder() names).
   It is kept in the package as a take once pasted.
   It holds the punch-in under way (AudioEditorPunchIn).
-  It holds the levels and pauses (AudioEditorLevels: a level for every hundredth of a second, and a pause wherever they stay at least 0.4 seconds below 15 dB above the quietest tenth, kept between -60 and -30 dBFS).
-  They are measured from the preview after each edit on a thread of its own (AudioEditorLevels.Reading, bridged to its task with a cancellation handler that only raises a flag, since a reader may not be cancelled while it is read).
+  It holds the waveform's overview and the pauses (AudioEditorLevels: a pause is where the levels, one for every hundredth of a second, stay at least 0.4 seconds below 15 dB above the quietest tenth, kept between -60 and -30 dBFS).
+  Both are found in the preview after each edit on a thread of its own, which then drops the levels (AudioEditorLevels.Reading, bridged to its task with a cancellation handler that only raises a flag, since a reader may not be cancelled while it is read).
   One measurement at a time, a newer one waiting for the older, cancelled one to stop.
   It plays through AudioEditorPlayback (AVAudioEditorPlayer, an AVPlayer over the session's composition, every seek exact, touching neither Now Playing nor the media keys).
   It records punch-ins through RecordingService with the Record window's capture backend and microphone choice (AudioEditorRecorder), after a count-in.
@@ -231,11 +243,6 @@ The editor window (FR04): one audio file of a book, open for editing.
   An editor window's delegate, the editors' controller, gives the window its editor's stand-in undo manager (windowWillReturnUndoManager, AudioEditorUndoManager), whose titles and availability are the editor's Undo and Redo buttons' and which NSWindow's own undo: and redo: validate and call.
   The delegate also answers cut:, copy:, paste:, and selectAll: (NSMenuItemValidation) only while the editor's window is itself the key window, never in a sheet over it.
   Each sends the editor's command as its shortcut does (AudioEditorEditMenu.send, posting audioEditorShortcut), taken through WindowCommandRouting.
-- What it added to the session:
-  - AudioEditSession.insert(takeAt:at:using:), for a paste and for a recording made with nothing selected;
-  - makePreview(applying:), which Apply Filter's Preview plays;
-  - renderStretch(_:to:), for a clip; and
-  - saveFormat(), the format a save writes, for Audio Info and a save's first sentence.
 - The sheets: AudioEditorModel+Filters.swift's applyWouldPreview(_:on:) says whether Apply previews first (the setting on, and the preset not yet previewed on that target since Apply Filter opened, per previewedFilter, which openFilters clears).
   The same file's chooseApply reads it, and applyHint(for:on:) turns it into Apply's hint (AudioEditorWording.applyPreviewsFirstHint or applyHint), which AudioEditorFilterSheet gives the button.
   AudioEditorFilterSheet takes its AudioFilterPresetLibrary (the saved presets, unless a test gives others) and asks VoiceOver's start for Cancel when it lists no preset.
