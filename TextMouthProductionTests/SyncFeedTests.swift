@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 @testable import TextMouthParsers
 
@@ -1200,7 +1201,7 @@ final class SyncFeedTests: XCTestCase {
         var before = Fixtures.registers(entries(of: first, wall: 1) + entries(of: second, wall: 2) + [mark])
         let aliases = SyncFeedAliases(before)
         let moved = Fixtures.entry(.feed(second.id, .address), .string("https://new.example/show"), wall: 10)
-        let sent = aliases.sending([moved])
+        let sent = aliases.sending([moved], over: before)
         XCTAssertEqual(Set(sent.map(\.key)), [.feed(first.id, .address), moved.key])
         let shared = SyncKey.feedItem(SyncEpisode(feedID: first.id, itemID: "same"), .deleted)
         before.merge(sent)
@@ -1216,6 +1217,57 @@ final class SyncFeedTests: XCTestCase {
         let merged = SyncMerge.apply(later, to: Fixtures.library(folders: [folder]), feeds: [fresh], voices: nil)
         XCTAssertTrue(merged.feeds.waiting.isEmpty)
         XCTAssertTrue(merged.feeds.edits.isEmpty)
+    }
+
+    /// However the copies of one feed come and go, each that stays has what any of them was given last, and none that was
+    /// deleted comes back (B381).
+    func testWhatCopiesWereGivenOutlivesTheOnesThatGo() {
+        for seed in 1...150 {
+            var random = SyncSeededGenerator(seed: UInt64(seed))
+            var registers = SyncRegisters(), live: [Feed] = [], gone: Set<UUID> = [], given: [GivenToCopy: JSONValue] = [:]
+            for wall in Int64(10)...50 {
+                var changes: [SyncEntry] = []
+                if live.count > 1, Int.random(in: 0..<4, using: &random) == 0 {
+                    let copy = live.remove(at: .random(in: 0..<live.count, using: &random))
+                    gone.insert(copy.id)
+                    changes.append(Fixtures.entry(.feed(copy.id, .presence), .null, wall: wall))
+                } else if live.isEmpty || (live.count < 3 && Int.random(in: 0..<4, using: &random) == 0) {
+                    live.append(feed(folderID: UUID(), subscribed: .random(in: 1...9_000, using: &random)))
+                    registers.merge(entries(of: live[live.count - 1], wall: 1))
+                    // It shares a choice made before it was there only as long as the copies that choice was made for.
+                    given[.choice] = nil
+                }
+                // What a copy that stays is given goes in one batch with the removal of another.
+                for what in GivenToCopy.allCases where Int.random(in: 0..<4, using: &random) == 0 {
+                    guard let copy = live.randomElement(using: &random) else { continue }
+                    given[what] = .string("\(wall)")
+                    changes.append(Fixtures.entry(what.key(in: copy.id), .string("\(wall)"), wall: wall, device: "z"))
+                }
+                registers.merge(SyncFeedAliases(registers).sending(changes, over: registers))
+
+                let shared = SyncFeedAliases(registers).sharing(registers, with: Set(live.map(\.id))).entries
+                for copy in live {
+                    for (what, value) in given {
+                        XCTAssertEqual(shared[what.key(in: copy.id)]?.value, value, "seed \(seed), step \(wall), \(what)")
+                    }
+                }
+                let back = registers.entries.values.filter { entry in
+                    guard let id = entry.key.feedID, gone.contains(id) else { return false }
+                    return registers.entries[.feed(id, .presence)].map { entry.stamp > $0.stamp } ?? true
+                }
+                XCTAssertEqual(back.map(\.key), [], "seed \(seed), step \(wall)")
+            }
+        }
+    }
+
+    /// What the random test gives a copy: a place in one of two episodes, or a choice for the whole feed.
+    private enum GivenToCopy: CaseIterable {
+        case one, two, choice
+
+        /// The key it is under in the feed `id`.
+        func key(in id: UUID) -> SyncKey {
+            self == .choice ? .feed(id, .itemPolicy) : .feedItem(SyncEpisode(feedID: id, itemID: "\(self)"), .position)
+        }
     }
 
     /// A new feed is not put in a folder another feed lists in.
@@ -2230,6 +2282,60 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         XCTAssertEqual(start.recorded, 0)
         let again = await world.mac.engine.application(for: library, feeds: [saved], voices: nil)
         XCTAssertEqual(again.feeds.feedsToChange.map(\.unsubscribedDate), [left.unsubscribedDate])
+    }
+
+    /// Delete Feed… can't remove the old record on the Mac, and the listener subscribes again. What they do in the new
+    /// subscription reaches the iPhone, before the old record goes at last and in the moment it does (B381).
+    func testWhatIsHeardAfterSubscribingAgainOutlivesTheOldRecord() async throws {
+        let world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-subscribed-again"))
+        let folders = [BookFolder(name: "Show"), BookFolder(name: "Show 2")], mac = world.mac.engine, phone = world.phone.engine
+        let address = try XCTUnwrap(URL(string: "https://example.com/again"))
+        let old = Feed(feedURL: address, folderID: folders[0].id, subscribedDate: Date(timeIntervalSince1970: 1_000))
+        var new = Feed(feedURL: address, folderID: folders[1].id, subscribedDate: Date(timeIntervalSince1970: 2_000))
+        let items = ["guid:one", "guid:two"].map { id in
+            var item = FeedItem(id: id, title: "Test", firstSeen: new.subscribedDate)
+            item.playedDate = Date(timeIntervalSince1970: 3_000)
+            return item
+        }
+        let rows = items.enumerated().map { [new] number, item in
+            var row = SyncTestFixtures.book(format: .audio)
+            row.feedLink = FeedBookLink(feedID: new.id, itemID: item.id)
+            row.readingPosition = ReadingPosition(characterOffset: 300 + number)
+            row.readingPosition?.lastUpdated = Date(timeIntervalSince1970: 3_000)
+            row.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: 40 + number)]
+            return row
+        }
+        /// The Mac records with the first `count` episodes heard, and syncs.
+        func sync(_ count: Int, feeds: [Feed]) async throws {
+            try await mac.record(
+                library: SyncTestFixtures.library(books: Array(rows.prefix(count)), folders: folders), feeds: feeds,
+                feedRecords: [new.id: FeedRecord(feed: new, items: Array(items.prefix(count)))]
+            )
+            _ = try await mac.exchange(in: world.folder)
+        }
+        try await sync(0, feeds: [old])
+        try await sync(0, feeds: [old, new])
+        try await sync(1, feeds: [old, new])
+        new.deleteDownloadsDaysAfterPlayedOverride = 7
+        try await sync(2, feeds: [new])
+
+        let empty = Library()
+        try await phone.record(library: empty, feeds: [])
+        _ = try await phone.exchange(in: world.folder)
+        let arrival = await phone.application(for: empty, feeds: [], voices: nil)
+        XCTAssertEqual(arrival.feeds.feedsToAdd.map(\.id), [new.id])
+        XCTAssertEqual(arrival.feeds.feedsToAdd.first?.deleteDownloadsDaysAfterPlayedOverride, 7)
+        for (number, item) in items.enumerated() {
+            let waiting = arrival.feeds.waiting[SyncEpisode(feedID: new.id, itemID: item.id)]
+            XCTAssertEqual(waiting?.position?.characterOffset, 300 + number, item.id)
+            XCTAssertEqual(waiting?.bookmarks.map(\.characterOffset), [40 + number], item.id)
+            XCTAssertEqual(waiting?.mark, .setPlayedDate(item.playedDate), item.id)
+        }
+        let more = try await mac.record(
+            library: SyncTestFixtures.library(books: rows, folders: folders), feeds: [new],
+            feedRecords: [new.id: FeedRecord(feed: new, items: items)]
+        )
+        XCTAssertEqual(more.recorded, 0, "sent once")
     }
 
     /// One show subscribed apart on both devices is one feed on each; Delete Feed… on the Mac

@@ -7,6 +7,7 @@ import TextMouthFeeds
 /// presence and removal marks. No extra file or second clock is needed.
 struct SyncFeedAliases {
     private var owner: [UUID: UUID] = [:]
+    /// By the shared writer, all the copies, the writer first and the next one to write after it.
     private var copies: [UUID: [UUID]] = [:]
     /// The same priority for every folder that lists a copy of the same feed.
     private(set) var folders: [UUID: (date: Date, feed: String)] = [:]
@@ -22,8 +23,9 @@ struct SyncFeedAliases {
                   let value = entries[.feed(id, .subscribed)]?.value, let date = SyncValueCoding.date(from: value) else { continue }
             addresses[FeedAddress.comparisonKey(url), default: []].append((date, id))
         }
-        for group in addresses.values {
-            guard let (date, first) = group.min(by: { ($0.0, $0.1.uuidString) < ($1.0, $1.1.uuidString) }) else { continue }
+        for subscriptions in addresses.values {
+            let group = subscriptions.sorted { ($0.0, $0.1.uuidString) < ($1.0, $1.1.uuidString) }
+            guard let (date, first) = group.first else { continue }
             for (_, id) in group {
                 guard let value = entries[.feed(id, .folder)]?.value, let folder = SyncValueCoding.uuid(from: value) else { continue }
                 let rank = (date, first.uuidString)
@@ -78,21 +80,33 @@ struct SyncFeedAliases {
     /// After the first exchange send each edit of an episode just once. A change of the feed itself goes to every ID:
     /// a permanent address keeps the copies linked across a redirect, and a setting changed after the feed was deleted
     /// on another device brings back the copy that this device has, with its downloads, not only the shared one.
-    func sending(_ entries: [SyncEntry]) -> [SyncEntry] {
+    ///
+    /// A copy whose removal is among `entries` gets none of it, and leaves what its episodes have in `registers` to the
+    /// first of those that stay: a feed can be subscribed again while its old record can't be removed (B381).
+    func sending(_ entries: [SyncEntry], over registers: SyncRegisters) -> [SyncEntry] {
         guard !owner.isEmpty else { return entries }
-        return entries.flatMap { entry -> [SyncEntry] in
+        let staying = { [going = Set(entries.filter { $0.value == .null }.map(\.key))] (id: UUID) in !going.contains(.feed(id, .presence)) }
+        var heirs: [UUID: UUID] = [:]
+        for group in copies.values { for id in group where !staying(id) { heirs[id] = group.first(where: staying) } }
+        let sent = entries.flatMap { entry -> [SyncEntry] in
             guard let id = entry.key.subscription, let first = owner[id] else { return [entry] }
             switch entry.key {
             case .feed(_, .presence), .feed(_, .subscribed): return [entry]
             case .feed(_, let field):
-                return copies[first, default: [id]].map { copy in
+                return copies[first, default: [id]].filter(staying).map { copy in
                     var moved = entry
                     moved.key = .feed(copy, field)
                     return moved
                 }
-            default: return [mapped(entry, to: first) ?? entry]
+            default: return [mapped(entry, to: heirs[first] ?? first) ?? entry]
             }
-        }.sorted(byKey: \.key)
+        }
+        guard !heirs.isEmpty else { return sent.sorted(byKey: \.key) }
+        var all = SyncRegisters()
+        all.merge(sent + registers.entries.values.compactMap { entry in
+            entry.key.episode.flatMap { heirs[$0.feedID] }.flatMap { mapped(entry, to: $0) }
+        })
+        return all.entries.values.sorted(byKey: \.key)
     }
 
     /// Each copy keeps its own identity, subscription date and deletion.
