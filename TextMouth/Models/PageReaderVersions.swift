@@ -337,9 +337,15 @@ enum PageReaderVersions {
             // whose lines end before its page does keeps its page numbers
             // out of the text; in contracted UEB a mark before a note's
             // sign, a bracket or a number is no letters, "home,*", and in
-            // uncontracted UEB a quotation can begin after a dash. A stored
-            // text tells all but the second by itself.
-            return "1.6.1"
+            // uncontracted UEB a quotation can begin after a dash. 1.6.1
+            // shipped in 0.6.21. At "1.6.2" the paper's left margin is no
+            // indent, which made a paragraph of each row; a mark before any
+            // other sign is no letters, nor one in contracted American and
+            // British braille, where "Omaha." was "Omahadd"; and six-dot
+            // Italian reads "così" and "disse" as written. A stored text
+            // tells all of these by itself but a PEF's page numbers and
+            // the Italian words.
+            return "1.6.2"
         case .markdown:
             // The first stamp distinguishes saved places that counted
             // footnote marks. Only the reading of content.md changes (FMT66).
@@ -554,7 +560,7 @@ enum PageReaderVersions {
         .slides: ("1.1.0", "1.1.1"),
         .iworkPages: ("1.1.0", "1.1.1"), .iworkKeynote: ("1.1.0", "1.1.1"),
         .iworkNumbers: ("1.1.0", "1.1.1"), .spreadsheet: ("1.1.0", "1.1.1"),
-        .braille: ("1.6.0", "1.6.1"),
+        .braille: ("1.6.1", "1.6.2"),
     ]
 
     /// These formats write numeric cells with the same formatter.
@@ -707,17 +713,27 @@ enum PageReaderVersions {
         }
         // A BRL has no pages, and eBraille says itself where its pages and
         // paragraphs begin. Of any other, 1.5.1 kept no print names.
-        if book.format == .braille, previous == "1.5.1" || previous == reader.before {
+        if book.format == .braille, ["1.5.1", "1.6.0", reader.before].contains(previous) {
+            // Hardly an Italian book is without "così" or "disse".
+            if let table = book.brailleTable, BrailleTableSource.parse(table).fileName == "it-it-comp6.utb" { return nil }
             let file = book.bookFileURL
-            // A mark read as letters, "homeea*" for "home,*" and "(oz)dis²" for "(oz).²", or "—?But" for "—"But".
-            var sign = #"(?:ea|bb|cc|ff|[)\]}](?:dis|be|con))\\?[\[({*†‡§¶\p{N}]|[-—]\(?\?[\p{L}\p{N}]"#
-            if !BrailleBookReader.isEBrailleSource(file) {
+            var signs = [
+                // A mark before a note's sign as letters or a digit, "homeea*" for "home,*" and "home8*" for "home?*", or "t[2]" for "that[2]".
+                #"[\p{L}\p{N}]\\[\[*]"#,
+                // One before another sign, "(oz)dis²" for "(oz).²" and "homeea$5" for "home,$5".
+                #"(?:ea|bb|cc|dd|ff|gg|[)\]}](?:dis|be|con))[\\"”'’)]*(?:\\\*|[\[({†‡§¶\p{N}$£€&#@<>%+=~°])"#,
+                // "Omahadd" for "Omaha.", "But+" for "B+", and "—?But" for "—"But".
+                #"hadd(?!\p{L})|\p{L}{2}\\[+%]|[-—](?:\\\()?\\\?[\p{L}\p{N}]"#,
+                // Every row beside a left margin as a paragraph: three in a row that stop within a sentence.
+                #"(?:[\p{Ll},]\n\n\p{Ll}[^\n]*){3}"#,
+            ]
+            if previous != reader.before, !BrailleBookReader.isEBrailleSource(file) {
                 // Nor does a PEF's text say whether a number in it was a page's. In any other a page
                 // begins a paragraph after one that stops within a sentence.
                 let isAnyPage = previous == "1.5.1" || file.pathExtension.lowercased() == "pef"
-                sign += (isAnyPage ? "|" : #"|[^\s.!?:"”]\n\n"#) + MarkdownPageMarker.prefix
+                signs.append((isAnyPage ? "" : #"[^\s.!?:"”]\n\n"#) + MarkdownPageMarker.prefix)
             }
-            return { [sign] in $0.range(of: sign, options: .regularExpression) != nil }
+            return { [signs] text in signs.contains { text.range(of: $0, options: .regularExpression) != nil } }
         }
         guard previous == reader.before else { return nil }
         if book.format == .txt { return PlainTextParser.hasNumberedChapter }

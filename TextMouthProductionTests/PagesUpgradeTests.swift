@@ -210,7 +210,7 @@ final class PagesUpgradeTests: XCTestCase {
             ("zh-hk.ctb", false), ("mac:zh_HK.tbl", false), ("zh-tw.ctb", false), ("gez.tbl", false), ("fa-ir-g1.utb", false),
         ] as [(String?, Bool)] {
             for (stamp, isDue) in [
-                ("1.6.0", true), ("1.5.1", true), ("1.5.0", true), ("1.5.0+failed", true), ("1.5.0+failed-once", true),
+                ("1.6.1", true), ("1.6.0", true), ("1.5.1", true), ("1.5.0", true), ("1.5.0+failed", true), ("1.5.0+failed-once", true),
                 ("1.4.0", true), (nil, true), (current, false),
             ] as [(String?, Bool)] {
                 let book = Book(
@@ -220,25 +220,25 @@ final class PagesUpgradeTests: XCTestCase {
                 let context = "stored \"\(stamp ?? "none")\", in \(table ?? "no table")"
                 XCTAssertEqual(PageReaderVersions.isOutdated(book), isDue, context)
                 XCTAssertEqual(PageReaderVersions.isDueForPages(book), isDue, context)
-                let mayCheck = stamp == "1.6.0" || stamp == "1.5.1" || (stamp == "1.5.0" && !isReadBetter)
+                let keepsPrintNames = stamp == "1.6.0" || stamp == "1.6.1"
+                let mayCheck = keepsPrintNames || stamp == "1.5.1" || (stamp == "1.5.0" && !isReadBetter)
                 let check = PageReaderVersions.changeToldByText(of: book)
                 XCTAssertEqual(check != nil, mayCheck, context)
                 if let check {
                     XCTAssertFalse(check("No pages."), context)
-                    // 1.6.0 kept the print names already.
-                    XCTAssertEqual(check("<!-- page: 1 -->\n\nText."), stamp != "1.6.0", context)
+                    XCTAssertEqual(check("<!-- page: 1 -->\n\nText."), !keepsPrintNames, context)
                 }
             }
         }
     }
 
-    /// Reader 1.6.0 cut a sentence in two at a blank row at a page's foot, read a mark before a note's sign as letters, and a
-    /// quotation mark after a dash as a question mark, which its text shows. A PEF's text doesn't show whether a number in it was
-    /// a page's, and eBraille's paragraphs come from its HTML.
-    func testBrailleFromReader160ShowsWhatItMisread() throws {
-        /// Whether a book in `file` that holds `text` is read again.
-        func isReadAgain(_ text: String, in file: String = "Novel.brf") throws -> Bool {
-            let book = Book(title: "Novel", format: .braille, filePath: "/Users/reader/\(file)", md5Hash: "m", pageReaderVersion: "1.6.0")
+    /// Reader 1.6.0 cut a sentence in two at a blank row at a page's foot, which its text shows. A PEF's text doesn't show
+    /// whether a number in it was a page's, and eBraille's paragraphs come from its HTML. It and 1.6.1 read a mark before a sign
+    /// as letters, "ha." as "hadd", and each row beside a left margin as a paragraph.
+    func testBrailleFromEarlierReadersShowsWhatTheyMisread() throws {
+        /// Whether a book in `file` that `reader` made `text` of, as the library stores it, is read again.
+        func isReadAgain(_ text: String, in file: String = "Novel.brf", by reader: String = "1.6.0") throws -> Bool {
+            let book = Book(title: "Novel", format: .braille, filePath: "/Users/reader/\(file)", md5Hash: "m", pageReaderVersion: reader)
             return try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))(text)
         }
         let cut = "They rowed past the\n\n<!-- page: 2 -->\n\nmill before noon."
@@ -247,11 +247,24 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertFalse(try isReadAgain(whole))
         XCTAssertTrue(try isReadAgain(whole, in: "Novel.pef"))
         XCTAssertFalse(try isReadAgain(cut, in: "Novel.ebrl"))
-        for misread in [#"He rowed homeea\*"#, #"It passedbb\[8\]"#, "Lydiaea(note)", "(oz)dis²", "doicc10", "He said—?But I am\""] {
-            XCTAssertTrue(try isReadAgain(misread), misread)
-            XCTAssertTrue(try isReadAgain(misread, in: "Novel.ebrl"), misread)
+        for reader in ["1.5.1", "1.6.0", "1.6.1"] {
+            for misread in ["He rowed homeea*", "It passedbb[8]", "He rowed homedd0*", "Is it t[29]", "Lydiaea(note)", "(oz)dis²", "doicc10",
+                            "He paidea$5", "He said—?But I am\"", "They saw Omahadd", "A But+ it was"] {
+                let text = MarkdownLiteral.escaped(misread)
+                XCTAssertTrue(try isReadAgain(text, by: reader), misread)
+                XCTAssertTrue(try isReadAgain(text, in: "Novel.ebrl", by: reader), misread)
+            }
+            XCTAssertTrue(try isReadAgain("They rowed past\n\nthe old mill\\,\n\nand on to\n\nthe weir\\.", by: reader))
+            let right = MarkdownLiteral.escaped("\"He rowed home,* past the tea house--what?--and the cliff.\"[2] He had 50% of 7 eggs.")
+            XCTAssertFalse(try isReadAgain("\(right)\n\nIt was *the sea*\\.\n\nand so on\n\nA word", by: reader))
         }
-        XCTAssertFalse(try isReadAgain(#"He rowed home,\* past the tea house--what?--and the cliff."#))
+        // 1.6.1 found a PEF's page numbers, and no sentence of its is cut.
+        XCTAssertFalse(try isReadAgain(whole, in: "Novel.pef", by: "1.6.1"))
+        // Nearly every Italian book has "così" or "disse".
+        let italian = Book(title: "Romanzo", format: .braille, filePath: "/Users/reader/Romanzo.brf", md5Hash: "m",
+                           pageReaderVersion: "1.6.1", brailleTable: "mac:it-it-comp6.utb")
+        XCTAssertNil(PageReaderVersions.changeToldByText(of: italian))
+        XCTAssertTrue(PageReaderVersions.isDueForPages(italian))
     }
 
     /// A stamp's failure note is read with its version (PG16): a first
