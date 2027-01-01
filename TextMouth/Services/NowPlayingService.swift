@@ -1073,7 +1073,10 @@ final class NowPlayingService {
             receivedAt: command.receivedAt, suppressionDeadline: command.suppressionDeadline
         )
         #if os(iOS)
-        if command.request == .pause { finishQueuedPause() }
+        // The count is this routing revision's (`noteExternalRoutingChange()`).
+        // A scheduler that delivers a command inside another, as none of the
+        // app's does, can move on to the next one meanwhile (Q106).
+        if command.request == .pause, command.routingRevision == externalRoutingRevision { finishQueuedPause() }
         #endif
         diagnostic("command deferred request=\(command.request.rawValue) result=\(result)")
     }

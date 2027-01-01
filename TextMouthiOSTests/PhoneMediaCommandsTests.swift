@@ -28,6 +28,8 @@ final class PhoneMediaCommandsTests: XCTestCase {
         var playing: UUID?
         var plays: [UUID] = []
         var pauses: [UUID] = []
+        /// What happens inside the next pause of a reader, once.
+        var insideNextPause: (() -> Void)?
 
         /// A book waiting for speech counts as playing even before it
         /// tells Now Playing that playback started.
@@ -51,6 +53,9 @@ final class PhoneMediaCommandsTests: XCTestCase {
                 onPause: { [weak self] in
                     self?.pauses.append(id)
                     self?.playing = nil
+                    let inside = self?.insideNextPause
+                    self?.insideNextPause = nil
+                    inside?()
                 },
                 onAudioRouteInvalidated: {}, onAudioRouteChangePause: {},
                 onTogglePlayPause: {}, onSkipForward: {}, onSkipBackward: {},
@@ -224,6 +229,30 @@ final class PhoneMediaCommandsTests: XCTestCase {
             deliver()
             XCTAssertEqual(call.plays, [], change)
         }
+    }
+
+    /// The app's main queue delivers each command after the one before it.
+    /// A scheduler that delivers one inside another must still not let the
+    /// first reader's Pause, which ends last, pass for the second reader's,
+    /// which is yet to come and keeps that book quiet after the call (Q106).
+    func testADeliveryInsideAnotherSettlesNoPauseOfTheNextReader() {
+        let call = Call()
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        XCTAssertEqual(call.media.acceptRemoteCommand(.skipForward), .success)
+        call.insideNextPause = {
+            call.commands[1]()
+            call.open(call.second)
+            XCTAssertEqual(call.media.dispatchNow(.play, isSuppressed: false), .success)
+            call.send(.interruptionBegan(becauseRouteDisconnected: false))
+            XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+            call.send(.interruptionEnded(shouldResume: true))
+        }
+        call.commands[0]()
+        XCTAssertEqual(call.commands.count, 3)
+        XCTAssertEqual(call.plays, [call.second], "the first reader's Pause let the end of the call play")
+        call.commands[2]()
+        XCTAssertEqual(call.plays, [call.second])
+        XCTAssertNil(call.playing)
     }
 
     // MARK: - The Audio Editor (FU18)
