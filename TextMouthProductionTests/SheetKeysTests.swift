@@ -260,7 +260,7 @@ final class SheetKeysTests: XCTestCase {
     /// window is shown.
     func testExportLeavesWhatOpenedBeforeTheSelectionArrived() async throws {
         let reader = makeLongBookReader(parts: 1)
-        let page = FormattedTextHost(chapters: reader.chapters)
+        let page = FormattedTextHost(chapters: reader.content?.chapters ?? [])
         let settings = reader.settingsViewModel
         let before = settings.bookContentMode
         defer {
