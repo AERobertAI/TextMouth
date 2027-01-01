@@ -125,7 +125,7 @@ Book.bookInfo(replacing:) keeps the stored record's version only when the row na
 ### Names
 <!-- id: names; keys: title page, braille title, metadata refresh, Unknown author, reader stamp; src: TextMouth/Parsers/BrailleTitlePage.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouthProductionTests/BraillePageAnalyzerTests.swift, TextMouthProductionTests/MetadataRefreshTests.swift -->
 
-`BrailleFileReader.pefCredits(of:)` reads the first 65,536 bytes of a PEF for `dc:title`, each `dc:creator` and the language.
+`BrailleFileReader.pefCredits(of:)` reads the first 65,536 bytes of a PEF for `dc:title`, each `dc:creator` and the other Dublin Core fields (`DublinCoreDetails`).
 A BRL names neither, so the book keeps its file's name and the unknown author, and a BRF names them on its title page (BrailleTitlePage).
 BraillePageAnalyzer.centeredRowsOfFirstPage(of:) gives the centered rows of the first page with anything on it, as Unicode braille, an empty string between two stretches that rows of another kind (blank, a rule, or not centered) part, and whether a centered rule row stands there (hasRule).
 BrailleTitlePage.names(inRows:hasRule:) reads at most maxRowsLooked (8) rows of the first two stretches:

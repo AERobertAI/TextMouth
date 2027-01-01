@@ -134,8 +134,10 @@ class RunnerAndSuiteReadingTests(unittest.TestCase):
 
     def test_the_suite_judge_passes_a_pass_on_a_later_try_and_names_it(self):
         out = io.StringIO()
+        # The suite's command is `xcodebuild test`, whose own verdict has no EXECUTE in it.
+        passed = retry_logs.PASSED_ON_TRY_TWO.replace("TEST EXECUTE SUCCEEDED", "TEST SUCCEEDED")
         with redirect_stdout(out):
-            self.assertEqual(run_suite.judge_log(str(self.log(retry_logs.PASSED_ON_TRY_TWO))), 0)
+            self.assertEqual(run_suite.judge_log(str(self.log(passed))), 0)
         self.assertIn("RETRIED CountWordingTests.testFlaky passed on try 2 of 3", out.getvalue())
 
     def test_the_suite_judge_fails_a_test_that_failed_every_try(self):
@@ -384,7 +386,10 @@ class IterationSettingTests(PitchTryLines, unittest.TestCase):
         iphone = ("Command line invocation:\n    /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/xcodebuild "
                   "test-without-building -project TextMouth.xcodeproj -scheme TextMouthiOS -parallel-testing-enabled NO "
                   "-test-timeouts-enabled YES CODE_SIGNING_ALLOWED=NO\n")
-        cases = {self.RETRIES: False, self.hunt(3): True, self.hunt(1): False, iphone: False, iphone * 2: False,
+        # The Mac's interface tests build the app first, by a command that runs no test (TL143).
+        build = "Command line invocation:\n    /usr/bin/xcodebuild build -scheme TextMouth -derivedDataPath build/test/app\n\n"
+        cases = {build: None, build + self.hunt(3): True, build + self.RETRIES: False,
+                 self.RETRIES: False, self.hunt(3): True, self.hunt(1): False, iphone: False, iphone * 2: False,
                  self.hunt(2) + self.hunt(2): True, self.RETRIES + self.hunt(3): None, "": None,
                  "Command line invocation: nothing on the next line\n\n": None}
         for text, asked in cases.items():

@@ -352,18 +352,19 @@ struct ImportedFileMetadata {
     /// each braille book is read again once at launch, and no other format's
     /// book is (`readerVersion(for:)`). 1.2.0: as `detailsReaderVersion`, for
     /// an eBraille book. 1.3.0: keep all PEF and BARD creators (B390).
-    static let brailleReaderVersion = "1.3.0"
+    /// 1.4.0: additional Dublin Core fields in PEF and BARD books (FR133).
+    static let brailleReaderVersion = "1.4.0"
     /// The version of the reader of the formats that may name a series or a
-    /// narrator, which 1.1.0 reads (`details`; FR110, FR114).
-    static let detailsReaderVersion = "1.1.0"
-    /// EPUBs read before 1.2.0 kept only the first creator (B390).
-    static let epubReaderVersion = "1.2.0"
-    /// The DAISY text reader now keeps repeated creators (B390).
-    static let daisyReaderVersion = "1.2.0"
-    /// The version that keeps repeated names from a FictionBook (B390).
-    static let fictionBookReaderVersion = "1.2.0"
-    /// MOBI and KFX files may each name several authors separately.
-    static let kindleReaderVersion = "1.1.0"
+    /// narrator. Version 1.2.0 keeps each narrator separately (FR133).
+    static let detailsReaderVersion = "1.2.0"
+    /// Keep the names of individual narrators beside the old credit.
+    static let epubReaderVersion = "1.3.0"
+    /// DAISY names narrators, publication details and other people.
+    static let daisyReaderVersion = "1.3.0"
+    /// 1.3.0 adds translators, the annotation and subjects (FR133).
+    static let fictionBookReaderVersion = "1.3.0"
+    /// 1.2.0 keeps publication details, language and additional credits.
+    static let kindleReaderVersion = "1.2.0"
 
     /// The version of the reader of `format`'s metadata: what a row of that
     /// format is stamped with, and what the launch refresh compares its stamp
@@ -402,9 +403,24 @@ struct ImportedFileMetadata {
     var details = NamedDetails()
     /// Everything an EPUB's package document says about the book.
     var epub: EPUBMetadata?
+    /// Other formats have no package document. Keep absence distinct
+    /// from a known empty field in a fully read EPUB.
+    var publication: BookPublication?
+    var publisher: String? { epub?.publisher ?? publication?.publisher.nonBlank }
+    var publicationDate: String? { epub?.publicationDate ?? publication?.publicationDate.nonBlank }
+    var isbn: String? { epub?.isbn ?? publication?.isbn.nonBlank }
     /// Caption books can name a language without any EPUB metadata.
     var captionLanguage: String? = nil
-    var language: String? { captionLanguage ?? epub?.language }
+    var language: String? { captionLanguage ?? epub?.language ?? publication?.language.nonBlank }
+
+    /// The common publication fields from a Dublin Core head.
+    mutating func takePublication(_ fields: DublinCoreDetails) {
+        // Keep a producer's spelling when it is a name in words. Turn a
+        // tag into the form the editor and exports use, including absent "und".
+        publication = BookPublication(publisher: fields.publisher, publicationDate: fields.date,
+                                      language: BookPublication.tag(fields.language) ?? fields.language, isbn: fields.isbn)
+    }
+
     /// Audio tags, for an audio file.
     var audioAlbum: String?
     var audioGenre: String?
@@ -461,6 +477,15 @@ struct ImportedFileMetadata {
             metadata.details = details
         }
 
+        /// MOBI and KFX present the same metadata to the library.
+        func adoptKindle(_ named: MOBIBook.Metadata) {
+            adopt(title: named.title, author: named.author, details: named.details)
+            metadata.publication = BookPublication(
+                publisher: named.publisher ?? "", publicationDate: named.publicationDate ?? "",
+                language: named.language ?? "", isbn: named.isbn ?? ""
+            )
+        }
+
         switch format {
         case .epub:
             if let epub = try ImportCancellation.attempt({ try EPUBParser.readMetadata(url: url) }) {
@@ -509,7 +534,8 @@ struct ImportedFileMetadata {
             case .pef:
                 let named = BrailleFileReader.pefCredits(of: url)
                 adopt(title: named.title ?? "", author: named.authors.first ?? "",
-                      details: NamedDetails(authors: named.authors))
+                      details: named.publication.details(authors: named.authors))
+                metadata.takePublication(named.publication)
             case .brf:
                 // The reading a caller gave, else the import's own decision,
                 // made only when none was given (it reads the whole file).
@@ -535,7 +561,7 @@ struct ImportedFileMetadata {
             // that is protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try MOBIParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author, details: named.details)
+                adoptKindle(named)
             }
         case .kfx:
             // Title and author from the book's metadata fragment (FMT52).
@@ -543,7 +569,7 @@ struct ImportedFileMetadata {
             // protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author, details: named.details)
+                adoptKindle(named)
             }
         case .email:
             // A single message names its book. A mailbox keeps its filename.
@@ -582,8 +608,8 @@ struct ImportedFileMetadata {
             if let daisy = try ImportCancellation.attempt({
                 try DAISYParser.readMetadata(in: daisyProvider ?? DAISYParser.makeFileProvider(from: url))
             }) {
-                adopt(title: daisy.title, author: daisy.author,
-                      details: NamedDetails(narrators: daisy.narrators, authors: daisy.authors))
+                adopt(title: daisy.title, author: daisy.author, details: daisy.details)
+                metadata.takePublication(daisy.publication)
             }
         case .audio:
             let tags = audioTags(of: url)
@@ -1805,9 +1831,9 @@ enum FileImportService {
                 audioAlbum: metadata.audioAlbum,
                 audioGenre: metadata.audioGenre,
                 audioYear: metadata.audioYear,
-                epubPublisher: metadata.epub?.publisher,
-                epubPublicationDate: metadata.epub?.publicationDate,
-                epubISBN: metadata.epub?.isbn,
+                epubPublisher: metadata.publisher,
+                epubPublicationDate: metadata.publicationDate,
+                epubISBN: metadata.isbn,
                 epubLanguage: metadata.language,
                 epubIdentifier: metadata.epub?.identifier,
                 epubVersion: metadata.epub?.epubVersion,
@@ -4108,9 +4134,7 @@ enum FileImportService {
 
             var staged = stagedAudioBook(
                 id: bookID,
-                title: metadata.title,
-                author: metadata.author,
-                details: metadata.details,
+                metadata: metadata,
                 audioDirectory: audioDirectory,
                 md5Hash: hash,
                 folderPath: folderPath,
@@ -4625,9 +4649,7 @@ enum FileImportService {
             let tagged = ImportedFileMetadata.details(ofTracksIn: audioDirectory, scan: .importing)
             let staged = stagedAudioBook(
                 id: bookID,
-                title: title,
-                author: author,
-                details: manifestGiven?.details(over: tagged) ?? tagged,
+                metadata: ImportedFileMetadata(title: title, author: author, details: manifestGiven?.details(over: tagged) ?? tagged),
                 audioDirectory: audioDirectory,
                 md5Hash: hash,
                 folderPath: folderPath,
@@ -4660,11 +4682,10 @@ enum FileImportService {
 
     /// The book an audio archive becomes: one audio book whose file path is
     /// its folder of tracks inside the staged package, imported from `source`.
+    /// A DAISY or EPUB recording keeps the publication details too.
     static func stagedAudioBook(
         id: UUID,
-        title: String,
-        author: String,
-        details: NamedDetails,
+        metadata: ImportedFileMetadata,
         audioDirectory: URL,
         md5Hash: String,
         folderPath: String,
@@ -4675,8 +4696,8 @@ enum FileImportService {
     ) -> Book {
         Book(
             id: id,
-            title: title,
-            author: author,
+            title: metadata.title,
+            author: metadata.author,
             format: .audio,
             filePath: audioDirectory.path,
             md5Hash: md5Hash,
@@ -4684,7 +4705,11 @@ enum FileImportService {
             dateAdded: dateAdded,
             tmbDirectoryName: staging.name,
             sourceFilePath: web == nil ? source.path : nil,
-            details: BookDetails(details),
+            epubPublisher: metadata.publisher,
+            epubPublicationDate: metadata.publicationDate,
+            epubISBN: metadata.isbn,
+            epubLanguage: metadata.language,
+            details: BookDetails(metadata.details),
             webSource: web?.source
         )
     }

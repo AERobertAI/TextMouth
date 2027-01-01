@@ -90,16 +90,23 @@ final class BookSettingsUITests: TextMouthUITestCase {
         let app = try launchIntoTheReader()
         try openBookSettings(in: app)
         let editor = try openEditDetails(in: app)
+        /// Audits the rows on the screen, the only ones an audit sees.
+        /// Dynamic Type is reported and not failed, as for every sheet.
+        func auditRows(at place: String) throws {
+            try audit(
+                app, screen: "Edit Details, \(place)", informing: .dynamicType,
+                accepting: [.navigationTitle(Self.editDetails), .barItem("Cancel"), .barItem("Save")] + Accepted.editDetailsFields,
+                acceptingTextCutByTheScroll: true
+            )
+        }
+        try auditRows(at: "its start")
         assertOrder(
-            [Self.editDetails, "Cancel", "Save", "Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date"],
-            in: try elementsOfSheet(titled: Self.editDetails, in: app)
+            [Self.editDetails, "Cancel", "Save", "Book title", "Author", "Series", "Number in Series",
+             "Add Translator", "Publisher", "Publication date", "Description", "Language", "ISBN",
+             "Add Subject", "Add Editor", "Add Contributor"],
+            in: try elementsOfLongSheet(in: app) { try elementsOfSheet(titled: Self.editDetails, in: app) }
         )
-        // Dynamic Type is reported and not failed, as for every sheet.
-        try audit(
-            app, screen: "Edit Details", informing: .dynamicType,
-            accepting: [.navigationTitle(Self.editDetails), .barItem("Cancel"), .barItem("Save")] + Accepted.editDetailsFields,
-            acceptingTextCutByTheScroll: true
-        )
+        try auditRows(at: "its end")
 
         let choice = app.switches["Also write to the library's copy of the EPUB file"]
         try scrollToTheRun(from: choice, through: choice, in: app)

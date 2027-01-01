@@ -142,26 +142,13 @@ struct PEFExportWriter: TextExportWriter {
         }
     }
 
-    /// The PEF's metadata for `book`: its title, its author or nothing when
-    /// unknown, its language or English when it names none, an identifier
-    /// made of `id`, and the day `date` falls on.
-    static func metadata(of book: ExportBookDetails, id: UUID = UUID(), date: Date = Date()) -> PEFMetadata {
+    /// The PEF's metadata for `book`: what the library knows of it, and an
+    /// identifier made of `id`.
+    static func metadata(of book: ExportBookDetails, id: UUID = UUID()) -> PEFMetadata {
         PEFMetadata(
-            title: book.title,
-            author: book.author ?? "",
-            language: book.language ?? "en",
-            identifier: "urn:uuid:\(id.uuidString.lowercased())",
-            date: dayString(of: date)
+            title: book.title, authors: book.authors, publisher: book.publisher, contributors: book.contributorNames,
+            subjects: book.named.subjects ?? [], bookDescription: book.bookDescription, sourceISBN: book.sourceISBN,
+            language: book.knownLanguage, identifier: "urn:uuid:\(id.uuidString.lowercased())", date: book.publicationDate
         )
-    }
-
-    /// `date` as yyyy-MM-dd in the Gregorian calendar and the POSIX locale,
-    /// the form a PEF's date takes, whatever the Mac's own calendar.
-    static func dayString(of date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: date)
     }
 }

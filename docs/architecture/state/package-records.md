@@ -121,29 +121,24 @@ Analysis-owned fields.
 The metadata reader's version: which reader last read a book's file for its title and author.
 
 - Owner: ImportedFileMetadata.readerVersion(for:), the version of the reader every import uses, by format, so that a better reader of one format reads only that format's books again.
-  Braille uses 1.3.0, EPUB, DAISY and FictionBook use 1.2.0, and MOBI, KFX, comics and audio use 1.1.0.
-  The remaining formats use 1.0.0.
   `ImportedFileMetadata.read` uses each format's own reader for documents, comics, audio and e-books.
   For braille it reads [the PEF head or BRF title page](imports-braille.md#names) and the package metadata of BARD braille books and eBraille.
   It never reads a plain text, Markdown, HTML, web archive, or SSML file (readsFile(of:)).
   The version is stamped on the row as Book.metadataReaderVersion and, with the book's next save, in its record (BookMetadata.metadataReaderVersion), so a library rebuilt from its records reads again only the books saved before that.
   SemanticVersion.isOutdated(stored:current:) judges it as it judges the text cache's format version, so a stamp a newer TextMouth left in a shared library is never undone.
-  For several authors, `NamedDetails.authors` and `BookDetails.authors` hold the whole list, including the first name.
-  The first name stays in `Book.author` for sorting and for older readers.
-  `Book.authorNames` takes that field first, so an edit there can change or clear the credit without reviving a name from the stored list.
-  The EPUB reader and both writers use [the same author credits](../shared-helpers-parsers.md#xmlelementindex).
 - Who may write it: an import stamps the row it makes (importFileWithReport).
   The launch's metadata refresh (LibraryViewModel.refreshOutdatedMetadata, in LibraryViewModel+MetadataRefresh.swift) reads the file of every row an older reader stamped, or none, but a feed item's (FR11), whose title and author come from its feed.
   It reads off the main thread with the same reader, each read as storage work a data-directory move waits for (StorageWork.metadataRefresh), and stamps every row read.
   Each file is read with an empty fallback title (ImportedFileMetadata.read(from:format:fallbackTitle:)), so a file that names no title names none.
-  What it names for the fields the refresh may replace goes into a MetadataReading (Book.MetadataField.refreshable: the title, the author, an EPUB's publisher and publication date, and the details below), an author only when it names someone.
+  What it names for the fields the refresh may replace goes into a MetadataReading (Book.MetadataField.refreshable: the title, the author, the publication fields and the details below), an author only when it names someone.
   The values a row takes are decided on the main actor, of the row as it is then, so a field edited by hand while the pass ran stays (refreshedValues(of:from:)).
   A row takes no field its record of hand edits names (hand edits, below).
   A row whose record has been kept since its import (Book.HandEdits.sinceImport) takes every other refreshable field whose value differs.
-  On an older row the reader leaves the title and any known author alone, since either may be an unrecorded edit.
-  The details, a series, its number, and a narrator (`MetadataField.details`), are taken on every row unless typed by hand, since their edits were recorded from the first; the number goes with its series.
-  The row can take the full list even when the first name hasn't changed.
-  After refreshing the other fields, `applyMetadataReadings` checks that the first name still matches, the author wasn't edited by hand and the stored details are readable.
+  On an older row the reader leaves the title, any known author, and an EPUB's publisher and date alone, since each may be an unrecorded edit.
+  It fills a missing language or ISBN, and another format's missing publisher or date, which no editor offered before FR133.
+  The details (`MetadataField.details`, from the series to the contributors) are taken on every row unless typed by hand, since their edits were recorded from the first; the number goes with its series.
+  The row can take a whole list of authors or narrators even when its first name or its line hasn't changed.
+  After refreshing the other fields, `applyMetadataReadings` checks that the list begins with the row's author or makes the row's narrator line, that the field wasn't edited by hand, and that the stored details are readable.
   The refresh records no edit of its own, and a row with a field replaced has its record written as any edit of it would.
   A book whose files are in the cloud is left unstamped and counted in the pass's CloudSkips (MaintenancePass.metadataRefresh; see [Maintenance in a cloud library](cloud-state.md)).
   A book whose format keeps no metadata in its file, or whose content is an RTFD's folder, is stamped without a look.
@@ -152,14 +147,33 @@ The metadata reader's version: which reader last read a book's file for its titl
   The rows take what was read in one change of the library and one save (applyMetadataReadings), and one METADATA_REFRESH line in the debug log counts the books read, the fields replaced, and the rows they were replaced on (metadataRefreshLogLine(read:replaced:rows:)).
   A reader follows a new author as it follows any edit (ReaderViewModel+LibraryUpdates).
 
+## A book's details and its lists of names
+<!-- id: book-details-lists; keys: BookDetails, NamedDetails, coauthors, narrators, contributors, epubISBN, older versions, SealedBook; src: TextMouth/Models/BookDetails.swift, TextMouth/Parsers/NamedDetails.swift, TextMouth/Models/Book.swift, TextMouth/Models/Sync/BookSharedValues.swift, TextMouth/Services/Protection/BookProtection.swift -->
+
+- `Book.author` keeps the first author, for sorting and for older versions, and `BookDetails.authors` the whole list, first name included, when there are several.
+  `Book.authorNames` takes the field first, so an edit there can change or clear the credit without reviving a name from the stored list.
+- The narrator field keeps the narrators as one line, joined by commas, and `BookDetails.narrators` the separate names.
+  The names count only while they make exactly that line, so an older version can still edit it.
+- No list leaves room for a later reading of the file; an empty one says that the other names were removed.
+- Translators, editors, and subjects are text with a name to a line, and a contributor is a line with the role after a tab.
+  calibre's own entry (`bkp`) stays in the list for the file, and `NamedDetails.creditedContributors` leaves it out of Book Settings and exports.
+- Publisher, publication date, language, and ISBN stand in the row's `epub…` fields for every kind of book.
+- An older version writes back the keys it doesn't know, within the details too (V04).
+- Sync sends each field as [a shared value](library-sync.md#a-books-data-and-its-shared-values) of its own, the first author apart.
+  The lists are `coauthors`, without the first author, and `narrators`.
+  An older version has one field for all authors: a name that the line typed there holds leaves the list (`Book.furtherAuthors`).
+  The ISBN travels only once it was edited by hand, so that the number of an imported edition makes no duplicate elsewhere.
+- A protected book's row keeps the title and the first author, and protecting a book retires the other details' shared values; the sealed record brings them back.
+- The EPUB reader and both writers use [the same author credits](../shared-helpers-parsers.md#xmlelementindex).
+
 ## Hand edits
 <!-- id: hand-edits; keys: manual edit, user-edited fields, edit flags, metadata override; src: TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/LenientFields.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService+Recording.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/MetadataEditorView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouth/Views/Library/BookSettingsSheet.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->
 
 Hand edits (FR06): which of a book's metadata fields the user edited by hand.
 
 - Owner: Book.handEdits, a Book.HandEdits (Models/Book.swift, under Hand Edits), on the row and, as BookMetadata.handEdits, in bookInfo.json.
-  It holds the Book.MetadataFields edited (title, author, publisher, publicationDate, audioAlbum, audioGenre, and audioYear), kept in MetadataField.allCases order, each once, so a record is always written as the same bytes.
-  An edited series, number, or narrator (`MetadataField.details`) is noted in `Book.details` (`BookDetails`), beside its value.
+  It holds the Book.MetadataFields edited (title, author, the publication fields, audioAlbum, audioGenre, and audioYear), kept in MetadataField.allCases order, each once, so a record is always written as the same bytes.
+  An edit of one of the details (`MetadataField.details`) is noted in `Book.details` (`BookDetails`), beside its value.
   It also holds sinceImport, whether the record has been kept since the book's import, so that it names every hand edit.
   A nil record means nothing was recorded: every row saved before the record existed, and every book since that the file import did not make, until an editor's save begins its record.
   library.json decodes it leniently (LenientFields.optionalValue), a record that can't be read counting as none.

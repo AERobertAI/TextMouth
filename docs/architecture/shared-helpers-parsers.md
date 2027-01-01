@@ -233,10 +233,13 @@ The Mac's `.rebuildingTree` writer edits Foundation's tree and writes the whole 
 Indentation can change text after an inline comment in a description, even when only the author changed.
 The iPhone uses `.keepingBytes` and `EPUBPackageEditor` to preserve namespaces, comments, entities and spacing.
 
-- Both writers use `EPUBParser.authorEdit(in:to:)` to leave an unchanged credit alone or replace the first author's name wherever it occurs in the chosen source.
+- Both writers first make the edits of `EPUBMetadata.fieldsToWrite`, the fields edited by hand, as splices (`editingDetails`).
+  An unchanged credit's element moves as it is, with its ID, sort name and roles; a removed one goes with all that refines it.
+  The result is read back, the untouched lists too.
+  An edit that would change another detail or the book's identifier throws `EPUBDetailConflict` or `sharedAuthorCredit`, and the file stays as it was.
+- `EPUBParser.authorEdit(in:to:)` then leaves an unchanged first author alone.
   Adding a `creator` for a name already given by a contributor would hide the remaining contributors on the next read.
-- Clearing replaces all author credits with "Unknown", including those in lower priority sources.
-  Both writers refuse the save before overwriting another role, nested elements or a credit that refines another element.
+- Clearing the authors takes out every author credit, those in lower priority sources too, and leaves one "Unknown" while another creator remains.
 - `PackageMarkup` scans the markup alone for each element's place in the bytes, so a comment, a CDATA section, an entity, and the spacing are never decoded, and it reads any encoding whose markup is ASCII;
 - clearing a series' number also takes out what refines it, and the series stays;
 - each change is one splice: an element's content, an empty-element tag opened up, or new `dc:` elements on lines of their own at the end of `metadata`;

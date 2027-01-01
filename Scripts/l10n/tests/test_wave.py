@@ -112,6 +112,15 @@ class BranchTests(WaveCase):
         self.assertEqual(self.git("rev-parse", "HEAD").stdout, self.git("rev-parse", "main").stdout)
         self.assertEqual(self.git("rev-parse", "feature").stdout, self.git("rev-parse", "main").stdout)
 
+    def test_git_leaves_no_process_at_work_in_the_scratch_repository(self):
+        """A process that goes on in .git after its command could write there while the test's folder is cleared (Q83)."""
+        self.env["GIT_TRACE"] = "1"
+        self.put("one", "text")
+        self.git("add", "one")
+        said = self.git("commit", "-m", "One").stderr
+        self.assertIn("git commit", said)
+        self.assertNotIn("maintenance", said)
+
     def test_merge_checked_tip_with_caller_trailer(self):
         """A branch may start before the integration branch advances."""
         self.translator("first", {"book.open": {"de": plain("Aufmachen", "machine_translated")}})

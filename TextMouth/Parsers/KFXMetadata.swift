@@ -59,26 +59,38 @@ package struct KFXMetadata {
         }
     }
 
+    /// Keep a repeated key as separate values, including names with commas.
+    private func texts(_ key: String) -> [String] {
+        entries[Self.titleCategory]?[key]?.compactMap(\.stringValue) ?? []
+    }
+
     /// The text of the first entry called `key` in the title category.
     private func text(_ key: String) -> String? {
-        entries[Self.titleCategory]?[key]?.compactMap(\.stringValue).first
+        texts(key).first
     }
 
     /// The title, authors, and language, as the Kindle reader reports them.
     /// The authors are as the book spells them, joined with commas.
     package var metadata: MOBIBook.Metadata {
-        var authors = entries[Self.titleCategory]?["author"]?.compactMap(\.stringValue) ?? []
+        var authors = texts("author")
         if entries[Self.auditCategory]?["file_creator"]?.compactMap(\.stringValue).first == Self.flippingCreator {
             authors = authors.map(Self.unflipped)
         }
         var details = NamedDetails()
         let names = details.setAuthors(authors)
         let author = names.isEmpty ? (flat?[KFXSymbol.flatAuthor]?.stringValue ?? "") : names.joined(separator: ", ")
+        details.bookDescription = NamedDetails.description(text("description"))
+        details.subjects = NamedDetails.list(texts("subject"))
+        // Keep only roles named by the book. A generic contributor need
+        // not have translated, edited or narrated anything.
+        details.setContributors(texts("contributor").map { .init($0) })
+        details.translators = NamedDetails.list(texts("translator"))
+        details.editors = NamedDetails.list(texts("editor"))
         return MOBIBook.Metadata(
             title: (text("title") ?? flat?[KFXSymbol.flatTitle]?.stringValue ?? "").whitespaceCollapsed,
             author: author.whitespaceCollapsed,
             language: (text("language") ?? flat?[KFXSymbol.flatLanguage]?.stringValue ?? "").whitespaceCollapsed.nonEmpty,
-            details: details
+            details: details, publisher: text("publisher"), publicationDate: text("issue_date"), isbn: text("isbn")
         )
     }
 

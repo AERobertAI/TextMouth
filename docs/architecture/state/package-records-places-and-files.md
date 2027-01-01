@@ -244,6 +244,7 @@ On the Mac, an external editor writes the file and TextMouth watches for changes
 The session checks the bytes when two saves can share a date, as [Edit Text](edited-text.md#who-may-write-edited-text) does.
 The watch can outlive the editor, so it does not hold up sync.
 LibraryViewModel.setTitleAndAuthor(ofManifestBook:title:author:details:) is the one write of a book of tracks' title, author, series, number, and narrator into the row and the manifest together, for a metadata editor's save.
+An edit of the other details alone leaves the manifest untouched.
 A taken edit (commitManifestEdit) gives only the row the manifest's values (setRowTitleAndAuthor) and writes nothing back, since a write queued after the take would land on a save made meanwhile and erase it (Q16).
 
 ## Fields a manifest is owed

@@ -20,7 +20,9 @@ It is the same sheet on the Mac and the iPhone, whether the book is open or not.
 
 There are up to four headings, in this order, and one with nothing under it isn't there:
 - Voice and Speed, or Audio for an audiobook ([below](#voice-and-speed-or-audio)).
-- Details: the title, author, series, and what else TextMouth knows of the book, each read as one line, then [Edit Details…](editing-book-details.md).
+- Details: the title, every author, the series, and what else TextMouth knows of the book, each read as one line, then [Edit Details…](editing-book-details.md).
+  A contributor's role follows the name.
+  Only an EPUB's identifier and version can't be edited.
 - The kind of file, by its name, as Braille or Web Page, for a kind with choices of its own:
   - [Braille Code](#braille-code) and [Braille File Characters](#braille-file-characters),
   - [Text Encoding](#text-encoding),

@@ -5,7 +5,12 @@ Python 3 standard library only.
 """
 import contextlib
 import os
+import signal
 import subprocess
+
+# How `run` ends a command: as by Ctrl-C first, on which xcodebuild and a Python script still end what they began. That is 35 seconds
+# at most, within the minute that run-on-runner.py gives a script it has told to end.
+STOP_STEPS = ((signal.SIGINT, 20), (signal.SIGTERM, 10), (signal.SIGKILL, 5))
 
 
 def signal_group(leader, sent):
@@ -32,6 +37,38 @@ def end_group(child, steps):
             return
         except subprocess.TimeoutExpired:
             continue
+
+
+def run(command, **options):
+    """Runs `command`, with Popen's `options`, at the head of a group of its own, and returns its exit status.
+
+    Ctrl-C and SIGTERM to this script end that group first, by STOP_STEPS: a SIGTERM alone would end Python on the spot and leave the
+    group at work (TL136). The caller then gets a KeyboardInterrupt, or for SIGTERM the SystemExit of a command that it ended. Only
+    the main thread can call this, since it alone may take signals."""
+    stops = {signal.SIGINT: KeyboardInterrupt(), signal.SIGTERM: SystemExit(128 + signal.SIGTERM)}
+    child, early = None, []
+
+    def stop(number, _frame):
+        """Raises the exception of the signal `number`, which is only kept as long as no child is known that it could end."""
+        if child is None:
+            early.append(number)
+        else:
+            raise stops[number]
+
+    before = {number: signal.signal(number, stop) for number in stops}
+    try:
+        child = subprocess.Popen(command, start_new_session=True, **options)
+        try:
+            for number in early:
+                stop(number, None)
+            return child.wait()
+        except BaseException:
+            end_group(child, STOP_STEPS)
+            signal_group(child.pid, signal.SIGKILL)  # What the command has left behind.
+            raise
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
 
 
 def collect(child):

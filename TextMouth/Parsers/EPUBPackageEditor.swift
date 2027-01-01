@@ -307,6 +307,7 @@ package enum EPUBPackageEditor {
     ///   `EPUBParserError.writeFailed` when its markup cannot be followed or
     ///   the result does not read back as written.
     package static func edited(_ document: Data, file: String, taking metadata: EPUBMetadata) throws -> Data {
+        let document = try editingDetails(document, file: file, taking: metadata)
         let text = TextFileDecoder.markupText(document)
         let (changes, series) = try EPUBParser.readingXML(text, file: file) { tree in
             (try plan(for: metadata, in: tree),
@@ -354,6 +355,317 @@ package enum EPUBPackageEditor {
     }
 
     // MARK: Planning
+
+    /// Apply the row's explicit list edits before either writer handles
+    /// the first author, title and series. A decoded Mac document may still
+    /// have its original encoding declaration. Only decode archive bytes.
+    static func editingDetails(
+        _ document: Data, file: String, taking metadata: EPUBMetadata, decoded: Bool = false
+    ) throws -> Data {
+        guard !metadata.fieldsToWrite.isEmpty else { return document }
+        /// Read the input and the check copy in exactly the same encoding.
+        func text(_ data: Data) -> String {
+            decoded ? String(decoding: data, as: UTF8.self) : TextFileDecoder.markupText(data)
+        }
+        return try EPUBParser.readingXML(text(document), file: file) { tree in
+            let index = XMLElementIndex(tree)
+            // The reader gives an only author with the file's own blanks.
+            // The sheet corrects those, and the first author's edit writes it.
+            let authors = NamedDetails.names(EPUBParser.authorNames(in: index))
+            let details = EPUBParser.namedDetails(in: index, authors: authors)
+            let roles = EPUBParser.refinements("role", in: index)
+            let fields = metadata.fieldsToWrite
+            let typed = metadata.details
+            var groups: [CreditGroup] = []
+            var wanted = authors
+            if fields.contains(.author) {
+                // A missing list on a primary-only edit from an older app
+                // must leave the file's other names alone. [] clears them.
+                let listed = typed.authors ?? authors
+                wanted = AuthorPlaceholder.isUnknownAuthor(metadata.author) ? []
+                    : NamedDetails.names([metadata.author] + listed.dropFirst())
+                if !sameNames(wanted, authors) {
+                    groups.append(authorGroup(wanted, in: index, roles: roles))
+                }
+            }
+            let readers = fields.contains(.narrator) ? typed.narratorNames : details.narratorNames
+            if !sameNames(readers, details.narratorNames) {
+                let old = EPUBParser.contributors("nrt", in: index, roles: roles)
+                let media = EPUBParser.mediaNarrators(in: index)
+                if !old.isEmpty || media.isEmpty { groups.append(CreditGroup("contributor", role: "nrt", old: old, names: readers)) }
+                if !media.isEmpty { groups.append(CreditGroup("meta", old: media, names: readers)) }
+            }
+            let translators = (fields.contains(.translators) ? typed : details).translators ?? []
+            let editors = (fields.contains(.editors) ? typed : details).editors ?? []
+            let subjects = (fields.contains(.subjects) ? typed : details).subjects ?? []
+            let contributors = (fields.contains(.contributors) ? typed : details).contributors ?? []
+            if !sameNames(translators, details.translators ?? []) {
+                let old = EPUBParser.contributors("trl", in: index, roles: roles)
+                groups.append(CreditGroup("contributor", role: "trl", old: old, names: translators))
+            }
+            if !sameNames(editors, details.editors ?? []) {
+                let old = EPUBParser.contributors("edt", in: index, roles: roles)
+                groups.append(CreditGroup("contributor", role: "edt", old: old, names: editors))
+            }
+            if !sameNames(subjects, details.subjects ?? []) {
+                groups.append(CreditGroup("subject", old: index.elements(named: "subject"), names: subjects))
+            }
+            if !sameCredits(contributors, details.contributors ?? []) {
+                let old = EPUBParser.additionalCredits(in: index, roles: roles).filter { !["trl", "edt"].contains($0.1.role) }
+                groups.append(CreditGroup(old: old, credits: contributors))
+            }
+            var scalars: [Change] = []
+            var removals: [SeriesEdit] = []
+            // Use the reader's exact choice of ISBN, including a typo
+            // flagged as an ISBN by its publisher (B179).
+            var identifier: String?
+            if fields.contains(.isbn) {
+                let source = try EPUBParser.parseMetadata(text(document), file: file)
+                identifier = source.identifier
+                if source.isbn != metadata.isbn {
+                    try editISBN(from: source.isbn, to: metadata.isbn, in: index, changes: &scalars, removals: &removals)
+                }
+            }
+            // An EPUB requires a language. Clearing it records the
+            // undetermined tag, which the reader presents as empty.
+            if fields.contains(.language) {
+                let tag = metadata.language.nonBlank ?? "und"
+                let current = index.elements(named: "language").first
+                if current?.stringValue != tag {
+                    scalars.append(Change(name: "language", ordinal: current == nil ? nil : 0, value: tag))
+                }
+            }
+            let description = (fields.contains(.bookDescription) ? typed : details).bookDescription ?? ""
+            if !description.hasSameSpelling(as: details.bookDescription ?? "") {
+                // Edit the description the reader found. Do not disturb
+                // translations with their own language attributes.
+                let nodes = index.elements(named: "description")
+                let position = nodes.firstIndex { NamedDetails.description($0.stringValue) != nil }
+                scalars.append(Change(name: "description", ordinal: position, value: description))
+            }
+            guard !groups.isEmpty || !scalars.isEmpty || !removals.isEmpty else { return document }
+            let markup = try PackageMarkup(Array(document))
+            let writing = TextWriting(keepsUnicode: decoded || (declaresUTF8(markup.bytes) && String(data: document, encoding: .utf8) != nil))
+            let result = try write(groups, scalars: scalars, removals: removals, in: markup, index: index, roles: roles, writing: writing)
+            // Also check untouched names. A narrator might, for example,
+            // be the only creator and so double as the book's author.
+            let read = try EPUBParser.parseMetadata(text(result), file: file)
+            let after = read.details
+            if let identifier, read.isbn != metadata.isbn || !read.identifier.hasSameSpelling(as: identifier) {
+                throw EPUBDetailConflict.identifier
+            }
+            guard (!fields.contains(.language) || read.language == metadata.language),
+                  (after.bookDescription ?? "").hasSameSpelling(as: description),
+                  sameNames(subjects, after.subjects ?? []) else {
+                throw EPUBDetailConflict.otherDetails
+            }
+            let byline = NamedDetails.names(read.details.authors ?? [read.author])
+            guard sameNames(wanted, byline) else { throw EPUBParserError.sharedAuthorCredit }
+            guard sameNames(readers, after.narratorNames), sameNames(translators, after.translators ?? []),
+                  sameNames(editors, after.editors ?? []),
+                  sameCredits(contributors, after.contributors ?? []) else {
+                throw EPUBDetailConflict.otherDetails
+            }
+            return result
+        }
+    }
+
+    /// Remove sort names with their authors, even the only author. On
+    /// clearing, retire the fallback sources too. A single Unknown slot
+    /// prevents an illustrator left behind from becoming the author (B394).
+    /// The next real byline replaces that slot.
+    private static func authorGroup(_ names: [String], in index: XMLElementIndex, roles: [String: [String]]) -> CreditGroup {
+        let creators = index.elements(named: "creator")
+        var old = EPUBParser.authorCredits(in: index, refinedRoles: roles, includingFallbacks: names.isEmpty)
+        old += creators.filter { node in
+            trimmed(node.stringValue ?? "") == AuthorPlaceholder.unknownAuthor &&
+                EPUBParser.roles(of: node, refinedRoles: roles, includingAllRoles: true).allSatisfy { $0 == "aut" }
+        }
+        let retiring = Set(old.map(ObjectIdentifier.init))
+        let needsBlank = names.isEmpty && creators.contains { !retiring.contains(ObjectIdentifier($0)) }
+        return CreditGroup("creator", role: "aut", old: old, names: needsBlank ? [AuthorPlaceholder.unknownAuthor] : names)
+    }
+
+    /// Only a secondary ISBN is editable in place. If the publication
+    /// uses its ISBN for identity, keep that identifier exactly as written
+    /// and give the edit its own element. Never clear a required identifier
+    /// or discard metadata refining an identifier (EPUB 3.3, 5.3.1).
+    private static func editISBN(
+        from previous: String, to isbn: String, in index: XMLElementIndex,
+        changes: inout [Change], removals: inout [SeriesEdit]
+    ) throws {
+        let identifiers = index.elements(named: "identifier")
+        let primary = EPUBParser.packageIdentifier(in: index) ?? identifiers.last
+        let slot = previous.isEmpty ? nil : identifiers.lastIndex {
+            ISBN.strippingPrefix(from: $0.stringValue ?? "") == previous
+        }
+        var replace: Int?
+        if let slot, identifiers[slot] !== primary {
+            let node = identifiers[slot]
+            let id = node.attribute(forName: "id")?.stringValue ?? ""
+            guard !(node.children ?? []).contains(where: { $0 is XMLElement }),
+                  id.isEmpty || EPUBParser.refiners(of: [id], in: index).isEmpty else {
+                throw EPUBDetailConflict.otherDetails
+            }
+            replace = slot
+        }
+        if isbn.isEmpty {
+            guard let replace else { throw EPUBDetailConflict.identifier }
+            removals.append(.remove(ElementPlace(name: "identifier", ordinal: replace)))
+        } else {
+            guard ISBN.displayValue(of: isbn) != nil else { throw EPUBDetailConflict.otherDetails }
+            changes.append(Change(name: "identifier", ordinal: replace, value: "urn:isbn:\(isbn)"))
+        }
+    }
+
+    /// Compare spellings, including the form of an accent (B339).
+    private static func sameNames(_ first: [String], _ second: [String]) -> Bool {
+        first.elementsEqual(second, by: { $0.hasSameSpelling(as: $1) })
+    }
+
+    /// Two people may share a name and differ only in their role.
+    private static func sameCredits(_ first: [NamedDetails.Contributor], _ second: [NamedDetails.Contributor]) -> Bool {
+        first.elementsEqual(second, by: { $0.name.hasSameSpelling(as: $1.name) && $0.role.hasSameSpelling(as: $1.role) })
+    }
+
+    /// A single ordered list as read and as edited. A subject has no
+    /// role but needs the same care with its ID and refinements.
+    private struct CreditGroup {
+        let tag: String
+        let old: [(XMLElement, NamedDetails.Contributor)]
+        let credits: [NamedDetails.Contributor]
+
+        /// A list of names in one role.
+        init(_ tag: String, role: String = "", old: [XMLElement], names: [String]) {
+            self.tag = tag
+            self.old = old.map { ($0, NamedDetails.Contributor($0.stringValue ?? "", role: role)) }
+            credits = names.map { NamedDetails.Contributor($0, role: role) }
+        }
+
+        /// Other contributors may each have a different role.
+        init(old: [(XMLElement, NamedDetails.Contributor)], credits: [NamedDetails.Contributor]) {
+            tag = "contributor"
+            self.old = old
+            self.credits = credits
+        }
+    }
+
+    /// Move an unchanged person's element with its attributes, ID and
+    /// refinements. A replacement gets a fresh ID and no inherited sort
+    /// name. Never change a second role or erase nested markup (B394).
+    private static func write(
+        _ groups: [CreditGroup], scalars: [Change], removals: [SeriesEdit], in markup: PackageMarkup, index: XMLElementIndex,
+        roles: [String: [String]], writing: TextWriting
+    ) throws -> Data {
+        guard let parent = markup.elements(named: "metadata").first else { throw EPUBParserError.sharedAuthorCredit }
+        let scope = markup.namespacesInScope(ofElementAt: parent.index)
+        let dc = newElementName(in: scope)
+        let epub3 = index.elements(named: "package").first?.attribute(forName: "version")?.stringValue?.hasPrefix("3") == true
+        var ids = index.ids
+        var serial = 0
+        var additions: [[UInt8]] = []
+        var edits = removals
+        var discarded: [String] = []
+        var removed: Set<ElementPlace> = []
+        // Match by object identity, never by ordinal in the filtered list.
+        var locations: [ObjectIdentifier: (ElementPlace, PackageMarkup.Element)] = [:]
+        for name in ["creator", "contributor", "meta", "subject"] {
+            let elements = markup.elements(named: name)
+            for (i, node) in index.elements(named: name).enumerated() where elements.indices.contains(i) {
+                locations[ObjectIdentifier(node)] = (ElementPlace(name: name, ordinal: i), elements[i].element)
+            }
+        }
+
+        for group in groups {
+            let tag = group.tag
+            let media = tag == "meta"
+            var keep: [NamedDetails.Contributor: (PackageMarkup.Element, XMLElement)] = [:]
+            let wanted = Set(group.credits)
+            for (node, credit) in group.old {
+                // Set equality alone misses an edit to a decomposed accent.
+                let unchanged = keep[credit] == nil && wanted.firstIndex(of: credit).map {
+                    sameCredits([credit], [wanted[$0]])
+                } == true
+                // Reordering a shared creator is safe when we carry the
+                // complete original element, including every other role.
+                // The read-back below checks the order of those roles too.
+                let role = credit.role.lowercased()
+                let allRoles = EPUBParser.roles(of: node, refinedRoles: roles, includingAllRoles: true)
+                guard let (place, element) = locations[ObjectIdentifier(node)], removed.insert(place).inserted,
+                      allRoles.allSatisfy({ $0 == role }) || (unchanged && element.parent == parent.index
+                        && element.localName == tag && EPUBParser.hasRole(role, node, refinedRoles: roles)),
+                      EPUBParser.refinedID(of: node) == nil, !(node.children ?? []).contains(where: { $0 is XMLElement }) else {
+                    if tag != "creator" { throw EPUBDetailConflict.otherDetails }
+                    throw EPUBParserError.sharedAuthorCredit
+                }
+                if unchanged {
+                    keep[credit] = (element, node)
+                } else if let id = node.attribute(forName: "id")?.stringValue {
+                    discarded.append(id)
+                }
+            }
+            for (position, credit) in group.credits.enumerated() {
+                let name = credit.name
+                let role = credit.role
+                let old = keep[credit]
+                // A moved element in the same scope can keep its comments,
+                // entities and spelling of every attribute byte for byte.
+                let explicit = old.map { EPUBParser.hasRole(role.lowercased(), $0.1, refinedRoles: roles) } ?? false
+                if let (element, _) = old, element.parent == parent.index,
+                   media || (element.localName == tag && (role.isEmpty || explicit || position > 0)) {
+                    additions.append(Array(markup.bytes[element.start..<end(of: element, in: markup)]))
+                    continue
+                }
+                if media {
+                    let qualified = metaName(in: parent.element)
+                    let start = [PackageMarkup.Ascii.less] + qualified + Array(" property=\"media:narrator\">".utf8)
+                    additions.append(start + writing.content(name) + endTag(qualified))
+                    continue
+                }
+                // Keep all original attributes on a moved credit, including
+                // file-as. A dcterms:creator becomes a Dublin Core creator.
+                var attributes: [UInt8] = []
+                if let (element, _) = old {
+                    for (key, range) in element.attributes where key != "property" {
+                        attributes += Array(" \(key)=".utf8) + markup.bytes[(range.lowerBound - 1)...range.upperBound]
+                    }
+                }
+                if dc.declaresDublinCore, old?.0.attributes.contains(where: { $0.name == "xmlns:dc" }) != true {
+                    attributes += Array(" xmlns:dc=\"\(dublinCore)\"".utf8)
+                }
+                // The first explicit author outranks an unqualified one.
+                // A moved unqualified author in first place needs that role.
+                if !role.isEmpty && !explicit && (position == 0 || old == nil) {
+                    if epub3 {
+                        var id = old?.1.attribute(forName: "id")?.stringValue ?? ""
+                        if id.isEmpty {
+                            repeat {
+                                serial += 1
+                                id = "person-\(serial)"
+                            } while !ids.insert(id).inserted
+                            attributes += writing.attribute(MetaAttribute(name: "id", value: id))
+                        }
+                        var refinement = [MetaAttribute(name: "refines", value: "#\(id)"), MetaAttribute(name: "property", value: "role")]
+                        // The role field also accepts the listener's own words.
+                        if credit.isRelatorCode { refinement.append(MetaAttribute(name: "scheme", value: "marc:relators")) }
+                        edits.append(.add(attributes: refinement, text: role))
+                    } else {
+                        if scope["opf"] == nil, old?.0.attributes.contains(where: { $0.name == "xmlns:opf" }) != true {
+                            attributes += Array(" xmlns:opf=\"http://www.idpf.org/2007/opf\"".utf8)
+                        }
+                        attributes += writing.attribute(MetaAttribute(name: "opf:role", value: role))
+                    }
+                }
+                let qualified = dc.prefix + tag
+                let start = Array("<\(qualified)".utf8) + attributes + [PackageMarkup.Ascii.greater]
+                additions.append(start + writing.content(name) + endTag(Array(qualified.utf8)))
+            }
+        }
+        removed.formUnion(EPUBParser.refiners(of: discarded, in: index))
+        edits += removed.map(SeriesEdit.remove)
+        let (changes, _) = try splices(for: scalars, series: edits, adding: additions, in: markup, writing: writing)
+        return Data(apply(changes, to: markup.bytes))
+    }
 
     /// The changes that give `document` the title, author, publisher, and
     /// publication date of `metadata`: none for a value it already reads as.
@@ -492,6 +804,13 @@ package enum EPUBPackageEditor {
         let replacement: [UInt8]
     }
 
+    /// A meta element uses the namespace prefix of its parent.
+    private static func metaName(in metadata: PackageMarkup.Element) -> [UInt8] {
+        let colon = PackageMarkup.Ascii.colon
+        let prefix = metadata.qualifiedName.split(separator: colon).dropLast().first
+        return (prefix.map { Array($0) + [colon] } ?? []) + Array("meta".utf8)
+    }
+
     /// The splices that make `changes` in `markup`, and the changes they
     /// make: a new element is left out, as on the Mac, when the document has
     /// no `metadata` element to hold it.
@@ -501,15 +820,25 @@ package enum EPUBPackageEditor {
     ///   on which element is which is proved afterwards, by reading the
     ///   result back.)
     static func splices(
-        for changes: [Change], series: [SeriesEdit] = [], in markup: PackageMarkup, writing: TextWriting
+        for changes: [Change], series: [SeriesEdit] = [], adding elements: [[UInt8]] = [],
+        in markup: PackageMarkup, writing: TextWriting
     ) throws -> (splices: [Splice], written: [Change]) {
         typealias Ascii = PackageMarkup.Ascii
         var splices: [Splice] = []
         var written: [Change] = []
         // The new elements, in the order planned, which go in together.
         var added: [Change] = []
-        // Those of `series`, already written out.
-        var addedMetas: [[UInt8]] = []
+        // Put a reordered byline ahead of any creators in other roles,
+        // even in readers that only present the first creator. Insert before
+        // planning removals so a shared starting offset is unambiguous.
+        var addedMetas = elements
+        let metadata = markup.elements(named: "metadata").first
+        if !elements.isEmpty, let metadata, let first = markup.elements.first(where: { $0.parent == metadata.index }) {
+            let start = lineRange(of: first, in: markup).lowerBound
+            let indent = markup.bytes[start..<first.start].prefix(128)
+            splices.append(Splice(range: start..<start, replacement: elements.flatMap { Array(indent) + $0 }))
+            addedMetas = []
+        }
 
         // Cache each list so clearing all authors takes one scan per name.
         var namedElements: [String: [(index: Int, element: PackageMarkup.Element)]] = [:]
@@ -532,7 +861,6 @@ package enum EPUBPackageEditor {
             written.append(change)
         }
 
-        let metadata = markup.elements(named: "metadata").first
         for edit in series {
             switch edit {
             case .setText(let place, let text):
@@ -550,9 +878,7 @@ package enum EPUBPackageEditor {
                 splices.append(Splice(range: lineRange(of: try element(at: place), in: markup), replacement: []))
             case .add(let attributes, let text):
                 guard let metadata else { continue }
-                // A new meta element is named as the metadata element is.
-                let prefix = metadata.element.qualifiedName.split(separator: Ascii.colon).dropLast().first
-                let qualified = (prefix.map { Array($0) + [Ascii.colon] } ?? []) + Array("meta".utf8)
+                let qualified = metaName(in: metadata.element)
                 let tag = [Ascii.less] + qualified + attributes.flatMap(writing.attribute)
                 addedMetas.append(tag + (text.map { [Ascii.greater] + writing.content($0) + endTag(qualified) } ?? [Ascii.slash, Ascii.greater]))
             }
