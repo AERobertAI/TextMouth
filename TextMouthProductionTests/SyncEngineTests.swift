@@ -1540,6 +1540,17 @@ final class SyncEngineTests: XCTestCase {
     /// A different writer can use the recovered number for a snapshot instead. Publishing a change
     /// of that number beside the snapshot would leave peers with two choices for one sequence (B487).
     func testRecoveredChangeConflictsWithSharedSnapshotOfSameNumber() async throws {
+        try await checkConflictingSnapshot(arrivingDuringRead: false)
+    }
+
+    /// The second snapshot first appears while verification is reading the first one (B498).
+    func testSnapshotArrivingDuringVerificationConflictsBeforePublication() async throws {
+        try await checkConflictingSnapshot(arrivingDuringRead: true)
+    }
+
+    /// Both a snapshot present from the start and one just downloaded must protect its writer's
+    /// device record and prevent a competing changes file of the same sequence.
+    private func checkConflictingSnapshot(arrivingDuringRead: Bool) async throws {
         let (files, folder, old, shared) = try await olderDeviceFile()
         var snapshot = try SyncFormats.decodeChangeFile(Data(contentsOf: shared), named: shared.lastPathComponent)
         snapshot.kind = .snapshot
@@ -1547,7 +1558,18 @@ final class SyncEngineTests: XCTestCase {
         let url = folder.deviceFolder(old.deviceID).appendingPathComponent(name)
         try FileManager.default.removeItem(at: shared)
         let theirs = try SyncFormats.encode(snapshot)
-        try folder.access.write(theirs, to: url, replacing: false)
+        if arrivingDuringRead {
+            let drive = try XCTUnwrap(folder.access as? SyncTestDrive)
+            drive.atNextRead(of: SyncNames.changeFile(seq: 1, kind: .snapshot)) {
+                do {
+                    try drive.write(theirs, to: url, replacing: false)
+                } catch {
+                    XCTFail("Could not deliver the second snapshot: \(error)")
+                }
+            }
+        } else {
+            try folder.access.write(theirs, to: url, replacing: false)
+        }
         let mac = try SyncEngine(local: files, identity: identity())
         try await checkConflictingPublication(mac, files: files, folder: folder, keptByOriginal: book)
         XCTAssertFalse(FileManager.default.fileExists(atPath: shared.path))

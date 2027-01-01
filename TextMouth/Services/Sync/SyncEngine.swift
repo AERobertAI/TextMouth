@@ -811,28 +811,29 @@ actor SyncEngine {
     /// Verify the writer before publishing a sequence. If a restored copy advertised its next change
     /// first, readers would wait forever for a file the new identity never sends under the old one (B496).
     /// Returns the matching files so the copy needn't download them again.
-    private func verifyOwnFolder(_ folder: SyncFolder) async throws -> Set<String> {
+    private func verifyOwnFolder(_ folder: SyncFolder) async throws -> SyncOutbox.Verification {
         let own = folder.deviceFolder(outbox.device.deviceID)
-        let listing: [SyncFolderItem]
-        do {
-            listing = try folder.access.list(own)
-        } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
-            return [] // A new device's first publication makes the folder.
-        } catch SyncProblem.folderMissing {
-            return [] // The iPhone maps a missing folder to this problem.
+        var names = try SyncOutbox.changeNames(in: own, using: folder.access)
+        // A read can bring more files into view. Verify a changed listing once more, then let
+        // the next exchange try a folder that is still changing (B498).
+        for _ in 0..<2 {
+            // The sequence is the fixed-width prefix of every change and snapshot name.
+            guard let newest = names.max(), let fileName = SyncNames.parseChangeFile(newest) else {
+                return SyncOutbox.Verification()
+            }
+            if fileName.seq > outbox.device.lastSeq { throw SyncOutboxConflict.anotherWriter(seq: fileName.seq) }
+            let verified = try await outbox.verifiedPresent(in: own, using: folder.access, publishing: names)
+            // A copy already sent on a previous run can also reveal a different incarnation.
+            if !verified.matching.contains(newest),
+               let data = try? await folder.access.read(own.appendingPathComponent(newest), within: .seconds(10)),
+               let file = try? SyncFormats.decodeChangeFile(data, named: newest),
+               file.incarnation != outbox.device.incarnation {
+                throw SyncOutboxConflict.anotherWriter(seq: fileName.seq)
+            }
+            names = try SyncOutbox.changeNames(in: own, using: folder.access)
+            if names == verified.listed { return verified }
         }
-        let files = listing.compactMap { item in SyncNames.parseChangeFile(item.name).map { (seq: $0.seq, name: item.name) } }
-        guard let newest = files.max(by: { $0.seq < $1.seq }) else { return [] }
-        if newest.seq > outbox.device.lastSeq { throw SyncOutboxConflict.anotherWriter(seq: newest.seq) }
-        let verified = try await outbox.verifiedPresent(in: own, using: folder.access, publishing: Set(listing.map(\.name)))
-        // A copy already sent on a previous run can also reveal a different incarnation.
-        if !verified.contains(newest.name),
-           let data = try? await folder.access.read(own.appendingPathComponent(newest.name), within: .seconds(10)),
-           let file = try? SyncFormats.decodeChangeFile(data, named: newest.name),
-           file.incarnation != outbox.device.incarnation {
-            throw SyncOutboxConflict.anotherWriter(seq: newest.seq)
-        }
-        return verified
+        throw SyncProblem.folderBusy
     }
 
     /// Writes a snapshot of every value this device knows into the outbox when one is due.
@@ -852,7 +853,7 @@ actor SyncEngine {
         var result = SyncExchangeResult()
         // A recording may arrive while verification waits. Advertise only the sequence we checked.
         var publishing = outbox.device
-        let verified: Set<String>
+        let verified: SyncOutbox.Verification
         do {
             verified = try await verifyOwnFolder(folder)
         } catch is SyncOutboxConflict {
@@ -860,7 +861,7 @@ actor SyncEngine {
             try takeNewIdentity()
             result.tookNewIdentity = true
             publishing = outbox.device
-            verified = []
+            verified = SyncOutbox.Verification()
         } catch {
             // Before publishing we stop at the first unreadable copy. Keep the existing warning
             // for a file that has held up several runs.
@@ -916,8 +917,8 @@ actor SyncEngine {
     /// Copies the outbox's files into the device's folder: each copy runs off the actor and is awaited, and the
     /// outbox is marked after, so no change to it spans a wait. A file in the folder under an outbox name is
     /// compared with the outbox's own first; one that stays unreadable for several runs is logged.
-    private func copyOutbox(into deviceFolder: URL, using access: any SyncFolderAccess, verified: Set<String>) async throws -> Int {
-        let plan = outbox.copyPlan(into: deviceFolder, using: access, verified: verified)
+    private func copyOutbox(into deviceFolder: URL, using access: any SyncFolderAccess, verified: SyncOutbox.Verification) async throws -> Int {
+        let plan = try outbox.copyPlan(into: deviceFolder, using: access, verified: verified)
         var done = plan.alreadyThere
         do {
             for item in plan.toCopy {

@@ -186,6 +186,25 @@ struct SyncOutbox: Sendable {
         return try copyVerified(into: deviceFolder, using: access, now: now, verified: verified)
     }
 
+    /// Only changes and snapshots share sequence numbers. Publishing device.json or sweeping
+    /// partial files must not invalidate an otherwise unchanged listing (B498).
+    static func changeNames(in folder: URL, using access: any SyncFolderAccess) throws -> Set<String> {
+        do {
+            return Set(try access.list(folder).map(\.name).filter { SyncNames.parseChangeFile($0) != nil })
+        } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
+            return [] // A new device's first publication makes the folder.
+        } catch SyncProblem.folderMissing {
+            return [] // The iPhone maps a missing folder to this problem.
+        }
+    }
+
+    /// Matching bytes establish ownership only for the listing we checked. Keep both together
+    /// across the wait for publication, so copying can refuse a stale result (B498).
+    struct Verification: Sendable {
+        var listed: Set<String> = []
+        var matching: Set<String> = []
+    }
+
     /// The names of outbox files that are in the device's folder with the outbox's own bytes. A file there
     /// with other bytes is another writer's (a library restored on the same install writes seqs the folder
     /// holds already): `SyncOutboxConflict.anotherWriter`. One that can't be read yet is left out: not known to
@@ -195,9 +214,9 @@ struct SyncOutbox: Sendable {
     ///   copy must then hold the publication too. A direct copy leaves just that file pending.
     func verifiedPresent(
         in deviceFolder: URL, using access: any SyncFolderAccess, publishing: Set<String>? = nil
-    ) async throws -> Set<String> {
-        let present = publishing ?? Set(((try? access.list(deviceFolder)) ?? []).map(\.name))
-        var verified: Set<String> = []
+    ) async throws -> Verification {
+        let present = try publishing ?? Self.changeNames(in: deviceFolder, using: access)
+        var verified = Verification(listed: present)
         for item in index.items where item.state == .written {
             // Changes and snapshots share one sequence. A different kind under the same number
             // also proves a conflict, even though its file name differs (B487).
@@ -216,7 +235,7 @@ struct SyncOutbox: Sendable {
             }
             let mine = try Data(contentsOf: fileURL(item.seq, item.kind))
             guard mine == remote else { throw SyncOutboxConflict.anotherWriter(seq: item.seq) }
-            verified.insert(name)
+            verified.matching.insert(name)
         }
         return verified
     }
@@ -239,14 +258,16 @@ struct SyncOutbox: Sendable {
 
     /// Works out what to copy, from what the folder lists and what `verified` says. A file present and not
     /// verified stays unsent and is named in `unreadable`. Changes nothing, so it holds no state across a wait.
-    func copyPlan(into deviceFolder: URL, using access: any SyncFolderAccess, verified: Set<String>) -> CopyPlan {
-        // A device folder not made yet lists as empty: `copyIn` makes it.
-        let present = Set(((try? access.list(deviceFolder)) ?? []).map(\.name))
+    func copyPlan(into deviceFolder: URL, using access: any SyncFolderAccess, verified: Verification) throws -> CopyPlan {
+        let present = try Self.changeNames(in: deviceFolder, using: access)
+        // A snapshot could have arrived under a change's number while device.json was being
+        // published. Retry on the next exchange, before putting any file beside it (B498).
+        guard present == verified.listed else { throw SyncProblem.folderBusy }
         var plan = CopyPlan()
         for item in index.items where item.state != .uploaded {
             let name = SyncNames.changeFile(seq: item.seq, kind: item.kind)
             if present.contains(name) {
-                if item.state == .copied || verified.contains(name) {
+                if item.state == .copied || verified.matching.contains(name) {
                     plan.alreadyThere.append(item.seq)
                 } else {
                     plan.unreadable.append(name)
@@ -271,8 +292,8 @@ struct SyncOutbox: Sendable {
     /// Copies what the plan says, on the calling thread, marking each as it goes: for a caller that owns the outbox
     /// (a test). An actor does this itself, awaiting each copy, so no change to the outbox spans a wait.
     @discardableResult
-    mutating func copyVerified(into deviceFolder: URL, using access: any SyncFolderAccess, now: Date = Date(), verified: Set<String>) throws -> Int {
-        let plan = copyPlan(into: deviceFolder, using: access, verified: verified)
+    mutating func copyVerified(into deviceFolder: URL, using access: any SyncFolderAccess, now: Date = Date(), verified: Verification) throws -> Int {
+        let plan = try copyPlan(into: deviceFolder, using: access, verified: verified)
         var done = plan.alreadyThere
         do {
             for item in plan.toCopy {
