@@ -133,6 +133,44 @@ final class SyncFeedTests: XCTestCase {
         }
     }
 
+    /// B454. The Reading List on disk and the one a sync rebuilds both
+    /// keep an episode while its removal is pending. Other list edits
+    /// stand, including moving the book that the episode follows.
+    func testReadingListKeepsPendingEpisodesThroughReordersAndReloads() throws {
+        let books = (1...4).map { Fixtures.book(id: Fixtures.id($0)) }
+        var random = SyncSeededGenerator(seed: 454)
+        for step in 0..<32 {
+            var source = Fixtures.library(books: books)
+            var slots: [UUID: UUID] = [:]
+            var order: [UUID] = []
+            for (index, book) in books.enumerated() {
+                order.append(book.id)
+                guard Bool.random(using: &random) else { continue }
+                let id = Fixtures.id(100 + index)
+                slots[book.id] = id
+                source.feedShelf.pendingFileRemovals.insert(id)
+                order.append(id)
+            }
+            source.readingList = ReadingList(bookIDs: order)
+            let moved = books.shuffled(using: &random)
+            let changes = moved.enumerated().map { index, book in
+                Fixtures.entry(.readingList(book: book.id), .string("A\(index + 1)"), wall: 2)
+            }
+            var list = apply(changes, to: source, feeds: []).library.readingList
+            // Only confirmed removals come off the list. A failed
+            // removal retains the slot behind its original neighbor.
+            let removed = Set(books.compactMap { slots[$0.id] }.filter { _ in Bool.random(using: &random) })
+            list.remove(removed)
+            let expected = moved.flatMap { book -> [UUID] in
+                guard let id = slots[book.id], !removed.contains(id) else { return [book.id] }
+                return [book.id, id]
+            }
+            let data = try JSONEncoder().encode(list)
+            let loaded = try JSONDecoder().decode(ReadingList.self, from: data)
+            XCTAssertEqual(loaded.bookIDs, expected, "step \(step)")
+        }
+    }
+
     // MARK: Keys
 
     /// A feed's key reads back from its text, and a field this TextMouth doesn't know names no key.
