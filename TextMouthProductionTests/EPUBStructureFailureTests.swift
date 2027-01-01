@@ -584,9 +584,14 @@ final class EPUBStructureFailureTests: XCTestCase {
     }
 
     /// Plain HTML, XML and subtypes ending in +xml still take precedence
-    /// over their alternatives, even in the image family (B488).
+    /// over their alternatives, even in the image family (B488). So do the
+    /// misspelled types that books have, and the one from before EPUB.
     func testMarkupTypesIncludingSVGStayInReadingOrder() throws {
-        let types = ["Text/HTML; charset=utf-8", "text/xml", "application/xml", "application/example+XML", "image/svg+xml"]
+        let types = [
+            "Text/HTML; charset=utf-8", "text/xml", "application/xml", "application/example+XML", "image/svg+xml",
+            "application/xhtml", "text/xhtml", "text/x-html", "application/x-xhtml", "application/xhtml-xml",
+            "application/xhtml xml", "application/xhtml+xml,", "html", "text/x-oeb1-document",
+        ]
         let items = types.enumerated().map { index, type in
             #"<item id="p\#(index)" href="part\#(index)" media-type="\#(type)" fallback="ch1"/>"#
         }
@@ -623,9 +628,10 @@ final class EPUBStructureFailureTests: XCTestCase {
     }
 
     /// Reaching a readable item stops the walk even when it offers a
-    /// further version. Sharing part of a chain does not merge entries,
-    /// including repetitions with different linear flags.
-    func testFallbackChainsKeepPrimaryDocumentsAndExplicitRepetitions() throws {
+    /// further version. The spine lists that item itself, so it is read
+    /// there alone, and not for the three entries that lead to it too. It
+    /// keeps its own name in the contents, though the picture's comes first.
+    func testAlternativeListedInTheSpineIsReadAtItsOwnPlaceAlone() throws {
         let package = Self.packageDocument(
             spine: """
             <itemref idref="scan"/><itemref idref="ch1"/><itemref idref="plate" linear="no"/>
@@ -635,20 +641,63 @@ final class EPUBStructureFailureTests: XCTestCase {
             <item id="scan" href="scan.pdf" media-type="application/pdf" fallback="plate"/>
             <item id="plate" href="plate.jpg" media-type="image/jpeg" fallback="ch2"/>
             <item id="ch2" href="ch2.xhtml" media-type="Application/XHTML+XML; charset=utf-8" fallback="ch1"/>
+            <item id="toc" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
             """
         )
+        let nav = """
+        <html xmlns:epub="http://www.idpf.org/2007/ops"><body><nav epub:type="toc"><ol>
+        <li><a href="plate.jpg">Plate</a></li><li><a href="ch2.xhtml">Seizing</a></li>
+        </ol></nav></body></html>
+        """
+        let unnamed = Self.secondChapter.replacingOccurrences(of: "<h1>Whipping</h1>", with: "")
         let epub = try makeEPUB(container: Self.container(), packageDocument: package, extras: [
-            TestZIPEntry("OEBPS/ch2.xhtml", Data(Self.secondChapter.utf8))
+            TestZIPEntry("OEBPS/ch2.xhtml", Data(unnamed.utf8)), TestZIPEntry("OEBPS/nav.xhtml", Data(nav.utf8))
         ])
 
-        let paths = ["ch2", "ch1", "ch2", "ch2", "ch2"].map { "OEBPS/\($0).xhtml" }
+        let paths = ["OEBPS/ch1.xhtml", "OEBPS/ch2.xhtml"]
         let book = try EPUBParser.prepareBook(url: epub)
         XCTAssertEqual(book.chapters.map(\.path), paths)
-        XCTAssertEqual(book.report, ExtractionReport(container: EPUBParser.bookNameInMessages, chapterCount: paths.count))
+        XCTAssertEqual(book.chapters.map(\.chapter.title), ["Splicing", "Seizing"])
+        XCTAssertEqual(book.report, ExtractionReport(container: EPUBParser.bookNameInMessages, chapterCount: 2))
         let (archive, path, data) = try EPUBParser.openPackage(at: epub)
         let order = EPUBParser.readingOrderPaths(archive: archive, opfPath: path, opfData: data)
         XCTAssertEqual(order.map(\.path), paths)
-        XCTAssertEqual(order.map(\.linear), [true, true, false, true, true])
+        XCTAssertEqual(order.map(\.linear), [true, true])
+    }
+
+    /// The pages of a comic are pictures with one text between them. It is
+    /// read for the first page alone, with the contents and page entries of
+    /// them all, while a document the spine repeats is read each time.
+    func testPicturesSharingOneAlternativeReadItOnce() throws {
+        let plates = (1...3).map { #"<item id="p\#($0)" href="p\#($0).jpg" media-type="image/jpeg" fallback="words"/>"# }
+        let package = Self.packageDocument(
+            spine: #"<itemref idref="ch1"/><itemref idref="p1"/><itemref idref="p2"/><itemref idref="ch1"/><itemref idref="p3"/>"#,
+            items: plates.joined() + #"<item id="words" href="words.xhtml" media-type="application/xhtml+xml"/>"#
+        )
+        let epub = try makeEPUB(container: Self.container(), packageDocument: package, extras: [
+            TestZIPEntry("OEBPS/words.xhtml", Data(Self.secondChapter.utf8))
+        ])
+        let book = try EPUBParser.prepareBook(url: epub)
+        XCTAssertEqual(book.chapters.map(\.path), ["ch1", "words", "ch1"].map { "OEBPS/\($0).xhtml" })
+        XCTAssertEqual(book.report, ExtractionReport(container: EPUBParser.bookNameInMessages, chapterCount: 3))
+        let (_, _, data) = try EPUBParser.openPackage(at: epub)
+        XCTAssertEqual(data.fallbackPaths, [
+            "OEBPS/p1.jpg": "OEBPS/words.xhtml", "OEBPS/p2.jpg": "OEBPS/words.xhtml", "OEBPS/p3.jpg": "OEBPS/words.xhtml",
+        ])
+    }
+
+    /// A damaged book can lack a chapter whose alternative is a chapter
+    /// too. That one is read at its own place, and the loss is reported.
+    func testMissingDocumentWhoseAlternativeIsListedIsReported() throws {
+        let package = Self.packageDocument(
+            spine: #"<itemref idref="ch2"/><itemref idref="ch1"/>"#,
+            items: #"<item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml" fallback="ch1"/>"#
+        )
+        let book = try EPUBParser.prepareBook(url: makeEPUB(container: Self.container(), packageDocument: package))
+        XCTAssertEqual(book.chapters.map(\.path), ["OEBPS/ch1.xhtml"])
+        XCTAssertEqual(book.report.omissions, [
+            ExtractionOmission(chapterNumber: 1, member: "OEBPS/ch2.xhtml", reason: .missingMember)
+        ])
     }
 
     /// A missing file need not lose a chapter when the manifest offers
@@ -673,7 +722,8 @@ final class EPUBStructureFailureTests: XCTestCase {
     }
 
     /// A loop, an unsupported chain and an unknown ID each give one
-    /// omission in spine order. A resource alone remains uncounted.
+    /// omission in spine order. A resource alone remains uncounted, and so
+    /// does one whose alternative is an empty attribute.
     func testUnusableFallbacksReportEachLostChapterOnce() throws {
         let package = Self.packageDocument(
             spine: """
@@ -685,7 +735,7 @@ final class EPUBStructureFailureTests: XCTestCase {
             <item id="scan" href="scan.pdf" media-type="application/pdf" fallback="plate"/>
             <item id="notes" href="notes.txt" media-type="text/plain" fallback="cover"/>
             <item id="index" href="index.png" media-type="image/png" fallback="missing"/>
-            <item id="cover" href="cover.jpg" media-type="image/jpeg"/>
+            <item id="cover" href="cover.jpg" media-type="image/jpeg" fallback=" "/>
             """
         )
         let epub = try makeEPUB(container: Self.container(), packageDocument: package)

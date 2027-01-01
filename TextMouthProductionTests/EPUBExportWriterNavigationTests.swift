@@ -268,6 +268,20 @@ extension EPUBExportWriterTests {
         XCTAssertTrue(nav.contains("<h1 lang=\"en\" xml:lang=\"en\">Pages</h1>"))
     }
 
+    /// With another interface language than at launch, the export's own words
+    /// and the language they are marked with change together (B429).
+    func testTheExportsOwnWordsAreMarkedWithTheLanguageTheyAreIn() throws {
+        let url = try InterfaceLanguage.$scopedLanguage.withValue("fr") {
+            try export("# One\n\n<!-- page: 1 -->\nWords.", book: ExportBookDetails(title: "T", language: "de"))
+        }
+        let nav = try text("OEBPS/nav.xhtml", in: url)
+        XCTAssertTrue(nav.contains("<h1 lang=\"fr\" xml:lang=\"fr\">Table des matières</h1>"), nav)
+        XCTAssertFalse(nav.contains("lang=\"en\""), nav)
+        let package = try package(of: url)
+        XCTAssertTrue(package.contains("<meta property=\"schema:accessibilitySummary\" xml:lang=\"fr\">"), package)
+        XCTAssertFalse(package.contains("This book was exported"), package)
+    }
+
     /// Every file of the ZIP is dated by the export's own date, not the clock.
     func testTheZIPIsDatedByTheExportsDate() throws {
         let archive = try Archive(url: export("# One\n\nWords."), accessMode: .read)

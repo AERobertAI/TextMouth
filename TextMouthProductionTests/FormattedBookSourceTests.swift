@@ -647,6 +647,29 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(FormattedDocumentMapCache.Key(file: epub), key)
     }
 
+    /// A link can name the picture of the reading order or the text read in
+    /// its place, with a fresh map and a kept one (B491). The picture is
+    /// still served as one, and a file without a chapter leads nowhere.
+    func testALinkToAPictureFindsTheTextReadForIt() async throws {
+        let epub = try Fixtures.makeEPUB(in: makeSandboxDirectory("PictureLink"), secondIsFallback: true)
+        let source = FormattedBookSource(kind: .epub, fileURL: epub)
+        let cache = try mapCache()
+        for map in ["fresh", "kept"] {
+            let files = FormattedBookFiles(source: source, maps: cache)
+            for (path, chapter) in [("OEBPS/images/dot.png", 1), ("OEBPS/ch2.xhtml", 1), ("OEBPS/css/book.css", nil)] {
+                let found = await files.chapterIndex(forDocument: path, of: 2)
+                XCTAssertEqual(found, chapter, "\(path), \(map) map")
+            }
+            let picture = try await files.resource(at: "OEBPS/images/dot.png")
+            XCTAssertEqual(picture.contentType, "image/png")
+        }
+        // Two chapters read from one document leave open which a link means.
+        let key = try XCTUnwrap(FormattedDocumentMapCache.Key(file: epub))
+        cache.store(["OEBPS/ch2.xhtml", "OEBPS/ch2.xhtml"], for: source.bookID, key: key)
+        let repeated = await FormattedBookFiles(source: source, maps: cache).chapterIndex(forDocument: "OEBPS/images/dot.png", of: 2)
+        XCTAssertNil(repeated)
+    }
+
     /// An EPUB's documents, style sheets, and pictures are served with
     /// their types; a file it does not hold, a path that is none, and
     /// audio are refused.
