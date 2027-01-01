@@ -344,7 +344,7 @@ private final class SyncFolderHistory {
     }
 
     /// Plays `count` random events and then the quiet syncs. Returns the first thing that is wrong.
-    func play(_ count: Int) async throws -> String? {
+    func replay(_ count: Int) async throws -> String? {
         for _ in 0..<count {
             time.withLock { $0 += 1 }
             let at = Int.random(in: devices.indices, using: &random)
@@ -443,7 +443,7 @@ final class SyncFolderHistoryTests: XCTestCase {
     @MainActor
     private func check(seed: UInt64, count: Int = 40) async throws -> Bool {
         let history = try SyncFolderHistory(seed: seed, root: try makeSandboxDirectory("sync-folder-history"))
-        guard let problem = try await history.play(count) else { return true }
+        guard let problem = try await history.replay(count) else { return true }
         XCTFail("Seed \(seed): \(problem)\n\(history.log.suffix(160).joined(separator: "\n"))")
         return false
     }
