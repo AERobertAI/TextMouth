@@ -102,6 +102,14 @@ package struct EPUBNarration {
         var element: String
     }
 
+    /// What an overlay supplied the first time a chapter named it.
+    /// A shared recording plays only once, but it still takes precedence
+    /// over the original recording at every later occurrence (B494).
+    private struct OverlayResult {
+        var played = false
+        var missing = false
+    }
+
     /// Reads the narration of the EPUB at `url`, the book `title`, which
     /// names what is heard before the first heading. No audio is read.
     ///
@@ -207,25 +215,18 @@ package struct EPUBNarration {
             return archive.file(at: textFallbacks[named] ?? named)
         }
 
-        /// A declared overlay can be absent from the manifest or archive.
-        func overlayFile(_ id: String?) throws -> ArchiveEntry? {
-            guard let id, !id.isEmpty, let item = opfData.manifest[id] else { return nil }
-            return try file(item.href, in: opfPath)
-        }
-
         var readings: [Reading] = []
-        var played: Set<String> = []
-        for (index, id) in opfData.spineItemRefs.enumerated() {
-            // Prefer a recording made for the chosen text. If it has
-            // none, retain the original chapter's overlay (B492).
-            let preferred = opfData.manifest[id]?.mediaOverlay
-            let original = opfData.originalOverlays[index]
-            guard preferred?.isEmpty == false || original != nil else { continue }
-            guard let overlay = try overlayFile(preferred) ?? overlayFile(original) else {
-                lacksRecordings = true
-                continue
+        var results: [String: OverlayResult] = [:]
+
+        /// Append the usable clips of this overlay once. An overlay for a
+        /// synthesized voice may hold only text. A refusal or a parse error
+        /// must still stop the narration, even if another overlay exists.
+        func readOverlay(_ id: String) throws -> OverlayResult {
+            guard let item = opfData.manifest[id], let overlay = try file(item.href, in: opfPath) else {
+                return OverlayResult(missing: true)
             }
-            guard played.insert(overlay.path).inserted else { continue }
+            if let result = results[overlay.path] { return result }
+            var result = OverlayResult()
             let parser = DAISYAudioSMILParser(
                 data: try EPUBParser.data(of: overlay, in: archive.archive), file: overlay.path,
                 malformedXMLError: EPUBParserError.damagedFile, refusedXMLError: EPUBParserError.unsafeFile
@@ -233,7 +234,7 @@ package struct EPUBNarration {
             for clip in try parser.parse() {
                 namesRecordings = true
                 guard let audio = try file(clip.file, in: overlay.path), !encryptedMembers.contains(audio.path) else {
-                    lacksRecordings = true
+                    result.missing = true
                     continue
                 }
                 let text = try file(clip.textSource, in: overlay.path, textFallbacks: opfData.fallbackPaths)
@@ -242,7 +243,27 @@ package struct EPUBNarration {
                     clip: DAISYPlaybackSequence.Clip(audioPath: audio.path, startTime: clip.startTime, endTime: clip.endTime),
                     document: text?.path, element: ParserUtilities.splitFragment(clip.textSource).fragment
                 ))
+                result.played = true
             }
+            results[overlay.path] = result
+            return result
+        }
+
+        for (index, id) in opfData.spineItemRefs.enumerated() {
+            // Use one overlay per entry, preferring the replacement's.
+            // Report losses from the one that plays, or from either
+            // attempt if neither can supply a recording (B492, B494).
+            var missing = false
+            for candidate in [opfData.manifest[id]?.mediaOverlay, opfData.originalOverlays[index]] {
+                guard let candidate, !candidate.isEmpty else { continue }
+                let result = try readOverlay(candidate)
+                if result.played {
+                    missing = result.missing
+                    break
+                }
+                missing = missing || result.missing
+            }
+            if missing { lacksRecordings = true }
         }
         return readings
     }
