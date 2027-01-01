@@ -126,25 +126,18 @@ struct SyncOutbox: Sendable {
     }
 
     /// An older version could save the index on a retry while `device.json` still held an earlier
-    /// number (B487). Only the change files themselves can establish who wrote those later numbers.
+    /// number (B487). Only the change files themselves can establish who wrote those later numbers. One that is gone
+    /// or damaged keeps its number all the same, and sync opens: the next exchange makes up for it (B495).
     private mutating func recoverIndexedSequence() throws {
-        var latest = device.lastSeq
+        guard let latest = index.items.map(\.seq).max(), latest > device.lastSeq else { return }
         for position in index.items.indices where index.items[position].seq > device.lastSeq {
-            let item = index.items[position]
-            let url = fileURL(item.seq, item.kind)
-            let name = url.lastPathComponent
-            let file = try SyncFormats.decodeChangeFile(Data(contentsOf: url), named: name)
-            try checkOwner(of: file)
-            guard SyncNames.parseChangeFile(name)?.seq == item.seq, file.seq == item.seq,
-                  file.kind == item.kind, file.count == item.count else { throw SyncProblem.damaged(file: name) }
-            latest = max(latest, item.seq)
+            if let file = file(index.items[position].seq, kind: index.items[position].kind) { try checkOwner(of: file) }
             // Even a reported upload may be from a restored copy. Have verifiedPresent compare the
             // bytes with the drive before accepting it, including after another restart.
             index.items[position].state = .written
             index.items[position].confirmed = false
             index.items[position].copiedAt = nil
         }
-        guard latest > device.lastSeq else { return }
         // Save the need to verify first. A stop here leaves the old sequence for the next launch to repair.
         try saveIndex()
         try updateDevice { $0.lastSeq = latest }
@@ -156,12 +149,12 @@ struct SyncOutbox: Sendable {
     mutating func adoptUnindexedFiles() throws -> Int {
         try recoverIndexedSequence()
         let names = (try? FileManager.default.contentsOfDirectory(atPath: local.outboxFolder.path)) ?? []
-        var found = 0
+        var found = 0, known = Set(index.items.map(\.seq))
         for name in names.sorted() {
-            guard let parsed = SyncNames.parseChangeFile(name),
-                  !index.items.contains(where: { $0.seq == parsed.seq }),
+            guard let parsed = SyncNames.parseChangeFile(name), !known.contains(parsed.seq),
                   let file = file(parsed.seq, kind: parsed.kind) else { continue }
             try checkOwner(of: file)
+            known.insert(parsed.seq)
             index.items.append(.init(seq: parsed.seq, kind: parsed.kind, count: file.entries.count, state: .written, confirmed: false, copiedAt: nil))
             device.lastSeq = max(device.lastSeq, parsed.seq)
             found += 1
@@ -203,6 +196,10 @@ struct SyncOutbox: Sendable {
     struct Verification: Sendable {
         var listed: Set<String> = []
         var matching: Set<String> = []
+        /// What the folder's copies hold of files that are gone or damaged here (B495).
+        var recovered: [SyncEntry] = []
+        /// The numbers whose files are gone or damaged here, and nowhere else either (B495).
+        var lost: Set<Int> = []
     }
 
     /// The names of outbox files that are in the device's folder with the outbox's own bytes. A file there
@@ -217,15 +214,20 @@ struct SyncOutbox: Sendable {
     ) async throws -> Verification {
         let present = try publishing ?? Self.changeNames(in: deviceFolder, using: access)
         var verified = Verification(listed: present)
-        for item in index.items where item.state == .written {
+        for item in index.items where item.state != .uploaded {
             // Changes and snapshots share one sequence. A different kind under the same number
             // also proves a conflict, even though its file name differs (B487).
             let other: SyncChangeFile.Kind = item.kind == .changes ? .snapshot : .changes
-            if present.contains(SyncNames.changeFile(seq: item.seq, kind: other)) {
+            if item.state == .written, present.contains(SyncNames.changeFile(seq: item.seq, kind: other)) {
                 throw SyncOutboxConflict.anotherWriter(seq: item.seq)
             }
             let name = SyncNames.changeFile(seq: item.seq, kind: item.kind)
-            guard present.contains(name) else { continue }
+            guard present.contains(name) else {
+                // What the folder lacks can come only from here.
+                if file(item.seq, kind: item.kind) == nil { verified.lost.insert(item.seq) }
+                continue
+            }
+            guard item.state == .written else { continue }
             let remote: Data
             do {
                 remote = try await access.read(deviceFolder.appendingPathComponent(name), within: .seconds(10))
@@ -233,11 +235,35 @@ struct SyncOutbox: Sendable {
                 if publishing != nil { throw error }
                 continue
             }
-            let mine = try Data(contentsOf: fileURL(item.seq, item.kind))
-            guard mine == remote else { throw SyncOutboxConflict.anotherWriter(seq: item.seq) }
+            if (try? Data(contentsOf: fileURL(item.seq, item.kind))) != remote {
+                guard file(item.seq, kind: item.kind) == nil else { throw SyncOutboxConflict.anotherWriter(seq: item.seq) }
+                // The file here is gone or damaged, and the copy this device sent stands in for it (B495).
+                guard let sent = try? SyncFormats.decodeChangeFile(remote, named: name) else {
+                    verified.lost.insert(item.seq)
+                    continue
+                }
+                try checkOwner(of: sent)
+                verified.recovered += sent.entries
+            }
             verified.matching.insert(name)
         }
         return verified
+    }
+
+    /// Whether others can read all that this device promises them, once the folder has what the outbox still holds: the
+    /// newest snapshot and every number after it. They would wait for good for one that is nowhere (B495).
+    func isWhole(_ verified: Verification) -> Bool {
+        let waiting = index.items.filter { $0.state != .uploaded && !verified.lost.contains($0.seq) }.map { (seq: $0.seq, kind: $0.kind) }
+        let there = verified.listed.compactMap(SyncNames.parseChangeFile).map { (seq: $0.seq, kind: $0.kind) } + waiting
+        let snapshot = there.filter { $0.kind == .snapshot }.map(\.seq).max() ?? 0
+        return Set(there.map(\.seq).filter { $0 > snapshot }).count == device.lastSeq - snapshot
+    }
+
+    /// Forgets the files of `seqs`, whose place a later snapshot takes.
+    mutating func forget(_ seqs: Set<Int>) throws {
+        guard !seqs.isEmpty else { return }
+        index.items.removeAll { seqs.contains($0.seq) }
+        try saveIndex()
     }
 
     /// One file the outbox still has to put in the device's folder.
@@ -281,8 +307,8 @@ struct SyncOutbox: Sendable {
 
     /// Marks the files of `seqs` as copied into the folder, and saves the index.
     mutating func markCopied(_ seqs: [Int], now: Date = Date()) throws {
-        for seq in seqs {
-            guard let position = index.items.firstIndex(where: { $0.seq == seq }) else { continue }
+        let copied = Set(seqs)
+        for position in index.items.indices where copied.contains(index.items[position].seq) {
             index.items[position].state = .copied
             index.items[position].copiedAt = index.items[position].copiedAt ?? now
         }
@@ -363,8 +389,7 @@ struct SyncOutbox: Sendable {
             // The outbox's own file: a copy exists in the sync folder, uploaded.
             try? FileManager.default.removeItem(at: fileURL(item.seq, item.kind))
         }
-        index.items.removeAll { item in retiring.contains { $0.seq == item.seq } }
-        try saveIndex()
+        try forget(Set(retiring.map(\.seq)))
         return retiring.count
     }
 

@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// What the TextMouth that runs answers to a command in Terminal (FR132):
 /// which books a name stands for, what a removal would do, and the removal,
@@ -39,6 +41,57 @@ final class AppRequestTests: XCTestCase {
         XCTAssertEqual(answer, .found([[FoundBook(ledger)], [FoundBook(first), FoundBook(second)], [FoundBook(first)], [], []]))
         XCTAssertEqual(FoundBook(ledger).titleAndAuthor, "The Baker’s Ledger, Ana Ruiz")
         XCTAssertEqual(FoundBook(first).titleAndAuthor, "Crates", "an unknown author isn't named")
+    }
+
+    /// Two books can share their title and first author. The command's list
+    /// and its question name the authors as the Library's rows do, so that
+    /// the listener hears which of them goes, and not by its ID alone (B410).
+    func testALaterAuthorTellsTwoBooksApart() throws {
+        let first = try packagedBook("Crates", author: "Ana Ruiz", and: ["Jo Duval"])
+        let second = try packagedBook("Crates", author: "Ana Ruiz", and: ["Lars Lund", "Omar Haddad"])
+
+        XCTAssertEqual(reply(to: .findBooks(["Crates"])), .found([[FoundBook(first), FoundBook(second)]]))
+        XCTAssertEqual(
+            [first, second].map { FoundBook($0).titleAndAuthor },
+            ["Crates, Ana Ruiz and Jo Duval", "Crates, Ana Ruiz, Lars Lund, and 1 more"]
+        )
+        for (book, named) in [(first, "“Crates, Ana Ruiz and Jo Duval” "), (second, "“Crates, Ana Ruiz, Lars Lund, and 1 more” ")] {
+            let question = try offered(book, .moveToTrash).question
+            XCTAssertTrue(question.hasPrefix(named), question)
+        }
+        XCTAssertEqual(try remove(second, .deletePermanently), .removed(.deletePermanently, report: "Deleted “Crates” permanently."))
+        assertGone(second)
+        assertStays(first)
+    }
+
+    /// A book with a password names its first author alone, as its row does.
+    /// That holds as soon as the protected file is there, while the row
+    /// still lists the authors of the plain one.
+    func testAProtectedBookNamesItsFirstAuthorAlone() throws {
+        let book = try packagedBook("Crates", author: "Ana Ruiz", and: ["Jo Duval"])
+        let wrapped = try BookProtection.apply(.protect(Secret("washers 11")), to: book).book
+        addTeardownBlock { [id = book.id, files = [book.bookFileURL, wrapped.bookFileURL]] in
+            PasswordChangeJournal.finish(id)
+            files.forEach(ProtectionDetector.forget)
+        }
+
+        for (state, row) in [("before its row knows", book), ("afterwards", wrapped)] {
+            model.library.books = [row]
+            XCTAssertEqual(FoundBook(row).titleAndAuthor, "Crates, Ana Ruiz", state)
+            let question = try offered(row, .moveToTrash).question
+            XCTAssertTrue(question.hasPrefix("“Crates, Ana Ruiz” "), "\(state): \(question)")
+        }
+    }
+
+    /// A file that lies only in the cloud can't tell whether it has a
+    /// password, and nor can a folder. So its book names its first author
+    /// alone, as `tmouth list` does.
+    func testABookOnlyInTheCloudNamesItsFirstAuthorAlone() throws {
+        let book = try packagedBook("Crates", author: "Ana Ruiz", and: ["Jo Duval"])
+        for away in [book.tmbDirectory, book.bookFileURL] {
+            XCTAssertEqual(FoundBook(book) { $0 == away }.titleAndAuthor, "Crates, Ana Ruiz", away.lastPathComponent)
+        }
+        XCTAssertEqual(FoundBook(book).titleAndAuthor, "Crates, Ana Ruiz and Jo Duval")
     }
 
     /// While the library's files still come from the cloud, the command is
@@ -374,13 +427,14 @@ final class AppRequestTests: XCTestCase {
         let book = try packagedBook("Crates", author: "Ana Ruiz")
         let agreed = try offered(book, .deletePermanently)
         let changed = AppAnswer.refused(AppRefusal(code: .changed, words: "Crates: " + RemovalText.libraryChanged))
-        var renamed = book, credited = book, moved = book, replaced = book
+        var renamed = book, credited = book, joined = book, moved = book, replaced = book
         renamed.title = "Crates, Revised"
         credited.author = "Ana Ruiz and Omar Haddad"
+        joined.details.authors = ["Ana Ruiz", "Jo Duval"]
         moved.folderPath = "Orders"
         replaced.tmbDirectoryName = "Another.tmb"
 
-        for (what, books) in [("title", [renamed]), ("author", [credited]), ("folder", [moved]), ("package", [replaced]),
+        for (what, books) in [("title", [renamed]), ("author", [credited]), ("second author", [joined]), ("folder", [moved]), ("package", [replaced]),
                               ("a second book in its package", [book, book.withID(UUID())]), ("no book", [])] {
             model.library.books = books
             XCTAssertEqual(reply(to: .removeBook(agreed)), changed, what)
@@ -406,9 +460,11 @@ final class AppRequestTests: XCTestCase {
     }
 
     /// A book with a package of its own, in the model and its saved list.
-    private func packagedBook(_ title: String, author: String = "Unknown") throws -> Book {
+    /// - Parameter others: The authors named after the first.
+    private func packagedBook(_ title: String, author: String = "Unknown", and others: [String] = []) throws -> Book {
         var book = try makePackagedBook(title)
         book.author = author
+        if !others.isEmpty { book.details.authors = [author] + others }
         model.library.books.append(book)
         XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
         return book
