@@ -935,7 +935,10 @@ final class LibraryIndexRecoveryTests: XCTestCase {
             library.books = some().map { Book(title: $0, format: .txt, filePath: "/\($0)", md5Hash: "", folderPath: $0) }
             for name in some() { library.folderSortSettings[name] = FolderSortSetting(sortField: .author, sortAscending: .random(using: &random)) }
             library.readingList = ReadingList(bookIDs: library.books.map(\.id).filter { _ in .random(using: &random) }, continuation: .stop)
-            if .random(using: &random) { library.unknownKeys = UnknownKeys(["aLater": .array([.null]), "zLater": .string("]}")]) }
+            if .random(using: &random) {
+                let nested = JSONValue.object(["a": .string("]}"), "books": .array([.null])])
+                library.unknownKeys = UnknownKeys(["aLater": .array([nested]), "zLater": nested])
+            }
             library.unreadableRows = library.books.isEmpty ? [] : try rowsOfALaterTextMouth(random.next() % 2)
 
             let file = Library.IndexNumber.added(7, to: try LibraryPersistenceService.encodedIndex(library))

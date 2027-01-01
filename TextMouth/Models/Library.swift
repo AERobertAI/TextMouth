@@ -521,7 +521,7 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         /// What `file`, a library.json that can't be read as a whole, holds before its books, as JSON of its own. Nil for one
         /// that was cut off before them, and for one from before 0.6.22, whose books came first.
         static func arrangement(before file: Data) -> Data? {
-            file.range(of: Data(",".utf8) + opening).map { file[..<$0.lowerBound] + Data("}".utf8) }
+            StoredKeyScan.comma(beforeMemberStartingWith: opening, in: file).map { file[..<$0] + Data("}".utf8) }
         }
     }
 
