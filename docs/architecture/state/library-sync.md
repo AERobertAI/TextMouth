@@ -390,10 +390,11 @@ The save order allows replay after a crash.
 1. Write the outbox file and immediately update the registers and baseline in memory so snapshots include those entries even if a later save fails.
    Save the device sequence, outbox index, clock, registers and baseline in order.
    A copy retries a failed sequence save before writing the index.
-2. Compare pending changes with shared copies before publishing `device.json`.
-   An unreadable copy holds publication.
-   A conflicting writer takes a new identity and leaves the original record alone.
-   Copy the outbox, check uploads, retire files and read peers.
+2. Verify shared copies, rechecking a changed listing once.
+   A conflict changes the writer's ID.
+   Copy the outbox before publishing the pre-snapshot sequence in `device.json`.
+   A busy folder waits for the next sync.
+   Check uploads, retire files and read peers.
 3. The merge into the registers, then the registers, the clock, and last the cursors.
 4. Apply, save the library, then save the baseline.
 
