@@ -159,7 +159,7 @@ struct FFmpegReport: Equatable, Sendable {
         tags = Self.tags(from: fileTags)
         self.streamTags = lowercasedStreamTags
         self.chapters = chapters
-        chaptersLeftOut = max(0, (Self.whole(info["chapters"]) ?? 0) - chapters.count)
+        chaptersLeftOut = max(0, (info["chapters"].flatMap { UInt32($0) }.map(Int.init) ?? 0) - chapters.count)
     }
 
     /// The number `text` holds ("44100", "3.000000"); nil for anything
