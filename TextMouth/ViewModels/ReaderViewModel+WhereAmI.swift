@@ -146,19 +146,20 @@ extension ReaderViewModel {
     /// Brief summary: book title, current heading, heading number, the page
     /// (for a book with pages), percentage, and time remaining, then, for a
     /// transcribed audiobook, the sentence being heard. An answer that leaves
-    /// the app may have to do without the heading's name (`AppActions`).
-    func buildBriefWhereAmI(namingTheHeading: Bool = true) -> String {
+    /// the app may have to do without the book's own text, the heading's name
+    /// and that sentence (`AppActions`).
+    func buildBriefWhereAmI(quotingTheBook: Bool = true) -> String {
         let position = currentHeadingPosition
         return Self.briefWhereAmISummary(
             bookTitle: book.title,
-            locationTitle: namingTheHeading ? locationTitle(for: position, chapterIndex: currentChapterIndex) : nil,
+            locationTitle: quotingTheBook ? locationTitle(for: position, chapterIndex: currentChapterIndex) : nil,
             headingPosition: position,
             pageLabel: whereAmIPageLabel,
             percentComplete: percentComplete,
             timeRemaining: timeRemaining,
             isFinished: cursorRestsAtEnd,
             speed: namedListeningSpeed,
-            heardSentence: heardTranscriptSentence
+            heardSentence: quotingTheBook ? heardTranscriptSentence : nil
         )
     }
 

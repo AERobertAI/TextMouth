@@ -26,11 +26,11 @@ enum AppActions {
         TextMouthShortcuts.updateAppShortcutParameters()
     }
 
-    /// What Where Am I? says of the reader in reach. The name of a heading is
-    /// text of the book, so a book with a password gives only its number: an
-    /// answer can be kept or sent anywhere by the shortcut that asked.
+    /// What Where Am I? says of the reader in reach. A book with a password
+    /// gives its place without its text, such as the name of a heading: the
+    /// shortcut that asked can keep an answer, or send it anywhere.
     static func whereAmI() -> String {
         guard let reader = readerInReach(), reader.content != nil else { return ReaderViewModel.noBookIsLoaded }
-        return reader.buildBriefWhereAmI(namingTheHeading: !reader.book.privateForLogs)
+        return reader.buildBriefWhereAmI(quotingTheBook: !reader.book.privateForLogs)
     }
 }
