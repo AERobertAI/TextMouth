@@ -186,17 +186,24 @@ enum RecordingTakeFiles {
         "\(time)\n" // l10n: no (a line of the recording's marker file)
     }
 
-    /// Add just the new time. Check the file against the preceding write
-    /// so a missed or partial write cannot run into the next number. Never
-    /// append through a link or block on a pipe in place of the file.
-    static func appendMarker(_ time: TimeInterval, for take: URL, after offset: Int) throws -> Int {
+    /// Read or append only to a regular file. A symbolic link could give
+    /// another take's markers, and a pipe must never hold up recovery.
+    private static func openMarkers(for take: URL, appendingAt offset: Int? = nil) -> FileHandle? {
         let url = markersURL(for: take)
-        let descriptor = Darwin.open(url.path, O_WRONLY | O_APPEND | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
-        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let access = offset == nil ? O_RDONLY : O_WRONLY | O_APPEND
+        let descriptor = Darwin.open(url.path, access | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { return nil }
         let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         var info = stat()
-        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
-              info.st_nlink == 1, info.st_size == offset else { throw CocoaError(.fileWriteUnknown) }
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { return nil }
+        // Never change a second hard link or append after a partial write.
+        if let offset, info.st_nlink != 1 || info.st_size != offset { return nil }
+        return file
+    }
+
+    /// Add just the new time after the preceding complete line.
+    static func appendMarker(_ time: TimeInterval, for take: URL, after offset: Int) throws -> Int {
+        guard let file = openMarkers(for: take, appendingAt: offset) else { throw CocoaError(.fileWriteUnknown) }
         let data = Data(markerLine(time).utf8)
         try file.write(contentsOf: data)
         try file.close()
@@ -237,7 +244,9 @@ enum RecordingTakeFiles {
     /// file is missing or is not a list of times, and never a time that is
     /// negative or not a number.
     static func markers(for take: URL) -> [TimeInterval] {
-        guard let data = try? Data(contentsOf: markersURL(for: take)) else { return [] }
+        guard let file = openMarkers(for: take) else { return [] }
+        defer { try? file.close() }
+        guard let data = try? file.readToEnd() else { return [] }
         let text = String(decoding: data, as: UTF8.self)
         let times: [TimeInterval]
         if text.first(where: { !$0.isWhitespace }) == "[" {

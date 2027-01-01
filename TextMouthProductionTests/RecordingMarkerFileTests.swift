@@ -135,6 +135,23 @@ final class RecordingMarkerFileTests: XCTestCase {
         XCTAssertEqual(RecordingTakeFiles.markers(for: take.url), [1, 3.25])
     }
 
+    /// A link to an unrelated list of the same times is not a lasting
+    /// copy of our markers. A failed chapter pass must repair it.
+    func testRecoveryDoesNotRelyOnASymbolicLinkForMarkers() async throws {
+        let take = try take(markers: [1, 3.75])
+        let file = RecordingTakeFiles.markersURL(for: take.url)
+        let other = take.url.appendingPathExtension("other")
+        let original = Data("1.0\n3.75\n".utf8)
+        try original.write(to: other)
+        try FileManager.default.createSymbolicLink(at: file, withDestinationURL: other)
+
+        XCTAssertTrue(RecordingTakeFiles.markers(for: take.url).isEmpty)
+        try await RecordingTakeFiles.ensureMarkers(for: take)
+        XCTAssertEqual(try Data(contentsOf: other), original)
+        try FileManager.default.removeItem(at: other)
+        XCTAssertEqual(RecordingTakeFiles.markers(for: take.url), take.markers)
+    }
+
     /// An unexpected link, even to another file of exactly the right
     /// length, must never direct a marker into the other file.
     func testAnAppendRefusesLinks() throws {
