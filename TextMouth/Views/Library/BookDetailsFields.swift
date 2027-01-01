@@ -15,6 +15,8 @@ struct BookDetailsFields<Line: View>: View {
     /// The details as typed.
     @Binding private var details: NamedDetails
     @Binding private var publication: BookPublication
+    /// Keep several lines of a description visible at larger text sizes.
+    @ScaledMetric(relativeTo: .body) private var descriptionHeight: CGFloat = 90
     /// Whether the Narrator line is there.
     let showsNarrator: Bool
     private let openedLanguage: String?
@@ -67,7 +69,8 @@ struct BookDetailsFields<Line: View>: View {
         // control deliberately drops line breaks in titles and names.
         LabeledContent {
             TextEditor(text: Binding(get: { details.bookDescription ?? "" }, set: { details.bookDescription = $0 }))
-                .frame(minHeight: 90)
+                .font(.body)
+                .frame(minHeight: descriptionHeight)
                 .accessibilityLabel(MetadataEditorWording.fieldLabel(BookDetailsWording.description, for: .bookDescription, in: editedByHand))
         } label: {
             Text(BookDetailsWording.description).accessibilityHidden(true)

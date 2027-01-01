@@ -8,9 +8,8 @@ import TextMouthParsers
 ///
 /// It saves through the Mac's own paths, so only what was changed here is saved
 /// and recorded as edited by hand. An EPUB has the Mac's "Also write to the
-/// library's copy of the EPUB file" (FR90, `PhoneEPUBWriteBack`). The Mac's own
-/// editors can't be shown: their buttons are in their bodies and they don't
-/// scroll.
+/// library's copy of the EPUB file" (FR90, `PhoneEPUBWriteBack`). The phone
+/// keeps the ways to leave in its navigation bar as the fields scroll.
 struct PhoneBookDetailsEditor: View {
     /// The book as it is while the editor opens.
     let book: Book
