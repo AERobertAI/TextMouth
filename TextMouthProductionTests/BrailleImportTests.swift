@@ -306,6 +306,19 @@ final class BrailleImportTests: XCTestCase {
         XCTAssertEqual(book.namedDetails.subjects, ["Fiction", "English"])
         XCTAssertEqual(book.namedDetails.bookDescription, "The opening chapter.")
         XCTAssertEqual(book.namedDetails.contributors, [.init("F. Hassan")])
+
+        // A joined string in the PEF would turn both creators, including
+        // the first name's comma, into just one on the next import (B426).
+        let data = try BrailleFileWriter.pef(
+            pages: [[""]], metadata: PEFExportWriter.metadata(of: ExportBookDetails(book)),
+            format: BraillePageFormat(cellsPerLine: 30, linesPerPage: 25)
+        )
+        let exported = try file(named: "Exported.pef", holding: data)
+        XCTAssertEqual(BrailleFileReader.pefCredits(of: exported).authors, names)
+        let reimported = ImportedFileMetadata.read(from: exported, format: .braille)
+        XCTAssertEqual(reimported.author, names.first)
+        XCTAssertEqual(reimported.details.authors, names)
+        XCTAssertEqual(reimported.details.subjects, book.namedDetails.subjects)
     }
 
     /// The language belongs to the source book, independently of the
