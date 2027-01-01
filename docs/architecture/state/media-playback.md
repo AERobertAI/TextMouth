@@ -154,6 +154,9 @@ Now Playing uses `Book.briefAuthor` so the shortened list of authors stays the s
 - Owner: NowPlayingService.shared, the one coordinator of the system's remote commands and Now Playing information for the whole process.
   It also blocks the play command macOS sends by mistake when Bluetooth headphones disconnect, and feeds the experimental restart-timer gesture (MediaGestureDetector).
   Each reader talks to it through its own NowPlayingSession, whose owner is the reader's readerID, as the sleep timer's is.
+  On iPhone the reader that a call paused can resume when the call ends only if it still holds the controls.
+  Switching readers, releasing the controls or opening an editor cancels that request.
+  Accepting a remote Pause cancels it immediately, even though the reader handles the command later.
   It takes part in the system's media session (MediaPlayer's command targets, the system's Now Playing center, and CoreAudio's device listeners) only outside a process hosting tests (installsSystemIntegrations(in:); the system's media session, below).
   A reader made with a coordinator of its own (ReaderViewModel's nowPlaying parameter) talks to that one instead, as the tests' readers do.
 
