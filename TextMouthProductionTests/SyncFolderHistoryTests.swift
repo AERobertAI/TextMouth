@@ -177,7 +177,13 @@ private final class SyncFolderHistory {
               let row = devices[at].library.folders.firstIndex(where: { $0.id == shelf }) else { return }
         log.append("\(at) chooses \(field): \(value)")
         SyncFolderOptions.set(field, to: value, in: &devices[at].library.folders[row].listeningOptions)
-        edits.append(Edit(key: .folder(shelf, field), value: value, device: at, made: now, mayBeGone: devices[at].isJoining))
+        let key = SyncKey.folder(shelf, field)
+        // Where no record of a choice got through and it is set back, nobody can tell that there was one.
+        let isSetBack = value == devices[at].files.loadBaseline().values[key] ?? .null
+        for index in edits.indices where isSetBack && edits[index].key == key && edits[index].device == at && edits[index].noted == .infinity {
+            edits[index].mayBeGone = true
+        }
+        edits.append(Edit(key: key, value: value, device: at, made: now, mayBeGone: devices[at].isJoining || isSetBack))
         await noteLibrary(at, trouble)
     }
 
