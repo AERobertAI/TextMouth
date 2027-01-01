@@ -7,3 +7,6 @@ Read fix-wave.md beside this file and B415, B418.
 3. B487. Reproduce an older sequence than the index on restart, and prevent reuse of that sequence.
    Verify ownership and keep the existing response to real conflicts.
    Use the simulated drive tests.
+4. B496. A conflicting device must not promise a change under the old identity before it has verified the shared files.
+   Confirm with a fresh Keep before the conflict exchange, checking the original device file as well as the change files.
+   Preserve the existing publication order and recovery semantics wherever no conflict exists.
