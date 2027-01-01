@@ -407,14 +407,14 @@ An empty book is one empty chapter, which is valid, though TextMouth's own reade
 The package document names
 - the book's identifier (its library identity, so exporting a book twice gives one identifier), title, details, and series (numbered if written as digits with points),
 - its language where the book has one ("und", undetermined, where it does not, and then the chapters carry no language and each block takes its direction from its words),
-- and the date of the export.
+- and the export date.
 TextMouth's own words are marked with the interface language chosen in Settings.
 
 A book in a right-to-left language or script, such as Hebrew, Urdu, or one in Arabic letters, gets right-to-left text and page progression.
 The accessibility metadata says
 - textual, and visual too for a book that keeps pictures,
 - sufficient as text, unless a picture has no words that say what it shows, and alternative text only when every picture has them,
-- no hazards, or, when a picture may move (a GIF, a WebP, or an animated PNG), that they are unknown,
+- no hazards, or, if a picture may move (a GIF, a WebP, or an animated PNG), that they are unknown,
 - a table of contents and a reading order always,
 - structural navigation only when the book has headings of its own,
 - and page navigation and page break markers only when it has pages,
@@ -424,7 +424,7 @@ The accessibility metadata says
   It has no pictures, sound, or video, and the text of a picture's description is kept as text."
   With pictures it says "text and pictures", and whether every picture has alternative text.
 
-It claims no standard.
+It claims no conformance.
 
 ### What an EPUB leaves out
 <!-- id: epub-leaves-out; keys: cover, styles, table cell pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->
