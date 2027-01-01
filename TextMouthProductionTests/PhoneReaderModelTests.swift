@@ -565,8 +565,23 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted, [], "The caller says the words, once")
 
         XCTAssertNil(model.restartSleepTimerAfterShake(at: ended.advanced(by: .seconds(31))), "A running timer was restarted by a shake")
-        model.playBookAfterShake()
+        let play = try XCTUnwrap(model.playAfterTimerWords())
+        play()
         XCTAssertEqual(plays, 1)
+    }
+
+    /// A shake waits for its own words as the sheet does. Once cancelled it
+    /// cannot speak for the next timer, even on the same book (B414).
+    func testCancellingAShakeDuringItsWordsDoesNotPlayTheBook() throws {
+        let (model, reader) = makeModel()
+        let ended = try endHeadingTimer(of: reader)
+        defer { reader.sleepTimerService.stop() }
+        XCTAssertNotNil(model.restartSleepTimerAfterShake(at: ended.advanced(by: .seconds(5))))
+        let play = try XCTUnwrap(model.playAfterTimerWords())
+        reader.cancelSleepTimer()
+        reader.startSleepTimer(duration: .endOfHeading)
+        play()
+        XCTAssertEqual(plays, 0)
     }
 
     /// The AirPods' restart gesture starts an ended timer again and leaves the

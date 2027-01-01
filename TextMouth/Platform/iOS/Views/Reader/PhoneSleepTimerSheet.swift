@@ -186,12 +186,13 @@ struct PhoneSleepTimerSheet: View {
             reader.startSleepTimer(duration: duration, startPlaybackIfNeeded: false)
         }
         let words = [PhoneSleepTimerModel.setAnnouncement(duration)] + said.map(\.message)
+        let start = PhoneReaderModel.actionForCurrentTimer(in: reader, perform: playBook)
         if closesAfterSetting {
             farewell.keep(words)
-            farewell.keepStartingTheBook(playBook)
+            farewell.keepStartingTheBook(start)
             dismiss()
         } else {
-            PhoneSheetFarewell.say(words, thenRun: playBook)
+            PhoneSheetFarewell.say(words, thenRun: start)
         }
     }
 

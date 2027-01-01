@@ -390,6 +390,37 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertEqual(starts, 1, "Started again on a duplicate notice")
     }
 
+    /// Cancel Timer can arrive before VoiceOver has finished saying the
+    /// sheet's words. Even setting the same duration again leaves the old
+    /// completion with no book to start (B414).
+    func testCancellingDuringTheTimerAnnouncementLeavesTheBookPaused() {
+        let reader = makeReader()
+        defer {
+            reader.sleepTimerService.stop()
+            reader.close()
+        }
+        reader.content = DocumentContent(
+            title: "Notices", author: "", chapters: [Chapter(title: "One", text: "A single sentence.", headings: [])]
+        )
+        let words = PhoneSleepTimerModel.setAnnouncement(.endOfBook)
+        var plays = 0
+        for replace in [false, true] {
+            reader.startSleepTimer(duration: .endOfBook)
+            let play = PhoneReaderModel.actionForCurrentTimer(in: reader) { plays += 1 }
+            say([words], expecting: words, thenRun: play)
+            reader.cancelSleepTimer()
+            if replace { reader.startSleepTimer(duration: .endOfBook) }
+            postFinished(words)
+            XCTAssertEqual(plays, 0, "A cancelled timer started playback, replaced = \(replace)")
+        }
+
+        let play = PhoneReaderModel.actionForCurrentTimer(in: reader) { plays += 1 }
+        say([words], expecting: words, thenRun: play)
+        XCTAssertEqual(plays, 0)
+        postFinished(words)
+        XCTAssertEqual(plays, 1, "The replacement's own words finished")
+    }
+
     /// A single nonempty message keeps its punctuation. Neither removed
     /// whitespace nor a trailing empty message belongs to the wait.
     func testOneSentenceFarewellStartsBookWhenItsWordsFinish() {
