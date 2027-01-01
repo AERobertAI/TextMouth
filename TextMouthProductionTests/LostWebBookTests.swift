@@ -175,6 +175,33 @@ final class LostWebBookTests: XCTestCase {
         }
     }
 
+    /// Another device followed a permanent redirect, and sync brought the new
+    /// address. The same file there is asked for without the old server's
+    /// validator, and it changes nothing: an edit of the text stays.
+    func testTheSameFileAtASyncedAddressLeavesAnEditedBookAlone() async throws {
+        let model = try makeLibrary()
+        let file = try wordDocuments().whole
+        OnePageServer.page.value = .init(type: "application/octet-stream", body: "", data: try Data(contentsOf: file))
+        var source = WebSource(address: Self.address.appendingPathComponent(file.lastPathComponent))
+        source.etag = OnePageServer.etag
+        source.digest = try FileDigest.sha256(of: file)
+        let book = try FileImportService.importFileWithReport(from: file, checksum: nil, web: WebImportOrigin(source: source)).book
+        model.library.books.append(book)
+        let text = MarkdownCacheService.cacheURL(for: book)
+        let edited = try String(contentsOf: text, encoding: .utf8) + "\n\nMind the selvedge"
+        try edited.write(to: text, atomically: true, encoding: .utf8)
+
+        let moved = SyncSourceValue(address: Self.address.appendingPathComponent("moved/" + file.lastPathComponent), reload: nil)
+        model.updateBook(id: book.id) { row in XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(moved), in: &row)) }
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .unchanged = outcome else { return XCTFail("\(outcome)") }
+        XCTAssertEqual(OnePageServer.validators.value, [nil])
+        let kept = try row(book, in: model)
+        XCTAssertEqual(kept.webSource?.address, moved.address)
+        XCTAssertEqual(kept.tmbDirectoryName, book.tmbDirectoryName)
+        XCTAssertEqual(try String(contentsOf: text, encoding: .utf8), edited)
+    }
+
     /// Model the book's two files independently. A save changes only the
     /// reading text. Only a whole download can advance the source, and it
     /// must keep any edited text it replaces. Failures change neither.

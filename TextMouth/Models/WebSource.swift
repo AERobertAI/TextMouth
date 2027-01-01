@@ -87,18 +87,23 @@ struct WebSource: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// Apply sync's location without sending the previous resource's
     /// validators to this one. Even addresses Add treats as duplicates
     /// (for example, with and without a trailing slash) can answer differently.
+    /// The digests tell which file this device holds, whoever serves it. They
+    /// go only when the book is another member: the same file at the new
+    /// address is then no change, and an edit of the book stays in place.
     mutating func takeLocation(_ url: URL, member: [String]?) {
         // An older device can send an interval for this same address
         // without knowing which book we took from the archive.
         let next = member ?? (address == url ? archiveMember : nil)
         guard address != url || archiveMember != next else { return }
+        if archiveMember != next {
+            digest = nil
+            companionDigests = nil
+        }
         address = url
         archiveMember = next
         finalAddress = nil
         etag = nil
         lastModified = nil
-        digest = nil
-        companionDigests = nil
         failedReloads = nil
         lastFailed = nil
         lastProblem = nil

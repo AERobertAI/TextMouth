@@ -249,7 +249,8 @@ final class WebSourceSyncTests: XCTestCase {
     }
 
     /// Compare the local record with the resource the last success
-    /// described. A move forgets that success even if a later move goes back.
+    /// described. A move forgets what its server said, even if a later move
+    /// goes back. What file is held changes only with the member.
     func testOnlyTheSameArchiveMemberRetainsItsValidatorsAcrossSync() throws {
         let first = try XCTUnwrap(URL(string: "https://books.example/guides"))
         let second = try XCTUnwrap(URL(string: "https://books.example/guides/"))
@@ -260,6 +261,7 @@ final class WebSourceSyncTests: XCTestCase {
         var path = ["Overview.txt"]
         book.webSource?.archiveMember = path
         var tag: String?
+        var held: String?
         var random = SeededGenerator(state: 437)
         enum Step { case check, fail, move, member, interval, save }
         let order = Array(repeating: [Step.check, .check, .fail, .move, .member, .interval, .save], count: 10)
@@ -268,6 +270,7 @@ final class WebSourceSyncTests: XCTestCase {
             switch step {
             case .check:
                 tag = "edition-\(index)"
+                held = tag
                 book.webSource?.etag = tag
                 book.webSource?.digest = tag
                 book.webSource?.lastFailed = nil
@@ -275,7 +278,10 @@ final class WebSourceSyncTests: XCTestCase {
                 book.webSource?.lastFailed = Date(timeIntervalSince1970: TimeInterval(index))
             case .move, .member, .interval:
                 if step == .move { address = address == first ? second : first }
-                if step == .member { path = path == ["Overview.txt"] ? ["Tasks.txt"] : ["Overview.txt"] }
+                if step == .member {
+                    path = path == ["Overview.txt"] ? ["Tasks.txt"] : ["Overview.txt"]
+                    held = nil
+                }
                 if step != .interval { tag = nil }
                 let incoming = SyncSourceValue(address: address, reload: index + 1, archiveMember: path)
                 XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(incoming), in: &book))
@@ -287,7 +293,7 @@ final class WebSourceSyncTests: XCTestCase {
             XCTAssertEqual(book.webSource?.address, address)
             XCTAssertEqual(book.webSource?.archiveMember, path)
             XCTAssertEqual(book.webSource?.etag, tag, "step \(index)")
-            XCTAssertEqual(book.webSource?.digest, tag, "step \(index)")
+            XCTAssertEqual(book.webSource?.digest, held, "step \(index)")
         }
     }
 
