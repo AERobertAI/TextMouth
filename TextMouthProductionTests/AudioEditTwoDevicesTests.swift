@@ -150,7 +150,7 @@ final class AudioEditTwoDevicesTests: XCTestCase {
     /// Random histories of the two: cuts, moves, silence, trims, Undo, Redo, Save, and editors closed and opened again, with
     /// the original kept and without one.
     func testRandomHistories() async throws {
-        for seed in [1, 2, 3, 4, 5, 6, 7, 8, 202] as [UInt64] { try await follow(seed: seed) }
+        for seed in [1, 2, 3, 4, 5, 6, 7, 8, 202, 898] as [UInt64] { try await follow(seed: seed) }
     }
 
     // MARK: A history
