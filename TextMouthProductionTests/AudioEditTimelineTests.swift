@@ -1153,68 +1153,6 @@ final class AudioEditTimelineTests: XCTestCase {
         XCTAssertEqual(timeline.chapterTimes.map(\.start), [0])
     }
 
-    /// Keep a costly filter while 1,000 later chapter edits outgrow the
-    /// ordinary checkpoints. An undo earlier than the first remaining
-    /// checkpoint can still reuse the file the filter made.
-    func testChapterCheckpointsRetainTheFilterWithoutKeepingEveryList() async throws {
-        let points = AudioEditSession.Checkpoints()
-        var timeline = makeTimeline(seconds: 2_002)
-        var list = AudioEditList(audioFile: "Example.wav")
-        let now = Date(timeIntervalSince1970: 163)
-        let filter = AudioEdit.filter(chain: "atempo=2", range: nil)
-        let rendered = try await timeline.apply(filter, processor: HalvingProcessor())
-        let first = list.record(filter, at: now)
-        points.keep(timeline, after: first, cursor: list.cursor, rendered: rendered)
-        for index in 0..<1_000 {
-            let edit = AudioEdit.setChapter(at: Double(index), title: "Entry \(index)")
-            try timeline.applyRearranging(edit)
-            let entry = list.record(edit, at: now)
-            points.keep(timeline, after: entry, cursor: list.cursor)
-        }
-        XCTAssertLessThanOrEqual(points.spaced.count, 16)
-        let kept = points.spaced.values.reduce(0) { $0 + $1.timeline.chapters.count }
-        XCTAssertLessThan(kept, 16_000)
-        for _ in 0..<1_000 {
-            list.undo(at: now)
-            let point = points.latest(in: list.entriesOverBase)
-            XCTAssertLessThan(list.cursor - (point?.next ?? 0), 64)
-            if let point {
-                XCTAssertEqual(point.timeline.chapters.count, point.next - 1)
-                XCTAssertEqual(point.timeline.length, 100_100)
-            }
-        }
-        let cached = try XCTUnwrap(points.processor(for: first, cursor: 1))
-        var replay = makeTimeline(seconds: 2_002)
-        try await replay.apply(first.edit, processor: cached)
-        XCTAssertEqual(replay.length, 100_100)
-        XCTAssertEqual(replay.segments, timeline.segments)
-        // A new edit at the filter's old position starts another branch.
-        list.undo(at: now)
-        let other = list.record(.setChapter(at: 1, title: "Replacement"), at: now)
-        XCTAssertNil(points.latest(in: list.entriesOverBase))
-        XCTAssertNil(points.processor(for: other, cursor: 1))
-        points.discard(after: 0)
-        XCTAssertNil(points.processor(for: first, cursor: 1))
-        XCTAssertTrue(points.spaced.isEmpty)
-    }
-
-    /// A replayed silence edit must change the times of exactly the same
-    /// sections and chapters. The output length alone cannot tell us where.
-    func testReplayingAFilteredStretchRestoresItsMeasuredGaps() async throws {
-        var original = makeTimeline(chapters: [(0, "One"), (6, "Two"), (11, "Three")])
-        original.sectionClock = AudioSectionClock(duration: original.duration)
-        let edit = AudioEdit.filter(chain: "silenceremove", range: .init(start: 3, end: 13))
-        let entry = AudioEditEntry(id: UUID(), madeAt: Date(), edit: edit)
-        let points = AudioEditSession.Checkpoints()
-        var filtered = original
-        let result = try await filtered.apply(edit, processor: GapProcessor())
-        points.keep(filtered, after: entry, cursor: 1, rendered: result)
-        var replay = original
-        try await replay.apply(edit, processor: points.processor(for: entry, cursor: 1))
-        XCTAssertEqual(replay, filtered)
-        XCTAssertNotEqual(filtered.sectionClock, original.sectionClock)
-    }
-
     /// The small reference sorts every level, including ties on either
     /// side of a threshold clamp. Independent runs of quiet windows give
     /// the exact expected pause edges, including a partial final one.

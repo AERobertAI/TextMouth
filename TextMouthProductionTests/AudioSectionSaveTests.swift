@@ -208,6 +208,59 @@ final class AudioSectionSaveTests: XCTestCase {
         }
     }
 
+    /// Undo and Redo bring a filter back as it was, with the sections it
+    /// moved, and without running it again: the file it made is gone here,
+    /// and stays gone (FU163).
+    func testUndoAndRedoNeverRunAFilterAgain() async throws {
+        let (library, book, _) = try sectionBook()
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/a.wav", in: library)
+        defer { session.close() }
+        try await session.perform(.insertSilence(at: 1, duration: 1))
+        let gapped = session.timeline
+        try await session.perform(.filter(chain: "silenceremove=stop_periods=-1:stop_duration=0.1:stop_threshold=-50dB", range: nil))
+        let filtered = session.timeline
+        XCTAssertLessThan(filtered.length, gapped.length)
+        XCTAssertNotEqual(filtered.sectionClock, gapped.sectionClock)
+        try await session.perform(.setChapter(at: 0, title: "Start"))
+        let named = session.timeline
+        let scratch = try AudioEditScratch.folder(for: book.id, home: book.home)
+        for file in try FileManager.default.contentsOfDirectory(at: scratch, includingPropertiesForKeys: nil) {
+            try FileManager.default.removeItem(at: file)
+        }
+
+        for expected in [filtered, gapped] {
+            try await session.undo()
+            XCTAssertEqual(session.timeline, expected)
+        }
+        for expected in [filtered, named] {
+            try await session.redo()
+            XCTAssertEqual(session.timeline, expected)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: scratch.path), [])
+    }
+
+    /// A filter is made over an edit that another editor made first, and is
+    /// still that one after Undo and Redo.
+    func testAFilterHearsAnEditMadeElsewhere() async throws {
+        let (library, book, package) = try sectionBook()
+        let session = try await AudioEditSession.open(bookID: book.id, audioFile: "audio/a.wav", in: library)
+        defer { session.close() }
+        try await session.perform(.setChapter(at: 0, title: "Start"))
+        try AudioEditHistoryStore.update(package: package, bookFile: book.fileInPackage) { history in
+            var list = try XCTUnwrap(history.list(for: "audio/a.wav"))
+            list.record(.cut(AudioTimeRange(start: 0, end: 1)), at: Date())
+            history.setList(list)
+        }
+
+        try await session.perform(.filter(chain: "volume=-6dB", range: nil))
+        let made = session.timeline
+        XCTAssertEqual(made.duration, 2, accuracy: 0.001)
+        try await session.undo()
+        try await session.redo()
+
+        XCTAssertEqual(session.timeline, made)
+    }
+
     /// Use the list the encoder actually receives, including a chapter
     /// added for sound before the first marker. Count only real losses.
     func testLimitedChapterTagsReportExactlyWhatWasLeftOut() async throws {
