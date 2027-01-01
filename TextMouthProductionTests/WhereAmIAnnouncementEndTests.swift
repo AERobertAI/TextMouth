@@ -203,6 +203,65 @@ final class WhereAmIAnnouncementEndTests: XCTestCase {
         XCTAssertNil(timer._fireCountdownTimerForTesting(), "The timer runs over a finished book")
     }
 
+    /// A timer set during Where Am I, or restarted in the book's voice,
+    /// may play a paused book only while that same timer is wanted (B414).
+    func testCancellingOrReplacingATimerWithdrawsOnlyItsPlay() throws {
+        let harbour = try openPlayingAudiobook("Timer during an announcement")
+        let reader = harbour.reader
+        defer { reader.cancelSleepTimer() }
+        reader.pause()
+
+        // The Mac's timer asks for Play while a summary speaks.
+        reader.whereAmI()
+        reader.startSleepTimer(duration: .endOfBook, startPlaybackIfNeeded: true)
+        XCTAssertTrue(reader.whereAmIWillPlayBook)
+        reader.cancelSleepTimer()
+        XCTAssertFalse(reader.whereAmIWillPlayBook)
+        deliver(finishOf: try XCTUnwrap(harbour.announcements.utterances.last), to: reader)
+        harbour.endSound.passEndSound()
+        XCTAssertFalse(isPlaying(reader))
+
+        // On a locked phone, replace the timer during the end sound.
+        reader.startSleepTimer(duration: .endOfBook)
+        reader.sayInTheBooksVoiceThenPlay("Timer restarted.", forSleepTimer: true)
+        deliver(finishOf: try XCTUnwrap(harbour.announcements.utterances.last), to: reader)
+        XCTAssertTrue(reader.whereAmIWillPlayBook)
+        reader.startSleepTimer(duration: .endOfBook)
+        XCTAssertFalse(reader.whereAmIWillPlayBook)
+        harbour.endSound.passEndSound()
+        XCTAssertFalse(isPlaying(reader))
+    }
+
+    /// The listener's own Play stands whether it came before or after
+    /// the timer's. A book paused by the announcement itself resumes too.
+    func testCancellingATimerKeepsAListenersPlayAndAnOwedResume() throws {
+        let harbour = try openPlayingAudiobook("Play during timer words")
+        let reader = harbour.reader
+        defer { reader.cancelSleepTimer() }
+
+        /// End the timer and let the announcement finish normally.
+        func cancelAndFinish() throws {
+            reader.cancelSleepTimer()
+            XCTAssertTrue(reader.whereAmIWillPlayBook)
+            deliver(finishOf: try XCTUnwrap(harbour.announcements.utterances.last), to: reader)
+            harbour.endSound.passEndSound()
+            XCTAssertTrue(waitUntil(timeout: 5) { self.isPlaying(reader) })
+        }
+
+        reader.startSleepTimer(duration: .endOfBook)
+        reader.sayInTheBooksVoiceThenPlay("Timer restarted.", forSleepTimer: true)
+        try cancelAndFinish()
+
+        for listenerFirst in [true, false] {
+            reader.pause()
+            reader.whereAmI()
+            if listenerFirst { reader.playOrResume() }
+            reader.startSleepTimer(duration: .endOfBook, startPlaybackIfNeeded: true)
+            if !listenerFirst { reader.playOrResume() }
+            try cancelAndFinish()
+        }
+    }
+
     // MARK: - Fixtures
 
     /// A reader playing a silent audiobook, with what it handed over.

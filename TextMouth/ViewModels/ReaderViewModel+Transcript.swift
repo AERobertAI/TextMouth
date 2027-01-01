@@ -459,11 +459,21 @@ extension ReaderViewModel {
     /// at a sentence's end. The chapter's heading goes with its first
     /// sentence. A passage that no audio reads (FR113) is divided as a text
     /// book's paragraph is. Nil in any text but a transcript's.
-    nonisolated static func transcriptSentenceStart(in content: DocumentContent, chapterIndex: Int, textOffset: Int) -> Int? {
+    ///
+    /// At the start of a page fitted backwards, `afterPartialEntry` asks
+    /// only for the entry after a cut through a timed one. Starting halfway
+    /// through it would put words before the page at the page's audio time.
+    nonisolated static func transcriptSentenceStart(
+        in content: DocumentContent, chapterIndex: Int, textOffset: Int, afterPartialEntry: Bool = false
+    ) -> Int? {
         guard let transcript = content.transcript,
               let sentences = transcript.index.chapter(chapterIndex)?.sentences, !sentences.isEmpty else { return nil }
         let index = min(TranscriptText.entry(atTextOffset: textOffset, among: sentences), sentences.count - 1)
         let start = sentences[index].characterOffset
+        if afterPartialEntry {
+            guard textOffset > start, sentences[index].unrecorded == nil, index + 1 < sentences.count else { return nil }
+            return sentences[index + 1].characterOffset
+        }
         if textOffset > start, sentences[index].unrecorded != nil,
            let words = transcript.text(of: sentences[index], inChapter: chapterIndex) {
             let inside = sentenceStart(in: words, before: textOffset - start)

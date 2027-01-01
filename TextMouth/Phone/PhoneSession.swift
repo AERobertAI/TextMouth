@@ -755,7 +755,9 @@ final class PhoneSession: ObservableObject {
         guard let current else { return }
         let reader = current.reader
         if !reader.isYetToLoad {
-            reader.playOrResume()
+            // Only a timer's Play can still find Where Am I speaking.
+            // Listen from Here has just ended it by moving the place.
+            reader.playOrResume(forSleepTimer: reader.sleepTimerService.isActive)
         } else {
             // The listener's own press, which may wait already, is not the
             // timer's to take back. It is made anew all the same: one made as
@@ -1024,10 +1026,10 @@ final class PhoneSession: ObservableObject {
     private func loadEnded(_ opened: OpenReader) {
         endOpening(opened)
         guard opened === current, !opened.reader.isYetToLoad else { return }
-        let isAwaited = playWhenLoaded
+        let request = playWhenLoaded ? waitingPlay : nil
         waitingPlay = nil
-        guard isAwaited, opened.reader.loadErrorMessage == nil else { return }
-        opened.reader.playOrResume()
+        guard let request, opened.reader.loadErrorMessage == nil else { return }
+        opened.reader.playOrResume(forSleepTimer: request.goesWithTimer)
     }
 
     // MARK: - Reopening
@@ -1216,15 +1218,18 @@ private struct WaitingPlay {
     private let endedBefore: ContinuousClock.Instant?
     /// Whether it was fading out.
     private let wasFadingOut: Bool
-    /// Whether the timer asked for the play, which then goes with it.
-    let goesWithTimer: Bool
+    /// A timer can be cancelled and another set before the load ends. The
+    /// new timer's own announcement must finish before it can ask for Play.
+    private let timerGeneration: Int?
+    /// A listener's own press has no timer to take it back.
+    var goesWithTimer: Bool { timerGeneration != nil }
     /// When it was made.
     private let madeAt: Date
 
     /// A press made now, at `madeAt`.
     init(timer: SleepTimerService, goesWithTimer: Bool, madeAt: Date) {
         self.timer = timer
-        self.goesWithTimer = goesWithTimer
+        timerGeneration = goesWithTimer ? timer.generation : nil
         self.madeAt = madeAt
         endedBefore = timer.endedByItselfAt
         wasFadingOut = timer.isFadingOut
@@ -1233,9 +1238,12 @@ private struct WaitingPlay {
     /// Whether the press still is to play the book at `date`.
     func isWanted(at date: Date) -> Bool {
         guard abs(date.timeIntervalSince(madeAt)) <= ReaderAutoplayRequest.longestWaitForABook else { return false }
+        if let timerGeneration {
+            return timer.isActive && !timer.isFadingOut && timer.generation == timerGeneration
+        }
         // A listener who presses Play as the sound fades is awake.
         if wasFadingOut { return true }
-        if timer.isFadingOut || (goesWithTimer && !timer.isActive) { return false }
+        if timer.isFadingOut { return false }
         return timer.endedByItselfAt == nil || timer.endedByItselfAt == endedBefore
     }
 }
