@@ -16,8 +16,9 @@
 #   TestBuild's runs waiting. A fork's pull request still gets the gate.
 #
 # What the suite is not, compared with the fourth step of `make check` (Scripts/check.sh) on a Mac:
-# - The 103 tests of Scripts/agents/runner-skips.conf are left out, as they are on TestBuild, so no job on
-#   GitHub runs them; the development Mac does (`make check` runs them all).
+# - What Scripts/agents/runner-skips.conf lists, tests and whole classes, is left out, as it is on TestBuild, so no
+#   job on GitHub runs it; the development Mac does (`make check` runs them all). A test that finds here that it
+#   can't run and skips itself is not in that list: it runs, and the results count it as skipped.
 # - Two families of timing tests (KF8HostileFileTests, MOBIHostileFileTests) have their limits multiplied
 #   by 2.5 (TestMachine.timeScale; Scripts/agents/run-on-runner.py sets it).
 # - xcodebuild here is not given -onlyUsePackageVersionsFromResolvedFile, as `make test` is on a Mac, so the

@@ -580,15 +580,6 @@ def test_command(udid, derived_data, result_bundle, classes, iterations=1, bundl
             "CODE_SIGNING_ALLOWED=NO", "COMPILER_INDEX_STORE_ENABLE=NO"]
 
 
-def iterations_of(request):
-    """How many times the request's "test_iterations" asks each test to run: 2 to 100, else 1 (as the Mac's runner
-    reads it, `run-on-runner.py`'s `iteration_arguments`)."""
-    count = request.get("test_iterations") if isinstance(request, dict) else None
-    if isinstance(count, bool) or not isinstance(count, int) or not 2 <= count <= 100:
-        return 1
-    return count
-
-
 def on_github_runner(environment):
     """Whether `environment` is a step of a GitHub Actions run: GitHub sets GITHUB_ACTIONS to exactly "true" in every
     step, and nothing on the development Mac does. Only there may the tests press Play and type, since the simulator
@@ -1094,29 +1085,29 @@ def planned_runs(named, asked, out, root=ROOT):
     return [run._replace(result_bundle=out / name) for run, name in zip(earlier, names)] + runs[-1:]
 
 
-def interface_need_seconds(classes, root=ROOT):
+def interface_need_seconds(classes, root=ROOT, iterations=1):
     """The seconds of the step the late run of `classes` (the interface tests, and the unit tests that write with the
-    system's voices) is left: their recorded times (ios-class-times.json, or their size where it has none) times
-    INTERFACE_TIME_MARGIN, and the run's start-up."""
+    system's voices) is left: their recorded times (ios-class-times.json, or their size where it has none), once for each
+    of the request's `iterations`, times INTERFACE_TIME_MARGIN, and the run's start-up."""
     estimated = ios_ui_tests.estimated_seconds(classes, root)
-    return sum(estimated.values()) * INTERFACE_TIME_MARGIN + INTERFACE_RUN_OVERHEAD_MINUTES * 60
+    return sum(estimated.values()) * iterations * INTERFACE_TIME_MARGIN + INTERFACE_RUN_OVERHEAD_MINUTES * 60
 
 
-def run_need_seconds(run, root=ROOT):
+def run_need_seconds(run, root=ROOT, iterations=1):
     """The seconds of the step one late run (Run) is left: interface_need_seconds of its classes (all the interface classes
     when it runs that bundle whole), so each late run counts its own start-up."""
-    return interface_need_seconds(run.classes or ios_ui_tests.ui_classes(root), root)
+    return interface_need_seconds(run.classes or ios_ui_tests.ui_classes(root), root, iterations)
 
 
-def run_recorded_seconds(run, root=ROOT):
+def run_recorded_seconds(run, root=ROOT, iterations=1):
     """The sum of the recorded times (ios_ui_tests.estimated_seconds) of `run`'s classes (all classes of its bundle when
-    `run.classes` is empty)."""
+    `run.classes` is empty), once for each of the request's `iterations`."""
     classes = run.classes
     if not classes:
         classes = (ios_ui_tests.ui_classes(root) if run.bundles == (ios_ui_tests.UI_BUNDLE,)
                    else ios_ui_tests.unit_classes(root) if run.bundles == (ios_ui_tests.UNIT_BUNDLE,)
                    else ios_ui_tests.all_classes(root))
-    return sum(ios_ui_tests.estimated_seconds(classes, root).values())
+    return sum(ios_ui_tests.estimated_seconds(classes, root).values()) * iterations
 
 
 class TimeDivision(NamedTuple):
@@ -1572,7 +1563,8 @@ def main(argv):
     runs = planned_runs(named, asked, out, ROOT)
     # The time the late runs are left, from their classes (all the interface classes when a run has that bundle whole), each
     # with its own start-up.
-    need = sum(run_need_seconds(run, ROOT) for run in runs if run.late)
+    iterations = ios_ui_tests.iterations_of(request)
+    need = sum(run_need_seconds(run, ROOT, iterations) for run in runs if run.late)
     started = time.monotonic()
     boot_began = time.time()
     # One fresh handle serves the set-up's notes and xcodebuild's output, which writes through the same file. It is opened
@@ -1630,19 +1622,19 @@ def main(argv):
             later_late = [later for later in runs[index + 1:] if later.late]
             if not run.late:
                 # Early unit run: divide_step_time lets the late runs' 1.25x margin give way before cutting off unit tests.
-                division = divide_step_time(run_recorded_seconds(run, ROOT),
-                                            sum(run_recorded_seconds(later, ROOT) for later in later_late),
+                division = divide_step_time(run_recorded_seconds(run, ROOT, iterations),
+                                            sum(run_recorded_seconds(later, ROOT, iterations) for later in later_late),
                                             len(later_late), remaining_seconds=remaining, limit_minutes=args.limit_minutes)
                 limit_minutes, limit_why = division.unit_minutes, division.why
             else:
-                later_need = sum(run_need_seconds(later, ROOT) for later in later_late)
+                later_need = sum(run_need_seconds(later, ROOT, iterations) for later in later_late)
                 limit_minutes, limit_why = late_run_limit(remaining, later_need, args.limit_minutes)
             label = run_label(run, runs)
             log.write(f"RUN_LIMIT {label}: {limit_minutes:.1f} minutes ({limit_why})\n")
             log.flush()
             run_limits.append(f"Limit ({label}): {limit_minutes:.1f} minutes ({limit_why})")
             command = test_command(udid, ROOT / args.derived_data, run.result_bundle, run.classes,
-                                   iterations=iterations_of(request), bundles=run.bundles)
+                                   iterations=iterations, bundles=run.bundles)
             starts.append(log_size(log))
             run_status, run_timed_out = run_tests(command, log, limit_minutes, request)
             if run_timed_out:
@@ -1663,7 +1655,7 @@ def main(argv):
             second = SecondTry([], "", "", 0, False, log_size(log))
         else:
             second = try_again(log, out, boot_began, started, udid, ROOT / args.derived_data, args.limit_minutes,
-                               iterations=iterations_of(request), request=request)
+                               iterations=iterations, request=request)
         stop.set()
         sampler.join(timeout=5)
         seconds = time.monotonic() - began
@@ -1688,9 +1680,9 @@ def main(argv):
             for (_, run_timed_out), begin, finish_at in zip(results, starts, [*starts[1:], len(log_bytes)]):
                 if run_timed_out:
                     segment = log_bytes[begin:finish_at].decode("utf-8", errors="replace")
-                    seg_parsed = parse_results(segment, iterations=iterations_of(request), run_timed_out=True)
+                    seg_parsed = parse_results(segment, iterations=iterations, run_timed_out=True)
                     cut_off.update(failure_name(line) for line in seg_parsed["failures"] if line.endswith(f": {CUT_OFF}"))
-        parsed = parse_results(log_text, iterations=iterations_of(request), cut_off=cut_off)
+        parsed = parse_results(log_text, iterations=iterations, cut_off=cut_off)
     # Each bundle's own count is checked (the total would say the same thing twice).
     passed, reasons = judge(status, timed_out, log_text, parsed, expected_by_bundle=expected_by_bundle)
     if second.why_not and not passed:

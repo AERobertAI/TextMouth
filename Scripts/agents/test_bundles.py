@@ -96,6 +96,13 @@ def unfinished(lines):
     return sorted(bundle for bundle, count in left.items() if count)
 
 
+def never_ended(lines, bundles):
+    """Those of `bundles`, the names a run has to go through, with no suite that ended in a log's `lines`. `unfinished` can't
+    see a bundle that the run was stopped before: it has left no line at all (TL146)."""
+    ended = {suite.group(1) for suite in map(BUNDLE_SUITE.search, lines) if suite}
+    return [bundle for bundle in bundles if bundle not in ended]
+
+
 def run_line(totals):
     """The Executed line of a run of the bundles in `totals` (from bundle_totals): their counts and times added up, in
     the words testkit.py and merge_shards.py write a run's line in."""
