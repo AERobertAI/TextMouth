@@ -352,7 +352,7 @@ struct ImportedFileMetadata {
     /// each braille book is read again once at launch, and no other format's
     /// book is (`readerVersion(for:)`). 1.2.0: as `detailsReaderVersion`, for
     /// an eBraille book. 1.3.0: keep all PEF and BARD creators (B390).
-    /// 1.4.0: additional Dublin Core fields in BARD packages (FR133).
+    /// 1.4.0: additional Dublin Core fields in PEF and BARD books (FR133).
     static let brailleReaderVersion = "1.4.0"
     /// The version of the reader of the formats that may name a series or a
     /// narrator. Version 1.2.0 keeps each narrator separately (FR133).
@@ -532,7 +532,8 @@ struct ImportedFileMetadata {
             case .pef:
                 let named = BrailleFileReader.pefCredits(of: url)
                 adopt(title: named.title ?? "", author: named.authors.first ?? "",
-                      details: NamedDetails(authors: named.authors))
+                      details: named.publication.details(authors: named.authors))
+                metadata.takePublication(named.publication)
             case .brf:
                 // The reading a caller gave, else the import's own decision,
                 // made only when none was given (it reads the whole file).

@@ -284,6 +284,10 @@ final class BrailleImportTests: XCTestCase {
             <dc:creator>García, Tomás</dc:creator>
             <dc:creator>F. Hassan</dc:creator>
             <dc:creator> García,   Tomás </dc:creator>
+            <dc:publisher>Guide Press</dc:publisher>
+            <dc:subject>Fiction</dc:subject><dc:subject>English</dc:subject>
+            <dc:description>The opening chapter.</dc:description>
+            <dc:contributor>F. Hassan</dc:contributor>
             """
         let changed = sample.replacingOccurrences(of: "<dc:creator>Jane Austen</dc:creator>", with: creators)
         let url = try file(named: "Authors.pef", holding: Data(changed.utf8))
@@ -295,6 +299,12 @@ final class BrailleImportTests: XCTestCase {
         XCTAssertEqual(book.author, names.first)
         XCTAssertEqual(book.authorNames, names)
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.details?.authors, names)
+        XCTAssertEqual(book.epubLanguage, "en")
+        XCTAssertEqual(book.epubPublisher, "Guide Press")
+        XCTAssertEqual(book.epubPublicationDate, "2026-10-17")
+        XCTAssertEqual(book.namedDetails.subjects, ["Fiction", "English"])
+        XCTAssertEqual(book.namedDetails.bookDescription, "The opening chapter.")
+        XCTAssertEqual(book.namedDetails.contributors, [.init("F. Hassan")])
     }
 
     // MARK: - The BRL
