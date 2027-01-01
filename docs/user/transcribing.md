@@ -93,6 +93,10 @@ Transcribing again replaces the cleanup."
 A transcript that a later TextMouth wrote, as on another Mac sharing the library, which this TextMouth can't read, gets "This book has a transcript made by a later version of TextMouth.
 Transcribing again replaces it." in place of the first line.
 The rest of the sheet is as for Transcribe Audio…, above.
+
+If the transcript changes while the audio is transcribed, as by your edit or a sync, TextMouth keeps it and not the new one.
+It then says "Transcription stopped: The transcript changed in the meantime, so TextMouth kept it."
+If the transcript was deleted meanwhile, the new one is saved.
 ## A book or transcript only in iCloud
 <!-- id: book-transcript-only-icloud; keys: cloud placeholder, content.md, not downloaded, Transcription stopped; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptionSheetModel.swift -->
 
@@ -210,6 +214,9 @@ When TextMouth's own rules are newer than your copy, the sheet says so.
 Delete Transcript…, in the same places for a transcribed audiobook, asks first, naming the book and saying when your edits go too, then deletes the transcript, the copy kept from before its last cleanup, the text made from it, and the reading text kept for the book.
 The audio, your place, and your bookmarks stay, and the book can be transcribed again.
 While the book is being transcribed, Delete Transcript… says to cancel the transcription first.
+If the transcript changes before you answer, TextMouth keeps it and says so; choose Delete Transcript… again.
+An edit that TextMouth couldn't use doesn't prevent the deletion, and the copy kept of that edit stays.
+If the transcript goes but one of the other files can't be deleted, a notice gives the reason.
 ## Transcription settings
 <!-- id: transcription-settings; keys: Playback tab, transcriptionLocale, offerTranscriptionAfterImport, config.json; src: TextMouth/Views/Transcription/TranscriptionSettingsSection.swift, TextMouth/Models/TranscriptionPreferences.swift, TextMouth/ViewModels/TranscriptionOffers.swift -->
 
@@ -218,6 +225,9 @@ Transcription language lists the languages the recognizer supports, each marked 
 Offer to transcribe after importing an audiobook, off by default, asks after each audiobook TextMouth imports, after the import's other questions, "Transcribe the Audiobook?":
 - Transcribe, which Return presses, opens the sheet, which starts at once when the language's model is on this Mac, and otherwise offers the model's download, after which you choose Transcribe,
 - and Not Now, which Escape presses, leaves the book as it is.
+
+After Transcribe for several books, their sheets open one after another, each once the questions and the sheet before it have closed.
+For a book that has a transcript by then, nothing starts until you choose Retranscribe.
 
 ### Transcription in the iPhone's Settings
 <!-- id: transcription-settings-iphone; keys: iPhone, Settings, speech model, Download, Cancel Download, progress, FU54; src: TextMouth/Platform/iOS/Views/Settings/PhoneTranscriptionSettingsSection.swift, TextMouth/Phone/PhoneSpeechModelDownload.swift, TextMouth/Phone/PhoneSettingsWording.swift, TextMouth/Services/TranscriptionModelInstaller.swift -->
@@ -323,6 +333,7 @@ An audiobook can take one from a WebVTT (.vtt), SubRip (.srt), TTML (.ttml, .dfx
   It looks in a single file's folder, a folder of tracks, a ZIP, or a playlist's folder.
 - Of several files for one track, TextMouth takes the first in this order: WebVTT, SubRip, TTML, LRC.
   Each track takes its own file, and the times run on across tracks.
+  In a ZIP or a folder of tracks, a notice names another file whose words or times differ, such as a translation, and the ZIP is kept.
 - The file becomes the book's transcript.
   No transcription is offered for that book afterwards, and its row says Transcribed as soon as it is listed.
 - A file that can't be used never fails the import.
