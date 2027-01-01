@@ -23,6 +23,22 @@ final class NamedDetailsTests: XCTestCase {
     func testSeveralNarratorsAreNamedOnceEach() {
         let details = NamedDetails(narrators: ["Odile Przybylski", "Benedikt Vandersloot", "Odile  Przybylski"])
         XCTAssertEqual(details.narrator, "Odile Przybylski, Benedikt Vandersloot")
+        XCTAssertEqual(details.narratorNames, ["Odile Przybylski", "Benedikt Vandersloot"])
+    }
+
+    /// The same text can credit one person or two. An old single-line
+    /// editor can change the credit while retaining an unknown array.
+    func testNarratorBoundariesSurviveCodingAndFilling() throws {
+        let names = ["Díaz, Ana", "B. Poole"]
+        let read = NamedDetails(narrators: names)
+        let one = NamedDetails(narrators: [read.narrator])
+        XCTAssertEqual(one.narratorNames, ["Díaz, Ana, B. Poole"])
+        var saved = try JSONDecoder().decode(NamedDetails.self, from: JSONEncoder().encode(read))
+        XCTAssertEqual(NamedDetails().filling(from: saved).narratorNames, names)
+        saved.narrator = "Poole, Bea"
+        XCTAssertEqual(saved.narratorNames, ["Poole, Bea"])
+        saved.setNarrators([" ", "\n"])
+        XCTAssertTrue(saved.isEmpty)
     }
 
     /// Older details need no authors key. A single name stays in the old

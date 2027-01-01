@@ -2489,24 +2489,48 @@ extension Book {
         var opened: MetadataValues
         /// The values the user saved.
         var saved: MetadataValues
+        /// A change to a list can leave the old text field identical. Keep
+        /// only changed lists, with [] for an explicit removal. A newer
+        /// primary name can still arrive while the editor is open.
+        private(set) var authors: [String]?
+        private(set) var narrators: [String]?
 
         /// The edit of an editor that opened with `opened` and saved
         /// `saved`.
-        init(opened: MetadataValues, saved: MetadataValues) {
+        init(opened: MetadataValues, saved: MetadataValues, before: NamedDetails? = nil, after: NamedDetails? = nil) {
             self.opened = opened
             self.saved = saved
+            guard let before, let after else { return }
+            authors = Self.changedList(before.authors, after.authors)
+            narrators = Self.changedList(before.narrators, after.narrators)
+        }
+
+        /// Compare the spelling of each name, including composition (B339).
+        private static func changedList(_ old: [String]?, _ new: [String]?) -> [String]? {
+            let names = new ?? []
+            return (old ?? []).elementsEqual(names, by: { $0.hasSameSpelling(as: $1) }) ? nil : names
+        }
+
+        /// Each changed credit marks the same field an older app knows.
+        var editedFields: Set<MetadataField> {
+            var fields = Set(changes.keys)
+            if authors != nil { fields.insert(.author) }
+            if narrators != nil { fields.insert(.narrator) }
+            return fields
         }
 
         /// The EPUB editor's edit: its title, author, publisher, and
         /// publication date, as it opened with them and as they were saved.
         init(opened: EPUBMetadata, saved: EPUBMetadata) {
-            self.init(opened: MetadataField.values(in: opened), saved: MetadataField.values(in: saved))
+            self.init(opened: MetadataField.values(in: opened), saved: MetadataField.values(in: saved),
+                      before: opened.details, after: saved.details)
         }
 
         /// The audio editor's edit: its title, artist as the author, album,
         /// genre, and year, as it opened with them and as they were saved.
         init(opened: AudioMetadata, saved: AudioMetadata) {
-            self.init(opened: MetadataField.values(in: opened), saved: MetadataField.values(in: saved))
+            self.init(opened: MetadataField.values(in: opened), saved: MetadataField.values(in: saved),
+                      before: opened.details, after: saved.details)
         }
 
         /// The fields the user changed, each with the value saved: every
@@ -2701,12 +2725,16 @@ extension Book {
         for (field, value) in changes {
             field.set(value, in: &self)
         }
-        if changes[.author] != nil { normalizeAuthorList() }
+        if let authors = edit.authors { details.authors = authors }
+        if changes[.author] != nil || edit.authors != nil { normalizeAuthorList() }
+        if let narrators = edit.narrators {
+            details.narrators = narrators
+        }
         if changes[.series]?.isEmpty == false, details[.seriesNumber] == nil,
            let number = edit.saved[.seriesNumber], !number.isEmpty {
             details[.seriesNumber] = number
         }
-        markEditedByHand(Set(changes.keys))
+        markEditedByHand(edit.editedFields)
     }
 }
 

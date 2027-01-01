@@ -72,7 +72,11 @@ private struct MetadataEditorChrome<Fields: View>: View {
 
             Divider()
 
-            Form { fields() }
+            // A byline can be dozens of rows. The title and both ways to
+            // leave stay in reach while the fields scroll.
+            ScrollView {
+                Form { fields() }.padding()
+            }
 
             Divider()
 
@@ -140,6 +144,7 @@ struct SimpleDetailsEditor: View {
     @State private var author: String
     /// The book's series, its number there, and its narrator (FR110, FR114).
     @State private var details: NamedDetails
+    @State private var openedDetails: NamedDetails
     /// What the sheet opened with, as Save stores it, for as long as it is open.
     @State private var opened: Book.MetadataValues
     private let labels: MetadataEditorLabels
@@ -152,13 +157,14 @@ struct SimpleDetailsEditor: View {
         _title = State(initialValue: book.title)
         _author = State(initialValue: book.author)
         _details = State(initialValue: details)
+        _openedDetails = State(initialValue: details)
         _opened = State(initialValue: SimpleBookDetails.values(title: book.title, author: book.author, details: details))
         labels = MetadataEditorLabels(editedByHand: book.fieldsEditedByHand)
     }
 
     /// What Save gives the library, or nil while the title is blank.
     private var edit: Book.MetadataEdit? {
-        SimpleBookDetails.edit(from: opened, title: title, author: author, details: details)
+        SimpleBookDetails.edit(from: opened, title: title, author: author, details: details, before: openedDetails)
     }
 
     var body: some View {
@@ -168,8 +174,7 @@ struct SimpleDetailsEditor: View {
         ) {
             TextField(MetadataEditorWording.titleField, text: $title)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
-            TextField(MetadataEditorWording.authorField, text: $author)
-                .accessibilityLabel(labels.fieldLabel(LibrarySheetWording.bookAuthorLabel, for: .author))
+            BookNameFields($author, details: $details, label: LibrarySheetWording.bookAuthorLabel, typed: labels.editedByHand)
             labels.detailsFields($details, openedWith: opened, isAudiobook: book.format.isAudio)
         }
     }
@@ -238,8 +243,8 @@ struct AudioMetadataEditor: View {
             TextField(MetadataEditorWording.titleField, text: $editedAudioMetadata.title)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
 
-            TextField(MetadataEditorWording.artistField, text: $editedAudioMetadata.artist)
-                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.artistLabel, for: .author))
+            BookNameFields($editedAudioMetadata.artist, details: $editedAudioMetadata.details,
+                           label: MetadataEditorWording.artistLabel, typed: labels.editedByHand, artist: true)
 
             labels.detailsFields(
                 $editedAudioMetadata.details, openedWith: Book.MetadataField.values(in: openedAudioMetadata), isAudiobook: true
@@ -297,6 +302,7 @@ struct EPUBMetadataEditor: View {
             epubWriteBackSection
         }
         .clearingFailure($failureMessage, whenChanged: Book.MetadataField.values(in: editedEPUBMetadata))
+        .clearingFailure($failureMessage, whenChanged: editedEPUBMetadata.details)
         .clearingFailure($failureMessage, whenChanged: writesToFile)
     }
 
@@ -318,8 +324,8 @@ struct EPUBMetadataEditor: View {
             TextField(MetadataEditorWording.titleField, text: $editedEPUBMetadata.title)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
 
-            TextField(MetadataEditorWording.authorField, text: $editedEPUBMetadata.author)
-                .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.authorField, for: .author))
+            BookNameFields($editedEPUBMetadata.author, details: $editedEPUBMetadata.details,
+                           label: MetadataEditorWording.authorField, typed: labels.editedByHand)
 
             labels.detailsFields(
                 $editedEPUBMetadata.details, openedWith: Book.MetadataField.values(in: openedEPUBMetadata), isAudiobook: false
@@ -379,11 +385,12 @@ enum SimpleBookDetails {
     /// "Notes .txt" has, is no change, since what the sheet opened with is
     /// trimmed the same way.
     static func edit(
-        from opened: Book.MetadataValues, title: String, author: String, details: NamedDetails = NamedDetails()
+        from opened: Book.MetadataValues, title: String, author: String, details: NamedDetails = NamedDetails(),
+        before: NamedDetails? = nil
     ) -> Book.MetadataEdit? {
         let saved = values(title: title, author: author, details: details)
         guard let savedTitle = saved[.title], !savedTitle.isEmpty else { return nil }
-        return Book.MetadataEdit(opened: opened, saved: saved)
+        return Book.MetadataEdit(opened: opened, saved: saved, before: before, after: details)
     }
 }
 

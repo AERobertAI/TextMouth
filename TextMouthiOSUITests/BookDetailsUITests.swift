@@ -7,6 +7,30 @@ final class BookDetailsUITests: TextMouthUITestCase {
     /// Only settled screens are looked at (`TextMouthUITestCase.showsAnimations`).
     override class var showsAnimations: Bool { false }
 
+    /// Add and reorder a draft row, remove the original author, then leave
+    /// without saving. No typing or keyboard clicks are needed.
+    func testCancellingAReorderedBylineLeavesTheOriginalAuthor() throws {
+        let app = try launchIntoTheReader()
+        try openBookSettings(in: app)
+        let editor = try openEditDetails(in: app)
+        let initial = try fields(holding: "Author", in: app)
+        let original = try XCTUnwrap(initial.first { $0.label == "Author" }?.value)
+        let move = app.buttons["Move Up: Author, 2 of 2"]
+        tap(app.buttons["Add Author"], until: move, in: app, what: "Add Author")
+        move.tap()
+        try waitUntilStill(app)
+        let moved = try fields(holding: "Author, 2 of 2", in: app)
+        XCTAssertEqual(moved.first { $0.label == "Author, 2 of 2" }?.value, original, Self.describe(moved))
+        tap(app.buttons["Remove: Author, 2 of 2"], until: app.buttons["Edit: Author"], in: app, what: "Remove")
+        editor.buttons["Cancel"].tap()
+        XCTAssertTrue(editor.disappears(within: Self.patience))
+        _ = try openEditDetails(in: app)
+        let reopened = try fields(holding: "Author", in: app)
+        XCTAssertEqual(reopened.first { $0.label == "Author" }?.value, original, Self.describe(reopened))
+        XCTAssertFalse(move.exists)
+        closeSheet(titled: "Edit Details", with: "Cancel", in: app)
+    }
+
     /// A series typed into Edit Details stands in Book Settings once it is
     /// saved, and is there when the fields are opened again, in a field that
     /// says "edited by hand". The number beside it, left alone, does not say

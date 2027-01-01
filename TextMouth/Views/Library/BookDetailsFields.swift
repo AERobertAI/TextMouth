@@ -16,6 +16,7 @@ struct BookDetailsFields<Line: View>: View {
     @Binding private var details: NamedDetails
     /// Whether the Narrator line is there.
     let showsNarrator: Bool
+    private let editedByHand: Set<Book.MetadataField>
     /// One line: its name, which VoiceOver reads as its label too, the field
     /// it is, for "edited by hand", and its text.
     private let line: (_ name: String, _ field: Book.MetadataField, _ text: Binding<String>) -> Line
@@ -39,6 +40,7 @@ struct BookDetailsFields<Line: View>: View {
         @ViewBuilder line: @escaping (_ name: String, _ field: Book.MetadataField, _ text: Binding<String>) -> Line
     ) {
         _details = details
+        self.editedByHand = editedByHand
         showsNarrator = isAudiobook || opened[.narrator]?.isEmpty == false || editedByHand.contains(.narrator)
         self.line = line
     }
@@ -46,14 +48,152 @@ struct BookDetailsFields<Line: View>: View {
     var body: some View {
         line(BookDetailsWording.seriesField, .series, $details.series)
         line(BookDetailsWording.seriesNumberField, .seriesNumber, $details.seriesNumber)
-        if showsNarrator {
-            line(BookDetailsWording.narratorField, .narrator, $details.narrator)
+        BookNameFields(
+            name: BookDetailsWording.narratorField, label: BookDetailsWording.narratorField,
+            field: .narrator, typed: editedByHand, names: details.narratorNames, showsEmptyRow: showsNarrator
+        ) { details.setNarrators($0) }
+    }
+}
+
+/// One byline in the open sheet. Only the draft allows blanks and duplicate
+/// names while typing. A row keeps its identity when another one moves or
+/// goes away, including while a text field finishes sending its last edit.
+struct BookNameFields: View {
+    private struct Row: Identifiable {
+        let id = UUID()
+        var text: String
+    }
+
+    @State private var rows: [Row]
+    @FocusState private var editing: UUID?
+    private let name: String
+    private let label: String
+    private let field: Book.MetadataField
+    private let typed: Set<Book.MetadataField>
+    private let change: ([String]) -> Void
+
+    /// Keep a blank field where the single-line editor always had one.
+    init(name: String, label: String, field: Book.MetadataField, typed: Set<Book.MetadataField>,
+         names: [String], showsEmptyRow: Bool, change: @escaping ([String]) -> Void) {
+        self.name = name
+        self.label = label
+        self.field = field
+        self.typed = typed
+        self.change = change
+        let initial = names.isEmpty && showsEmptyRow ? [""] : names
+        _rows = State(initialValue: initial.map { Row(text: $0) })
+    }
+
+    /// An audiobook calls its author the artist. Every kind keeps the
+    /// first name beside the ordered list, for older versions and sorting.
+    init(_ author: Binding<String>, details: Binding<NamedDetails>, label: String,
+         typed: Set<Book.MetadataField>, artist: Bool = false) {
+        let names = Book.authorNames(first: author.wrappedValue, listed: details.wrappedValue.authors)
+        self.init(name: artist ? MetadataEditorWording.artistField : MetadataEditorWording.authorField,
+                  label: label, field: .author, typed: typed, names: names, showsEmptyRow: true) { entries in
+            let writers = details.wrappedValue.setAuthors(entries)
+            // An unchanged blank must not replace the old Unknown placeholder.
+            if let first = writers.first { author.wrappedValue = first }
+            else if !Book.isUnknownAuthor(author.wrappedValue) { author.wrappedValue = "" }
         }
+    }
+
+    var body: some View {
+        ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+            let place = ImportDecisionWording.counted(rows.count > 1 ? name : label, position: index + 1, total: rows.count)
+            let commands = actions(for: row, at: index, place: place)
+            VStack(alignment: .leading) {
+                textField(row, place: place)
+                    .focused($editing, equals: row.id)
+                    .accessibilityLabel(MetadataEditorWording.fieldLabel(place, for: field, in: typed))
+                    .voiceOverActions(commands + [addAction])
+                HStack {
+                    ForEach(Array(commands.enumerated()), id: \.offset) { _, command in
+                        Button(action: command.perform) {
+                            Label(command.name, systemImage: command.systemImage ?? "pencil")
+                                .labelStyle(.iconOnly)
+                                #if os(iOS)
+                                .frame(minWidth: 44, minHeight: 44)
+                                #endif
+                        }
+                        .accessibilityLabel(SentenceWording.labelled(command.name, place))
+                        .accessibilityHint(row.text)
+                        .help(command.name)
+                    }
+                }
+                .buttonStyle(.borderless)
+            }
+        }
+        Button(addAction.name, action: addAction.perform)
+            .buttonStyle(.borderless)
+    }
+
+    /// Use the same native field as the rest of the form. Look up by ID on
+    /// each change, so a late edit cannot land in a former neighbour.
+    private func textField(_ row: Row, place: String) -> some View {
+        let text = Binding(get: { row.text }, set: { value in
+            guard let index = rows.firstIndex(where: { $0.id == row.id }) else { return }
+            rows[index].text = value.filter { !$0.isNewline }
+            change(rows.map(\.text))
+        })
+        #if os(macOS)
+        return TextField(name, text: text)
+        #else
+        return TextField(place, text: text, axis: .vertical).lineLimit(1...6)
+        #endif
+    }
+
+    /// The button and the VoiceOver action append the same empty draft.
+    /// A blank never reaches the saved list.
+    private var addAction: VoiceOverAction {
+        VoiceOverAction(BookDetailsWording.addName(name)) {
+            rows.append(Row(text: ""))
+            VoiceOverAnnouncer.announce(ImportDecisionWording.counted(name, position: rows.count, total: rows.count))
+        }
+    }
+
+    /// Buttons and VoiceOver actions share operations. Only an explicit
+    /// Edit requests keyboard focus. No action sets VoiceOver's cursor.
+    private func actions(for row: Row, at index: Int, place: String) -> [VoiceOverAction] {
+        var result = [VoiceOverAction(CommonWording.edit, systemImage: "pencil") { editing = row.id }]
+        if index > 0 {
+            result.append(VoiceOverAction(LibraryViewsSettingsWording.moveUpAction, systemImage: "arrow.up") { move(row, by: -1) })
+        }
+        if index + 1 < rows.count {
+            result.append(VoiceOverAction(LibraryViewsSettingsWording.moveDownAction, systemImage: "arrow.down") { move(row, by: 1) })
+        }
+        result.append(VoiceOverAction(LibraryViewEditorWording.removeTitle, systemImage: "minus.circle") {
+            guard let current = rows.firstIndex(where: { $0.id == row.id }) else { return }
+            let removed = rows.remove(at: current)
+            change(rows.map(\.text))
+            VoiceOverAnnouncer.announce(BookDetailsWording.removedName(removed.text.nonBlank ?? place))
+        })
+        return result
+    }
+
+    /// Announce the resulting place even when VoiceOver stays on the button.
+    private func move(_ row: Row, by step: Int) {
+        guard let index = rows.firstIndex(where: { $0.id == row.id }), rows.indices.contains(index + step) else { return }
+        rows.swapAt(index, index + step)
+        change(rows.map(\.text))
+        VoiceOverAnnouncer.announce(ImportDecisionWording.counted(row.text.nonBlank ?? name, position: index + step + 1, total: rows.count))
     }
 }
 
 /// The names of the lines, which VoiceOver reads as their labels.
 enum BookDetailsWording {
+    /// Add to the named list, even when it has no rows yet.
+    static func addName(_ field: String) -> String {
+        // Translators: Add to a list in Edit Details. %@: singular field label, e.g. Author.
+        InterfaceText.line("bookDetails.addName", "Add \(field)")
+    }
+
+    /// Report which row left the draft, before Save or Cancel.
+    static func removedName(_ name: String) -> String {
+        // Translators: Edit Details removal announcement. %@: person's name or empty row label.
+        InterfaceText.line("bookDetails.removedName", "Removed \(name).")
+    }
+
     /// The line for the name of the book's series.
     static var seriesField: String {
         // Translators: Edit Details field label for book series (spoken by VoiceOver).

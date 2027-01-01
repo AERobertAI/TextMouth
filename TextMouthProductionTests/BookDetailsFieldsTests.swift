@@ -33,6 +33,30 @@ final class BookDetailsFieldsTests: XCTestCase {
 
     // MARK: - The Lines
 
+    /// Full bylines on both lists have their own editable fields. VoiceOver
+    /// hears the position, the hand edit, and the subject of each button.
+    func testEveryNameIsEditableInOrder() throws {
+        let authors = (1...13).map { "Writer \($0)" }
+        let details = NamedDetails(narrators: ["Ng, Anna", "R. Molina"], authors: authors)
+        var book = Self.book(.daisy, BookDetails(details))
+        book.author = try XCTUnwrap(authors.first)
+        book.markEditedByHand([.author])
+        let sheet = SimpleDetailsEditor(book: book, library: LibraryViewModel(initializeServices: false))
+        try withHostedControls(sheet) { controls in
+            let labels = controls.filter { $0.role == .textField }.map(\.label)
+            XCTAssertEqual(labels.filter { $0.hasPrefix("Author,") },
+                           (1...13).map { "Author, \($0) of 13, edited by hand" })
+            XCTAssertTrue(labels.contains("Narrator, 1 of 2"), "\(labels)")
+            XCTAssertTrue(labels.contains("Narrator, 2 of 2"), "\(labels)")
+            let buttons = controls.filter { $0.role == .button }.map(\.label)
+            for command in ["Move Up", "Move Down", "Remove", "Edit"] {
+                XCTAssertTrue(buttons.contains("\(command): Author, 3 of 13"), "\(buttons)")
+            }
+            XCTAssertFalse(buttons.contains("Move Up: Author, 1 of 13"))
+            XCTAssertFalse(buttons.contains("Move Down: Author, 13 of 13"))
+        }
+    }
+
     /// The sheet of a text book has the series and its number after the
     /// author, and a narrator only for a book that has one or whose narrator
     /// the person cleared. What the person typed says so.

@@ -26,6 +26,9 @@ package struct NamedDetails: Codable, Equatable, Sendable {
     package var seriesNumber = ""
     /// Who reads the book aloud: one name, or several with a comma between.
     package var narrator = ""
+    /// Keep the file's boundaries beside the line older apps know. A comma
+    /// can be inside one person's name. Never infer a list by splitting it.
+    package var narrators: [String]?
     /// Every author, including the first, in reading order. A single name
     /// already has the book's author field. Older files omit this key.
     package var authors: [String]?
@@ -42,14 +45,28 @@ package struct NamedDetails: Codable, Equatable, Sendable {
     package init(series: String? = nil, number: String? = nil, narrators: [String] = [], authors: [String] = []) {
         self.series = Self.oneLine(series ?? "")
         if !self.series.isEmpty { seriesNumber = Self.shortNumber(Self.oneLine(number ?? "")) }
-        narrator = Self.names(narrators).joined(separator: ", ")
+        setNarrators(narrators)
         setAuthors(authors)
+    }
+
+    /// Use the separate names only while they describe the current credit.
+    /// An older editor can have replaced the line without changing the list.
+    package var narratorNames: [String] {
+        if let narrators, narrators.count > 1, narrators.joined(separator: ", ") == narrator { return narrators }
+        return narrator.isEmpty ? [] : [narrator]
+    }
+
+    /// Keep a single source of names for the editor and the legacy line.
+    package mutating func setNarrators(_ entries: [String]) {
+        let names = Self.names(entries)
+        narrator = names.joined(separator: ", ")
+        narrators = names.count > 1 ? names : nil
     }
 
     /// Keep only a list of two or more. Return all usable names, even
     /// a single one, for formats that also publish a joined credit (B401).
     @discardableResult
-    mutating func setAuthors(_ entries: [String]) -> [String] {
+    package mutating func setAuthors(_ entries: [String]) -> [String] {
         let writers = Self.names(entries).filter { !AuthorPlaceholder.isUnknownAuthor($0) }
         authors = writers.count > 1 ? writers : nil
         return writers
@@ -74,7 +91,10 @@ package struct NamedDetails: Codable, Equatable, Sendable {
             filled.series = other.series
             filled.seriesNumber = other.seriesNumber
         }
-        if filled.narrator.isEmpty { filled.narrator = other.narrator }
+        if filled.narrator.isEmpty {
+            filled.narrator = other.narrator
+            filled.narrators = other.narrators
+        }
         if filled.authors == nil { filled.authors = other.authors }
         return filled
     }

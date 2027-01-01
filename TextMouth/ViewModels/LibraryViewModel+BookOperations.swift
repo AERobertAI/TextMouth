@@ -924,7 +924,7 @@ extension LibraryViewModel {
         guard let row = bookByID(bookID) else { return nil }
         // Nothing to change: a write would only rewrite the book's record
         // and the index, and redraw every Library window, for nothing.
-        guard !edit.changes.isEmpty || contentHash != nil else { return row }
+        guard !edit.editedFields.isEmpty || contentHash != nil else { return row }
         var saved: Book?
         updateBook(id: bookID) { book in
             book.applyMetadataEdit(edit)

@@ -25,6 +25,9 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// All the names in file order for a multi-author book (B390). The
     /// first stays in the old author field too, for sorting and older apps.
     var authors: [String]?
+    /// Multiple readers beside the comma-joined credit older versions use.
+    /// An empty array records the removal of a former list, as for authors.
+    var narrators: [String]?
     /// The values, by field; a field nothing has named is absent.
     private var values: Book.MetadataValues = [:]
     /// The names of the fields the person typed, a later TextMouth's
@@ -41,18 +44,25 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
     init(_ named: NamedDetails) {
         values = named.values
         authors = named.authors
+        narrators = named.narrators
     }
 
     /// These details as a row and a record keep them: nil, which writes
     /// nothing, while they hold nothing.
     var stored: BookDetails? {
-        authors == nil && values.isEmpty && typed.isEmpty && unknownKeys.isEmpty ? nil : self
+        authors == nil && narrators == nil && values.isEmpty && typed.isEmpty && unknownKeys.isEmpty ? nil : self
     }
 
     /// The value of `field`, or nil when nothing has named it.
     subscript(field: Book.MetadataField) -> String? {
         get { values[field] }
-        set { values[field] = newValue }
+        set {
+            values[field] = newValue
+            // A legacy edit can replace the whole credit with a single name.
+            if field == .narrator, let narrators, narrators.joined(separator: ", ") != newValue {
+                self.narrators = []
+            }
+        }
     }
 
     // MARK: - Typed by Hand
@@ -79,6 +89,11 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
         guard stored != nil else { return other }
         var filled = self
         if filled.authors == nil { filled.authors = other.authors }
+        // A recorded single-line edit never borrows a file's boundaries.
+        if filled.narrators == nil, !editedByHand.contains(.narrator),
+           self[.narrator] == nil || self[.narrator] == other[.narrator] {
+            filled.narrators = other.narrators
+        }
         for (field, value) in other.values where self[field] == nil {
             if field == .seriesNumber, let series = self[.series], series != other[.series] { continue }
             filled[field] = value
@@ -97,16 +112,22 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
         shown.series = all[.series] ?? ""
         shown.seriesNumber = all[.seriesNumber] ?? ""
         shown.narrator = all[.narrator] ?? ""
+        if let names = all.narrators, names.count > 1, names.joined(separator: ", ") == shown.narrator {
+            shown.narrators = names
+        }
         return shown
     }
 
     // MARK: - Coding
 
-    /// The two lists stored beside the individual text fields.
+    /// The lists stored beside the individual text fields.
     private static let authorsKey = AnyCodingKey("authors")
+    private static let narratorsKey = AnyCodingKey("narrators")
     private static let typedKey = AnyCodingKey("editedByHand")
     /// The names of the stored details that this version knows.
-    private static let knownKeyNames = Set(Book.MetadataField.details.map(\.rawValue) + [typedKey.stringValue, authorsKey.stringValue])
+    private static let knownKeyNames = Set(Book.MetadataField.details.map(\.rawValue) + [
+        typedKey.stringValue, authorsKey.stringValue, narratorsKey.stringValue,
+    ])
     /// What stored details hold, for the scan that says whether a file can
     /// hold unknown keys (`StoredKeyScan`).
     static let keySchema = StoredKeySchema(names: knownKeyNames)
@@ -117,6 +138,7 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: AnyCodingKey.self)
         authors = try container.decodeIfPresent([String].self, forKey: Self.authorsKey)
+        narrators = try container.decodeIfPresent([String].self, forKey: Self.narratorsKey)
         for field in Book.MetadataField.details {
             values[field] = try container.decodeIfPresent(String.self, forKey: AnyCodingKey(field.rawValue))
         }
@@ -131,6 +153,7 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
         try unknownKeys.write(to: encoder)
         var container = encoder.container(keyedBy: AnyCodingKey.self)
         try container.encodeIfPresent(authors, forKey: Self.authorsKey)
+        try container.encodeIfPresent(narrators, forKey: Self.narratorsKey)
         for field in Book.MetadataField.details {
             try container.encodeIfPresent(values[field], forKey: AnyCodingKey(field.rawValue))
         }
@@ -200,6 +223,9 @@ extension Book {
     /// that names none, and while they don't, when nothing is looked up.
     func rowNarrator(shown: Bool) -> String? {
         guard shown, format == .audio else { return nil }
+        if let names = details.narrators, names.count > 2, names.joined(separator: ", ") == details[.narrator] {
+            return CountWording.firstNames(names, atMost: 2)
+        }
         return details[.narrator]?.nonBlank
     }
 
