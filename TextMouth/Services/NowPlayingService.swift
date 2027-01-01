@@ -1981,7 +1981,7 @@ extension NowPlayingService {
             return
         case .pauseAndSave:
             pausePlayingReadersForInterruption()
-        case .resume(let readerID):
+        case .resumeReader(let readerID):
             if queuedPauses > 0 {
                 resumeAfterPauses = readerID
             } else {

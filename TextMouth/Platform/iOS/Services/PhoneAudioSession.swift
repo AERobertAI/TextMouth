@@ -500,7 +500,7 @@ final class PhoneAudioSession {
         )
         // Keep the full reader ID out of the log, as Now Playing does.
         let result: String
-        if case .resume(let readerID) = response {
+        if case .resumeReader(let readerID) = response {
             result = "resume owner=\(readerID.logTag)" // l10n: no (a debug-log line)
         } else {
             result = String(describing: response)
