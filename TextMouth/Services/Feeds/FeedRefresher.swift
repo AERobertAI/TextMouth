@@ -403,7 +403,7 @@ final class FeedRefresher {
             // The record as the store holds it after the merge, written or
             // not: its write may wait for the data directory, or fail, while
             // these details are written to this Mac's Caches at once, so they
-            // note the record's date, which a later check compares with the
+            // note the merge ID, which a later check compares with the
             // record it loads (`fetchAndRead`).
             let mergedRecord = store.record(of: feedID)
             fetchStates.update(feedID) { state in
@@ -494,7 +494,7 @@ final class FeedRefresher {
         // size, which a record written before TextMouth recorded it does
         // not, and the record holds that merge: one whose write waited or
         // failed, and never reached disk before TextMouth quit, was loaded
-        // with an older date, and skipping the same bytes (or a 304) would
+        // without that merge ID, and skipping the same bytes (or a 304) would
         // hide the merge's new items until the feed changed, which a
         // finished show never does. Validators mean something only beside
         // the digest of the body they came with, which is what decides that

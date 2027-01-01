@@ -93,6 +93,41 @@ final class PhoneFeedRefreshTests: XCTestCase {
         XCTAssertEqual(record.item("guid:b")?.state, .notDownloaded)
     }
 
+    /// B422. Save the two files independently, lose a write or relaunch.
+    /// Model each changed edition by its unique title. No-op refreshes
+    /// must keep the existing edition eligible for conditional requests.
+    func testOnlyTheEditionOnDiskCanUseTheCachedValidators() throws {
+        let url = try XCTUnwrap(URL(string: "https://show.example/feed.xml"))
+        var random = SyncSeededGenerator(seed: 422)
+        var record = FeedRecord(feed: Feed(feedURL: url, folderID: UUID(), subscribedDate: now))
+        var texts = FeedTextCache()
+        var savedRecord = record
+        var savedCache = FeedFetchState()
+        var cachedTitle: String?
+        for step in 1...64 {
+            let title = step == 1 || Bool.random(using: &random) ? "Edition \(step)" : record.feed.title
+            let data = Data("""
+                <rss version="2.0"><channel><title>\(title)</title>
+                <item><guid>a</guid><title>First</title></item></channel></rss>
+                """.utf8)
+            let parsed = try FeedParser.parse(data, baseURL: url)
+            FeedReconciler.merge(parsed, into: &record, keepEntries: -1, now: now, texts: &texts)
+            var cache = FeedFetchState()
+            cache.noteBodyMerged(FeedFetchedBody(data: data, finalURL: url, etag: "v\(step)"), keptEntries: -1, into: record)
+
+            // Either file can reach disk first. A restart loses the rest.
+            if step == 1 || Bool.random(using: &random) {
+                savedRecord = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: FeedRecordCoding.encoder().encode(record))
+            }
+            if step == 1 || Bool.random(using: &random) {
+                savedCache = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: FeedRecordCoding.encoder().encode(cache))
+                cachedTitle = title
+            }
+            XCTAssertEqual(savedCache.lastBodyIsMerged(into: savedRecord), savedRecord.feed.title == cachedTitle, "step \(step)")
+            if Bool.random(using: &random) { record = savedRecord }
+        }
+    }
+
     /// The next download can use separate names after a feed refresh,
     /// even when the app quit in between. A byline that the listener
     /// chose must stay one name even when it happens to look identical.

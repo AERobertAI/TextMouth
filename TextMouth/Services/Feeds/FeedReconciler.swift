@@ -241,7 +241,11 @@ enum FeedReconciler {
             record.items = kept
             record.feed.updatedDate = now
         }
-        result.changed = record.durable != before
+        // Two merges can have the same timestamp, and a title change
+        // alone leaves the items' date alone. Bind validators to the
+        // actual change without rewriting an unchanged record (B422).
+        result.changed = record.mergeID == nil || record.durable != before
+        if result.changed { record.mergeID = UUID() }
         return result
     }
 

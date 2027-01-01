@@ -170,8 +170,8 @@ final class FeedRefresherTests: XCTestCase {
     /// A merge whose record never reached disk, its write waiting while the
     /// data directory was unavailable when TextMouth quit, is made again by
     /// the next launch's check, though the feed sends the same bytes: this
-    /// Mac's fetch details, written at once, noted the record's date after
-    /// the merge, the record the next launch loads has an older one, and so
+    /// Mac's fetch details, written at once, noted the record's merge ID.
+    /// The record the next launch loads has an older one, and so
     /// the feed is read whole, without validators, and the episode the lost
     /// merge brought is listed and announced. Once that merge is written,
     /// the same body is unchanged again, asked for with its validators.
@@ -236,9 +236,47 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertEqual(conditional.value(forHTTPHeaderField: "If-None-Match"), "\"v2\"")
     }
 
+    /// B422. Neither a rename nor another item within a second will tell
+    /// two saved records apart by date. A stale record needs the full
+    /// body, even if its digest is already in the cache.
+    func testAnUnsavedChangeWithTheSameDateRequestsTheWholeFeed() async throws {
+        let world = try FeedTestWorld(self, label: "FeedSameDate")
+        let date = world.clock.value
+        let first = FeedXML.Item(guid: "a", title: "First")
+        let original = FeedXML.rss(title: "Show", items: [first])
+        let changed = [
+            FeedXML.rss(title: "Renamed", items: [first]),
+            FeedXML.rss(title: "Show", items: [FeedXML.Item(guid: "b", title: "Second"), first])
+        ]
+        for (index, xml) in changed.enumerated() {
+            let path = "/\(index).xml"
+            let url = world.server.url(path)
+            var record = FeedRecord(feed: Feed(feedURL: url, folderID: world.bookFolder.id, subscribedDate: date))
+            var texts = FeedTextCache()
+            let initial = try FeedParser.parse(Data(original.utf8), baseURL: url)
+            FeedReconciler.merge(initial, into: &record, keepEntries: -1, now: date, texts: &texts)
+            let saved = try FeedRecordCoding.encoder().encode(record)
+
+            let body = FeedFetchedBody(data: Data(xml.utf8), finalURL: url, etag: "\"v2\"", lastModified: "Wed, 01 Oct 2026 10:00:00 GMT")
+            let parsed = try FeedParser.parse(body.data, baseURL: url)
+            FeedReconciler.merge(parsed, into: &record, keepEntries: -1, now: date.addingTimeInterval(0.1), texts: &texts)
+            var state = FeedFetchState()
+            state.noteBodyMerged(body, keptEntries: -1, into: record)
+            let older = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: saved)
+            let cache = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: FeedRecordCoding.encoder().encode(state))
+            world.server.serve(path, .feed(xml))
+            let work = await FeedRefresher.fetchAndRead(older, fetchState: cache, network: world.environment.network,
+                                                       discretionary: false, keepEntries: -1, now: date)
+            guard case .read = work else { return XCTFail("Skipped an unsaved merge for \(path)") }
+            let request = try XCTUnwrap(world.server.requests(to: path).last)
+            XCTAssertNil(request.value(forHTTPHeaderField: "If-None-Match"))
+            XCTAssertNil(request.value(forHTTPHeaderField: "If-Modified-Since"))
+        }
+    }
+
     /// The last body read counts only while the record holds its merge. A
     /// merge notes the body's validators and digest, the listing's number,
-    /// and the record's date; the date matches the record's to the whole
+    /// the merge ID and the date. The date matches the record's to the whole
     /// second, as the files store dates, so either one read back from its
     /// file still matches the other in memory. A record with an older date,
     /// or none, does not hold the merge, and neither does a state written
@@ -249,6 +287,7 @@ final class FeedRefresherTests: XCTestCase {
         let address = try XCTUnwrap(URL(string: "https://show.example/feed.xml"))
         var record = FeedRecord(feed: Feed(feedURL: address, folderID: UUID(), subscribedDate: merged))
         record.feed.updatedDate = merged
+        record.mergeID = UUID()
         let body = FeedFetchedBody(data: Data("<rss/>".utf8), finalURL: address, etag: "\"v2\"", lastModified: "Wed, 01 Oct 2026 10:00:00 GMT")
         var state = FeedFetchState()
 
@@ -259,6 +298,7 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertEqual(state.bodyDigest, body.digest)
         XCTAssertEqual(state.keptEntriesOfLastBody, 5)
         XCTAssertEqual(state.recordUpdatedDateOfLastBody, merged)
+        XCTAssertEqual(state.recordMergeID, record.mergeID)
         XCTAssertTrue(state.lastBodyIsMerged(into: record))
         let storedState = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: FeedRecordCoding.encoder().encode(state))
         let storedRecord = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: FeedRecordCoding.encoder().encode(record))
@@ -272,6 +312,10 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertFalse(state.lastBodyIsMerged(into: record), "a record never merged")
 
         record.feed.updatedDate = merged
+        record.mergeID = nil
+        var oldCache = state
+        oldCache.recordMergeID = nil
+        XCTAssertFalse(oldCache.lastBodyIsMerged(into: record), "matching dates without any merge ID")
         let older = try FeedRecordCoding.decoder().decode(
             FeedFetchState.self,
             from: Data(#"{"bodyDigest":"00ff","etag":"\"v1\"","keptEntriesOfLastBody":-1}"#.utf8)
