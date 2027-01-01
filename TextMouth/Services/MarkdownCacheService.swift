@@ -607,11 +607,9 @@ enum MarkdownCacheService {
                 logIncompleteContent(report, of: book)
                 throw EPUBParserError.noReadableChapters(report)
             }
-            // An open book bypasses staged import. A Word reader upgrade
-            // can also discover damage behind a newly followed link.
-            // Protect the existing text before either writes anything.
-            let upgradingWord = book.format == .docx && batch != nil && !replacingEditedText && cacheExists(for: book)
-            if batch?.isWebReload == true || upgradingWord { try extracted.report.requireCompleteForReload() }
+            // An open book bypasses staged import, which refuses a partial
+            // copy. Protect its text here, before anything is written.
+            if batch?.isWebReload == true { try extracted.report.requireCompleteForReload() }
             if case .fileAskingFirst = source, extracted.report.pdf?.leavesTextsToChoose == true,
                let reading = heldReading(of: book, extracted, beside: earlierText, source: sourceFingerprint) {
                 throw PagesCameBackWithLess(reading: reading)
@@ -1001,6 +999,8 @@ enum MarkdownCacheService {
         /// in a PDF or pictures (PG16); false for every other format, and
         /// without pages.
         var pageRunFailed: Bool
+        /// Whether the file gave all of its text (`ExtractionReport.isComplete`).
+        var isComplete: Bool
 
         /// The bytes a generation writes for `markdown`: its UTF-8.
         var bytes: Data { Data(markdown.utf8) }
@@ -1028,7 +1028,9 @@ enum MarkdownCacheService {
         return try boundary.perform(.textExtraction) { _ in
             let current = boundary.rebasedToCurrent(book)
             let extracted = try extractCache(for: current, includesPages: includesPages, kindleHalf: kindleHalf)
-            return ExtractedText(markdown: extracted.storedMarkdown, pageRunFailed: extracted.pageRunFailed)
+            return ExtractedText(
+                markdown: extracted.storedMarkdown, pageRunFailed: extracted.pageRunFailed, isComplete: extracted.report.isComplete
+            )
         }
     }
 

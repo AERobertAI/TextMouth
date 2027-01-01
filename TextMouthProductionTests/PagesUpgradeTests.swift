@@ -1403,7 +1403,8 @@ final class PagesUpgradeTests: XCTestCase {
     }
 
     /// A damaged part first discovered by the upgrade is no reason to
-    /// replace text the older reading already supplied.
+    /// replace text the older reading already supplied, nor to read the
+    /// file again at every launch.
     func testNewlyNamedButBrokenNotesLeaveTheInstalledTextAlone() async throws {
         let world = try makeIntegrationWorld("Pages Upgrade Broken Word Notes")
         let story = docxParagraph(docxRun("Fit the bolt before tightening the nut")
@@ -1420,6 +1421,7 @@ final class PagesUpgradeTests: XCTestCase {
         let row = try XCTUnwrap(world.library.bookByID(earlier.book.id))
         XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), earlier.bytes)
         assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+        XCTAssertFalse(PageReaderVersions.isDueForPages(row))
     }
 
     /// A Word document whose pictures page reader 1.4.0 left out is read again

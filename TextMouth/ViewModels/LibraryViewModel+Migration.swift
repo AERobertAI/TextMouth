@@ -1841,9 +1841,12 @@ extension LibraryViewModel {
         if contentAsRecorded, let isChanged = PageReaderVersions.changeToldByText(of: book) {
             let kept = try access.read(cacheURL) { try Data(contentsOf: cacheURL) }
             guard isChanged(String(decoding: kept, as: UTF8.self)) else { return .writtenWithPages }
-            let needsComparison = book.format == .docx || book.format == .daisy
-            let isSame = try needsComparison && MarkdownCacheService.extractedText(for: book, includesPages: true)?.bytes == kept
-            return isSame ? .writtenWithPages : .readAgain
+            guard book.format == .docx || book.format == .daisy,
+                  let new = try MarkdownCacheService.extractedText(for: book, includesPages: true) else { return .readAgain }
+            // A link that the earlier reader didn't follow can lead to a
+            // damaged part. That is no reason to take words away (B435).
+            let losesWords = !new.isComplete && new.bytes.count < kept.count
+            return new.bytes == kept || losesWords ? .writtenWithPages : .readAgain
         }
         // Text an earlier page reader wrote, which read its pages, as its
         // record describes it, is read again without the compare (V05): a
