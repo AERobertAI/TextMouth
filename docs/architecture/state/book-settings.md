@@ -19,6 +19,9 @@ One sheet holds everything about a book on both apps, from the Library and over 
 - Edit Details… opens `BookDetailsEditor` on the Mac and `PhoneBookDetailsEditor` on the iPhone, the only part that waits for a Save ([Hand edits](package-records.md#hand-edits)).
   Each keeps the fields it opened with: a reader can read an EPUB's own details later, and other fields would drop what was typed.
   Neither writes an EPUB that is only in the cloud, which a reader can show from its text cache (`LibraryBookInfo.writeRefusal`).
+  Both draw `BookDetailsFields`, and `BookNameFields` for each list of names, whose rows keep an identity of their own, so a field's last keystroke follows a name that moved.
+  A button of a row is dimmed where it can't act and never goes: VoiceOver stays on the button it pressed, and another would come under the next press.
+- Once a book is protected, the sheet shows only the title and the author of its row, even where the plain file was read before.
 - While the book is read again, or reloaded on the Mac, Done, Escape, and the swipe down do nothing.
   On the iPhone a reload lets the sheet close: a row scrolled away could no longer say that its work is over.
 - Tests: `BookSettingsLayoutTests` and `BookSettingsModelTests` in both bundles, `BookSettingsSheetTests` and `SheetEscapeTests` hosted on the Mac, and `BookSettingsUITests`.

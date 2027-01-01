@@ -182,10 +182,9 @@ Paths, caches and device history stay local.
   Absent values send no key.
   The registers keep unknown keys for later versions.
 - `BookSharedValues.rowValues` update a row without a re-read.
-  The first author keeps the `book/<id>/author` register.
-  `coauthors` lists the remaining names in order, even for a placeholder.
-  A missing key preserves them, an empty array clears them, and clearing the first author on an older device clears them too.
-  If someone edits the author during sync, the incoming list waits for the next merge.
+  [A book's details](package-records.md#a-books-details-and-its-lists-of-names) have a key each; the first author keeps `book/<id>/author`.
+  A missing list of names preserves them; an empty one clears them, as does an older device clearing the first author or the narrator.
+  If someone edits that line during sync, the list waits for the next.
   `headingPause` carries `localHeadingPause` in seconds.
   Zero disables the pause and −0.25 restores the device's own Settings.
   No key leaves the choice alone.

@@ -18,7 +18,7 @@ Nothing exists until you choose a folder: with sync off, TextMouth makes no file
 Both ways, each device keeping the latest change of each thing:
 - the books you add, [protected ones](book-passwords.md) too, and those you remove;
 - each book's place, bookmarks, and skipped headings;
-- the title, authors, series, narrator, voice and speed for each book.
+- each book's voice, speed and [details](editing-book-details.md#the-fields), its ISBN only once you have typed it.
   If a voice is missing, the device uses its usual voice and leaves your choice on the original device.
 - how each book is read: its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names before the cells of its tables (0.6.17 or older: only in a spreadsheet);
 - whether you hear a document's headers, footers, and comments, and a presentation's slide numbers;
