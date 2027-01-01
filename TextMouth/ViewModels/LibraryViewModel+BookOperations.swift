@@ -924,7 +924,13 @@ extension LibraryViewModel {
         guard let row = bookByID(bookID) else { return nil }
         // Nothing to change: a write would only rewrite the book's record
         // and the index, and redraw every Library window, for nothing.
-        guard !edit.editedFields.isEmpty || contentHash != nil else { return row }
+        let fields = edit.editedFields
+        guard !fields.isEmpty || contentHash != nil else { return row }
+        // A pending editor may have opened over the plain book (B398).
+        // Never publish the private part of a credit or a file change then.
+        if row.isProtectedForDisplay || row.isPasswordProtected {
+            guard fields.isSubset(of: [.title, .author]), edit.authors == nil, contentHash == nil else { return nil }
+        }
         var saved: Book?
         updateBook(id: bookID) { book in
             book.applyMetadataEdit(edit)
@@ -954,12 +960,17 @@ extension LibraryViewModel {
         return saved
     }
 
+    /// Why the current row declined an edit after the sheet closed.
+    func metadataRefusal(for book: Book) -> String {
+        bookByID(book.id) == nil ? MetadataEditorWording.notInLibrary(title: book.title) : MetadataEditorWording.protectedDetails
+    }
+
     #if os(macOS)
     /// Saves `edit` of the details of `book`, whose editor has closed, and has VoiceOver say so, or that the book has left the
     /// library, where the edit is lost.
     func saveDetails(_ edit: Book.MetadataEdit, of book: Book) {
         let isSaved = updateBookMetadata(edit, of: book.id) != nil
-        VoiceOverAnnouncer.announce(isSaved ? ReaderViewModel.metadataUpdatedAnnouncement : MetadataEditorWording.notInLibrary(title: book.title))
+        VoiceOverAnnouncer.announce(isSaved ? ReaderViewModel.metadataUpdatedAnnouncement : metadataRefusal(for: book))
     }
     #endif
 
@@ -1004,6 +1015,11 @@ extension LibraryViewModel {
         let notInLibrary = MetadataEditorWording.notInLibrary(title: book.title)
         guard let row = bookByID(book.id) else {
             return .failed(message: notInLibrary)
+        }
+        // Check before making the file writable. A stale EPUB editor must
+        // never rewrite a wrapper or report success for a private change.
+        guard !row.isProtectedForDisplay, !row.isPasswordProtected else {
+            return .failed(message: MetadataEditorWording.protectedDetails)
         }
         let edit = Book.MetadataEdit(opened: opened, saved: metadata)
 

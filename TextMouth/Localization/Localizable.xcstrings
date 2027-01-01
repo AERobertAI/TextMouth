@@ -571309,6 +571309,162 @@
         }
       }
     },
+    "metadataEditor.protectedDetails" : {
+      "comment" : "Limit on editing a password-protected book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ما دام هذا الكتاب محميًا بكلمة سر، لا يمكن تغيير سوى العنوان واسم المؤلف الأول."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই বইয়ে পাসওয়ার্ড থাকা অবস্থায় শুধু শিরোনাম আর প্রথম লেখকের নাম বদলানো যায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solange dieses Buch mit einem Passwort geschützt ist, können nur der Titel und der erste Autorenname geändert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only the title and first author can be changed while this book has a password."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mientras este libro tenga contraseña, solo se podrán cambiar el título y el nombre del primer autor."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تا وقتی این کتاب رمز عبور دارد، فقط عنوان و نام نخستین نویسنده را می‌توانید تغییر دهید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tant que ce livre est protégé par un mot de passe, seuls le titre et le nom du premier auteur peuvent être modifiés."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כל עוד הספר מוגן בסיסמה, ניתן לשנות רק את הכותרת ואת שם המחבר הראשון."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस किताब पर पासवर्ड लगे होने पर सिर्फ़ शीर्षक और पहले लेखक का नाम बदला जा सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Selama buku ini dilindungi kata sandi, hanya judul dan nama penulis pertama yang dapat diubah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Finché il libro è protetto da una password, puoi modificare solo il titolo e il nome del primo autore."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この本にパスワードが設定されている間は、タイトルと最初の著者名だけを変更できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책에 암호가 설정되어 있는 동안에는 제목과 첫 번째 저자 이름만 변경할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zolang dit boek met een wachtwoord is beveiligd, kun je alleen de titel en de naam van de eerste auteur wijzigen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dopóki książka jest chroniona hasłem, można zmieniać tylko tytuł i nazwisko pierwszego autora."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enquanto este livro estiver protegido por senha, só será possível alterar o título e o nome do primeiro autor."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пока книга защищена паролем, можно изменить только название и имя первого автора."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Så länge boken är lösenordsskyddad kan du bara ändra titeln och den första författarens namn."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ขณะที่หนังสือเล่มนี้มีรหัสผ่าน คุณจะเปลี่ยนได้เฉพาะชื่อเรื่องและชื่อผู้แต่งคนแรกเท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu kitap parolayla korunurken yalnızca başlık ve ilk yazarın adı değiştirilebilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Поки книжку захищено паролем, можна змінювати лише назву й ім’я першого автора."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جب تک اس کتاب پر پاس ورڈ لگا ہے، صرف عنوان اور پہلے مصنف کا نام تبدیل کیا جا سکتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi sách này có mật khẩu, bạn chỉ có thể đổi tiêu đề và tên tác giả đầu tiên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此书设有密码时，只能更改书名和第一位作者的姓名。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此書設有密碼時，只能更改書名和第一位作者的姓名。"
+          }
+        }
+      }
+    },
     "metadataEditor.publicationDateField" : {
       "comment" : "Edit Details field label for publication date.",
       "extractionState" : "manual",

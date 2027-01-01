@@ -23,7 +23,9 @@ struct BookDetailsEditor: View {
 
     var body: some View {
         let book = model.book
-        switch info {
+        // Only the two public names are editable while a password keeps
+        // the original details inside the file, even in an unlocked reader.
+        switch book.isProtectedForDisplay ? LibraryBookInfo.simple : info {
         case .epub(let metadata, _):
             EPUBMetadataEditor(
                 metadata: metadata, canWriteToFile: book.format == .epub, editedByHand: book.fieldsEditedByHand
@@ -174,8 +176,14 @@ struct SimpleDetailsEditor: View {
         ) {
             TextField(MetadataEditorWording.titleField, text: $title)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
-            BookNameFields($author, details: $details, label: LibrarySheetWording.bookAuthorLabel, typed: labels.editedByHand)
-            labels.detailsFields($details, openedWith: opened, isAudiobook: book.format.isAudio)
+            if book.isProtectedForDisplay {
+                TextField(MetadataEditorWording.authorField, text: $author)
+                    .accessibilityLabel(labels.fieldLabel(LibrarySheetWording.bookAuthorLabel, for: .author))
+                Text(MetadataEditorWording.protectedDetails)
+            } else {
+                BookNameFields($author, details: $details, label: LibrarySheetWording.bookAuthorLabel, typed: labels.editedByHand)
+                labels.detailsFields($details, openedWith: opened, isAudiobook: book.format.isAudio)
+            }
         }
     }
 
@@ -398,6 +406,12 @@ enum SimpleBookDetails {
 
 /// The words of a book's details, in Book Settings and in its Edit Details….
 enum MetadataEditorWording {
+    /// A wrapped book keeps only its two public names outside the password.
+    static var protectedDetails: String {
+        // Translators: Limit on editing a password-protected book.
+        InterfaceText.line("metadataEditor.protectedDetails", "Only the title and first author can be changed while this book has a password.")
+    }
+
     // MARK: The sheet
 
     /// What VoiceOver says for Save in an audiobook's sheet.

@@ -29,7 +29,9 @@ struct PhoneBookDetailsEditor: View {
     }
 
     var body: some View {
-        switch info {
+        // An unlocked reader can know private details the public row must
+        // never receive. Offer only the public fields until removal.
+        switch book.isProtectedForDisplay ? LibraryBookInfo.simple : info {
         case .epub(let metadata, let isCloudOnly):
             PhoneEPUBBookInfo(book: book, library: library, metadata: metadata, isCloudOnly: isCloudOnly)
         case .audio(let metadata, _):
@@ -72,8 +74,14 @@ private struct PhoneSimpleBookInfo: View {
     var body: some View {
         PhoneBookInfoForm(canSave: edit != nil, save: { save($0) }) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $title)
-            BookNameFields($author, details: $details, label: PhoneLibraryVocabulary.authorFieldLabel, typed: book.fieldsEditedByHand)
-            PhoneBookDetailsFields(details: $details, opened: opened, book: book)
+            if book.isProtectedForDisplay {
+                PhoneBookInfoField(PhoneLibraryVocabulary.authorField, label: PhoneLibraryVocabulary.authorFieldLabel,
+                                   field: .author, of: book, text: $author)
+                Text(MetadataEditorWording.protectedDetails).phoneSecondaryText()
+            } else {
+                BookNameFields($author, details: $details, label: PhoneLibraryVocabulary.authorFieldLabel, typed: book.fieldsEditedByHand)
+                PhoneBookDetailsFields(details: $details, opened: opened, book: book)
+            }
         }
     }
 

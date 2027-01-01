@@ -93,7 +93,8 @@ final class SealedBookTests: XCTestCase {
         book.epubPublisher = "PrivatePublisher92"
         book.setSkippedHeadings([SkippedHeading(level: 1, label: "Skipped93", chapterIndex: 0, characterOffset: 3, anchor: anchor)])
         book.details[.series] = "PrivateSeries90"
-        book.details[.narrator] = "PrivateNarrator91"
+        book.details[.narrator] = "PrivateNarrator91, PrivateReader95"
+        book.details.narrators = ["PrivateNarrator91", "PrivateReader95"]
         book.details.authors = [book.author, "PrivateCoauthor94"]
         book.markEditedByHand([.series, .author])
         try book.makeBookInfo().save(to: book.tmbDirectory)
@@ -104,12 +105,14 @@ final class SealedBookTests: XCTestCase {
         let place = SyncKey.book(book.id, .position)
         let series = SyncKey.bookValue(book.id, name: Book.MetadataField.series.rawValue)
         let narrator = SyncKey.bookValue(book.id, name: Book.MetadataField.narrator.rawValue)
+        let narrators = SyncKey.bookValue(book.id, name: "narrators")
         let coauthors = SyncKey.bookValue(book.id, name: "coauthors")
         let delayed = local.loadRegisters()
         let previous = delayed.entries
         XCTAssertNotNil(previous[place]?.value["anchor"])
         XCTAssertEqual(previous[series]?.byHand, true)
-        XCTAssertEqual(previous[narrator]?.value, .string("PrivateNarrator91"))
+        XCTAssertEqual(previous[narrator]?.value, .string("PrivateNarrator91, PrivateReader95"))
+        XCTAssertEqual(previous[narrators]?.value, .array([.string("PrivateNarrator91"), .string("PrivateReader95")]))
         XCTAssertEqual(previous[coauthors]?.value, .array([.string("PrivateCoauthor94")]))
 
         // A stop after the book save makes this the first record of a new launch.
@@ -126,7 +129,7 @@ final class SealedBookTests: XCTestCase {
         XCTAssertNil(moved.epubPublisher)
         XCTAssertNil(moved.skippedHeadings)
         let bytes = try LibraryPersistenceService.encodedIndex(received.library)
-        for word in ["Adjacent88", "PrivatePublisher92", "Skipped93", "PrivateCoauthor94"] {
+        for word in ["Adjacent88", "PrivatePublisher92", "Skipped93", "PrivateCoauthor94", "PrivateReader95"] {
             XCTAssertNil(bytes.range(of: Data(word.utf8)), word)
         }
 
@@ -138,6 +141,7 @@ final class SealedBookTests: XCTestCase {
             XCTAssertEqual(values[place], SyncValueCoding.json(safePlace))
             XCTAssertEqual(values[series], .string(""))
             XCTAssertEqual(values[narrator], .string(""))
+            XCTAssertEqual(values[narrators], .array([]))
             XCTAssertEqual(values[coauthors], .array([]))
         }
         XCTAssertEqual(registers.entries[series]?.byHand, true)
@@ -188,6 +192,32 @@ final class SealedBookTests: XCTestCase {
             for word in ["PrivateSeries87", "PrivateCoauthor86"] {
                 XCTAssertNil(bytes.range(of: Data(word.utf8)), word)
             }
+        }
+    }
+
+    /// An editor left open by another window has the plain row's ID.
+    /// A late Save cannot put a new first author, or any of the private
+    /// fields beside it, in the wrapper or the public index.
+    @MainActor
+    func testProtectBeforeSavingABylineRefusesTheWholeEdit() throws {
+        let book = try makeBook()
+        let opened = book.storedEPUBMetadata
+        var saved = opened
+        saved.author = "Private author 217"
+        saved.details.setAuthors([saved.author, "Private author 218"])
+        saved.details.setNarrators(["Private reader 219", "Private reader 220"])
+        let wrapped = try BookProtection.apply(.protect(password), to: book).book
+        addTeardownBlock { ProtectionDetector.forget(wrapped.bookFileURL) }
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library(books: [wrapped])
+        XCTAssertNil(model.updateBookMetadata(.init(opened: opened, saved: saved), of: book.id))
+        let result = model.saveEPUBMetadata(saved, openedAs: opened, for: book, writingToFile: true)
+        XCTAssertNil(result.savedBook)
+        XCTAssertEqual(result.message, MetadataEditorWording.protectedDetails)
+        XCTAssertEqual(model.bookByID(book.id), wrapped)
+        let index = try LibraryPersistenceService.encodedIndex(model.library)
+        for word in ["Private author 217", "Private author 218", "Private reader 219", "Private reader 220"] {
+            XCTAssertNil(index.range(of: Data(word.utf8)), word)
         }
     }
 
