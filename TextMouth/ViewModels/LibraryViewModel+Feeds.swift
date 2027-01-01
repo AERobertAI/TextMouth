@@ -437,6 +437,20 @@ extension LibraryViewModel: FeedLibraryHost {
         return folder.id
     }
 
+    /// Puts each feed added after library.json was last saved back in its folder (B381). When the disk was full until
+    /// TextMouth quit, the feed's own record can have been saved and its folder's row not. Such a feed downloads nothing,
+    /// and the other devices, which know it, wait for its folder. A feed added before that save has none because somebody
+    /// deleted it, and stays without, also where the folder is left on disk.
+    func listFoldersOfUnsavedFeedsAgain() {
+        let added = feeds.feeds.filter { $0.subscribedDate > indexSavedDate && feedFolderPath(forFolderID: $0.folderID) == nil }
+        var listed = library
+        let found = FileImportService.adoptFolders(madeFor: added, library: &listed)
+        guard found > 0 else { return }
+        library = listed
+        save()
+        DiagnosticLog.event(.feeds, "FEED_FOLDERS_LISTED_AGAIN: \(found) of \(added.count) that library.json was never saved with")
+    }
+
     /// Share an existing group at this path, using the volume's spelling
     /// rules. A feed's own folder is always private, even after Unsubscribe.
     /// Skip occupied names just as Add Feed does.

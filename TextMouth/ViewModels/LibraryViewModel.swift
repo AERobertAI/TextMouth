@@ -600,6 +600,9 @@ final class LibraryViewModel: ObservableObject {
     /// then provisional and index writes are suspended. Only the recovery
     /// actions in LibraryViewModel+IndexRecovery change it.
     @Published var indexRecovery: LibraryIndexRecovery?
+    /// When library.json had last been saved as this process read it (B381): the folder of a feed added since isn't in it
+    /// (`listFoldersOfUnsavedFeedsAgain()`). The far future where there was none to read.
+    var indexSavedDate = Date.distantFuture
     /// Presents the index recovery options (a sheet, on the Mac of one
     /// Library window, `recoveryWindow`).
     @Published var showIndexRecoveryOptions = false

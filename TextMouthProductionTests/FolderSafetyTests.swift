@@ -378,7 +378,7 @@ final class FolderSafetyTests: XCTestCase {
             var saved = Library()
             for name in ["Atlas", "Boats", "Cliffs", "Docks", "Estuary", "Fog"] {
                 let parents = [""] + saved.folders.filter { $0.depth < BookFolder.maxDepth }.map(\.fullPath)
-                saved.createFolder(name: name, parentPath: parents.randomElement(using: &random) ?? "")
+                _ = saved.createFolder(name: name, parentPath: parents.randomElement(using: &random) ?? "")
             }
             for path in [""] + saved.folders.map(\.fullPath) {
                 saved.setSortSetting(FolderSortSetting(sortField: .title, sortAscending: .random(using: &random)), for: path)

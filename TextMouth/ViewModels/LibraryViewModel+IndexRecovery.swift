@@ -296,7 +296,7 @@ extension LibraryViewModel {
     /// rebuilt from disk and the recovery options are presented.
     func loadLibraryIndex() {
         guard home == .shared else { return }
-        let result = LibraryPersistenceService.load()
+        let result = readLibraryIndex()
         switch result {
         case .loaded(let loaded), .older(let loaded):
             library = loaded
@@ -316,6 +316,13 @@ extension LibraryViewModel {
         if case .older = result { save() }
     }
 
+    /// Reads library.json, and notes when it had last been saved (`indexSavedDate`), before anything here saves it again.
+    private func readLibraryIndex() -> LibraryLoadResult {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: TextMouthPaths.libraryIndexFile.path)
+        indexSavedDate = attributes?[.modificationDate] as? Date ?? .distantFuture
+        return LibraryPersistenceService.load()
+    }
+
     /// Reads library.json again once the data directory is back after it was
     /// lost while TextMouth ran (FR02). The index on disk is authoritative,
     /// as at a launch; the reading progress and moved packages of this
@@ -331,7 +338,7 @@ extension LibraryViewModel {
             retryLibraryIndex()
             return
         }
-        switch LibraryPersistenceService.load() {
+        switch readLibraryIndex() {
         case .loaded(let loaded), .older(let loaded):
             library = Self.carryingRecoverySessionState(from: library, into: loaded)
             resumeStartupWork()
@@ -513,7 +520,7 @@ extension LibraryViewModel {
     @discardableResult
     func retryLibraryIndex() -> LibraryIndexRecoveryOutcome {
         guard var recovery = indexRecovery else { return .notRecovering }
-        switch LibraryPersistenceService.load() {
+        switch readLibraryIndex() {
         case .unreadable(let failure):
             let outcome = LibraryIndexRecoveryOutcome.stillUnreadable(reason: failure.reason)
             // The library shown keeps the arrangement it began recovery
@@ -619,6 +626,7 @@ extension LibraryViewModel {
     /// used by tests starts no background work.
     private func resumeStartupWork() {
         migrateOldBooksIfNeeded()
+        listFoldersOfUnsavedFeedsAgain()
         save()
         syncAfterReadingAgain()
         if runsBackgroundWork {

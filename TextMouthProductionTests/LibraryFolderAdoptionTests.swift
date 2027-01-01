@@ -100,6 +100,36 @@ final class LibraryFolderAdoptionTests: XCTestCase {
         )
     }
 
+    /// The folders made for feeds that were added while library.json couldn't be saved are listed again at the next
+    /// launch, each with its groups and the ID its feed knows it by: the two of one title in the order they were added.
+    /// Another folder in no list, as a deleted one can leave it, stays out, and a feed whose folder is gone has none (B381).
+    func testTheFoldersMadeForUnsavedFeedsAreListedAgain() throws {
+        try makeDirectories(["Deleted Shelf", "Radio/Local/Atlas", "Radio/Atlas 2", "Harbour News", "Harbour News/Atlas 3"])
+        let radio = BookFolder(name: "Radio")
+        var library = Library(folders: [radio])
+        /// A feed titled `title`, added `minutes` after the first.
+        func feed(_ title: String, _ minutes: Double, in folderID: UUID = UUID()) -> Feed {
+            var feed = Feed(
+                feedURL: URL(fileURLWithPath: "/\(title)-\(minutes).xml"), folderID: folderID,
+                subscribedDate: Date(timeIntervalSince1970: minutes * 60)
+            )
+            feed.title = title
+            return feed
+        }
+        let second = feed("Atlas", 5), first = feed("Atlas", 0), gone = feed("Nowhere", 2), news = feed("Harbour News", 3)
+        // Added to the folder of another new feed, and to one that is in the list.
+        let guest = feed("Guest", 4, in: news.folderID), settled = feed("Deleted Shelf", 1, in: radio.id)
+
+        let found = FileImportService.adoptFolders(
+            madeFor: [second, first, gone, news, guest, settled], library: &library, libraryDirectory: libraryDirectory
+        )
+
+        XCTAssertEqual(found, 3)
+        XCTAssertEqual(library.folders.map(\.fullPath), ["Radio", "Radio/Local", "Radio/Local/Atlas", "Harbour News", "Radio/Atlas 2"])
+        XCTAssertEqual(library.folders[0].id, radio.id)
+        XCTAssertEqual([2, 3, 4].map { library.folders[$0].id }, [first, news, second].map(\.folderID))
+    }
+
     /// A folder that a stopped respelling left hidden gets its own name back,
     /// at the top of the library and inside another folder (FU87). Where a
     /// folder of the name is there again, both stay, and the debug log says so.

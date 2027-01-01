@@ -6029,6 +6029,30 @@ enum FileImportService {
         return added
     }
 
+    /// Lists again the folder made for each of `feeds` that no save of library.json took (B381), under the ID its feed
+    /// knows it by. It is on disk and in no list, by the name that adding the feed gave it (`FeedFolderNaming`); the groups
+    /// made for it come back too. Feeds of one title took their names in the order they were added. One whose folder isn't
+    /// found stays without. Returns how many folders were found.
+    static func adoptFolders(
+        madeFor feeds: [Feed], library: inout Library, libraryDirectory: URL = TextMouthPaths.libraryDir
+    ) -> Int {
+        var onDisk = library
+        guard !feeds.isEmpty, adoptLibraryFolders(library: &onDisk, libraryDirectory: libraryDirectory) > 0 else { return 0 }
+        var listed = Set(library.folders.map(\.id))
+        var unlisted = onDisk.folders.filter { !listed.contains($0.id) }
+        var found = 0
+        for feed in feeds.sorted(by: { $0.subscribedDate < $1.subscribedDate }) where !listed.contains(feed.folderID) {
+            let names = FeedFolderNaming.candidates(for: FeedFolderNaming.baseName(for: feed.title))
+            guard let folder = names.firstResult({ name in unlisted.first { $0.name == name } }) else { continue }
+            let groups = unlisted.filter { folder.fullPath.hasPrefix($0.fullPath + "/") }
+            library.folders += groups + [folder.withID(feed.folderID)]
+            listed.insert(feed.folderID)
+            unlisted.removeAll { row in row.id == folder.id || groups.contains { $0.id == row.id } }
+            found += 1
+        }
+        return found
+    }
+
     /// Relative paths of the folder directories under `libraryDirectory`:
     /// directories that are not packages, not inside a package, not hidden,
     /// and no deeper than a folder row can be.
