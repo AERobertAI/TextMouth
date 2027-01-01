@@ -685,7 +685,7 @@ final class SyncEngineTests: XCTestCase {
         let data = try Data(contentsOf: folder.deviceFolder(id).appendingPathComponent(SyncNames.deviceFile))
         let published = try SyncFormats.decodeDeviceFile(data)
         XCTAssertEqual(published.name, "Mac")
-        XCTAssertEqual(published.lastSeq, 1, "the device is still published before its first snapshot")
+        XCTAssertEqual(published.lastSeq, 1, "the device still advertises the sequence from before its first snapshot")
     }
 
     /// Once uploaded, nothing waits.
@@ -1484,7 +1484,7 @@ final class SyncEngineTests: XCTestCase {
     /// Add a pending change to the restored copy before it learns of the conflict. Advertising its
     /// sequence under the original ID would leave every reader waiting for a file that never comes (B496).
     private func checkConflictingPublication(
-        _ mac: SyncEngine, files: SyncLocalFiles, folder: SyncFolder, keptByOriginal: UUID
+        _ mac: SyncEngine, files: SyncLocalFiles, folder: SyncFolder, keptByOriginal: UUID, retryAfterBusy: Bool = false
     ) async throws {
         let originalID = await mac.deviceID
         let originalFolder = folder.deviceFolder(originalID)
@@ -1493,6 +1493,19 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(try SyncFormats.decodeDeviceFile(before).lastSeq, 2)
         try await mac.recordKeep(false, for: [book])
         XCTAssertEqual(files.loadDevice()?.lastSeq, 3)
+
+        // A conflict first visible to the copy plan is identified on the next exchange. Even
+        // between the two runs no reader may be told to wait for the unsent change (B499).
+        if retryAfterBusy {
+            do {
+                _ = try await mac.exchange(in: folder, readsOthers: false)
+                XCTFail("the changed listing should have stopped copying")
+            } catch SyncProblem.folderBusy {}
+            XCTAssertEqual(files.loadDevice()?.deviceID, originalID)
+            XCTAssertEqual(try Data(contentsOf: device), before)
+            let pending = await mac.pendingChanges()
+            XCTAssertGreaterThan(pending, 0)
+        }
 
         let result = try await mac.exchange(in: folder, readsOthers: false)
         XCTAssertTrue(result.tookNewIdentity)
@@ -1540,17 +1553,26 @@ final class SyncEngineTests: XCTestCase {
     /// A different writer can use the recovered number for a snapshot instead. Publishing a change
     /// of that number beside the snapshot would leave peers with two choices for one sequence (B487).
     func testRecoveredChangeConflictsWithSharedSnapshotOfSameNumber() async throws {
-        try await checkConflictingSnapshot(arrivingDuringRead: false)
+        try await checkConflictingSnapshot(arriving: .beforeRead)
     }
 
     /// The second snapshot first appears while verification is reading the first one (B498).
     func testSnapshotArrivingDuringVerificationConflictsBeforePublication() async throws {
-        try await checkConflictingSnapshot(arrivingDuringRead: true)
+        try await checkConflictingSnapshot(arriving: .duringRead)
     }
 
-    /// Both a snapshot present from the start and one just downloaded must protect its writer's
-    /// device record and prevent a competing changes file of the same sequence.
-    private func checkConflictingSnapshot(arrivingDuringRead: Bool) async throws {
+    /// The second snapshot arrives at the listing that decides what to copy. The old device's
+    /// sequence must stay at two through the refusal, the retry and a third reader's next run (B499).
+    func testSnapshotArrivingAtCopyPlanningLeavesTheOriginalSequenceAlone() async throws {
+        try await checkConflictingSnapshot(arriving: .atCopyPlan)
+    }
+
+    /// When the simulated drive makes the other writer's snapshot visible.
+    private enum SnapshotArrival: Sendable { case beforeRead, duringRead, atCopyPlan }
+
+    /// All arrival times must protect the writer's device record and prevent a competing
+    /// changes file of the same sequence.
+    private func checkConflictingSnapshot(arriving: SnapshotArrival) async throws {
         let (files, folder, old, shared) = try await olderDeviceFile()
         var snapshot = try SyncFormats.decodeChangeFile(Data(contentsOf: shared), named: shared.lastPathComponent)
         snapshot.kind = .snapshot
@@ -1558,20 +1580,33 @@ final class SyncEngineTests: XCTestCase {
         let url = folder.deviceFolder(old.deviceID).appendingPathComponent(name)
         try FileManager.default.removeItem(at: shared)
         let theirs = try SyncFormats.encode(snapshot)
-        if arrivingDuringRead {
+        if arriving == .beforeRead {
+            try folder.access.write(theirs, to: url, replacing: false)
+        } else {
             let drive = try XCTUnwrap(folder.access as? SyncTestDrive)
-            drive.atNextRead(of: SyncNames.changeFile(seq: 1, kind: .snapshot)) {
+            let deliver: @Sendable () -> Void = {
                 do {
                     try drive.write(theirs, to: url, replacing: false)
                 } catch {
                     XCTFail("Could not deliver the second snapshot: \(error)")
                 }
             }
-        } else {
-            try folder.access.write(theirs, to: url, replacing: false)
+            drive.atNextRead(of: SyncNames.changeFile(seq: 1, kind: .snapshot)) {
+                if arriving == .duringRead {
+                    deliver()
+                } else {
+                    // The first listing finishes verification. Make the file visible to the
+                    // following listing, when the engine is about to copy the pending changes.
+                    drive.atNextListing(of: old.deviceID) {
+                        drive.atNextListing(of: old.deviceID, deliver)
+                    }
+                }
+            }
         }
         let mac = try SyncEngine(local: files, identity: identity())
-        try await checkConflictingPublication(mac, files: files, folder: folder, keptByOriginal: book)
+        try await checkConflictingPublication(
+            mac, files: files, folder: folder, keptByOriginal: book, retryAfterBusy: arriving == .atCopyPlan
+        )
         XCTAssertFalse(FileManager.default.fileExists(atPath: shared.path))
         XCTAssertEqual(try Data(contentsOf: url), theirs)
     }
