@@ -1252,38 +1252,35 @@ final class LibraryCloudCommands {
     /// A book whose size is unknown takes nothing from the room, so with
     /// room above the reserve it starts, but the room that is left cannot be
     /// weighed until it has downloaded: the books after the first such book
-    /// are put off (`deferred`), to be planned again then. Nothing is short
-    /// when the volume's free space cannot be told. Reads off the main
-    /// thread, and downloads nothing.
+    /// are put off (`deferred`), to be planned again then, and their sizes
+    /// aren't asked for, which can mean a look through a whole package
+    /// (FU158). Nothing is short when the volume's free space cannot be told.
+    /// Reads off the main thread, and downloads nothing.
     private func planDownloads(of books: [Book], besides queued: [Book]) async -> (fits: [Book], short: [Book], deferred: [Book]) {
         let storage = storage()
         let packages = books.map { BookPackage($0) }
         let queuedPackages = queued.map { BookPackage($0) }
         let root = TextMouthPaths.root
-        let freeSpace = freeSpace
-        let reads = await Task.detached(priority: .userInitiated) {
+        let freeSpace = freeSpace, reserve = freeSpaceReserve
+        // Whether each book fits, for as many as could be weighed.
+        let fitting = await Task.detached(priority: .userInitiated) { () -> [Bool] in
             // Before the free space, so that what arrives in between is never counted as free twice.
             let promised = queuedPackages.reduce(Int64(0)) { $0 + (storage.bytesToDownload(of: $1) ?? 0) }
-            return (promised: promised, free: freeSpace(root), needs: packages.map { storage.bytesToDownload(of: $0) })
-        }.value
-        // nil: the volume cannot tell its free space, so every book fits.
-        var room = reads.free.map { $0 - freeSpaceReserve - reads.promised }
-        var fits: [Book] = []
-        var short: [Book] = []
-        var deferred: [Book] = []
-        var unknownSizeStarted = false
-        for (book, need) in zip(books, reads.needs) {
-            if unknownSizeStarted {
-                deferred.append(book)
-            } else if let left = room, (need ?? 0) > left {
-                short.append(book)
-            } else {
-                fits.append(book)
-                room = room.map { $0 - (need ?? 0) }
-                unknownSizeStarted = need == nil
+            // nil: the volume cannot tell its free space, so every book fits.
+            var room = freeSpace(root).map { $0 - reserve - promised }
+            var fitting: [Bool] = []
+            for package in packages {
+                let need = storage.bytesToDownload(of: package)
+                let fits = room.map { (need ?? 0) <= $0 } ?? true
+                fitting.append(fits)
+                guard fits else { continue }
+                guard let need else { break }
+                room = room.map { $0 - need }
             }
-        }
-        return (fits, short, deferred)
+            return fitting
+        }.value
+        let weighed = zip(books, fitting)
+        return (weighed.filter(\.1).map(\.0), weighed.filter { !$0.1 }.map(\.0), Array(books.dropFirst(fitting.count)))
     }
 
     /// Notes each of `short`, the books left out of a plan for want of room,

@@ -457,6 +457,22 @@ final class SyncSpaceCommandsTests: XCTestCase {
         XCTAssertEqual(fixture.rooms.counts.last, 0)
     }
 
+    /// A list of books of unknown size is weighed one book at a time: each is asked for its size once, in list order, and not
+    /// again in the pass of every book before it. One too large for the room is asked only in the pass that leaves it
+    /// out (FU158).
+    func testNoSizeIsAskedForBeforeItCounts() async {
+        let large = cloudTestBook("Large"), last = cloudTestBook("Last")
+        let unknown = (1...4).map { cloudTestBook("Unknown \($0)") }
+        let books = [large] + unknown + [last]
+        let fixture = SpaceFixture(books: books, recorded: .inCloud)
+        fixture.fake.setBytesToDownload(900_000_000, of: large.id)
+        fixture.fake.setBytesToDownload(1_000_000, of: last.id)
+        fixture.space.free = ArchiveLimits.standard.freeSpaceReserve + 100_000_000
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted, books.dropFirst().map(\.id))
+        XCTAssertEqual(fixture.fake.sizesAsked, books.map(\.id))
+    }
+
     /// A sync asks for the kept books and for all others at once. With room for one of two, the kept one downloads and the
     /// other is left out, and it still is while the first has part of its files to come. The room is free again once that
     /// download ends without them, and for a book whose download the listener asked for, once it is cancelled (B443).
