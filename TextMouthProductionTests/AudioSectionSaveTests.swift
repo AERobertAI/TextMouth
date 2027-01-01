@@ -294,10 +294,7 @@ final class AudioSectionSaveTests: XCTestCase {
                 case .noScratch, .refused:
                     XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
                 case .done:
-                    let samples = try await measured(target)
-                    let chapters = await AudioPlaybackService.extractChapters(from: target)
-                    XCTAssertEqual(samples.count, 22_000)
-                    XCTAssertEqual(chapters.map(\.title), ["Test"])
+                    try await checkRecording(target, frames: 22_000, opening: "Test")
                 }
                 XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.path))
                 XCTAssertEqual(try [recording, history].map { try Data(contentsOf: $0) }, before)
@@ -798,6 +795,42 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(ToneMeasurement.toneFrequency(samples.suffix(8_000), sampleRate: Self.rate), 440, accuracy: 2)
     }
 
+    /// Trim Silence at Both Ends uses reversal, so give the editor a
+    /// single recording without a section clock. Undo must read the
+    /// recording, redo the finished trim, never a discarded pass (FU166).
+    func testTrimmingBothEndsLeavesOnlyTheReusableAudioForRedo() async throws {
+        let (library, book, _) = try sectionBook(singleRecording: true)
+        let track = book.bookFileURL
+        try ToneWriting.writeWAVE([
+            .silence(0.5), .init(seconds: 1, frequency: 440, amplitude: 0.5), .silence(0.5)
+        ], to: track, sampleRate: Self.rate)
+        let original = try Data(contentsOf: track)
+        library.audioFilterEngine = { .builtIn }
+        let session = try await AudioEditSession.open(bookID: book.id, in: library)
+        defer { session.close() }
+        let chain = PremadeFilterPreset.trimSilenceAtBothEnds.chain
+        try await session.perform(.filter(chain: chain, range: nil))
+        let scratch = try AudioEditScratch.folder(for: book.id, home: book.home)
+        let rendered = try FileManager.default.contentsOfDirectory(at: scratch, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "caf" }
+        XCTAssertEqual(rendered.count, 1)
+        let processed = try XCTUnwrap(rendered.first)
+        XCTAssertTrue(processed.lastPathComponent.hasPrefix("processed-"))
+        let samples = try await measured(processed)
+        XCTAssertEqual(samples.count, 8_000)
+        XCTAssertEqual(ToneMeasurement.toneFrequency(samples, sampleRate: Self.rate), 440, accuracy: 2)
+        try await session.undo()
+        XCTAssertEqual(session.timeline.length, 16_000)
+        try await session.redo()
+        XCTAssertEqual(session.timeline.length, 8_000)
+        XCTAssertEqual(try Data(contentsOf: track), original)
+        let redone = try await measured(processed)
+        XCTAssertEqual(redone, samples)
+        try await session.perform(.setChapter(at: 0, title: "Start"))
+        try await session.save()
+        try await checkRecording(track, frames: 8_000, opening: "Start")
+    }
+
     /// A wrapped manifest plays a second file and repeats a portion of
     /// the first. Only the selected file changes. Save must preserve
     /// speech-derived titles, a page, a passage and a producer's own key.
@@ -1129,6 +1162,16 @@ final class AudioSectionSaveTests: XCTestCase {
         return words
     }
 
+    /// Read the marker itself. A single opening marker is part of the
+    /// saved WAVE even though the reader gives it no chapter list.
+    private func checkRecording(_ url: URL, frames: Int, opening: String) async throws {
+        let samples = try await measured(url)
+        let markers = try XCTUnwrap(AudioMarkerList.read(at: url)?.markers)
+        XCTAssertEqual(samples.count, frames)
+        XCTAssertEqual(markers.map(\.name), [opening])
+        XCTAssertEqual(markers.map(\.frame), [0])
+    }
+
     /// Read the single channel without pitch adjustment.
     private func measured(_ url: URL) async throws -> [Float] {
         let reader = try XCTUnwrap(AudioPitchTap(pitch: 1))
@@ -1146,14 +1189,17 @@ final class AudioSectionSaveTests: XCTestCase {
         return held
     }
 
-    /// Three distinct tones make a section's identity testable without playback.
-    private func sectionBook() throws -> (LibraryViewModel, Book, URL) {
+    /// Three distinct tones make a section's identity testable without
+    /// playback. A test of a filter unavailable on sections supplies its
+    /// own single recording in the same sandbox instead.
+    private func sectionBook(singleRecording: Bool = false) throws -> (LibraryViewModel, Book, URL) {
         let savedIndex = try LibraryIndexSandbox.capture()
         let root = "Section edits \(UUID().uuidString)"
         let parent = TextMouthPaths.libraryDir.appendingPathComponent(root)
         let package = parent.appendingPathComponent("Sections.tmb")
         let folder = package.appendingPathComponent("audio")
-        let book = Book(title: "Stops", format: .audio, filePath: folder.path,
+        let file = singleRecording ? package.appendingPathComponent("signal.wav") : folder
+        let book = Book(title: "Stops", format: .audio, filePath: file.path,
                         md5Hash: "before-\(UUID().uuidString)", folderPath: root, tmbDirectoryName: package.lastPathComponent)
         addTeardownBlock { @MainActor in
             savedIndex.restore()
@@ -1164,6 +1210,7 @@ final class AudioSectionSaveTests: XCTestCase {
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library()
         model.library.addBook(book)
+        if singleRecording { return (model, book, package) }
         let tones = [220.0, 330, 440].map { ToneWriting.Tone(seconds: 1, frequency: $0, amplitude: 0.5) }
         try ToneWriting.writeWAVE(tones, to: folder.appendingPathComponent("a.wav"), sampleRate: Self.rate)
         let sections = [0.0, 1, 2].map {

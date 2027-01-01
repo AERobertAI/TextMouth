@@ -14,23 +14,35 @@ enum AudioFilterRunner {
 
     /// Runs `filters` in order on `input`, writing the result to `output`,
     /// both CAF files of 32-bit float samples, the passes between them in
-    /// `scratch`.
+    /// `scratch`. Only the processor hands over a disposable render of
+    /// the stretch. A caller lending its own audio keeps it.
     /// - Throws: `AudioFilterError.badValue` for a value that doesn't fit the
     ///   audio (a frequency above half its sample rate, or a biquad's width
     ///   too wide to make a filter at its frequency), `CancellationError`
     ///   when the task running it is cancelled, or AVFoundation's errors.
     static func run(
         _ filters: [AudioBuiltInFilter], input: URL, output: URL, scratch: URL,
-        removedSilence: ([Range<Int64>]) -> Void = { _ in }
+        consumingInput: Bool = false, removedSilence: ([Range<Int64>]) -> Void = { _ in }
     ) throws {
-        var current = input
-        var made: [URL] = []
-        defer { made.forEach { try? FileManager.default.removeItem(at: $0) } }
+        /// Remove only a file this chain owns. The caller owns the final
+        /// destination, including a partial write on failure.
+        func discard(_ url: URL?) {
+            if let url { try? FileManager.default.removeItem(at: url) }
+        }
+        var temporary = consumingInput ? input : nil
+        defer { discard(temporary) }
+        try Task.checkCancellation()
         for (index, filter) in filters.enumerated() {
+            let previous = temporary
+            defer { discard(previous) }
             let next = index == filters.count - 1 ? output : scratch.appendingPathComponent(".pass-\(UUID().uuidString).caf")
-            if next != output { made.append(next) }
-            try apply(filter, from: current, to: next, removedSilence: removedSilence)
-            current = next
+            temporary = next == output ? nil : next
+            // Close the pass's files before unlinking its input. Even a
+            // four-pass trim then needs space for only two renders (FU166).
+            try autoreleasepool {
+                try apply(filter, from: previous ?? input, to: next, removedSilence: removedSilence)
+            }
+            try Task.checkCancellation()
         }
         if filters.isEmpty {
             try FileManager.default.copyItem(at: input, to: output)
