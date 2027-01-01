@@ -9431,6 +9431,21 @@ mend_hungarian_endings(const widechar *cells, int n, translation *t) {
 	t->length = kept;
 }
 
+/* In Italian six-dot braille ⠌ ends both "così" and "example.it/".
+   Keep a trailing slash in a path or a domain name. A single word
+   with no such clue keeps the letter chosen by ITALIAN_WORDS_READ. */
+static void
+mend_italian_slashes(translation *t) {
+	int path = 0;
+	for (int i = 0; i < t->length; i++) {
+		widechar c = t->chars[i];
+		if (is_print_blank(c)) path = 0;
+		else if (c == '/' || (c == '.' && i > 0 && i + 2 < t->length && is_print_letter(t->chars[i - 1]) &&
+				is_print_letter(t->chars[i + 1]) && is_print_letter(t->chars[i + 2]))) path = 1;
+		else if (path && c == 0xEC) t->chars[i] = '/';
+	}
+}
+
 /*
  * Translates one record, the text `line[0..bytes)` and its codes
  * `codes[0..code_bytes)`, each as `getline` read it, and writes its record
@@ -9497,6 +9512,8 @@ translate_record(const char *table, tmb_mode mode, const table_emphasis *emphasi
 						 : read_braille(table, emphasis, chars, (int)count, &out);
 	if (translated && mode == TMB_MODE_BACK && strcmp(table_name(table), "hu-hu-g2.ctb") == 0)
 		mend_hungarian_endings(chars, (int)count, &out);
+	if (translated && mode == TMB_MODE_BACK && strcmp(table_name(table), "it-it-comp6.utb") == 0)
+		mend_italian_slashes(&out);
 	free(chars);
 	free(typeform);
 	if (!translated) return TMB_EXIT_TRANSLATION;
@@ -9809,7 +9826,11 @@ static const char *const ITALIAN_WORDS_READ[] = {
 	"nofor pass3 _$l[@34]$sp @34c",
 	"nofor pass3 _$l[@34]@2356 @34c",
 	"nofor pass3 _$l[@34]~ @34c",
-	"nofor context @34c \"\\x00EC\"",
+	/* After a capital sign, with or without the table's own pass2 marker.
+	   "always" lets liblouis apply capitals, where "context" gave "COSì". */
+	"nofor pass3 @46[@34a] @34c",
+	"nofor pass3 @46[@34] @34c",
+	"nofor always \\x00EC 34c",
 	"nofor pass3 _$l[@3]$s @3c",
 	"nofor pass3 _$l[@3]~ @3c",
 	"nofor context @3c \"'\"",

@@ -648,7 +648,11 @@ final class BrailleExportSignsTests: XCTestCase {
     /// "un po' di"; macOS's table read "disse" as "di§e" (FU146).
     func testItalianWordsComeBack() throws {
         let table = try tableOfThisDevice("it-it-comp6.utb")
-        let prints = ["è così, sì.", "di lì a un po' di tempo", "un po'", "disse (così) adesso", "l'amico di mercoledì"]
+        let prints = [
+            "è così, sì.", "di lì a un po' di tempo", "un po'", "disse (così) adesso", "l'amico di mercoledì",
+            "COSÌ", "È LÌ IL CAFFÈ", "DÌ, dì", "Ì", "vai a https://example.org/docs/", "il sito example.it/",
+            "il file /tmp/", "il sentiero audio/libri/", "www.italia.it/ e così",
+        ]
         let braille = try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
         XCTAssertEqual(try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work), prints)
     }
