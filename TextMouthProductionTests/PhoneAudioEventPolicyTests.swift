@@ -28,7 +28,7 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
     func testTheEndWithShouldResumePlaysOnTheBookTheInterruptionPaused() {
         var policy = PhoneAudioEventPolicy()
         _ = policy.respond(to: callBegan, bookCountsAsPlaying: true, readerID: reader)
-        XCTAssertEqual(policy.respond(to: callEnded, bookCountsAsPlaying: false, readerID: reader), .resume(readerID: reader))
+        XCTAssertEqual(policy.respond(to: callEnded, bookCountsAsPlaying: false, readerID: reader), .resumeReader(readerID: reader))
         XCTAssertFalse(policy.isInterrupted)
         XCTAssertNil(policy.interruptedReaderID)
     }
@@ -104,7 +104,7 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
         _ = policy.respond(to: callBegan, bookCountsAsPlaying: true, readerID: reader)
         XCTAssertEqual(policy.respond(to: callBegan, bookCountsAsPlaying: false, readerID: reader), .nothing)
         XCTAssertEqual(policy.interruptedReaderID, reader, "the first beginning paused the book, so its end still plays it on")
-        XCTAssertEqual(policy.respond(to: callEnded, bookCountsAsPlaying: false, readerID: reader), .resume(readerID: reader))
+        XCTAssertEqual(policy.respond(to: callEnded, bookCountsAsPlaying: false, readerID: reader), .resumeReader(readerID: reader))
     }
 
     /// Siri's Pause during the interruption: Apple's guide says to honor it.
@@ -164,7 +164,7 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
 
         XCTAssertTrue(policy.isActive)
         XCTAssertTrue(policy.isInterrupted)
-        XCTAssertEqual(policy.respond(to: callEnded, bookCountsAsPlaying: false, readerID: reader), .resume(readerID: reader))
+        XCTAssertEqual(policy.respond(to: callEnded, bookCountsAsPlaying: false, readerID: reader), .resumeReader(readerID: reader))
     }
 
     /// A preview joins the audio the app holds, mixes with another app's, and
@@ -248,7 +248,7 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
         _ = policy.respond(to: callBegan, bookCountsAsPlaying: true, readerID: reader)
         XCTAssertEqual(policy.respond(to: .routeChanged(.override), bookCountsAsPlaying: false), .nothing)
         XCTAssertEqual(
-            policy.respond(to: callEnded, bookCountsAsPlaying: false, readerID: reader), .resume(readerID: reader),
+            policy.respond(to: callEnded, bookCountsAsPlaying: false, readerID: reader), .resumeReader(readerID: reader),
             "an override takes nothing away from the interruption's end"
         )
     }
@@ -257,7 +257,7 @@ final class PhoneAudioEventPolicyTests: XCTestCase {
         var policy = PhoneAudioEventPolicy()
         _ = policy.respond(to: callBegan, bookCountsAsPlaying: true, readerID: reader)
         XCTAssertEqual(policy.respond(to: .routeChanged(.newDeviceAvailable), bookCountsAsPlaying: false), .invalidateBackend)
-        XCTAssertEqual(policy.respond(to: callEnded, bookCountsAsPlaying: false, readerID: reader), .resume(readerID: reader))
+        XCTAssertEqual(policy.respond(to: callEnded, bookCountsAsPlaying: false, readerID: reader), .resumeReader(readerID: reader))
     }
 
     // MARK: - The engine and media services

@@ -49,7 +49,7 @@ enum PhoneAudioResponse: Equatable, Sendable {
     /// The book counts as paused where it stopped, and the place is saved.
     case pauseAndSave
     /// Only the reader paused by the interruption may play on.
-    case resume(readerID: UUID)
+    case resumeReader(readerID: UUID)
     /// The book's output went away as it played: it pauses through the Mac's
     /// own `pauseForAudioRouteChange()`, so that the Mac's rewind on resume
     /// applies, and the next Play starts cold.
@@ -142,7 +142,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
             guard shouldResume, !bookCountsAsPlaying, let readerID, readerID == interruptedReaderID else {
                 return .nothing
             }
-            return .resume(readerID: readerID)
+            return .resumeReader(readerID: readerID)
 
         case .routeChanged(let reason):
             switch reason {

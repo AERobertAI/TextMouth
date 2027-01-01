@@ -93,9 +93,10 @@ final class PhoneAudioSession {
         let nowPlaying = NowPlayingService.shared
         audio.carryOut = { nowPlaying.perform($0) }
         // Editors and remote Pause must both reach a book paused by a call.
-        let cancelResume: @MainActor () -> Void = { [weak audio] in audio?.listenerPaused() }
-        nowPlaying.cancelInterruptionResume = cancelResume
-        session.installEditorPauses(text: .shared, audio: .shared, cancelInterruptionResume: cancelResume)
+        nowPlaying.onListenerPause = { [weak audio] in audio?.listenerPaused() }
+        session.installEditorPauses(text: .shared, audio: .shared) {
+            nowPlaying.cancelInterruptionResume()
+        }
         // A killed app the system wakes for a Play opens the book last open
         // and plays it, as the magic tap does with no book open.
         nowPlaying.noOwnerPlayHandler = { [weak session] in
@@ -499,7 +500,7 @@ final class PhoneAudioSession {
         )
         // Keep the full reader ID out of the log, as Now Playing does.
         let result: String
-        if case .resume(let readerID) = response {
+        if case .resumeReader(let readerID) = response {
             result = "resume owner=\(readerID.logTag)" // l10n: no (a debug-log line)
         } else {
             result = String(describing: response)

@@ -118,7 +118,7 @@ final class PhoneSessionTests: XCTestCase {
         }
 
         beginCall()
-        XCTAssertEqual(endCall(), .resume(readerID: reader.readerID))
+        XCTAssertEqual(endCall(), .resumeReader(readerID: reader.readerID))
 
         beginCall()
         let document = PhoneFileEditorDocument(
