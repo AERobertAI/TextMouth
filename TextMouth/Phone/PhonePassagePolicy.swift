@@ -209,8 +209,10 @@ enum PhonePassagePolicy {
         let edge = max(end, text.index(after: sliceStart))
         let boundary = text.utf16Offset(of: edge)
         // Fit whole transcript entries by shortening this page, never by
-        // rewinding the next. Within one long entry, keep the word cut.
-        if let entry = transcriptStart(boundary), entry > start, entry < boundary {
+        // rewinding the next. Within one long entry, keep the word cut,
+        // even if this page starts in the space before the entry.
+        if let entry = transcriptStart(boundary), entry > start, entry < boundary,
+           ReaderViewModel.hasSpeakableText(text[sliceStart..<text.index(atUTF16Offset: entry)]) {
             return start..<entry
         }
         guard let share = sharingWord(
@@ -274,6 +276,8 @@ enum PhonePassagePolicy {
 
         /// Reuse a known page or extend the run at its edge. The view gives
         /// us a lazy collection, so only the chapters we visit need text.
+        /// At a cut through a timed entry, `transcriptStart` gives its start
+        /// going forward and the following entry's start going back.
         /// No page past either end means VoiceOver should stop Read All there.
         mutating func turn<Chapters: RandomAccessCollection<String>>(
             from page: Page, forward: Bool, chapters: Chapters, maximumLength: Int,
@@ -311,7 +315,14 @@ enum PhonePassagePolicy {
                 let range = passage(in: text, from: edge, maximumLength: maximumLength) { transcriptStart(chapter, $0) }
                 return Page(chapter: chapter, range: range)
             }
-            return Page(chapter: chapter, range: passage(in: text, endingAt: edge, maximumLength: maximumLength))
+            let range = passage(in: text, endingAt: edge, maximumLength: maximumLength)
+            // Leave a partial entry for the preceding page if a whole one
+            // follows it. A single long entry still advances by the word cut.
+            if range.lowerBound > 0, let entry = transcriptStart(chapter, range.lowerBound),
+               entry > range.lowerBound, entry < edge {
+                return Page(chapter: chapter, range: entry..<edge)
+            }
+            return Page(chapter: chapter, range: range)
         }
     }
 

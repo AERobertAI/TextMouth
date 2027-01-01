@@ -486,7 +486,9 @@ final class PhoneBookTextView: UITextView {
                   from: .init(chapter: chapter, range: shown.range), forward: forward,
                   chapters: content.chapters.indices.lazy.map { Self.text(of: content, chapter: $0) },
                   maximumLength: ReaderViewModel.maxDisplayChars,
-                  transcriptStart: { ReaderViewModel.transcriptSentenceStart(in: content, chapterIndex: $0, textOffset: $1) }
+                  transcriptStart: {
+                      ReaderViewModel.transcriptSentenceStart(in: content, chapterIndex: $0, textOffset: $1, afterPartialEntry: !forward)
+                  }
               ) else { return false }
         // The new page's place, as the reader counts places.
         let place = ReaderViewModel.cursor(atTextOffset: target.range.lowerBound, chapterIndex: target.chapter, of: content, in: current)

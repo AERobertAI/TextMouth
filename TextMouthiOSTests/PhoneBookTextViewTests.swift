@@ -241,6 +241,50 @@ final class PhoneBookTextViewTests: XCTestCase {
         XCTAssertEqual(reader.currentCharacterOffset, 4 * Self.unitsPerSecond)
     }
 
+    /// One entry fills its page exactly. The space before the next long
+    /// entry has that entry's time but must never become a page by itself.
+    func testReadAllCarriesTheSpaceBeforeALongEntryWithItsWords() {
+        let (view, reader) = makeView()
+        let limit = ReaderViewModel.maxDisplayChars
+        let first = String(repeating: "a", count: limit)
+        let second = String(repeating: "ب", count: limit + 1)
+        replaceTranscript(of: reader, with: transcript(digest: "at-limit", edits: [3: first, 4: second]), in: view)
+        XCTAssertEqual(view.text, first)
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        let following = " " + String(second.prefix(limit - 1))
+        XCTAssertEqual(view.text, following)
+        XCTAssertEqual(reader.currentCharacterOffset, 4 * Self.unitsPerSecond)
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        assertBegins(view, with: "بب " + sentence(5))
+        XCTAssertEqual(reader.currentCharacterOffset, 4 * Self.unitsPerSecond)
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, following)
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, first)
+        XCTAssertEqual(reader.currentCharacterOffset, 3 * Self.unitsPerSecond)
+    }
+
+    /// Previous from a fresh reading place has no page to reuse. Two
+    /// short entries do not fit together, so leave the first one whole
+    /// for the following Previous and use the second one's time.
+    func testPreviousFromANewPlaceKeepsATimedEntryTogether() {
+        let (view, reader) = makeView()
+        let size = ReaderViewModel.maxDisplayChars / 2 + 1
+        let first = String(repeating: "a", count: size)
+        let second = String(repeating: "b", count: size)
+        replaceTranscript(of: reader, with: transcript(digest: "before", edits: [1: first, 2: second]), in: view)
+        assertBegins(view, with: sentence(3))
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, second + " ")
+        XCTAssertEqual(reader.currentCharacterOffset, 2 * Self.unitsPerSecond)
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, sentence(0) + " " + first + " ")
+        XCTAssertEqual(reader.currentCharacterOffset, 0)
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        XCTAssertEqual(view.text, second + " ")
+        XCTAssertEqual(reader.currentCharacterOffset, 2 * Self.unitsPerSecond)
+    }
+
     /// The lock screen counts on by itself from what it was last given, so a change of speed gives it the new speed and
     /// the time heard by then. A reader without the media controls gives it nothing.
     func testAChangeOfSpeedSetsTheLockScreensClock() throws {
