@@ -1039,6 +1039,75 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertEqual(world.center.store.record(of: feed.id)?.feed.feedURL, world.server.url("/new.xml"))
     }
 
+    /// B421. The new address arrives under the original subscription ID.
+    /// Even a relaunch with the old cache must check it unconditionally.
+    func testASyncedAddressInheritsNeitherGoneNorTheOldValidators() async throws {
+        let world = try FeedTestWorld(self, label: "FeedGoneAtOldAddress")
+        let headers = ["ETag": "\"old\"", "Last-Modified": "Wed, 01 Oct 2026 10:00:00 GMT"]
+        world.server.serve("/old.xml", .feed(FeedXML.rss(items: []), headers: headers), StubResponse(status: 410))
+        let feed = try await world.subscribe("/old.xml")
+        _ = await world.center.refresh(feed.id)
+        XCTAssertTrue(world.center.fetchState(of: feed.id).isGone)
+
+        var moved = feed
+        moved.feedURL = world.server.url("/new.xml")
+        let failed = await world.center.applySync(SyncFeedApplication(feedsToChange: [moved]))
+        XCTAssertEqual(failed, SyncFeedRefusals())
+        XCTAssertNil(world.center.fetchState(of: feed.id).lastError)
+        await world.center.finishForTest()
+        let next = world.engine(self, on: world.environment)
+        await next.start(library: world.library)?.value
+        XCTAssertFalse(next.fetchState(of: feed.id).isGone)
+        world.server.serve("/new.xml", .feed(FeedXML.rss(title: "Now here", items: []), headers: ["ETag": "\"new\""]))
+        let checked = await next.refresher.refresh(feed.id, origin: .scheduled)
+        XCTAssertEqual(checked?.outcome, .updated(newItemIDs: []))
+        let request = try XCTUnwrap(world.server.requests(to: "/new.xml").first)
+        XCTAssertNil(request.value(forHTTPHeaderField: "If-None-Match"))
+        XCTAssertNil(request.value(forHTTPHeaderField: "If-Modified-Since"))
+        XCTAssertEqual(next.fetchState(of: feed.id).etag, "\"new\"")
+        XCTAssertEqual(next.store.record(of: feed.id)?.feed.title, "Now here")
+    }
+
+    /// B421. Hold the old server's reply through a synced change. A check
+    /// of the replacement must run independently. Neither a late move nor
+    /// a late 410 may change its result.
+    func testALateAnswerFromTheOldAddressCannotFinishTheNewCheck() async throws {
+        for gone in [false, true] {
+            let world = try FeedTestWorld(self, label: "FeedLateAddress\(gone)")
+            let first = FeedXML.rss(title: "Original", items: [FeedXML.Item(guid: "a", title: "First")])
+            let stale = FeedXML.rss(title: "Stale", items: [FeedXML.Item(guid: "b", title: "Stale")],
+                                    newFeedURL: world.server.url("/wrong.xml"))
+            let gate = WorkGate()
+            gate.arm()
+            addTeardownBlock { gate.release() }
+            var held = gone ? StubResponse(status: 410) : StubResponse.feed(stale)
+            held.answerGate = gate
+            world.server.serve("/old.xml", .feed(first, headers: ["ETag": "\"old\""]), held)
+            let feed = try await world.subscribe("/old.xml")
+            async let old = world.center.refresh(feed.id)
+            await waitFor("the original request") { gate.wasReached }
+
+            var moved = feed
+            moved.feedURL = world.server.url("/new.xml")
+            let failed = await world.center.applySync(SyncFeedApplication(feedsToChange: [moved]))
+            XCTAssertEqual(failed, SyncFeedRefusals())
+            world.server.serve("/new.xml", .feed(FeedXML.rss(title: "Current", items: []), headers: ["ETag": "\"new\""]))
+            async let current = world.center.refresh(feed.id)
+            await waitFor("a separate request for the replacement") { !world.server.requests(to: "/new.xml").isEmpty }
+            gate.release()
+            let reports = await (old, current)
+            XCTAssertNil(reports.0)
+            XCTAssertEqual(reports.1?.outcome, .updated(newItemIDs: []))
+            let request = try XCTUnwrap(world.server.requests(to: "/new.xml").first)
+            XCTAssertNil(request.value(forHTTPHeaderField: "If-None-Match"))
+            XCTAssertEqual(world.center.store.record(of: feed.id)?.feed.feedURL, moved.feedURL)
+            XCTAssertEqual(world.center.store.record(of: feed.id)?.feed.title, "Current")
+            XCTAssertNil(world.center.store.record(of: feed.id)?.item("guid:b"))
+            XCTAssertEqual(world.center.fetchState(of: feed.id).etag, "\"new\"")
+            XCTAssertFalse(world.center.fetchState(of: feed.id).isGone)
+        }
+    }
+
     // MARK: - Overlapping Refreshes
 
     /// Two refreshes of one feed asked for at once make one request, and

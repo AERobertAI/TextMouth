@@ -15,6 +15,10 @@ import TextMouthFeeds
 /// refresh. Everything here is made again by the next refresh: when macOS
 /// empties Caches, that refresh fetches and reads each feed whole once.
 struct FeedFetchState: Codable, Equatable, Sendable {
+    /// Sync can replace the address under the same feed ID. Keep a
+    /// digest of the exact request address, including any query, without
+    /// writing the listener's subscription URL into this cache.
+    private var addressDigest: String?
     /// The ETag the server sent with the feed body last read, sent back as
     /// If-None-Match.
     var etag: String?
@@ -57,6 +61,7 @@ struct FeedFetchState: Codable, Equatable, Sendable {
     /// of TextMouth still gives what it can.
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        addressDigest = try? container.decodeIfPresent(String.self, forKey: .addressDigest)
         etag = try? container.decodeIfPresent(String.self, forKey: .etag)
         lastModified = try? container.decodeIfPresent(String.self, forKey: .lastModified)
         bodyDigest = try? container.decodeIfPresent(String.self, forKey: .bodyDigest)
@@ -67,6 +72,16 @@ struct FeedFetchState: Codable, Equatable, Sendable {
         lastSuccess = try? container.decodeIfPresent(Date.self, forKey: .lastSuccess)
         lastError = try? container.decodeIfPresent(FeedRefreshFailure.self, forKey: .lastError)
         isGone = (try? container.decodeIfPresent(Bool.self, forKey: .isGone)) ?? false
+    }
+
+    /// Only this address can be gone or accept these validators. Old
+    /// caches with no address get one unconditional check as well.
+    func forAddress(_ address: URL) -> FeedFetchState {
+        let digest = WebFetcher.digest(ofText: address.absoluteString)
+        guard addressDigest != digest else { return self }
+        var fresh = FeedFetchState()
+        fresh.addressDigest = digest
+        return fresh
     }
 
     /// Notes `body` as the body last read, merged keeping `keptEntries` of
@@ -137,8 +152,9 @@ final class FeedFetchStates: ObservableObject {
 
     /// The fetch details of the feed `feedID`: those of a feed never checked
     /// when there are none.
-    func state(of feedID: UUID) -> FeedFetchState {
-        states[feedID] ?? FeedFetchState()
+    func state(of feedID: UUID, at address: URL? = nil) -> FeedFetchState {
+        let state = states[feedID] ?? FeedFetchState()
+        return address.map { state.forAddress($0) } ?? state
     }
 
     /// Reads every file in the folder off the main thread. Details recorded
@@ -153,8 +169,8 @@ final class FeedFetchStates: ObservableObject {
 
     /// Changes the details of the feed `feedID` with `change`, writing them
     /// when they changed.
-    func update(_ feedID: UUID, _ change: (inout FeedFetchState) -> Void) {
-        var state = self.state(of: feedID)
+    func update(_ feedID: UUID, at address: URL? = nil, _ change: (inout FeedFetchState) -> Void) {
+        var state = self.state(of: feedID, at: address)
         let before = states[feedID]
         change(&state)
         guard state != before else { return }

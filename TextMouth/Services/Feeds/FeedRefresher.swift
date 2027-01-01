@@ -239,6 +239,9 @@ final class FeedRefresher {
         let refresh = Task { await perform(feedID, origin: origin) }
         running[feedID] = refresh
         let report = await refresh.value
+        // A synced address change may already have started another
+        // request. Its progress and result belong to that request alone.
+        guard running[feedID] == refresh else { return nil }
         running[feedID] = nil
         if let report {
             reportRefresh(report)
@@ -305,6 +308,12 @@ final class FeedRefresher {
         }
     }
 
+    /// Detach the old task before the next check can join it. The
+    /// address check after fetching also covers an answer already in hand.
+    func addressChanged(of feedID: UUID) {
+        running.removeValue(forKey: feedID)?.cancel()
+    }
+
     // MARK: One Refresh
 
     /// Whether the feed `feedID` is one TextMouth checks: its record is
@@ -316,7 +325,7 @@ final class FeedRefresher {
     /// Refreshes the feed `feedID` once.
     private func perform(_ feedID: UUID, origin: FeedRefreshOrigin) async -> FeedRefreshReport? {
         guard let record = store.record(of: feedID), record.feed.isSubscribed else { return nil }
-        let fetchState = fetchStates.state(of: feedID)
+        let fetchState = fetchStates.state(of: feedID, at: record.feed.feedURL)
         let host = FeedHost.of(record.feed.feedURL)
         /// The report of this refresh, with the feed's title as it is now.
         func report(_ outcome: FeedRefreshReport.Outcome) -> FeedRefreshReport {
@@ -328,6 +337,9 @@ final class FeedRefresher {
             )
         }
 
+        // A sync or background expiry can cut the check short before
+        // the task gets its first turn.
+        if Task.isCancelled { return report(.skipped) }
         if origin.isDiscretionary, fetchState.isGone || !network.reachability.isOnline() {
             DiagnosticLog.trace(.feeds, "refresh of a feed at \(host) put off: \(fetchState.isGone ? "gone" : "offline")")
             return report(.skipped)
@@ -351,7 +363,10 @@ final class FeedRefresher {
         // fetched is left alone, and its fetch details are not made again,
         // nor changed: the listener stopped its checking before this one
         // ended.
-        guard isChecked(feedID) else { return nil }
+        guard isChecked(feedID), store.record(of: feedID)?.feed.feedURL == record.feed.feedURL else { return nil }
+        // A move away and back can leave the same address. It still
+        // invalidated this request, just as a cut-short check did.
+        if Task.isCancelled { return report(.skipped) }
 
         switch work {
         case let .unchanged(validators, movedTo):
@@ -365,7 +380,7 @@ final class FeedRefresher {
                     current.feed.feedURL = movedTo
                 }
             }
-            fetchStates.update(feedID) { state in
+            fetchStates.update(feedID, at: movedTo ?? record.feed.feedURL) { state in
                 state.recordSuccess(at: started)
                 if let validators {
                     state.etag = validators.etag
@@ -406,7 +421,10 @@ final class FeedRefresher {
             // note the merge ID, which a later check compares with the
             // record it loads (`fetchAndRead`).
             let mergedRecord = store.record(of: feedID)
-            fetchStates.update(feedID) { state in
+            // A permanent redirect supplied this body. A publisher's
+            // new-feed-url merely names the address to try next, which
+            // has yet to supply its own validators.
+            fetchStates.update(feedID, at: body.permanentURL ?? record.feed.feedURL) { state in
                 state.recordSuccess(at: started)
                 state.noteBodyMerged(body, keptEntries: keptEntries, into: mergedRecord)
             }
@@ -429,7 +447,7 @@ final class FeedRefresher {
                 return report(.skipped)
             }
             let message = error.message(about: store.record(of: feedID)?.feed.title ?? record.feed.title, host: host)
-            fetchStates.update(feedID) { state in
+            fetchStates.update(feedID, at: record.feed.feedURL) { state in
                 state.lastCheck = started
                 state.lastError = FeedRefreshFailure(message: message, date: started)
                 state.isGone = error == .fetch(.gone)

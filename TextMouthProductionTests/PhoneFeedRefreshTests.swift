@@ -190,6 +190,36 @@ final class PhoneFeedRefreshTests: XCTestCase {
         }
     }
 
+    /// B421. Keep a single file per feed ID, as on disk. A request can
+    /// use its details only at the address that wrote them, even when
+    /// just the subscription query changed or the latest write was lost.
+    func testSavedFailuresAndValidatorsFollowOnlyTheirOwnAddress() throws {
+        let addresses = try ["one", "two", "three"].map { name in
+            try XCTUnwrap(URL(string: "https://show.example/feed?edition=\(name)"))
+        }
+        var saved = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: Data(#"{"isGone":true,"etag":"legacy"}"#.utf8))
+        var savedAddress: URL?
+        var savedGone = false
+        var savedTag: String?
+        var random = SyncSeededGenerator(seed: 421)
+        for step in 1...48 {
+            let address = try XCTUnwrap(addresses.randomElement(using: &random))
+            var state = saved.forAddress(address)
+            XCTAssertEqual(state.isGone, savedAddress == address && savedGone, "step \(step)")
+            XCTAssertEqual(state.etag, savedAddress == address ? savedTag : nil, "step \(step)")
+            if Bool.random(using: &random) {
+                state.isGone = Bool.random(using: &random)
+                state.etag = "v\(step)"
+                let data = try FeedRecordCoding.encoder().encode(state)
+                XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("edition="))
+                saved = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: data)
+                savedAddress = address
+                savedGone = state.isGone
+                savedTag = state.etag
+            }
+        }
+    }
+
     /// The next download can use separate names after a feed refresh,
     /// even when the app quit in between. A byline that the listener
     /// chose must stay one name even when it happens to look identical.
