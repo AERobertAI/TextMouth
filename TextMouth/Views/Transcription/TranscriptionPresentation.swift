@@ -37,6 +37,8 @@ struct TranscriptAttachRequest: Identifiable, Equatable {
     let isEdited: Bool
     /// Whether the transcript the book has was cleaned up.
     let isCleanedUp: Bool
+    /// The transcript this question described, even if another arrives.
+    var reviewed: TranscriptStore.Revision = .missing
 
     /// The file's name, as the confirmation and VoiceOver say it: never a
     /// path.
@@ -247,7 +249,7 @@ final class TranscriptionPresenter: ObservableObject {
             return
         }
         var isEdited = false
-        if case .found(let transcript) = await services.readTranscript(book) {
+        if case .found(let transcript) = await services.readTranscript(book).lookup {
             isEdited = transcript.editedAt != nil
         }
         // Asked once, even when the command came twice while the
@@ -414,10 +416,10 @@ final class TranscriptionPresenter: ObservableObject {
         // What the book has: a transcript only in iCloud is neither read nor
         // replaced unseen, and a text only there is never written over
         // (`TranscriptStore.install`), so each waits for the book's download.
-        let lookup = await services.readTranscript(book)
+        let review = await services.readTranscript(book)
         let found: Transcript?
         let asksFirst: Bool
-        switch lookup {
+        switch review.lookup {
         case .inCloud:
             showAttachFailure(TranscriptionWording.transcriptInCloud, fileAt: url, to: book)
             return
@@ -440,7 +442,7 @@ final class TranscriptionPresenter: ObservableObject {
             return
         }
         guard asksFirst else {
-            await saveAttachment(document, from: url, to: book, library: library, window: window)
+            await saveAttachment(document, from: url, to: book, reviewed: review.revision, library: library, window: window)
             return
         }
         attachLibrary = library
@@ -450,7 +452,8 @@ final class TranscriptionPresenter: ObservableObject {
             fileURL: url,
             document: document,
             isEdited: found?.editedAt != nil,
-            isCleanedUp: found?.cleanedUp != nil
+            isCleanedUp: found?.cleanedUp != nil,
+            reviewed: review.revision
         )
         isAsking = true
     }
@@ -471,7 +474,10 @@ final class TranscriptionPresenter: ObservableObject {
         attachments.begin(request.book.id)
         defer { attachments.end(request.book.id) }
         guard let library = attachLibrary else { return }
-        await saveAttachment(request.document, from: request.fileURL, to: request.book, library: library, window: attachWindow)
+        await saveAttachment(
+            request.document, from: request.fileURL, to: request.book, reviewed: request.reviewed,
+            library: library, window: attachWindow
+        )
     }
 
     /// Saves `document`, read from the file at `url`, as the transcript of
@@ -492,6 +498,7 @@ final class TranscriptionPresenter: ObservableObject {
         _ document: TimedTextDocument,
         from url: URL,
         to requested: Book,
+        reviewed: TranscriptStore.Revision,
         library: LibraryViewModel,
         window: PlatformWindow?
     ) async {
@@ -530,7 +537,9 @@ final class TranscriptionPresenter: ObservableObject {
         let wasEditing = await services.pauseTextEdit(book)
         let installation: TranscriptInstallation
         do {
-            installation = try await OffMainWork.runThrowing { try TranscriptStore.install(transcript, for: book) }
+            installation = try await OffMainWork.runThrowing {
+                try TranscriptStore.install(transcript, for: book, reviewed: reviewed)
+            }
         } catch {
             if wasEditing { await services.resumeTextEdit(book) }
             showAttachFailure(error.localizedDescription, fileAt: url, to: book)

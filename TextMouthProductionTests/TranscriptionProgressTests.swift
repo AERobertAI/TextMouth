@@ -460,7 +460,7 @@ final class TranscriptionProgressTests: XCTestCase {
         let resumed = CallLog<UUID>()
         let center = makeScriptedCenter(
             script: TranscriptionUIScripts.twoTracks,
-            install: { _, _ in throw InstallFailure() },
+            install: { _, _, _ in throw InstallFailure() },
             pauseTextEdit: { paused.record($0.id); return true },
             resumeTextEdit: { resumed.record($0.id) }
         )
@@ -501,7 +501,7 @@ final class TranscriptionProgressTests: XCTestCase {
         let other = try world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [3, 2])
         let notEditing = makeScriptedCenter(
             script: TranscriptionUIScripts.twoTracks,
-            install: { _, _ in throw InstallFailure() },
+            install: { _, _, _ in throw InstallFailure() },
             pauseTextEdit: { _ in false },
             resumeTextEdit: { resumed.record($0.id) }
         )

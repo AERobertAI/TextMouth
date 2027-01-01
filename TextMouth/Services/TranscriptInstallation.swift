@@ -54,6 +54,9 @@ extension TranscriptStore {
     /// waits for, and blocks while it reads and writes; call it off the main
     /// thread. Pass the book as the library holds it now: a transcription
     /// takes minutes, and the book may have moved meanwhile.
+    /// - Parameter reviewed: A listener's command may replace only this
+    ///   revision. For a first transcript pass .missing. Other writers have
+    ///   their own checks, such as a podcast's keepingExisting below.
     /// - Parameter keepingExisting: Keeps a transcript the book has already:
     ///   when its package holds a transcript.json, on this Mac or only in
     ///   iCloud (`hasTranscript(of:)`, a look that never downloads), nothing
@@ -87,6 +90,7 @@ extension TranscriptStore {
     static func install(
         _ transcript: Transcript,
         for book: Book,
+        reviewed: Revision? = nil,
         keepingExisting: Bool = false,
         givingWayToAnUntouchedPodcastTranscript: Bool = false,
         hasher: FingerprintHasher = .md5,
@@ -143,6 +147,8 @@ extension TranscriptStore {
             // and could put back. Never let a feed replace a listener's edit.
             let transcriptBefore = PackageFileBeforeInstall(transcriptURL)
             let earlier = transcriptBefore.keptFile
+            // installText below checks these same bytes during the exchange.
+            try reviewed?.requireUnchanged(earlier?.bytes)
             if keepingExisting, let earlier,
                !(givingWayToAnUntouchedPodcastTranscript
                  && holdsUntouchedPodcastTranscript(in: book.tmbDirectory, using: { _ in earlier.bytes })) {
@@ -179,7 +185,7 @@ extension TranscriptStore {
             do {
                 let bytes = try encoded(transcript)
                 guard try installText(bytes, replacing: earlier, for: book, at: transcriptURL) != nil else {
-                    if keepingExisting { throw OutsideTranscriptError.alreadyTranscribed }
+                    if keepingExisting || reviewed != nil { throw OutsideTranscriptError.alreadyTranscribed }
                     throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: transcriptURL.lastPathComponent])
                 }
                 let sourceDigest = hasher.digestOfData(bytes)

@@ -175,6 +175,26 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
 
     // MARK: - The One Alert
 
+    /// The question and the permission it gives describe one read, even
+    /// when a newer TextMouth's layout leaves the words unreadable here.
+    func testAnApprovalCoversOnlyTheBytesShown() throws {
+        let book = audiobook()
+        let later = Data(#"{"version":998}"#.utf8)
+        let edited = Data(#"{"version":999}"#.utf8)
+        var reads = 0
+        let review = TranscriptStore.review(from: book.tmbDirectory) { _ in
+            reads += 1
+            return reads == 1 ? later : edited
+        }
+        XCTAssertEqual(reads, 1)
+        XCTAssertEqual(review.lookup, .unsupportedVersion(998))
+        XCTAssertNoThrow(try review.revision.requireUnchanged(later))
+        XCTAssertThrowsError(try review.revision.requireUnchanged(edited))
+        XCTAssertThrowsError(try review.revision.requireUnchanged(nil))
+        XCTAssertThrowsError(try TranscriptStore.Revision.missing.requireUnchanged(later))
+        XCTAssertNoThrow(try TranscriptStore.Revision.missing.requireUnchanged(nil))
+    }
+
     /// The iPhone's one alert shows the Mac's three, one at a time, in the Mac's words: a notice first, then the
     /// question before a deletion, then the one before a replacement; and none when there is none.
     func testTheAlertShowsTheMacsThreeOneAtATime() {

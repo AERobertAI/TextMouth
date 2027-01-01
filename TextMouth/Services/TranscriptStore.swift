@@ -56,6 +56,41 @@ enum TranscriptStore {
 
     // MARK: Reading
 
+    /// What a listener saw before agreeing to replace a transcript. Dates and
+    /// sizes can survive an edit, even one that changes every word. Keep only
+    /// the digest while the recognizer works, not a second copy of the book.
+    enum Revision: Equatable, Sendable {
+        case missing
+        case saved(String)
+
+        /// Identify the same bytes the sheet read or the install will displace.
+        init(_ bytes: Data?) {
+            self = bytes.map { .saved(FingerprintHasher.md5.digestOfData($0)) } ?? .missing
+        }
+
+        /// A first transcription can fill only an empty place. A replacement
+        /// needs the same transcript, including an unreadable later layout.
+        func requireUnchanged(_ bytes: Data?) throws {
+            guard self != Revision(bytes) else { return }
+            if bytes == nil { throw CocoaError(.fileNoSuchFile) }
+            throw OutsideTranscriptError.alreadyTranscribed
+        }
+    }
+
+    /// Read once. A second read for the digest could approve a different
+    /// transcript from the one the listener was told about.
+    static func review(
+        from directory: URL, using reader: SavedFile.Reader = SavedFile.readWithoutDownloading
+    ) -> (lookup: Lookup, revision: Revision) {
+        var revision = Revision.missing
+        let lookup = read(from: directory) { url in
+            let bytes = try reader(url)
+            revision = Revision(bytes)
+            return bytes
+        }
+        return (lookup, revision)
+    }
+
     /// The transcript in the package at `tmbDir`, read through `reader`:
     /// the app's leaves files only in the cloud there
     /// (`SavedFile.readWithoutDownloading`), and tests pass one that
