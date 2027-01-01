@@ -100,6 +100,25 @@ package enum SpreadsheetReader {
         }
     }
 
+    /// Only OpenDocument sheets with a hidden group need another reading
+    /// for B456. Use the same test of the bytes as import, since a sheet
+    /// saved with another kind's extension is still read by its own reader.
+    package static func hasHiddenGroups(in url: URL) -> Bool {
+        let content: Data
+        switch try? source(of: url) {
+        case .openDocument(let package):
+            guard let data = try? package.part(ODTDocumentReader.Package.contentPath) else { return false }
+            content = data
+        case .flatOpenDocument(let data):
+            content = data
+        default:
+            return false
+        }
+        let search = ODSReader.GroupSearch(data: content, file: ODTDocumentReader.Package.contentPath)
+        try? search.read()
+        return search.found
+    }
+
     // MARK: Telling the Kinds Apart
 
     /// Opens the file at `url` as the kind of spreadsheet its bytes show.

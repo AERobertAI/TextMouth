@@ -907,7 +907,9 @@ final class OnDiskContractTests: XCTestCase {
                     // A Keynote presentation's headings say their slides' numbers, as a deck's do (FR63).
                     "iworkKeynote": "1.1.1",
                     // Pictures marked as pictures (B258), and numbers with every digit (FU16).
-                    "iworkPages": "1.1.1", "iworkNumbers": "1.1.1", "spreadsheet": "1.1.1",
+                    "iworkPages": "1.1.1", "iworkNumbers": "1.1.1",
+                    // 1.1.2 skips hidden OpenDocument groups (B456).
+                    "spreadsheet": "1.1.2",
                 ]
                 return (name, raised[name] ?? "1.0.0")
             }),

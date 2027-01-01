@@ -79,17 +79,19 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
-    /// The old writer used Latin digits. Only a region that writes other
-    /// digits, and a possible number in a row, warrant reading the file.
+    /// In a sheet without hidden groups the old writer's Latin digits
+    /// warrant a new reading only in a region that writes other digits.
     func testOnlySheetsThatCanHaveDifferentDigitsNeedTheirFiles() throws {
+        let sheet = try makeODSPackage(content: odsContentXML(odsTable("Prices", odsRow(odsCell("Total")))))
         for format in [BookFormat.spreadsheet, .iworkNumbers, .iworkPages, .iworkKeynote] {
-            let book = Book(title: "Prices", format: format, filePath: "/Users/reader/Prices", md5Hash: "m", pageReaderVersion: "1.1.0")
+            let path = format == .spreadsheet ? sheet.path : "/Users/reader/Prices"
+            let book = Book(title: "Prices", format: format, filePath: path, md5Hash: "m", pageReaderVersion: "1.1.0")
             try InterfaceLanguage.withScope(language: "fa", region: "US") {
+                let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
+                XCTAssertFalse(changed("Total, 29"))
                 if format == .spreadsheet {
-                    XCTAssertFalse(PageReaderVersions.isOutdated(book))
+                    XCTAssertTrue(PageReaderVersions.isOutdated(book), "The old text cannot say if a group was hidden.")
                 } else {
-                    let changed = try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))
-                    XCTAssertFalse(changed("Total, 29"))
                     XCTAssertTrue(changed(PictureMarkdown.image("Port Description générée automatiquement.", source: "")))
                 }
             }
@@ -1594,7 +1596,13 @@ final class PagesUpgradeTests: XCTestCase {
             $0.replacingOccurrences(of: "!\\[([^\\]]*)\\]\\(<>\\)", with: "Picture: $1", options: .regularExpression)
                 .replacingOccurrences(of: "Speaker notes:\\s+", with: "Notes: ", options: .regularExpression)
         }
+        let stock = odsRow(odsCell("Cut length"))
+            + #"<table:table-row-group table:display="false">"# + odsRow(odsCell("Cost")) + "</table:table-row-group>"
+            + odsRow(odsCell("Finished length"))
+        let outline = try makeODSPackage(content: odsContentXML(odsTable("Stock", stock)))
         let cases: [(file: URL, stamp: String?, places: FixturePlaces, earlier: (@Sendable (String) -> String)?)] = [
+            (outline, "1.1.1", FixturePlaces(position: "Cut length", bookmark: "Finished length", skippedHeading: "Stock"),
+             { $0.replacingOccurrences(of: "Finished length", with: "Cost\n\nFinished length") }),
             (workbook, nil, FixturePlaces(position: "Marchetti", bookmark: "Lindqvist", skippedHeading: "Cards"),
              { $0.replacingOccurrences(of: "4111111111111111", with: "4.111111111E+15") }),
             (try copyOfFormatSample("pages/allotment-minutes.pages"), nil,

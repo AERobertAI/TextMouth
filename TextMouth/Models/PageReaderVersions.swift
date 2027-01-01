@@ -461,7 +461,9 @@ enum PageReaderVersions {
             // digits or more, which was read as an exponent, and a decimal of
             // more than ten have every digit (FU16).
             // At 1.1.1 the shared writer uses Arabic and Persian digits too (FU127).
-            return "1.1.1"
+            // At 1.1.2 the OpenDocument reader skips hidden groups (B456).
+            // Only a sheet with such a group needs its cells read again.
+            return "1.1.2"
         default:
             return nil
         }
@@ -664,6 +666,11 @@ enum PageReaderVersions {
         guard let stamp = book.pageReaderVersion, !stamp.contains(noteSeparator) else { return nil }
         let format = book.format
         let current = current(for: format)
+        if format == .spreadsheet, stamp == "1.1.0" || stamp == "1.1.1" {
+            let file = book.bookFileURL
+            let earlier = earlierChange(of: book, stamp: stamp, through: "1.1.1")
+            return { earlier?($0) == true || SpreadsheetReader.hasHiddenGroups(in: file) }
+        }
         guard let step = equationReaders[format], step.now == current else {
             return earlierChange(of: book, stamp: stamp, through: current)
         }
