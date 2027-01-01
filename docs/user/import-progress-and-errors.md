@@ -259,7 +259,9 @@ The Book Imported alert says what is missing:
 If none of the versions supplied for a chapter can be read, the import report lists that chapter once.
 An EPUB with no chapter that can be read is refused.
 TextMouth looks for damaged pictures only when it finds damage in a chapter, the contents list, or the ZIP's own list of files.
-So nothing is said of an EPUB that lost pictures and nothing else.
+So nothing is said of an EPUB that lost only pictures.
+
+A damaged .docx, .pptx or .xlsx file is added the same way, and the alert names its first unread part.
 
 ### Documents TextMouth's own readers can't read
 <!-- id: documents-textmouth-own-readers-cant; keys: rtf, rtfd, Word 97-2003, OpenDocument, Word 2003 XML, older than Word 6, damaged, unreadable; src: TextMouth/Parsers/DocumentReadFailure.swift, TextMouth/Parsers/DocumentSourceCheck.swift -->
