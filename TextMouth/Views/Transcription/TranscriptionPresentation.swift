@@ -17,6 +17,8 @@ struct TranscriptDeletionRequest: Identifiable, Equatable {
     let book: Book
     /// Whether the user edited the transcript.
     let isEdited: Bool
+    /// Which files this answer can remove. A preview has no files.
+    var reviewed: TranscriptDeletion.Review?
 }
 
 /// Asking to replace an audiobook's transcript with one from a transcript
@@ -276,6 +278,19 @@ final class TranscriptionPresenter: ObservableObject {
             )
             return
         }
+        // Take an edit saved before the command so the question can say
+        // that it goes too. A save after this look needs a new question.
+        let sessions = library.textEditSessions
+        let reviewed: TranscriptDeletion.Review
+        do {
+            reviewed = try await OffMainWork.runThrowing {
+                if case .hold(let pending) = sessions.settlePendingEdit(of: book) { throw pending }
+                return TranscriptDeletion.Review(in: book.tmbDirectory)
+            }
+        } catch {
+            notice = TranscriptionNotice(title: TranscriptionWording.deleteNoticeTitle, message: error.localizedDescription)
+            return
+        }
         var isEdited = false
         if case .found(let transcript) = await services.readTranscript(book).lookup {
             isEdited = transcript.editedAt != nil
@@ -285,7 +300,7 @@ final class TranscriptionPresenter: ObservableObject {
         guard deletion == nil else { return }
         deletionLibrary = library
         deletionWindow = window
-        deletion = TranscriptDeletionRequest(book: book, isEdited: isEdited)
+        deletion = TranscriptDeletionRequest(book: book, isEdited: isEdited, reviewed: reviewed)
     }
 
     /// Deletes the transcript the confirmation named, once the user has
@@ -293,7 +308,7 @@ final class TranscriptionPresenter: ObservableObject {
     /// The row stops saying "Transcribed", an open reader of the book stops
     /// showing the text, and VoiceOver hears it; a failure says why.
     func deleteConfirmed(_ request: TranscriptDeletionRequest) async {
-        guard let library = deletionLibrary else { return }
+        guard let library = deletionLibrary, let reviewed = request.reviewed else { return }
         let window = deletionWindow
         let services = services()
         if deletion?.id == request.id {
@@ -305,11 +320,17 @@ final class TranscriptionPresenter: ObservableObject {
         defer { TranscriptStore.rewriting.release([book.id]) }
         // The transcript's text goes with it: an edit of it is no longer
         // taken. An edit saved but not yet checked is taken first, and the
-        // session ends; if the deletion fails, the session begins again, so
-        // the user's later saves are still taken.
+        // session ends. Resume only if the primary transcript stayed.
         let wasEditing = await services.pauseTextEdit(book)
+        let remove = services.removeTranscriptFile
+        let deleted = TranscriptionWording.deleted(bookTitle: book.title)
+        var incomplete: Error?
         do {
-            _ = try await OffMainWork.runThrowing { try TranscriptStore.delete(for: book) }
+            _ = try await OffMainWork.runThrowing {
+                try TranscriptStore.delete(for: book, reviewed: reviewed, remove: remove)
+            }
+        } catch let error as TranscriptDeletion.Incomplete {
+            incomplete = error.cause
         } catch {
             if wasEditing { await services.resumeTextEdit(book) }
             notice = TranscriptionNotice(
@@ -320,7 +341,14 @@ final class TranscriptionPresenter: ObservableObject {
         }
         services.transcribedBooks.record(book.id, isTranscribed: false)
         library.bookUpdates.transcriptReplaced(bookID: book.id, with: nil)
-        services.announce(TranscriptionWording.deleted(bookTitle: book.title), window)
+        if let incomplete {
+            notice = TranscriptionNotice(
+                title: TranscriptionWording.deleteNoticeTitle,
+                message: SentenceWording.joined([deleted, incomplete.localizedDescription])
+            )
+        } else {
+            services.announce(deleted, window)
+        }
     }
 
     // MARK: Attach Transcript

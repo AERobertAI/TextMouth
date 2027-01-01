@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Delete Transcript (FR05): offered for one transcribed audiobook, it asks
 /// first, naming the book, then removes transcript.json, the content.md
@@ -210,6 +211,145 @@ final class TranscriptDeletionTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: TextMouthPaths.transcriptPath(in: book.tmbDirectory).path))
         XCTAssertEqual(store.note(for: book.id), .transcribed)
         XCTAssertEqual(announcements.messages, [])
+    }
+
+    /// A refusal before the primary goes leaves even the backup. A later
+    /// refusal must still clear both the row and the open reader, without
+    /// reopening the editor on a text the book no longer has.
+    func testRefusingEachFileInTurnKeepsTheReaderAndLibraryInStep() async throws {
+        let world = try makeIntegrationWorld("Partial transcript deletion")
+        let files = [TextMouthPaths.transcriptFileName, TextMouthPaths.transcriptBeforeCleanupFileName, TextMouthPaths.contentMarkdownFileName]
+        for refused in files {
+            let book = try world.makeSilentAudioBook(title: "Receipts \(refused)", trackDurations: [3, 2])
+            let original = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+            try TranscriptStore.install(original, for: book)
+            let backup = TextMouthPaths.transcriptBeforeCleanupPath(in: book.tmbDirectory)
+            try TranscriptStore.encoded(original).write(to: backup)
+            let reader = world.openReader(for: book)
+            let loaded = await eventuallyHolds { !reader.isLoading }
+            XCTAssertTrue(loaded)
+            XCTAssertNotNil(reader.content?.transcript)
+            let store = TranscribedBooks()
+            store.record(book.id, isTranscribed: true)
+            let resumed = CallLog<UUID>()
+            let announcements = SheetAnnouncements()
+            let presenter = TranscriptionPresenter(services: {
+                var services = self.makeSheetServices(
+                    transcript: .found(original), transcribedBooks: store, pauseTextEdit: { _ in true },
+                    resumeTextEdit: { resumed.record($0.id) }, announcements: announcements
+                )
+                services.removeTranscriptFile = { url in
+                    if url.lastPathComponent == refused {
+                        throw CocoaError(.fileWriteNoPermission, userInfo: [NSFilePathErrorKey: refused])
+                    }
+                    try FileManager.default.removeItem(at: url)
+                }
+                return services
+            })
+            await presenter.confirmDeletion(of: book, library: world.library, window: nil)
+            await presenter.deleteConfirmed(try XCTUnwrap(presenter.deletion))
+
+            let retained = refused == TextMouthPaths.transcriptFileName
+            XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), retained ? .found(original) : .missing)
+            XCTAssertEqual(reader.content?.transcript != nil, retained)
+            XCTAssertEqual(store.contains(book.id), retained)
+            XCTAssertEqual(resumed.calls, retained ? [book.id] : [])
+            XCTAssertEqual(announcements.messages, [])
+            let notice = try XCTUnwrap(presenter.notice)
+            XCTAssertEqual(notice.message.hasPrefix(TranscriptionWording.deleted(bookTitle: book.title)), !retained)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: backup.path), retained || refused == backup.lastPathComponent)
+            let text = TextMouthPaths.contentMarkdownPath(in: book.tmbDirectory)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: text.path), retained || refused == text.lastPathComponent)
+            let record = try BookInfo.load(from: book.tmbDirectory)
+            XCTAssertEqual(record.contentIndex?.transcript != nil, retained)
+        }
+    }
+
+    /// A yes covers the version named in the question. A sync or an
+    /// editor can still save before the pause returns.
+    func testAnEditAfterTheQuestionSurvivesDelete() async throws {
+        let world = try makeIntegrationWorld("Delete after another edit")
+        let book = try world.makeSilentAudioBook(title: "Receipts", trackDurations: [3, 2])
+        let original = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+        try TranscriptStore.install(original, for: book)
+        let resumed = CallLog<UUID>()
+        let presenter = TranscriptionPresenter(services: {
+            self.makeSheetServices(transcript: .found(original), pauseTextEdit: { _ in true },
+                                   resumeTextEdit: { resumed.record($0.id) })
+        })
+        await presenter.confirmDeletion(of: book, library: world.library, window: nil)
+        let request = try XCTUnwrap(presenter.deletion)
+        var changed = original
+        changed.editedAt = TranscriptFixtures.date
+        try TranscriptStore.install(changed, for: book)
+        await presenter.deleteConfirmed(request)
+        XCTAssertNotNil(presenter.notice)
+        XCTAssertEqual(resumed.calls, [book.id])
+        XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(changed))
+    }
+
+    /// Keep a model containing just the last accepted version, or none.
+    /// Change the order of offers, edits, failed saves, cancellations and
+    /// deletes. Read the sandbox package afresh after every decision.
+    func testOnlyTheVersionInTheQuestionCanBeReplacedOrDeleted() async throws {
+        enum Step: CaseIterable, Sendable { case offer, replace, arrive, editWhileRunning, cancel, failSave, delete, editBeforeDelete }
+        let world = try makeIntegrationWorld("Transcript decisions")
+        let book = try world.makeSilentAudioBook(title: "Receipts", trackDurations: [3, 2])
+        let original = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+        var generator = SeededGenerator(state: 0x474_475_476_473)
+        var expected: Transcript?
+        for (number, step) in (0..<4).flatMap({ _ in Step.allCases.shuffled(using: &generator) }).enumerated() {
+            // A distinct version for every save, even when the words repeat.
+            var edited = original
+            edited.editedAt = TranscriptFixtures.date.addingTimeInterval(Double(number + 1))
+            let version = edited
+            switch step {
+            case .arrive:
+                try TranscriptStore.install(version, for: book)
+                expected = version
+            case .delete, .editBeforeDelete:
+                guard expected != nil else { continue }
+                let presenter = TranscriptionPresenter(services: {
+                    var services = self.makeSheetServices()
+                    services.readTranscript = { TranscriptStore.review(from: $0.tmbDirectory) }
+                    return services
+                })
+                await presenter.confirmDeletion(of: book, library: world.library, window: nil)
+                let request = try XCTUnwrap(presenter.deletion)
+                if step == .editBeforeDelete { try TranscriptStore.install(version, for: book) }
+                await presenter.deleteConfirmed(request)
+                expected = step == .delete ? nil : version
+            default:
+                let center = makeScriptedCenter(script: TranscriptionUIScripts.twoTracks, install: { _, book, reviewed in
+                    if step == .failSave {
+                        return try TranscriptStore.install(version, for: book, reviewed: reviewed,
+                                                           saveIndex: { _, _ in throw CocoaError(.fileWriteOutOfSpace) })
+                    }
+                    return try TranscriptStore.install(version, for: book, reviewed: reviewed)
+                })
+                var services = makeSheetServices(center: center)
+                services.readTranscript = { TranscriptStore.review(from: $0.tmbDirectory) }
+                let sheet = TranscriptionSheetModel(request: .book(book), library: world.library,
+                                                    startsAtOnce: step == .offer, services: services)
+                await sheet.load()
+                let asksAgain = step == .offer && expected != nil
+                if step != .offer { sheet.transcribe() }
+                XCTAssertEqual(center.current == nil, asksAgain)
+                if step == .cancel { center.cancel() }
+                if step == .editWhileRunning {
+                    // This is a different save from the recognizer's version.
+                    var newer = original
+                    newer.editedAt = TranscriptFixtures.date.addingTimeInterval(Double(number + 100))
+                    try TranscriptStore.install(newer, for: book)
+                    expected = newer
+                }
+                let ended = await eventuallyHolds { center.current == nil }
+                guard ended else { return XCTFail("step \(number) never ended") }
+                if step == .replace || (step == .offer && !asksAgain) { expected = version }
+            }
+            XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), expected.map(TranscriptStore.Lookup.found) ?? .missing,
+                           "step \(number), \(step)")
+        }
     }
 
     /// The confirmation's words, saying when the user's edits go too.

@@ -65,6 +65,9 @@ struct TranscriptionSheetServices {
     var center: TranscriptionJobCenter
     /// Which books the library rows call transcribed.
     var transcribedBooks: TranscribedBooks
+    /// Remove one file of a confirmed deletion. Tests can refuse a single
+    /// step without changing the permissions of a whole book.
+    var removeTranscriptFile: @Sendable (URL) throws -> Void = { try FileManager.default.removeItem(at: $0) }
     /// Settles and ends the Edit Text session of a book whose transcript
     /// goes (an edit saved but not yet checked is taken first); whether the
     /// book was being edited.

@@ -863,15 +863,13 @@ final class TranscriptEditTests: XCTestCase {
 
     // MARK: - Changes That Rewrite the Transcript
 
-    /// Delete Transcript with an edit saved but not yet checked takes the
-    /// edit first (VoiceOver hears "Text updated"), then deletes the
-    /// transcript and ends the session, rather than racing a running check
-    /// that could bring the transcript back.
+    /// Delete Transcript takes a pending edit before asking. VoiceOver
+    /// hears "Text updated" and the question now mentions that edit.
     func testDeleteTranscriptTakesAPendingEditThenEndsTheSession() async throws {
         let world = try makeIntegrationWorld("Transcript Edit Then Delete")
         let book = try world.makeSilentAudioBook(title: "Breakwater Notes", trackDurations: [3, 2])
         try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks), for: book)
-        let editor = makeEditor()
+        let editor = makeEditor(sessions: world.library.textEditSessions)
         defer { editor.editor.endAll() }
         let announcements = AnnouncementCapture()
         defer { announcements.stop() }
@@ -887,15 +885,19 @@ final class TranscriptEditTests: XCTestCase {
         let store = TranscribedBooks()
         store.record(book.id, isTranscribed: true)
         let presenter = TranscriptionPresenter(services: {
-            self.makeSheetServices(
+            var services = self.makeSheetServices(
                 transcribedBooks: store,
                 pauseTextEdit: { await editor.editor.pauseEditing(of: $0) },
                 resumeTextEdit: { await editor.editor.resumeEditing(of: $0) },
                 announcements: sheetAnnouncements
             )
+            services.readTranscript = { TranscriptStore.review(from: $0.tmbDirectory) }
+            return services
         })
         await presenter.confirmDeletion(of: book, library: world.library, window: nil)
         let request = try XCTUnwrap(presenter.deletion)
+        XCTAssertTrue(request.isEdited)
+        XCTAssertTrue(editor.sessions.isEditing(book.id), "asking should leave editing open")
 
         await presenter.deleteConfirmed(request)
 
