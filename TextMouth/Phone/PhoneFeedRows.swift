@@ -257,10 +257,13 @@ enum PhoneFeedRows {
         /// folder's heading and entries. Never a reading position, so a
         /// checkpoint changes nothing here.
         var signature: [String] {
-            var words = feeds.map(\.label)
+            // A replacement may have the same title, counts and item IDs.
+            // Every command still needs the ID of the surviving feed.
+            var words = feeds.map { "feed:\($0.id):\($0.label)" }
             words += heldFeedCounts.map { "held:\($0.key.uuidString):\(FeedWording.countsPhrase($0.value))" }.sorted()
             words += feedsBelow.map { "below:\($0.key.uuidString):\($0.value)" }.sorted()
             if let folder {
+                words.append("folder:\(folder.feedID)")
                 words.append(FeedWording.sectionTitle(folder.listing.noun, count: folder.listing.entries.count, total: folder.listing.total))
                 words.append(folder.summary.counts)
                 words.append(folder.summary.check.visible)

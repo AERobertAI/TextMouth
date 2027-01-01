@@ -396,6 +396,67 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertEqual(rows.sections.first?.rows.first?.title, "Novels")
     }
 
+    /// Sync folds two same-named folders into the older one. Only the ID
+    /// changes. Activate the visible row after that publication alone,
+    /// with the ordinary list and a title search both already open.
+    func testAFoldedFolderOpensUnderItsSurvivingID() throws {
+        let local = BookFolder(name: "Schedules")
+        let model = PhoneLibraryFixture.model(books: [], folders: [local])
+        let root = PhoneLibraryFixture.rows(of: model)
+        let search = PhoneLibraryFixture.rows(of: model)
+        search.search(for: "sched")
+        let survivor = UUID()
+        let entries = SyncTestFixtures.registers([
+            SyncTestFixtures.entry(.folder(survivor, .presence), .bool(true), wall: 1),
+            SyncTestFixtures.entry(.folder(survivor, .name), .string(local.name), wall: 1),
+        ])
+        let plan = SyncFolderPlan(library: model.library, entries: entries.entries)
+        XCTAssertEqual(plan.redirect[local.id], survivor)
+        XCTAssertEqual(plan.folders.map(\.fullPath), [local.fullPath])
+        XCTAssertEqual(root.rowIDs, [.folder(local.id)])
+        XCTAssertEqual(search.rowIDs, [.folder(local.id)])
+        model.library.folders = plan.folders
+        drainMainQueue()
+        for rows in [root, search] {
+            guard case .folder(let id) = rows.rowIDs.first else { return XCTFail("No folder row") }
+            XCTAssertEqual(id, survivor)
+            XCTAssertEqual(rows.libraryFolder(id)?.fullPath, local.fullPath)
+            XCTAssertNil(rows.libraryFolder(local.id))
+            XCTAssertEqual(rows.folderRotorEntries().map(\.id), [.folder(survivor)])
+        }
+    }
+
+    /// Two feeds can use the same title and even the same item ID. The
+    /// commands on each row must still address the feed that remains.
+    func testAnIdenticalFeedReplacementChangesBothRowIDs() throws {
+        let folder = BookFolder(name: "Reports")
+        let model = PhoneLibraryFixture.model(books: [], folders: [folder])
+        var environment = FeedEnvironment.app
+        environment.records = .folder(try makeSandboxDirectory("PhoneFeedReplacement"))
+        environment.preferences = makeSandboxedPreferences("PhoneFeedReplacement")
+        environment.fetchStateFolder = nil
+        environment.finishedBooksSource = nil
+        let center = makeFeedEngine(on: environment)
+        model.feedEngine = center
+        let url = try XCTUnwrap(URL(string: "https://example.org/reports"))
+        let now = Date()
+        let old = Feed(feedURL: url, folderID: folder.id, subscribedDate: now)
+        let new = Feed(feedURL: url, folderID: folder.id, subscribedDate: now)
+        let item = FeedItem(id: "one", title: "Timetables", firstSeen: now)
+        center.store.add(FeedRecord(feed: old, items: [item]))
+        let root = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(category: .allItems, folderPath: ""))
+        let child = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(category: .folders, folderPath: folder.fullPath))
+        XCTAssertTrue(root.contains(.feed(old.id)))
+        XCTAssertTrue(child.contains(.feedItem(feedID: old.id, itemID: item.id)))
+        center.store.remove(old.id)
+        center.store.add(FeedRecord(feed: new, items: [item]))
+        drainMainQueue()
+        XCTAssertTrue(root.contains(.feed(new.id)))
+        XCTAssertTrue(child.contains(.feedItem(feedID: new.id, itemID: item.id)))
+        XCTAssertFalse(root.contains(.feed(old.id)))
+        XCTAssertFalse(child.contains(.feedItem(feedID: old.id, itemID: item.id)))
+    }
+
     /// A folder's count changing is a change of the list.
     func testAFolderCountChangeRepublishes() throws {
         let model = PhoneLibraryFixture.model(

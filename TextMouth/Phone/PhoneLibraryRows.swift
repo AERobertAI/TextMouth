@@ -117,6 +117,12 @@ final class PhoneLibraryRows: ObservableObject {
         })
     }
 
+    /// Resolve the ID the listener activated against the current library.
+    /// An older menu cannot act on a different folder at the same path.
+    func libraryFolder(_ folderID: UUID) -> BookFolder? {
+        library.library.folders.first { $0.id == folderID }
+    }
+
     /// A folder offered on opening Move may have gone away during sync.
     /// Library Root has no folder record.
     func hasDestination(_ path: String) -> Bool {
@@ -646,7 +652,7 @@ final class PhoneLibraryRows: ObservableObject {
         /// The list's signature.
         var signature: Signature {
             Signature(
-                folders: folders.map { Signature.FolderEntry(path: $0.fullPath, name: $0.name) },
+                folders: folders.map { Signature.FolderEntry(id: $0.id, path: $0.fullPath, name: $0.name) },
                 feeds: feeds.signature,
                 books: books.map {
                     Signature.BookEntry(
@@ -666,8 +672,9 @@ final class PhoneLibraryRows: ObservableObject {
     /// rows in order and the words that name them, never a reading position.
     /// Folder counts are added as the folders are read.
     private struct Signature: Equatable {
-        /// A folder listed, by its place and its name.
+        /// A sync fold can change only the ID that Open and the rotor use.
         struct FolderEntry: Equatable {
+            let id: UUID
             let path: String
             let name: String
         }

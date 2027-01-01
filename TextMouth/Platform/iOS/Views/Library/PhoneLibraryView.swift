@@ -908,14 +908,9 @@ struct PhoneLibraryView: View {
     /// Pushes the folder `folderID`, by its path now. Back returns focus to
     /// its row.
     private func openFolder(_ folderID: UUID) {
-        guard let folder = libraryFolder(folderID) else { return }
+        guard let folder = rows.libraryFolder(folderID) else { return }
         leave(PhoneFeedFocusRequest(row: .folder(folderID), successor: nil, oldRows: rows.rowIDs))
         model.path.append(.folder(path: folder.fullPath))
-    }
-
-    /// The library's folder `folderID`, or nil once it has gone.
-    private func libraryFolder(_ folderID: UUID) -> BookFolder? {
-        library.library.folders.first { $0.id == folderID }
     }
 
     /// Remembers the row focus returns to, and puts the keyboard down, keeping
@@ -1569,7 +1564,7 @@ struct PhoneLibraryView: View {
             open(.exportFolder(selection), from: .row(row.id))
             return
         }
-        guard let folder = libraryFolder(folderID) else { return }
+        guard let folder = rows.libraryFolder(folderID) else { return }
         let shown: PhoneLibraryFolderSheet
         switch action {
         case .folderSettings:
