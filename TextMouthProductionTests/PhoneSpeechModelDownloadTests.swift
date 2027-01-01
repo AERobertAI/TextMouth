@@ -144,7 +144,7 @@ final class PhoneSpeechModelDownloadTests: XCTestCase {
         services.languagesToTry = { [language] }
         services.modelStatus = { _ in await status.answer() }
         services.installer = installer
-        services.readTranscript = { _ in .missing }
+        services.readTranscript = { _ in (.missing, .missing) }
         services.isTextInCloud = { _ in false }
         services.center = TranscriptionJobCenter()
         services.announce = { _, _ in }

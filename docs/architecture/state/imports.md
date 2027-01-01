@@ -139,7 +139,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
 Each selection in Files or delivery from another app gets one `PhoneImportCopyRun`.
 For a multiple selection with a playlist, CUE sheet or correction, `PhoneImportWording.starting` counts files because the number of books depends on their contents.
 
-- `copyPlaces` pairs a correction with the first WavPack recording of the same stem and source folder.
+- `copyPlaces` pairs a correction with the WavPack recording of the same stem and source folder, by the exact spelling first.
   A different audio format with the same stem cannot take the correction.
 - `scratchFolders` mirrors selected lists, audio and companions under the outermost selected list's parent in a fresh scratch directory.
   Only the selected paths determine where copies go.

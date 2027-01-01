@@ -4553,10 +4553,19 @@ enum FileImportService {
         named name: String, files: [String], in directory: URL
     ) throws -> ArchiveLeftovers {
         let list = try arrangeByTrackList(among: files, in: directory)
-        let others = booksLeftOut(besideDAISYBook: nil, in: files, under: directory) { path in
+        var others = booksLeftOut(besideDAISYBook: nil, in: files, under: directory) { path in
             if path == list { return true }
             guard let format = formatByName(of: path) else { return false }
             return format == .audio || format.captionFormat != nil
+        }
+        // A hybrid plays without its corrections. Account for each one
+        // before conversion removes its source, even if its owner is unclear.
+        if let ending = OwnAudioFormat.wavPack.companionExtension,
+           files.contains(where: { ($0 as NSString).pathExtension.lowercased() == ending }) {
+            let items = files.map { directory.appendingPathComponent($0, isDirectory: false) }
+            let remaining = OwnAudioConverter.droppingCorrectionsChosenWithTheirAudio(items)
+            others += remaining.filter { $0.pathExtension.lowercased() == ending }.map(\.lastPathComponent)
+            others.sortStably { $0.localizedStandardCompare($1) == .orderedAscending }
         }
         return ArchiveLeftovers(archiveName: name, isOfDAISYBook: false, trackList: list, otherBooks: others)
     }

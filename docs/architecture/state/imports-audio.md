@@ -151,7 +151,8 @@ What it gives is written into staging as an ordinary manifest without pauses, so
   OwnAudioConverter.write decodes block by block (framesPerAppend) into an AVAssetWriter that sees only PCM made here.
   A lossless source is written as Apple Lossless at its depth, a source of 17 to 20 bits at 24 (appleLosslessBitDepth, since the writer's 20-bit files fail the media check), a float at 24, and a hybrid WavPack file without its .wvc as AAC.
   More than two channels are mixed to stereo (OwnAudioSamples.stereo).
-- `OwnAudioConverter.companion(of:)` finds the matching `.wvc` beside a `.wv`.
+- `OwnAudioConverter.companion(of:)` finds the matching `.wvc` beside a `.wv`, [as a Kindle book's page file is found](imports-kindle.md#page-files-apnx).
+  A `.wvc` in an audiobook's archive that fits no track keeps the archive (`audioArchiveLeftovers`).
   The import copies, keeps or removes both together.
   `OwnAudioError.companionDamaged` names a bad correction.
 - Untrusted input: OwnAudioBytes reads with pread(2) and never maps a file, every read is bounds-checked, arithmetic wraps or converts with checks, and each loop is limited by what the file holds, so a crafted file ends in an OwnAudioError, never a trap.
