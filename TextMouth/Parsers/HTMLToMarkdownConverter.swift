@@ -366,14 +366,16 @@ package enum HTMLToMarkdownConverter {
         // Non-content elements are ignored without running selector queries.
         // Content outside the rendered reading flow (the hidden attribute, page
         // lists, and landmarks) contributes no words, headings, or destinations.
-        guard !context.readingFlow.excludes(element, tag: tag) else { return }
+        // Only a film or a recording is a destination, though without words.
+        let isMedia = context.readingFlow.isMedia(element, tag: tag)
+        guard isMedia || !context.readingFlow.excludes(element, tag: tag) else { return }
         context.tally?.count(tag: tag)
 
         // Keep the element's words apart from its neighbors' exactly where the
         // direct reader does (HTMLReadingBoundary): a block is a paragraph of
         // its own, and a table cell, ins, del, or s is at least a word of its
         // own. A line break is its own boundary, the hard break it writes.
-        let boundary: HTMLReadingBoundary = tag == "br" ? .none : .of(element, tag: tag)
+        let boundary: HTMLReadingBoundary = tag == "br" || isMedia ? .none : .of(element, tag: tag)
         separate(at: boundary, in: &result, context: context)
 
         // Preserve a TOC target, and the page an element begins (PG05), in the
@@ -387,6 +389,7 @@ package enum HTMLToMarkdownConverter {
         for marker in destinationMarkers(for: element, tag: tag, page: page, context: context) {
             emit(marker, inline: boundary != .paragraph, into: &result, context: context)
         }
+        guard !isMedia else { return }
         // A page-break element's own text that is no more than its page's
         // own label (the page's number, or its twin in the other numbering),
         // named or not, is not read, so its children are not converted. Any
@@ -764,12 +767,14 @@ package enum HTMLToMarkdownConverter {
         var enclosed = EnclosedDestinations()
         guard !context.headingTargets.isEmpty || context.mayHoldPages else { return enclosed }
         for child in container.getChildNodes() {
-            guard let element = child as? Element,
-                  !context.readingFlow.excludes(element) else { continue }
+            guard let element = child as? Element else { continue }
             let tag = element.tagName().lowercased()
+            let isMedia = context.readingFlow.isMedia(element, tag: tag)
+            guard isMedia || !context.readingFlow.excludes(element, tag: tag) else { continue }
             let isBreak = isPageBreakElement(element, context: context)
             let page = pageMarker(for: element, tag: tag, isPageBreak: isBreak, context: context)
             enclosed.markers += destinationMarkers(for: element, tag: tag, page: page, context: context)
+            guard !isMedia else { continue }
             if !isBreak || readsOwnText(ofPageBreak: element, page: page) {
                 let inner = destinationMarkers(inside: element, context: context)
                 enclosed.markers += inner.markers

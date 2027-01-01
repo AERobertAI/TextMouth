@@ -451,6 +451,19 @@ final class EPUBMediaOverlayTests: XCTestCase {
         }
     }
 
+    /// A heading can lead to a song in the text, which has no words to read.
+    /// It begins where the song stands.
+    func testAHeadingCanLeadToARecordingInTheText() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("one", #"<p id="a">One.</p><p><audio id="song">No sound.</audio></p><p id="b">Two.</p>"#,
+                     pars: [Par("one.xhtml#a", 0, 1), Par("one.xhtml#b", 1, 2)])
+        ])
+        fixture.contents = ##"<li><a href="one.xhtml">One</a></li><li><a href="one.xhtml#song">Song</a></li>"##
+        XCTAssertEqual(outline(of: try narration(of: fixture)), [
+            "1 One, OEBPS/audio/voice.wav 0.0-1.0", "1 Song, OEBPS/audio/voice.wav 1.0-2.0",
+        ])
+    }
+
     /// A heading whose element is missing starts with its document, one
     /// whose document is missing is left out, and an NCX beside the
     /// navigation document adds none.
