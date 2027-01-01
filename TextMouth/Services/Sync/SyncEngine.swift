@@ -428,6 +428,13 @@ actor SyncEngine {
         // A privacy change must also travel on the first record after
         // relaunch. An ordinary merge ignores an anchor-only difference.
         projection.retirePrivateValues(from: baseline, in: &changes)
+        // A file's further authors that stand beside a typed one here are of that credit. The store can still have them as
+        // the file's, as where the baseline was lost, and the other devices keep those away from a typed author (B396).
+        let credited = projection.byHand.filter { key in
+            guard case .bookValue(let id, BookSharedValues.coauthors.name) = key, changes[key] == nil else { return false }
+            return registers.entries[key]?.byHand == false && registers.entries[.book(id, .author)]?.byHand == true
+        }
+        for key in credited { changes[key] = projection.values[key] }
 
         // A device with receipts sends only explicit book removals. The
         // engine's standalone histories model edits directly, without a host.
@@ -523,6 +530,7 @@ actor SyncEngine {
         // this device held, is as old as can be.
         let isReadFromFile = { (key: SyncKey) in key.isReadFromFile && !projection.byHand.contains(key) }
         let replaced = { [baseline, registers] (key: SyncKey) -> SyncStamp? in
+            if credited.contains(key) { return registers.entries[key]?.stamp }
             guard isReadFromFile(key), let held = baseline.values[key], let entry = registers.entries[key],
                   SyncValueCoding.isSame(held, entry.value, for: key) else { return nil }
             return entry.stamp

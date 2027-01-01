@@ -332,22 +332,17 @@ final class SyncTwoDeviceTests: XCTestCase {
         for losesBaseline in [false, true] {
             var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-typed-author-\(losesBaseline)"))
             let book = SyncTestFixtures.book(title: "Tide Tables", author: "From the File")
-            func typing(_ name: String, in library: Library) -> Library {
-                var library = library
-                library.edit(book.id) { $0.applyMetadataEdit(Book.MetadataEdit(opened: [.author: $0.author], saved: [.author: name])) }
-                return library
-            }
             let saved = SyncTestFixtures.library(books: [book])
             var onMac = try await world.sync(world.mac.engine, holding: saved).library
             _ = try await world.sync(world.phone.engine, holding: saved)
             try FileManager.default.removeItem(at: world.phone.files.baselineURL)
             try world.restart(\.phone)
-            var onPhone = typing("Typed Before", in: saved)
+            var onPhone = typing("Typed Before", as: book.id, in: saved)
             try await world.phone.engine.record(library: onPhone)
             let recorded = world.phone.files.loadBaseline()
             onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
             XCTAssertEqual(onPhone.books.first?.author, "From the File")
-            onMac = typing("Typed on the Mac", in: onMac)
+            onMac = typing("Typed on the Mac", as: book.id, in: onMac)
             try await world.mac.engine.record(library: onMac)
             if losesBaseline {
                 try world.phone.files.saveBaseline(recorded)
@@ -359,6 +354,37 @@ final class SyncTwoDeviceTests: XCTestCase {
             onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
             XCTAssertEqual([onMac, onPhone].map { $0.books.first?.author }, ["Typed on the Mac", "Typed on the Mac"])
         }
+    }
+
+    /// `library` once a person typed `name` as the author of the book `id`.
+    private func typing(_ name: String, as id: UUID, in library: Library) -> Library {
+        var library = library
+        library.edit(id) { $0.applyMetadataEdit(Book.MetadataEdit(opened: [.author: $0.author], saved: [.author: name])) }
+        return library
+    }
+
+    /// The Mac read two authors in a book's file, and the iPhone's typed one stood alone. Typed over on the Mac too, just as it
+    /// lost its baseline, the file's second author stands beside the iPhone's there, and has to on the iPhone.
+    func testAFilesAuthorBesideATypedOneReachesTheDeviceWhereThatStoodAlone() async throws {
+        var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("two-devices-typed-credit"))
+        let book = SyncTestFixtures.book(title: "Tide Tables", author: "From the File")
+        var onMac = SyncTestFixtures.library(books: [book])
+        var onPhone = typing("Typed on the iPhone", as: book.id, in: onMac)
+        onMac.edit(book.id) { $0.details.authors = ["From the File", "Nadia Sato"] }
+        onMac = try await world.sync(world.mac.engine, holding: onMac).library
+        onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
+        XCTAssertEqual(onPhone.books.first?.authorNames, ["Typed on the iPhone"])
+        try FileManager.default.removeItem(at: world.mac.files.baselineURL)
+        try world.restart(\.mac)
+        onMac = typing("Typed on the Mac", as: book.id, in: onMac)
+        for _ in 0..<2 {
+            onMac = try await world.sync(world.mac.engine, holding: onMac).library
+            onPhone = try await world.sync(world.phone.engine, holding: onPhone).library
+        }
+        let credit = ["Typed on the iPhone", "Nadia Sato"]
+        XCTAssertEqual([onMac, onPhone].map { $0.books.first?.authorNames }, [credit, credit])
+        let sent = try await world.mac.engine.record(library: onMac).recorded
+        XCTAssertEqual(sent, 0, "once is enough")
     }
 
     /// Neither the Mac's library nor the book's own record can be saved after three merges in a row. What they brought is in
