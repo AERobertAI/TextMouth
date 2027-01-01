@@ -13,7 +13,8 @@ One sheet holds everything about a book on both apps, from the Library and over 
   It reads everything again after each change of the library, the settings, or the reader, and publishes its `Shown` only when that differs, since a playing reader publishes about once a second (PERF30).
   It holds the book's one `BookInfoRereadModel` and `TranscriptBookInfoModel`, so a row that is scrolled away keeps its work.
 - `BookSettingsSheet` is the frame, the rows, and VoiceOver's landing on the voice or the audio speed; `BookSettingsRows.swift` has the rows about the file.
-  Over a reader it is `ReaderBookSettingsSheet`, which doesn't observe the reader.
+  Over a Mac reader it is `ReaderBookSettingsSheet`, which doesn't observe the reader.
+  On the iPhone, [Book Actions](../platforms-phone-reader.md#book-actions-the-timer-control-and-the-skips) keeps the chosen book even if its reader closed.
   On the Mac VoiceOver said the voice, or an audiobook's speed, once and whole in 45 of 45 openings from the reader, and was on the button again after Edit Details… in 11 of 11 (`book-settings-focus-2`).
 - A reader's own copy of its book never hears that the book was opened, so the model takes that date from the library's row.
 - Edit Details… opens `BookDetailsEditor` on the Mac and `PhoneBookDetailsEditor` on the iPhone, the only part that waits for a Save ([Hand edits](package-records.md#hand-edits)).

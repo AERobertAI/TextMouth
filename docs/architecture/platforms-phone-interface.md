@@ -39,20 +39,19 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 ## Book content: PhonePassagePolicy
 <!-- id: phone-passage-policy; keys: page turn, Read All, causesPageTurn, Follow in Braille, Move VoiceOver to the spoken paragraph, Cover chapter, accessibilityScroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/PhonePassagePolicyTests.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift, TextMouth/Phone/PhoneReaderSnapshot.swift, TextMouthiOSTests/PhoneBookTextViewTests.swift -->
 
-- `PhonePassagePolicy` decides what passage Book content holds and when it changes.
-  It is a plain type, so the Mac's tests cover every rule.
-- `placeToShow(chapter:offset:chapterCount:hasWords:)` says where the passage is taken from.
-  - If the reading place's chapter has words to say, the passage is taken from that place.
-  - If not, it is taken from the start of the next chapter that has words, which is where Play would begin reading.
-  - If no chapter from there on has words, the answer is nil, and Book content keeps its stand-in.
-- It is needed because a Project Gutenberg EPUB opens at its "Cover", a chapter that is only an image, and Book content was blank there.
-  - `hasWords` uses `ReaderViewModel.hasSpeakableText`, which is playback's own rule.
-  - The search is `ReaderViewModel.nextSpeakableChapterIndex`, the same forward-only search that playback makes over silent chapters.
+- The Mac's tests cover the plain type `PhonePassagePolicy`.
+- `placeToShow(chapter:offset:chapterCount:hasWords:)` takes the passage from the reading place if its chapter has words (`ReaderViewModel.hasSpeakableText`).
+  - At a silent chapter, such as a Project Gutenberg EPUB's cover image, it finds the next chapter with words, as Play does (`ReaderViewModel.nextSpeakableChapterIndex`).
+  - With none ahead, it returns nil and Book content keeps its stand-in.
   - The Mac's Book content still shows nothing at such a chapter.
     Whether the Mac should do the same is an open question to the user.
-- `passage(in:at:maximumLength:)` begins at the start of the sentence at the place and holds up to 20,000 characters.
-  - Where that sentence is too long for the passage to reach the place, as in a long paragraph of Thai, which marks no sentence's end, it begins at the place itself, or no page turn would get further.
-  - `pageTarget` begins the next page at the first word after this one, past the white space that belongs to its last sentence.
+- `passage(in:at:maximumLength:transcriptStart:)` begins at the sentence holding the place.
+  - If 20,000 UTF-16 units would fall short, the passage starts at the place itself, or shows the chapter's ending for a place past the last word.
+  - `Paging.turn` fits the next passage against the edge of the one shown and reads chapter texts lazily, skipping silent chapters.
+  - It keeps just the chapter and range of each page, so reversing a turn returns the exact passage, even after a short page.
+    `PhoneBookTextView.showPlace` starts a fresh run when the text follows the book again.
+  - Breaks that would fill a page by themselves go with the words beside them.
+    `Page.visibleText` leaves excess padding out of the text view and keeps the chapter indices for the highlight, the page's time and Listen from Here.
   - The Sentences rotor finds the sentence before as a skip back does (`ReaderViewModel.previousStart(in:before:by:)`), past a paragraph break too.
 - `turnEffect(isPlaying:)` says what a page turn does.
   A page turn comes from the three-finger swipe or from VoiceOver's Read All.
@@ -72,7 +71,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
     Until focus leaves, the pages and places are those of the text VoiceOver is in (`PhoneBookTextView.shownContent`).
   - The book loading, focus leaving, and the listener's own request always change it.
 - An audiobook with a transcript shows the transcript, as on the Mac (`ReaderViewModel.shownText`).
-  - The passage begins at the transcript's own sentence (`transcriptSentenceStart`), since captions may have no mark at a sentence's end.
+  - Read All and Previous use `transcriptSentenceStart` to keep timed entries together where they fit.
+    Through one long timed entry the page advances and the time stays the same.
   - Its place counts time, so a page turned and Listen from Here go to the time the sentence there was heard (`ReaderViewModel.cursor(atTextOffset:chapterIndex:of:in:)`).
 
 ### Book content as one element
