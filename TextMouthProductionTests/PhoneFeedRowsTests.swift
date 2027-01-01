@@ -193,6 +193,48 @@ final class PhoneFeedRowsTests: XCTestCase {
 
     // MARK: - A Feed's Folder
 
+    /// Title search spans the Library. Episodes keep their actions,
+    /// articles from a second feed can share an item ID, and neither a
+    /// feed's name nor an item's body counts as a matching item title.
+    func testTitleSearchFindsDownloadedAndUndownloadedFeedRows() async throws {
+        let world = try FeedTestWorld(self, label: "PhoneFeedTitleSearch")
+        let feed = try await subscribe(world, title: "Atlas", path: "/atlas.xml", items: [
+            FeedXML.Item(guid: "a", title: "First map", published: world.day(1)),
+            FeedXML.Item(guid: "b", title: "Pilot’s map", published: world.day(-1)),
+            FeedXML.Item(guid: "c", title: "Navigation", description: "map glossary"),
+        ])
+        let articles = try await subscribe(world, title: "Bulletin", path: "/news.xml", items: [
+            FeedXML.Item(guid: "b", title: "Map scales", link: "https://atlas.example/scales"),
+        ], asArticles: true)
+        let book = addBook(titled: "First map", to: world, feed: feed, item: "guid:a")
+        let path = try XCTUnwrap(world.library.feedFolderPath(forFolderID: feed.folderID))
+        let rows = PhoneLibraryFixture.rows(of: world.library, at: LibraryLocation(category: .folders, folderPath: path))
+        let episode = PhoneRowID.feedItem(feedID: feed.id, itemID: "guid:b")
+        let article = PhoneRowID.feedItem(feedID: articles.id, itemID: "guid:b")
+        let before = try XCTUnwrap(rows.row(.book(book.id)))
+
+        rows.search(for: " MAP ")
+        XCTAssertEqual(rows.rowIDs, [.book(book.id), episode, article])
+        XCTAssertEqual(rows.row(.book(book.id))?.commands, before.commands)
+        XCTAssertTrue(rows.row(episode)?.commands.contains { $0.action == .feedItem(.download) } == true)
+        XCTAssertEqual(rows.searchAnnouncement, "3 items")
+        XCTAssertEqual(rows.sections.first?.header, "Atlas, Episodes (2)")
+        XCTAssertEqual(rows.sections.last?.header, "Bulletin, Articles (1)")
+        rows.search(for: "pilot's")
+        XCTAssertEqual(rows.rowIDs, [episode])
+        XCTAssertEqual(rows.searchAnnouncement, "1 episode")
+        rows.search(for: "scales")
+        XCTAssertEqual(rows.rowIDs, [article])
+        XCTAssertEqual(rows.searchAnnouncement, "1 article")
+        rows.search(for: "glossary")
+        XCTAssertEqual(rows.searchAnnouncement, PhoneRowWording.noMatches)
+        rows.search(for: "Atlas")
+        XCTAssertEqual(rows.rowIDs, [.folder(feed.folderID)])
+        rows.search(for: "")
+        XCTAssertEqual(rows.row(.book(book.id)), before)
+        XCTAssertNil(rows.row(article))
+    }
+
     /// A feed's folder lists its items newest first under the Mac's heading;
     /// each item not downloaded is a row of its own whose label, notes, hint,
     /// and commands are the Mac's, less the two the phone doesn't have yet.
@@ -542,11 +584,12 @@ final class PhoneFeedRowsTests: XCTestCase {
         _ world: FeedTestWorld,
         title: String,
         path: String,
-        items: [FeedXML.Item] = [FeedXML.Item(guid: "ep-1", title: "A map you can touch")]
+        items: [FeedXML.Item] = [FeedXML.Item(guid: "ep-1", title: "A map you can touch")],
+        asArticles: Bool = false
     ) async throws -> Feed {
         let episodes = items.map { item -> FeedXML.Item in
             var episode = item
-            if episode.enclosure == nil {
+            if !asArticles, episode.enclosure == nil {
                 episode.enclosure = "https://atlas.example/audio/\(item.guid ?? UUID().uuidString).mp3"
             }
             return episode

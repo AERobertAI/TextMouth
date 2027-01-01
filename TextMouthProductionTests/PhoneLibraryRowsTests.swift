@@ -457,6 +457,41 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
     // MARK: - Searching
 
+    /// Run on both platforms. A moved article is already an ordinary
+    /// book. Searching its title must not give it a second Open action.
+    func testTitleSearchCountsEachFeedItemOnceAfterAMoveToLibrary() async throws {
+        let folder = BookFolder(name: "Weekly reports")
+        let url = try XCTUnwrap(URL(string: "https://reports.example/feed.xml"))
+        var feed = Feed(feedURL: url, folderID: folder.id, subscribedDate: Date())
+        feed.title = folder.name
+        let moved = PhoneLibraryFixture.book("Fares and tickets")
+        var download = PhoneLibraryFixture.book("Fares by route")
+        download.feedLink = FeedBookLink(feedID: feed.id, itemID: "saved")
+        let library = PhoneLibraryFixture.model(books: [moved, download], folders: [folder])
+        let sandbox = try makeSandboxDirectory("PhoneFeedSearch")
+        var environment = FeedEnvironment.app
+        environment.records = .folder(sandbox.appendingPathComponent("records"))
+        environment.downloadsFolder = sandbox.appendingPathComponent("downloads")
+        environment.resumeFolder = sandbox.appendingPathComponent("resume")
+        environment.fetchStateFolder = nil
+        environment.finishedBooksSource = nil
+        environment.preferences = makeSandboxedPreferences("PhoneFeedSearch")
+        let center = makeFeedEngine(on: environment)
+        library.feedEngine = center
+        await center.start(library: library)?.value
+        center.store.add(FeedRecord(feed: feed, items: [
+            FeedItem(id: "moved", title: moved.title, firstSeen: Date(), state: .inLibrary(bookID: moved.id)),
+            FeedItem(id: "saved", title: download.title, firstSeen: Date(), state: .downloaded(bookID: download.id)),
+            FeedItem(id: "online", title: "Fares next year", firstSeen: Date()),
+        ]))
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.search(for: "fares")
+        XCTAssertEqual(Set(rows.rowIDs), [.book(moved.id), .book(download.id), .feedItem(feedID: feed.id, itemID: "online")])
+        XCTAssertEqual(rows.rowIDs.count, 3)
+        XCTAssertEqual(rows.searchAnnouncement, "1 book, 2 articles")
+        XCTAssertEqual(Set(rows.listedBookIDs), [moved.id, download.id])
+    }
+
     /// A search at the top of a library kept in folders finds the books in
     /// its folders, and the folders whose names hold the text, and the
     /// summary steps aside.

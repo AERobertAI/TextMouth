@@ -225,6 +225,13 @@ enum PhoneFeedRows {
         let summary: FeedWording.FolderSummary
     }
 
+    /// The matching items of one feed, under the feed's own title.
+    struct SearchSection {
+        let feedID: UUID
+        let title: String
+        let listing: FeedFolderListing
+    }
+
     /// What one Library screen holds of feeds, gathered with the screen's
     /// books and folders (FR53): the Feeds section's rows, the folders that
     /// are feeds' or hold them, and, in a feed's own folder, its items.
@@ -242,6 +249,8 @@ enum PhoneFeedRows {
         var feedsBelow: [UUID: Int] = [:]
         /// The screen's own feed, when it is a feed's folder.
         var folder: FolderContents?
+        /// A title search reaches the listed items of every feed.
+        var matches: [SearchSection] = []
 
         /// The words that decide whether the feeds on the screen changed: the
         /// feed rows' labels, each folder's feed counts, and the feed
@@ -258,6 +267,10 @@ enum PhoneFeedRows {
                 words += folder.listing.entries.map(Self.signature(of:))
                 words += folder.listing.otherBooks.map { "other:\($0.id.uuidString):\($0.title)" }
             }
+            for match in matches {
+                words.append("match:\(match.feedID):\(match.title):\(match.listing.noun)")
+                words += match.listing.entries.map(Self.signature(of:))
+            }
             return words
         }
 
@@ -271,6 +284,35 @@ enum PhoneFeedRows {
             case .item(let content):
                 return "item:" + content.id + ":" + content.label
             }
+        }
+    }
+
+    /// Narrow each feed exactly as its folder does on the Mac. All Items
+    /// already lists ordinary books, including downloads moved into the
+    /// Library. Don't offer a second row for one of those results.
+    static func search(
+        _ search: String, in library: LibraryViewModel, alreadyListed: Set<UUID>,
+        articles: LeadingArticles, wordsPerMinute: Double, defaultAudioSpeed: Double
+    ) -> [SearchSection] {
+        let query = LibraryViewModel.searchQuery(in: search)
+        let center = library.feeds
+        return center.feeds.compactMap { feed in
+            // Use the library's index, avoiding a scan of all its books
+            // for each subscription on each keystroke.
+            let books = Array(library.feedItemRows(of: feed.id).downloaded.values)
+            let shown = books.filter {
+                LibraryViewModel.book($0, isFoundBy: query, shownTitle: library.rowTitle(of: $0, articles: articles))
+            }
+            var listing = FeedFolderListing.make(
+                feedID: feed.id, center: center, shownBooks: shown, folderBooks: books, search: search,
+                wordsPerMinute: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed, articles: articles
+            )
+            listing.entries.removeAll { entry in
+                guard case .item(let content) = entry, let bookID = content.state.linkedBookID else { return false }
+                return alreadyListed.contains(bookID)
+            }
+            guard !listing.entries.isEmpty else { return nil }
+            return SearchSection(feedID: feed.id, title: articles.shownTitle(feed.title, language: nil), listing: listing)
         }
     }
 

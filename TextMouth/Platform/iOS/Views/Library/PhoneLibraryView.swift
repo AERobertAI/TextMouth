@@ -1191,10 +1191,10 @@ struct PhoneLibraryView: View {
             try? await Task.sleep(for: .seconds(1))
             guard !Task.isCancelled else { return }
             let counts = rows.searchCounts
-            let foundNothing = counts.books == 0 && counts.folders == 0
+            let foundNothing = counts.books == 0 && counts.folders == 0 && counts.items == 0
             guard !(foundNothing && saidNoMatches) else { return }
             saidNoMatches = foundNothing
-            PhoneAnnouncer.say(PhoneRowWording.searchCount(books: counts.books, folders: counts.folders))
+            PhoneAnnouncer.say(rows.searchAnnouncement)
         }
     }
 
