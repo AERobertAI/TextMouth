@@ -1,10 +1,55 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The library as sync values, and what changed (FR43).
 final class SyncProjectionTests: XCTestCase {
     private typealias Fixtures = SyncTestFixtures
+
+    /// Applying a new line must not make the accompanying list look like
+    /// a stale edit. An older peer can subsequently replace just the line.
+    func testNarratorListsFollowOnlyTheirOwnLine() throws {
+        var book = Fixtures.book()
+        book.details = BookDetails(NamedDetails(narrators: ["E. Soto", "J. Lee"]))
+        let start = Fixtures.library(books: [book])
+        let line = SyncKey.bookValue(book.id, name: "narrator")
+        let list = SyncKey.bookValue(book.id, name: "narrators")
+        let names = ["Ríos, Teresa", "F. Hassan"]
+        var edited = book.storedAudioMetadata
+        edited.details.setNarrators(names)
+        var sent = book
+        sent.applyMetadataEdit(.init(opened: book.storedAudioMetadata, saved: edited))
+        let projection = SyncProjection.of(Fixtures.library(books: [sent]), contents: [sent.id: Fixtures.content(of: sent)])
+        XCTAssertEqual(projection.values[line], .string("Ríos, Teresa, F. Hassan"))
+        XCTAssertEqual(projection.values[list], .array(names.map(JSONValue.string)))
+        XCTAssertTrue(projection.byHand.isSuperset(of: [line, list]))
+        let winners = Fixtures.registers(projection.values.map {
+            Fixtures.entry($0.key, $0.value, wall: 1, byHand: projection.byHand.contains($0.key))
+        })
+        let application = SyncMerge.apply(winners, to: start, voices: nil)
+        let landed = SyncRowMerge.make(applying: application, start: start, current: start, added: [])
+        XCTAssertTrue(landed.staleBookIDs.isEmpty)
+        let placeholder = SyncMerge.apply(winners, to: Fixtures.library(), voices: nil)
+        for row in [landed.library.books.first, placeholder.booksToAdd.first?.book] {
+            XCTAssertEqual(row?.namedDetails.narratorNames, names)
+            XCTAssertEqual(row?.fieldsEditedByHand, [.narrator])
+        }
+
+        var meanwhile = start
+        meanwhile.edit(book.id) { $0.applyMetadataEdit(.init(opened: [:], saved: [.narrator: "Diaz, Bea"])) }
+        let race = SyncRowMerge.make(applying: application, start: start, current: meanwhile, added: [])
+        XCTAssertTrue(race.staleBookIDs.contains(book.id))
+        XCTAssertEqual(race.library.books.first?.namedDetails.narratorNames, ["Diaz, Bea"])
+
+        let older = Fixtures.registers(Fixtures.presence(of: sent, wall: 1) + [
+            Fixtures.entry(line, .string("Diaz, Bea"), wall: 2, byHand: true),
+            Fixtures.entry(list, .array(names.map(JSONValue.string)), wall: 1, byHand: true),
+        ])
+        let changed = SyncMerge.apply(older, to: landed.library, voices: nil)
+        XCTAssertEqual(changed.library.books.first?.namedDetails.narratorNames, ["Diaz, Bea"])
+        XCTAssertFalse(changed.appliedKeys.contains(list))
+    }
 
     /// A book's presence, details, folder, and bookmarks are in its projection.
     func testProjectionOfABook() throws {

@@ -15,12 +15,15 @@ struct MetadataReading: Sendable {
     let named: Book.MetadataValues
     /// The file's complete list, when it named more than one author.
     let authors: [String]?
+    /// Names read separately, never recovered by splitting a comma.
+    let narrators: [String]?
 
     /// The reading of `bookID`'s file, which names `named`, or nothing.
-    init(bookID: UUID, named: Book.MetadataValues = [:], authors: [String]? = nil) {
+    init(bookID: UUID, named: Book.MetadataValues = [:], authors: [String]? = nil, narrators: [String]? = nil) {
         self.bookID = bookID
         self.named = named
         self.authors = authors
+        self.narrators = narrators
     }
 
     /// What `metadata`, read from `bookID`'s file with an empty fallback
@@ -44,7 +47,7 @@ struct MetadataReading: Sendable {
                 named[.publicationDate] = epub.publicationDate
             }
         }
-        self.init(bookID: bookID, named: named, authors: metadata.details.authors)
+        self.init(bookID: bookID, named: named, authors: metadata.details.authors, narrators: metadata.details.narrators)
     }
 }
 
@@ -205,7 +208,7 @@ extension LibraryViewModel {
                     guard book.format.isAudio else { return MetadataReading(bookID: book.id) }
                     let tracks = ImportedFileMetadata.details(ofTracksIn: file, scan: .package)
                     let lacking = book.details.over(tracks).values.keepingEntries { book.details[$0.key] == nil }
-                    return MetadataReading(bookID: book.id, named: lacking)
+                    return MetadataReading(bookID: book.id, named: lacking, narrators: tracks.narrators)
                 }
                 // With an empty fallback title, a file that names no title
                 // reads as naming none, where an import would list the
@@ -267,14 +270,21 @@ extension LibraryViewModel {
             // edits made while the file was being read, including older
             // rows whose edits TextMouth did not yet record.
             let row = books[index]
+            var changedList = false
             if let authors = reading.authors, authors.first == row.author,
                !row.fieldsEditedByHand.contains(.author), !row.hasUnreadableDetails,
                row.details.authors != authors {
                 books[index].details.authors = authors
+                changedList = true
                 if values[.author] == nil { replaced += 1 }
-            } else if values.isEmpty {
-                continue
             }
+            if let narrators = reading.narrators, narrators.joined(separator: ", ") == row.details[.narrator],
+               !row.fieldsEditedByHand.contains(.narrator), !row.hasUnreadableDetails, row.details.narrators != narrators {
+                books[index].details.narrators = narrators
+                changedList = true
+                if values[.narrator] == nil { replaced += 1 }
+            }
+            if values.isEmpty && !changedList { continue }
             changed.append(books[index])
             replaced += values.count
         }

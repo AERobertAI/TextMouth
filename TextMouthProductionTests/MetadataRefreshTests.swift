@@ -10,6 +10,29 @@ import XCTest
 /// the cloud is left as it is (FR02).
 final class MetadataRefreshTests: CloudMaintenanceTestCase {
 
+    /// The joined line already matched before the reader learned about
+    /// boundaries. Add those to the old record but leave a hand edit alone.
+    @MainActor
+    func testRefreshKeepsSeparateNarratorsUnlessEdited() async throws {
+        let metadata = """
+            <meta property="media:narrator">Díaz, Ana</meta>
+            <meta property="media:narrator">B. Poole</meta>
+            """
+        var original = try makePackagedEPUB(author: "M. Sato", fileNames: nil, moreMetadata: metadata)
+        original.details[.narrator] = "Díaz, Ana, B. Poole"
+        original.metadataReaderVersion = "1.2.0"
+        var typed = try makePackagedEPUB(author: "M. Sato", fileNames: nil, moreMetadata: metadata)
+        typed.details[.narrator] = original.details[.narrator]
+        typed.markEditedByHand([.narrator])
+        let model = makeModel(with: [original, typed])
+        await runRefresh(of: model)
+        let row = try XCTUnwrap(model.bookByID(original.id))
+        XCTAssertEqual(row.namedDetails.narratorNames, ["Díaz, Ana", "B. Poole"])
+        XCTAssertEqual(model.bookByID(typed.id)?.namedDetails.narratorNames, ["Díaz, Ana, B. Poole"])
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: original.id)
+        XCTAssertEqual(try BookInfo.load(from: original.tmbDirectory).metadata.details?.narrators, row.details.narrators)
+    }
+
     /// Protect and an ordinary file replacement can each finish while the
     /// launch pass reads another book. Neither should inherit a stamp or
     /// any of the original file's private metadata (B398).

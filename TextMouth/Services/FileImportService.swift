@@ -354,12 +354,12 @@ struct ImportedFileMetadata {
     /// an eBraille book. 1.3.0: keep all PEF and BARD creators (B390).
     static let brailleReaderVersion = "1.3.0"
     /// The version of the reader of the formats that may name a series or a
-    /// narrator, which 1.1.0 reads (`details`; FR110, FR114).
-    static let detailsReaderVersion = "1.1.0"
-    /// EPUBs read before 1.2.0 kept only the first creator (B390).
-    static let epubReaderVersion = "1.2.0"
-    /// The DAISY text reader now keeps repeated creators (B390).
-    static let daisyReaderVersion = "1.2.0"
+    /// narrator. Version 1.2.0 keeps each narrator separately (FR133).
+    static let detailsReaderVersion = "1.2.0"
+    /// Keep the names of individual narrators beside the old credit.
+    static let epubReaderVersion = "1.3.0"
+    /// DAISY can also name several narrators independently.
+    static let daisyReaderVersion = "1.3.0"
     /// The version that keeps repeated names from a FictionBook (B390).
     static let fictionBookReaderVersion = "1.2.0"
     /// MOBI and KFX files may each name several authors separately.
