@@ -502,13 +502,16 @@ final class FormattedBookSourceTests: XCTestCase {
             defer { page.takeDown() }
             _ = try await prepare("""
                 <html><head><base href="\(base)"></head><body><p>Words<a id="ref" href="#note">1</a>, <a id="far" href="b.html#x">more</a>.</p>
-                <p id="note">A note.</p></body></html>
+                <p id="note">A note.</p><a id="local" href="#caf%C3%A9">Here</a><p id="café">Here.</p>
+                <a id="away" href="#part-two">Another part</a></body></html>
                 """, in: page)
             let addresses = await page.script("""
                 const own = location.href.split('#')[0];
-                return [document.getElementById('ref').href === own + '#note', document.getElementById('far').href.startsWith(own)];
+                return [document.getElementById('ref').href === own + '#note', document.getElementById('far').href.startsWith(own),
+                  document.getElementById('local').href === own + '#caf%C3%A9',
+                  document.getElementById('away').href === new URL('#part-two', document.baseURI).href];
                 """) as? [Bool]
-            XCTAssertEqual(addresses, [true, false], base)
+            XCTAssertEqual(addresses, [true, false, true, true], base)
         }
     }
 

@@ -463,6 +463,12 @@ enum FormattedTextScript {
         return named.find((element) => !isOut(element)) || first;
       }
 
+      \#(/* The name after a leading #, even in a link with a literal percent sign. */)\#
+      function fragmentName(href) {
+        const name = href.slice(1);
+        try { return decodeURIComponent(name); } catch (error) { return name; }
+      }
+
       \#(/* Whether a link goes to a footnote: it says so (`noteref`), it goes
          to an element of this page that is a note, or it is a raised
          number or mark with a place to go to. */)\#
@@ -472,9 +478,7 @@ enum FormattedTextScript {
         const hash = href.indexOf('#');
         if (hash < 0) { return false; }
         if (hash === 0) {
-          let name = href.slice(1);
-          try { name = decodeURIComponent(name); } catch (error) { /* as written */ }
-          let target = anchorElement(name);
+          let target = anchorElement(fragmentName(href));
           for (let depth = 0; target && target.nodeType === 1 && depth < 3; depth++, target = target.parentElement) {
             if (/(footnote|endnote|rearnote)/.test(typesOf(target))) { return true; }
           }
@@ -618,7 +622,11 @@ enum FormattedTextScript {
           const here = location.href.split('#')[0];
           links.forEach((link) => {
             const href = link.getAttribute('href').trim();
-            if (href.startsWith('#')) { link.setAttribute('href', here + href); }
+            if (!href.startsWith('#')) { return; }
+            \#(/* A name absent from this document can belong to the page
+               the base names. Leave that address for the link to open. */)\#
+            const name = fragmentName(href);
+            if (/^(top)?$/i.test(name) || anchorElement(name)) { link.setAttribute('href', here + href); }
           });
         }
 
