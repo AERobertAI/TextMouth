@@ -390,6 +390,7 @@ final class TableCellPictureRereadTests: XCTestCase {
         }
         books[0] = try await launched(books[0])
         XCTAssertNotNil(try MarkdownCacheService.generateReportedCacheContent(for: books[1]))
+        PlaceSnapshot.forgetCopiesInUse()
 
         let rows = try await launched(books, everyPass: true)
 
@@ -450,10 +451,10 @@ final class TableCellPictureRereadTests: XCTestCase {
         ("<p>The gauge reads four meters.</p>", "gauge reads", nil, nil),
     ]
 
-    /// The heading of page `number`. The Japanese page's has a note too, which
-    /// was read `asBefore` FU146.
+    /// The heading of page `number`. The Japanese page's is a word with a
+    /// note, which was read `asBefore` FU146.
     private static func logHeading(_ number: Int, asBefore: Bool) -> String {
-        number == 1 ? "当直\(asBefore ? "とうちょく" : "") 1" : "Watch \(number)"
+        number == 1 ? "当直\(asBefore ? "とうちょく" : "")" : "Watch \(number)"
     }
 
     /// A library book of `pages` of `logPages` in `format`, each a chapter,
@@ -466,7 +467,7 @@ final class TableCellPictureRereadTests: XCTestCase {
         var texts: [String] = []
         for isOld in [true, false] {
             let chapters = pages.map { number in
-                let heading = number == 1 ? "<ruby>当直<rt>とうちょく</rt></ruby> 1" : Self.logHeading(number, asBefore: isOld)
+                let heading = number == 1 ? "<ruby>当直<rt>とうちょく</rt></ruby>" : Self.logHeading(number, asBefore: isOld)
                 let html = "<h1>\(heading)</h1>\(Self.logPages[number].html)\(number == pages.last ? ending : "")"
                 guard isOld else { return html }
                 return html.replacingOccurrences(of: "<(/?)r[tp]\\b", with: "<$1span", options: .regularExpression)
