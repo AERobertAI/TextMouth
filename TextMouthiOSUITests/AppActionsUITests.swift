@@ -34,9 +34,10 @@ final class AppActionsUITests: TextMouthUITestCase {
         app.terminate()
 
         let answer = try await whereAmI("not running")
+        let cameForward = app.wait(for: .runningForeground, timeout: 5)
 
         print("APP_ACTION iphone, after the launch for it: state \(app.state.rawValue)")
         XCTAssertEqual(answer, "No book is loaded.")
-        XCTAssertNotEqual(app.state, .runningForeground, "TextMouth came to the front for an answer")
+        XCTAssertFalse(cameForward, "TextMouth came to the front for an answer")
     }
 }

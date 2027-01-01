@@ -27,7 +27,8 @@ final class AppActionsMacUITests: TextMouthMacUITestCase {
     }
 
     /// The system starts TextMouth for the action. What comes up then is printed: no window may come to the front for an
-    /// answer.
+    /// answer, not even the Library window that a launch without one opens two seconds later
+    /// (`LibraryWindowRouter.openLibraryWindowIfNoneCame()`).
     func testWhereAmIAnswersWithTextMouthNotRunning() async throws {
         let app = try launch()
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: Self.patience), "No window:\n\(app.debugDescription)")
@@ -35,9 +36,10 @@ final class AppActionsMacUITests: TextMouthMacUITestCase {
         XCTAssertTrue(app.wait(for: .notRunning, timeout: Self.patience), "TextMouth didn't quit")
 
         let answer = try await whereAmI("not running")
+        let cameForward = app.wait(for: .runningForeground, timeout: 6)
 
         print("APP_ACTION mac, after the launch for it: state \(app.state.rawValue), \(app.windows.count) window(s)")
         XCTAssertEqual(answer, "No book is loaded.")
-        XCTAssertNotEqual(app.state, .runningForeground, "TextMouth came to the front for an answer")
+        XCTAssertFalse(cameForward, "TextMouth came to the front for an answer")
     }
 }
