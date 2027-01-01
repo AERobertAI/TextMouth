@@ -22,7 +22,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router.openLibraryWindow = Self.openLibraryWindowThroughSwiftUI
         router.expectLibraryWindow()
         router.listen(to: .default)
-        AppActions.install { BookWindows.shared.readerInReach() }
+        AppActions.install(AppActions.App(
+            readerInReach: { BookWindows.shared.readerInReach() },
+            library: { BookWindows.shared.library },
+            playFromAnywhere: { BookWindows.shared.playFromAnywhere() },
+            pause: { BookWindows.shared.pauseFromAnywhere() }
+        ))
     }
 
     /// Opens a new Library window the way AppKit asks SwiftUI for one when

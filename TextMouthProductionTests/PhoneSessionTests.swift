@@ -557,6 +557,45 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertFalse(reader.isPlaybackUnderWay, "The book played")
     }
 
+    // MARK: - Commands from Outside the App (FR128)
+
+    /// Continue Listening in Shortcuts only ever plays: asked twice, it leaves
+    /// the book playing, and the play that waits for its load waiting. Pause
+    /// takes both back.
+    func testContinueListeningNeverPausesAndPauseLeavesNothingToPlay() throws {
+        let world = try makeIntegrationWorld("PhoneContinuePause")
+        preserveLastOpenedBook()
+        let book = try world.makeSilentAudioBook(title: "Tide Tables", trackDurations: [30])
+        ConfigService.shared.config.lastOpenedBookID = book.id.uuidString
+        let session = makeSession(in: world)
+
+        XCTAssertTrue(session.playFromAnywhere(), "The book last read was not opened")
+        XCTAssertTrue(session.playFromAnywhere())
+        XCTAssertTrue(session.playWhenLoaded, "Asked twice, the play was taken back")
+        session.pauseFromAnywhere()
+        XCTAssertFalse(session.playWhenLoaded, "Pause left the play waiting")
+        let reader = try XCTUnwrap(session.reader)
+        waitForReaderToLoad(reader)
+        spinMainRunLoop(for: 0.2)
+        XCTAssertFalse(reader.isPlaybackUnderWay, "The play taken back still played")
+
+        XCTAssertTrue(session.playFromAnywhere())
+        XCTAssertTrue(eventually(within: 30) { reader.isPlaybackActivelyAdvancing }, "Never played")
+        XCTAssertTrue(session.playFromAnywhere())
+        XCTAssertTrue(reader.isPlaybackUnderWay, "Asked twice, the book was paused")
+        session.pauseFromAnywhere()
+        XCTAssertFalse(reader.isPlaybackUnderWay, "Pause left the book playing")
+    }
+
+    /// With no book ever read there is none to go on with, which the action
+    /// then says.
+    func testContinueListeningSaysWhenThereIsNoBook() throws {
+        let world = try makeIntegrationWorld("PhoneContinueNothing")
+        preserveLastOpenedBook()
+        ConfigService.shared.config.lastOpenedBookID = ""
+        XCTAssertFalse(makeSession(in: world).playFromAnywhere())
+    }
+
     // MARK: - Play While Loading
 
     /// A press while the book loads waits for the load to end; a second takes

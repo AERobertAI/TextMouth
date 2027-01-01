@@ -1,9 +1,40 @@
 import AppIntents
 
 /// The actions that Shortcuts, Spotlight, and Siri offer as soon as TextMouth
-/// is installed (FR128), each with what a listener says to Siri for it.
+/// is installed (FR128), each with what a listener says to Siri for it. Apple
+/// allows ten.
 struct TextMouthShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: ContinueListeningIntent(),
+            phrases: [
+                // Translators: Said to Siri, so as people speak. %@: TextMouth.
+                "Continue listening in \(.applicationName)", // l10n: siri.continueListening
+            ],
+            // Translators: Title of an action in Shortcuts and Siri: goes on playing the book last listened to. Title case.
+            shortTitle: LocalizedStringResource("action.continueListening", defaultValue: "Continue Listening", table: "Intents"),
+            systemImageName: "play"
+        )
+        AppShortcut(
+            intent: PauseIntent(),
+            phrases: [
+                // Translators: Said to Siri, so as people speak. %@: TextMouth.
+                "Pause \(.applicationName)", // l10n: siri.pause
+            ],
+            // Translators: Title of an action in Shortcuts and Siri.
+            shortTitle: LocalizedStringResource("common.pause", defaultValue: "Pause", table: "Intents"),
+            systemImageName: "pause"
+        )
+        AppShortcut(
+            intent: SetSleepTimerIntent(),
+            phrases: [
+                // Translators: Said to Siri, so as people speak. %@: TextMouth.
+                "Set a sleep timer in \(.applicationName)", // l10n: siri.setSleepTimer
+            ],
+            // Translators: Title of an action in Shortcuts and Siri. Title case.
+            shortTitle: LocalizedStringResource("action.setSleepTimer", defaultValue: "Set Sleep Timer", table: "Intents"),
+            systemImageName: "moon.zzz"
+        )
         AppShortcut(
             intent: WhereAmIIntent(),
             phrases: [

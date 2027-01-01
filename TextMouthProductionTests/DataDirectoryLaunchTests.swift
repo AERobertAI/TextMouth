@@ -43,6 +43,24 @@ final class DataDirectoryLaunchTests: XCTestCase {
         XCTAssertEqual(announcements.announcements.map(\.message), ["The library is available."])
     }
 
+    /// An action in Shortcuts looks again for a library that was shut as
+    /// TextMouth started: it may run with no screen, whose coming up would
+    /// have opened it (B98, FR128).
+    func testAnActionOpensALibraryThatCameBackUnseen() async throws {
+        let fixture = try LibraryFixture(test: self, label: "BackForAnAction")
+        try fixture.takeAway()
+        let model = LibraryViewModel(dataDirectoryEnvironment: fixture.environment)
+        AppActions.install(AppActions.App(library: { model }))
+        addTeardownBlock { @MainActor in AppActions.install(AppActions.App()) }
+        XCTAssertFalse(model.hasStartedLibrary)
+
+        try fixture.bringBack()
+        let found = try await AppActions.library(within: 0)
+
+        XCTAssertTrue(found === model)
+        XCTAssertEqual(found.library.folders.map(\.fullPath), [LibraryFixture.folderName])
+    }
+
     /// Try Again while the library is still missing keeps it unavailable,
     /// loads nothing, and says why again.
     func testTryAgainWhileTheLibraryIsStillMissingSaysWhyAgain() throws {

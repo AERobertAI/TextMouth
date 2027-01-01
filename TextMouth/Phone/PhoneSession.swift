@@ -879,6 +879,37 @@ final class PhoneSession: ObservableObject {
         return true
     }
 
+    /// Plays a book for a command from outside the app's screens that only
+    /// ever plays, such as Continue Listening in Shortcuts (FR128): a book that
+    /// plays, plays on, and so does one that waits to play as it loads. Else
+    /// the book on screen plays, or from silence the one in reach
+    /// (`togglePlayPauseFromAnywhere()`).
+    /// - Returns: False when there is no book to play.
+    func playFromAnywhere() -> Bool {
+        guard heardReader == nil else { return true }
+        guard let current else { return togglePlayPauseFromAnywhere() }
+        if !current.reader.isYetToLoad {
+            current.reader.playUnlessUnderWay()
+        } else if !playWhenLoaded, !autoplayRequests.hasRequest(for: current.bookID) {
+            playOnceLoaded()
+        }
+        return true
+    }
+
+    /// Pauses the book heard, for a command from outside the app's screens,
+    /// and takes back every play that waits for its book to load, which would
+    /// break the silence.
+    func pauseFromAnywhere() {
+        waitingPlay = nil
+        autoplayRequests.discard { _ in true }
+        heardReader?.pause()
+    }
+
+    /// The reader of the book heard, the one listened to or the one on screen.
+    private var heardReader: ReaderViewModel? {
+        [listening, current].compactMap { $0?.reader }.first(where: \.isHeard)
+    }
+
     /// Both editors leave the book paused until Play. An interruption may
     /// already have paused it, in which case the preview finds nothing to
     /// pause but the end of the call must still leave it quiet (B493).

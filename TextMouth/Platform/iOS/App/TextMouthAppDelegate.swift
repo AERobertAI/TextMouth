@@ -177,7 +177,12 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         PhoneAudioEditorWiring.install(on: model)
         PhoneFileEditorWiring.install(on: model)
         PhoneTranscriptionWiring.install(on: model)
-        AppActions.install { [session = model.session] in session.readerInReach }
+        AppActions.install(AppActions.App(
+            readerInReach: { [session = model.session] in session.readerInReach },
+            library: { [library = model.library] in library },
+            playFromAnywhere: { [session = model.session] in session.playFromAnywhere() },
+            pause: { [session = model.session] in session.pauseFromAnywhere() }
+        ))
     }
 
     /// Names `TextMouthSceneDelegate` for every scene, in code. The iOS

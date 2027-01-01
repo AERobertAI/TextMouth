@@ -15,16 +15,30 @@ final class BookWindows {
     private let readers = NSHashTable<ReaderViewModel>.weakObjects()
     /// The audio editor's windows.
     private let editors: AudioEditorWindowController
+    /// The library whose books the windows show, once a Library window has
+    /// come up with it.
+    private(set) weak var library: LibraryViewModel?
+    /// Opens the window of a book that has none.
+    private let router: LibraryWindowRouter
+    /// Where a book that is to play as soon as it has loaded is asked for.
+    private let autoplayRequests: ReaderAutoplayRequests
 
-    /// Closes the readers noted and the windows of `editors`, the app's own
-    /// unless a test gives others.
-    init(editors: AudioEditorWindowController = .shared) {
+    /// Closes the readers noted and the windows of `editors`, and opens books
+    /// through `router` and `autoplayRequests`: the app's own, unless a test
+    /// gives others.
+    init(
+        editors: AudioEditorWindowController = .shared, router: LibraryWindowRouter = .shared,
+        autoplayRequests: ReaderAutoplayRequests = ReaderAutoplayRequest.sharedStore
+    ) {
         self.editors = editors
+        self.router = router
+        self.autoplayRequests = autoplayRequests
     }
 
     /// Lets the removals of `library` close these windows, and its questions
     /// ask of them.
     func attach(to library: LibraryViewModel) {
+        self.library = library
         library.readerCloser = { [weak self] in self?.close($0) }
         library.playingBookID = { [weak self] in self?.playingBookID }
         library.unsavedEditsReview = { [weak self] in self?.editors.reviewBeforeRemoval(of: $0) }
@@ -51,6 +65,33 @@ final class BookWindows {
     func readerInReach(frontToBack windows: [NSWindow] = NSApp.orderedWindows) -> ReaderViewModel? {
         let open = openReaders
         return heardReader ?? windows.firstResult { window in open.first { $0.hostWindow === window } }
+    }
+
+    /// Plays the book in reach for a command from outside TextMouth's windows;
+    /// one that plays, plays on. With no book open, the one last read opens in
+    /// a window of its own, and plays once it has loaded, as a press of Play
+    /// there would.
+    /// - Returns: False when there is no book to play.
+    func playFromAnywhere() -> Bool {
+        let reader = readerInReach()
+        if let reader, !reader.isYetToLoad {
+            reader.playUnlessUnderWay()
+            return true
+        }
+        guard let book = reader?.book ?? library?.lastOpenedBook else { return false }
+        // Asked for by the book itself, as a play that waits for its loading
+        // is (`ReaderViewModel.claimAutoplayRequest()`).
+        autoplayRequests.request(for: book.id, from: book.id)
+        router.route(.openBookWindow(book.id))
+        return true
+    }
+
+    /// Pauses the book heard, for a command from outside TextMouth's windows,
+    /// and takes back every play that waits for its book to load, which would
+    /// break the silence.
+    func pauseFromAnywhere() {
+        autoplayRequests.discard { _ in true }
+        heardReader?.pause()
     }
 
     /// Closes the windows of the book `bookID`. Each reader stops and saves
