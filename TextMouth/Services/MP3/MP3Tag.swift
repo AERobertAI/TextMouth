@@ -74,6 +74,8 @@ struct MP3Tag: Equatable, Sendable {
     var artist: String?
     /// The narrator, the series, and the number there, each empty for none.
     var details = NamedDetails()
+    /// Absent on a render that has no library book.
+    var publication: ExportBookDetails?
     /// The chapter markers, in order: where each starts and how long it
     /// lasts, in seconds, and its title.
     var chapters: [AudioRenderChapter] = []
@@ -95,7 +97,17 @@ struct MP3Tag: Equatable, Sendable {
         if let artist, !artist.isEmpty {
             frames += Self.textFrame("TPE1", artist)
         }
-        for tag in AudiobookTags.customTags(for: details) {
+        var tags = AudiobookTags.customTags(for: details)
+        if let publication {
+            for tag in publication.mp3PublicationTags {
+                if tag.name == "TPUB" || tag.name == "TLAN" {
+                    frames += Self.textFrame(tag.name, tag.value)
+                } else {
+                    tags.append(tag)
+                }
+            }
+        }
+        for tag in tags {
             // TXXX: encoding 1, UTF-16, then the name, two zero bytes, and the value.
             frames += Self.frame("TXXX", Data([1]) + Self.utf16(tag.name) + Data([0, 0]) + Self.utf16(tag.value))
         }

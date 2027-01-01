@@ -2,6 +2,7 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+import TextMouthExport
 @testable import TextMouthParsers
 
 /// A DAISY book kept as loose files imports with every file it needs, laid
@@ -61,6 +62,11 @@ final class DAISYPackageImportTests: XCTestCase {
             <dc:Creator role="AUT"> López,  Inés </dc:Creator>
             <dc:Creator>Unknown</dc:Creator>
             <dc:Creator>René Morel</dc:Creator>
+            <dc:Contributor role="trl">T. Abel</dc:Contributor>
+            <dc:Contributor role="Editor">E. Lucero</dc:Contributor>
+            <dc:Publisher>Guide Press</dc:Publisher><dc:Date>2024</dc:Date>
+            <dc:Language>en</dc:Language><dc:Description>Sailings.</dc:Description>
+            <dc:Subject>Ferries</dc:Subject><dc:Subject>Timetables</dc:Subject>
             """
         let changed = opf.replacingOccurrences(of: "<dc:Creator>Ottilie Vandermeer</dc:Creator>", with: credits)
         let files = Fixtures.files(Fixtures.packageBook, changing: ["book.opf": changed])
@@ -72,7 +78,59 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(imported.author, expected.first)
         XCTAssertEqual(imported.authorNames, expected)
         XCTAssertEqual(try BookInfo.load(from: imported.tmbDirectory).metadata.details?.authors, expected)
+        XCTAssertEqual(imported.epubPublisher, "Guide Press")
+        XCTAssertEqual(imported.epubPublicationDate, "2024")
+        XCTAssertEqual(imported.epubLanguage, "en")
+        let details = imported.namedDetails
+        XCTAssertEqual(details.narratorNames, ["J. Peters"])
+        XCTAssertEqual(details.translators, ["T. Abel"])
+        XCTAssertEqual(details.editors, ["E. Lucero"])
+        XCTAssertEqual(details.contributors, [.init("A. Girard", role: "ill")])
+        XCTAssertEqual(details.subjects, ["Ferries", "Timetables"])
+        XCTAssertEqual(details.bookDescription, "Sailings.")
+        XCTAssertEqual(try BookInfo.load(from: imported.tmbDirectory).metadata.details?.over(NamedDetails()), details)
         XCTAssertEqual(imported.metadataReaderVersion, ImportedFileMetadata.readerVersion(for: .daisy))
+    }
+
+    /// Keep a language from each kind of DAISY text book in the row,
+    /// record and exported EPUB (B428). Never supply a voice language
+    /// where the publisher declined to name one.
+    func testLanguageFromEachDAISYSourceThroughAnEPUBExport() throws {
+        let loose = try XCTUnwrap(Fixtures.packageBook["content/timetables.xml"])
+        let sourcesByEntry: [(String, [String: String])] = [
+            ("book.opf", Fixtures.packageBook), ("ncc.html", Fixtures.silentNavigationBook), ("book.xml", ["book.xml": loose]),
+        ]
+        let cases: [(String?, String?)] = [("de-AT", "de-AT"), ("de_AT", "de-AT"), ("und", nil), (nil, nil)]
+        for (entry, files) in sourcesByEntry {
+            let source = try XCTUnwrap(files[entry])
+            let package = entry == "book.opf"
+            let end = package ? "</dc-metadata>" : "</head>"
+            XCTAssertTrue(source.contains(end))
+            for (index, pair) in cases.enumerated() {
+                let (language, expected) = pair
+                let field = language.map {
+                    package ? "<dc:Language>\($0)</dc:Language>" : "<meta name=\"dc:Language\" content=\"\($0)\"/>"
+                } ?? ""
+                let text = source.replacingOccurrences(of: end, with: field + end)
+                let folder = try Fixtures.writeFolder(
+                    Fixtures.files(files, changing: [entry: text]), named: "\(entry)-\(index)", in: XCTUnwrap(sources)
+                )
+                let book = try FileImportService.importFileWithReport(
+                    from: folder.appendingPathComponent(entry), toFolder: XCTUnwrap(folderPath)
+                ).book
+                XCTAssertEqual(book.format, .daisy, entry)
+                XCTAssertEqual(book.epubLanguage, expected, entry)
+                XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.language, expected, entry)
+
+                // Exercise the language mapping, independently of all
+                // the other conversion tests that read the DAISY body.
+                let writer = EPUBExportWriter()
+                let document = try ExportDocumentWalker.document(fromMarkdown: "Index.", book: ExportBookDetails(book), options: writer.walkOptions)
+                let output = try makeSandboxDirectory("DAISY Language").appendingPathComponent("Book.epub")
+                try writer.write(document, options: NoTextExportOptions(), to: output, cancellation: BookExportCancellation())
+                XCTAssertEqual(try EPUBParser.readMetadata(url: output).language, expected ?? "", entry)
+            }
+        }
     }
 
     /// A DAISY 3 book chosen by its package file imports with every file

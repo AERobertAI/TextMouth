@@ -396,6 +396,40 @@ final class KFXFixRoundTests: XCTestCase {
         XCTAssertEqual(read.details.authors, ["Lewis Carroll", "Plain Name", "Smith"])
     }
 
+    /// Take repeated entries whole and leave words in the description
+    /// alone, even if they look like another metadata field.
+    func testTitleMetadataEntriesReachTheLibraryInOrder() throws {
+        var book = single([.text("Words.")])
+        let bytes = book.build { builder in
+            builder.entities.removeAll { $0.type == 490 }
+            builder.add(type: 490, .structure([(491, .list([
+                .structure([(495, .string("kindle_title_metadata")), (258, .list([
+                    .structure([(492, .string("language")), (307, .string("fr-CA"))]),
+                    .structure([(492, .string("publisher")), (307, .string("Éditions Périer"))]),
+                    .structure([(492, .string("issue_date")), (307, .string("2003-06-14"))]),
+                    .structure([(492, .string("description")), (307, .string("Author unknown."))]),
+                    .structure([(492, .string("subject")), (307, .string("Routes, Québec"))]),
+                    .structure([(492, .string("subject")), (307, .string("Plans"))]),
+                    .structure([(492, .string("translator")), (307, .string("D. Michaud"))]),
+                    .structure([(492, .string("editor")), (307, .string("P. Blair"))]),
+                    .structure([(492, .string("contributor")), (307, .string("Carrière, M."))]),
+                ]))]),
+            ]))]))
+        }
+        let file = try makeSandboxDirectory("KFX details").appendingPathComponent("Maps.kfx")
+        try Data(bytes).write(to: file)
+        let read = ImportedFileMetadata.read(from: file, format: .kfx)
+        XCTAssertEqual(read.publisher, "Éditions Périer")
+        XCTAssertEqual(read.publicationDate, "2003-06-14")
+        XCTAssertEqual(read.language, "fr-CA")
+        XCTAssertEqual(read.details.bookDescription, "Author unknown.")
+        XCTAssertEqual(read.details.subjects, ["Routes, Québec", "Plans"])
+        XCTAssertEqual(read.details.translators, ["D. Michaud"])
+        XCTAssertEqual(read.details.editors, ["P. Blair"])
+        XCTAssertEqual(read.details.contributors, [.init("Carrière, M.")])
+        XCTAssertTrue(SemanticVersion.isOutdated(stored: "1.1.0", current: ImportedFileMetadata.readerVersion(for: .kfx)))
+    }
+
     /// Once only one credit remains there is no list to override a
     /// repeated name in the joined field (B401).
     func testOneUsableAuthorAfterDeduplication() throws {

@@ -35,6 +35,103 @@ final class BookDetailsTests: XCTestCase {
 
     // MARK: - What They Hold
 
+    /// Non-primary credits and subjects have one value each, with
+    /// punctuation inside a name, and a description keeps its paragraphs.
+    func testAdditionalDetailsSurviveEditsClearsAndRecordReloads() throws {
+        var book = Self.book()
+        var named = NamedDetails()
+        named.bookDescription = "First paragraph.\n\nSecond paragraph."
+        named.subjects = ["Maps, early", "Travel"]
+        named.setContributors([
+            .init("K. Sharp", role: "trl"), .init("López, Gil", role: "trl"),
+            .init("D. Webb", role: "edt"), .init("K. Sharp", role: "ill"),
+            .init("P. Duval", role: "additional\tart"), .init("R. Larsen"),
+        ])
+        let saved = Book.MetadataField.values(in: named)
+        book.applyMetadataEdit(.init(opened: [:], saved: saved))
+        let fields: Set<Book.MetadataField> = [.translators, .editors, .subjects, .contributors, .bookDescription]
+        XCTAssertEqual(book.fieldsEditedByHand, fields)
+        let decoded = try Self.decode(Book.self, from: Self.object(of: book))
+        XCTAssertEqual(decoded.namedDetails, named)
+        XCTAssertEqual(decoded.makeBookInfo().metadata.details?.over(NamedDetails()), named)
+        let writing = decoded.mergingEditableEPUBMetadata(Self.book().storedEPUBMetadata)
+        XCTAssertEqual(writing.details, named)
+        XCTAssertEqual(writing.fieldsToWrite, [.translators, .editors, .subjects, .contributors, .bookDescription])
+        book.applyMetadataEdit(.init(opened: saved, saved: saved.mapValues { _ in "" }))
+        let reread = book.details.over(named)
+        XCTAssertEqual(reread.translators, [])
+        XCTAssertEqual(reread.editors, [])
+        XCTAssertEqual(reread.contributors, [])
+        XCTAssertEqual(reread.subjects, [])
+        XCTAssertEqual(reread.bookDescription, "")
+        XCTAssertTrue(LibraryViewModel.refreshedValues(of: book, from: MetadataReading(bookID: book.id, named: named.values)).isEmpty)
+    }
+
+    /// The one name has no coauthor register. The EPUB writer must still
+    /// retire the old sort name when that author changes.
+    func testChangingASingleAuthorAsksToUpdateTheBylineInTheFile() {
+        var book = Self.book()
+        book.author = "A. Bello"
+        let opened = book.storedEPUBMetadata
+        var saved = opened
+        saved.author = "I. Montero"
+        book.applyMetadataEdit(.init(opened: opened, saved: saved))
+        XCTAssertNil(book.details.authors)
+        XCTAssertTrue(book.mergingEditableEPUBMetadata(opened).fieldsToWrite.contains(.author))
+    }
+
+    /// Neither the first author nor the comma-joined narrator text changes.
+    /// The new boundaries alone still count as hand edits, in every editor.
+    func testListOnlyEditsSaveTheBylinesAndMarkThem() throws {
+        let before = NamedDetails(narrators: ["Díaz, Ana, B. Poole"], authors: ["P. Lee", "C. Singh"])
+        var book = Self.book(BookDetails(before))
+        book.author = "P. Lee"
+        var after = before
+        after.setAuthors(["P. Lee", " ", "López, Al", "C. Singh"])
+        after.setNarrators([" Díaz, Ana ", "B. Poole", ""])
+        let opened = SimpleBookDetails.values(title: book.title, author: book.author, details: before)
+        let simple = try XCTUnwrap(SimpleBookDetails.edit(
+            from: opened, title: book.title, author: book.author, details: after, before: before
+        ))
+        var epub = book.storedEPUBMetadata
+        var audio = book.storedAudioMetadata
+        epub.details = after
+        audio.details = after
+        for edit in [simple, Book.MetadataEdit(opened: book.storedEPUBMetadata, saved: epub),
+                     Book.MetadataEdit(opened: book.storedAudioMetadata, saved: audio)] {
+            XCTAssertTrue(edit.changes.isEmpty)
+            XCTAssertEqual(edit.editedFields, [.author, .narrator])
+            var saved = book
+            saved.applyMetadataEdit(edit)
+            XCTAssertEqual(saved.authorNames, ["P. Lee", "López, Al", "C. Singh"])
+            XCTAssertEqual(saved.namedDetails.narratorNames, ["Díaz, Ana", "B. Poole"])
+            XCTAssertEqual(saved.fieldsEditedByHand, [.author, .narrator])
+            XCTAssertEqual(try Self.decode(Book.self, from: Self.object(of: saved)).namedDetails, after)
+            XCTAssertEqual(saved.makeBookInfo().metadata.details?.over(NamedDetails()), after)
+            XCTAssertEqual(book.namedDetails, before, "the sheet must not mutate its original")
+        }
+    }
+
+    /// Clearing a list must win over the old record when that record fills
+    /// an incomplete row. A stale title-only save must not reinstate it.
+    func testRemovingEarlierListsSurvivesReopeningAnOlderRecord() {
+        let before = NamedDetails(narrators: ["One", "Two"], authors: ["First", "Second"])
+        var book = Self.book(BookDetails(before))
+        book.author = "First"
+        let opened = book.storedEPUBMetadata
+        var edited = opened
+        edited.details = NamedDetails()
+        book.applyMetadataEdit(.init(opened: opened, saved: edited))
+        var stale = opened
+        stale.title = "Renamed"
+        book.applyMetadataEdit(.init(opened: opened, saved: stale))
+        let filled = book.details.filled(from: BookDetails(before))
+        XCTAssertEqual(book.authorNames, ["First"])
+        XCTAssertEqual(filled.authors, [])
+        XCTAssertEqual(filled.over(before).narratorNames, [])
+        XCTAssertEqual(book.fieldsEditedByHand, [.title, .author, .narrator])
+    }
+
     /// A peer can send the new name before a list. Do not manufacture an
     /// empty credit for a book that has never had other authors (B395).
     func testNormalizingTheFirstNameKeepsAnAbsentListAbsent() {

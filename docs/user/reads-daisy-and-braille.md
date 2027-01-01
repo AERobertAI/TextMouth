@@ -277,7 +277,7 @@ Uncontracted British braille is read the same way, with the uncontracted America
 ### Titles and authors of PEF, BRF, and BRL files
 <!-- id: titles-authors-pef-brf-brl; keys: title page, by, Unknown author, metadata refresh, first 64 KB; src: TextMouth/Parsers/BrailleTitlePage.swift, TextMouth/Parsers/BrailleFileReader.swift -->
 
-- TextMouth reads a PEF's title and authors from its first 64 KB.
+- TextMouth reads a PEF's title, authors and other details from its first 64 KB.
 - A BRL takes its title from its filename without the extension and its author is Unknown.
 - A BRF names them on its title page, if it has one, and the import and the launch read them there:
   - The title page is the first page with anything on it, and TextMouth reads its centered lines.

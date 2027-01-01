@@ -236,6 +236,7 @@ extension BookExportService {
                     as: conversion.format,
                     author: book.author,
                     details: source.details,
+                    publication: book,
                     to: scratch,
                     room: AudioExportJob.Room(
                         target: target.deletingLastPathComponent(), copies: delivery.copies,

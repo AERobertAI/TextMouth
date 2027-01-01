@@ -125,6 +125,7 @@ package struct DOCXExportWriter: TextExportFileWriter {
             + " xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\"" // l10n: no (XML)
             + " xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\">\n" // l10n: no (XML)
             + Look.property("dc:title", book.title) + Look.property("dc:creator", book.author)
+            + Look.property("dc:subject", book.subjectLine) + Look.property("dc:description", book.bookDescription)
             + Look.property("dc:language", book.knownLanguage)
             + ["created", "modified"].map { "<dcterms:\($0) xsi:type=\"dcterms:W3CDTF\">\(time)</dcterms:\($0)>\n" }.joined()
             + "</cp:coreProperties>\n"

@@ -1,6 +1,27 @@
 import Foundation
 import TextMouthBase
 
+extension ExportBookDetails {
+    /// Dublin Core fields for a new EPUB. Crediting a person individually
+    /// lets another reading system recover both the name and its role.
+    var publicationLines: [String] {
+        var lines: [String] = []
+        if let publisher { lines.append("<dc:publisher>\(XMLEscaping.text(publisher))</dc:publisher>") }
+        if let publicationDate { lines.append("<dc:date>\(XMLEscaping.text(publicationDate))</dc:date>") }
+        if let sourceISBN { lines.append("<dc:identifier>\(XMLEscaping.text(sourceISBN))</dc:identifier>") }
+        if let text = bookDescription { lines.append("<dc:description>\(XMLEscaping.text(text))</dc:description>") }
+        for subject in named.subjects ?? [] { lines.append("<dc:subject>\(XMLEscaping.text(subject))</dc:subject>") }
+        for (index, credit) in credits.enumerated() {
+            let id = "person-\(index + 1)"
+            lines.append("<dc:contributor id=\"\(id)\">\(XMLEscaping.text(credit.name))</dc:contributor>")
+            guard !credit.role.isEmpty else { continue }
+            let scheme = credit.isRelatorCode ? " scheme=\"marc:relators\"" : "" // l10n: no (EPUB syntax)
+            lines.append("<meta refines=\"#\(id)\" property=\"role\"\(scheme)>\(XMLEscaping.text(credit.role))</meta>") // l10n: no (EPUB syntax)
+        }
+        return lines
+    }
+}
+
 // MARK: - The EPUB 3 Writer (FMT28)
 
 /// Writes a text book as an EPUB 3 file: its chapters, its headings nested in

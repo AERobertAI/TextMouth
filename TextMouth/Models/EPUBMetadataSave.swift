@@ -104,6 +104,27 @@ struct EPUBMetadataSaveWording {
         fileName = URL(fileURLWithPath: filePath).lastPathComponent
     }
 
+    /// A refusal to touch the file leaves the draft in the sheet. Name
+    /// the switch that lets the listener keep the edits in the library.
+    func conflict(_ reason: EPUBDetailConflict) -> String {
+        let explanation: String
+        switch reason {
+        case .identifier:
+            // Translators: EPUB save refusal. A book identifier must remain unchanged.
+            explanation = InterfaceText.line("epubMetadataSave.fixedISBN", "This EPUB needs its original identifier. The ISBN can only be changed in the library.")
+        case .otherDetails:
+            // Translators: EPUB save refusal when two fields share the same data.
+            explanation = InterfaceText.line("epubMetadataSave.detailConflict", "Writing this edit into the EPUB would change other book details.")
+        }
+        return writeFailed(reason: SentenceWording.joined([explanation, Self.libraryOnlyAdvice]))
+    }
+
+    /// A way to keep the draft when the package cannot be updated.
+    private static var libraryOnlyAdvice: String {
+        // Translators: Second sentence of missing-EPUB metadata error. %@: shown name of write-to-file switch, quoted.
+        InterfaceText.line("epubMetadataSave.fileMissing.turn", "Turn off “\(Self.writeBackToggleTitle)” to save the metadata to the library only.")
+    }
+
     /// After the file and the library both took the metadata: "Metadata
     /// saved to the library's copy of “alice.epub”."
     var savedToFile: String {
@@ -132,8 +153,7 @@ struct EPUBMetadataSaveWording {
         SentenceWording.joined([
             // Translators: First sentence of missing-EPUB metadata error. %@: EPUB file name.
             InterfaceText.line("epubMetadataSave.fileMissing.because", "Could not save metadata to the library's copy of “\(fileName)”, because that file is missing from the library."),
-            // Translators: Second sentence of missing-EPUB metadata error. %@: shown name of write-to-file switch, quoted.
-            InterfaceText.line("epubMetadataSave.fileMissing.turn", "Turn off “\(Self.writeBackToggleTitle)” to save the metadata to the library only."),
+            Self.libraryOnlyAdvice,
             // Translators: Last sentence of save-failure message or re-read refusal.
             InterfaceText.line("common.nothingWasChanged", "Nothing was changed."),
         ])
@@ -161,7 +181,7 @@ extension EPUBMetadataSaveWording {
     nonisolated static var writeBackToggleHint: String {
         SentenceWording.joined([
             // Translators: First sentence of hint for metadata editor's write-to-EPUB switch.
-            InterfaceText.line("epubMetadataSave.writeBackToggleHint.publisher", "Writes the title, author, publisher, date, and series into the library's copy of this book."),
+            InterfaceText.line("epubMetadataSave.writeBackToggleHint.edits", "Writes your edits to the library's copy of this book."),
             // Translators: Last sentence of hint for metadata editor's write-to-EPUB switch.
             InterfaceText.line("epubMetadataSave.writeBackToggleHint.original", "The original file you imported is not touched."),
         ])
