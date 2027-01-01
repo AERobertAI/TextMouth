@@ -6,3 +6,5 @@ Read fix-wave.md beside this file and B442.
 2. B488. Check the media type before treating a compressed Office member as a readable alternative.
    Include a JPEG to DOCX to XHTML example, genuine XML and HTML cases, and preserve SVG behavior.
    Continue on the current branch without moving its existing tip.
+3. B492. Keep a playable overlay when a missing chapter is replaced by a readable alternative with no overlay of its own.
+   Add a regression test for the original audio and the replacement text.

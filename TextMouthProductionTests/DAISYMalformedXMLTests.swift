@@ -1274,7 +1274,8 @@ final class DAISYMalformedXMLTests: XCTestCase {
     /// The words a reader hears for `markdown`: its plain text as the
     /// Markdown parser extracts it for speech and display.
     private static func spokenText(of markdown: String) throws -> String {
-        try MarkdownDocParser.parse(markdown: markdown).chapters[0].text
+        let content = try MarkdownDocParser.parse(markdown: markdown)
+        return try XCTUnwrap(content.chapters.first, "The spoken text has no first chapter").text
     }
 
     /// A new, empty directory under the temporary directory.
