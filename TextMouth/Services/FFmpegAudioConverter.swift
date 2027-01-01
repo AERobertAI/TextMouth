@@ -881,7 +881,8 @@ enum FFmpegAudioConverter {
             bytesAfter: ImportAudioConverter.fileSize(of: staged),
             bitRate: written.bitRate,
             partlyDecoded: silence || losses.frames > 0 || isShort,
-            keepsSilence: silence && !isShort
+            keepsSilence: silence && !isShort,
+            chaptersLeftOut: keepingChapters && recipe != .afconvert ? report.chaptersLeftOut : 0
         )
         if naming {
             do {
