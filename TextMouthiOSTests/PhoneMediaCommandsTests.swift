@@ -317,6 +317,7 @@ final class PhoneMediaCommandsTests: XCTestCase {
             guard playingOn, playing == nil else { return stayQuiet() }
             endWaits = stopped != nil
             playOnIfNothingWaits()
+            if playing != nil { throwPressesAway() }
         }
 
         /// Plays the stopped book on once no Pause is left in line.
@@ -324,7 +325,6 @@ final class PhoneMediaCommandsTests: XCTestCase {
             guard endWaits, let stopped, playing == nil, !presses.contains(.pause) else { return }
             (playing, shown) = (stopped, stopped)
             stayQuiet()
-            throwPressesAway()
         }
 
         /// The first press in line takes effect.
