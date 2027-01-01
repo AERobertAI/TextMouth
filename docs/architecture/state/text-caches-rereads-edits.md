@@ -8,6 +8,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 Kept reading text (ReadingTextCache, PERF22): this Mac's copy of a large text book's reading text (each chapter's title, text, and headings as parsed), at `MachineLocalPaths.readingTextCache/<book ID>.readingtext`, for a content.md of at least 1 MiB.
 The file is a prefix ("TMRT", the layout version, the header length), a JSON header (the producer, the ReadingTextKey and the chapter entries), then the UTF-8 chapter texts.
+The file ends with the SHA-256 of all before it; a copy that doesn't match is removed and the book parsed again.
 Each entry gives the title, UTF-8 length, headings, pages and pictures.
 Version 6 adds [equation marks](page-markers.md#the-comment-after-an-equation) only to chapters that have them (FR129).
 Earlier layouts added column names (5, FR25), a braille page's optional print name (4, FR68), pictures (3) and pages (2, PG01).

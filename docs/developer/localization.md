@@ -146,6 +146,9 @@ The build phase "Pack interface text" (`project.yml`) builds the pack from the c
 For `build`, `verify` and `corrupt-fixture`, pass the same `--platform` as the app's build phase.
 The default is `macosx`.
 Both `iphoneos` and `iphonesimulator` leave out the [Mac Terminal commands](../architecture/terminal.md#one-request).
+The iPhone's Release build passes its linked program (`--program`, `INTERFACE_TEXT_PROGRAM`), and only lines it names go in.
+The phase also removes the `InfoPlist.strings` it wrote for a language that has left the catalog, and its folder when nothing else is in it.
+A change in one of the builder's helper modules builds the pack again.
 A Debug build, the tests' host, is named TextMouth Test: the phase writes `TEXTMOUTH_TEST_DISPLAY_NAME` (`project.yml`) into each `InfoPlist.strings` as `CFBundleDisplayName`, so the Dock, the app switcher, and VoiceOver tell it from the installed app.
 A Release build keeps the name TextMouth, and `make check` fails one that a test name reached.
 Three checks hold it:

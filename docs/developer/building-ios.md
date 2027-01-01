@@ -284,6 +284,7 @@ This is how the iPhone team builds and runs the app there.
   - Run it with `python3 -I`, which leaves its folder out of the import path.
     It finds `heavy_lock.py` beside itself, so it works from any checkout or worktree, and every one shares the one lock in the main checkout.
   - `Scripts/agents/run_suite.py NAME LOG` does the same for the full hosted suite (`xcodebuild test` on the macOS destination), writing the log to LOG.
+    A full suite passes only when both test bundles have ended, and `run-area.py --summarize` goes by the log's last verdict.
     It ends an xcodebuild that stays silent for three minutes after its last test, prints the log's Executed line, and exits 0 only when the log says every test passed.
     Run it from the checkout to test, as a background task.
   - `Scripts/agents/run_suite.py --remote COMMIT NAME LOG` runs that suite on GitHub's macOS runners instead (see Builds on GitHub Actions, above).

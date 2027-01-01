@@ -42,6 +42,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   So the writer puts no white space between tags, and escapes with `XMLEscaping.lengthKeepingHTML`, which leaves nothing out, as `XMLEscaping.text` leaves out what XML forbids.
   It writes a carriage return as `&#13;`, since the HTML parser turns a raw one into a line feed and a carriage return with its line feed into one character, and NUL, which the parser drops, as U+FFFD.
   A test holds it on every book of `TestData/`.
+- Script comments are written `\#(/* … */)\#` and stay out of the apps.
 - The map is each block's start and length, sent to the script after the load and never put in the page.
   A page break is a labelled `span` whose visible number is hidden from assistive technology and stands outside the map.
 - `lang`: each paragraph and heading carries the language the book's file names (`ExportBookDetails.languageTag`, a well-formed tag only), and each page break the interface's.
