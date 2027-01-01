@@ -531,7 +531,10 @@ enum BookExportService {
         let file = book.bookFileURL
         let isAudio = book.format.isAudio
         let isHere = access.presence(of: file) != .absent
-        if isAudio || !isHere, SyncActivity.isOn,
+        // An older sync record can still list a Kindle page map as
+        // content, even after the book itself has arrived.
+        let kindle = book.format == .mobi && !book.tmbDirectoryName.isEmpty
+        if isAudio || kindle || !isHere, SyncActivity.isOn,
            let away = SyncPlaceholder.missingContent(at: book.tmbDirectory, contentFile: file) {
             return BookExportItem(kind: isAudio ? .audio : .originalFile, folderName: nil, files: [], fileInCloud: away)
         }
@@ -549,7 +552,24 @@ enum BookExportService {
         if isLooseDAISYEntry(file, of: book), !book.isPasswordProtected {
             return looseDAISYItem(entry: file, of: book, stem: stem, access: access)
         }
-        return standaloneItem(.originalFile, files: [copy(file, as: file.lastPathComponent)], access: access)
+        let original = copy(file, as: file.lastPathComponent)
+        // Import saves a Kindle's page map beside its copy at the top
+        // of the package. Keep both names in one new folder so a name
+        // already taken at the destination cannot split the pair.
+        if kindle, !book.isProtectedForDisplay, !book.isPasswordProtected,
+           file.deletingLastPathComponent().standardizedFileURL.path == book.tmbDirectory.standardizedFileURL.path {
+            let pages = file.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension)
+            // Look at the entry itself. Never follow a link or omit a
+            // cloud-only map, which a search for local pages would skip.
+            if ItemIdentity(ofItemAt: pages)?.kind == S_IFREG {
+                let pair = [original, copy(pages, as: pages.lastPathComponent)]
+                return BookExportItem(
+                    kind: .originalFile, folderName: stem, files: pair,
+                    fileInCloud: pair.firstResult { access.itemInCloud($0.source.url) }
+                )
+            }
+        }
+        return standaloneItem(.originalFile, files: [original], access: access)
     }
 
     /// The transcript: its transcript.json and, for an audiobook, the text

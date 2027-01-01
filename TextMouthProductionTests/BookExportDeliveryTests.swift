@@ -541,6 +541,125 @@ final class BookExportDeliveryTests: XCTestCase {
         }
     }
 
+    /// Supply the real importer with a book and optionally its page map.
+    private func importKindle(in sandbox: URL, pages: Data? = nil) throws -> Book {
+        let source = sandbox.appendingPathComponent("Receipts.mobi")
+        try Data(MOBIFixture().data()).write(to: source)
+        try pages?.write(to: sandbox.appendingPathComponent("Receipts.apnx"))
+        let book = try FileImportService.importFile(from: source)
+        addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        return book
+    }
+
+    /// With a page map, the book and its map need one free folder. An
+    /// existing copy of either must never split the pair or be changed.
+    func testOriginalKindleBookCarriesItsPagesToAnotherLibrary() throws {
+        let sandbox = try makeSandboxDirectory("Kindle delivery")
+        let bytes = Data(MOBIFixture().data())
+        let map = Data(KindlePageFileTests.pageFile(pageMap: "(1,a,17)", positions: [25]))
+        let book = try importKindle(in: sandbox, pages: map)
+        let offer = BookExportService.offer(for: book)
+        let item = try XCTUnwrap(offer.item(.originalFile))
+        XCTAssertEqual(item.files.map(\.path), ["Receipts.mobi", "Receipts.apnx"])
+        XCTAssertEqual(item.byteCount, Int64(bytes.count + map.count))
+        let name = try XCTUnwrap(item.folderName)
+        let destination = sandbox.appendingPathComponent("Delivery", isDirectory: true)
+        let taken = destination.appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: taken, withIntermediateDirectories: true)
+        let earlier = taken.appendingPathComponent("Receipts.apnx")
+        let kept = Data("a different edition".utf8)
+        try kept.write(to: earlier)
+        for delivery in [BookExportDelivery.moving, .coordinatedCopy] {
+            let result = BookExportService.export([offer], kinds: [.originalFile], to: destination, delivery: delivery)
+            XCTAssertEqual(result.failures, [])
+            XCTAssertEqual(result.exported.count, 2)
+            let sent = try XCTUnwrap(result.exported.first { $0.pathExtension == "mobi" })
+            let pages = try XCTUnwrap(result.exported.first { $0.pathExtension == "apnx" })
+            XCTAssertEqual(pages, sent.deletingPathExtension().appendingPathExtension("apnx"))
+            XCTAssertEqual(try Data(contentsOf: sent), bytes)
+            XCTAssertEqual(try Data(contentsOf: pages), map)
+            XCTAssertEqual(try Data(contentsOf: earlier), kept)
+            // Read only what crossed the export boundary, with a new package.
+            let received = try FileImportService.importFile(from: sent)
+            defer { try? FileManager.default.removeItem(at: received.tmbDirectory) }
+            XCTAssertNotEqual(received.id, book.id)
+            let reopened = try MOBIParser.prepareBook(url: received.bookFileURL)
+            XCTAssertEqual(reopened.chapters.flatMap { $0.chapter.pages.map(\.label) }, ["17"])
+        }
+    }
+
+    /// The primary alone stays a single file. An unrelated map or a
+    /// symlink cannot add a second file. A cloud-only map waits for download.
+    func testOnlyTheBooksOwnPageFileChangesTheOffer() throws {
+        let sandbox = try makeSandboxDirectory("Kindle alone")
+        let book = try importKindle(in: sandbox)
+        let unrelated = book.tmbDirectory.appendingPathComponent("Other.apnx")
+        let pages = book.bookFileURL.deletingPathExtension().appendingPathExtension("apnx")
+        try Data([1]).write(to: unrelated)
+        let alone = try XCTUnwrap(BookExportService.offer(for: book).item(.originalFile))
+        XCTAssertNil(alone.folderName)
+        XCTAssertEqual(alone.files.map(\.path), ["Receipts.mobi"])
+        try FileManager.default.createSymbolicLink(at: pages, withDestinationURL: unrelated)
+        XCTAssertEqual(BookExportService.offer(for: book).item(.originalFile), alone)
+        try FileManager.default.removeItem(at: pages)
+        try Data(KindlePageFileTests.pageFile(pageMap: "(1,a,1)", positions: [25])).write(to: pages)
+        let access = MaintenanceFileAccess(isDataless: { $0 == pages })
+        let waiting = BookExportService.offer(for: book, access: access)
+        XCTAssertEqual(waiting.item(.originalFile)?.fileInCloud, pages)
+        XCTAssertTrue(BookExportService.plan([waiting], kinds: [.originalFile], in: sandbox).files.isEmpty)
+    }
+
+    /// Refresh the offer after changes or removals. A missing map or
+    /// a failed delivery must be named. No later export may change a
+    /// single byte that an earlier one delivered.
+    func testRefreshingAndDeliveringChangedKindlePages() throws {
+        let sandbox = try makeSandboxDirectory("Kindle editions")
+        let book = try importKindle(in: sandbox)
+        let page = book.bookFileURL.deletingPathExtension().appendingPathExtension("apnx")
+        let destination = sandbox.appendingPathComponent("Exports", isDirectory: true)
+        try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+        var saved: [URL: Data] = [:]
+        var expected: Data?
+        var random = SeededGenerator(state: 467)
+        for number in 1...16 {
+            let before = BookExportService.offer(for: book)
+            let offeredPages = expected != nil
+            // Either revise the page numbers or remove the map while
+            // the offer is open. The refresh should see the new version.
+            if expected != nil && random.next().isMultiple(of: 3) {
+                try FileManager.default.removeItem(at: page)
+                expected = nil
+            } else {
+                let bytes = Data(KindlePageFileTests.pageFile(pageMap: "(1,a,\(number))", positions: [25]))
+                try bytes.write(to: page, options: .atomic)
+                expected = bytes
+            }
+            let fail = random.next().isMultiple(of: 4)
+            let delivery = BookExportDelivery(
+                makeScratchFolder: BookExportDelivery.moving.makeScratchFolder,
+                deliver: { source, target, token in
+                    if fail && target.pathExtension == "apnx" { throw CocoaError(.fileWriteOutOfSpace) }
+                    try BookExportDelivery.moving.deliver(source, target, token)
+                }
+            )
+            let fresh = BookExportService.offer(for: book)
+            let result = BookExportService.export(
+                [fresh], kinds: [.originalFile], to: destination, delivery: delivery, asOffered: [before]
+            )
+            let lost = expected == nil ? offeredPages : fail
+            XCTAssertEqual(result.failures.map(\.name), lost ? ["Receipts.apnx"] : [])
+            let sent = try XCTUnwrap(result.exported.first { $0.pathExtension == "mobi" })
+            if let expected, !fail {
+                let copy = sent.deletingPathExtension().appendingPathExtension("apnx")
+                XCTAssertNil(saved.updateValue(expected, forKey: copy))
+                XCTAssertTrue(result.exported.contains(copy))
+            } else {
+                XCTAssertEqual(result.exported, [sent])
+            }
+            for (file, bytes) in saved { XCTAssertEqual(try Data(contentsOf: file), bytes) }
+        }
+    }
+
     /// An export through the coordinated copy writes the book's file under the
     /// name the plan chose: a name that is taken is followed by a number, and
     /// the file that was there is untouched.
