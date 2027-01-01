@@ -629713,6 +629713,162 @@
         }
       }
     },
+    "phoneRow.clearSearchToMove" : {
+      "comment" : "iPhone Library, Move Up or Move Down in search results.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "امسح البحث قبل نقل الكتب لأعلى أو لأسفل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বই উপরে বা নিচে সরানোর আগে অনুসন্ধানটি মুছে ফেলুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Leeren Sie das Suchfeld, bevor Sie Bücher nach oben oder unten verschieben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear the search before moving books up or down."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Borra la búsqueda antes de mover libros hacia arriba o hacia abajo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پیش از جابه‌جایی کتاب‌ها به بالا یا پایین، جست‌وجو را پاک کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Effacez la recherche avant de déplacer des livres vers le haut ou vers le bas."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש לנקות את החיפוש לפני העברת ספרים למעלה או למטה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "किताबें ऊपर या नीचे ले जाने से पहले खोज फ़ील्ड खाली करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kosongkan pencarian sebelum memindahkan buku ke atas atau ke bawah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cancella la ricerca prima di spostare i libri in alto o in basso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックを上下に移動する前に、検索欄を消去してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책을 위아래로 이동하기 전에 검색어를 지우세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wis de zoekopdracht voordat je boeken omhoog of omlaag verplaatst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przed przeniesieniem książek w górę lub w dół wyczyść pole wyszukiwania."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Limpe a busca antes de mover livros para cima ou para baixo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прежде чем перемещать книги вверх или вниз, очистите поле поиска."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rensa sökningen innan du flyttar böcker uppåt eller nedåt."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ล้างคำค้นหาก่อนย้ายหนังสือขึ้นหรือลง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitapları yukarı veya aşağı taşımadan önce arama alanını temizleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перш ніж переміщати книги вгору або вниз, очистьте поле пошуку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتابیں اوپر یا نیچے منتقل کرنے سے پہلے تلاش کا خانہ خالی کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Xóa nội dung tìm kiếm trước khi di chuyển sách lên hoặc xuống."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "上下移动图书前，请先清空搜索栏。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "上下移動書籍前，請先清空搜尋欄。"
+          }
+        }
+      }
+    },
     "phoneRow.emptyFolder" : {
       "comment" : "Only row of an empty folder in iPhone Library.",
       "extractionState" : "manual",

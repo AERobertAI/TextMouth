@@ -682,6 +682,45 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
     // MARK: - Moves and Removal
 
+    /// A shortcut refused in a title search and a previously offered row
+    /// action delivered after the search began must leave every book in
+    /// place, including the ones the listener cannot hear in the results.
+    func testSearchCannotReorderAHiddenListOrManualFolder() throws {
+        var random = SeededGenerator(state: 409)
+        let books = ["Talk 1", "Tuesday", "Talk 2", "Wednesday", "Talk 3"].enumerated().map {
+            PhoneLibraryFixture.book($0.element, order: $0.offset)
+        }
+        let model = PhoneLibraryFixture.model(books: books, readingList: books.map(\.id))
+        model.library.folderSortSettings[""] = FolderSortSetting(sortField: .manual, sortAscending: true)
+        let rows = PhoneLibraryFixture.rows(of: model)
+        for step in 0..<32 {
+            // A fresh order between searches represents a reload or an
+            // edit in another window. Check both orders, whichever is shown.
+            let list = step == 0 ? books : books.shuffled(using: &random)
+            let folder = step == 0 ? books : books.shuffled(using: &random)
+            model.library.readingList = ReadingList(bookIDs: list.map(\.id))
+            model.library.books = folder.enumerated().map { index, original in
+                var book = original
+                book.manualSortOrder = index
+                return book
+            }
+            let reading = step.isMultiple(of: 2)
+            rows.show(LibraryLocation(category: reading ? .readingList : .folders, folderPath: ""))
+            rows.search(for: "Talk")
+            let id = try XCTUnwrap(rows.listedBookIDs.dropFirst().first)
+            let book = try XCTUnwrap(model.bookByID(id))
+            let direction = step == 0 || Bool.random(using: &random) ? -1 : 1
+            let actions = try XCTUnwrap(rows.row(.book(id))).commands.map(\.action)
+            XCTAssertFalse(actions.contains(.moveUp) || actions.contains(.moveDown))
+            XCTAssertEqual(rows.moveRefusal(on: .book(id), direction: direction), PhoneRowWording.clearSearchToMove)
+            XCTAssertEqual(rows.move(book, direction: direction), PhoneRowWording.clearSearchToMove)
+            XCTAssertEqual(model.readingList.bookIDs, list.map(\.id))
+            XCTAssertEqual(model.library.books.map(\.manualSortOrder), folder.indices.map { Optional($0) })
+            rows.search(for: "")
+            XCTAssertEqual(rows.listedBookIDs, (reading ? list : folder).map(\.id))
+        }
+    }
+
     /// In a folder in manual order, rows offer Move Up and Move Down where
     /// the book can move.
     func testManualOrderOffersMoves() throws {

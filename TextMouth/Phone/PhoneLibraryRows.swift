@@ -404,6 +404,36 @@ final class PhoneLibraryRows: ObservableObject {
         !searchText.isEmpty
     }
 
+    /// A missing keyboard action can only explain the refusal. Calling
+    /// moveSelection to obtain its words could move a book in the order
+    /// hidden by a search, or in one changed since the rows were built.
+    func moveRefusal(on id: PhoneRowID, direction: Int) -> String {
+        guard !isSearching else { return PhoneRowWording.clearSearchToMove }
+        guard let target = location.reorderTarget(sortedBy: library.sortState(at: location)) else {
+            return ManualBookOrder.noArrangedOrderAnnouncement(at: location)
+        }
+        guard case .book(let bookID) = id, let book = library.bookByID(bookID) else {
+            return ManualBookOrder.noBookToMoveAnnouncement
+        }
+        if case .folder = target, book.isFeedItem {
+            return ManualBookOrder.feedItemCannotMoveAnnouncement(book.title)
+        }
+        return ManualBookOrder.cannotMoveAnnouncement(book.title, direction: direction)
+    }
+
+    /// A menu may outlive the row that offered it. Recheck the visible
+    /// command before writing any order, then report the book's new place.
+    func move(_ book: Book, direction: Int) -> String {
+        let id = PhoneRowID.book(book.id)
+        let action: PhoneLibraryOffer.Action = direction < 0 ? .moveUp : .moveDown
+        guard !isSearching, row(id)?.commands.contains(where: { $0.action == action }) == true,
+              let target = location.reorderTarget(sortedBy: library.sortState(at: location))
+        else { return moveRefusal(on: id, direction: direction) }
+        let result = library.moveBook(book.id, direction: direction, in: target)
+        rebuild()
+        return result?.placeAnnouncement ?? ManualBookOrder.cannotMoveAnnouncement(book.title, direction: direction)
+    }
+
     // MARK: - Reading the Rows
 
     /// The Mac's routing for the current screen or a folder row, including

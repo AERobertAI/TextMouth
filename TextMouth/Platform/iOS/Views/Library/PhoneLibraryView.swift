@@ -1416,16 +1416,11 @@ struct PhoneLibraryView: View {
         if case .book(let bookID) = id, let book = library.bookByID(bookID) { books = [book] }
         switch action {
         case .moveBookUp, .moveBookDown:
-            return {
-                PhoneAnnouncer.say(library.moveSelection(
-                    Set(books.map(\.id)), direction: action == .moveBookUp ? -1 : 1, at: rows.location,
-                    sortedBy: library.sortState(at: rows.location)
-                ))
-            }
+            return { PhoneAnnouncer.say(rows.moveRefusal(on: id, direction: action == .moveBookUp ? -1 : 1)) }
         case .addToReadingList:
-            return { library.addToReadingList(books, announcingFrom: nil) { words, _ in PhoneAnnouncer.say(words) } }
+            return { PhoneAnnouncer.say(ReadingListWording.addRefusal(selected: books.map(\.title))) }
         case .removeFromReadingList:
-            return { library.removeFromReadingList(books, announcingFrom: nil) { words, _ in PhoneAnnouncer.say(words) } }
+            return { PhoneAnnouncer.say(ReadingListWording.removeRefusal(selected: books.map(\.title))) }
         case .moveToFolder:
             // Only a feed's item is a book that Move to Folder leaves out.
             guard let left = LibraryTransitionWording.feedItemsLeft(titles: books.map(\.title)) else { return nil }
@@ -1526,7 +1521,7 @@ struct PhoneLibraryView: View {
                 rows.rebuild()
             }
         case .moveUp, .moveDown:
-            move(book, direction: action == .moveUp ? -1 : 1)
+            PhoneAnnouncer.say(rows.move(book, direction: action == .moveUp ? -1 : 1))
         case .remove:
             guard !library.refusesRemoval(of: [book]) else { return }
             let sync = SyncCenter.shared.maySendRemovals(from: library)
@@ -1606,18 +1601,6 @@ struct PhoneLibraryView: View {
             bookInfo = info
             open(.bookInfo(book), from: .row(.book(book.id)))
         }
-    }
-
-    /// Moves `book` one place up (-1) or down (+1) in the order the list
-    /// shows, and says the Mac's place, "Dune, 3 of 12". Focus stays on the
-    /// row, whose identity is the same.
-    private func move(_ book: Book, direction: Int) {
-        let sort = library.sortState(at: rows.location)
-        guard let target = rows.location.reorderTarget(sortedBy: sort) else { return }
-        let said = library.moveBook(book.id, direction: direction, in: target)?.placeAnnouncement
-            ?? ManualBookOrder.cannotMoveAnnouncement(book.title, direction: direction)
-        rows.rebuild()
-        PhoneAnnouncer.say(said)
     }
 
     /// Removes the book once nothing writes into it any more.
