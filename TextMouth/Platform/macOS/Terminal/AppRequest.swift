@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// What a command can ask of the TextMouth that runs (FR132). A request is
 /// named after what it asks, not after the command, so that another command
@@ -38,17 +39,31 @@ enum AppAnswer: Codable, Equatable, Sendable {
 struct FoundBook: Codable, Equatable, Sendable {
     let id: UUID
     let title: String
-    /// Nil where nothing names one.
+    /// The authors in one line (`Book.creditedAuthors`).
     let author: String?
     /// The folder and the name of its package in the library.
     let package: String
 
     /// `book` as the library has it now.
-    init(_ book: Book) {
-        id = book.id
-        title = book.title
-        author = Book.isUnknownAuthor(book.author) ? nil : book.author
-        package = book.folderPath + "/" + book.tmbDirectoryName
+    /// - Parameter isDataless: Whether an item lies only in the cloud; a test
+    ///   gives its own.
+    init(_ book: Book, isDataless: (URL) -> Bool = DatalessFiles.isDataless) {
+        let row = Self.hidesAuthors(of: book, isDataless) ? book.withoutPrivateDetails() : book
+        id = row.id
+        title = row.title
+        author = row.creditedAuthors
+        package = row.folderPath + "/" + row.tmbDirectoryName
+    }
+
+    /// Whether `book` names its first author alone, as one with a password
+    /// does. Its row can still list those of the plain file before it, so the
+    /// file decides. One that lies only in the cloud can't tell, and counts
+    /// as protected, as it does for `tmouth list` (B405).
+    private static func hidesAuthors(of book: Book, _ isDataless: (URL) -> Bool) -> Bool {
+        guard !book.format.isAudio, book.details.authors != nil else { return false }
+        // The folder comes first: a look into one in the cloud waits for it.
+        return isDataless(book.tmbDirectory) || isDataless(book.bookFileURL)
+            || book.isPasswordProtected || book.isProtectedForDisplay
     }
 
     /// The title and the author on one line, as `tmouth list` prints them.
@@ -60,6 +75,15 @@ struct FoundBook: Codable, Equatable, Sendable {
     /// compares with the current library row before it can proceed.
     static func credit(title: String, author: String?) -> String {
         [title, author].compactMap { $0 }.joined(separator: ", ")
+    }
+}
+
+extension Book {
+    /// The authors as the Library's rows name them, two and how many more
+    /// there are, so that books which differ only in a later author can be
+    /// told apart (B410). Nil where nothing names one.
+    var creditedAuthors: String? {
+        Self.isUnknownAuthor(author) ? nil : briefAuthor
     }
 }
 
