@@ -11,6 +11,53 @@ import XCTest
 /// scheduler or network. Only the receipt deadline uses a real clock.
 @MainActor
 final class PhoneFeedRefreshTests: XCTestCase {
+    /// Keep each launch's files and preferences in this test's sandbox.
+    /// No background work, notification or real network can start here.
+    private func isolatedEnvironment(_ label: String) throws -> FeedEnvironment {
+        let root = try makeSandboxDirectory(label)
+        var result = FeedEnvironment.app
+        result.records = .folder(root.appendingPathComponent("Records"))
+        result.fetchStateFolder = root.appendingPathComponent("Checks")
+        result.downloadsFolder = root.appendingPathComponent("Downloads")
+        result.resumeFolder = root.appendingPathComponent("Resume")
+        result.preferences = makeSandboxedPreferences(label)
+        result.failureCenter = PersistenceFailureCenter()
+        result.finishedBooksSource = nil
+        result.worksOnItsOwn = false
+        result.transfers = nil
+        return result
+    }
+
+    /// B453. Simulate choosing Never as the engine asks for its storage
+    /// survey, after the selection and before the library changes.
+    func testNeverStopsAnAlreadyPlannedSweep() async throws {
+        let library = LibraryViewModel(initializeServices: false)
+        let address = try XCTUnwrap(URL(string: "https://show.example/feed"))
+        var feed = Feed(feedURL: address, folderID: UUID(), subscribedDate: now)
+        feed.deleteDownloadsDaysAfterPlayedOverride = 0
+        var row = SyncTestFixtures.book()
+        row.feedLink = FeedBookLink(feedID: feed.id, itemID: "guid:a")
+        library.library.books = [row]
+        let item = FeedItem(id: "guid:a", title: "A", firstSeen: now, state: .downloaded(bookID: row.id), playedDate: now)
+        var environment = try isolatedEnvironment("FeedSweepChoice")
+        environment.now = { [now] in now }
+        environment.bookStorage = { [weak library, id = feed.id] in
+            library?.feedEngine?.setDeleteDownloadsDaysAfterPlayed(-1, of: id)
+            return FakeBookCloudStorage(location: .local)
+        }
+        let center = makeFeedEngine(on: environment)
+        library.feedEngine = center
+        await center.start(library: library)?.value
+        center.store.add(FeedRecord(feed: feed, items: [item]))
+        XCTAssertTrue(center.downloadIsDue(ofBook: row.id))
+        let sweep = await center.sweepPlayedDownloads()
+        XCTAssertFalse(center.downloadIsDue(ofBook: row.id))
+        XCTAssertEqual(center.store.record(of: feed.id)?.feed.deleteDownloadsDaysAfterPlayedOverride, -1)
+        XCTAssertTrue(sweep.deletedBookIDs.isEmpty)
+        XCTAssertEqual(center.store.record(of: feed.id)?.item(item.id)?.state, item.state)
+        XCTAssertNotNil(library.bookByID(row.id))
+    }
+
     /// B430. After a change of guid and a restart, the next refresh must
     /// still find a download by the current guid when its address changes.
     func testRenumberedDownloadSurvivesAddressReuseOutsideTheNewestEntry() throws {

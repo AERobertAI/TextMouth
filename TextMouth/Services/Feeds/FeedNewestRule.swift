@@ -136,7 +136,21 @@ extension FeedCenter {
         }
         guard !due.isEmpty else { return report }
 
-        let outcome = await removeDue(due, from: library, by: "the newest-N rule", at: environment.now(), putOffEvent: "FEED_RULE_PUT_OFF") // l10n: no (debug log text, which stays English)
+        let planned = Set(due.map(\.book.id))
+        let outcome = await removeDue(
+            due, from: library, by: "the newest-N rule", at: environment.now(), putOffEvent: "FEED_RULE_PUT_OFF" // l10n: no (log event and rule)
+        ) { record, settings, inUse in
+            // The window, the held count, a download's owner and the
+            // Reading List can all change during the storage survey.
+            guard case .newest(let count) = record.feed.itemPolicy(under: settings).downloading else { return [] }
+            var current = FeedItemPolicyPassReport()
+            let stillDue = dueRemovals(
+                in: record, keeping: count, newest: Set(record.newestItems(count).map(\.id)),
+                inUse: inUse, library: library, report: &current
+            )
+            report.onReadingListBookIDs += current.onReadingListBookIDs.filter(planned.contains)
+            return Set(stillDue.map(\.book.id))
+        }
         report.leftInCloudBookIDs = outcome.leftInCloud
         report.inUseBookIDs += outcome.inUse
         report.removedBookIDs = outcome.removed.map(\.row.id)

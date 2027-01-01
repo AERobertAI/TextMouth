@@ -40,7 +40,7 @@ struct FeedFileRemovalFailure: LocalizedError, Sendable {
 }
 
 /// What removing the downloads a rule found due did
-/// (`FeedCenter.removeDue(_:from:by:at:putOffEvent:)`).
+/// (`FeedCenter.removeDue(_:from:by:at:putOffEvent:confirming:)`).
 struct FeedDueRemovalOutcome {
     /// The removals whose files went, in the order asked.
     var removed: [FeedFileRemoval] = []
@@ -517,7 +517,18 @@ extension FeedCenter {
         }
         guard !due.isEmpty else { return report }
 
-        let outcome = await removeDue(due, from: library, by: "the delete-after rule", at: now, putOffEvent: "FEED_SWEEP_PUT_OFF") // l10n: no (debug log text, which stays English)
+        let outcome = await removeDue(
+            due, from: library, by: "the delete-after rule", at: now, putOffEvent: "FEED_SWEEP_PUT_OFF" // l10n: no (log event and rule)
+        ) { record, settings, _ in
+            // Mark Unplayed, a new download or a change to Never during
+            // the survey cancels this removal, without closing a reader.
+            let days = record.feed.deleteDownloadsDaysAfterPlayed(under: settings)
+            let current = environment.now()
+            return Set(record.items.compactMap { item in
+                guard wasPlayed(item, daysAgo: days, at: current) else { return nil }
+                return item.state.bookID
+            })
+        }
         report.leftInCloudBookIDs = outcome.leftInCloud
         report.inUseBookIDs += outcome.inUse
         guard !outcome.wasPutOff else { return report }
@@ -579,6 +590,8 @@ extension FeedCenter {
     /// (`StorageWork.removingFeedDownloads`): a data-directory move waits for
     /// a removal under way, and a removal waits while a move holds the work,
     /// then removes from the data directory as the move left it.
+    /// - Parameter confirming: Reapply the rule to each affected feed
+    ///   after the storage survey. Only surveyed downloads still due may go.
     /// - Returns: The removals whose files went, the books left in the
     ///   cloud, and whether the removal was put off.
     func removeDue(
@@ -586,7 +599,8 @@ extension FeedCenter {
         from library: FeedLibraryHost,
         by rule: String,
         at now: Date,
-        putOffEvent: String
+        putOffEvent: String,
+        confirming: (FeedRecord, FeedSettings, Set<UUID>) -> Set<UUID>
     ) async -> FeedDueRemovalOutcome {
         var outcome = FeedDueRemovalOutcome()
         let storage = environment.bookStorage()
@@ -607,10 +621,20 @@ extension FeedCenter {
         let inUse = library.feedBooksInUse
         let held = due.filter { heldWhole.contains($0.book.id) }
         outcome.inUse = held.map(\.book.id).filter(inUse.contains)
-        // Nor is a download of a feed being deleted meanwhile removed here:
-        // Delete Feed… removes it, once every removal readied before it
-        // began has ended (FR14).
-        let removable = held.filter { !inUse.contains($0.book.id) && !downloads.isClosed($0.feedID) }
+        // Check the rules once per feed and read the settings once per
+        // batch. No suspension separates this decision from readying the
+        // rows. A replacement book never inherits an earlier survey.
+        guard self.library === library, library.feedLibraryIsComplete, !held.isEmpty else { return outcome }
+        let currentSettings = settings
+        var confirmed: [UUID: Set<UUID>] = [:]
+        for id in Set(held.map(\.feedID)) where !downloads.isClosed(id) {
+            guard let record = store.record(of: id) else { continue }
+            confirmed[id] = confirming(record, currentSettings, inUse)
+        }
+        let removable = held.filter { entry in
+            !inUse.contains(entry.book.id) && confirmed[entry.feedID]?.contains(entry.book.id) == true
+                && library.feedBook(withID: entry.book.id)?.feedLink == entry.book.feedLink
+        }
         guard !removable.isEmpty else { return outcome }
 
         // 1 and 2: the records and the indexes, on the main actor.
@@ -648,8 +672,9 @@ extension FeedCenter {
             }
         }
         let removal = library.settleFeedFileRemovals(readied, failures: failed.mapValues { FeedFileRemovalFailure(errorDescription: $0) })
+        let byBook = removable.dictionaryKeepingFirst { ($0.book.id, $0) }
         for removed in removal.removed {
-            guard let entry = removable.first(where: { $0.book.id == removed.row.id }) else { continue }
+            guard let entry = byBook[removed.row.id] else { continue }
             noteDownloadGone(entry.itemID, of: entry.feedID, at: now, byListener: false, removing: removed.row.id)
             outcome.removed.append(removed)
             DiagnosticLog.event(.feeds, "FEED_DOWNLOAD_DELETED: \(removed.row.feedLogTag): \(entry.reason), \(Self.removalNote(removed)) by \(rule)")
