@@ -206,6 +206,7 @@ struct BookNameFields: View {
                             Label(command.action.name, systemImage: command.action.systemImage ?? "")
                                 .labelStyle(.iconOnly)
                                 #if os(iOS)
+                                .phonePrimaryText()
                                 .frame(minWidth: 44, minHeight: 44)
                                 #endif
                         }
@@ -218,8 +219,14 @@ struct BookNameFields: View {
                 .buttonStyle(.borderless)
             }
         }
+        #if os(iOS)
+        // The tint has too little contrast for words (`PhoneTextColor`).
+        PhoneActionButton(title: addAction.name, action: addAction.perform)
+            .phoneWholeWords()
+        #else
         Button(addAction.name, action: addAction.perform)
             .buttonStyle(.borderless)
+        #endif
     }
 
     /// Use the same native field as the rest of the form. Look up by ID on
