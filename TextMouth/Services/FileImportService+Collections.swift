@@ -150,11 +150,17 @@ struct ArchiveCompanions {
         }
         // A DAISY or BARD package can be known by names and sizes alone.
         // Only a checksum of the file's own bytes can settle a reload.
-        if sameCompanions, let checksum, checksum == web.heldBook?.audioTrackSourceHash,
-           checksum == (try? FileImportService.contentChecksum(of: file, format: format)) {
-            throw UnchangedArchiveBook()
+        guard let held = web.heldBook, let checksum, checksum == held.audioTrackSourceHash,
+              checksum == (try? FileImportService.contentChecksum(of: file, format: format)) else { return next }
+        // New page numbers or captions alone are not worth the listener's
+        // own edit of the text or the sound, which a whole new copy of the
+        // same book would put aside.
+        let isEdited = held.editedText != nil || held.audioTrackSourceHash != held.md5Hash
+        guard sameCompanions || isEdited else { return next }
+        if !sameCompanions {
+            DiagnosticLog.event(.storage, "\(LibraryViewModel.webReloadKeptLogTag): \(held.title): only its companion files changed, and it is edited")
         }
-        return next
+        throw UnchangedArchiveBook()
     }
 
     /// Older copies kept pages and timed words, but a correction may have

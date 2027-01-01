@@ -416,6 +416,33 @@ final class LostWebBookTests: XCTestCase {
         }
     }
 
+    /// New captions for the same recording are no reason to undo the
+    /// listener's cuts, nor new page numbers to put an edited text aside.
+    func testNewCompanionsAloneLeaveAnEditedBookAsItIs() throws {
+        let folder = try makeSandboxDirectory("web-edited")
+        for (name, sidecar) in [("Guide.mobi", "Guide.apnx"), ("Lesson.wav", "Lesson.vtt")] {
+            let file = folder.appendingPathComponent(name)
+            try Data(name.utf8).write(to: file)
+            try Data("WEBVTT\n\n00:00:00.000 --> 00:00:00.500\nPress twice.\n".utf8).write(to: folder.appendingPathComponent(sidecar))
+            let format = BookFormat.detect(from: file)
+            let checksum = try FileImportService.contentChecksum(of: file, format: format)
+            var held = Book(title: name, format: format, filePath: file.path, md5Hash: checksum)
+            held.webSource = WebSource(address: Self.address)
+            held.webSource?.companionDigests = [sidecar: "earlier"]
+            var web = WebImportOrigin(source: WebSource(address: Self.address), isReload: true, heldBook: held)
+            XCTAssertNoThrow(try ArchiveCompanions.origin(for: file, web: web, checksum: checksum), name)
+            if format.isAudio {
+                held.takeEditedAudioHash("cut")
+            } else {
+                held.editedText = EditedText(cacheDigest: "edit", takenAt: Date())
+            }
+            web.heldBook = held
+            XCTAssertThrowsError(try ArchiveCompanions.origin(for: file, web: web, checksum: checksum), name) { error in
+                XCTAssertTrue(error is UnchangedArchiveBook, "\(name): \(error)")
+            }
+        }
+    }
+
     // MARK: - Lost book fixtures
 
     /// Deletes the package of `book`, and the folder that held it, as Finder does.
