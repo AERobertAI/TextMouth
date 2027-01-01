@@ -66,6 +66,7 @@ final class EPUBMetadataWritebackTests: XCTestCase {
         let saved = try XCTUnwrap(retry.savedBook)
         XCTAssertEqual(saved.epubISBN, revised.isbn)
         XCTAssertEqual(saved.title, revised.title)
+        LibraryPersistenceService.writePendingBookInfoNow(bookID: saved.id)
         XCTAssertEqual(try BookInfo.load(from: saved.tmbDirectory).metadata.isbn, revised.isbn)
         XCTAssertEqual(try Data(contentsOf: saved.bookFileURL), file)
     }
@@ -253,6 +254,9 @@ final class EPUBMetadataWritebackTests: XCTestCase {
                 }
             }
             let row = try XCTUnwrap(library.bookByID(book.id))
+            // The row changes immediately, the package on a serial queue.
+            // Settle just this book's pending write before rebuilding it.
+            LibraryPersistenceService.writePendingBookInfoNow(bookID: book.id)
             let info = try BookInfo.load(from: book.tmbDirectory)
             let rebuilt = Book(record: info, filePath: book.filePath, folderPath: "", tmbDirectoryName: book.tmbDirectoryName, home: book.home)
             for value in [row, rebuilt] {
