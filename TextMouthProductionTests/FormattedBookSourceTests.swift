@@ -537,7 +537,8 @@ final class FormattedBookSourceTests: XCTestCase {
     func testABoxThatScrollsFollowsTheSpokenSentence() async throws {
         let lines = (0..<40).map { "Line \($0) of the poem." }
         let text = lines.joined(separator: "\n\n")
-        let start = text.utf16Offset(of: try XCTUnwrap(text.range(of: lines[30])).lowerBound)
+        let line = try XCTUnwrap(lines.dropFirst(30).first)
+        let start = text.utf16Offset(of: try XCTUnwrap(text.range(of: line)).lowerBound)
         let html = lines.map { "<p>\($0)</p>" }.joined()
         for (outer, inner) in [("", "height: 120px; overflow: auto"), ("height: 200px; overflow-y: scroll", "height: 90px; overflow: auto"),
                                ("", "height: 120px; overflow: auto; scroll-behavior: smooth")] {
@@ -556,6 +557,21 @@ final class FormattedBookSourceTests: XCTestCase {
                 });
                 """, ["start": start]) as? [Bool]
             XCTAssertEqual(sight, [true, true, true], inner)
+            // While the listener is in the text, painting alone moves no
+            // box. A manual scroll right after speech's own must be heard.
+            let held = await page.script("""
+                const box = document.getElementById('box');
+                const before = box.scrollTop;
+                textmouth.show(0, 12, 0, 4, false, false);
+                const stayed = before > 0 && box.scrollTop === before;
+                textmouth.show(0, 12, 0, 4, true, false);
+                box.scrollTo({top: before, behavior: 'instant'});
+                box.dispatchEvent(new Event('scroll'));
+                return stayed;
+                """) as? Bool
+            XCTAssertEqual(held, true, inner)
+            _ = await page.script("return true")
+            XCTAssertTrue(page.messages.contains("scroll:-1"), inner)
         }
     }
 

@@ -307,13 +307,15 @@ enum FormattedTextScript {
       let blocks = [];
       \#(/* The block that has aria-current, or -1. */)\#
       let current = -1;
-      \#(/* When this script last scrolled the page or moved focus, and when it
-         last reported a scroll of the person's. */)\#
+      \#(/* When this script moved focus, and when it last reported a
+         scroll of the person's. */)\#
       let ownScroll = -1000;
       let lastScrollPost = -1000;
-      \#(/* The step `reveal` scrolled last in each view, from where and how
-         far, until the page moves. */)\#
+      \#(/* Remember where speech moved each view until its scroll event
+         arrives. The person may already have moved the same box again. */)\#
       const lastSteps = new Map();
+      const scrollPosition = (view) => view === window
+        ? [view.scrollX, view.scrollY].join() : [view.scrollLeft, view.scrollTop].join();
       \#(/* Document changes seen: aria-current's, and all others. */)\#
       let currentChanges = 0;
       let otherChanges = 0;
@@ -1192,14 +1194,13 @@ enum FormattedTextScript {
           : onward(box.left, box.right, width, isVertical);
         \#(/* A step that the view's end stopped is not tried again at every
            word: it would pass for a scroll, and hide the person's own. */)\#
-        const place = () => view === window ? [view.scrollX, view.scrollY].join() : [view.scrollLeft, view.scrollTop].join();
-        const before = place();
+        const before = scrollPosition(view);
         const step = [before, across, down].join();
-        if ((Math.abs(across) < 1 && Math.abs(down) < 1) || step === lastSteps.get(view)) { return; }
-        lastSteps.set(view, step);
+        if ((Math.abs(across) < 1 && Math.abs(down) < 1) || step === lastSteps.get(view)?.step) { return; }
         \#(/* At once: the next view is measured with the words in their new place. */)\#
         view.scrollBy({left: across, top: down, behavior: 'instant'});
-        if (view === window || place() !== before) { ownScroll = performance.now(); }
+        const after = scrollPosition(view);
+        lastSteps.set(view, {step, after: after === before ? lastSteps.get(view)?.after : after});
       }
 
       function show(s0, s1, w0, w1, scroll, mark, paintsWord = true) {
@@ -1483,10 +1484,13 @@ enum FormattedTextScript {
          the page's clock, which no message's way to the app delays. */)\#
       window.addEventListener('focus', () => post('live', Date.now()));
       \#(/* `capture`: a box's own scroll reaches no other listener here. */)\#
-      window.addEventListener('scroll', () => {
-        lastSteps.clear();
+      window.addEventListener('scroll', (event) => {
+        const view = event.target === document ? window : event.target;
+        const last = lastSteps.get(view);
+        lastSteps.delete(view);
+        if (last && last.after === scrollPosition(view)) { return; }
         const now = performance.now();
-        \#(/* A scroll just after this script's own is its own. */)\#
+        \#(/* Focus and links can move several boxes at once. */)\#
         if (now - ownScroll < 300 || now - lastScrollPost < 1000) { return; }
         lastScrollPost = now;
         post('scroll', -1);
