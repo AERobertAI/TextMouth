@@ -1376,6 +1376,80 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(receiver.loadCursors().merged[peer], 2)
     }
 
+    /// A change file that had not been sent is gone, or a power cut left nothing in it, and the device's own state is older.
+    /// Sync opens all the same, offline too, and uses no number twice. Another device gets every choice and waits for none (B495).
+    func testALostOutboxFileKeepsItsNumberAndASnapshotTakesItsPlace() async throws {
+        for left in [nil, Data()] {
+            let sandbox = try makeSandboxDirectory("sync-lost-outbox-file")
+            let (_, folder) = makeDrive(sandbox)
+            let files = local(sandbox, "mac")
+            var mac = try SyncEngine(local: files, identity: identity())
+            _ = try await mac.exchange(in: folder)
+            let older = try Data(contentsOf: files.deviceURL)
+            try await mac.recordKeep(true, for: [book])
+            try older.write(to: files.deviceURL)
+            let change = files.outboxFolder.appendingPathComponent(SyncNames.changeFile(seq: 2, kind: .changes))
+            if let left { try left.write(to: change) } else { try FileManager.default.removeItem(at: change) }
+
+            for _ in 0..<2 { mac = try SyncEngine(local: files, identity: identity()) }
+            XCTAssertEqual(files.loadDevice()?.lastSeq, 2)
+            let later = UUID()
+            try await mac.recordKeep(true, for: [later])
+            let sent = try await mac.exchange(in: folder)
+            XCTAssertFalse(sent.tookNewIdentity)
+            let phone = try SyncEngine(local: local(sandbox, "phone"), identity: identity("iPhone", install: "p"))
+            let received = try await phone.exchange(in: folder)
+            XCTAssertTrue(received.read.notArrived.isEmpty)
+            let kept = await phone.keptBookIDs()
+            XCTAssertEqual(kept, [book, later])
+            let pending = await mac.outboxStatus()
+            XCTAssertFalse(pending.needsCopy)
+        }
+    }
+
+    /// The change file is gone here, but its copy is in the folder: TextMouth stopped before it noted that, or an older note
+    /// was put back. The copy is this device's own, so it goes on as it was, with what the copy holds (B495).
+    func testALostOutboxFileIsTakenFromItsCopyInTheFolder() async throws {
+        let sandbox = try makeSandboxDirectory("sync-lost-outbox-file-sent")
+        let (drive, folder) = makeDrive(sandbox)
+        let files = local(sandbox, "mac")
+        let mac = try SyncEngine(local: files, identity: identity())
+        _ = try await mac.exchange(in: folder)
+        let registers = try Data(contentsOf: files.registersURL)
+        try await mac.recordKeep(true, for: [book])
+        let index = try Data(contentsOf: files.outboxIndexURL)
+        _ = try await mac.exchange(in: folder)
+        let copied = drive.copiedNames
+        try index.write(to: files.outboxIndexURL)
+        try registers.write(to: files.registersURL)
+        try FileManager.default.removeItem(at: files.outboxFolder.appendingPathComponent(SyncNames.changeFile(seq: 2, kind: .changes)))
+
+        let reopened = try SyncEngine(local: files, identity: identity())
+        let result = try await reopened.exchange(in: folder)
+        XCTAssertFalse(result.tookNewIdentity)
+        XCTAssertEqual(drive.copiedNames, copied, "nothing is sent again")
+        let kept = await reopened.keptBookIDs()
+        XCTAssertEqual(kept, [book])
+    }
+
+    /// The files this device sent are gone from the folder, as after a person emptied it. A device that joins then waits for
+    /// nothing, and holds every choice.
+    func testAnEmptiedFolderGetsASnapshot() async throws {
+        let sandbox = try makeSandboxDirectory("sync-emptied-folder")
+        let (_, folder) = makeDrive(sandbox)
+        let mac = try SyncEngine(local: local(sandbox, "mac"), identity: identity())
+        try await mac.recordKeep(true, for: [book])
+        _ = try await mac.exchange(in: folder)
+        let own = folder.deviceFolder(await mac.deviceID)
+        try FileManager.default.removeItem(at: own)
+        _ = try await mac.exchange(in: folder)
+        let phone = try SyncEngine(local: local(sandbox, "phone"), identity: identity("iPhone", install: "p"))
+        let received = try await phone.exchange(in: folder)
+        XCTAssertTrue(received.read.notArrived.isEmpty)
+        let kept = await phone.keptBookIDs()
+        XCTAssertEqual(kept, [book])
+    }
+
     /// Only this metadata save fails. A directory at its name refuses atomic replacement while the change file
     /// can still be written. Put back the previous metadata as a failed write would leave it (B415).
     private func failKeepSave(on engine: SyncEngine, at url: URL) async throws {

@@ -818,17 +818,15 @@ actor SyncEngine {
         // the next exchange try a folder that is still changing (B498).
         for _ in 0..<2 {
             // The sequence is the fixed-width prefix of every change and snapshot name.
-            guard let newest = names.max(), let fileName = SyncNames.parseChangeFile(newest) else {
-                return SyncOutbox.Verification()
-            }
-            if fileName.seq > outbox.device.lastSeq { throw SyncOutboxConflict.anotherWriter(seq: fileName.seq) }
+            let newest = names.max() ?? "", seq = SyncNames.parseChangeFile(newest)?.seq ?? 0
+            if seq > outbox.device.lastSeq { throw SyncOutboxConflict.anotherWriter(seq: seq) }
             let verified = try await outbox.verifiedPresent(in: own, using: folder.access, publishing: names)
             // A copy already sent on a previous run can also reveal a different incarnation.
-            if !verified.matching.contains(newest),
+            if !names.isEmpty, !verified.matching.contains(newest),
                let data = try? await folder.access.read(own.appendingPathComponent(newest), within: .seconds(10)),
                let file = try? SyncFormats.decodeChangeFile(data, named: newest),
                file.incarnation != outbox.device.incarnation {
-                throw SyncOutboxConflict.anotherWriter(seq: fileName.seq)
+                throw SyncOutboxConflict.anotherWriter(seq: seq)
             }
             names = try SyncOutbox.changeNames(in: own, using: folder.access)
             if names == verified.listed { return verified }
@@ -871,7 +869,11 @@ actor SyncEngine {
         let deviceFolder = folder.deviceFolder(publishing.deviceID)
         // Half-made files a crash left beside this device's own are cleared.
         folder.access.sweepPartialFiles(in: deviceFolder)
+        // What a file lost here held comes back from its copy in the folder. Where there is none, a snapshot takes its place.
+        registers.merge(verified.recovered)
+        if !outbox.isWhole(verified) { snapshotDue = true }
         try appendSnapshotIfDue()
+        try outbox.forget(verified.lost)
         do {
             result.filesCopied = try await copyOutbox(into: deviceFolder, using: folder.access, verified: verified)
             // Copying makes a new device's folder. Advertise the sequence captured before the snapshot
