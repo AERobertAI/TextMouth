@@ -45,6 +45,8 @@ private final class SyncFolderHistory {
         var isHurt = false
         /// Whether its library is yet to be recorded in the store. What was typed until then is as old as the book.
         var isJoining = true
+        /// Whether TextMouth has just started there, and its library is yet to be recorded.
+        var isStarting = true
     }
 
     /// What goes wrong while one sync or record is going.
@@ -107,6 +109,7 @@ private final class SyncFolderHistory {
 
     /// Opens sync on the device `at`, as a launch does, and as the next sync does after one that failed.
     private func open(_ at: Int) {
+        devices[at].isStarting = true
         do {
             devices[at].engine = try SyncEngine(
                 local: devices[at].files, identity: devices[at].identity,
@@ -124,6 +127,7 @@ private final class SyncFolderHistory {
         try await engine.record(library: devices[at].library)
         for index in made { edits[index].noted = now }
         devices[at].isJoining = false
+        devices[at].isStarting = false
     }
 
     /// A person types a title or an author, or changes Keep on All Devices, and the recorder writes it down.
@@ -161,8 +165,11 @@ private final class SyncFolderHistory {
         await noteLibrary(at, trouble)
     }
 
-    /// A person chooses another listening option for the folder `shelf`, or the one in Settings again (FU140).
+    /// A person chooses another listening option for the folder `shelf`, or the one in Settings again (FU140). TextMouth has
+    /// recorded its library before, at its start. There are few options, so the first record after a start can't tell a choice
+    /// from what a merge put there (`SyncMerge.changesOfAMerge`).
     private func chooseOption(of shelf: UUID, _ at: Int, _ trouble: Trouble) async {
+        if devices[at].isStarting { await noteLibrary(at, .none) }
         let field: SyncFolderField = Bool.random(using: &random) ? .continuation : .skipsFinished
         let all: [JSONValue] = field == .skipsFinished ? [.bool(false)] : ReadingList.Continuation.allCases.map { .string($0.rawValue) }
         let held = option(field, of: shelf, in: devices[at].library)
@@ -356,7 +363,7 @@ private final class SyncFolderHistory {
     }
 
     /// Plays `count` random events and then the quiet syncs. Returns the first thing that is wrong.
-    func play(_ count: Int) async throws -> String? {
+    func replay(_ count: Int) async throws -> String? {
         for _ in 0..<count {
             time.withLock { $0 += 1 }
             let at = Int.random(in: devices.indices, using: &random)
@@ -467,7 +474,7 @@ final class SyncFolderHistoryTests: XCTestCase {
     @MainActor
     private func check(seed: UInt64, count: Int = 40, withFolder: Bool = false) async throws -> Bool {
         let history = try SyncFolderHistory(seed: seed, root: try makeSandboxDirectory("sync-folder-history"), withFolder: withFolder)
-        guard let problem = try await history.play(count) else { return true }
+        guard let problem = try await history.replay(count) else { return true }
         XCTFail("Seed \(seed): \(problem)\n\(history.log.suffix(160).joined(separator: "\n"))")
         return false
     }

@@ -270,7 +270,7 @@ final class FolderOptionsSyncTests: XCTestCase {
     func testRandomHistoriesEndWithTheLastChoice() async throws {
         for seed in 1...30 {
             let history = try FolderOptionsHistory(seed: UInt64(seed), sandbox: try makeSandboxDirectory("folder-options-\(seed)"))
-            let problem = try await history.play()
+            let problem = try await history.run()
             if let problem { return XCTFail("seed \(seed): \(problem)\n\(history.log.joined(separator: "\n"))") }
         }
     }
@@ -314,7 +314,7 @@ private final class FolderOptionsHistory {
     }
 
     /// Plays the history. Returns what came out wrong, or nil.
-    func play() async throws -> String? {
+    func run() async throws -> String? {
         for number in 0..<Int.random(in: 2...3, using: &random) {
             players.append(Player(device: try open(number), library: Fixtures.library(folders: folders)))
             old.append([:])
