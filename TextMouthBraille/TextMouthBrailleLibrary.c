@@ -9797,6 +9797,19 @@ static const char *const ITALIAN_MARKS[] = {
 	"noback always \\x2014 36-36",
 };
 
+/* Italian's "ì" ⠌, which the table also has for "/", and its apostrophe, at the end of a word. Only the first word of a
+   paragraph read "così", any other "cos/", and "un po' di" read "un po 'di". macOS's table read "ss" as "§". */
+static const char *const ITALIAN_WORDS_READ[] = {
+	"nofor pass3 _$l[@34]$sp @34c",
+	"nofor pass3 _$l[@34]@2356 @34c",
+	"nofor pass3 _$l[@34]~ @34c",
+	"nofor context @34c \"\\x00EC\"",
+	"nofor pass3 _$l[@3]$s @3c",
+	"nofor pass3 _$l[@3]~ @3c",
+	"nofor context @3c \"'\"",
+	"nofor always ss 234-234",
+};
+
 /* A raised 1 in macOS's Norwegian, of liblouis 3.34; these are the cells of 3.39's. */
 static const char *const NORWEGIAN_RAISED_ONE[] = {
 	"noback pass2 @1-27 @46-1",
@@ -9883,6 +9896,7 @@ add_rules(const char *table, int is_read) {
 			{"it-it-comp6.utb", RULES(ITALIAN_CAPITALS)},
 			{"it-it-comp6.utb", RULES(ITALIAN_MARKS)},
 			{"it-it-comp6.utb", RULES(ITALIAN_CAPITALS), 1},
+			{"it-it-comp6.utb", RULES(ITALIAN_WORDS_READ), 1},
 			{"no-no-g0.utb", RULES(NORWEGIAN_RAISED_ONE)},
 			{"no-no-g1.ctb", RULES(NORWEGIAN_RAISED_ONE)},
 			{"no-no-g2.ctb", RULES(NORWEGIAN_RAISED_ONE)},

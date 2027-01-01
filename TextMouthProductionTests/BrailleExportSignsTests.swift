@@ -644,6 +644,15 @@ final class BrailleExportSignsTests: XCTestCase {
         ])
     }
 
+    /// The pack's table read "così" right in the first word of a paragraph alone, and "cos/" in any other, and "un po 'di" for
+    /// "un po' di"; macOS's table read "disse" as "di§e" (FU146).
+    func testItalianWordsComeBack() throws {
+        let table = try tableOfThisDevice("it-it-comp6.utb")
+        let prints = ["è così, sì.", "di lì a un po' di tempo", "un po'", "disse (così) adesso", "l'amico di mercoledì"]
+        let braille = try BrailleTranslator.translate(prints, table: table, direction: .printToBraille, workingIn: work)
+        XCTAssertEqual(try BrailleTranslator.translate(braille, table: table, direction: .brailleToPrint, workingIn: work), prints)
+    }
+
     // MARK: - The Marks of Typeset Books
 
     /// liblouis writes the code of a character that a table doesn't know. "well‐known", with the hyphen of typeset books, was
