@@ -8,3 +8,5 @@ Read fix-wave.md beside this file and B442.
    Continue on the current branch without moving its existing tip.
 3. B492. Keep a playable overlay when a missing chapter is replaced by a readable alternative with no overlay of its own.
    Add a regression test for the original audio and the replacement text.
+4. B494. Test an alternative with a text-only overlay file or one whose audio is missing.
+   Keep the original when no playable clip comes from the alternative, preserving duplicate handling and the existing refusal rules.
