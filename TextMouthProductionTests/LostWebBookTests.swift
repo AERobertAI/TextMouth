@@ -194,6 +194,18 @@ final class LostWebBookTests: XCTestCase {
         }
     }
 
+    /// The listed second slide is gone, but the first still reads on Add.
+    func testReloadKeepsTheWholePresentation() async throws {
+        let slides = [pptxSlideXML(pptxTitle("Drilling")), pptxSlideXML(pptxTitle("Binding"))]
+        let part = "ppt/slides/slide2.xml"
+        let whole = try makePPTXPackage(slides: slides)
+        let partial = try makePPTXPackage(slides: slides, overrides: [part: nil])
+        let recovered = try SlideBookReader.extract(from: partial, includesPages: true)
+        XCTAssertTrue(recovered.markdown.contains("Drilling"))
+        XCTAssertFalse(recovered.report.isComplete)
+        try await checkIncompleteReload(of: whole, with: partial, naming: part)
+    }
+
     // MARK: - Lost book fixtures
 
     /// Deletes the package of `book`, and the folder that held it, as Finder does.

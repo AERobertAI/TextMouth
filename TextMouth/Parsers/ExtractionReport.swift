@@ -91,6 +91,22 @@ package struct ExtractionReport: Equatable, Sendable {
         documentProblem = DocumentProblem(message: problem.localizedDescription, logMessage: problem.logDescription)
     }
 
+    /// Name the unread part itself. Broken references instead name the
+    /// relationships file, never an address outside the package.
+    mutating func noteUnreadPart(_ file: String, reason: String = PackageDamage.missingFile) {
+        guard documentProblem == nil else { return }
+        documentProblem = DocumentProblem(
+            message: PackageDamage.message(file: file, reason: reason, container: .document),
+            logMessage: PackageDamage.logMessage(file: file, reason: reason, container: .document)
+        )
+    }
+
+    /// A listed part with no usable target is missing even without a path.
+    mutating func noteBrokenReference(from source: String) {
+        let reason = "a listed part has no usable target" // l10n: no (a parser's damage reason)
+        noteUnreadPart(OfficePartPaths.relationshipsPath(ofPartAt: source), reason: reason)
+    }
+
     /// A report of `chapterCount` chapters, `blankChapterCount` of them
     /// blank, with `omissions` left out, the pictures and the contents list
     /// lost, and, for a PDF, how its pages were read. The defaults describe
