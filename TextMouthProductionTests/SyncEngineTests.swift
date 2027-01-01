@@ -1440,7 +1440,8 @@ final class SyncEngineTests: XCTestCase {
     }
 
     /// The change file is gone here, but its copy is in the folder: TextMouth stopped before it noted that, or an older note
-    /// was put back. The copy is this device's own, so it goes on as it was, with what the copy holds (B495).
+    /// was put back. The copy is this device's own, so it goes on as it was, with what the copy holds, also where a quit only
+    /// sends and the next start has just the saved files (B495).
     func testALostOutboxFileIsTakenFromItsCopyInTheFolder() async throws {
         let sandbox = try makeSandboxDirectory("sync-lost-outbox-file-sent")
         let (drive, folder) = makeDrive(sandbox)
@@ -1457,10 +1458,10 @@ final class SyncEngineTests: XCTestCase {
         try FileManager.default.removeItem(at: files.outboxFolder.appendingPathComponent(SyncNames.changeFile(seq: 2, kind: .changes)))
 
         let reopened = try SyncEngine(local: files, identity: identity())
-        let result = try await reopened.exchange(in: folder)
+        let result = try await reopened.exchange(in: folder, readsOthers: false)
         XCTAssertFalse(result.tookNewIdentity)
         XCTAssertEqual(drive.copiedNames, copied, "nothing is sent again")
-        let kept = await reopened.keptBookIDs()
+        let kept = try await SyncEngine(local: files, identity: identity()).keptBookIDs()
         XCTAssertEqual(kept, [book])
     }
 

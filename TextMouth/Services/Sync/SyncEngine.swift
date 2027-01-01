@@ -884,8 +884,12 @@ actor SyncEngine {
         let deviceFolder = folder.deviceFolder(publishing.deviceID)
         // Half-made files a crash left beside this device's own are cleared.
         folder.access.sweepPartialFiles(in: deviceFolder)
-        // What a file lost here held comes back from its copy in the folder. Where there is none, a snapshot takes its place.
-        registers.merge(verified.recovered)
+        // What a file lost here held comes back from its copy in the folder, and is saved before that copy counts as sent.
+        // Where there is none, a snapshot takes its place.
+        if !verified.recovered.isEmpty {
+            registers.merge(verified.recovered)
+            try local.saveRegisters(registers)
+        }
         if !outbox.isWhole(verified) { snapshotDue = true }
         try appendSnapshotIfDue()
         try outbox.forget(verified.lost)
