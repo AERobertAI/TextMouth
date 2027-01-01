@@ -120,6 +120,7 @@ sys.dont_write_bytecode = True
 AGENTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTS))
 import app_log_lines  # noqa: E402
+from crash_reports import crashed_thread, frame_symbols, read_crash_report  # noqa: E402
 import ios_ui_tests  # noqa: E402
 import quiet_simulator  # noqa: E402
 import runner_voiceover_probe  # noqa: E402
@@ -863,17 +864,6 @@ def springboard_failures(parsed):
     return [failure_name(line) for line in parsed["failures"] if failure_name(line) and SPRINGBOARD_CRASH in line]
 
 
-def read_crash_report(path):
-    """(the header, the body) of the .ips crash report at `path`, two JSON objects, the header on the first line; None when
-    the file cannot be read, or is not two objects (a report still being written, for one)."""
-    try:
-        header_text, _, body_text = path.read_text(encoding="utf-8", errors="replace").partition("\n")
-        header, body = json.loads(header_text), json.loads(body_text)
-    except (OSError, ValueError):
-        return None
-    return (header, body) if isinstance(header, dict) and isinstance(body, dict) else None
-
-
 def springboard_reports(folder, since):
     """The SpringBoard crash reports in `folder` written at or after `since` (seconds since 1970), oldest first."""
     found = []
@@ -885,22 +875,6 @@ def springboard_reports(folder, since):
         if written >= since:
             found.append((written, path))
     return [path for _, path in sorted(found)]
-
-
-def crashed_thread(body):
-    """The thread that crashed, from a crash report's body (its "threads" entry at "faultingThread"), or {} when the body
-    does not say."""
-    threads, index = body.get("threads"), body.get("faultingThread")
-    if not isinstance(threads, list) or not isinstance(index, int) or not 0 <= index < len(threads):
-        return {}
-    return threads[index] if isinstance(threads[index], dict) else {}
-
-
-def frame_symbols(thread, limit=None):
-    """The symbols of a thread's frames, innermost first ("?" for a frame without one), at most `limit` of them."""
-    frames = thread.get("frames")
-    frames = frames[:limit] if isinstance(frames, list) else []
-    return [frame.get("symbol", "?") if isinstance(frame, dict) else "?" for frame in frames]
 
 
 def is_install_progress_crash(report):
