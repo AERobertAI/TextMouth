@@ -446,9 +446,13 @@ final class LostWebBookTests: XCTestCase {
         }
         defer { queue.stepObserver = nil }
 
-        let outcome = await model.reloadFromWeb(bookID: book.id, network: network, origin: .scheduled)
+        var putOff = false
+        let outcome = await model.reloadFromWeb(
+            bookID: book.id, network: network, origin: .scheduled, putOffSchedule: { putOff = true }
+        )
 
         XCTAssertTrue(stopped.value)
+        XCTAssertTrue(putOff)
         XCTAssertEqual(outcome, .kept(""))
         let after = try row(book, in: model)
         XCTAssertEqual(after.webSource, before.webSource)
@@ -746,6 +750,51 @@ final class LostWebBookTests: XCTestCase {
         CloudServices.bookStorage = storage
         let lost = await model.lookForWebBook(book.id)
         XCTAssertEqual(lost, .atItsAddress, "something else kept the book from being fetched again")
+    }
+
+    /// One package in transit can still be in transit at the next pass.
+    /// Neither wait counts as a failure, and both passes reach the other book.
+    func testAnUnavailablePackageDoesNotHoldUpTheFollowingBook() async throws {
+        let model = try makeLibrary()
+        let first = try addBook(to: model)
+        let second = try addBook(to: model, named: "Return.html", holding: Self.page(news: Self.news).body)
+        OnePageServer.page.value = Self.page(news: Self.news)
+        let elsewhere = TextMouthPaths.libraryDir.appendingPathComponent("Elsewhere", isDirectory: true)
+        try FileManager.default.createDirectory(at: elsewhere, withIntermediateDirectories: true)
+        let moved = elsewhere.appendingPathComponent(first.tmbDirectoryName, isDirectory: true)
+        try FileManager.default.moveItem(at: first.tmbDirectory, to: moved)
+        let clock = LockedValue(Date(timeIntervalSince1970: 1_790_000_000))
+        let scheduler = WebReloadScheduler(.init(
+            now: { clock.value }, sleep: { _ in }, isLowPowerMode: { false }, network: network, worksOnItsOwn: false
+        ))
+        for pass in 1...2 {
+            clock.value = clock.value.addingTimeInterval(6 * 3_600)
+            let tried = await scheduler.reloadDueBooks(in: model)
+            XCTAssertEqual(tried.map(\.bookID), [first.id, second.id])
+            XCTAssertEqual(tried.first?.outcome, .kept(""))
+            XCTAssertEqual(OnePageServer.validators.value.count, pass)
+            XCTAssertEqual(try row(first, in: model), first)
+            XCTAssertEqual(try row(second, in: model).webSource?.lastChecked, clock.value)
+            XCTAssertEqual(scheduler.dueBooks(in: model, at: clock.value).map(\.id), [first.id])
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: moved.path))
+    }
+
+    /// Repeating a failed connection for every book in the library would
+    /// cost a full set of requests each time the network is unavailable.
+    func testAnOfflinePassStillStopsAtItsFirstRequest() async throws {
+        let model = try makeLibrary()
+        let first = try addBook(to: model)
+        let second = try addBook(to: model, named: "Return.html", holding: Self.page(news: Self.news).body)
+        OnePageServer.page.value = nil
+        let now = Date(timeIntervalSince1970: 1_790_100_000)
+        let scheduler = WebReloadScheduler(.init(
+            now: { now }, sleep: { _ in }, isLowPowerMode: { false }, network: network, worksOnItsOwn: false
+        ))
+        let tried = await scheduler.reloadDueBooks(in: model)
+        XCTAssertEqual(tried.map(\.bookID), [first.id])
+        XCTAssertEqual(tried.first?.outcome, .kept(""))
+        XCTAssertEqual(scheduler.dueBooks(in: model, at: now).map(\.id), [first.id, second.id])
     }
 
     /// The files of a book that only the listener reloads are the sync's to bring back, also at a launch where sync hasn't
