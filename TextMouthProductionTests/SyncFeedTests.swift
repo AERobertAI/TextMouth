@@ -1223,6 +1223,41 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertTrue(merged.feeds.edits.isEmpty)
     }
 
+    /// One device retires the older subscription before hearing what the
+    /// other just played on the new one. Its handover has the old place
+    /// and a bookmark the listener removed. Either outbox may arrive first.
+    func testAnOfflineRetirementCannotLoseANewPlaceOrRestoreABookmark() throws {
+        let old = feed(folderID: UUID(), subscribed: 1), new = feed(folderID: UUID(), subscribed: 2)
+        let first = SyncEpisode(feedID: old.id, itemID: "one"), second = SyncEpisode(feedID: new.id, itemID: "one")
+        let mark = UUID()
+        let original = Fixtures.registers(entries(of: old, wall: 1) + entries(of: new, wall: 2) + [
+            Fixtures.entry(.feedItem(first, .position), .string("12"), wall: 3),
+            Fixtures.entry(.feedBookmark(first, id: mark), .string("11"), wall: 4),
+        ])
+        let aliases = SyncFeedAliases(original)
+        let heard = aliases.sending([
+            Fixtures.entry(.feedItem(second, .position), .string("49"), wall: 19),
+            Fixtures.entry(.feedBookmark(second, id: mark), .null, wall: 21),
+        ], over: original)
+        let gone = Fixtures.entry(.feed(old.id, .presence), .null, wall: 20, device: "a")
+        let retired = aliases.sending([gone], over: original)
+        for seed in 1...60 {
+            var random = SyncSeededGenerator(seed: UInt64(seed))
+            var registers = original
+            // Repeat one file, as after an interrupted save of its cursor.
+            for batch in [heard, retired, Bool.random(using: &random) ? heard : retired].shuffled(using: &random) {
+                registers.merge(batch.shuffled(using: &random))
+                if Bool.random(using: &random) {
+                    registers = try JSONDecoder().decode(SyncRegisters.self, from: JSONEncoder().encode(registers))
+                }
+            }
+            let shared = SyncFeedAliases(registers).sharing(registers, with: [new.id]).entries
+            XCTAssertEqual(shared[.feedItem(second, .position)]?.value, .string("49"), "seed \(seed)")
+            XCTAssertEqual(shared[.feedBookmark(second, id: mark)]?.value, .null, "seed \(seed)")
+            XCTAssertEqual(shared[gone.key]?.value, .null, "seed \(seed)")
+        }
+    }
+
     /// However the copies of one feed come and go, each that stays has what any of them was given last, and none that was
     /// deleted comes back (B381).
     func testWhatCopiesWereGivenOutlivesTheOnesThatGo() {
@@ -1236,8 +1271,9 @@ final class SyncFeedTests: XCTestCase {
                     gone.insert(copy.id)
                     changes.append(Fixtures.entry(.feed(copy.id, .presence), .null, wall: wall))
                 } else if live.isEmpty || (live.count < 3 && Int.random(in: 0..<4, using: &random) == 0) {
-                    live.append(feed(folderID: UUID(), subscribed: .random(in: 1...9_000, using: &random)))
-                    registers.merge(entries(of: live[live.count - 1], wall: 1))
+                    let added = feed(folderID: UUID(), subscribed: .random(in: 1...9_000, using: &random))
+                    live.append(added)
+                    registers.merge(entries(of: added, wall: 1))
                     // It shares a choice made before it was there only as long as the copies that choice was made for.
                     given[.choice] = nil
                 }
@@ -1587,7 +1623,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
     }
 
     /// Both listeners subscribed before joining. A Mac checkpoint predates
-    /// that meeting, a later iPhone edit goes under the older ID, and a
+    /// that meeting, a later iPhone edit goes under both IDs, and a
     /// bookmark comes back. Neither package nor feed link is renamed.
     func testSeparateSubscriptionsShareEarlierAndLaterPlacesAndSettings() async throws {
         var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("feed-places-apart"))
@@ -1630,7 +1666,7 @@ final class SyncFeedTwoDeviceTests: XCTestCase {
         var onPhone = joined.library
         onPhone.books = [row]
         let sent = try await world.phone.engine.record(library: onPhone, feeds: [edited])
-        XCTAssertEqual(sent.recorded, 3, "the place once, the setting under the ID of each subscription")
+        XCTAssertEqual(sent.recorded, 4, "the place and setting under the ID of each subscription")
         _ = try await world.phone.engine.exchange(in: world.folder)
         let received = try await world.mac.engine.exchange(in: world.folder)
         let shared = SyncKey.feedItem(SyncEpisode(feedID: first.id, itemID: "guid:one"), .position)

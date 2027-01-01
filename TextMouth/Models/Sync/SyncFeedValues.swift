@@ -77,9 +77,10 @@ struct SyncFeedAliases {
         }
     }
 
-    /// After the first exchange send each edit of an episode just once. A change of the feed itself goes to every ID:
-    /// a permanent address keeps the copies linked across a redirect, and a setting changed after the feed was deleted
-    /// on another device brings back the copy that this device has, with its downloads, not only the shared one.
+    /// Send each changed setting and episode to the copies that stay. An
+    /// offline device can be removing the oldest ID at the same time: its
+    /// handover cannot include what the listener has just heard elsewhere.
+    /// Episode keys alone never bring a deleted subscription back.
     ///
     /// A copy whose removal is among `entries` gets none of it, and leaves what its episodes have in `registers` to the
     /// first of those that stay: a feed can be subscribed again while its old record can't be removed (B381).
@@ -98,14 +99,17 @@ struct SyncFeedAliases {
                     moved.key = .feed(copy, field)
                     return moved
                 }
-            default: return [mapped(entry, to: heirs[first] ?? first) ?? entry]
+            default: return copies[first, default: [id]].filter(staying).compactMap { mapped(entry, to: $0) }
             }
         }
-        guard !heirs.isEmpty else { return sent.sorted(byKey: \.key) }
+        // Two local copies can both have an edit of the same episode.
         var all = SyncRegisters()
-        all.merge(sent + registers.entries.values.compactMap { entry in
-            entry.key.episode.flatMap { heirs[$0.feedID] }.flatMap { mapped(entry, to: $0) }
-        })
+        all.merge(sent)
+        if !heirs.isEmpty {
+            all.merge(registers.entries.values.compactMap { entry in
+                entry.key.episode.flatMap { heirs[$0.feedID] }.flatMap { mapped(entry, to: $0) }
+            })
+        }
         return all.entries.values.sorted(byKey: \.key)
     }
 
