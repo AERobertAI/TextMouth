@@ -192,16 +192,14 @@ package struct BardBraillePackage {
 
     /// The package's metadata for the library: the title and author, and the
     /// fields the library keeps for a book beyond them (publisher, date,
-    /// language, identifier), in the form an EPUB's are kept. A package
-    /// holding no description or subjects field for the library leaves them
-    /// in `package`.
+    /// language, identifier and named details), in the form an EPUB's are kept.
     package var metadata: (title: String, author: String, epub: EPUBMetadata) {
         // The language "und" is how a book says it names none.
         let language = package.language.lowercased() == "und" ? "" : package.language
         return (title, author, EPUBMetadata(
             title: title, author: author, publisher: package.publisher, publicationDate: package.date,
             isbn: "", language: language, identifier: package.identifier, epubVersion: "",
-            details: NamedDetails(authors: package.creators.names)
+            details: package.publication.details(authors: package.creators.names, narrators: package.narrators)
         ))
     }
 

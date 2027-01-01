@@ -61,6 +61,11 @@ final class DAISYPackageImportTests: XCTestCase {
             <dc:Creator role="AUT"> López,  Inés </dc:Creator>
             <dc:Creator>Unknown</dc:Creator>
             <dc:Creator>René Morel</dc:Creator>
+            <dc:Contributor role="trl">T. Abel</dc:Contributor>
+            <dc:Contributor role="Editor">E. Lucero</dc:Contributor>
+            <dc:Publisher>Guide Press</dc:Publisher><dc:Date>2024</dc:Date>
+            <dc:Language>en</dc:Language><dc:Description>Sailings.</dc:Description>
+            <dc:Subject>Ferries</dc:Subject><dc:Subject>Timetables</dc:Subject>
             """
         let changed = opf.replacingOccurrences(of: "<dc:Creator>Ottilie Vandermeer</dc:Creator>", with: credits)
         let files = Fixtures.files(Fixtures.packageBook, changing: ["book.opf": changed])
@@ -72,6 +77,17 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(imported.author, expected.first)
         XCTAssertEqual(imported.authorNames, expected)
         XCTAssertEqual(try BookInfo.load(from: imported.tmbDirectory).metadata.details?.authors, expected)
+        XCTAssertEqual(imported.epubPublisher, "Guide Press")
+        XCTAssertEqual(imported.epubPublicationDate, "2024")
+        XCTAssertEqual(imported.epubLanguage, "en")
+        let details = imported.namedDetails
+        XCTAssertEqual(details.narratorNames, ["J. Peters"])
+        XCTAssertEqual(details.translators, ["T. Abel"])
+        XCTAssertEqual(details.editors, ["E. Lucero"])
+        XCTAssertEqual(details.contributors, [.init("A. Girard", role: "ill")])
+        XCTAssertEqual(details.subjects, ["Ferries", "Timetables"])
+        XCTAssertEqual(details.bookDescription, "Sailings.")
+        XCTAssertEqual(try BookInfo.load(from: imported.tmbDirectory).metadata.details?.over(NamedDetails()), details)
         XCTAssertEqual(imported.metadataReaderVersion, ImportedFileMetadata.readerVersion(for: .daisy))
     }
 

@@ -90,6 +90,31 @@ final class PackageDetailsTests: XCTestCase {
         XCTAssertEqual(try read(#"<dc:creator opf:role="nrt">Ute Halvorsen</dc:creator>"#).author, "Ute Halvorsen", "the only name there is")
     }
 
+    /// A loose DTBook and a DAISY 2.02 navigation file can name the same
+    /// fields through their heads, including repeated subjects.
+    func testDTBookAndNCCPublicationDetails() throws {
+        let tags = """
+            <meta name="dc:Publisher" content="Guide Press"/><meta name="DC:date" content="2012"/>
+            <meta name="dc:subject" content="Ships"/><meta name="dc:subject" content="Ports"/>
+            <meta name="dc:description" content="Passenger services."/>
+            <meta name="dc:contributor" content="P. Jones" role="trl"/>
+            <meta name="dc:contributor" content="College of Navigation"/>
+            """
+        let xml = "<dtbook><head>\(tags)</head><book/></dtbook>"
+        let loose = try DAISYDTBookHeadParser(data: Data(xml.utf8), file: "book.xml").parse()
+        let html = "<html><head>\(tags)</head><body><h1>One</h1></body></html>"
+        let ncc = try DAISY202NCCParser(html: html, file: "ncc.html").parse()
+        for value in [ncc.publication, loose.publication] {
+            XCTAssertEqual(value.publisher, "Guide Press")
+            XCTAssertEqual(value.date, "2012")
+            let details = value.details(authors: [])
+            XCTAssertEqual(details.translators, ["P. Jones"])
+            XCTAssertEqual(details.contributors, [.init("College of Navigation")])
+            XCTAssertEqual(details.subjects, ["Ships", "Ports"])
+            XCTAssertEqual(details.bookDescription, "Passenger services.")
+        }
+    }
+
     /// A DAISY book names its narrators, as often as it has some: in its
     /// package (DAISY 3) or its NCC (DAISY 2.02).
     func testADAISYBookNamesItsNarrators() throws {

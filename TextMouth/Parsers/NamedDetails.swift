@@ -172,3 +172,68 @@ package struct NamedDetails: Codable, Equatable, Sendable {
         text.whitespaceCollapsed
     }
 }
+
+/// The Dublin Core fields alongside the title and creators in a DAISY
+/// package, a DTBook head, an NCC or a braille book. Only the metadata
+/// reader holds these, and only until it makes the library's NamedDetails.
+package struct DublinCoreDetails {
+    package var publisher = ""
+    package var date = ""
+    package var language = ""
+    var description = ""
+    var subjects: [String] = []
+    var credits: [NamedDetails.Contributor] = []
+
+    /// A DAISY file may give a relator in words. Keep the spelling of
+    /// every other role, including an empty one.
+    static func credit(_ name: String, role: String) -> NamedDetails.Contributor {
+        switch role.lowercased() {
+        case "translator", "trl": return .init(name, role: "trl")
+        case "editor", "edt": return .init(name, role: "edt")
+        case "narrator", "nrt": return .init(name, role: "nrt")
+        default: return .init(name, role: role)
+        }
+    }
+
+    /// The first nonempty single value wins. Repeated fields are
+    /// deduplicated once, after reading the whole head.
+    mutating func record(_ key: String, _ text: String, role: String = "") {
+        guard !text.isEmpty else { return }
+        switch key.lowercased() {
+        case "dc:publisher" where publisher.isEmpty: publisher = text
+        case "dc:date" where date.isEmpty: date = text
+        case "dc:language" where language.isEmpty: language = text
+        case "dc:description" where description.isEmpty: description = text
+        case "dc:subject": subjects.append(text)
+        case "dc:contributor": credits.append(Self.credit(text, role: role))
+        case "dtb:narrator": credits.append(.init(text, role: "nrt"))
+        default: break
+        }
+    }
+
+    /// Preserve the order of the book's own narrator fields before
+    /// considering a narrator also named among the contributors.
+    package func details(authors: [String], narrators: [String] = []) -> NamedDetails {
+        let readers = credits.filter { $0.role == "nrt" }.map(\.name)
+        var details = NamedDetails(narrators: narrators + readers, authors: authors)
+        details.setContributors(credits)
+        details.bookDescription = description.nonBlank
+        details.subjects = NamedDetails.list(subjects)
+        return details
+    }
+}
+
+extension DAISYOPFResult {
+    /// BARD braille books carry the same package as DAISY 3.
+    var publication: DublinCoreDetails {
+        DublinCoreDetails(publisher: publisher, date: date, language: language, description: description,
+                          subjects: subjects, credits: credits)
+    }
+}
+
+extension DAISYMetadata {
+    /// Gather the same fields for text and narrated imports.
+    package var details: NamedDetails {
+        publication.details(authors: authors, narrators: narrators)
+    }
+}
