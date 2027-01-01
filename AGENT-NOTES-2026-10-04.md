@@ -1,5 +1,13 @@
 # Agent notes for TextMouth
 
+## January 1, 2027. VoiceOver in Stats (B500 and B501)
+
+[GitHub run 53107965147](https://github.com/AERobertAI/TextMouth/actions/runs/53107965147) tested the tree merged at `454fcaa02e`.
+The accessibility client read each count once before and after the refresh.
+The window test read all six figures on both visits to Stats.
+Keep the regression tests on GitHub because a recursive label can crash the host.
+VoiceOver speech and braille on a physical Mac remain to be checked.
+
 ## December 31, 2026. Audit fixes merged at `f16309a974`
 
 [GitHub run 53064603284](https://github.com/AERobertAI/TextMouth/actions/runs/53064603284) tested the same tree at `705f30ade2`.
