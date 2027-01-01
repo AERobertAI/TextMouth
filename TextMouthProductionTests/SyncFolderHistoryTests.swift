@@ -416,9 +416,11 @@ final class SyncFolderHistoryTests: XCTestCase {
         return false
     }
 
-    /// Whatever fails, every choice reaches every device, and nobody waits for what never comes.
+    /// Whatever fails, every choice reaches every device, and nobody waits for what never comes. Each of these histories
+    /// failed before 0.6.22: with a lost outbox file (15, 28, 65), an old author or title sent as typed now (27, 67), or a
+    /// second author that only some devices named (87, 580). Play more of them, such as 1...400, after a change of the sync.
     @MainActor
     func testRandomHistories() async throws {
-        for seed in [15, 17, 19, 27, 28, 67, 87, 91] as [UInt64] { guard try await check(seed: seed) else { return } }
+        for seed in [15, 27, 28, 65, 67, 87, 580] as [UInt64] { guard try await check(seed: seed) else { return } }
     }
 }
