@@ -139,7 +139,7 @@ The engine's calls into the audio hardware run on a queue of its own, and a call
   It then shows the report, which tells the listener.
   A service no reader listens to announces SpeechService.engineRefusedAnnouncement, "Speech stopped: the Mac's speech engine refused this text.", itself.
   AudioEngineService.render ends its write at the SpeechWriteRelay's didFinish, not at an empty buffer, and wakes at didCancel too, since a refused write delivers no audio ([how a write ends](../parts-of-the-app.md), B31).
-  A cancel the engine did not ask for (RENDER_REFUSED) is followed by one more write with every bracket silent (RenderGuard.everyBracket, through SpeechMarkupGuard.neutralizedStrictly(_:)) on a fresh synthesizer, under the same render (write(_:voice:for:asRetry:)).
+  A cancel the engine did not ask for (RENDER_REFUSED) is followed by one more write with every bracket silent (RenderGuard.everyBracket, through SpeechMarkupGuard.neutralizedStrictly(_:)) on a fresh synthesizer, under the same render (write(_:guarded:for:)).
   Its audio is installed with the request's signature (RENDER_RETRY_RENDERED), so a look-ahead render gets it too.
   Refused again (a second RENDER_REFUSED), nothing is installed, and speech, which began directly, goes on directly.
   AudioEngineService's render(_:completion:) runs its job on the engine's renderQueue (the global queue unless a test passes its own), and a job whose engine is gone reports false on the main queue, so SpeechRenderCoordinator's queue, which waits for each report, is never held.
