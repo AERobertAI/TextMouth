@@ -133,11 +133,14 @@ final class LibraryWindowRouter: ObservableObject {
         return libraryWindows.first
     }
 
+    /// The window receiving keystrokes now; a sheet counts as the window under it.
+    private var windowInUse: PlatformWindow? { currentKeyWindow().map { WindowCommandRouting.rootWindow(for: $0) } }
+
     /// The Library window the listener is in, itself or under its sheets, if they are in one. With none open the key window
     /// isn't asked for: at launch there may be no application yet to know it.
     var libraryWindowInUse: PlatformWindow? {
         let windows = registeredLibraryWindows
-        guard !windows.isEmpty, let key = currentKeyWindow().map({ WindowCommandRouting.rootWindow(for: $0) }) else { return nil }
+        guard !windows.isEmpty, let key = windowInUse else { return nil }
         return windows.first { $0 === key }
     }
 
@@ -247,7 +250,8 @@ final class LibraryWindowRouter: ObservableObject {
     ///
     /// - Parameters:
     ///   - action: The app-wide action to take.
-    ///   - keyWindow: The window currently receiving keystrokes, if any.
+    ///   - keyWindow: The window currently receiving keystrokes, if any, or
+    ///     the one under it for a sheet.
     ///   - registeredLibraryWindows: The registered Library windows, in the
     ///     order they registered.
     ///   - readerWindows: The registered reader windows, in the order they
@@ -298,7 +302,7 @@ final class LibraryWindowRouter: ObservableObject {
     private func decide(_ action: GlobalAction) -> GlobalActionHandler {
         let handler = Self.handler(
             for: action,
-            keyWindow: currentKeyWindow(),
+            keyWindow: windowInUse,
             registeredLibraryWindows: registeredLibraryWindows,
             readerWindows: registeredReaderWindows
         )

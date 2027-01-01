@@ -86,6 +86,21 @@ final class LibraryWindowRouterTests: XCTestCase {
         XCTAssertFalse(router.shows(nil, whatCameUpIn: nil), "A view without its window yet shows it too")
     }
 
+    /// A sheet counts as the window under it: with one in front of the second Library window, Open Book… and the files that
+    /// Finder opens went to the first (FU146).
+    func testAnActionGoesToTheWindowUnderTheSheetInFront() {
+        let harness = RouterHarness()
+        harness.addLibraryWindow(named: "first")
+        let second = harness.addLibraryWindow(named: "second")
+        let sheet = ShortcutTestSheet(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: true)
+        sheet.presentedOn = second
+        harness.keyWindow = sheet
+        for action in [.openBookFile, .openFiles([URL(fileURLWithPath: "/Books/Volume.epub")])] as [GlobalAction] {
+            harness.router.route(action)
+            XCTAssertEqual(harness.router.recordedDecisions.last?.handler, .libraryWindow(second), action.logDescription)
+        }
+    }
+
     /// With the listener in a reader, an alert over a Library window in the Dock would wait unseen: one on screen shows it.
     func testAnAlertPassesOverALibraryWindowInTheDock() {
         /// A window that says it is in the Dock.
