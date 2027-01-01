@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The feed that FeedScreens subscribes to. {site} is the address that serves it. -->
+<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+<channel>
+<title>The Harbor Bulletin</title>
+<link>{site}/feeds.html</link>
+<description>News from a harbor that exists in tests alone.</description>
+<itunes:author>Odalys Brekke</itunes:author>
+<item>
+<title>Ropes and ladders</title>
+<guid isPermaLink="false">harbor-3</guid>
+<pubDate>Wed, 30 Dec 2026 10:00:00 GMT</pubDate>
+<description>&lt;p&gt;How to climb aboard, with &lt;a href="{site}/feeds.html"&gt;a list of feeds&lt;/a&gt;.&lt;/p&gt;</description>
+<enclosure url="{site}/tone.wav" length="16044" type="audio/x-wav"/>
+<itunes:duration>1</itunes:duration>
+</item>
+<item>
+<title>Where the crates go</title>
+<guid isPermaLink="false">harbor-2</guid>
+<pubDate>Tue, 29 Dec 2026 10:00:00 GMT</pubDate>
+<description>Warehouses, one to four.</description>
+<enclosure url="{site}/tone.wav?second" length="16044" type="audio/x-wav"/>
+<itunes:duration>1</itunes:duration>
+</item>
+<item>
+<title>Opening hours</title>
+<guid isPermaLink="false">harbor-1</guid>
+<pubDate>Mon, 28 Dec 2026 10:00:00 GMT</pubDate>
+<link>{site}/feeds.html</link>
+<description>The harbor office closes at six on weekdays.</description>
+</item>
+</channel>
+</rss>
