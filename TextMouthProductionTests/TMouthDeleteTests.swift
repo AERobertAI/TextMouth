@@ -108,9 +108,10 @@ final class TMouthDeleteTests: XCTestCase {
 
     /// A name that fits no book, or several, removes none of those named: a
     /// title typed without its quotes is several names. The books it fits
-    /// are named with their IDs.
+    /// are named with their authors and IDs.
     func testAnUnclearNameKeepsEveryBook() throws {
-        let twin = Self.book("CRATES", id: "C1B4F0F2-1C39-4B57-9D3C-5E3A9C1D2E44")
+        var twin = Self.book("CRATES", author: "Ana Ruiz", id: "C1B4F0F2-1C39-4B57-9D3C-5E3A9C1D2E44")
+        twin.details.authors = ["Ana Ruiz", "Jo Duval", "Lars Lund"]
         books.append(twin)
         let names = ["Barrels", "Crates", "Ledger"]
         let result = try call(["-fy"] + names)
@@ -118,7 +119,7 @@ final class TMouthDeleteTests: XCTestCase {
         Crates: Choose a unique title or a book ID from tmouth list.
         Crates, Ana Ruiz
         8A7CCBE8-B291-4A8F-9F6B-146E54226F37
-        CRATES
+        CRATES, Ana Ruiz, Jo Duval, and 1 more
         C1B4F0F2-1C39-4B57-9D3C-5E3A9C1D2E44
         Ledger: Choose a unique title or a book ID from tmouth list.
         No book was removed.
@@ -319,7 +320,7 @@ final class TMouthDeleteTests: XCTestCase {
     private func standIn(_ request: AppRequest) -> AppAnswer {
         switch request {
         case .findBooks(let names):
-            .found(names.map { TMouth.books(named: $0, in: books).map(FoundBook.init) })
+            .found(names.map { TMouth.books(named: $0, in: books).map { FoundBook($0) } })
         case .offerRemoval(let book, let way):
             .offered(RemovalOffer(book: book, way: way, question: "\(book.title): \(way.rawValue)?"))
         case .removeBook(let offer):
