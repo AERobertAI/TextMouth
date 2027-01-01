@@ -221,7 +221,7 @@ struct BookNameFields: View {
         }
         #if os(iOS)
         // The tint has too little contrast for words (`PhoneTextColor`).
-        PhoneActionButton(title: addAction.name, action: addAction.perform)
+        PhoneActionButton(title: addAction.name) { addAction.perform() }
             .phoneWholeWords()
         #else
         Button(addAction.name, action: addAction.perform)
