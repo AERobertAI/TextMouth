@@ -17,6 +17,24 @@ final class PhoneImportCopyTests: XCTestCase {
 
     // MARK: - The Plan
 
+    /// Simulate a disk that distinguishes case even on the simulator's
+    /// usual Mac volume. Every spelling of an earlier format wins.
+    func testEveryCaptionExtensionCanKeepMixedCapitalsInAnArchive() {
+        let folder = URL(fileURLWithPath: "/Users/reader/Tracks", isDirectory: true)
+        let pairing = TranscriptPairing.inFolder(folder, reportUnmatched: true)
+        for (ending, format) in [("Vtt", TimedTextFormat.webVTT), ("sRt", .subRip), ("TtmL", .ttml),
+                                 ("DfXp", .ttml), ("iTT", .ttml), ("LrC", .lrc)] {
+            let caption = "Talk.1." + ending
+            let found = pairing.foundFile(forTrack: "Disc 2/Talk.1.wav") { url in
+                let name = url.lastPathComponent
+                if name == caption || (format == .webVTT && name == "Talk.1.srt") { return name }
+                return nil
+            }
+            XCTAssertEqual(found?.name, "Disc 2/" + caption)
+            XCTAssertEqual(found?.format, format)
+        }
+    }
+
     /// Each item's scratch folder is its own, under `tmp/PhoneImport`.
     func testScratchFoldersAreUnderPhoneImport() {
         let temporary = URL(fileURLWithPath: "/private/var/mobile/tmp", isDirectory: true)

@@ -30,12 +30,17 @@ package enum CompanionFiles {
         beside url: URL, withExtension ending: String, isThere: (URL) -> Bool = isFileHere
     ) -> URL? {
         let stem = url.deletingPathExtension()
-        // "apnx", "apnX", and so on to "APNX".
+        return extensionSpellings(ending).lazy.map { stem.appendingPathExtension($0) }.first(where: isThere)
+    }
+
+    /// Each spelling of a short, lowercase ASCII extension. Preserve
+    /// the two usual spellings' precedence on a case-sensitive disk.
+    package static func extensionSpellings(_ ending: String) -> [String] {
         let everySpelling = ending.reduce([""]) { starts, letter in
             starts.flatMap { [$0 + letter.lowercased(), $0 + letter.uppercased()] }
         }
-        // The two usual ones first: where they are found, no other spelling takes their place.
-        return ([ending, ending.uppercased()] + everySpelling).lazy.map { stem.appendingPathExtension($0) }.first(where: isThere)
+        // The first and last are already the all-lower and all-upper forms.
+        return [ending, ending.uppercased()] + everySpelling.dropFirst().dropLast()
     }
 
     /// Whether `url` is a file, or a link to one, that is on this device: not a folder, and not

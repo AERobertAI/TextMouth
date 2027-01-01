@@ -128,28 +128,31 @@ enum TranscriptPairing: Sendable, Equatable {
 
     // MARK: Finding a Track's Transcript File
 
+    /// Finish every spelling of one extension before trying the next.
+    /// Build this short list once, even for a book of many tracks.
+    private static let endings = TimedTextFormat.cueFileFormats.flatMap { format in
+        format.fileExtensions.flatMap(CompanionFiles.extensionSpellings).map { (format, $0) }
+    }
+
     /// The transcript file of the track whose path in the book is `path`:
     /// the track's name without its extension (for `besideFile`, the chosen
     /// file's name, whatever `path` is), with each extension of
     /// `TimedTextFormat.cueFileFormats` in order, .vtt first, each
-    /// tried in lowercase and then in uppercase ("VTT"). The first that names
+    /// tried in lowercase, uppercase and mixed case. The first that names
     /// a regular file wins: a symbolic link is never followed, a folder is no
     /// transcript, and a named pipe or other special file is never taken,
     /// since reading one would wait forever. Nil when none is there.
-    func foundFile(forTrack path: String) -> FoundFile? {
+    func foundFile(
+        forTrack path: String, storedName: (URL) -> String? = TranscriptPairing.storedNameOfRegularFile(at:)
+    ) -> FoundFile? {
         guard let stem = stem(forTrack: path) else { return nil }
-        for format in TimedTextFormat.cueFileFormats {
-            for fileExtension in format.fileExtensions.flatMap({ [$0, $0.uppercased()] }) {
-                let candidate = stem.appendingPathExtension(fileExtension)
-                if let storedName = Self.storedNameOfRegularFile(at: candidate) {
-                    return FoundFile(
-                        trackPath: path,
-                        url: candidate,
-                        format: format,
-                        name: name(ofStored: storedName, forTrack: path)
-                    )
-                }
-            }
+        for (format, ending) in Self.endings {
+            let candidate = stem.appendingPathExtension(ending)
+            guard let stored = storedName(candidate) else { continue }
+            // Two tracks can reach the same caption under different case
+            // on a Mac. Give both the file's actual name for deduplication.
+            let url = candidate.deletingLastPathComponent().appendingPathComponent(stored, isDirectory: false)
+            return FoundFile(trackPath: path, url: url, format: format, name: name(ofStored: stored, forTrack: path))
         }
         return nil
     }
@@ -180,18 +183,11 @@ enum TranscriptPairing: Sendable, Equatable {
         return folders.isEmpty ? storedName : "\(folders)/\(storedName)"
     }
 
-    /// The name the item at `url` is stored under, when it is a regular file
-    /// itself; nil when nothing is there, and for a folder, a symbolic link
-    /// (`FileImportService.isSymbolicLink`: never followed, since it could
-    /// lead anywhere), or a special file such as a named pipe, which
-    /// `FileManager.fileExists(atPath:isDirectory:)` takes for a file and
-    /// whose reading would wait forever. On a disk that ignores case, the
-    /// name stored may differ in case from `url`'s.
+    /// One lstat rules out a missing file, directory, symlink or named pipe.
+    /// Most tracks have no captions. Ask for the stored name only for a hit.
     private static func storedNameOfRegularFile(at url: URL) -> String? {
-        guard !FileImportService.isSymbolicLink(url),
-              let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .nameKey]),
-              values.isRegularFile == true else { return nil }
-        return values.name ?? url.lastPathComponent
+        guard PackageFileBeforeInstall.regularFileStamp(url) != nil else { return nil }
+        return (try? url.resourceValues(forKeys: [.nameKey]))?.name ?? url.lastPathComponent
     }
 
     // MARK: Attaching
