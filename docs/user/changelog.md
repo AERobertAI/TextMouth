@@ -37,6 +37,7 @@ Your places stay.
 
 - Comics and picture books in EPUB read the text their pages name, once.
   Books already in your library gain it at the next start.
+- An EPUB chapter that TextMouth can't read gives you the text the book offers in its place, instead of being left out without a word.
 - Books no longer read the small pronunciation notes beside Japanese words, or the sentences meant for browsers that can't play a film.
   A text you changed yourself stays as it is; Redo Text Extraction updates it.
 - Hidden headings and pages of a DAISY 2.02 book are out of its contents and Go to Page.
