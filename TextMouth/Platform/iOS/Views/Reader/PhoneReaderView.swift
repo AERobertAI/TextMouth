@@ -357,6 +357,13 @@ struct PhoneReaderView: View {
             return action
         }
         if let reader = model.reader {
+            #if DEBUG && targetEnvironment(simulator)
+            if let folder = PhoneLaunchRequest.noteFolder("TEXTMOUTH_UI_BOOK_ACTIONS", ProcessInfo.processInfo.environment) {
+                advanceForMenuTest(from: reader.book, signal: folder.appendingPathComponent("advance")) { title in
+                    PhoneLaunchRequest.note("loaded \(title)", in: folder) // l10n: no (test diagnostic)
+                }
+            }
+            #endif
             // Which transcript commands the menu offers follows whether the book has a transcript now.
             let isTranscribed = TranscribedBooks.shared.contains(reader.book.id)
             items += PhoneBookActionCommand.commands(for: reader.book, isTranscribed: isTranscribed).map { command in
@@ -396,6 +403,34 @@ struct PhoneReaderView: View {
         }
         return items + speakInfoMenuItems(namedWith: keys)
     }
+
+    #if DEBUG
+    /// Q91. The interface test gives the signal only after it finds a real
+    /// menu item. Send the notification a finished book sends, without a
+    /// request for audio. The reader under a menu can be hidden from XCTest,
+    /// so report the second book's arrival through the test's own folder.
+    private func advanceForMenuTest(from book: Book, signal: URL, loaded: @escaping @MainActor (String) -> Void) {
+        guard let next = session.library.library.books.first(where: { $0.id != book.id }) else { return }
+        let request = ReaderAutoplayRequest(bookID: next.id, previousBookID: book.id, createdAt: Date())
+        Task { @MainActor [weak session] in
+            var sent = false
+            for _ in 0..<600 {
+                // End a cancelled probe without posting the signal later.
+                do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+                guard let session else { return }
+                if sent {
+                    guard let page = session.snapshot, page.bookID == next.id, !page.isLoading else { continue }
+                    loaded(page.title)
+                    return
+                }
+                guard session.reader?.book.id == book.id else { return }
+                guard (try? String(contentsOf: signal, encoding: .utf8)) == book.title else { continue }
+                sent = true
+                NotificationCenter.default.post(name: .continueToNextBook, object: nil, userInfo: request.notificationUserInfo)
+            }
+        }
+    }
+    #endif
 
     /// A menu opened before sync reported a large removal must never
     /// confirm it. Check this again at the press, before running the key's command.

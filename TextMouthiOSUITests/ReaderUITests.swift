@@ -370,6 +370,106 @@ final class ReaderUITests: TextMouthUITestCase {
         handBack(app, on: .reader)
     }
 
+    /// Q91. Has UIKit dismissed Book Actions by the time the next book
+    /// arrives? If the menu survives, press commands that identify their
+    /// book, without saving, typing, starting audio or reopening the menu.
+    func testBookActionsDuringAutomaticAdvance() throws {
+        #if !targetEnvironment(simulator)
+        try XCTSkipIf(true, "Only the simulator shares the test's folder with the app")
+        #endif
+        let first = "Arrival board", second = "Ticket office"
+        let files = [first, second].map { (name: "\($0).txt", data: Data("Notice for the \($0).".utf8)) }
+        let archive = try writeFileToSend(named: "Station notices.tar", data: Self.tarArchive(of: files))
+        let notes = try noteFolder()
+        let app = try launch(sendingBookAt: archive, environment: ["TEXTMOUTH_UI_BOOK_ACTIONS": notes.path])
+        let question = app.navigationBars["Create Folder for Imported Books?"]
+        XCTAssertTrue(question.appears(within: Self.patience), app.debugDescription)
+        app.buttons["No Thanks"].tap()
+        XCTAssertTrue(question.disappears(within: Self.patience))
+        tap(button(beginning: first, in: app), until: app.buttons["Play"], in: app, what: first)
+        waitForTheReader(in: app)
+        var read = Set<URL>()
+
+        // Take turns as the two books. Each command comes from a menu made
+        // while the first of the pair was still on screen.
+        var from = first, to = second
+        for item in ["Edit Text…", Self.bookSettings, "Export this book", "Protect with Password…", "Search Library…"] {
+            XCTAssertTrue(app.navigationBars[from].waitForExistence(timeout: Self.patience), app.debugDescription)
+            let command = app.buttons[item]
+            openBookActions(until: command, in: app)
+            XCTAssertTrue(command.isHittable, "No \(item) before the move")
+            try Data(from.utf8).write(to: notes.appendingPathComponent("advance"), options: .atomic)
+            let deadline = Date().addingTimeInterval(Self.patience)
+            while try !newNotes(in: notes, since: &read).contains("loaded \(to)") {
+                guard Date() < deadline else { return XCTFail("No advance from \(from) to \(to) for \(item)\n\(app.debugDescription)") }
+                Thread.sleep(forTimeInterval: 0.1)
+            }
+            try waitUntilStill(app)
+            if !command.exists {
+                XCTAssertFalse(app.buttons["Search in Book"].exists, "Only \(item) disappeared")
+                XCTAssertTrue(app.buttons["Book Actions"].isHittable, app.debugDescription)
+                XCTAssertTrue(app.navigationBars[to].exists, app.debugDescription)
+                recordMenuResult("\(from) to \(to), UIKit dismissed Book Actions before \(item)")
+                return
+            }
+            XCTAssertTrue(command.isHittable, "The menu stayed up but \(item) cannot be pressed")
+            keepScreenshot(of: app, named: "Q91 before \(item)")
+            command.tap()
+            let destination = try destinationOfMenuItem(item, in: app, books: [from, to])
+            recordMenuResult("\(from) to \(to), Book Actions stayed open, \(item) reached \(destination)")
+            swap(&from, &to)
+        }
+    }
+
+    /// Keep the observation with the test result even if the run trims its log.
+    private func recordMenuResult(_ observation: String) {
+        print("Q91 \(observation)")
+        let record = XCTAttachment(string: observation)
+        record.name = "Q91 Book Actions"
+        record.lifetime = .keepAlways
+        add(record)
+    }
+
+    /// Identify the book by the content of the sheet itself. The reader's
+    /// title can still be in the tree behind it. Each choice is cancelled.
+    private func destinationOfMenuItem(_ item: String, in app: XCUIApplication, books: [String]) throws -> String {
+        let result: String
+        switch item {
+        case "Edit Text…":
+            let area = textView(in: app)
+            XCTAssertTrue(area.appears(within: Self.patience), app.debugDescription)
+            let text = try XCTUnwrap(area.value as? String)
+            result = try XCTUnwrap(books.first { text.contains("Notice for the \($0).") }, text)
+            app.buttons["Cancel"].tap()
+            XCTAssertTrue(area.disappears(within: Self.patience), app.debugDescription)
+        case Self.bookSettings:
+            XCTAssertTrue(app.navigationBars[item].appears(within: Self.patience), app.debugDescription)
+            let labels = try elementsOfBookSettings(in: app).map(\.label)
+            result = try XCTUnwrap(books.first { labels.contains("Title, \($0)") }, "\(labels)")
+            closeSheet(titled: item, with: "Done", in: app)
+        case "Export this book":
+            XCTAssertTrue(app.buttons["Cancel"].appears(within: Self.patience), app.debugDescription)
+            result = try XCTUnwrap(books.first { app.navigationBars["Export \($0)"].exists }, app.debugDescription)
+            closeSheet(titled: "Export \(result)", with: "Cancel", in: app)
+        case "Protect with Password…":
+            XCTAssertTrue(app.secureTextFields["protect.new"].appears(within: Self.patience), app.debugDescription)
+            let labels = try elementsInOrder(of: app).map(\.label)
+            let panel = labels.drop { $0 != "TextMouth cannot recover a forgotten password." }
+            result = try XCTUnwrap(panel.first(where: books.contains), "\(labels)")
+            app.buttons["Cancel"].tap()
+            XCTAssertTrue(app.secureTextFields["protect.new"].disappears(within: Self.patience), app.debugDescription)
+        default:
+            // Search Library checks for the same reader at the press. It
+            // either leaves the new reader on screen or opens the search.
+            try waitUntilStill(app)
+            if app.navigationBars["Search Library"].exists { return "Search Library" }
+            XCTAssertFalse(app.buttons["Search in Book"].exists, app.debugDescription)
+            XCTAssertTrue(readersOwnButton(in: app).isHittable, app.debugDescription)
+            result = "no search"
+        }
+        return result
+    }
+
     /// Each control is big enough to find by touch: at least 44 points tall,
     /// Apple's smallest, as `PhoneControlButton.minimumHeight` holds them.
     func testEveryControlIsBigEnoughToTouch() throws {
