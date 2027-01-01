@@ -78,6 +78,9 @@ A part of the kind `speed` measures the Mac it gets.
 One VoiceOver window takes 19 to 31 seconds (49 with an earlier bench).
 On a Mac that has built a near version already, 90 to 100 of the Mac's test classes take 9 to 12 minutes with their build.
 The candidate's Mac part has taken 85 to 171 minutes.
+In [a five-Mac run](https://github.com/AERobertAI/TextMouth/actions/runs/53064603284), the two halves of the Mac suite took 41 and 43 minutes.
+The four iPhone parts took 51 to 57 minutes each, including interface tests.
+The fourth iPhone part started when a Mac finished its first part.
 Lists have run 386 parts in about 175 hours of GitHub's Macs.
 
 ## The request with a list
