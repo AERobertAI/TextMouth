@@ -1866,8 +1866,10 @@ final class ReaderViewModel: ObservableObject {
         // read before anything else, so every step below (an edit's moves,
         // a rebuild's, the check at load) starts from them, as the reader
         // takes them before those moves. Read without downloading anything.
+        // A place that a sync chose over the record's stands (B433).
         var recordedState: Book.ReadingState?
-        if weighingRecordedState, let record = book.ownStoredRecord(), book.takeStandingReadingState(of: record) {
+        if weighingRecordedState, !LibraryPersistenceService.standsOverItsRecord(book),
+           let record = book.ownStoredRecord(), book.takeStandingReadingState(of: record) {
             recordedState = book.readingState
         }
         // A text being edited in the user's editor has a saved edit checked
