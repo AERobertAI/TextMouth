@@ -104,6 +104,27 @@ final class SheetEscapeTests: XCTestCase {
         }
     }
 
+    /// A simple editor normally saves on Return. In a description it
+    /// must make a paragraph, and Escape still discards the entire draft.
+    func testReturnInTheBookDescriptionAndEscape() throws {
+        let book = Book(title: "Accounts", format: .txt, filePath: "/nowhere/book.txt", md5Hash: "escape-fixture")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        try withSheetOnScreen(SimpleDetailsEditor(book: book, library: library)) { sheet, content, stage in
+            settleHostedView(content)
+            let description = try XCTUnwrap(descendants(of: content, as: NSTextView.self).first { $0.isEditable && !$0.isFieldEditor })
+            XCTAssertTrue(sheet.makeFirstResponder(description))
+            description.insertText("Part one", replacementRange: description.selectedRange())
+            settleHostedView(content)
+            try press(.return, in: sheet)
+            XCTAssertTrue(waitUntil { description.string == "Part one\n" }, description.string)
+            guard stage.stands else { return XCTFail("Return saved a partial description") }
+            try press(.escape, in: sheet)
+            XCTAssertTrue(waitUntil { !stage.stands }, "Escape left the editor open")
+            XCTAssertNil(library.bookByID(book.id)?.details[.bookDescription])
+        }
+    }
+
     // MARK: - A Sheet Whose Every Choice Counts at Once
 
     /// In Book Settings (FR112) Escape does what Done does: it closes the sheet, and what was changed stays. In the text fields of Edit

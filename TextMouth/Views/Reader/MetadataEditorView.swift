@@ -3,6 +3,11 @@ import TextMouthBase
 import TextMouthParsers
 
 #if os(macOS)
+extension FocusedValues {
+    /// Return starts a paragraph here, even in a simple book's editor.
+    @Entry var typingBookDescription: Bool?
+}
+
 /// Edit Details… of Book Settings on the Mac (FR112): the text fields the
 /// book's kind has. Each editor keeps what it opened with, so its save changes,
 /// and marks as edited by hand, only what the listener changed in it
@@ -48,13 +53,14 @@ struct BookDetailsEditor: View {
 /// it was opened from.
 private struct MetadataEditorChrome<Fields: View>: View {
     @Environment(\.dismiss) private var dismiss
+    @FocusedValue(\.typingBookDescription) private var typingDescription
 
     /// Read the field again at Save, even before the next redraw.
     @Binding var title: String
     let openedTitle: String
     let saveLabel: String
-    /// What is held with Return to save: nothing where each field is one line
-    /// that Return leaves alone.
+    /// Keep a simple book's plain Return shortcut in its one-line fields.
+    /// Every editor uses Command-Return while typing a description.
     var saveModifiers: EventModifiers = .command
     var canSave = true
     @Binding var failureMessage: String?
@@ -93,7 +99,7 @@ private struct MetadataEditorChrome<Fields: View>: View {
                     .keyboardShortcut(.escape, modifiers: [])
                 Spacer()
                 Button(CommonWording.save, action: save)
-                    .keyboardShortcut(.return, modifiers: saveModifiers)
+                    .keyboardShortcut(.return, modifiers: typingDescription == true ? .command : saveModifiers)
                     .accessibilityLabel(saveLabel)
                     .disabled(!canSave)
             }

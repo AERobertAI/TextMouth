@@ -71,6 +71,9 @@ struct BookDetailsFields<Line: View>: View {
             TextEditor(text: Binding(get: { details.bookDescription ?? "" }, set: { details.bookDescription = $0 }))
                 .font(.body)
                 .frame(minHeight: descriptionHeight)
+                #if os(macOS)
+                .focusedValue(\.typingBookDescription, true)
+                #endif
                 .accessibilityLabel(MetadataEditorWording.fieldLabel(BookDetailsWording.description, for: .bookDescription, in: editedByHand))
         } label: {
             Text(BookDetailsWording.description).accessibilityHidden(true)
