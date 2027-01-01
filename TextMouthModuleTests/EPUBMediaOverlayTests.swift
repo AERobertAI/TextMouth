@@ -243,10 +243,9 @@ final class EPUBMediaOverlayTests: XCTestCase {
 
     // MARK: Order and Headings
 
-    /// A chapter's recording can survive the loss of its text (B492).
-    /// The overlay and contents link both point at the absent document.
-    /// A recording made for its replacement takes precedence when present.
-    func testMissingChapterKeepsItsRecordingUnlessTheAlternativeHasOne() throws {
+    /// The original overlay and contents link both name a missing
+    /// chapter. Its replacement can name another overlay of its own.
+    private func missingChapter(overlay: String = "own", repeated: Bool = false) -> NarratedEPUBFixture {
         var fixture = NarratedEPUBFixture(documents: [
             Document("alt", #"<p id="a">Bind the cut end.</p>"#, pars: [Par("alt.xhtml#a", 1, 2)])
         ])
@@ -256,21 +255,28 @@ final class EPUBMediaOverlayTests: XCTestCase {
             #"<par><text src="primary.xhtml#a"/><audio src="audio/voice.wav" clipBegin="0s" clipEnd="1s"/></par>"#
         )
         fixture.files["OEBPS/original.smil"] = Data(original.utf8)
+        let attribute = overlay.isEmpty ? "" : #" media-overlay="\#(overlay)""#
+        let spine = String(repeating: #"<itemref idref="primary"/>"#, count: repeated ? 2 : 1)
+        fixture.files["OEBPS/content.opf"] = Data("""
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+            <metadata/><manifest>
+            <item id="primary" href="primary.xhtml" media-type="application/xhtml+xml" media-overlay="mo" fallback="alt"/>
+            <item id="alt" href="alt.xhtml" media-type="application/xhtml+xml"\(attribute)/>
+            <item id="mo" href="original.smil" media-type="application/smil+xml"/>
+            <item id="own" href="alt.smil" media-type="application/smil+xml"/>
+            <item id="missing" href="missing.smil" media-type="application/smil+xml"/>
+            <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+            </manifest><spine>\(spine)</spine></package>
+            """.utf8)
+        return fixture
+    }
 
+    /// A chapter's recording can survive the loss of its text (B492).
+    /// A recording made for its replacement takes precedence when present.
+    func testMissingChapterKeepsItsRecordingUnlessTheAlternativeHasOne() throws {
         let cases = [("", "0.0-1.0"), ("missing", "0.0-1.0"), ("own", "1.0-2.0")]
         for (overlay, interval) in cases {
-            let attribute = overlay.isEmpty ? "" : #" media-overlay="\#(overlay)""#
-            fixture.files["OEBPS/content.opf"] = Data("""
-                <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
-                <metadata/><manifest>
-                <item id="primary" href="primary.xhtml" media-type="application/xhtml+xml" media-overlay="mo" fallback="alt"/>
-                <item id="alt" href="alt.xhtml" media-type="application/xhtml+xml"\(attribute)/>
-                <item id="mo" href="original.smil" media-type="application/smil+xml"/>
-                <item id="own" href="alt.smil" media-type="application/smil+xml"/>
-                <item id="missing" href="missing.smil" media-type="application/smil+xml"/>
-                <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
-                </manifest><spine><itemref idref="primary"/></spine></package>
-                """.utf8)
+            let fixture = missingChapter(overlay: overlay)
             let url = try fixture.write(in: self)
             let text = try EPUBParser.prepareBook(url: url)
             XCTAssertEqual(text.chapters.map(\.path), ["OEBPS/alt.xhtml"], overlay)
@@ -280,6 +286,58 @@ final class EPUBMediaOverlayTests: XCTestCase {
             XCTAssertTrue(book.readsTheBook, overlay)
             XCTAssertEqual(lines(of: book), ["\(interval): Bind the cut end."], overlay)
             XCTAssertEqual(outline(of: book), ["1 Whipping, OEBPS/audio/voice.wav \(interval)"], overlay)
+        }
+    }
+
+    /// Choose the first overlay with playable clips once, even when the
+    /// spine repeats the entry (B494). An unrecorded short note makes
+    /// a missing clip observable in the warning for the chosen overlay.
+    func testOnlyAnOverlayWithPlayableClipsReplacesTheOriginal() throws {
+        var fixture = missingChapter(repeated: true)
+        let text = NarratedEPUBFixture.xhtml(#"<p id="a">Bind the cut end.</p><p>Note.</p>"#)
+        fixture.files["OEBPS/alt.xhtml"] = Data(text.utf8)
+        let silent = #"<par><text src="alt.xhtml#a"/></par>"#
+        let absent = #"<par><text src="alt.xhtml#a"/><audio src="gone.wav"/></par>"#
+        let empty = #"<par><text src="alt.xhtml#a"/><audio src="audio/voice.wav" clipEnd="0s"/></par>"#
+        let own = #"<par><text src="alt.xhtml#a"/><audio src="audio/voice.wav" clipBegin="1s" clipEnd="2s"/></par>"#
+        let cases = [
+            (silent, "0.0-1.0", false), (absent, "0.0-1.0", false), (empty, "0.0-1.0", false),
+            (own, "1.0-2.0", false), (absent + own, "1.0-2.0", true)
+        ]
+        for (markup, interval, warning) in cases {
+            fixture.files["OEBPS/alt.smil"] = Data(NarratedEPUBFixture.smil(markup).utf8)
+            let book = try narration(of: fixture)
+            XCTAssertTrue(book.namesRecordings, markup)
+            XCTAssertTrue(book.readsTheBook, markup)
+            XCTAssertEqual(book.leavesMuchOut, warning, markup)
+            XCTAssertEqual(lines(of: book), ["\(interval): Bind the cut end."], markup)
+        }
+    }
+
+    /// Neither text-only overlay promises a recording, even though
+    /// the package contains an audio file.
+    func testTwoTextOnlyOverlaysStillMakeATextBook() throws {
+        var fixture = missingChapter()
+        for (overlay, document) in [("alt", "alt"), ("original", "primary")] {
+            let silent = NarratedEPUBFixture.smil(#"<par><text src="\#(document).xhtml#a"/></par>"#)
+            fixture.files["OEBPS/\(overlay).smil"] = Data(silent.utf8)
+        }
+        let book = try narration(of: fixture)
+        XCTAssertFalse(book.namesRecordings)
+        XCTAssertTrue(book.phrases.isEmpty)
+    }
+
+    /// A refused overlay cannot be treated as an empty one, even when
+    /// another recording could play.
+    func testUnsafeReplacementOverlayStopsTheNarration() throws {
+        var fixture = missingChapter()
+        let unsafe = NarratedEPUBFixture.smil("").replacingOccurrences(
+            of: "<smil", with: #"<!DOCTYPE smil [<!ENTITY x "words">]><smil"#
+        )
+        fixture.files["OEBPS/alt.smil"] = Data(unsafe.utf8)
+        XCTAssertThrowsError(try narration(of: fixture)) { error in
+            guard case EPUBParserError.unsafeFile(let path, _) = error else { return XCTFail("\(error)") }
+            XCTAssertEqual(path, "OEBPS/alt.smil")
         }
     }
 
