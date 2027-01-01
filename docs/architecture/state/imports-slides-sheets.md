@@ -27,6 +27,7 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
   A unit separator on either side of the encoded formula keeps it through whitespace changes and charges every copy to the text budget.
   Only a key made by this import expands into MathML, or into the reading for plain text.
 - `OfficePartPaths` resolves a relationship's target inside a package and gives no part for one that climbs out.
+- A listed slide that is missing or damaged makes the `ExtractionReport` incomplete; a hidden or empty slide does not.
 - The legacy reader keeps the compound file's records apart from their meaning: `LegacyPowerPointRecords` and `LegacyPowerPointText` read them, `LegacyPowerPointDeck` builds the deck, and `LegacyPowerPointSlides` applies the .pptx reader's rules.
   A bullet is the paragraph's own, or its main master's for its kind of text and level, or the document's (`PPTMasterStyles`); a title master is followed to its main master.
   For automatic numbers, the PowerPoint 2000 tag gives each group of character runs a style, on the shape or in the document for a placeholder.
@@ -45,6 +46,8 @@ Every one asks `ImportCancellation.throwIfCancelled()` and holds its parts to `D
 - `SheetRowLines` writes the rows, and `SheetRow` holds one row both ways, `alone` and `named`, for [column names before cells](table-column-names.md).
 - When requested, `ExcelPrintMargins` reads the printed words in XML or BIFF and `ODSReader` follows the sheet style to its master page.
   `SheetBookWriter` adds those lines before the first row it writes, so an empty or hidden sheet contributes nothing.
+- A visible worksheet that is missing or damaged makes the `ExtractionReport` incomplete; a hidden or empty one and a chart sheet do not.
+- `ODSReader` skips every row and column inside a hidden group, at any depth, and still counts their positions.
 - For an audiobook's track list (`AudioTrackList`), `SheetBookWriter` hands each row's visible cells to a closure instead of writing a book.
   The file, each expanded part and the cells of all sheets are then held to 4 MiB each, and a damaged or cut sheet gives no list.
 - `SheetLimits.current` holds the limits (a `@TaskLocal`, bound smaller in tests); the cut-sheet sentence is `SheetBookWording.rowLimitNotice`.

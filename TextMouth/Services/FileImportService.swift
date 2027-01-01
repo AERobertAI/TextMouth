@@ -50,13 +50,13 @@ struct WebImportOrigin: Equatable, Sendable {
     var takesNarration = true
     /// A successful reading can have no title. Only an unread page needs a lookup.
     var page: WebPageText.Reading?
-    /// A reload has no batch alert in which to report a partial book.
-    /// Refuse such a replacement before its staged package is published.
-    var reloadingArchive = false
-    /// The checksum of the file that a reloaded book was made from. Its
-    /// archive changes with any of its books, and this one stays as it is,
-    /// an edit of its text included, while its own file is the same.
-    var heldChecksum: String?
+    /// True when the new copy replaces one that this device has. Whether it
+    /// is one file or a member of an archive, a partial or locked one is
+    /// then refused before its staged package is published.
+    var isReload = false
+    /// The book to leave as it is, edits included, when both its file
+    /// and its companions in an otherwise changed archive are the same.
+    var heldBook: Book?
 
     /// On Add, remember which member came from this address. On Reload,
     /// refuse a collection that became one DAISY book or one audiobook
@@ -1810,6 +1810,10 @@ enum FileImportService {
             let pageFileNotice = format == .mobi
                 ? KindlePageFile.keepCompanion(of: sourceURL, besideCopy: stagedFile, chosen: pageFile)
                 : pageFile.map { KindlePageFileWording.leftOut(fileName: $0.lastPathComponent) }
+            if web?.isReload == true, let pageFileNotice { throw LibraryEditFailure(message: pageFileNotice) }
+            // A companion refused on Add is not one the library holds.
+            var webSource = web?.source
+            if pageFileNotice != nil { webSource?.companionDigests = nil }
 
             // A braille book's table, read from the setting once, so the
             // version recorded with it is that table's (review R2).
@@ -1870,14 +1874,14 @@ enum FileImportService {
                 // And a document is read with its headers and footers, or its
                 // comments, when their switches are (DR15, DR16).
                 marginReading: DocumentPreferences.marginReading(ofNew: format, in: TextMouthRuntime.current.preferences),
-                webSource: web?.source
+                webSource: webSource
             )
             // A book whose file has a password is added locked: nothing of it
             // is read, so no copy of its text or headings is written
             // (FR41). The person is asked for the password afterwards, and
             // may leave it locked (Import Locked).
             if let scheme = ProtectionDetector.scheme(ofFileAt: stagedFile, format: format) {
-                if web?.reloadingArchive == true { throw BookLockedError() }
+                if web?.isReload == true { throw BookLockedError() }
                 // An unlocked copy contains only the counted entries. Check
                 // here, since a locked import skips the book's ordinary reader
                 // and an older copy must still open as far as it goes.
@@ -1898,7 +1902,7 @@ enum FileImportService {
             var imported = try publishReadableBook(
                 staged, from: staging, run: &run, refusingBlankText: true, adoptingDocumentNames: true,
                 guessingEncoding: true, adoptingTableCommas: true, pairingTranscripts: format.isAudio ? .besideFile(sourceURL) : nil,
-                refusingIncomplete: web?.reloadingArchive == true
+                refusingIncomplete: web?.isReload == true
             )
             // A DAISY package is copied file by file from its folder; an RTFD
             // is a folder, whole, which no import deletes.
@@ -2830,10 +2834,11 @@ enum FileImportService {
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
         let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }
-        // A partial Add has a warning. A web archive's reload must keep
+        if transcriptNotice != nil { staged.webSource?.companionDigests = nil }
+        // A partial Add has a warning. A web reload must keep
         // the existing book instead of silently dropping words or tracks.
         if refusingIncomplete {
-            if !content.report.isComplete { throw LibraryEditFailure(message: content.report.message) }
+            try content.report.requireCompleteForReload()
             if let transcriptNotice { throw LibraryEditFailure(message: transcriptNotice) }
             if run.lacksSound {
                 if let notice = run.audioNotice { throw LibraryEditFailure(message: notice) }
@@ -3256,20 +3261,15 @@ enum FileImportService {
             // A reload imports just the requested book, never a namesake,
             // a package with its own ID and notes, or a whole second batch.
             // Compare only with paths found by the ordinary, bounded search.
-            if let wanted = web?.source.archiveMember {
+            if let web, let wanted = web.source.archiveMember {
                 let matches = candidates.books.filter { candidates.member($0, in: root) == wanted }
                 guard matches.count == 1, let file = matches.first, !isTMBPackageFolder(file) else {
                     throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook)
                 }
                 if isCancelled() { throw ImportCancelled() }
                 let checksum = try? importHash(of: file)
-                // A DAISY or BARD package is known by its files' names and
-                // sizes, so there only a file's own bytes say it is the same.
-                if let checksum, checksum == web?.heldChecksum,
-                   checksum == (try? contentChecksum(of: file, format: BookFormat.detect(from: file))) {
-                    throw UnchangedArchiveBook()
-                }
-                let copy = try importFileWithReport(from: file, checksum: checksum, toFolder: folderPath, web: web)
+                let origin = try ArchiveCompanions.origin(for: file, web: web, checksum: checksum)
+                let copy = try importFileWithReport(from: file, checksum: checksum, toFolder: folderPath, web: origin)
                 return ZipImportResult(books: [copy.book], failures: [])
             }
             let imported = importSupportedFiles(
@@ -3283,9 +3283,10 @@ enum FileImportService {
                 progress: progress,
                 isCancelled: isCancelled,
                 importer: { file, folder, hash, observer in
-                    try importFileWithReport(
+                    let origin = try web?.inArchive(at: candidates.member(file, in: root))
+                    return try importFileWithReport(
                         from: file, checksum: hash, toFolder: folder, observer: observer,
-                        web: web?.inArchive(at: candidates.member(file, in: root))
+                        web: origin.map { try ArchiveCompanions.origin(for: file, web: $0, checksum: hash) }
                     )
                 }
             )
@@ -4155,7 +4156,7 @@ enum FileImportService {
             )
             var importedTimedText = false
             var imported = try finishingImport(afterNaming: chapterNaming) {
-                try publishReadableBook(staged, from: staging, run: &run, refusingIncomplete: web?.reloadingArchive == true, attachingTranscript: { book, index in
+                try publishReadableBook(staged, from: staging, run: &run, refusingIncomplete: web?.isReload == true, attachingTranscript: { book, index in
                     // A damaged optional transcript must not cost the listener
                     // an otherwise playable audio book. Cancel still wins.
                     importedTimedText = try ImportCancellation.attempt {
@@ -4517,7 +4518,7 @@ enum FileImportService {
             if !omitted.isEmpty {
                 // Keep the old book on Reload. Name the omissions even if no track is left.
                 let notice = SentenceWording.joined([ArchiveStandInWording.unusableName, ArchiveLeftoversWording.notImported(omitted)])
-                guard web?.reloadingArchive != true, files.contains(where: { formatByName(of: $0) == .audio }) else {
+                guard web?.isReload != true, files.contains(where: { formatByName(of: $0) == .audio }) else {
                     throw LibraryEditFailure(message: notice)
                 }
                 run.audioNotice = notice
@@ -4661,7 +4662,7 @@ enum FileImportService {
                 transcriptFolder, reportUnmatched: transcriptFolder == audioDirectory || transcriptFolder == source
             )
             var imported = try publishReadableBook(
-                staged, from: staging, run: &run, pairingTranscripts: pairing, refusingIncomplete: web?.reloadingArchive == true
+                staged, from: staging, run: &run, pairingTranscripts: pairing, refusingIncomplete: web?.isReload == true
             )
             imported.isFromWeb = web != nil
             if let leftovers {

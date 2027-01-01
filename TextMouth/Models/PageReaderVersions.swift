@@ -32,7 +32,7 @@ enum PageReaderVersions {
     /// theirs later, each with a case of its own and its own version, which
     /// reads again only its own books (V07).
     ///
-    /// EPUB is at "1.0.8", and HTML at "1.0.9" (below). At "1.0.1" the HTML converter they
+    /// EPUB is at "1.0.8", and HTML at "1.0.10" (below). At "1.0.1" the HTML converter they
     /// share stopped leaving a page-break element's number in the label of a
     /// heading that holds one ("Part 9Two" is "Part Two"), which changed the
     /// reading text of the books that have such a heading and of no others.
@@ -67,7 +67,9 @@ enum PageReaderVersions {
     /// is read again (`mayJoinLines(_:)`). At EPUB's "1.0.8" a picture in the
     /// reading order is read by the text its package names for it, which was
     /// left out without a word (B442). Nothing in the stored text tells, but the
-    /// package does (`alternativeReader`, B482).
+    /// package does (B482). It also leaves out ruby's notes and the words in
+    /// place of a film, a recording or a script (FU146), as do HTML's "1.0.10",
+    /// MOBI's "1.1.7" and DAISY's "1.0.7" (`quietReaders`, FU148).
     ///
     /// A picture without a description that stands in a heading keeps its place
     /// below it since B195, which raised no version: no words change, and no
@@ -100,10 +102,8 @@ enum PageReaderVersions {
     /// version to raise.
     static func current(for format: BookFormat) -> String? {
         switch format {
-        case .epub:
-            return alternativeReader.now
-        case .html:
-            return equationReaders[format]?.now
+        case .epub, .html:
+            return quietReaders[format]?.now
         case .pdf:
             // Every PDF imported was stamped "1.0.0" until text recognition
             // gained the lines whose letters touch, small print, and other
@@ -145,7 +145,7 @@ enum PageReaderVersions {
             // a heading together that the recording points at one by one
             // (B373). A stored space can be the printer's or the author's,
             // so compare candidates before replacing any text.
-            return equationReaders[format]?.now
+            return quietReaders[format]?.now
         case .docx:
             // The DOCX reader follows the policy every document reader of
             // TextMouth follows: hidden text (w:vanish) is not read, a
@@ -173,7 +173,8 @@ enum PageReaderVersions {
             // is written only where it changed.
             // As in Word 97, WordML, rich text, OpenDocument and slides,
             // the next patch removes Office's localized picture notes (FU118).
-            return equationReaders[format]?.now
+            // After equations, follow Word's own names for its parts (B459).
+            return wordPartsReader.now
         case .rtfd:
             // A rich text package is read as rich text is (below), and from
             // "1.4.0" its attachments too: a picture as a picture, and any
@@ -407,7 +408,7 @@ enum PageReaderVersions {
             // without a description says so (FR62). Since "1.1.2" a book without
             // a page file, and without tables read with commas, is asked by its
             // text whether it reads otherwise (`changeToldByText(of:)`).
-            return equationReaders[format]?.now
+            return quietReaders[format]?.now
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
             // list; one named APPROXIMATE_PAGE_LIST is a machine's guess and
@@ -466,7 +467,9 @@ enum PageReaderVersions {
             // digits or more, which was read as an exponent, and a decimal of
             // more than ten have every digit (FU16).
             // At 1.1.1 the shared writer uses Arabic and Persian digits too (FU127).
-            return "1.1.1"
+            // At 1.1.2 the OpenDocument reader skips hidden groups (B456).
+            // Only a sheet with such a group needs its cells read again.
+            return sheetGroupReader.now
         default:
             return nil
         }
@@ -481,9 +484,18 @@ enum PageReaderVersions {
         .kfx: ("1.0.0", "1.0.1"), .mobi: ("1.1.5", "1.1.6"),
     ]
 
-    /// EPUB's page reader since it reads a picture's text alternative (B482).
-    /// Once only, look in the package: a book without one takes the new stamp.
-    private static let alternativeReader = (before: "1.0.7", now: "1.0.8")
+    /// Only the source can say whether text came from a differently named
+    /// part in Word or from a hidden group in an OpenDocument spreadsheet.
+    private static let wordPartsReader = (before: "1.6.2", now: "1.6.3")
+    private static let sheetGroupReader = (before: "1.1.1", now: "1.1.2")
+
+    /// The page readers since they leave out ruby's notes and the words in
+    /// place of a film, a recording or a script (FU148). EPUB's also reads a
+    /// picture's text alternative (B482). Once only, look in the file: a book
+    /// with neither takes the new stamp.
+    private static let quietReaders: [BookFormat: (before: String, now: String)] = [
+        .epub: ("1.0.7", "1.0.8"), .html: ("1.0.9", "1.0.10"), .mobi: ("1.1.6", "1.1.7"), .daisy: ("1.0.6", "1.0.7"),
+    ]
 
     /// The page readers that only keep a picture alone in its table cell
     /// (B171), each with the version before it. Only the text of a table read
@@ -680,18 +692,36 @@ enum PageReaderVersions {
         // earlier change already calls for a new reading.
         let file = book.bookFileURL, format = book.format
         let before: String, isInFile: @Sendable () -> Bool
-        if format == .epub, version == alternativeReader.now {
-            before = alternativeReader.before
-            isInFile = { (try? EPUBParser.textAlternatives(ofBookAt: file))?.isEmpty == false }
+        if let step = quietReaders[format], version == step.now {
+            before = step.before
+            isInFile = {
+                (format == .epub && (try? EPUBParser.textAlternatives(ofBookAt: file))?.isEmpty == false)
+                    || EquationSource.silencedLetters(in: file, format: format) != nil
+            }
         } else if let step = equationReaders[format], version == step.now {
             before = step.before
             isInFile = { EquationSource.contains(in: file, format: format) }
+        } else if format == .docx, version == wordPartsReader.now {
+            before = wordPartsReader.before
+            isInFile = { DOCXParser.usesRenamedParts(at: file) }
+        } else if format == .spreadsheet, version == sheetGroupReader.now {
+            before = sheetGroupReader.before
+            isInFile = { SpreadsheetReader.hasHiddenGroups(in: file) }
         } else {
             return earlierChange(of: book, stamp: stamp, through: version)
         }
         let earlier = change(of: book, stamp: stamp, through: before)
         guard reader(named: stamp, of: book) == before || earlier != nil else { return nil }
         return { earlier?($0) == true || isInFile() }
+    }
+
+    /// How many letters the reader of now may take from `markdown`, `book`'s
+    /// stored text: those of the words it has stopped reading (FU148). Nil
+    /// where an earlier update calls for a new reading, or nothing does.
+    static func lettersToLose(of book: Book, from markdown: String) -> Int? {
+        guard let stamp = book.pageReaderVersion, let step = quietReaders[book.format],
+              change(of: book, stamp: stamp, through: step.before)?(markdown) != true else { return nil }
+        return EquationSource.silencedLetters(in: book.bookFileURL, format: book.format)
     }
 
     /// A book may have missed more than one update. Ask the previous

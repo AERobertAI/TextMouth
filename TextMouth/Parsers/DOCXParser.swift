@@ -65,12 +65,11 @@ package enum DOCXParserError: LocalizedError, LogDescribing {
 // MARK: - DOCX Parser
 
 /// Parses .docx files (Office Open XML) by extracting and converting the XML content
-/// to Markdown. A .docx file is a ZIP archive containing XML files; the main content
-/// lives in word/document.xml with styles defined in word/styles.xml and list
-/// numbering in word/numbering.xml.
+/// to Markdown. A .docx file is a ZIP archive. Its relationships name
+/// the main story and the parts that supply its notes and formatting.
 package enum DOCXParser {
 
-    /// Paths of the package parts TextMouth reads, as a DOCX package names them.
+    /// Conventional paths, for a relationship that is missing or leads nowhere.
     package enum Part {
         /// The document's text: paragraphs, runs, tables, and hyperlinks.
         package static let document = "word/document.xml"
@@ -93,6 +92,57 @@ package enum DOCXParser {
         /// The document's settings, which say whether its even pages have
         /// headers and footers of their own.
         package static let settings = "word/settings.xml"
+    }
+
+    /// The same paths for reading text, locating pictures and checking
+    /// a book already in the library for tables and equations.
+    struct Parts {
+        let links: OfficeRelationships
+        var document: String { links.source }
+        static let notes = [Part.footnotes, Part.endnotes, Part.comments]
+        var stories: [String] { [document] + Self.notes.map(path) }
+
+        /// Both links are relative to the part that owns them. As for a
+        /// workbook, a package's own list that is damaged or has no usable
+        /// link leaves the story at its usual place, where it opened before.
+        init(read: (String) throws -> Data?) throws {
+            let root = try ImportCancellation.attempt {
+                try OfficeRelationships(of: "", data: read(OfficePartPaths.relationshipsPath(ofPartAt: "")))
+            }
+            let main = root?.firstPart(ofKind: "/officeDocument") ?? Part.document
+            links = try OfficeRelationships(of: main, data: read(OfficePartPaths.relationshipsPath(ofPartAt: main)))
+        }
+
+        /// A secondary reader already has the open package.
+        init(in package: ODTDocumentReader.Package) throws {
+            try self.init { try package.part($0) }
+        }
+
+        /// A full reading uses Word's index and its own entry limits.
+        init(in archive: IndexedArchive) throws {
+            try self.init { try extractOptionalData(from: archive, path: $0) }
+        }
+
+        /// Word's relationships for notes, settings and styles end in
+        /// the conventional filename without its .xml extension.
+        func path(_ conventional: String) -> String {
+            let name = (conventional as NSString).lastPathComponent
+            let kind = (name as NSString).deletingPathExtension
+            return links.firstPart(ofKind: "/" + kind) ?? conventional
+        }
+    }
+
+    /// An installed book can have lost a renamed part without a trace
+    /// in its text. Check the two relationship lists once. Absent parts
+    /// give no reason to replace the text that is already in the library.
+    package static func usesRenamedParts(at file: URL) -> Bool {
+        guard let archive = try? openArchive(at: file), let parts = try? Parts(in: archive),
+              archive.file(at: parts.document) != nil else { return false }
+        let others = Parts.notes + [Part.styles, Part.numbering, Part.fontTable, Part.settings]
+        return parts.document != Part.document || others.contains { conventional in
+            let actual = parts.path(conventional)
+            return actual != conventional && archive.file(at: actual) != nil
+        }
     }
 
     /// Parse a DOCX file into DocumentContent for reading/playback
@@ -152,20 +202,18 @@ package enum DOCXParser {
 
         // Parse styles first so we can identify heading paragraph styles
         try ImportCancellation.throwIfCancelled()
-        var styles = try parseStyles(from: archive)
-        styles.fonts = try parseFontTable(from: archive)
+        let parts = try Parts(in: archive)
+        var styles = try parseStyles(from: archive, parts: parts)
+        styles.fonts = try parseFontTable(from: archive, parts: parts)
 
         // Parse numbering definitions for bullet and numbered lists
         try ImportCancellation.throwIfCancelled()
-        let numbering = try parseNumbering(from: archive)
+        let numbering = try parseNumbering(from: archive, parts: parts)
 
         // Read the main document content. Its raw bytes go to the parser,
         // which honors the declared encoding and reports any invalid byte.
         try ImportCancellation.throwIfCancelled()
-        let documentXML = try extractData(from: archive, path: Part.document)
-
-        // Parse relationships for hyperlink targets
-        let relationships = try parseRelationships(from: archive)
+        let documentXML = try extractData(from: archive, path: parts.document)
 
         // The headers and footers, when the listener asks for them (DR16)
         let reading = MarginReading.current
@@ -179,16 +227,17 @@ package enum DOCXParser {
                     ).marginLines()
                 }
             )
-            margins = try reader.margins(of: DOCXSections.read(from: documentXML).sections, targets: relationships)
+            let sections = try DOCXSections.read(from: documentXML, file: parts.document)
+            margins = try reader.margins(of: sections.sections, settings: parts.path(Part.settings), resolve: parts.links.part(for:))
             reader.damage.forEach(reportIncompleteContent)
         }
 
         let conversion = try DOCXToMarkdownConverter(
             data: documentXML,
-            file: Part.document,
+            file: parts.document,
             styles: styles,
             numbering: numbering,
-            relationships: relationships,
+            relationships: parts.links.targets,
             includesPages: includesPages,
             keepsLineBreaks: keepsLineBreaks,
             margins: margins
@@ -206,20 +255,28 @@ package enum DOCXParser {
         var markdown = conversion.markdown
         let references = conversion.references
         var comments = references.comments
-        for notesPart in [Part.footnotes, Part.endnotes] + (reading.readsComments ? [Part.comments] : []) {
-            let ids = switch notesPart {
+        for kind in Parts.notes where kind != Part.comments || reading.readsComments {
+            let ids = switch kind {
             case Part.footnotes: references.footnotes
             case Part.endnotes: references.endnotes
             default: comments
             }
+            /// Damage costs the text nothing where no reference leads to a
+            /// note: another program's empty comments part, for one.
+            func report(_ damage: DOCXParserError) {
+                if ids.isEmpty { logIncompleteContent(damage) } else { reportIncompleteContent(damage) }
+            }
             try ImportCancellation.throwIfCancelled()
+            let notesPart = parts.path(kind)
             do {
                 let notes = try convertNotes(
                     from: archive, at: notesPart, ids: ids, referenceStyles: references.runStyles,
                     styles: styles, numbering: numbering, keepsLineBreaks: keepsLineBreaks
                 )
-                if let diagnostic = notes?.diagnostic {
-                    reportIncompleteContent(diagnostic)
+                if notes == nil, !ids.isEmpty {
+                    report(.missingEntry(notesPart))
+                } else if let diagnostic = notes?.diagnostic {
+                    report(diagnostic)
                 }
                 if let ofNotes = notes?.references.comments { comments.formUnion(ofNotes) }
                 if let notesMarkdown = notes?.markdown, !notesMarkdown.isEmpty {
@@ -229,9 +286,9 @@ package enum DOCXParser {
                 throw cancelled
             } catch let damage as DOCXParserError {
                 try damage.refuseWrongChecksum()
-                reportIncompleteContent(damage)
+                report(damage)
             } catch {
-                reportIncompleteContent(.malformedXML(file: notesPart, reason: "it could not be unpacked")) // l10n: no (a parser's damage reason)
+                report(.malformedXML(file: notesPart, reason: "it could not be unpacked")) // l10n: no (a parser's damage reason)
             }
         }
         return markdown
@@ -273,10 +330,18 @@ package enum DOCXParser {
         ).convert()
     }
 
-    /// Default report for a document whose text part broke off after some of
-    /// its text was read: one line in the console and in the debug log. The
-    /// import layer has no warning channel yet, so the reader is not told;
-    /// the recovered words stay readable either way.
+    /// Give the cache the same recovered words as a direct reading, with
+    /// enough information to warn on Add and keep an earlier copy on Reload.
+    package static func extract(from url: URL, includesPages: Bool) throws -> (markdown: String, report: ExtractionReport) {
+        var report = ExtractionReport()
+        let markdown = try extractMarkdown(from: url, includesPages: includesPages) { problem in
+            logIncompleteContent(problem)
+            report.noteDocumentProblem(problem)
+        }
+        return (markdown, report)
+    }
+
+    /// Keep each diagnostic in the log, including later damaged parts.
     package static func logIncompleteContent(_ diagnostic: DOCXParserError) {
         PackageDamage.log(diagnostic, tag: "DOCX_INCOMPLETE_CONTENT")
     }
@@ -320,7 +385,9 @@ package enum DOCXParser {
     /// Exposed internally so regression tests validate the production style parser.
     /// - Throws: `DOCXParserError.malformedXML` when the styles part is damaged.
     package static func readStyles(from url: URL) throws -> DOCXStyles {
-        try parseStyles(from: try openArchive(at: url))
+        let archive = try openArchive(at: url)
+        let parts = try Parts(in: archive)
+        return try parseStyles(from: archive, parts: parts)
     }
 
     // MARK: - ZIP Extraction Helpers
@@ -364,7 +431,8 @@ package enum DOCXParser {
     }
 
     /// Extract the raw data of the entry at `path`, or nil when the archive
-    /// has no such entry. The entry is read through the shared
+    /// has no such entry. A link may spell a part's name in other capitals
+    /// than the archive does (ST09). The entry is read through the shared
     /// `ArchiveEntryReader`, so a part larger than the most TextMouth reads
     /// from one file is refused rather than read whole into memory (TODO I05).
     /// - Throws: `DOCXParserError.malformedXML` naming the part when it holds
@@ -372,7 +440,7 @@ package enum DOCXParser {
     ///   exists but cannot be unpacked (the ZIP damage is then said in plain
     ///   words, and ZIPFoundation's own error is logged as `DOCX_ZIP_ERROR`).
     private static func extractOptionalData(from archive: IndexedArchive, path: String, limit: Int64? = nil) throws -> Data? {
-        guard let entry = archive[path] else { return nil }
+        guard let entry = archive.file(at: path) else { return nil }
         do {
             // A margin also has a shared budget across its parts. Keep
             // the ordinary limit for this entry even when that is lower.
@@ -407,8 +475,8 @@ package enum DOCXParser {
     }
 
     /// Extract and parse the styles.xml to build a map of style IDs to heading levels
-    private static func parseStyles(from archive: IndexedArchive) throws -> DOCXStyles {
-        try parseOptionalPart(Part.styles, in: archive, absent: DOCXStyles()) { data, path in
+    private static func parseStyles(from archive: IndexedArchive, parts: Parts) throws -> DOCXStyles {
+        try parseOptionalPart(parts.path(Part.styles), in: archive, absent: DOCXStyles()) { data, path in
             try DOCXStylesParser(data: data, file: path).parse()
         }
     }
@@ -416,9 +484,9 @@ package enum DOCXParser {
     /// Extract and parse fontTable.xml for the character sets of the fonts.
     /// A missing or malformed table leaves only the font name for symbols.
     /// - Throws: `ImportCancelled` or a checksum failure on import.
-    private static func parseFontTable(from archive: IndexedArchive) throws -> WordXMLFonts {
+    private static func parseFontTable(from archive: IndexedArchive, parts: Parts) throws -> WordXMLFonts {
         do {
-            return try parseOptionalPart(Part.fontTable, in: archive, absent: WordXMLFonts()) { data, path in
+            return try parseOptionalPart(parts.path(Part.fontTable), in: archive, absent: WordXMLFonts()) { data, path in
                 try DOCXFontTableParser(data: data, file: path).parse()
             }
         } catch let damage as DOCXParserError {
@@ -428,16 +496,9 @@ package enum DOCXParser {
     }
 
     /// Extract and parse numbering.xml for list definitions
-    private static func parseNumbering(from archive: IndexedArchive) throws -> DOCXNumbering {
-        try parseOptionalPart(Part.numbering, in: archive, absent: DOCXNumbering()) { data, path in
+    private static func parseNumbering(from archive: IndexedArchive, parts: Parts) throws -> DOCXNumbering {
+        try parseOptionalPart(parts.path(Part.numbering), in: archive, absent: DOCXNumbering()) { data, path in
             try DOCXNumberingParser(data: data, file: path).parse()
-        }
-    }
-
-    /// Extract and parse document relationships for hyperlink targets
-    private static func parseRelationships(from archive: IndexedArchive) throws -> [String: String] {
-        try parseOptionalPart(Part.documentRelationships, in: archive, absent: [:]) { data, path in
-            try DOCXRelationshipsParser(data: data, file: path).parse()
         }
     }
 }

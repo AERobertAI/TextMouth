@@ -333,6 +333,27 @@ final class DocumentSwitchTests: CloudMaintenanceTestCase {
         XCTAssertEqual(DocumentPreferences.progress.read(from: store), ReadingProgress(reading: .neither))
     }
 
+    /// A Word document whose footnotes can't be read has that gap whichever
+    /// way it is read, so a switch still gives it its headers.
+    func testADocumentWithAGapStillFollowsASwitch() async throws {
+        let store = makeSandboxedPreferences("document-with-a-gap")
+        let story = docxParagraph(docxRun("Oil the hinge") + #"<w:r><w:footnoteReference w:id="1"/></w:r>"#)
+            + #"<w:sectPr><w:headerReference w:type="default" r:id="head"/></w:sectPr>"#
+        let file = try makeDOCXPackage(document: docxDocumentXML(story), footnotes: "<w:footnotes>", otherParts: [
+            DOCXParser.Part.documentRelationships: pptxRelationshipsXML([("head", "header", "header1.xml")]),
+            "word/header1.xml": docxNotesXML(root: "hdr", docxParagraph(docxRun("Workshop Log")))
+        ])
+        let book = try commitCache(of: makePackagedFile("Hinges", format: .docx, fileExtension: "docx") {
+            try FileManager.default.copyItem(at: file, to: $0)
+        })
+        let model = makeModel(with: [book])
+        _ = await follow(store, turnedTo: .headersAndFooters, in: model)
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertEqual(row.marginReading, .headersAndFooters)
+        let text = try MarkdownCacheService.loadFromCache(for: row).chapters.map(\.text).joined(separator: "\n\n")
+        XCTAssertTrue(text.contains("Workshop Log") && text.contains("Oil the hinge"), text)
+    }
+
     /// While both switches are off, as they are for everyone after the
     /// update, a launch reads no document again and records nothing, not
     /// even for one another device reads with its headers.

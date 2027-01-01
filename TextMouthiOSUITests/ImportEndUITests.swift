@@ -15,7 +15,7 @@ extension TextMouthUITestCase {
 
     /// A tar archive of `files`, each under its name: a block of 512 bytes that says what the file is, then its
     /// bytes, filled up to the next block.
-    private static func tarArchive(of files: [(name: String, data: Data)]) -> Data {
+    static func tarArchive(of files: [(name: String, data: Data)]) -> Data {
         var archive = Data()
         for file in files {
             var header = [UInt8](repeating: 0, count: 512)

@@ -129,6 +129,59 @@ final class XLSXReaderTests: XCTestCase {
         ])
     }
 
+    /// Keep surviving rows on Add. Only a visible worksheet's missing
+    /// file or reference counts as a loss. A chart has no rows to supply.
+    func testMissingWorksheetIsReportedOnlyForVisibleData() throws {
+        let rows = "<row>\(xlsxText("A1", "Cloth"))</row>"
+        let first = XLSXTestSheet(name: "Front", rows: rows)
+        let second = XLSXTestSheet(name: "Back", rows: rows)
+        let path = "xl/worksheets/sheet2.xml"
+        let relationships = "xl/_rels/workbook.xml.rels"
+        var parts = xlsxParts(sheets: [first, second])
+        parts[path] = nil
+        /// Read the same two tabs after one change to their parts.
+        func read(_ files: [String: String]) throws -> ExtractionReport {
+            let url = try makeSheetPackage(named: "Cover.xlsx", parts: files)
+            let result = try SpreadsheetReader.extract(from: url)
+            XCTAssertEqual(result.markdown, "# Front\n\nCloth")
+            return result.report
+        }
+        let missing = try read(parts)
+        XCTAssertFalse(missing.isComplete)
+        XCTAssertTrue(missing.message.contains(path), missing.message)
+        var empty = parts
+        empty[path] = "<worksheet xmlns=\"\(Self.xlsxMain)\"><sheetData/></worksheet>"
+        XCTAssertTrue(try read(empty).isComplete)
+        empty[path] = "<other/>"
+        XCTAssertFalse(try read(empty).isComplete)
+        var broken = parts
+        broken[relationships] = parts[relationships]?.replacingOccurrences(of: "rId2", with: "lost")
+        XCTAssertTrue(try read(broken).message.contains(relationships))
+        var chart = parts
+        chart[relationships] = parts[relationships]?.replacingOccurrences(
+            of: "/worksheet\" Target=\"worksheets/sheet2", with: "/chartsheet\" Target=\"worksheets/sheet2"
+        )
+        XCTAssertTrue(try read(chart).isComplete)
+        for state in ["hidden", "veryHidden"] {
+            var hidden = xlsxParts(sheets: [first, XLSXTestSheet(name: "Back", rows: rows, state: state)])
+            hidden[path] = nil
+            XCTAssertTrue(try read(hidden).isComplete)
+        }
+    }
+
+    /// A lost string is a loss only if its cell would be spoken.
+    func testMissingSharedStringInAVisibleCellIsReported() throws {
+        let rows = "<row>\(xlsxText("A1", "Cloth"))" + #"<c r="B1" t="s"><v>7</v></c></row>"#
+        for hidden in [false, true] {
+            let columns = hidden ? #"<cols><col min="2" max="2" hidden="1"/></cols>"# : ""
+            let sheet = XLSXTestSheet(name: "Front", rows: rows, before: columns)
+            let url = try makeSheetPackage(named: "Parts.xlsx", parts: xlsxParts(sheets: [sheet]))
+            let result = try SpreadsheetReader.extract(from: url)
+            XCTAssertEqual(result.report.isComplete, hidden)
+            XCTAssertEqual(result.markdown, "# Front\n\nCloth")
+        }
+    }
+
     /// A workbook with no package relationships is read from its usual path.
     func testAWorkbookWithoutPackageRelationshipsIsReadFromItsUsualPath() throws {
         var parts = xlsxParts(sheets: [XLSXTestSheet(name: "Only", rows: "<row r=\"1\">\(xlsxText("A1", "words"))</row>")])

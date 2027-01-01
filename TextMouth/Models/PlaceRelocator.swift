@@ -110,6 +110,8 @@ import TextMouthParsers
 /// heading's words went into it. Among several, the label decides, then the
 /// level. Failing that, the one new heading of its level with its label
 /// takes the skip, unless the diff makes it another section; failing that,
+/// the heading of its number, when the headings line up and most of its
+/// section's words came from the skipped one's; failing that,
 /// the skip waits, applying to no heading, so no section is skipped by
 /// mistake. A guess never moves a skip onto a heading. A skip that waits is
 /// kept apart (`Places.waitingSkippedHeadings`), naming no heading, since
@@ -487,6 +489,11 @@ struct PlaceRelocator: Sendable {
     ///    its label, unless the diff's account makes it another section
     ///    (another chapter's "Notes", whose words the diff lined up with that
     ///    chapter's own "Notes").
+    /// 5. **Its number.** Failing that, the new heading that is as many
+    ///    headings into the book, when the new text has as many, each of the same
+    ///    level, and most of that heading's section came from the skipped one's.
+    ///    A ruby note can be most of a label (FU148), and without it neither the
+    ///    label nor the few words after it prove anything.
     ///
     /// The measured rules carried a skip by its saved words and judged a
     /// heading's text by the one old word after its first; no measured case
@@ -506,8 +513,22 @@ struct PlaceRelocator: Sendable {
         }
         // 4. Its label.
         let labelled = newHeadings.filter { $0.level == skipped.level && $0.text == skipped.label }
-        guard labelled.count == 1, let only = labelled.first, isSameSection(only, as: oldIndex, label: skipped.label) else { return nil }
-        return HeadingResult(heading: only, finding: .foundBySavedWords(.onlyHeadingWithItsLabel))
+        if labelled.count == 1, let only = labelled.first, isSameSection(only, as: oldIndex, label: skipped.label) {
+            return HeadingResult(heading: only, finding: .foundBySavedWords(.onlyHeadingWithItsLabel))
+        }
+        // 5. Its number.
+        guard let oldIndex, oldHeadings.map(\.level) == newHeadings.map(\.level) else { return nil }
+        let former = Self.section(oldIndex, of: oldHeadings, in: old), section = Self.section(oldIndex, of: newHeadings, in: new)
+        guard 2 * section.filter({ former.contains(sources[$0]) }).count > section.count else { return nil }
+        return HeadingResult(heading: newHeadings[oldIndex], finding: .movedByTheDiff(.linedUp))
+    }
+
+    /// The words of `words` from the heading at `index` of `headings` up to
+    /// the next one.
+    private static func section(_ index: Int, of headings: [Heading], in words: BookWords) -> Range<Int> {
+        let first = words.word(at: start(of: headings[index]))
+        let end = index + 1 < headings.count ? words.word(at: start(of: headings[index + 1])) : words.count
+        return first..<max(first, end)
     }
 
     /// The index in `oldHeadings` of a skipped heading's heading in the old
