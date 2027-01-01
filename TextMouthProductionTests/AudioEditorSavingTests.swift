@@ -396,7 +396,7 @@ final class AudioEditorSavingTests: XCTestCase {
 
         // AppKit still has to append the extension. A new file arriving
         // before the panel returns never gains replacement permission.
-        choice.consider("Take", in: folder)
+        choice.look(at: "Take", in: folder)
         try arrival.write(to: destination, options: .withoutOverwriting)
         XCTAssertNil(choice.replacement(at: destination))
         await model.export(as: .wav, to: destination, replacing: choice.replacement(at: destination))
@@ -404,7 +404,7 @@ final class AudioEditorSavingTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: destination), arrival)
 
         // An existing file is now approved, but changes during the work.
-        choice.consider("Take", in: folder)
+        choice.look(at: "Take", in: folder)
         let approved = try XCTUnwrap(choice.replacement(at: destination))
         let date = try XCTUnwrap(try destination.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
         let next = Data("new take".utf8)
@@ -419,7 +419,7 @@ final class AudioEditorSavingTests: XCTestCase {
 
         // With fresh consent, a missing source still leaves this take and
         // writes no label file. A retry exports both after it returns.
-        choice.consider("Take.wav", in: folder)
+        choice.look(at: "Take.wav", in: folder)
         let current = try XCTUnwrap(choice.replacement(at: destination))
         let away = harness.fixture.package.appendingPathComponent("away.wav")
         try manager.moveItem(at: audio, to: away)
@@ -432,6 +432,21 @@ final class AudioEditorSavingTests: XCTestCase {
         XCTAssertEqual(model.lastMessage, AudioEditorWording.exported(file: "Take.wav", labels: "Take.txt"))
         XCTAssertEqual(try AVAudioFile(forReading: destination).length, 16_000)
         XCTAssertEqual(model.markers, markers)
+
+        // The panel may make a name of its own after the look, and asks
+        // about it itself. A folder is never the file to replace.
+        choice.look(at: "Take.aiff", in: folder)
+        let renamed = try XCTUnwrap(choice.replacement(at: destination))
+        XCTAssertNil(choice.replacement(at: folder))
+
+        // The file to replace is moved away meanwhile: the name is free.
+        let kept = folder.appendingPathComponent("Kept.wav")
+        try manager.moveItem(at: destination, to: kept)
+        model.exportsLabels = false
+        await model.export(as: .wav, to: destination, replacing: renamed)
+        XCTAssertEqual(model.lastMessage, AudioEditorWording.exported(file: "Take.wav"))
+        XCTAssertEqual(try AVAudioFile(forReading: destination).length, 16_000)
+        XCTAssertTrue(manager.fileExists(atPath: kept.path))
     }
 
     /// Once the audio is delivered a label failure must say what *did*

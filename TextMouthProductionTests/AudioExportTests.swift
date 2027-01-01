@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
@@ -539,27 +540,60 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [exported.lastPathComponent])
     }
 
-    /// Even a rival that wins the name inside the replacement must
-    /// survive. A failed replacement leaves no backup or scratch bytes.
+    /// A rival that takes the name after the last look gets it back, and the
+    /// export fails. If that is refused, it stays beside the export. It is
+    /// never left in the scratch folder, which is deleted (B469).
     func testExportRestoresAnArrivalAtTheFinalReplacement() throws {
-        let folder = try AudioTestFixtures.makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: folder) }
-        let file = folder.appendingPathComponent("recording.wav")
-        let scratch = folder.appendingPathComponent("export.wav")
-        let incoming = Data("Another recording".utf8)
-        try Data("Earlier".utf8).write(to: file)
-        try Data("Rendered".utf8).write(to: scratch)
-        let approved = try XCTUnwrap(BookExportService.ItemIdentity(ofItemAt: file))
-        XCTAssertThrowsError(try AudioEditSession.replace(approved, at: file, with: scratch) {
-            try incoming.write(to: file, options: .atomic)
-        }) { error in
-            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+        for goesBack in [true, false] {
+            let (file, scratch, approved) = try replacement()
+            var exchanges = 0
+            XCTAssertThrowsError(try AudioEditSession.replace(approved, at: file, with: scratch, swap: { first, second in
+                exchanges += 1
+                if exchanges == 1 { try? Data("Another recording".utf8).write(to: file, options: .atomic) }
+                return exchanges == 1 || goesBack ? SavedFile.swapItems(first, second) : EIO
+            })) { error in
+                XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+            }
+            XCTAssertEqual(try? String(contentsOf: scratch, encoding: .utf8), goesBack ? "Rendered" : nil)
+            let folder = file.deletingLastPathComponent()
+            let left = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
+            XCTAssertEqual(left, goesBack ? ["recording.wav"] : ["recording 2.wav", "recording.wav"])
+            let rival = folder.appendingPathComponent(try XCTUnwrap(left.first))
+            XCTAssertEqual(try String(contentsOf: rival, encoding: .utf8), "Another recording")
         }
-        XCTAssertEqual(try Data(contentsOf: file), incoming)
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [file.lastPathComponent])
+    }
+
+    /// The approved file is replaced also on a volume that can't exchange
+    /// files, such as an exFAT stick, and after a cloud service has marked
+    /// it as uploaded. No other file is left in the folder (B469).
+    func testExportReplacesTheApprovedFileOnEveryVolume() throws {
+        for swaps in [true, false] {
+            let (file, scratch, approved) = try replacement()
+            XCTAssertEqual(setxattr(file.path, "com.textmouth.test", "red", 3, 0, 0), 0)
+            try AudioEditSession.replace(approved, at: file, with: scratch, swap: { first, second in
+                swaps ? SavedFile.swapItems(first, second) : ENOTSUP
+            })
+            XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "Rendered")
+            let folder = file.deletingLastPathComponent()
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [file.lastPathComponent])
+        }
     }
 
     // MARK: - Helpers
+
+    /// An earlier file, the one approved for replacement, and the finished
+    /// export in a scratch folder of its own.
+    private func replacement() throws -> (file: URL, scratch: URL, approved: BookExportService.ItemIdentity) {
+        func file(holding text: String) throws -> URL {
+            let folder = try AudioTestFixtures.makeTemporaryDirectory()
+            addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+            let url = folder.appendingPathComponent("recording.wav")
+            try Data(text.utf8).write(to: url)
+            return url
+        }
+        let earlier = try file(holding: "Earlier")
+        return (earlier, try file(holding: "Rendered"), try XCTUnwrap(BookExportService.ItemIdentity(ofItemAt: earlier)))
+    }
 
     /// The progress a render reported, in order, from whatever thread it
     /// reports on.

@@ -153,39 +153,42 @@ struct AudioEditorExportSheet: View {
 }
 
 #if os(macOS)
-/// Remember what was there when Save was pressed, before AppKit asks to
-/// replace it. A file arriving during the question is never approved (B469).
+/// Looks at what has the chosen name as Save is pressed, before the panel
+/// asks whether to replace it: a file that arrives during the question isn't
+/// the one it is about (B469).
 @MainActor
 final class AudioEditorReplacement: NSObject, NSOpenSavePanelDelegate {
+    /// The format's extension, which the panel adds only after the look.
     private let fileExtension: String
-    private var candidates: [BookExportService.ItemIdentity] = []
+    /// What was there, by path: nil for a name that was free.
+    private var seen: [String: BookExportService.ItemIdentity?] = [:]
 
-    /// AppKit can supply the format's extension after calling the delegate.
     init(fileExtension: String) {
         self.fileExtension = fileExtension
     }
 
-    /// Ignore keystrokes. Each new click on Save supersedes the last one.
+    /// Looks at each press of Save, not at every letter typed.
     func panel(_ sender: Any, userEnteredFilename filename: String, confirmed: Bool) -> String? {
-        if confirmed {
-            consider(filename, in: (sender as? NSSavePanel)?.directoryURL)
-        }
+        if confirmed, let folder = (sender as? NSSavePanel)?.directoryURL { look(at: filename, in: folder) }
         return filename
     }
 
-    /// Keep only regular files, never a folder or a link.
-    func consider(_ filename: String, in folder: URL?) {
-        candidates = []
-        guard let file = folder?.appendingPathComponent(filename) else { return }
-        candidates = [file, file.appendingPathExtension(fileExtension)].compactMap {
-            BookExportService.ItemIdentity(ofItemAt: $0)
-        }.filter { $0.stamp != nil }
+    /// Looks at `filename` in `folder`, as typed and with the extension.
+    func look(at filename: String, in folder: URL) {
+        let typed = folder.appendingPathComponent(filename)
+        seen = [:]
+        for url in [typed, typed.appendingPathExtension(fileExtension)] {
+            seen.updateValue(BookExportService.ItemIdentity(ofItemAt: url), forKey: url.path)
+        }
     }
 
-    /// Only the panel's final choice can authorize a replacement.
+    /// The file that the export may replace at `url`, the panel's answer;
+    /// nil for a free name, a folder, or a link. A name the panel made up
+    /// after the look, such as one with its extension changed, counts as it
+    /// is now: the panel has asked about that one itself.
     func replacement(at url: URL) -> BookExportService.ItemIdentity? {
-        guard let file = BookExportService.ItemIdentity(ofItemAt: url), candidates.contains(file) else { return nil }
-        return file
+        let file = seen[url.path] ?? BookExportService.ItemIdentity(ofItemAt: url)
+        return file?.stamp == nil ? nil : file
     }
 }
 #endif

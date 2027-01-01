@@ -670,7 +670,8 @@ final class AudioEditSession: ObservableObject {
                 try BookExportService.verifyIdentity(at: folder, made: owner)
                 try SavedFile.flushToDisk(written)
                 try cancellation.checkCancelled()
-                if let approved {
+                // The file to replace may have been moved away since.
+                if let approved, BookExportService.ItemIdentity(ofItemAt: url) != nil {
                     try Self.replace(approved, at: url, with: written)
                 } else {
                     try delivery.deliver(written, url, cancellation)
@@ -682,36 +683,36 @@ final class AudioEditSession: ObservableObject {
         return outcome
     }
 
-    /// Only the file the listener confirmed may go. Keep what the system
-    /// actually displaced until it proves to be that file. A rename changes
-    /// status-change time, so compare that too before the move, and use
-    /// identity, size and modification time after it.
+    /// Puts `written` in the place of the file at `target`, if that is still
+    /// `approved`, the one the listener agreed to lose (B469). The two change
+    /// places in one step, so no moment leaves the name empty, and the file
+    /// that comes back is deleted with the scratch folder only if it is that
+    /// one. The system itself refuses a protected file, and replaces one on
+    /// a volume that can't exchange files (exFAT), in one step too.
     nonisolated static func replace(
         _ approved: BookExportService.ItemIdentity, at target: URL, with written: URL,
-        beforeReplacement: () throws -> Void = {}
+        swap: (URL, URL) -> Int32? = SavedFile.swapItems
     ) throws {
         typealias Item = BookExportService.ItemIdentity
-        guard approved.stamp != nil, let ready = Item(ofItemAt: written), ready.stamp != nil else {
-            throw CocoaError(.fileWriteFileExists)
-        }
-        let backup = target.deletingLastPathComponent().appendingPathComponent(UUID().uuidString)
-        try BookExportService.verifyIdentity(at: target, made: approved)
-        try beforeReplacement()
-        try BookExportService.requireUnusedName(at: backup)
-        _ = try FileManager.default.replaceItemAt(target, withItemAt: written, backupItemName: backup.lastPathComponent,
-                                                  options: [.usingNewMetadataOnly, .withoutDeletingBackupItem])
-        let displaced = Item(ofItemAt: backup), installed = Item(ofItemAt: target)
-        let isOurs = installed?.file == ready.file && installed?.stamp == ready.stamp
-        guard isOurs, displaced?.file == approved.file, displaced?.stamp == approved.stamp else {
-            // An arrival between the final check and replacement belongs
-            // back at the chosen name. If that changed too, keep both.
-            if isOurs, SavedFile.swapItems(backup, target) == nil,
-               let returned = Item(ofItemAt: backup), returned.file == ready.file, returned.stamp == ready.stamp {
-                BookExportService.removeItem(at: backup, ifStill: returned)
+        /// Leaves out the status-change time, which the exchange changes, and
+        /// a cloud service that has just uploaded the file.
+        func isApproved(_ item: Item?) -> Bool { item?.file == approved.file && item?.stamp == approved.stamp }
+        let ours = Item(ofItemAt: written)
+        if isApproved(Item(ofItemAt: target)) {
+            guard FileManager.default.isWritableFile(atPath: target.path), swap(written, target) == nil else {
+                _ = try FileManager.default.replaceItemAt(target, withItemAt: written, options: .usingNewMetadataOnly)
+                return
             }
-            throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: target.path])
+            if isApproved(Item(ofItemAt: written)) { return }
+            // A file that arrived since the look gets its name back. One that
+            // can't, or came even later, stays beside it under its own name.
+            _ = swap(written, target)
+            if Item(ofItemAt: written)?.file != ours?.file {
+                let free = AudioEditorExportDestination.file(named: target.lastPathComponent, in: target.deletingLastPathComponent())
+                try BookExportService.moveExclusively(written, to: free)
+            }
         }
-        BookExportService.removeItem(at: backup, ifStill: displaced)
+        throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: target.path])
     }
 
     /// Ends the session: its use of the book ends, and its scratch folder is
