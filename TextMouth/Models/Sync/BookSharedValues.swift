@@ -356,12 +356,7 @@ enum BookSharedValues {
         BookSharedValue(
             name: detail.rawValue,
             rowKeys: [rowKey],
-            value: { book in
-                // An ISBN read from a different edition would give a
-                // false match in Find Duplicate Books. Only send edits.
-                if detail == .isbn, !book.fieldsEditedByHand.contains(.isbn) { return nil }
-                return detail.value(in: book.editableMetadata).map(JSONValue.string)
-            },
+            value: { detail.value(in: $0.editableMetadata).map(JSONValue.string) },
             set: { value, book in
                 guard let text = value.stringValue else { return false }
                 detail.set(text, in: &book)

@@ -241,6 +241,16 @@ final class SyncProjectionTests: XCTestCase {
                 var row = try XCTUnwrap(result.library.books.first ?? result.booksToAdd.first?.book)
                 XCTAssertEqual(field.value(in: row.editableMetadata), value)
                 XCTAssertTrue(row.fieldsEditedByHand.contains(field))
+                // The live row must take the edit note too. An ISBN won't
+                // be sent again or survive replacement without this note.
+                if !initial.books.isEmpty {
+                    let landed = SyncRowMerge.make(applying: result, start: initial, current: initial, added: [])
+                    XCTAssertTrue(landed.staleBookIDs.isEmpty)
+                    row = try XCTUnwrap(landed.library.books.first)
+                    let again = SyncProjection.of(landed.library, contents: [:])
+                    XCTAssertTrue(again.byHand.contains(key))
+                    XCTAssertEqual(again.values[key], .string(value))
+                }
                 var content = Fixtures.content(of: row, manifest: "updated")
                 content.md5Hash = "another"
                 row.takeFiles(of: content)

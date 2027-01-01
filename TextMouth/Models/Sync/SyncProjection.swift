@@ -83,7 +83,7 @@ enum SyncBookValues {
 
     /// The same of a shared value, which one or more fields of the row hold.
     static func canSync(_ shared: BookSharedValue, in book: Book) -> Bool {
-        // Coauthors and language keep their notes in the row's hand edits.
+        // Coauthors, language and ISBN keep their notes in the row's hand edits.
         if let field = shared.detail, !Book.MetadataField.details.contains(field), book.unreadableFields["handEdits"] != nil {
             return false
         }
@@ -763,6 +763,10 @@ extension SyncProjection {
             }
             // The shared values (FU25): a key only for a choice or a detail the book holds.
             for shared in BookSharedValues.all where SyncBookValues.canSync(shared, in: book) {
+                // Only send ISBN edits. An edition's own ISBN could give
+                // false duplicate matches on a different device. The live
+                // row still needs to see it while merging the first edit.
+                if shared.detail == .isbn, !book.fieldsEditedByHand.contains(.isbn) { continue }
                 guard let value = shared.value(book) else { continue }
                 let key = SyncKey.bookValue(book.id, name: shared.name)
                 values[key] = value
