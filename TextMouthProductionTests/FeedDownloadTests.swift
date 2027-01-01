@@ -373,6 +373,37 @@ final class FeedDownloadTests: XCTestCase {
         XCTAssertEqual(world.server.requests.filter { $0.url?.host == "news.example" }, [], "a whole article fetched its page")
     }
 
+    /// B431. An Atom ID can look like a page that serves more words
+    /// than the article. Only an alternate link invites a page request.
+    func testAnAtomDownloadNeverUsesTheIdentifierAsAnArticlePage() async throws {
+        let world = try FeedTestWorld(self, label: "FeedAtomID")
+        let identifier = world.server.url("/unrelated").absoluteString
+        let xml = """
+            <feed xmlns="http://www.w3.org/2005/Atom"><title>Routes</title>
+            <entry><id>\(identifier)</id><title>Arrivals</title><content>Platform seven.</content></entry>
+            <entry><id>urn:train:2</id><title>Departures</title><summary>Later</summary>
+            <link rel="alternate" href="\(world.server.url("/linked").absoluteString)"/></entry></feed>
+            """
+        let words = (1...300).map { "word\($0)" }.joined(separator: " ")
+        let page = "<html><body><article><p>\(words)</p></article></body></html>"
+        let longer = StubResponse(headers: ["Content-Type": "text/html"], body: Data(page.utf8))
+        world.server.serve("/unrelated", longer)
+        world.server.serve("/linked", longer)
+        world.server.serve("/feed.xml", .feed(xml))
+        let feed = try await world.subscribe("/feed.xml")
+
+        world.center.download("guid:" + identifier, of: feed.id)
+        world.center.download("guid:urn:train:2", of: feed.id)
+        let first = try await downloadedBook(world, feed: feed, item: "guid:" + identifier)
+        let second = try await downloadedBook(world, feed: feed, item: "guid:urn:train:2")
+        let inline = try String(contentsOf: first.bookFileURL, encoding: .utf8)
+        XCTAssertTrue(inline.contains("Platform seven."))
+        XCTAssertFalse(inline.contains("word300"))
+        XCTAssertTrue(world.server.requests(to: "/unrelated").isEmpty)
+        XCTAssertEqual(world.server.requests(to: "/linked").count, 1)
+        XCTAssertTrue(try String(contentsOf: second.bookFileURL, encoding: .utf8).contains("word300"))
+    }
+
     /// An article the feed gives only a summary of reads its web page's
     /// article instead, when that is longer; when the page can't be fetched,
     /// the summary is its book.

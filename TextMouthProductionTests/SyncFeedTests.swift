@@ -74,6 +74,103 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertEqual(SyncMerge.changes(from: before, to: after, atLaunch: false)[.feed(id, .presence)], .null)
     }
 
+    /// B423. An older success on the main queue cannot stand in for
+    /// an edit made while the directory was away. Only a retry saves it.
+    @MainActor
+    func testDirectoryReturnSavesTheLatestEpisodeEditAfterAnOlderWriteEnds() async throws {
+        let root = try makeSandboxDirectory("feed-retry")
+        let folder = root.appendingPathComponent("Feeds", isDirectory: true)
+        let missingParent = root.appendingPathComponent("missing/Feeds", isDirectory: true)
+        let failWrite = LockedValue(false)
+        let unavailable = LockedValue(false)
+        let location = FeedStore.Location(
+            currentFolder: { folder }, folder: { _ in failWrite.value ? missingParent : folder },
+            boundary: StorageBoundary(root: root), isUnavailable: { unavailable.value }
+        )
+        let store = FeedStore(location: location, failureCenter: PersistenceFailureCenter())
+        let show = feed(folderID: UUID())
+        let item = FeedItem(id: "guid:a", title: "A", firstSeen: show.subscribedDate)
+        let file = FeedPaths.recordFile(of: show.id, in: folder)
+        store.add(FeedRecord(feed: show, items: [item]))
+        // No suspension until both edits have happened. The write of the
+        // subscription is guaranteed to report after the played mark.
+        unavailable.value = true
+        var played: Date? = show.subscribedDate
+        store.updateItem(item.id, of: show.id) { $0.playedDate = played }
+        await store.flush()
+        XCTAssertEqual(store.unsavedFeedIDs, [show.id])
+
+        /// A restart knows only what the record file says.
+        @MainActor
+        func recover(_ step: Int) async throws {
+            await store.flush()
+            unavailable.value = false
+            failWrite.value = false
+            store.saveUnsavedRecords()
+            await store.flush()
+            XCTAssertTrue(store.unsavedFeedIDs.isEmpty, "step \(step)")
+            let disk = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: Data(contentsOf: file))
+            let loaded = try XCTUnwrap(disk.item(item.id))
+            XCTAssertEqual(loaded.playedDate, played, "step \(step)")
+        }
+
+        try await recover(0)
+        // Compare with the last listener choice through queued, deferred,
+        // failed and retried saves, sometimes draining only between batches.
+        var random = SyncSeededGenerator(seed: 423)
+        for step in 1...48 {
+            unavailable.value = Bool.random(using: &random)
+            if Bool.random(using: &random) { store.saveUnsavedRecords() }
+            played = Bool.random(using: &random) ? show.subscribedDate.addingTimeInterval(Double(step)) : nil
+            var edited = item
+            edited.playedDate = played
+            store.update(show.id, onceSettled: Bool.random(using: &random)) { $0.items = [edited] }
+            if Bool.random(using: &random) {
+                await store.flush()
+                failWrite.value = Bool.random(using: &random)
+            }
+            if step.isMultiple(of: 6) { try await recover(step) }
+        }
+    }
+
+    /// B454. The Reading List on disk and the one a sync rebuilds both
+    /// keep an episode while its removal is pending. Other list edits
+    /// stand, including moving the book that the episode follows.
+    func testReadingListKeepsPendingEpisodesThroughReordersAndReloads() throws {
+        let books = (1...4).map { Fixtures.book(id: Fixtures.id($0)) }
+        var random = SyncSeededGenerator(seed: 454)
+        for step in 0..<32 {
+            var source = Fixtures.library(books: books)
+            var slots: [UUID: UUID] = [:]
+            var order: [UUID] = []
+            for (index, book) in books.enumerated() {
+                order.append(book.id)
+                guard Bool.random(using: &random) else { continue }
+                let id = Fixtures.id(100 + index)
+                slots[book.id] = id
+                source.feedShelf.pendingFileRemovals.insert(id)
+                order.append(id)
+            }
+            source.readingList = ReadingList(bookIDs: order)
+            let moved = books.shuffled(using: &random)
+            let changes = moved.enumerated().map { index, book in
+                Fixtures.entry(.readingList(book: book.id), .string("A\(index + 1)"), wall: 2)
+            }
+            var list = apply(changes, to: source, feeds: []).library.readingList
+            // Only confirmed removals come off the list. A failed
+            // removal retains the slot behind its original neighbor.
+            let removed = Set(books.compactMap { slots[$0.id] }.filter { _ in Bool.random(using: &random) })
+            list.remove(removed)
+            let expected = moved.flatMap { book -> [UUID] in
+                guard let id = slots[book.id], !removed.contains(id) else { return [book.id] }
+                return [book.id, id]
+            }
+            let data = try JSONEncoder().encode(list)
+            let loaded = try JSONDecoder().decode(ReadingList.self, from: data)
+            XCTAssertEqual(loaded.bookIDs, expected, "step \(step)")
+        }
+    }
+
     // MARK: Keys
 
     /// A feed's key reads back from its text, and a field this TextMouth doesn't know names no key.
@@ -253,6 +350,257 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertEqual(record.item("guid:heard")?.playedDate, date)
         XCTAssertNil(record.item("guid:extra"))
         XCTAssertEqual(record.feed.seenItemDigests?.count, 3)
+    }
+
+    /// A publisher can add a guid to a previously unnumbered listing.
+    private func entry(_ title: String, _ url: String, guid: String? = nil, on date: Date? = nil) -> String {
+        let tag = (guid.map { "<guid>\($0)</guid>" } ?? "") + (date.map { "<pubDate>\($0.ISO8601Format())</pubDate>" } ?? "")
+        return """
+            <item><title>\(title)</title>\(tag)
+            <enclosure url="\(url)" type="audio/mpeg" length="40"/></item>
+            """
+    }
+
+    /// Read only the entries in the fixture, including any repeated ones.
+    private func parsed(_ entries: [String]) throws -> ParsedFeed {
+        let rss = "<rss version=\"2.0\"><channel><title>Show</title>\(entries.joined())</channel></rss>"
+        return try FeedParser.parse(Data(rss.utf8), baseURL: nil)
+    }
+
+    /// B486. Two devices learned the same guid after a download. The old
+    /// sync key still names that episode when its first URL is used again.
+    func testAcquiredGUIDKeepsTheOriginalLinkAndLeavesTheNewEpisodeItsOwnSyncKey() throws {
+        let show = feed(folderID: UUID())
+        let now = show.subscribedDate
+        let oldURL = "https://show.example/x.mp3"
+        let movedURL = "https://show.example/y.mp3"
+        let oldID = "enclosure:" + oldURL
+        let original = SyncEpisode(feedID: show.id, itemID: oldID)
+        let row = download(oldID, of: show)
+        let library = Fixtures.library(books: [row])
+        var cache = FeedTextCache()
+
+        var prior = FeedRecord(feed: show)
+        FeedReconciler.merge(try parsed([entry("A", oldURL)]), into: &prior, keepEntries: -1, now: now, texts: &cache)
+        let slot = try XCTUnwrap(prior.index(of: oldID))
+        prior.items[slot].state = .downloaded(bookID: row.id)
+        prior.items[slot].playedDate = now
+        let numbered = try parsed([entry("A", oldURL, guid: "a")])
+        FeedReconciler.merge(numbered, into: &prior, keepEntries: -1, now: now, texts: &cache)
+        let moved = entry("A", movedURL, guid: "a")
+        let newcomer = entry("B", oldURL)
+        let otherDate = now.addingTimeInterval(10)
+        var otherID: FeedItem.ID?
+        for deleted in [false, true] {
+            for entries in [[newcomer, moved, moved], [moved, newcomer, newcomer]] {
+                var record = prior
+                if deleted {
+                    let index = try XCTUnwrap(record.index(of: oldID))
+                    record.items[index].state = .notDownloaded
+                    record.items[index].deletedDate = now
+                }
+                // A waiting date for B must reach B on the other device.
+                var waiting = [original: SyncEpisodeState(mark: .deleted(now))]
+                if let otherID {
+                    waiting[SyncEpisode(feedID: show.id, itemID: otherID)] = SyncEpisodeState(mark: .setPlayedDate(otherDate))
+                }
+                let result = FeedReconciler.merge(
+                    try parsed(entries), into: &record, keepEntries: -1, now: now, texts: &cache, waiting: waiting
+                )
+                let fresh = try XCTUnwrap(record.items.first { $0.title == "B" })
+                XCTAssertNotEqual(fresh.id, oldID)
+                XCTAssertEqual(result.addedItemIDs, [fresh.id])
+                if let otherID { XCTAssertEqual(fresh.id, otherID) }
+                XCTAssertNil(fresh.deletedDate)
+                XCTAssertEqual(fresh.playedDate, otherID == nil ? nil : otherDate)
+                XCTAssertEqual(fresh.state, .notDownloaded)
+                otherID = fresh.id
+
+                // The fourth refresh starts from disk, with the opposite order.
+                let data = try FeedRecordCoding.encoder().encode(record)
+                record = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: data)
+                let again = FeedReconciler.merge(
+                    try parsed(entries.reversed()), into: &record, keepEntries: -1, now: now, texts: &cache
+                )
+                XCTAssertTrue(again.addedItemIDs.isEmpty)
+                XCTAssertEqual(record.items.count, 2)
+                XCTAssertEqual(record.item(fresh.id)?.title, "B")
+                let kept = try XCTUnwrap(record.item(oldID))
+                XCTAssertEqual(kept.guid, "a")
+                XCTAssertEqual(kept.enclosure?.url.absoluteString, movedURL)
+                XCTAssertEqual(kept.playedDate, now)
+                XCTAssertEqual(kept.deletedDate, deleted ? now : nil)
+                XCTAssertEqual(kept.state.bookID, deleted ? nil : row.id)
+                if !deleted {
+                    let values = projected(record, library).values
+                    let other = SyncEpisode(feedID: show.id, itemID: fresh.id)
+                    XCTAssertNotNil(values[.feedItem(original, .position)])
+                    XCTAssertNil(values[.feedItem(other, .position)])
+                }
+            }
+        }
+    }
+
+    /// B430 and B486. The model knows episodes by name alone. Change
+    /// addresses only after the publisher has supplied a stable guid.
+    func testReorderedAndRepeatedListingsKeepEachEpisodesDownloadMarkAndPlace() throws {
+        for seed in 0..<12 {
+            var random = SyncSeededGenerator(seed: UInt64(seed))
+            let show = feed(folderID: UUID())
+            var record = FeedRecord(feed: show)
+            var cache = FeedTextCache()
+            var firstIDs: [String: FeedItem.ID] = [:]
+            var books: [String: Book] = [:]
+            var played: [String: Date] = [:]
+            var names: [String] = []
+            for step in 0..<18 {
+                let context = "seed \(seed), step \(step)"
+                let now = show.subscribedDate.addingTimeInterval(Double(step))
+                let adding = step.isMultiple(of: 2)
+                if adding {
+                    // The index is the file address. The new episode often
+                    // takes over a file used in several earlier listings.
+                    names.shuffle(using: &random)
+                    names.insert("show-\(step)", at: 0)
+                }
+                // One edition can omit a known guid at the same address.
+                // Never hide a first assignment or move its file on that
+                // step, since then the listing would give no clue at all.
+                let omitted = adding ? nil : names.dropFirst().randomElement(using: &random)
+                var entries = names.enumerated().map { index, name in
+                    let unnamed = name == omitted || (adding && index == 0 && Bool.random(using: &random))
+                    return entry(name, "https://show.example/\(index).mp3", guid: unnamed ? nil : name)
+                }
+                entries += entries.prefix(Int.random(in: 0...entries.count, using: &random))
+                entries.shuffle(using: &random)
+                let listing = try parsed(entries)
+                if Bool.random(using: &random) {
+                    // A refresh prepared off the main actor failed before
+                    // publication. Retry from the last successful save.
+                    let saved = try FeedRecordCoding.encoder().encode(record)
+                    FeedReconciler.merge(listing, into: &record, keepEntries: -1, now: now, texts: &cache)
+                    record = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: saved)
+                }
+                let result = FeedReconciler.merge(listing, into: &record, keepEntries: -1, now: now, texts: &cache)
+                XCTAssertEqual(result.addedItemIDs.count, adding ? 1 : 0, context)
+                XCTAssertEqual(record.items.count, names.count, context)
+                XCTAssertEqual(Set(record.items.map(\.id)).count, names.count, context)
+                let values = projected(record, Fixtures.library(books: Array(books.values))).values
+                for name in names {
+                    let item = try XCTUnwrap(record.items.first { $0.title == name }, context)
+                    if let id = firstIDs[name] {
+                        XCTAssertEqual(item.id, id, context)
+                    } else {
+                        firstIDs[name] = item.id
+                    }
+                    let book = books[name]
+                    XCTAssertEqual(item.state.bookID, book?.id, context)
+                    XCTAssertEqual(item.playedDate, played[name], context)
+                    let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+                    let expected = book?.readingPosition.map { SyncValueCoding.json($0) }
+                    XCTAssertEqual(values[.feedItem(episode, .position)], expected, context)
+                }
+                // Change a random mark and save a new place after the check.
+                let name = try XCTUnwrap(names.randomElement(using: &random))
+                let slot = try XCTUnwrap(record.items.firstIndex { $0.title == name })
+                var book = books[name] ?? download(record.items[slot].id, of: show)
+                book.readingPosition = ReadingPosition(characterOffset: step + 1)
+                books[name] = book
+                played[name] = Bool.random(using: &random) ? now : nil
+                record.items[slot].state = .downloaded(bookID: book.id)
+                record.items[slot].playedDate = played[name]
+            }
+        }
+    }
+
+    /// A daily show can put each episode in one file and drop the one before.
+    /// The newcomer is new, even after the first was deleted, and the first
+    /// keeps what the listener did. Another that held nothing goes with its
+    /// file. A guid that comes late or changes finds the same episode while
+    /// its title or its date is still the same.
+    func testEachEpisodePutInOneFileGetsARowOfItsOwn() throws {
+        let show = feed(folderID: UUID())
+        let file = "https://show.example/latest.mp3"
+        let editions: [(title: String, day: Double, guid: String?, isNew: Bool)] = [
+            ("Two", 2, "2", true), ("Three", 3, nil, true), ("Three", 3, "3", false), ("Three", 3, "three", false),
+            ("Three again", 3, "3a", false), ("Three again", 3.5, "3b", false), ("Four", 4, "4", true)
+        ]
+        for deleted in [false, true] {
+            var record = FeedRecord(feed: show)
+            var texts = FeedTextCache()
+            /// Merges the edition that lists one episode, and returns how many are new.
+            func read(_ title: String, _ day: Double, _ guid: String?) throws -> Int {
+                let date = show.subscribedDate.addingTimeInterval(day * 86_400)
+                let listing = try parsed([entry(title, file, guid: guid, on: date)])
+                return FeedReconciler.merge(listing, into: &record, keepEntries: -1, now: date, texts: &texts).newItemIDs.count
+            }
+            XCTAssertEqual(try read("One", 1, "1"), 1)
+            let slot = try XCTUnwrap(record.index(of: "guid:1"))
+            record.items[slot].playedDate = show.subscribedDate
+            if deleted { record.items[slot].deletedDate = show.subscribedDate } else { record.items[slot].state = .downloaded(bookID: UUID()) }
+            let first = record.items[slot]
+            for edition in editions {
+                let context = "\(edition), deleted \(deleted)"
+                XCTAssertEqual(try read(edition.title, edition.day, edition.guid), edition.isNew ? 1 : 0, context)
+                XCTAssertEqual(record.item("guid:1"), first, context)
+                XCTAssertEqual(record.items.first?.title, edition.title, context)
+                XCTAssertNil(record.items.first?.playedDate, context)
+            }
+            XCTAssertEqual(record.items.map(\.title), ["Four", "One"])
+        }
+    }
+
+    /// Two devices can miss different editions. Episodes that find the first
+    /// one's key taken must not share theirs, or a mark made for B on one
+    /// device would reach C on the other.
+    func testDevicesThatMissedEditionsGiveEachEpisodeItsOwnKey() throws {
+        let show = feed(folderID: UUID())
+        let file = "https://show.example/latest.mp3"
+        /// The IDs by title after `names`, each listed alone, first without its guid and then with it, and played.
+        func ids(_ names: [String]) throws -> [String: FeedItem.ID] {
+            var record = FeedRecord(feed: show)
+            var texts = FeedTextCache()
+            for name in names {
+                let date = show.subscribedDate.addingTimeInterval(Double(name.unicodeScalars.first?.value ?? 0) * 86_400)
+                for guid in [nil, name] {
+                    let listing = try parsed([entry(name, file, guid: guid, on: date)])
+                    FeedReconciler.merge(listing, into: &record, keepEntries: -1, now: date, texts: &texts)
+                }
+                let slot = try XCTUnwrap(record.items.firstIndex { $0.title == name })
+                record.items[slot].playedDate = date
+            }
+            return Dictionary(uniqueKeysWithValues: record.items.map { ($0.title, $0.id) })
+        }
+        let whole = try ids(["A", "B", "C"]), missed = try ids(["A", "C"])
+        XCTAssertEqual(whole["A"], "enclosure:" + file)
+        XCTAssertEqual(Set(whole.values).count, 3)
+        XCTAssertEqual(missed, whole.filter { $0.key != "B" })
+    }
+
+    /// B430. An older reader forgot the guid when one edition omitted
+    /// it. Its original sync ID can still identify it after the move.
+    func testAnOlderRecordCanRecoverTheGuidMissingFromOneEdition() throws {
+        let show = feed(folderID: UUID())
+        let file = "https://show.example/original.mp3"
+        let original = "guid:original"
+        let book = download(original, of: show)
+        var texts = FeedTextCache()
+        var saved = FeedRecord(feed: show)
+        let first = try parsed([entry("Original", file, guid: "original")])
+        FeedReconciler.merge(first, into: &saved, keepEntries: -1, now: show.subscribedDate, texts: &texts)
+        let index = try XCTUnwrap(saved.index(of: original))
+        saved.items[index].state = .downloaded(bookID: book.id)
+        saved.items[index].guid = nil
+        let data = try FeedRecordCoding.encoder().encode(saved)
+        let moved = entry("Original", "https://show.example/moved.mp3", guid: "original")
+        let fresh = entry("New", file)
+        for entries in [[fresh, moved], [moved, fresh]] {
+            var record = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: data)
+            FeedReconciler.merge(try parsed(entries), into: &record, keepEntries: -1, now: show.subscribedDate, texts: &texts)
+            XCTAssertEqual(record.item(original)?.title, "Original")
+            XCTAssertEqual(record.item(downloadedAs: book.id)?.guid, "original")
+            XCTAssertEqual(record.items.first { $0.title == "New" }?.state, .notDownloaded)
+        }
     }
 
     /// A newer file at the same guid and newest-N removing the download are both local.
@@ -537,6 +885,63 @@ final class SyncFeedTests: XCTestCase {
         let projection = SyncProjection.of(Fixtures.library(), contents: [:])
         XCTAssertTrue(projection.leavesFeedsAlone)
         XCTAssertFalse(projection.values.keys.contains { $0.feedID != nil })
+    }
+
+    /// FU157. An older version can read the smaller JSON and write it
+    /// back with indentation. All receipts must still reach sync even
+    /// though only one of those episodes remains in the list.
+    @MainActor
+    func testCompactFeedRecordsKeepEveryReceiptAcrossRestartAndSync() async throws {
+        /// The keys the version before merge IDs knew, with its date coding.
+        struct PreviousRecord: Codable {
+            let formatVersion: Int
+            let feed: Feed
+            let items: [FeedItem]
+        }
+
+        let directory = try makeSandboxDirectory("ReceiptSizes").appendingPathComponent("Feeds", isDirectory: true)
+        let folder = BookFolder(name: "Show")
+        var show = feed(folderID: folder.id)
+        var item = FeedItem(id: "guid:current", title: "Current", firstSeen: show.subscribedDate)
+        var receipts = Set((0..<9_999).map { String(format: "%064llx", UInt64($0)) })
+        receipts.insert(WebFetcher.digest(ofText: item.id))
+        show.rememberItems(receipts)
+        item.playedDate = show.subscribedDate
+        item.state = .downloaded(bookID: UUID())
+        var record = FeedRecord(feed: show, items: [item])
+        record.mergeID = UUID()
+        let writer = FeedStore(location: .folder(directory), failureCenter: PersistenceFailureCenter())
+        await writer.load()
+        writer.add(record)
+        await writer.flush()
+
+        let file = FeedPaths.recordFile(of: show.id, in: directory)
+        let compact = try Data(contentsOf: file)
+        let indented = try FeedRecordCoding.encoder().encode(record)
+        XCTAssertGreaterThanOrEqual(indented.count - compact.count, 70_000)
+        let previous = try FeedRecordCoding.decoder().decode(PreviousRecord.self, from: compact)
+        XCTAssertEqual(previous.formatVersion, 1)
+        XCTAssertEqual(previous.feed, show)
+        XCTAssertEqual(previous.items, [item])
+        let oldData = try FeedRecordCoding.encoder().encode(previous)
+        let upgraded = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: oldData)
+        XCTAssertNil(upgraded.mergeID)
+        XCTAssertEqual(upgraded.feed, show)
+        XCTAssertEqual(upgraded.items, [item])
+
+        let reader = FeedStore(location: .folder(directory), failureCenter: PersistenceFailureCenter())
+        await reader.load()
+        XCTAssertEqual(reader.record(of: show.id), record)
+        let library = Fixtures.library(folders: [folder])
+        let values = SyncProjection.of(library, contents: [:], feeds: reader.feedsForSync).values
+        let entries = values.compactMap { key, value -> SyncEntry? in
+            guard case .feedSeen = key else { return nil }
+            return Fixtures.entry(key, value, wall: 1)
+        }
+        XCTAssertEqual(entries.count, receipts.count)
+        let other = feed(folderID: folder.id)
+        let application = apply(entries, to: library, feeds: [other])
+        XCTAssertEqual(application.feeds.feedsToChange.first?.seenItemDigests, receipts)
     }
 
     /// Seen, played and deleted rows travel identically. Independently

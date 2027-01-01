@@ -775,7 +775,8 @@ final class LibraryFeedUnsubscribeCommandTests: XCTestCase {
             from: world.library,
             by: "the newest-N rule",
             at: world.clock.value,
-            putOffEvent: "FEED_RULE_PUT_OFF"
+            putOffEvent: "FEED_RULE_PUT_OFF",
+            confirming: { _, _, _ in [book.id] } // This fixture supplies its own rule.
         )
         XCTAssertEqual(outcome.removed.map(\.keepsPackage), [true], "the rule's removal kept no package")
         return try XCTUnwrap(world.library.feedItemRows(of: feed.id).kept[itemID], "no row of \(itemID) was kept")
