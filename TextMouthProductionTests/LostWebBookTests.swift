@@ -424,7 +424,7 @@ final class LostWebBookTests: XCTestCase {
             let file = folder.appendingPathComponent(name)
             try Data(name.utf8).write(to: file)
             try Data("WEBVTT\n\n00:00:00.000 --> 00:00:00.500\nPress twice.\n".utf8).write(to: folder.appendingPathComponent(sidecar))
-            let format = BookFormat.detect(from: file)
+            let format = try XCTUnwrap(BookFormat.detect(from: file))
             let checksum = try FileImportService.contentChecksum(of: file, format: format)
             var held = Book(title: name, format: format, filePath: file.path, md5Hash: checksum)
             held.webSource = WebSource(address: Self.address)
