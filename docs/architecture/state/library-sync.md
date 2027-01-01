@@ -390,8 +390,11 @@ The save order allows replay after a crash.
 1. Write the outbox file and immediately update the registers and baseline in memory so snapshots include those entries even if a later save fails.
    Save the device sequence, outbox index, clock, registers and baseline in order.
    A copy retries a failed sequence save before writing the index.
-2. An exchange: publish `device.json`, copy the outbox, read the upload states, retire uploaded files, and read other devices' files.
+2. Compare pending changes with shared copies before publishing `device.json`.
+   An unreadable copy holds publication.
+   A conflicting writer takes a new identity and leaves the original record alone.
+   Copy the outbox, check uploads, retire files and read peers.
 3. The merge into the registers, then the registers, the clock, and last the cursors.
 4. Apply, save the library, then save the baseline.
 
-`SyncStep` names these steps, and `SyncInterruptionTests` stops the engine after each in turn, restarts it on the same files, and checks that nothing is lost, doubled, or different between devices.
+`SyncInterruptionTests` stops after each `SyncStep`, reopens the same files and checks for loss, duplicates and differences between devices.
