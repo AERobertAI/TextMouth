@@ -99,8 +99,9 @@ final class PhonePassagePolicyTests: XCTestCase {
         let range = PhonePassagePolicy.passage(in: text, at: 0, maximumLength: 100)
         XCTAssertEqual(range.lowerBound, 0)
         XCTAssertLessThanOrEqual(range.count, 100)
+        XCTAssertEqual(range, 0..<96, "The space after the fourteenth repetition fits")
         let end = text.index(atUTF16Offset: range.upperBound)
-        XCTAssertTrue(end == text.endIndex || text[end].isWhitespace, "The passage ends inside a word")
+        XCTAssertTrue(text[..<end].last?.isWhitespace == true, "The passage ends inside a word")
         XCTAssertGreaterThan(range.count, 60, "The end moved back too far")
     }
 
@@ -118,12 +119,17 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertNil(target(chapters, chapter: 2, shown: 0..<11, forward: true))
     }
 
-    /// A page ends before a blank line, and the next begins with the words
-    /// after it, so Read All speaks no sentence twice. Where only white space
-    /// is left, the chapter is over.
+    /// The blank line stays on the first page so Read All speaks no sentence twice.
     func testTheNextPageBeginsWithNewWords() {
         let text = "He left. “No.”\n\nShe stayed. \n"
-        XCTAssertEqual(target([text], chapter: 0, shown: 0..<14, forward: true)?.offset, 16)
+        let first = PhonePassagePolicy.passage(in: text, at: 0, maximumLength: 16)
+        XCTAssertEqual(target([text], chapter: 0, shown: first, forward: true)?.offset, 16)
+        XCTAssertEqual(first, 0..<16)
+        // A shorter first page has no room for the line breaks. They must
+        // then be on the next page, immediately before the same new words.
+        let short = PhonePassagePolicy.passage(in: text, at: 0, maximumLength: 14)
+        XCTAssertEqual(short, 0..<14)
+        XCTAssertEqual(target([text], chapter: 0, shown: short, forward: true)?.offset, 14)
         XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 16, maximumLength: 100), 16..<29)
         XCTAssertNil(target([text], chapter: 0, shown: 16..<27, forward: true))
     }
@@ -141,21 +147,114 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertNil(target(chapters, chapter: 0, shown: 0..<10, forward: false))
     }
 
-    /// A chapter longer than a page with no sentence mark in it, as a Thai one
-    /// is, still turns its pages: where the sentence begins too far back for
-    /// the passage to reach the place, the passage begins at the place.
-    func testPagingGoesOnInALongTextWithoutSentences() {
+    /// A cut moved back to a space made Previous skip a page in a sentence
+    /// longer than two passages, as in text with no sentence marks (B424).
+    func testPagingGoesOnInALongTextWithoutSentences() throws {
         let text = String(repeating: "word ", count: 50)
-        var shown = PhonePassagePolicy.passage(in: text, at: 0, maximumLength: 102)
-        var starts = [shown.lowerBound]
-        // Bounded, so a page that comes back can't loop forever.
-        for _ in 0..<5 {
-            guard let next = PhonePassagePolicy.pageTarget(chapters: [text], chapter: 0, shown: shown, forward: true, maximumLength: 102) else { break }
-            shown = PhonePassagePolicy.passage(in: text, at: next.offset, maximumLength: 102)
-            starts.append(shown.lowerBound)
-        }
+        let starts = try checkTurns(in: text, limit: 102)
         XCTAssertEqual(starts, [0, 100, 200])
         XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: 95, maximumLength: 102).lowerBound, 0)
+        let long = String(repeating: "alpha ", count: 10_000)
+        XCTAssertEqual(try checkTurns(in: long, limit: 20_000), [0, 19_998, 39_996, 59_994])
+    }
+
+    /// Whole graphemes and paragraph separators belong to just one page.
+    /// Randomly mix short and long paragraphs, including one exactly at the limit.
+    func testEveryCharacterIsOnOnePageAndTurnsUndoEachOther() throws {
+        var random = SeededGenerator(state: 424)
+        let words = ["Hello. ", "سَلامٌ ", "👨‍👧‍👦", "ยาว", "e\u{301}", " ", "\n\n", "一。"]
+        for sample in 0..<24 {
+            let limit = sample == 0 ? 20_000 : Int.random(in: 12...103, using: &random)
+            var text = sample == 0 ? String(repeating: "ب", count: 20_000) : "First. "
+            for _ in 0..<12 {
+                text += "\n\n"
+                for _ in 0..<Int.random(in: 0...80, using: &random) {
+                    text += try XCTUnwrap(words.randomElement(using: &random))
+                }
+            }
+            text = "\n\n" + text + "End." + String(repeating: "\n", count: Int.random(in: 0...3, using: &random))
+            _ = try checkTurns(in: text, limit: limit)
+            try checkFromEnd(of: text, limit: limit)
+        }
+    }
+
+    /// A paragraph fills the whole passage and leaves only blank lines.
+    /// Keep a word with the breaks so a turn never presents an empty page.
+    func testBlankLinesAtTheLimitBelongToAPageWithWords() throws {
+        let paragraph = String(repeating: "ب", count: 20_000)
+        XCTAssertEqual(try checkTurns(in: paragraph + "\n\n", limit: 20_000), [0, 19_999])
+        try checkFromEnd(of: "\n\n" + paragraph, limit: 20_000)
+        XCTAssertEqual(try checkTurns(in: "Four words at noon\n\n", limit: 18), [0, 14])
+    }
+
+    /// Enter the chapter from its end, without first learning its edges by
+    /// paging forwards. Its pages must touch in this direction too.
+    private func checkFromEnd(of text: String, limit: Int) throws {
+        var turns = PhonePassagePolicy.Paging()
+        var page = PhonePassagePolicy.Page(chapter: 1, range: 0..<4)
+        var end = text.utf16Length
+        let chapters = [text, "Done"]
+        for _ in 0...end {
+            guard let prior = turns.turn(from: page, forward: false, chapters: chapters, maximumLength: limit) else { break }
+            XCTAssertEqual(prior.chapter, 0)
+            XCTAssertEqual(prior.range.upperBound, end)
+            XCTAssertLessThanOrEqual(prior.range.count, limit)
+            XCTAssertEqual(text.index(atUTF16Offset: prior.range.lowerBound).utf16Offset(in: text), prior.range.lowerBound)
+            guard prior.range.lowerBound < end else { return XCTFail("No progress before \(page)") }
+            XCTAssertEqual(turns.turn(from: prior, forward: true, chapters: chapters, maximumLength: limit), page)
+            page = try XCTUnwrap(turns.turn(from: page, forward: false, chapters: chapters, maximumLength: limit))
+            end = page.range.lowerBound
+        }
+        XCTAssertEqual(end, 0)
+    }
+
+    /// Walk from the beginning with a finite bound. Check each range before
+    /// slicing, and compare the reverse walk and its return with the same pages.
+    private func checkTurns(in text: String, limit: Int) throws -> [Int] {
+        var turns = PhonePassagePolicy.Paging()
+        var page = PhonePassagePolicy.Page(chapter: 0, range: PhonePassagePolicy.passage(in: text, at: 0, maximumLength: limit))
+        XCTAssertEqual(page.range.lowerBound, 0)
+        var pages = [page]
+        for _ in 0...text.utf16Length {
+            guard let next = turns.turn(from: page, forward: true, chapters: [text], maximumLength: limit) else { break }
+            XCTAssertEqual(next.chapter, 0)
+            XCTAssertEqual(next.range.lowerBound, page.range.upperBound, "After \(page), limit \(limit)")
+            guard next.range.upperBound > page.range.upperBound, next.range.upperBound <= text.utf16Length else {
+                XCTFail("No progress or out of bounds from \(page) to \(next), limit \(limit)")
+                return []
+            }
+            pages.append(next)
+            page = next
+        }
+        XCTAssertEqual(page.range.upperBound, text.utf16Length)
+        for item in pages {
+            XCTAssertLessThanOrEqual(item.range.count, limit)
+            XCTAssertEqual(text.index(atUTF16Offset: item.range.lowerBound).utf16Offset(in: text), item.range.lowerBound)
+        }
+        for expected in pages.dropLast().reversed() {
+            let back = try XCTUnwrap(turns.turn(from: page, forward: false, chapters: [text], maximumLength: limit))
+            XCTAssertEqual(back, expected)
+            let again = turns.turn(from: back, forward: true, chapters: [text], maximumLength: limit)
+            XCTAssertEqual(again, page)
+            page = try XCTUnwrap(turns.turn(from: page, forward: false, chapters: [text], maximumLength: limit))
+        }
+        XCTAssertNil(turns.turn(from: page, forward: false, chapters: [text], maximumLength: limit))
+        return pages.map { $0.range.lowerBound }
+    }
+
+    /// A jump gives the reader a sentence to start at, even where no turn
+    /// from the start of the book would have landed. Remember that edge too.
+    func testPreviousFromANewPlaceKeepsTheReturnPageAcrossBlankChapters() throws {
+        let chapters = ["Longer words in a chapter.", " \n", "", "One. Two. Three."]
+        var turns = PhonePassagePolicy.Paging()
+        let initial = PhonePassagePolicy.Page(chapter: 3, range: 5..<13)
+        let previous = try XCTUnwrap(turns.turn(from: initial, forward: false, chapters: chapters, maximumLength: 8))
+        XCTAssertEqual(previous, .init(chapter: 3, range: 0..<5))
+        let across = try XCTUnwrap(turns.turn(from: previous, forward: false, chapters: chapters, maximumLength: 8))
+        XCTAssertEqual(across.chapter, 0)
+        XCTAssertEqual(across.range.upperBound, 26)
+        XCTAssertEqual(turns.turn(from: across, forward: true, chapters: chapters, maximumLength: 8), previous)
+        XCTAssertEqual(turns.turn(from: previous, forward: true, chapters: chapters, maximumLength: 8), initial)
     }
 
     // MARK: - Listen from Here
@@ -372,7 +471,9 @@ final class PhonePassagePolicyTests: XCTestCase {
         shown: Range<Int>,
         forward: Bool
     ) -> (chapter: Int, offset: Int)? {
-        PhonePassagePolicy.pageTarget(chapters: chapters, chapter: chapter, shown: shown, forward: forward, maximumLength: 4)
+        var turns = PhonePassagePolicy.Paging()
+        return turns.turn(from: .init(chapter: chapter, range: shown), forward: forward, chapters: chapters, maximumLength: 4)
+            .map { (chapter: $0.chapter, offset: $0.range.lowerBound) }
     }
 
     /// Whether `event` changes the passage in the state given.

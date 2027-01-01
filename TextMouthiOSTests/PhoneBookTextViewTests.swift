@@ -191,6 +191,19 @@ final class PhoneBookTextViewTests: XCTestCase {
         assertBegins(view, with: sentence(3))
     }
 
+    /// Word boundaries shorten these pages. Previous must restore the second
+    /// page and its paused reading place, even in one unbroken sentence.
+    func testPreviousReversesOnePlainTextTurn() {
+        let (view, reader) = makeView(plain: String(repeating: "alpha ", count: 10_000))
+        for (direction, expected) in [(UIAccessibilityScrollDirection.next, 19_998), (.next, 39_996),
+                                      (.previous, 19_998), (.next, 39_996), (.previous, 19_998), (.previous, 0)] {
+            XCTAssertTrue(view.accessibilityScroll(direction))
+            XCTAssertEqual(reader.currentCharacterOffset, expected)
+            XCTAssertEqual(view.text.utf16.count, 19_998)
+        }
+        XCTAssertFalse(view.accessibilityScroll(.previous))
+    }
+
     /// A page turned while the book is paused, as VoiceOver's Read All turns it, takes the book to the time the page's
     /// first sentence was heard.
     func testATurnedPageTakesTheBookToTheTimeOfItsFirstSentence() {
