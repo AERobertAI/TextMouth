@@ -64,8 +64,9 @@ final class RecordingWindowModel: ObservableObject {
     let service: RecordingService
     /// The microphones connected, distinctly named.
     @Published private(set) var devices: [AudioInputDevice] = []
-    /// The microphone a recording uses: the remembered one, or the default.
-    @Published private(set) var selectedDeviceID = ""
+    /// Keep the chosen name with its ID. A disconnect can reach the list
+    /// before the iPhone says which microphone it lost.
+    @Published private var selectedInput: AudioInputDevice?
     /// The title the recording is saved under.
     @Published var title: String
     /// The library folder the recording is saved in; empty for the top.
@@ -304,14 +305,17 @@ final class RecordingWindowModel: ObservableObject {
 
     // MARK: Microphones
 
-    /// The microphone a recording uses, if any is connected.
+    /// The selection stays put until the take ends or resumes.
+    var selectedDeviceID: String { selectedInput?.id ?? "" }
+
+    /// The selected microphone if it is still connected.
     var selectedDevice: AudioInputDevice? {
         devices.first { $0.id == selectedDeviceID }
     }
 
     /// Whether the microphone a recording uses is among those connected
     /// now, read afresh: the iPhone asks as the audio hardware changes
-    /// under a take, when the list itself stays as it was.
+    /// under a take, possibly before the list has caught up.
     var chosenMicrophoneIsConnected: Bool {
         catalog.devices().contains { $0.id == selectedDeviceID }
     }
@@ -319,25 +323,25 @@ final class RecordingWindowModel: ObservableObject {
     /// The user chose the microphone `id` in the pop-up: it is used and
     /// remembered, apart from macOS's own input.
     func chooseDevice(_ id: String) {
-        guard devices.contains(where: { $0.id == id }), id != selectedDeviceID else { return }
-        selectedDeviceID = id
+        guard id != selectedDeviceID, let device = devices.first(where: { $0.id == id }) else { return }
+        selectedInput = device
         RecordingInputChoice.preference.write(id, to: store)
-        let device = selectedDevice?.name
-        setStatus { RecordingWording.ready(device: device) }
+        setStatus { RecordingWording.ready(device: device.name) }
     }
 
-    /// Keep the list current during capture, but leave the selected ID
-    /// alone until the take ends. The recorder reports a loss itself.
+    /// Keep the list current during capture and the selection until the
+    /// take ends. On Resume, use the same input if back, otherwise the
+    /// system default, leaving the listener's preference alone.
     @discardableResult
-    private func refreshSelection() -> RecordingInputChoice.Resolution? {
+    private func refreshSelection(resuming: Bool = false) -> RecordingInputChoice.Resolution? {
         devices = RecordingInputChoice.distinctlyNamed(catalog.devices())
-        guard service.canStart else { return nil }
+        guard resuming || service.canStart else { return nil }
         let resolution = RecordingInputChoice.resolve(
-            remembered: RecordingInputChoice.preference.read(from: store),
+            remembered: resuming ? selectedDeviceID : RecordingInputChoice.preference.read(from: store),
             among: devices,
             systemDefault: catalog.systemDefaultDeviceID()
         )
-        selectedDeviceID = resolution.device?.id ?? ""
+        selectedInput = resolution.device
         return resolution
     }
 
@@ -463,7 +467,7 @@ final class RecordingWindowModel: ObservableObject {
             // paused, which pauses nothing and so was never said: the take
             // goes on with another, and the screen names that one.
             if systemPause == .lostMicrophone || !chosenMicrophoneIsConnected {
-                adoptMicrophoneInUse()
+                refreshSelection(resuming: true)
             }
             // `recorderChanged(to:)` shows the recording status once it has
             // resumed.
@@ -738,26 +742,10 @@ final class RecordingWindowModel: ObservableObject {
         return start == startNumber && service.state == .recording
     }
 
-    /// Before a take whose microphone went away resumes: reads the
-    /// microphones again and, the chosen one being gone, shows the one the
-    /// take goes on with, the system's own, without remembering it in the
-    /// chosen one's place. The list otherwise stays as it was while a take
-    /// is under way (`refreshDevices`).
-    private func adoptMicrophoneInUse() {
-        devices = RecordingInputChoice.distinctlyNamed(catalog.devices())
-        guard selectedDevice == nil else { return }
-        let resolution = RecordingInputChoice.resolve(
-            remembered: "",
-            among: devices,
-            systemDefault: catalog.systemDefaultDeviceID()
-        )
-        selectedDeviceID = resolution.device?.id ?? ""
-    }
-
     /// The name of the microphone in use, or, when none is known, the word
     /// for one.
     private var selectedMicrophoneName: String {
-        selectedDevice?.name ?? RecordingWording.microphoneLabel.lowercased()
+        selectedInput?.name ?? RecordingWording.microphoneLabel.lowercased()
     }
 
     /// Opens the saved recording in a reader window.
@@ -883,7 +871,7 @@ final class RecordingWindowModel: ObservableObject {
             setStatus { RecordingWording.paused }
         case .recording:
             systemPause = nil
-            let device = selectedDevice?.name ?? ""
+            let device = selectedMicrophoneName
             setStatus { RecordingWording.recording(device: device) }
         case .idle, .starting, .stopping, .finished:
             break

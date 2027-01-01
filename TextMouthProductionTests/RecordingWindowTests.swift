@@ -450,6 +450,29 @@ final class RecordingWindowTests: XCTestCase {
         XCTAssertEqual(harness.model.selectedDevice, TestMicrophones.airPods)
     }
 
+    /// The iPhone's list can change before it announces a lost input.
+    /// Keep the name and number the listener picked, then name the input
+    /// actually used on Resume. The next recording remembers the choice.
+    func testCatalogChangePreservesTheLostMicrophonesNumber() async throws {
+        let first = AudioInputDevice(id: "one", name: "USB Á")
+        let second = AudioInputDevice(id: "two", name: first.name)
+        let harness = try RecordingWindowHarness(test: self, devices: [first, second], remembered: second.id)
+        let model = harness.model
+        await model.record()
+        await harness.backend.record(seconds: 2)
+        harness.catalog.change(to: [first])
+        await model.pauseForSystem(.lostMicrophone)
+        XCTAssertEqual(
+            harness.announcements.sentences.last,
+            RecordingWording.pausedForLostMicrophone("USB Á (2)", kept: 2)
+        )
+        await model.togglePause()
+        XCTAssertEqual(model.selectedDevice, first)
+        await model.discard()
+        harness.catalog.change(to: [first, second])
+        XCTAssertEqual(model.selectedDeviceID, second.id)
+    }
+
     /// The listener can stop or discard a paused take without resuming
     /// with the replacement microphone. Choose it for the next take, even
     /// if the catalog hasn't delivered the route change yet.
