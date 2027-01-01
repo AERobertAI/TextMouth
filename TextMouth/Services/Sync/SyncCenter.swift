@@ -126,7 +126,10 @@ struct SyncCenterEnvironment {
     private var dataDirectory: URL?
     /// The engine, opened off the main actor: `engineTask` makes it, `readyEngine()` waits for it.
     private var engine: SyncEngine?
-    private var engineTask: Task<SyncEngine?, Never>?
+    private var engineTask: Task<SyncEngine, any Error>?
+    /// Makes `engineTask`, and why the last one could not open the engine, until the next try (B419).
+    private var openEngine: (() -> Task<SyncEngine, any Error>)?
+    private var openingFailure: (any Error)?
     private var access: (any SyncFolderAccess)?
     /// The bookmark of the sync folder in use, kept in `SyncPreferences`.
     private var bookmark: Data?
@@ -318,6 +321,8 @@ struct SyncCenterEnvironment {
         wakeTask = nil
         backupTask = nil
         engineTask = nil
+        openEngine = nil
+        openingFailure = nil
         recorder?.cancel()
         recorder = nil
         keepTask = nil
@@ -363,13 +368,17 @@ struct SyncCenterEnvironment {
         let identity = SyncDeviceIdentity(name: environment.deviceName, platform: environment.platform, appVersion: environment.appVersion, installID: installID)
         let now = environment.now
         // The engine reads the device's files, megabytes of JSON for a large library: not on the main actor (R2).
-        engineTask = Task { [weak self] in
-            guard let engine = try? await SyncEngine.open(local: files, identity: identity, now: now, started: started) else { return nil }
-            let episodes = await engine.waitingEpisodes()
-            guard !Task.isCancelled else { return nil }
-            self?.host?.setWaitingEpisodes(episodes)
-            return engine
+        let open = { [weak self] in
+            Task {
+                let engine = try await SyncEngine.open(local: files, identity: identity, now: now, started: started)
+                let episodes = await engine.waitingEpisodes()
+                try Task.checkCancellation()
+                self?.host?.setWaitingEpisodes(episodes)
+                return engine
+            }
         }
+        openEngine = open
+        engineTask = open()
         engine = nil
         local = files
         access = environment.makeAccess(bookmark)
@@ -388,14 +397,25 @@ struct SyncCenterEnvironment {
         return true
     }
 
-    /// The engine, once it has opened; nil when it couldn't, or sync is off.
+    /// The engine, once it has opened; nil when it couldn't, or sync is off. One that couldn't, as on a full disk, is tried
+    /// again each time it is asked for, and the status says so until then (B419).
     private func readyEngine() async -> SyncEngine? {
         if let engine { return engine }
+        if openingFailure != nil {
+            openingFailure = nil
+            engineTask = openEngine?()
+        }
         guard let task = engineTask else { return nil }
-        let opened = await task.value
+        let opened = await task.result
         // Sync may have stopped, or another folder been joined, while it opened.
         guard engineTask == task else { return nil }
-        engine = opened
+        do {
+            engine = try opened.get()
+        } catch {
+            DiagnosticLog.event(.storage, "SYNC_RUN: the sync's own files can't be opened (\(error.logSummary))") // l10n: no (debug log text)
+            openingFailure = error
+            status.problem = .cannotOpen
+        }
         return engine
     }
 
@@ -479,7 +499,7 @@ struct SyncCenterEnvironment {
             guard installs == installed, host?.isLibraryMoving != true else { continue }
             if isReady { break }
             stop()
-            throw SyncProblem.folderMissing
+            throw SyncProblem.cannotOpen
         }
         requestRun(.launch)
     }
@@ -926,7 +946,10 @@ struct SyncCenterEnvironment {
     /// One sync: record, open the folder, copy and read, merge, apply, and let the backup go on.
     private func run(_ reason: SyncReason, confirming keys: Set<SyncKey>) async {
         // The engine may still be opening; nothing is checked before it has, so two requests meet below.
-        guard let engine = await readyEngine() else { return refuseRun() }
+        guard let engine = await readyEngine() else {
+            if reason == .syncNow, openingFailure != nil { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone)) }
+            return refuseRun()
+        }
         // Two requests made before either began meet here: the later waits for the earlier.
         guard !queued(reason, confirming: keys) else { return }
         guard await renewBookmarkIfStale() else {

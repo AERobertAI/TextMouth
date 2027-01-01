@@ -873169,6 +873169,162 @@
         }
       }
     },
+    "sync.status.cannotOpen" : {
+      "comment" : "Sync status, also said after Sync Now. %@: \"this Mac\" or \"this iPhone\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يستطيع TextMouth فتح بيانات المزامنة الخاصة به (%@)، لذلك لا تجري أي مزامنة الآن."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth %@-এ তার সিঙ্ক ডেটা খুলতে পারছে না, তাই এখন কিছুই সিঙ্ক হচ্ছে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kann seine Synchronisierungsdaten nicht öffnen (%@), daher wird jetzt nichts synchronisiert."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth can't open its sync data on %@, so nothing is synced now."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no puede abrir sus datos de sincronización en %@, así que ahora no se sincroniza nada."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth نمی‌تواند داده‌های همگام‌سازی خود را در %@ باز کند، بنابراین اکنون چیزی همگام نمی‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ne peut pas ouvrir ses données de synchronisation sur %@, et rien n’est donc synchronisé pour le moment."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth לא מצליח לפתוח את נתוני הסנכרון שלו ב-%@, ולכן דבר לא מסונכרן כעת."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth %@ पर अपना सिंक डेटा नहीं खोल पा रहा, इसलिए अभी कुछ भी सिंक नहीं हो रहा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak dapat membuka data sinkronisasinya di %@, jadi tidak ada yang disinkronkan sekarang."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth non riesce ad aprire i propri dati di sincronizzazione su %@, quindi ora non viene sincronizzato nulla."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth が %@ の同期データを開けないため、現在は何も同期されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 %@에서 동기화 데이터를 열 수 없어 지금은 아무것도 동기화되지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan zijn synchronisatiegegevens op %@ niet openen, dus er wordt nu niets gesynchroniseerd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie może otworzyć swoich danych synchronizacji (%@), więc teraz nic nie jest synchronizowane."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não consegue abrir os dados de sincronização (%@), então nada é sincronizado agora."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не может открыть свои данные синхронизации (%@), поэтому сейчас ничего не синхронизируется."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth kan inte öppna sina synkroniseringsdata på %@, så inget synkroniseras nu."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth เปิดข้อมูลการซิงค์ของตัวเองบน %@ ไม่ได้ ขณะนี้จึงไม่มีการซิงค์ใดๆ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, %@ üzerindeki eşzamanlama verilerini açamıyor, bu yüzden şu anda hiçbir şey eşzamanlanmıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не може відкрити свої дані синхронізації (%@), тому зараз нічого не синхронізується."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth %@ پر اپنا سنک ڈیٹا نہیں کھول پا رہا، اس لیے ابھی کچھ بھی سنک نہیں ہو رہا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không mở được dữ liệu đồng bộ của mình trên %@, nên hiện không có gì được đồng bộ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 无法打开 %@ 上的同步数据，因此现在不会同步任何内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 無法打開 %@ 上的同步資料，因此現在不會同步任何內容。"
+          }
+        }
+      }
+    },
     "sync.status.emptied" : {
       "comment" : "Sync status line: empty book files skipped. %@: quoted book titles, such as “Emma” and “Persuasion”.",
       "extractionState" : "manual",
