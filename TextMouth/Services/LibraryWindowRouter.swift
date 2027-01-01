@@ -170,6 +170,14 @@ final class LibraryWindowRouter: ObservableObject {
         return shown == nil || shown === window
     }
 
+    /// Whether `window` is the Library window that asks the questions of an import, an offer or a text started in `origin`
+    /// (`ImportDecisionQueue.askingWindow(for:among:)`): that one while it is open, or else the first open one. A view that
+    /// doesn't know its window yet asks nothing.
+    func asks(_ window: PlatformWindow?, for origin: ImportOrigin?) -> Bool {
+        guard let here = ImportOrigin(window: window) else { return false }
+        return ImportDecisionQueue.askingWindow(for: origin, among: registeredLibraryWindows.compactMap { ImportOrigin(window: $0) }) == here
+    }
+
     /// Drops Library and reader windows that SwiftUI has already released.
     private func pruneClosedWindows() {
         libraryWindowEntries.removeAll { $0.window == nil }

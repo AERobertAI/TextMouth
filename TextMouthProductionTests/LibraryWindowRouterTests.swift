@@ -86,6 +86,19 @@ final class LibraryWindowRouterTests: XCTestCase {
         XCTAssertFalse(router.shows(nil, whatCameUpIn: nil), "A view without its window yet shows it too")
     }
 
+    /// One Library window asks what an import, an offer or a draft asks: the one it started in while that is open, or else the
+    /// first open one.
+    func testOneLibraryWindowAsksWhatStartedInAWindow() {
+        let harness = RouterHarness()
+        let first = harness.addLibraryWindow(named: "first"), second = harness.addLibraryWindow(named: "second")
+        let router: LibraryWindowRouter = harness.router
+        let there = ImportOrigin(window: second)
+        XCTAssertEqual([first, second, nil].map { router.asks($0, for: there) }, [false, true, false])
+        XCTAssertEqual([first, second, nil].map { router.asks($0, for: nil) }, [true, false, false])
+        router.unregister(second)
+        XCTAssertTrue(router.asks(first, for: there), "Nobody asks what started in a window that closed")
+    }
+
     /// A sheet counts as the window under it: with one in front of the second Library window, Open Book… and the files that
     /// Finder opens went to the first (FU146).
     func testAnActionGoesToTheWindowUnderTheSheetInFront() {

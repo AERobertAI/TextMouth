@@ -608,9 +608,7 @@ struct TextDraftPresentation: ViewModifier {
                 #if os(macOS)
                 // Follow a closed window's draft to the first Library window,
                 // exactly as for duplicate questions.
-                let windows = LibraryWindowRouter.shared.registeredLibraryWindows.compactMap { ImportOrigin(window: $0) }
-                guard let here = ImportOrigin(window: window), window?.attachedSheet == nil,
-                      ImportDecisionQueue.askingWindow(for: origin, among: windows) == here else { return }
+                guard window?.attachedSheet == nil, LibraryWindowRouter.shared.asks(window, for: origin) else { return }
                 #endif
                 library.textDrafts.present(in: hub, of: library)
             }
