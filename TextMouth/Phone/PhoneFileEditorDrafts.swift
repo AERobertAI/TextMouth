@@ -330,8 +330,12 @@ struct RemovedBookDrafts: Sendable {
 extension RecentlyDeletedBooks {
     /// Check the live index again at activation. A synced return can put
     /// the book back after a row or a Discard question was presented.
+    ///
+    /// Until the library and the receipts can be read, a book that is
+    /// missing need not have been erased. Offer none of the drafts then.
     func drafts(in library: LibraryViewModel) -> [PhoneFileEditorDrafts.BookDraft] {
-        guard !bookDrafts.candidates.isEmpty else { return [] }
+        guard library.indexRecovery == nil, library.dataDirectoryUnavailability == nil, problem == nil,
+              !bookDrafts.candidates.isEmpty else { return [] }
         let hidden = RecentlyDeleted.Recovery.unlistedIDs(in: library.library)
         return bookDrafts.candidates.filter { !hidden.contains($0.bookID) && library.bookByID($0.bookID) == nil }
     }

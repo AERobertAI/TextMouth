@@ -1307,6 +1307,50 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(other?.text, "Earlier tracks")
     }
 
+    /// A library rebuilt from disk can leave out a live book, and so can
+    /// receipts that can't be read. Its draft must not be offered as an
+    /// erased book's, nor discarded from a screen opened before.
+    func testDraftsWaitUntilTheLibraryAndTheReceiptsCanBeRead() async throws {
+        _ = try makeCurrentDataDirectory("unreadable receipts")
+        let directory = try makeSandboxDirectory("Draft of a live book")
+        let drafts = PhoneFileEditorDrafts(folder: { directory })
+        let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
+        drafts.keepNow("Still on my shelf", openedDigest: "a", for: kind)
+        let library = PhoneLibraryFixture.model(books: [])
+        let bin = RecentlyDeletedBooks()
+        bin.bookDrafts = RemovedBookDrafts(store: drafts)
+        bin.refresh()
+        let listed = await eventually { bin.drafts(in: library).count == 1 }
+        XCTAssertTrue(listed)
+        let row = try XCTUnwrap(bin.drafts(in: library).first)
+        let screen = bin.recovery(of: row, in: library, announce: { _ in }, finished: {})
+
+        library.indexRecovery = LibraryIndexRecovery(failure: LibraryIndexReadFailure(
+            indexURL: TextMouthPaths.libraryIndexFile, quarantineURL: nil,
+            error: CocoaError(.fileReadCorruptFile), byteCount: 0
+        ))
+        XCTAssertTrue(bin.drafts(in: library).isEmpty)
+        let copy = await screen.shareDraft()
+        XCTAssertNil(copy)
+        await screen.discard()
+        let kept = await drafts.draft(for: kind)
+        XCTAssertEqual(kept?.text, "Still on my shelf")
+        library.indexRecovery = nil
+        XCTAssertEqual(bin.drafts(in: library), [row])
+
+        // A file where the receipts' folder belongs, and then none again.
+        let blocker = URL(fileURLWithPath: bin.store.directory.path, isDirectory: false)
+        try Data().write(to: blocker, options: .withoutOverwriting)
+        bin.refresh()
+        let reported = await eventually { bin.problem != nil }
+        XCTAssertTrue(reported)
+        XCTAssertTrue(bin.drafts(in: library).isEmpty)
+        try FileManager.default.removeItem(at: blocker)
+        bin.refresh()
+        let back = await eventually { bin.drafts(in: library) == [row] }
+        XCTAssertTrue(back)
+    }
+
     /// Listing Recently Deleted on a fresh install neither creates the
     /// drafts folder nor reports a storage problem.
     func testMissingEditorDraftsFolderIsAnEmptySnapshot() async throws {

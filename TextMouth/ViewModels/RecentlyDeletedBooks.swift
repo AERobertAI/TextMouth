@@ -110,20 +110,13 @@ final class RecentlyDeletedBooks: ObservableObject {
                         rows = try await OffMainWork.runThrowing { try disk.entries() }
                     }
                 }
+                guard generation == token else { return }
+                entries = rows.filter { !erasing.contains($0.id) }
                 // A missing receipt is what makes a draft eligible. A
                 // failed draft scan must not hide recoverable books.
+                let found = try await bookDrafts.refreshed(excluding: Set(rows.compactMap { $0.record?.book.id }))
                 guard generation == token else { return }
-                let recoverable = Set(rows.compactMap { $0.record?.book.id })
-                do {
-                    let found = try await bookDrafts.refreshed(excluding: recoverable)
-                    guard generation == token else { return }
-                    bookDrafts = found
-                } catch {
-                    guard generation == token else { return }
-                    bookDrafts = RemovedBookDrafts(store: bookDrafts.store)
-                    problem = RecentlyDeletedWording.problem(error)
-                }
-                entries = rows.filter { !erasing.contains($0.id) }
+                bookDrafts = found
             } catch {
                 if generation == token { problem = RecentlyDeletedWording.problem(error) }
             }
