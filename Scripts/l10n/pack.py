@@ -561,13 +561,18 @@ def quote_strings_text(text):
     return text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n")
 
 
-def info_plist_text(plan, language, display_name=""):
-    """The text of `language`'s InfoPlist.strings (UTF-8): a comment that names the tool that writes the file (so nobody
-    edits it by hand), then one `"key" = "text";` line for each entry of `info_plist_entries`, in key order."""
-    lines = [f"/* Written by Scripts/l10n/pack.py from the String Catalog's infoPlist.* IDs ({language}). Do not edit. */"]
-    entries = info_plist_entries(plan, language, display_name)
+def strings_text(writer, entries):
+    """The text of a .strings file (UTF-8): a comment that says what wrote it, `writer`, so that nobody edits it by hand, then
+    one `"key" = "text";` line for each of `entries`, in key order."""
+    lines = [f"/* Written by {writer}. Do not edit. */"]
     lines += [f'"{quote_strings_text(key)}" = "{quote_strings_text(entries[key])}";' for key in sorted(entries)]
     return "\n".join(lines) + "\n"
+
+
+def info_plist_text(plan, language, display_name=""):
+    """The text of `language`'s InfoPlist.strings, with the entries of `info_plist_entries`."""
+    return strings_text(f"Scripts/l10n/pack.py from the String Catalog's infoPlist.* IDs ({language})",
+                        info_plist_entries(plan, language, display_name))
 
 
 def info_plist_files(plan, folder, display_name=""):

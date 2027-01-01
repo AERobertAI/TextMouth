@@ -24,7 +24,8 @@ The counted buckets (``COUNTED``) are the interface text; each is *localized* wh
 (and any reason after it), and otherwise *unlocalized*. The key of any other localizing call (``String(localized:)``,
 ``Text("...")``, and the others the compiler extracts) keeps its rule, ``localized-key``, so that it can be named, but
 its status is ``apple-lookup``: no app ships Apple's tables since FR39 phase 8, so such a key would show itself, and
-the lint refuses it (``apple_lookups.py``).
+the lint refuses it (``apple_lookups.py``). The lines of the app's actions in Shortcuts and Siri are the one exception
+(``is_action_line``): the system looks them up itself, in two small tables the build writes from the same catalog.
 """
 
 from __future__ import annotations
@@ -170,6 +171,25 @@ _PLURAL_LABELS = frozenset({"singular", "plural"})
 _PLURAL_CALLS = frozenset({"phrase", "Noun"})
 
 
+# The folder of the app's actions (App Intents, FR128). Shortcuts, Spotlight, and Siri show an action's lines while the app
+# does not run, so the system looks them up itself, in tables that action_tables.py writes from the catalog at each build.
+# Only the files of this folder may hold such lines, each in one of these forms, which interface_calls.py reads.
+ACTIONS_FOLDER = "TextMouth/Intents/"
+# The call and label of each literal that is the English of such a line: a title or description, a phrase said to Siri, and
+# the sentence that an action shows with its parameters in it.
+_ACTION_LINES = frozenset({("LocalizedStringResource", "defaultValue"), ("AppShortcut", "phrases"), ("Summary", None)})
+
+
+def is_action_line(lit: Literal) -> bool:
+    """Whether the literal is the English of a line that the system shows or hears for one of the app's actions."""
+    return lit.file.startswith(ACTIONS_FOLDER) and not lit.in_interp and (lit.call, lit.label) in _ACTION_LINES
+
+
+def is_action_argument(lit: Literal) -> bool:
+    """Whether the literal stands beside such an English in its call: the line's ID, or the name of its table."""
+    return lit.file.startswith(ACTIONS_FOLDER) and lit.call in ("LocalizedStringResource", "Summary") and not is_action_line(lit)
+
+
 class Localizer:
     """Says whether a literal is the key of a call whose literals the compiler extracts.
 
@@ -185,8 +205,10 @@ class Localizer:
         """Whether the literal is localized by the call it is an argument of."""
         if lit.in_interp or lit.call is None or lit.label == "comment":
             return False
-        if is_interface_text_english(lit):
+        if is_interface_text_english(lit) or is_action_line(lit):
             return True
+        if is_action_argument(lit):
+            return False
         spec = KEY_CALLS.get(lit.call)
         if spec is not None:
             labels, positional, whole = spec
@@ -234,8 +256,9 @@ def classify(lit: Literal, wording_file: bool, localizer: Localizer) -> Tuple[st
     # the compiler extracts `Text("\(a): \(b)")` and `Stepper("")` too.
     if localizer.is_key(lit):
         return "ui", "localized-key"
-    # The other literals of an InterfaceText.line call (its ID, and the language of a title set) are code, never text to translate.
-    if lit.call == "line" and lit.receiver == "InterfaceText":
+    # The other literals of an InterfaceText.line call (its ID, and the language of a title set) are code, never text to
+    # translate, and so are those beside the English of an action's line.
+    if (lit.call == "line" and lit.receiver == "InterfaceText") or is_action_argument(lit):
         return "code", "interface-text-argument"
     # A format specifier stands for a value as an interpolation does, which the lexer writes %@, so that the rules below
     # see the words of String(format: "%.0f percent through the book", place) and no letters in "%.1f" (B94).
@@ -306,10 +329,10 @@ def status_of(lit: Literal) -> str:
     """"localized", "marked" (left out on purpose), "unlocalized", or "" for text that is not
     interface text, given the literal's bucket and rule."""
     if lit.rule == "localized-key":
-        # The English of an InterfaceText.line call is localized. The key of any other localizing call (String(localized:),
+        # The English of an InterfaceText.line call, or of an action's line, is localized. The key of any other localizing call (String(localized:),
         # LocalizedStringResource, a SwiftUI literal such as Text("...")) reads Apple's tables, which no app ships since the
         # switch (FR39 phase 8): it would show its key, so it is no localized text but an "apple-lookup" the lint refuses.
-        return "localized" if is_interface_text_english(lit) else APPLE_LOOKUP
+        return "localized" if is_interface_text_english(lit) or is_action_line(lit) else APPLE_LOOKUP
     if lit.bucket not in COUNTED:
         return ""
     return "marked" if is_marked(lit) else "unlocalized"
