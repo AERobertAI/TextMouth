@@ -202,7 +202,7 @@ extension AudioEditorModel {
             await recorder.service.stop()
             recorder.service.discard()
         }
-        punchIn = nil
+        clearPunchIn()
         announce(AudioEditorWording.punchInDiscarded)
     }
 
@@ -242,7 +242,7 @@ extension AudioEditorModel {
         // Keep recovery from offering the file for discard while the edit
         // copies it. A failed edit releases the original to recovery.
         defer { recorder.service.reset() }
-        punchIn = nil
+        clearPunchIn()
         let place = punch.place
         let outcome: AudioEditorEditOutcome?
         if let range = punch.range {
@@ -265,9 +265,16 @@ extension AudioEditorModel {
         }
     }
 
+    /// Reconcile the picker with any microphone change that came while
+    /// the editor still had to show the input the punch-in started on.
+    private func clearPunchIn() {
+        punchIn = nil
+        refreshMicrophones()
+    }
+
     /// Ends the punch-in with nothing kept, saying `sentence` when given.
     private func endPunchIn(saying sentence: String?) {
-        punchIn = nil
+        clearPunchIn()
         recorder.service.reset()
         if let sentence, !sentence.isEmpty {
             announce(sentence)

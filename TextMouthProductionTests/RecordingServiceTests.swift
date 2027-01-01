@@ -285,6 +285,22 @@ final class RecordingServiceTests: XCTestCase {
         XCTAssertTrue(stopped, "the lost microphone was missed: \(service.state)")
     }
 
+    /// The editor's microphone picker must also be ready for the next
+    /// punch-in when a change arrived during the previous one (B460).
+    func testPunchInReleasesTheMissingMicrophoneWhenItEnds() async throws {
+        let harness = try await openRamp(seconds: 3)
+        let model = harness.model
+        model.chooseMicrophone(TestMicrophones.airPods.id)
+        await model.startPunchIn()
+        await harness.backend.record(seconds: 0.5)
+        harness.catalog.change(to: [TestMicrophones.builtIn])
+        await model.stopPunchIn()
+        XCTAssertEqual(model.chosenMicrophone, TestMicrophones.builtIn)
+        XCTAssertEqual(RecordingInputChoice.preference.read(from: harness.store), TestMicrophones.airPods.id)
+        harness.catalog.change(to: [TestMicrophones.builtIn, TestMicrophones.airPods])
+        XCTAssertEqual(model.chosenMicrophone, TestMicrophones.airPods)
+    }
+
     /// B462. The editor used to wait for a start that had already ended.
     /// Read the replacement from its package, then use the same recorder again.
     func testAPunchInInterruptedBeforeStartReturnsKeepsTheTakeOnce() async throws {

@@ -323,6 +323,28 @@ final class RecordingWindowModel: ObservableObject {
         setStatus { RecordingWording.ready(device: device) }
     }
 
+    /// Keep the list current during capture, but leave the selected ID
+    /// alone until the take ends. The recorder reports a loss itself.
+    @discardableResult
+    private func refreshSelection() -> RecordingInputChoice.Resolution? {
+        devices = RecordingInputChoice.distinctlyNamed(catalog.devices())
+        guard service.canStart else { return nil }
+        let resolution = RecordingInputChoice.resolve(
+            remembered: RecordingInputChoice.preference.read(from: store),
+            among: devices,
+            systemDefault: catalog.systemDefaultDeviceID()
+        )
+        selectedDeviceID = resolution.device?.id ?? ""
+        return resolution
+    }
+
+    /// A disconnect can reach the list before capture ends (B460). Choose
+    /// again now, without replacing the announcement or status of the take.
+    private func prepareNextTake() {
+        service.reset()
+        refreshSelection()
+    }
+
     /// Reads the microphones again, so the Microphone pop-up lists those
     /// connected now: the remembered one is chosen when it is connected,
     /// otherwise the default, which is never remembered in its place, so
@@ -335,17 +357,7 @@ final class RecordingWindowModel: ObservableObject {
     private func refreshDevices(announcingChanges: Bool) {
         let previous = selectedDevice
         let listedBefore = Set(devices.map(\.id))
-        devices = RecordingInputChoice.distinctlyNamed(catalog.devices())
-        let resolution = RecordingInputChoice.resolve(
-            remembered: RecordingInputChoice.preference.read(from: store),
-            among: devices,
-            systemDefault: catalog.systemDefaultDeviceID()
-        )
-        // While a take is under way the microphone in use stays, and nothing
-        // is said that the microphone could record; the recorder reports a
-        // lost one itself.
-        guard !service.isRecording, service.state != .starting else { return }
-        selectedDeviceID = resolution.device?.id ?? ""
+        guard let resolution = refreshSelection() else { return }
         let fallback = resolution.device?.name
         if announcingChanges {
             let connected = devices.filter { !listedBefore.contains($0.id) }
@@ -831,6 +843,7 @@ final class RecordingWindowModel: ObservableObject {
             break
         }
         service.discard()
+        refreshSelection()
         stopTicking()
         phase = .recordingControls
         tell(RecordingWording.discarded)
@@ -858,7 +871,7 @@ final class RecordingWindowModel: ObservableObject {
                 offersPrivacySettings = refusal.canBeChangedInSystemSettings
             }
             tell(failure.errorDescription ?? "")
-            service.reset()
+            prepareNextTake()
         case .paused:
             // A take the system paused says why instead (`pauseForSystem`).
             guard systemPause == nil else { break }
@@ -922,7 +935,7 @@ final class RecordingWindowModel: ObservableObject {
                 RecordingWording.saved(title: savedTitle, lacksSound: lacksSound, lacksMarkers: lacksMarkers)
             }
             announceResult(lacksSound || lacksMarkers ? status : RecordingWording.savedAnnouncement(title: savedTitle))
-            service.reset()
+            prepareNextTake()
             elapsed = 0
             levels = nil
             if recoveredTitle == nil {
@@ -947,7 +960,7 @@ final class RecordingWindowModel: ObservableObject {
             #endif
             // The take is the window's now; the recorder can be ready again
             // once it is saved or discarded.
-            service.reset()
+            prepareNextTake()
         }
     }
 

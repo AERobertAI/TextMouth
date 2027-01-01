@@ -418,9 +418,13 @@ final class RecordingWindowTests: XCTestCase {
     /// what was recorded is saved.
     func testALostMicrophoneIsAnnouncedAndTheTakeSaved() async throws {
         let harness = try RecordingWindowHarness(test: self, remembered: TestMicrophones.airPods.id)
+        harness.model.title = "Recipes"
         await harness.model.record()
         await harness.backend.record(seconds: 2)
 
+        // The catalog can deliver its change before capture reports the
+        // loss. Nothing else needs to connect to enable Record (B460).
+        harness.catalog.change(to: [TestMicrophones.builtIn])
         try await harness.backend.disconnect()
 
         let saved = await eventually {
@@ -432,6 +436,61 @@ final class RecordingWindowTests: XCTestCase {
             "AirPods Pro was disconnected, so recording stopped. What was recorded is kept."
         ))
         XCTAssertEqual(harness.saver.calls.first?.take.duration ?? 0, 2, accuracy: 0.01)
+        XCTAssertEqual(harness.model.status, "Saved Recording as Recipes.")
+        XCTAssertEqual(harness.announcements.sentences.last, "Saved Recording as Recipes")
+        XCTAssertTrue(harness.model.canRecord)
+        XCTAssertEqual(harness.model.selectedDevice, TestMicrophones.builtIn)
+        XCTAssertEqual(RecordingInputChoice.preference.read(from: harness.store), TestMicrophones.airPods.id)
+
+        await harness.model.record()
+        let calls = await harness.backend.calls
+        XCTAssertEqual(calls.last, "start \(TestMicrophones.builtIn.id)")
+        await harness.model.discard()
+        harness.catalog.change(to: [TestMicrophones.builtIn, TestMicrophones.airPods])
+        XCTAssertEqual(harness.model.selectedDevice, TestMicrophones.airPods)
+    }
+
+    /// The listener can stop or discard a paused take without resuming
+    /// with the replacement microphone. Choose it for the next take, even
+    /// if the catalog hasn't delivered the route change yet.
+    func testLeavingAPausedTakeAdoptsTheConnectedMicrophoneWithoutResuming() async throws {
+        for discard in [false, true] {
+            let harness = try RecordingWindowHarness(test: self, remembered: TestMicrophones.usb.id)
+            let model = harness.model
+            await model.record()
+            await harness.backend.record(seconds: 1)
+            harness.catalog.connected = [TestMicrophones.builtIn, TestMicrophones.airPods]
+            harness.catalog.systemDefault = TestMicrophones.airPods.id
+            await model.pauseForSystem(.lostMicrophone)
+            if discard {
+                await model.discard()
+            } else {
+                await model.stop()
+            }
+            XCTAssertTrue(model.canRecord)
+            XCTAssertEqual(model.selectedDevice, TestMicrophones.airPods)
+            XCTAssertEqual(RecordingInputChoice.preference.read(from: harness.store), TestMicrophones.usb.id)
+            XCTAssertEqual(harness.saver.calls.count, discard ? 0 : 1)
+        }
+    }
+
+    /// No connected input means no Record, including after a failed save.
+    /// Discard releases the take, and plugging one in enables Record again.
+    func testNoMicrophoneAfterSaveFailureUntilOneConnects() async throws {
+        let harness = try RecordingWindowHarness(test: self)
+        harness.saver.failure = CocoaError(.fileWriteOutOfSpace)
+        await harness.model.record()
+        await harness.backend.record(seconds: 1)
+        harness.catalog.change(to: [])
+        await harness.model.stop()
+        XCTAssertTrue(harness.model.hasUnsavedTake)
+        XCTAssertFalse(harness.model.canRecord)
+        XCTAssertEqual(harness.model.selectedDeviceID, "")
+        await harness.model.discard()
+        XCTAssertFalse(harness.model.canRecord)
+        harness.catalog.change(to: [TestMicrophones.usb])
+        XCTAssertTrue(harness.model.canRecord)
+        XCTAssertEqual(harness.model.selectedDevice, TestMicrophones.usb)
     }
 
     /// A no to the microphone is announced, the window offers to open the
