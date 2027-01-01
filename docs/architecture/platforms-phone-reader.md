@@ -169,7 +169,7 @@ The listener sets a timer for their listening, not for one book, so the phone's 
   - It lapses after 20 minutes (`ReaderAutoplayRequest.longestWaitForABook`), when a timer runs out or begins to fade after it, and, if it is the timer's, when the timer is cancelled.
   - It is dropped as a download ends without the book (`ReaderCloudPhase.endsTheOpening`), as another book is opened or moved to, as a recording begins (`dropWaitingPlays()`), and on Back from the password panel.
     Back from a book that loads keeps it (`isAboutToPlay(_:)`).
-- An interruption during a fade pauses the book, which ends the timer, and its end doesn't play the book on (`PhoneAudioEventPolicy.respond(to:bookCountsAsPlaying:isFadingToSleep:)`).
+- An interruption during a fade pauses the book, which ends the timer, and its end doesn't play the book on (`PhoneAudioEventPolicy.respond(to:bookCountsAsPlaying:readerID:isFadingToSleep:)`).
 - After a reset of the media services the timer goes on with the reopened book, halted until it plays (`reopenBookHeard(readingListRequests:)`).
 
 ## Search in Book
