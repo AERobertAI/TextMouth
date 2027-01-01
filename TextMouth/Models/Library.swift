@@ -1048,7 +1048,10 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
     /// folder, it would be in the library twice, and a sync would send each of its books as moved.
     /// - Parameter moves: by the folder that such books were listed in, the folders that their rows name now.
     mutating func followBooks(_ moves: [String: Set<String>]) {
-        for from in moves.keys.sorted() {
+        // Children first. A child renamed as well as its parent can
+        // already be in its new place when we come to the parent's books.
+        var followed = Set<String>()
+        for from in moves.keys.sorted(by: >) {
             for to in moves[from, default: []].sorted() {
                 let old = FolderSubtree.components(of: from), new = FolderSubtree.components(of: to)
                 let alike = zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count
@@ -1056,16 +1059,23 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
                 for below in stride(from: min(alike, old.count - 1, new.count - 1), through: 0, by: -1) {
                     let gone = FolderSubtree(rootPath: FolderSubtree.path(from: old.dropLast(below)), equivalence: .library)
                     let found = FolderSubtree(rootPath: FolderSubtree.path(from: new.dropLast(below)), equivalence: .library)
-                    // Books that came there from elsewhere too make it a folder of its own.
-                    let cameAlong = moves.allSatisfy { from, places in
-                        places.allSatisfy { found.relocating($0, to: gone.rootPath).map { $0 == from } ?? true }
+                    guard let row = folders.firstIndex(where: { $0.fullPath == gone.rootPath }),
+                          !hasBooks(inFolderTree: gone.rootPath) else { continue }
+                    // A split or a merge of books isn't a folder rename.
+                    // Every path inside either tree must match on both
+                    // sides, except a child we already followed within it.
+                    let cameAlong = moves.allSatisfy { source, places in
+                        let before = gone.relativeComponents(of: source)
+                        return places.allSatisfy { destination in
+                            let after = found.relativeComponents(of: destination)
+                            return before == after || (followed.contains(source) && before?.isEmpty == false && after?.isEmpty == false)
+                        }
                     }
-                    guard cameAlong, let row = folders.firstIndex(where: { $0.fullPath == gone.rootPath }),
-                          !hasBooks(inFolderTree: gone.rootPath),
-                          (try? validateRelocation(of: gone, to: found.rootPath, vacating: nil)) != nil else { continue }
+                    guard cameAlong, (try? validateRelocation(of: gone, to: found.rootPath, vacating: nil)) != nil else { continue }
                     relocate(gone, to: found.rootPath)
                     folders[row].name = new[new.count - 1 - below]
                     folders[row].parentPath = FolderSubtree.path(from: new.dropLast(below + 1))
+                    followed.insert(from)
                     break
                 }
             }

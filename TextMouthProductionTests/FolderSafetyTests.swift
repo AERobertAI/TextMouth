@@ -399,10 +399,10 @@ final class FolderSafetyTests: XCTestCase {
             }
 
             var found = saved, moves: [String: Set<String>] = [:]
-            for (index, book) in edited.books.enumerated() where book.folderPath != saved.books[index].folderPath {
-                moves[saved.books[index].folderPath, default: []].insert(book.folderPath)
-                found.books[index].folderPath = book.folderPath
+            for (before, after) in zip(saved.books, edited.books) where before.folderPath != after.folderPath {
+                moves[before.folderPath, default: []].insert(after.folderPath)
             }
+            found.books = edited.books
             found.followBooks(moves)
 
             XCTAssertEqual(found.books, edited.books, "seed \(seed)")
@@ -413,6 +413,48 @@ final class FolderSafetyTests: XCTestCase {
             XCTAssertEqual(found.folders, expected.folders, "seed \(seed)")
             XCTAssertEqual(found.folderSortSettings, expected.folderSortSettings, "seed \(seed)")
         }
+    }
+
+    /// Two books moved out of a folder separately cannot give either new
+    /// shelf its ID, options or empty children, whatever saved last (B381).
+    func testFollowingBooksThatWentSeparateWaysLeavesTheirFolderAlone() throws {
+        for seed in 1...80 {
+            var random = SyncSeededGenerator(seed: UInt64(seed))
+            var saved = Library()
+            let folder = try saved.createFolderThrowing(name: "Articles")
+            _ = try saved.createFolderThrowing(name: "Notes", parentPath: folder.fullPath)
+            saved.setSortSetting(FolderSortSetting(sortField: .title, sortAscending: false), for: folder.fullPath)
+            for edit in 1...4 {
+                let from = try XCTUnwrap(saved.folders.first { $0.id == folder.id }).fullPath
+                let places = ["Group \(edit)", "Other \(edit)"].shuffled(using: &random)
+                let split = Bool.random(using: &random)
+                let to = Set(places.prefix(split ? 2 : 1))
+                let expected = split ? from : try XCTUnwrap(to.first)
+                var found = saved
+                found.books = to.map { Book(title: $0, format: .txt, filePath: "", md5Hash: "", folderPath: $0) }
+                found.followBooks([from: to])
+                XCTAssertEqual(found.folders.map(\.fullPath), [expected, expected + "/Notes"], "seed \(seed)")
+                XCTAssertEqual(found.folders.map(\.id), saved.folders.map(\.id))
+                XCTAssertEqual(Set(found.books.map(\.folderPath)), to)
+                XCTAssertEqual(Set(found.folderSortSettings.keys), [expected])
+                if Bool.random(using: &random) { saved = found }
+            }
+        }
+    }
+
+    /// A parent and its children all have books. Only those that moved
+    /// together have a new common parent, even when a child changed name.
+    func testFollowingAChildAndItsParentAfterSeparateRenames() throws {
+        var saved = Library()
+        _ = try saved.createFolderThrowing(name: "Old")
+        for name in ["One", "Two"] { _ = try saved.createFolderThrowing(name: name, parentPath: "Old") }
+        var split = saved
+        split.followBooks(["Old/One": ["First/One"], "Old/Two": ["Second/Two"]])
+        XCTAssertEqual(split.folders.map(\.fullPath), ["Old", "First/One", "Second/Two"])
+        var together = saved
+        together.followBooks(["Old": ["First"], "Old/One": ["First/Junior"], "Old/Two": ["First/Two"]])
+        XCTAssertEqual(together.folders.map(\.fullPath), ["First", "First/Junior", "First/Two"])
+        XCTAssertEqual(together.folders.map(\.id), saved.folders.map(\.id))
     }
 
     /// Refusals read as complete sentences that name the folders involved.
