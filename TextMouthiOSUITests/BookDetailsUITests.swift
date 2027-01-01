@@ -31,6 +31,29 @@ final class BookDetailsUITests: TextMouthUITestCase {
         closeSheet(titled: "Edit Details", with: "Cancel", in: app)
     }
 
+    /// Adding a coauthor changes the byline even when the first author
+    /// stays put. A comma in the added name must survive reopening.
+    func testAddingAnAuthorKeepsBothNamesAndMarksTheByline() throws {
+        try requireSound("Typing a second author")
+        let app = try launchIntoTheReader()
+        try openBookSettings(in: app)
+        let editor = try openEditDetails(in: app)
+        let label = "Author, 2 of 2"
+        let field = app.descendants(matching: .any)[label].firstMatch
+        tap(app.buttons["Add Author"], until: field, in: app, what: "Add Author")
+        try scrollToTheRun(from: field, through: field, in: app)
+        let area = app.textViews[label]
+        try type("Duval, Jo", into: area.exists ? area : app.textFields[label], named: label, in: app)
+        editor.buttons["Save"].tap()
+        XCTAssertTrue(editor.disappears(within: Self.patience))
+        _ = try openEditDetails(in: app)
+        let second = "\(label), edited by hand"
+        let reopened = try fields(holding: second, in: app)
+        XCTAssertEqual(reopened.first { $0.label == "Author, 1 of 2, edited by hand" }?.value, Self.bookAuthor, Self.describe(reopened))
+        XCTAssertEqual(reopened.first { $0.label == second }?.value, "Duval, Jo", Self.describe(reopened))
+        closeSheet(titled: "Edit Details", with: "Cancel", in: app)
+    }
+
     /// All credits are in the same form. Even an empty list offers Add,
     /// and leaving after adding a role must not create an empty credit.
     func testAContributorHasASeparateRoleAndCancelLeavesNoDraft() throws {

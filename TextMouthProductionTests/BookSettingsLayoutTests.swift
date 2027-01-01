@@ -153,8 +153,17 @@ final class BookSettingsLayoutTests: XCTestCase {
         named.setContributors([.init("B. Webb", role: "trl"), .init("S. Cole", role: "edt"), .init("J. Das", role: "ill")])
         named.subjects = ["Maps, early", "Europe"]
         named.bookDescription = "Part one.\n\nPart two."
-        let row = book(.txt) { $0.details = BookDetails(named) }
+        let row = book(.txt) {
+            $0.details = BookDetails(named)
+            $0.epubPublisher = "Quay Press"
+            $0.epubPublicationDate = "1981"
+            $0.epubLanguage = "en"
+            $0.epubISBN = "9780306406157"
+        }
         let facts = Layout(of: row, info: .simple).facts
+        XCTAssertEqual(Array(facts.map(\.label).suffix(9)), [
+            "Translator", "Publisher", "Publication Date", "Description", "Language", "ISBN", "Subject", "Editor", "Contributor",
+        ])
         XCTAssertEqual(facts.first { $0.label == "Translator" }?.value, "B. Webb")
         XCTAssertEqual(facts.first { $0.label == "Editor" }?.value, "S. Cole")
         XCTAssertEqual(facts.first { $0.label == "Contributor" }?.value, "J. Das: ill")

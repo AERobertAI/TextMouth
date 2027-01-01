@@ -60,8 +60,18 @@ struct BookDetailsFields<Line: View>: View {
             name: BookDetailsWording.narratorField, label: BookDetailsWording.narratorField,
             field: .narrator, typed: editedByHand, names: details.narratorNames, showsEmptyRow: showsNarrator
         ) { details.setNarrators($0) }
+        entries(BookDetailsWording.translator, .translators, $details.translators)
         line(MetadataEditorWording.publisherField, .publisher, $publication.publisher)
         line(MetadataEditorWording.publicationDateField, .publicationDate, $publication.publicationDate)
+        // A description can contain paragraphs. The one-line phone
+        // control deliberately drops line breaks in titles and names.
+        LabeledContent {
+            TextEditor(text: Binding(get: { details.bookDescription ?? "" }, set: { details.bookDescription = $0 }))
+                .frame(minHeight: 90)
+                .accessibilityLabel(MetadataEditorWording.fieldLabel(BookDetailsWording.description, for: .bookDescription, in: editedByHand))
+        } label: {
+            Text(BookDetailsWording.description).accessibilityHidden(true)
+        }
         line(MetadataEditorWording.languageRow, .language, $publication.language)
             .accessibilityHint(MetadataEditorWording.languageHint)
         if !publication.acceptsLanguage(over: openedLanguage) {
@@ -73,16 +83,6 @@ struct BookDetailsFields<Line: View>: View {
         if !publication.acceptsISBN(over: openedISBN) {
             Text(MetadataEditorWording.isbnHint)
                 .fixedSize(horizontal: false, vertical: true)
-        }
-        entries(BookDetailsWording.translator, .translators, $details.translators)
-        // A description can contain paragraphs. The one-line phone
-        // control deliberately drops line breaks in titles and names.
-        LabeledContent {
-            TextEditor(text: Binding(get: { details.bookDescription ?? "" }, set: { details.bookDescription = $0 }))
-                .frame(minHeight: 90)
-                .accessibilityLabel(MetadataEditorWording.fieldLabel(BookDetailsWording.description, for: .bookDescription, in: editedByHand))
-        } label: {
-            Text(BookDetailsWording.description).accessibilityHidden(true)
         }
         entries(BookDetailsWording.subject, .subjects, $details.subjects)
         entries(BookDetailsWording.editor, .editors, $details.editors)

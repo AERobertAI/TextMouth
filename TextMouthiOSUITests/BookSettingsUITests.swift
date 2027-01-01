@@ -91,7 +91,9 @@ final class BookSettingsUITests: TextMouthUITestCase {
         try openBookSettings(in: app)
         let editor = try openEditDetails(in: app)
         assertOrder(
-            [Self.editDetails, "Cancel", "Save", "Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date", "Language"],
+            [Self.editDetails, "Cancel", "Save", "Book title", "Author", "Series", "Number in Series",
+             "Add Translator", "Publisher", "Publication date", "Description", "Language", "ISBN",
+             "Add Subject", "Add Editor", "Add Contributor"],
             in: try elementsOfLongSheet(in: app) { try elementsOfSheet(titled: Self.editDetails, in: app) }
         )
         // Dynamic Type is reported and not failed, as for every sheet.
