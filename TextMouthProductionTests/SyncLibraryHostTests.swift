@@ -506,7 +506,7 @@ final class SyncLibraryHostTests: XCTestCase {
     func testTheSyncIsToldWhichFeedsWereDeleted() async throws {
         let model = LibraryViewModel(initializeServices: false)
         await model.feeds.store.load()
-        let feed = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/tides")), folderID: UUID())
+        let feed = Feed(feedURL: try XCTUnwrap(URL(string: "https://example.org/tides")), folderID: UUID(), subscribedDate: Date())
         model.feeds.store.add(FeedRecord(feed: feed))
         model.feeds.store.remove(feed.id)
         await model.feeds.store.flush()
