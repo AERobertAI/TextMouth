@@ -7134,13 +7134,41 @@ directed_quote(const widechar *print, int i, int count, int *open) {
 	return opens ? 0x201C : CLOSING_DOUBLE_QUOTE;
 }
 
-/* Whether the typed " at `print[i]` closes a quotation after another mark, "(...)"", or before a dash after a number or a
-   sign, ""5" -- a", where liblouis wrote ⠦, the opening one. */
+/* The place of the first of the dots right before `print[i]`, two or more or an ellipsis; `i` for none. */
+static int
+dots_before(const widechar *print, int i) {
+	int first = i;
+	while (first > 0 && (print[first - 1] == '.' || print[first - 1] == ELLIPSIS)) first--;
+	return first + 1 == i && print[first] == '.' ? i : first;
+}
+
+/* Whether the typed " at `print[i]`, after dots and right before a word, opens a quotation: the dots begin a word, "..."Well," he
+   said", or no mark before them has opened one, "He said..."Well"". liblouis's British tables closed one there. */
+static int
+opens_after_dots(const widechar *print, int i, int count) {
+	int first = dots_before(print, i);
+	int marks = 0;
+	if (print[i] != '"' || first == i || !is_word_at(print, i, count)) return 0;
+	if (first == 0 || begins_word(print[first - 1])) return 1;
+	for (int k = 0; k < first; k++) marks += print[k] == '"';
+	return marks % 2 == 0;
+}
+
+/* Whether the number or the sign of a note is at `print[i]`, in brackets or not: "9", "(9)", "[9]", or "*". */
+static int
+is_note_at(const widechar *print, int i, int count) {
+	if (i < count && (print[i] == '(' || print[i] == '[')) i++;
+	return i < count && (is_print_digit(print[i]) || print[i] == '*');
+}
+
+/* Whether the typed " at `print[i]` closes a quotation after another mark, "(...)"" and "the end."9", or before a dash after a
+   number or a sign, ""5" -- a", where liblouis wrote ⠦, the opening one. */
 static int
 closes_after_mark(const widechar *print, int i, int count) {
 	int next = i + 1;
-	if (print[i] != '"' || i == 0 || is_word_at(print, i, count)) return 0;
-	if (is_mark_after_word(print[i - 1])) return 1;
+	int is_after_mark = i > 0 && is_mark_after_word(print[i - 1]);
+	if (print[i] != '"' || i == 0 || (is_word_at(print, i, count) && !(is_after_mark && is_note_at(print, next, count)))) return 0;
+	if (is_after_mark) return 1;
 	while (next < count && (print[next] == ')' || print[next] == ']')) next++;
 	if (next < count && is_blank_beside_dash(print, next, count)) next++;
 	return dash_length(print, next, count) > 0 && !is_print_blank(print[i - 1]) && !is_opening_mark(print[i - 1]) && !is_typed_quote(print[i - 1]) &&
@@ -7465,6 +7493,8 @@ settle_print(int rules, const widechar *print, int count, settled_print *out) {
 		} else if (fraction != NULL) {
 			if (i > 0 && is_print_digit(print[i - 1])) put_print(out, '-', i);
 			for (; *fraction != '\0'; fraction++) put_print(out, (widechar)*fraction, i);
+		} else if (opens_after_dots(print, i, count)) {
+			put_print(out, 0x201C, i);
 		} else if (closes_after_mark(print, i, count)) {
 			put_print(out, CLOSING_DOUBLE_QUOTE, i);
 		} else {

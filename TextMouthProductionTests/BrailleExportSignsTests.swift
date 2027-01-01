@@ -1672,6 +1672,26 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(["\u{201C}Ingrid\u{201D}", "\"Ingrid\""], "en-ueb-g1.ctb"), ["8,INGRID0", "8,INGRID0"])
     }
 
+    /// A typed quotation mark right after an ellipsis opens a quotation before a word, and after a mark one closes it, also where a
+    /// note's number follows (FU146). liblouis's British tables closed a quotation in "..."Well"", and all four opened one in
+    /// "the end."[9]".
+    func testTypedQuotationMarksAfterAnEllipsisAndBeforeANote() throws {
+        let noted = [
+            ("the end.\"[9] Then", "! 5D40,7#I7' ,!N"), ("the end,\"9 and", "! 5D10#I &"), ("\"It is so!\"(5)", "8,X IS S607#E7"),
+        ]
+        try assertWrites(noted, contracted)
+        try assertWrites(noted, british)
+        try assertWrites([
+            ("...\"Well,\" he said.", "'''8,WELL10 HE SD4"), ("He said...\"Well\"", ",HE SD'''8,WELL0"), ("(...\"Well\")", "7'''8,WELL07"),
+            ("\"So...\" and", "8,S'''0 &"), ("\"So...\"and then", "8,S'''0& !N"),
+        ], british, readsAs: [
+            ". . .\"Well,\" he said.", "He said. . .\"Well\"", "(. . .\"Well\")", "\"So. . .\" and", "\"So. . .\"and then",
+        ])
+        try assertWrites([
+            ("...\"Well,\" he said.", "''' 8,WELL10 HE SD4"), ("\"So...\" and", "8,S '''0 &"),
+        ], contracted, readsAs: [". . . \"Well,\" he said.", "\"So . . .\" and"])
+    }
+
     /// UEB writes a typed double quotation mark as a typeset one, ⠦ or ⠴, wherever its place shows which (7.6.1, 7.6.5). liblouis
     /// closed "But I--" with ⠦, a question mark after the dash (7.6.7), and wrote the two cells ⠠⠶ before a comma in uncontracted
     /// braille. They stay for inches (3.15) and code.
