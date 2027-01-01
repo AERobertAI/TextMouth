@@ -436,6 +436,9 @@ final class NowPlayingService {
     /// `PhoneAudioSession.install(session:)`. Nil answers
     /// `.noActionableNowPlayingItem`.
     var noOwnerPlayHandler: (@MainActor () -> Void)?
+    /// An explicit Pause, a change of focus, or releasing the controls
+    /// cancels automatic resume, even if the same reader gets focus back.
+    var cancelInterruptionResume: (@MainActor () -> Void)?
     #endif
 
     /// Detector for the experimental "restart sleep timer via media
@@ -602,6 +605,9 @@ final class NowPlayingService {
         }
         if focusedOwnerID != ownerID {
             noteExternalRoutingChange()
+            #if os(iOS)
+            cancelInterruptionResume?()
+            #endif
             focusedOwnerID = ownerID
         }
         ownerRegistrationOrder.removeAll { $0 == ownerID }
@@ -1168,7 +1174,7 @@ final class NowPlayingService {
         #if os(iOS)
         // Siri's Pause during an interruption: Apple's guide says to honor it,
         // so the interruption's end does not play the book on.
-        PhoneAudioSession.shared.listenerPaused()
+        cancelInterruptionResume?()
         #endif
         let action = RemoteMediaCommandPolicy.pause(
             isSuppressed: suppressed,
@@ -1349,6 +1355,9 @@ final class NowPlayingService {
             // Releasing media controls is an ownership decision even when
             // paused; an older queued Play must not immediately reclaim them.
             noteExternalRoutingChange()
+            #if os(iOS)
+            cancelInterruptionResume?()
+            #endif
         }
         if playingOwnerID == ownerID {
             playingOwnerID = nil
@@ -1924,6 +1933,20 @@ extension NowPlayingService {
         handlersByOwner.values.contains { $0.isCurrentlyPlaying() }
     }
 
+    /// A reader waiting for speech can count as playing without owning
+    /// the controls. Pause it too, but never offer its resume to the idle
+    /// reader that has focus (B481).
+    func phoneAudioResponse(
+        to event: PhoneAudioEvent, using policy: inout PhoneAudioEventPolicy, isFadingToSleep: Bool
+    ) -> PhoneAudioResponse {
+        let ownerPlays = activeHandlers?.isCurrentlyPlaying() == true
+        let playing = ownerPlays || anyReaderCountsAsPlaying
+        let owner = playing && !ownerPlays ? nil : activeOwnerID
+        return policy.respond(
+            to: event, bookCountsAsPlaying: playing, readerID: owner, isFadingToSleep: isFadingToSleep
+        )
+    }
+
     /// Carries out what `PhoneAudioEventPolicy` decided for an event.
     func perform(_ response: PhoneAudioResponse) {
         switch response {
@@ -1934,8 +1957,8 @@ extension NowPlayingService {
             return
         case .pauseAndSave:
             pausePlayingReadersForInterruption()
-        case .resume:
-            resumeReaderAfterInterruption()
+        case .resume(let readerID):
+            resumeReaderAfterInterruption(ownerID: readerID)
         case .pauseForLostRoute:
             // The engineer's review, F25: no suppress window on the phone. It
             // gates Play and Toggle for macOS's spurious press, and would eat
@@ -1999,9 +2022,9 @@ extension NowPlayingService {
     /// Plays on the book an interruption paused, once it ends with
     /// `shouldResume`, through the reader's own Play, so Rewind on Resume
     /// applies, as after a route change (the user's review, with F24).
-    private func resumeReaderAfterInterruption() {
-        guard let ownerID = focusedOwnerID ?? playingOwnerID, let handlers = handlersByOwner[ownerID] else {
-            diagnostic("interruption resume ignored reason=no-owner")
+    private func resumeReaderAfterInterruption(ownerID: UUID) {
+        guard activeOwnerID == ownerID, let handlers = handlersByOwner[ownerID] else {
+            diagnostic("interruption resume ignored reason=owner-changed")
             return
         }
         handlers.prepareForRemotePlay()

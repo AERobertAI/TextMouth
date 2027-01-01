@@ -9,6 +9,127 @@ final class PhoneMediaCommandsTests: XCTestCase {
     /// Whether the test's audio editor is open.
     private var editorIsOpen = false
 
+    // MARK: - Interruption ownership (B481)
+
+    /// Two silent readers and the app's media routing. Each Play records
+    /// its destination, including a second Play for an already playing book.
+    @MainActor
+    private final class Call {
+        let media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+        let first = UUID()
+        let second = UUID()
+        var policy = PhoneAudioEventPolicy()
+        var playing: UUID?
+        var plays: [UUID] = []
+
+        /// A book waiting for speech counts as playing even before it
+        /// tells Now Playing that playback started.
+        init(waitingForSpeech: Bool = false) {
+            media.cancelInterruptionResume = { [weak self] in self?.policy.listenerPaused() }
+            open(first)
+            playing = first
+            if !waitingForSpeech {
+                media.updateNowPlayingInfo(ownerID: first, title: "First", author: "", isPlaying: true)
+            }
+        }
+
+        /// Opening a reader gives it focus without asking it to play.
+        func open(_ id: UUID) {
+            media.setup(
+                ownerID: id,
+                onPlay: { [weak self] in
+                    self?.plays.append(id)
+                    self?.playing = id
+                },
+                onPause: { [weak self] in self?.playing = nil },
+                onAudioRouteInvalidated: {}, onAudioRouteChangePause: {},
+                onTogglePlayPause: {}, onSkipForward: {}, onSkipBackward: {},
+                isCurrentlyPlaying: { [weak self] in self?.playing == id },
+                bluetoothMonitoring: false
+            )
+            media.focus(ownerID: id)
+        }
+
+        /// Send a system event through both the policy and the reader
+        /// callbacks without installing any audio session observers.
+        func send(_ event: PhoneAudioEvent) {
+            let response = media.phoneAudioResponse(to: event, using: &policy, isFadingToSleep: false)
+            media.perform(response)
+        }
+    }
+
+    /// A call that interrupts the book heard behind another book can
+    /// still resume it. The on-screen reader did not play.
+    func testACallResumesOnlyTheBookItPaused() {
+        let call = Call()
+        call.open(call.second)
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertNil(call.playing)
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.plays, [call.first])
+    }
+
+    /// Opening a new book during the interruption leaves both quiet.
+    /// An explicit Play still reaches the newly opened book.
+    func testSwitchingBooksDuringACallWaitsForPlay() {
+        let call = Call()
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertNil(call.playing)
+        call.open(call.second)
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.plays, [])
+        XCTAssertEqual(call.media.dispatchNow(.play, isSuppressed: false), .success)
+        XCTAssertEqual(call.plays, [call.second])
+    }
+
+    /// An end that arrives after the listener has started and paused
+    /// another book must not replay it.
+    func testPlayAndPauseOfAnotherBookDuringACallStand() {
+        let call = Call()
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        call.open(call.second)
+        XCTAssertEqual(call.media.dispatchNow(.play, isSuppressed: false), .success)
+        XCTAssertEqual(call.playing, call.second)
+        XCTAssertEqual(call.media.dispatchNow(.pause, isSuppressed: false), .success)
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertNil(call.playing)
+        XCTAssertEqual(call.plays, [call.second])
+    }
+
+    /// Neither returning to the first reader nor still having its focus
+    /// after Pause or Release Media Controls renews automatic resume.
+    func testListenerChoicesDuringACallCancelResume() {
+        let choices: [(String, (Call) -> Void)] = [
+            ("switch and return", { call in
+                call.open(call.second)
+                call.media.focus(ownerID: call.first)
+            }),
+            ("remote Pause", { call in
+                XCTAssertEqual(call.media.dispatchNow(.pause, isSuppressed: false), .success)
+            }),
+            ("release controls", { call in call.media.clearNowPlaying(ownerID: call.first) })
+        ]
+        for (choice, act) in choices {
+            let call = Call()
+            call.send(.interruptionBegan(becauseRouteDisconnected: false))
+            act(call)
+            XCTAssertTrue(call.policy.isInterrupted, choice)
+            call.send(.interruptionEnded(shouldResume: true))
+            XCTAssertEqual(call.plays, [], choice)
+        }
+    }
+
+    /// A pending play in the background has no claim on the focused
+    /// reader. A call cancels the wait without starting the silent book.
+    func testWaitingForSpeechDoesNotLendResumeToAnotherReader() {
+        let call = Call(waitingForSpeech: true)
+        call.open(call.second)
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertNil(call.playing)
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.plays, [])
+    }
+
     // MARK: - The Audio Editor (FU18)
 
     /// While the audio editor is open the commands are its ten seconds, over a
