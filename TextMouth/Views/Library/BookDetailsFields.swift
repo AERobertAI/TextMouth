@@ -17,6 +17,8 @@ struct BookDetailsFields<Line: View>: View {
     @Binding private var publication: BookPublication
     /// Keep several lines of a description visible at larger text sizes.
     @ScaledMetric(relativeTo: .body) private var descriptionHeight: CGFloat = 90
+    /// The field beside the description that Tab goes to from there.
+    @FocusState private var besideDescription: Book.MetadataField?
     /// Whether the Narrator line is there.
     let showsNarrator: Bool
     private let openedLanguage: String?
@@ -65,6 +67,7 @@ struct BookDetailsFields<Line: View>: View {
         entries(BookDetailsWording.translator, .translators, $details.translators)
         line(MetadataEditorWording.publisherField, .publisher, $publication.publisher)
         line(MetadataEditorWording.publicationDateField, .publicationDate, $publication.publicationDate)
+            .focused($besideDescription, equals: .publicationDate)
         // A description can contain paragraphs. The one-line phone
         // control deliberately drops line breaks in titles and names.
         LabeledContent {
@@ -73,12 +76,19 @@ struct BookDetailsFields<Line: View>: View {
                 .frame(minHeight: descriptionHeight)
                 #if os(macOS)
                 .focusedValue(\.typingBookDescription, true)
+                // The text view would type the tab, and the keyboard alone
+                // could never reach the fields below.
+                .onKeyPress(keys: [.tab, "\u{19}"]) { press in
+                    besideDescription = press.modifiers.contains(.shift) ? .publicationDate : .language
+                    return .handled
+                }
                 #endif
                 .accessibilityLabel(MetadataEditorWording.fieldLabel(BookDetailsWording.description, for: .bookDescription, in: editedByHand))
         } label: {
             Text(BookDetailsWording.description).accessibilityHidden(true)
         }
         line(MetadataEditorWording.languageRow, .language, $publication.language)
+            .focused($besideDescription, equals: .language)
             .accessibilityHint(MetadataEditorWording.languageHint)
         if !publication.acceptsLanguage(over: openedLanguage) {
             Text(MetadataEditorWording.languageHint)

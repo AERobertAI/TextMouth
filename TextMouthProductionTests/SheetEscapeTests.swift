@@ -125,6 +125,27 @@ final class SheetEscapeTests: XCTestCase {
         }
     }
 
+    /// Tab goes on from the description to the field below it, and with
+    /// Shift back to the one above, as it does from every other field.
+    func testTabLeavesTheBookDescription() throws {
+        var book = Book(title: "Accounts", format: .txt, filePath: "/nowhere/book.txt", md5Hash: "escape-fixture")
+        (book.epubPublicationDate, book.epubLanguage) = ("1998", "fr")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+        try withSheetOnScreen(SimpleDetailsEditor(book: book, library: library)) { sheet, content, _ in
+            settleHostedView(content)
+            let description = try XCTUnwrap(descendants(of: content, as: NSTextView.self).first { $0.isEditable && !$0.isFieldEditor })
+            for (isShifted, next) in [(false, "fr"), (true, "1998")] {
+                XCTAssertTrue(sheet.makeFirstResponder(description))
+                settleHostedView(content)
+                handOn(try XCTUnwrap(keyDown(.tab, in: sheet, isShifted: isShifted)), to: sheet)
+                XCTAssertTrue(waitUntil { (sheet.firstResponder as? NSTextView).map { $0.isFieldEditor && $0.string == next } == true },
+                              "The keyboard is at \(String(describing: sheet.firstResponder))")
+                XCTAssertEqual(description.string, "")
+            }
+        }
+    }
+
     // MARK: - A Sheet Whose Every Choice Counts at Once
 
     /// In Book Settings (FR112) Escape does what Done does: it closes the sheet, and what was changed stays. In the text fields of Edit
