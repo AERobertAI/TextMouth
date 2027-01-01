@@ -1132,6 +1132,9 @@ package enum EPUBParser {
         /// A contents or page link to an item replaced in the reading
         /// order now leads to its chosen document, by archive path.
         var fallbackPaths: [String: String] = [:]
+        /// The overlay IDs of replaced spine entries. Two entries may
+        /// share a text alternative but have different recordings (B492).
+        var originalOverlays: [Int: String] = [:]
         /// Positions marked linear="no". The same document may occur more
         /// than once, with a different place in the reading order each time.
         package var supplementaryItems = IndexSet()

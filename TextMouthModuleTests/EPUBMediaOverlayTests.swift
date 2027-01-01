@@ -243,6 +243,71 @@ final class EPUBMediaOverlayTests: XCTestCase {
 
     // MARK: Order and Headings
 
+    /// A chapter's recording can survive the loss of its text (B492).
+    /// The overlay and contents link both point at the absent document.
+    /// A recording made for its replacement takes precedence when present.
+    func testMissingChapterKeepsItsRecordingUnlessTheAlternativeHasOne() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("alt", #"<p id="a">Bind the cut end.</p>"#, pars: [Par("alt.xhtml#a", 1, 2)])
+        ])
+        fixture.audio[NarratedEPUBFixture.voice] = ToneWriting.wave([.silence(2)], sampleRate: 8_000)
+        fixture.contents = #"<li><a href="primary.xhtml">Whipping</a></li>"#
+        let original = NarratedEPUBFixture.smil(
+            #"<par><text src="primary.xhtml#a"/><audio src="audio/voice.wav" clipBegin="0s" clipEnd="1s"/></par>"#
+        )
+        fixture.files["OEBPS/original.smil"] = Data(original.utf8)
+
+        let cases = [("", "0.0-1.0"), ("missing", "0.0-1.0"), ("own", "1.0-2.0")]
+        for (overlay, interval) in cases {
+            let attribute = overlay.isEmpty ? "" : #" media-overlay="\#(overlay)""#
+            fixture.files["OEBPS/content.opf"] = Data("""
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+                <metadata/><manifest>
+                <item id="primary" href="primary.xhtml" media-type="application/xhtml+xml" media-overlay="mo" fallback="alt"/>
+                <item id="alt" href="alt.xhtml" media-type="application/xhtml+xml"\(attribute)/>
+                <item id="mo" href="original.smil" media-type="application/smil+xml"/>
+                <item id="own" href="alt.smil" media-type="application/smil+xml"/>
+                <item id="missing" href="missing.smil" media-type="application/smil+xml"/>
+                <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+                </manifest><spine><itemref idref="primary"/></spine></package>
+                """.utf8)
+            let url = try fixture.write(in: self)
+            let text = try EPUBParser.prepareBook(url: url)
+            XCTAssertEqual(text.chapters.map(\.path), ["OEBPS/alt.xhtml"], overlay)
+            XCTAssertEqual(text.chapters.map(\.chapter.title), ["Whipping"], overlay)
+            let book = try EPUBNarration(ofBookAt: url, title: fixture.title)
+            XCTAssertTrue(book.namesRecordings, overlay)
+            XCTAssertTrue(book.readsTheBook, overlay)
+            XCTAssertEqual(lines(of: book), ["\(interval): Bind the cut end."], overlay)
+            XCTAssertEqual(outline(of: book), ["1 Whipping, OEBPS/audio/voice.wav \(interval)"], overlay)
+        }
+    }
+
+    /// Different chapters can supply different overlays for the same
+    /// replacement. Repeating an entry still plays its overlay only once.
+    func testTwoOriginalOverlaysCanShareAnAlternative() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("alt", #"<p id="a">First.</p><p id="b">Second.</p>"#)
+        ])
+        fixture.files["OEBPS/content.opf"] = Data("""
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+            <metadata/><manifest>
+            <item id="one" href="one.xhtml" media-type="application/xhtml+xml" media-overlay="first" fallback="alt"/>
+            <item id="two" href="two.xhtml" media-type="application/xhtml+xml" media-overlay="second" fallback="alt"/>
+            <item id="alt" href="alt.xhtml" media-type="application/xhtml+xml"/>
+            <item id="first" href="first.smil" media-type="application/smil+xml"/>
+            <item id="second" href="second.smil" media-type="application/smil+xml"/>
+            </manifest><spine><itemref idref="one"/><itemref idref="two"/><itemref idref="one"/></spine></package>
+            """.utf8)
+        for (name, target, start) in [("first", "one.xhtml#a", 0), ("second", "two.xhtml#b", 1)] {
+            let overlay = NarratedEPUBFixture.smil(
+                #"<par><text src="\#(target)"/><audio src="audio/voice.wav" clipBegin="\#(start)s" clipEnd="\#(start + 1)s"/></par>"#
+            )
+            fixture.files["OEBPS/\(name).smil"] = Data(overlay.utf8)
+        }
+        XCTAssertEqual(lines(of: try narration(of: fixture)), ["0.0-1.0: First.", "1.0-2.0: Second."])
+    }
+
     /// The overlays play in the order of the documents that name them, one
     /// shared by two documents once, whatever the order of the text in them.
     func testOverlaysPlayInReadingOrderEachOnce() throws {

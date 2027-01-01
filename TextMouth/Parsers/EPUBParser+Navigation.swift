@@ -379,6 +379,11 @@ extension EPUBParser {
             }
             // With no supported version, keep the primary for its diagnostic.
             guard let selected = destinations[id] else { continue }
+            // A missing chapter's recording can still play. Keep it per
+            // occurrence, including when another entry resolved this chain.
+            if selected != primary, let overlay = package.manifest[primary]?.mediaOverlay, !overlay.isEmpty {
+                package.originalOverlays[index] = overlay
+            }
             package.spineItemRefs[index] = selected
             guard !chain.isEmpty else { continue }
             let target = package.manifest[selected].map { archivePath(of: $0.href, opfPath: opfPath) }
