@@ -234,7 +234,7 @@ Now Playing uses `Book.briefAuthor` so the shortened list of authors stays the s
 
 The watchdog (B07): AudioPlaybackService's progress check runs for the whole play, the start check at stallRecoveryTimeout, then every progressCheckInterval.
 A time unmoved for stallLimit with the rate above zero fails as .stoppedResponding, and the player is let go of on stuckPlayerQueue, never on the main thread.
-With a pitch tap, or in a clip chain cut at a passage, the check finishes a play whose end came without a notice, as the notice would have, and doesn't report it as stalled.
+The check finishes a play whose end came without a notice, as the notice would have, and doesn't report it as stalled: at once with a pitch tap or at a passage, else once the clock has stood at the end from one check to the next, or the player is in the following file.
 Once a stuck player answers its pause, each pitch tap is taken out of its item's mix on the main actor (`takePitchTaps(outOf:)`; see [An audiobook's pitch](media-playback-audio-pitch.md#the-tap-that-shifts-the-pitch)).
 
 ## Sound effect playback

@@ -65,7 +65,7 @@ When every file stays, the Mac offers only Remove from Library Only (`RemovalCho
 <!-- id: shared-package-sync; keys: SyncCenter.removing, removal receipt, 0.6.12, staysLocal, applySync, handOver, heir, booksInPackage; src: TextMouth/ViewModels/RecentlyDeletedBooks.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Services/Sync/StoreUpdate.swift, TextMouthProductionTests/SyncCenterTests.swift, TextMouthProductionTests/SyncChangedContentTests.swift, TextMouthProductionTests/StoreUpdateTests.swift, TextMouthProductionTests/SyncLibraryHostTests.swift -->
 
 A Mac on 0.6.12 deletes the whole package for a removal that comes by sync.
-So `SyncCenter.removing(_:from:shared:fromSync:perform:)` writes no [removal receipt](library-sync.md#book-removal-receipts) for any owner of a package that was shared as the command began, the last one included.
+So `SyncCenter.removing(_:from:shared:fromSync:perform:)` writes no [removal receipt](library-sync-removals.md#book-removal-receipts) for any owner of a package that was shared as the command began, the last one included.
 Such a book goes from this device alone, and sync may bring its row back.
 
 `applySync` checks every book that a sync removes before it hands over a package, since a handover can change the next owner's edit mark, and with it the row.

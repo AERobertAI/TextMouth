@@ -254,11 +254,12 @@ The Book Imported alert says what is missing:
 
 - "2 of 14 chapters could not be read:", and then each of those chapters, with its file and what is wrong with it,
 - "3 pictures are missing from the book."
+- A sound file's chapters past its first 4,096; the original is kept.
 - "The book's own contents list could not be read, so TextMouth made one."
 
-If none of the versions supplied for a chapter can be read, the import report lists that chapter once.
+A chapter with no readable version is listed once.
 An EPUB with no chapter that can be read is refused.
-TextMouth looks for damaged pictures only when it finds damage in a chapter, the contents list, or the ZIP's own list of files.
+TextMouth looks for damaged pictures only when it finds damage in a chapter, the contents list, or the ZIP's file list.
 So nothing is said of an EPUB that lost only pictures.
 
 A damaged .docx, .pptx or .xlsx file is added the same way, and the alert names its first unread part.

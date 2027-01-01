@@ -97,7 +97,7 @@ Lists have run 386 parts in about 175 hours of GitHub's Macs.
 - `kind` says what runs:
   - `speed` measures how fast the Mac is, in about two minutes;
   - `voiceover` is one place of the VoiceOver bench, asked for by `voiceover_focus`, and needs a commit that has the bench;
-  - `mac-tests` runs `run-on-runner.py` with a request (keys in its comment); class-only parts compile [needed test files](testing-tools.md#run-only-some-tests) unless `"every_test_file": true`; `mac_ui_classes` alone runs Mac UI tests, and `program` alone runs a probe;
+  - `mac-tests` runs `run-on-runner.py` with a request (keys in its comment); class-only parts compile [needed test files](testing-tools.md#run-only-some-tests) unless `"every_test_file": true`; `mac_ui_classes` alone runs Mac UI tests, dealt to a part's slices, and `program` alone runs a probe;
   - `iphone-tests` builds the iPhone app and runs its tests, all with `{"ios_ui": true}`, or those that `ios_ui_classes` names;
   - `sound-restarts` measures whether repeated restarts of `coreaudiod` stop an iPhone simulator from booting (`runner_sound_restarts.py`, TL103);
   - `practice` only waits, and a list of nothing else runs on Linux, to try the list itself.
@@ -258,6 +258,8 @@ Parts run one after another on a Mac, and before each `make_ready` puts back wha
 
 Builds stay, so parts that need the same version compile it once.
 So a Mac can hold several copies of TextMouth, and opening a book as the Finder does starts any one of them.
+A name in `mac_ui_classes` that `TextMouthMacUITests` lacks is refused before anything is sent.
+The request.json of a joined run is the whole request.
 A part with `mac_ui_classes` therefore has Launch Services forget the other copies first (`forget_other_copies` in `runner_mac_ui.py`).
 The windows that macOS saved for TextMouth stay too.
 So a test of what a launch shows opens and quits TextMouth first, and opens another book in each case: a book opened twice brings up the question about a duplicate.

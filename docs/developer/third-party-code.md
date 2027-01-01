@@ -180,7 +180,7 @@ A span is 0 on a side that another cell covers, and 1 where cmark gives no count
 
 - **Why it is copied.**
   The Markdown reader is in a library of its own ([The libraries](../architecture/libraries.md)), and that library found cmark's headers in the folder where Xcode downloads packages, a path an Xcode update can move.
-- **What the copy holds**, byte for byte from the release:
+- **What the copy holds**, byte for byte from the release except `src/entities.inc` and the lookup in `src/houdini_html_u.c`, which `make_vendor.py` rewrites smaller:
   - the C sources and headers of `src` (cmark-gfm) and `extensions` (cmark-gfm-extensions), the two `.inc` tables the C files include, and the two Clang module maps (`src/include` and `extensions/include`) through which Swift imports them;
   - COPYING, the licence both apps copy into Licenses/swift-cmark;
   - and REVISION, three lines naming the release, its repository, and its commit.

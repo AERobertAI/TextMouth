@@ -4,6 +4,123 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.22 (January <<DAY>>, 2027)
+
+Update TextMouth on every device together.
+An earlier version keeps one line of authors: it doesn't get the further authors or the new details you add.
+If you set a password on a book there, details of it that were synced before can stay in the sync folder until a device with 0.6.22 syncs.
+At its first start TextMouth reads the details of EPUB, DAISY, FictionBook, Kindle and braille books once again, to add the authors and details that were left out.
+Your own changes to titles and authors stay.
+It also reads again the books that still hold pronunciation notes, and Word books and OpenDocument spreadsheets where needed.
+Your places stay.
+
+### Books with several authors, and their details
+
+- TextMouth keeps every author a book, an episode or an article names, in the book's own order.
+  A row in the Library names up to two and says how many more there are, and Book Settings and Speak Full Info name them all.
+- Searches, filters and saved views find a book by any of its authors.
+- In Edit Details on the Mac and iPhone you can change every author and narrator, add or remove a name, and move it up or down.
+  You can also edit the translators, editors, other contributors, publisher, date, description, language, ISBN and subjects.
+- Exports carry all the authors and the new details, and an EPUB lists each author separately.
+- Descriptions in Kindle books, and in EPUBs made with calibre, read as plain text, without HTML tags.
+- A PEF file keeps its authors in order, even when a name has a comma, and no longer gives the day of the export as its publication date.
+- PEF and DAISY text books keep their language, and a PEF book that names none no longer becomes English.
+
+### Settings
+
+- Opening Stats, or Storage, in Settings on the Mac with VoiceOver on ended TextMouth.
+  Both open now.
+  The iPhone's screens did not have this fault.
+- In Settings, Storage, VoiceOver reads the Location row once and whole: the library's folder, and whether it is the default location.
+
+### Reading
+
+- Comics and picture books in EPUB read the text their pages name, once.
+  Books already in your library gain it at the next start.
+- An EPUB chapter that TextMouth can't read gives you the text the book offers in its place, instead of being left out without a word.
+- Books no longer read the small pronunciation notes beside Japanese words, or the sentences meant for browsers that can't play a film.
+  A text you changed yourself stays as it is; Redo Text Extraction updates it.
+- Hidden headings and pages of a DAISY 2.02 book are out of its contents and Go to Page.
+- A BARD braille book whose package misspells a volume says so instead of arriving without it.
+- A typed hyphen in Search in Book and Search Library also finds the other hyphens and the short dash that books use.
+- Captions that name no language keep the one in their file's name.
+- Book Settings shows the identifier that an EPUB calls its own.
+- The headings TextMouth adds to an exported EPUB are marked with the right language after you change TextMouth's language.
+
+### Web books, files and transcripts
+
+- Reload from Web keeps your copy when the new Word document, presentation or workbook is damaged, and tells you why.
+- One web book that can't be reached no longer holds up the others.
+- New captions or page numbers in a web archive now reach your book, unless you edited it.
+- A web book whose address changed on another device is updated again.
+- Word documents from other programs are read with their notes.
+- Hidden groups of rows and columns in OpenDocument spreadsheets are no longer read.
+- Retranscribe, Replace and Delete Transcript keep a transcript that changed after you were asked, and say so.
+- If you accept several offers to transcribe, each book's sheet opens in turn.
+- When only part of a transcript can be deleted, the reader and the Library show that it is gone.
+- A ZIP with a second transcript of a track, such as a translation, is kept.
+- On the iPhone, a Kindle page file or a WavPack correction file in a ZIP is found even when its capitals differ from the book's.
+- Exporting a Kindle book's original file brings its page file along.
+- An import says how many chapters didn't fit, and keeps the original.
+
+### Listening
+
+- An audiobook no longer falls silent at the end of a file when the system doesn't report the end.
+- A tempo change that gets stuck ends with a message.
+- Stop also ends speech preparation that hadn't begun.
+- When a phone call ends, only the book that it interrupted goes on.
+  A book you paused yourself, or one behind an open editor, stays paused.
+  This includes a Pause pressed just as the call came.
+- Cancelling the sleep timer while it is being announced no longer starts playback.
+
+### The iPhone reader
+
+- Previous and Next return to the same words, and no longer skip a passage or land on an empty one.
+- Read All goes on through a long entry of a transcript you edited.
+- Play and the import commands work while a book is still opening, and Go To waits for the book.
+- Book Actions stays with the book you opened it for, even when the next book has started.
+
+### Recording and audio editing
+
+- A punch-in that is interrupted as it starts can be recovered.
+- A recording keeps its markers when its chapter track can't be written.
+- The marker number you hear is the chapter number the saved book uses.
+- Record uses another microphone when the one you chose is gone, and remembers yours.
+- Revert keeps your edits and markers if it fails, and says what happened.
+- Export asks again rather than replace a recording that arrived after you chose the name.
+- The iPhone says whether a save or an export worked, failed or was stopped.
+- Save and Export say how many chapter markers didn't fit into the file.
+- Finding pauses and silence in a long recording is much faster and takes less memory.
+- Pause places no longer drift in recordings at unusual sampling rates, such as 22,050 Hz, where they were off by about eight seconds for each hour.
+- An export or a conversion that you start again after Cancel on the iPhone is no longer stopped by the first one's end.
+- On the Mac, Export no longer opens over a list you have opened meanwhile.
+
+### iPhone Library and drafts
+
+- The Library's search finds episodes and articles by title, downloaded or not.
+- A draft that is too large to open can be shared as a copy, and a draft stays when the saved file can't be opened.
+- Recently Deleted offers the unsaved drafts of books that are gone for good.
+- Edit Interface Text… opens a large file one language at a time.
+- A move that is refused changes nothing, and folders and feeds still open after a sync.
+
+### Feeds
+
+- When a publisher gives an episode's address to another episode, or puts each new episode in the same file, your download, played mark and place stay with their episode, and the new one appears.
+- A played mark you set while a check was being saved stays.
+- Mark Unplayed or Never stops a removal that is being prepared, and a removal that fails leaves the Reading List as it was.
+- A check whose result couldn't be saved is made again, a new feed address gets its own check, and a check cut short on the iPhone says it was stopped.
+- Atom feeds follow the publisher's address for articles and links.
+
+### Sync and Terminal
+
+- Sync goes on, and a new device no longer waits for good, when one of sync's files is lost or the sync folder was emptied.
+- A device restored from a backup reads your other devices' changes again, and your newest choice wins even after sync's clock file was lost.
+- An author or title that came from another device no longer comes back as if you had just typed it.
+- If TextMouth can't open its sync data, it says so and tries again, instead of saying Syncing… for good.
+- If Keep on All Devices can't be saved, TextMouth says so and shows the choice that holds.
+- Sync Now names each device whose changes came.
+- In Terminal on the Mac, `tmouth delete` names a book's other authors too, so you can tell apart two books with the same title and first author.
+
 ## 0.6.21 (December 30, 2026)
 
 The Mac app takes about 0.5 MB more space, and the iPhone app about 0.3 MB more.
