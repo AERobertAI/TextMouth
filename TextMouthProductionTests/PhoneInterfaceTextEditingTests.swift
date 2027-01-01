@@ -114,8 +114,46 @@ final class PhoneInterfaceTextEditingTests: XCTestCase {
 
         // Even a syntactically valid paste cannot change a hidden language.
         let wrong = await reopened.save(#"{"languages":{"en":{"lines":{}}}}"#)
-        guard case .refused = wrong else { return XCTFail("Accepted a different language") }
+        XCTAssertEqual(wrong, .refused(InterfaceTextOverridesWording.fileProblemLine(reason: PhoneFileEditorWording.oneLanguage)))
         XCTAssertEqual(try Data(contentsOf: file), stored)
+    }
+
+    /// The draft of one language can outlive the file, as when the data
+    /// directory is made anew, or find it empty. It still opens in its own
+    /// editor, and only its Save makes the file again.
+    func testALanguagesDraftCanBeSavedWithoutTheFile() async throws {
+        for left in [nil, "", " \n"] as [String?] {
+            let (service, file, _) = try makeService()
+            if let left { try Data(left.utf8).write(to: file) }
+            let document = try await PhoneInterfaceTextEditing.open(service: service, language: "es", scope: .languageOnly).get()
+            XCTAssertEqual(document.kind, .interfaceLanguage("es"))
+            XCTAssertTrue(document.text.contains("Temporizador de apagado"))
+            XCTAssertEqual(try? String(contentsOf: file, encoding: .utf8), left)
+            let saved = await document.save(Self.oneLine)
+            XCTAssertEqual(saved, .saved(announcement: InterfaceTextOverridesWording.inUse(1)))
+            let reopened = try await open(service)
+            XCTAssertEqual(reopened.kind, .interfaceText)
+            XCTAssertTrue(reopened.text.contains("Reloj de sueño"))
+        }
+    }
+
+    /// A file that is too large, and has no languages to show one by one,
+    /// since it isn't JSON or a later TextMouth wrote it, still says its
+    /// size, and stays as it is.
+    func testAnOversizedFileThatCannotBeSplitSaysItsSize() async throws {
+        let limit = PhoneFileEditorLimits.largestTextBytes
+        for start in ["{ not JSON", #"{"version":2,"languages":{}}"#] {
+            let (service, file, _) = try makeService()
+            let data = Data((start + String(repeating: " ", count: limit + 1 - start.utf8.count)).utf8)
+            try data.write(to: file)
+            guard case .failure(let refusal) = await PhoneInterfaceTextEditing.open(service: service, language: "es") else {
+                return XCTFail("Opened \(start)")
+            }
+            XCTAssertEqual(refusal.message, SentenceWording.joined([
+                InterfaceTextOverridesWording.editOpenFailed, PhoneFileEditorWording.tooLarge(bytes: limit + 1, limit: limit)
+            ]))
+            XCTAssertEqual(try Data(contentsOf: file), data)
+        }
     }
 
     /// A valid whole file one UTF-8 byte too large must be refused before

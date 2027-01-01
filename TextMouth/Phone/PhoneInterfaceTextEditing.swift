@@ -86,6 +86,8 @@ enum PhoneInterfaceTextEditing {
             return .saved(announcement: SentenceWording.joined(sentences), includesNotice: !outcome.ignored.isEmpty)
         case .refused(let problem):
             return .refused(InterfaceTextOverridesWording.fileProblemLine(reason: InterfaceTextOverridesWording.reason(problem)))
+        case .notThisLanguage:
+            return .refused(InterfaceTextOverridesWording.fileProblemLine(reason: PhoneFileEditorWording.oneLanguage))
         case .failed(let reason):
             InterfaceTextOverrides.logEditFailure(reason)
             return .refused(InterfaceTextOverridesWording.editFailed)
