@@ -29,6 +29,10 @@ package struct MOBIBook {
         /// The separate author fields, when the file supplied several.
         /// A single display string with commas is never taken apart.
         package var details = NamedDetails()
+        /// Both Kindle formats can supply these without an EPUB package.
+        package var publisher: String?
+        package var publicationDate: String?
+        package var isbn: String?
     }
 
     /// One part of the book's text, as HTML.
@@ -296,19 +300,27 @@ package struct MOBIBook {
                 // The database name spells spaces as underscores.
                 + [database.name.replacingOccurrences(of: "_", with: " ")]
         )
-        let authors = headersInOrder.lazy
-            .map { $0.exthTexts(MOBIHeaders.EXTHType.author).map(cleaned).filter { !$0.isEmpty } }
-            .first { !$0.isEmpty } ?? []
-        let language = headersInOrder.lazy
-            .map { cleaned($0.exthText(MOBIHeaders.EXTHType.language) ?? "") }
-            .first { !$0.isEmpty } ?? ""
+        // A hybrid can repeat the entire credit list in its other half.
+        // Pick the first half that names each field separately.
+        typealias Field = MOBIHeaders.EXTHType
+        func texts(_ type: Int) -> [String] {
+            for header in headersInOrder {
+                let values = header.exthTexts(type).map(cleaned).filter { !$0.isEmpty }
+                if !values.isEmpty { return values }
+            }
+            return []
+        }
         var details = NamedDetails()
-        let names = details.setAuthors(authors)
+        let names = details.setAuthors(texts(Field.author))
+        details.bookDescription = texts(Field.description).first
+        details.subjects = NamedDetails.list(texts(Field.subject))
+        details.setContributors(texts(Field.contributor).map { .init($0) })
         return Metadata(
             title: title,
             author: names.joined(separator: ", "),
-            language: language.isEmpty ? nil : language,
-            details: details
+            language: texts(Field.language).first, details: details,
+            publisher: texts(Field.publisher).first, publicationDate: texts(Field.publicationDate).first,
+            isbn: texts(Field.isbn).first
         )
     }
 

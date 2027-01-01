@@ -29,8 +29,7 @@ struct MetadataReading: Sendable {
     /// What `metadata`, read from `bookID`'s file with an empty fallback
     /// title (`ImportedFileMetadata.read(from:format:fallbackTitle:)`),
     /// names: a title the file names, an author other than the
-    /// placeholder, an EPUB's publisher and publication date where they are
-    /// not empty, and a series, its number, and a narrator.
+    /// placeholder and the publication details and credits it gives.
     init(bookID: UUID, read metadata: ImportedFileMetadata) {
         var named = metadata.details.values
         if !metadata.title.isEmpty {
@@ -40,14 +39,8 @@ struct MetadataReading: Sendable {
             named[.author] = metadata.author
         }
         named[.language] = metadata.language?.nonBlank
-        if let epub = metadata.epub {
-            if !epub.publisher.isEmpty {
-                named[.publisher] = epub.publisher
-            }
-            if !epub.publicationDate.isEmpty {
-                named[.publicationDate] = epub.publicationDate
-            }
-        }
+        named[.publisher] = metadata.publisher?.nonBlank
+        named[.publicationDate] = metadata.publicationDate?.nonBlank
         self.init(bookID: bookID, named: named, authors: metadata.details.authors, narrators: metadata.details.narrators)
     }
 }

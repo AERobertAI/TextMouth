@@ -362,8 +362,8 @@ struct ImportedFileMetadata {
     static let daisyReaderVersion = "1.3.0"
     /// 1.3.0 adds translators, the annotation and subjects (FR133).
     static let fictionBookReaderVersion = "1.3.0"
-    /// MOBI and KFX files may each name several authors separately.
-    static let kindleReaderVersion = "1.1.0"
+    /// 1.2.0 keeps publication details, language and additional credits.
+    static let kindleReaderVersion = "1.2.0"
 
     /// The version of the reader of `format`'s metadata: what a row of that
     /// format is stamped with, and what the launch refresh compares its stamp
@@ -402,9 +402,15 @@ struct ImportedFileMetadata {
     var details = NamedDetails()
     /// Everything an EPUB's package document says about the book.
     var epub: EPUBMetadata?
+    /// Other formats have no package document. Keep absence distinct
+    /// from a known empty field in a fully read EPUB.
+    var publication: BookPublication?
+    var publisher: String? { epub?.publisher ?? publication?.publisher.nonBlank }
+    var publicationDate: String? { epub?.publicationDate ?? publication?.publicationDate.nonBlank }
+    var isbn: String? { epub?.isbn ?? publication?.isbn.nonBlank }
     /// Caption books can name a language without any EPUB metadata.
     var captionLanguage: String? = nil
-    var language: String? { captionLanguage ?? epub?.language }
+    var language: String? { captionLanguage ?? epub?.language ?? publication?.language.nonBlank }
     /// Audio tags, for an audio file.
     var audioAlbum: String?
     var audioGenre: String?
@@ -459,6 +465,15 @@ struct ImportedFileMetadata {
             if let first = details.authors?.first { metadata.author = first }
             else if !author.isEmpty { metadata.author = author }
             metadata.details = details
+        }
+
+        /// MOBI and KFX present the same metadata to the library.
+        func adoptKindle(_ named: MOBIBook.Metadata) {
+            adopt(title: named.title, author: named.author, details: named.details)
+            metadata.publication = BookPublication(
+                publisher: named.publisher ?? "", publicationDate: named.publicationDate ?? "",
+                language: named.language ?? "", isbn: named.isbn ?? ""
+            )
         }
 
         switch format {
@@ -535,7 +550,7 @@ struct ImportedFileMetadata {
             // that is protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try MOBIParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author, details: named.details)
+                adoptKindle(named)
             }
         case .kfx:
             // Title and author from the book's metadata fragment (FMT52).
@@ -543,7 +558,7 @@ struct ImportedFileMetadata {
             // protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author, details: named.details)
+                adoptKindle(named)
             }
         case .email:
             // A single message names its book. A mailbox keeps its filename.
@@ -1805,9 +1820,9 @@ enum FileImportService {
                 audioAlbum: metadata.audioAlbum,
                 audioGenre: metadata.audioGenre,
                 audioYear: metadata.audioYear,
-                epubPublisher: metadata.epub?.publisher,
-                epubPublicationDate: metadata.epub?.publicationDate,
-                epubISBN: metadata.epub?.isbn,
+                epubPublisher: metadata.publisher,
+                epubPublicationDate: metadata.publicationDate,
+                epubISBN: metadata.isbn,
                 epubLanguage: metadata.language,
                 epubIdentifier: metadata.epub?.identifier,
                 epubVersion: metadata.epub?.epubVersion,

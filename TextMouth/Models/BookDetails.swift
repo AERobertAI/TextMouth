@@ -10,6 +10,7 @@ struct BookPublication: Equatable, Codable, Sendable {
     var publisher = ""
     var publicationDate = ""
     var language = ""
+    var isbn = ""
 
     /// Validate only a change. Some books name a language in words,
     /// and opening one must never block a save of another field.
