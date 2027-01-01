@@ -7,3 +7,5 @@ Read fix-wave.md beside this file and B481.
 3. B493. Opening the text or audio editor must cancel automatic playback over the editor even when the reader is already paused for a call.
    Keep both fixes isolated and retain the same simulated interfaces.
    Use the latest draft branch for comparison when checking editor wiring.
+4. B497. Preserve the advertised sleep timer gesture when its completing command is Pause.
+   Keep the real deferred Pause tests and avoid running the command itself in the synchronous callback.
