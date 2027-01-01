@@ -594,6 +594,17 @@ class ListSenderTests(remote_case.RemoteTestCase):
         with self.assertRaisesRegex(github_run.RemoteFailure, "rev-parse failed"):
             pushed("0" * 40)
 
+    def test_the_copy_that_judges_a_part_holds_no_archive_and_nothing_unread(self):
+        """Each version's took 105 MB, half of it the archive it came from (TL140)."""
+        for name in ("Scripts/agents/tool.py", "Scripts/agents/briefs/old.md", "Scripts/l10n/reviews/es.json"):
+            head = self.commit(name, "text")
+        folder = self.folder / "copy"
+        folder.mkdir()
+        github_run.export(self.repo, head, ["Scripts"], folder)
+        self.assertEqual([str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file()], ["Scripts/agents/tool.py"])
+        with self.assertRaisesRegex(github_run.RemoteFailure, "can't be copied: .*Nowhere"):
+            github_run.export(self.repo, head, ["Nowhere"], folder)
+
     def test_a_test_class_that_the_version_does_not_have_is_refused_before_anything_is_sent(self):
         self.github()
         head = self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")

@@ -1225,12 +1225,17 @@ def has_sender(destination):
         return True
 
 
+# Old briefs and reviews of translations: more than half of Scripts, and nothing that a script reads to judge a part.
+UNREAD = (":(exclude)Scripts/agents/briefs", ":(exclude)Scripts/l10n/reviews")
+
+
 def export(cwd, source, names, folder):
-    """Puts the files `names` of `source`, a commit or tree, into the empty `folder`."""
-    git(cwd, "archive", "--format=tar", f"--output={folder}/files.tar", source, "--", *names)
-    unpacked = call(["tar", "-xf", "files.tar"], cwd=folder)
-    if unpacked.returncode:
-        raise RemoteFailure(f"the files of {source[:9]} can't be unpacked: {unpacked.stderr.strip()[:300]}")
+    """Copies the files `names` of `source`, a commit or tree, into the empty `folder`, all but UNREAD's. They go from git to tar
+    through a pipe, so that no archive lies beside them (TL140)."""
+    copied = call(["bash", "-o", "pipefail", "-c", 'git archive --format=tar "${@:2}" | tar -xf - -C "$1"', "export", str(folder),
+                   source, "--", *names, *UNREAD], cwd=cwd)
+    if copied.returncode:
+        raise RemoteFailure(f"the files of {source[:9]} can't be copied: {copied.stderr.strip()[:300]}")
 
 
 def check_bench(cwd, source, listed):
