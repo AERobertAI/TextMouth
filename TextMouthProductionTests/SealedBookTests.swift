@@ -150,6 +150,17 @@ final class SealedBookTests: XCTestCase {
         XCTAssertNil(publicDetails.sourceISBN)
         XCTAssertTrue(publicDetails.credits.isEmpty)
         XCTAssertNil(publicDetails.bookDescription)
+        // The book's public sheet may still have the row or the file
+        // details from before Protect. Neither may add a private credit.
+        for info in [LibraryBookInfo.simple, .epub(book.storedEPUBMetadata, isCloudOnly: false)] {
+            let layout = BookSettingsLayout(of: stale, info: info)
+            let details = try XCTUnwrap(layout.sections.first { $0.part == .details })
+            let values = details.rows.compactMap { row -> String? in
+                if case .fact(let detail) = row { return detail.value }
+                return nil
+            }
+            XCTAssertEqual(values, [book.title, book.author])
+        }
         XCTAssertNil(moved.skippedHeadings)
         let bytes = try LibraryPersistenceService.encodedIndex(received.library)
         for word in ["Adjacent88", "PrivatePublisher92", "Skipped93", "PrivateCoauthor94", "PrivateReader95",

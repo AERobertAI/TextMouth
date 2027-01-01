@@ -153,6 +153,14 @@ struct BookSettingsLayout: Equatable, Sendable {
                 BookInfoDetail(label: BookDetailsWording.contributor, value: CountWording.list(contributors)),
             ]
         }
+        // A sheet may still hold the plain file's metadata just as its
+        // protected replacement arrives. Use only the two public names.
+        if book.isProtectedForDisplay {
+            return [
+                BookInfoDetail(label: Words.titleField, value: book.title),
+                BookInfoDetail(label: Words.authorField, value: Book.displayAuthor(book.author)),
+            ].filter { !$0.value.isEmpty }
+        }
         let facts: [BookInfoDetail] = switch info {
         case .epub(let metadata, _):
             common(author: .init(label: Words.authorField, value: metadata.author), metadata.details, metadata.publication) + [
