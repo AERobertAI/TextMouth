@@ -206,7 +206,11 @@ test("Library: nested folders → subfolder query → delete cascade") {
     try assertEqual(subs.count, 2)
 
     // Delete parent folder → books and subfolders reparent to root (default destination)
-    let genreFolder = library.folders.first { $0.name == "Genre" && $0.parentPath.isEmpty }!
+    // The subfolder count alone cannot show whether their parent was kept.
+    let genreFolder = try requireScenarioValue(
+        library.folders.first { $0.name == "Genre" && $0.parentPath.isEmpty },
+        "Missing parent folder"
+    )
     library.removeFolder(id: genreFolder.id, movingContentsTo: "")
 
     try assertEqual(library.folders.count, 2, "SciFi and Fantasy should be reparented to root")
@@ -536,7 +540,7 @@ test("BookInfo: backward-compatible decode from minimal JSON") {
         "bookmarks": []
     }
     """
-    let data = json.data(using: .utf8)!
+    let data = Data(json.utf8)
     let decoder = JSONDecoder()
     decoder.dateDecodingStrategy = .iso8601
     let info = try decoder.decode(BookInfo.self, from: data)
