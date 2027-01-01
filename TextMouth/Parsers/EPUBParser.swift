@@ -346,6 +346,13 @@ package enum EPUBParser {
         return (archive, opfPath, opfData)
     }
 
+    /// The document that the EPUB at `url` is read from in place of each
+    /// picture or other file with a text alternative, by archive paths.
+    /// - Throws: what `openPackage(at:)` throws.
+    package static func textAlternatives(ofBookAt url: URL) throws -> [String: String] {
+        try openPackage(at: url).opfData.fallbackPaths
+    }
+
     /// Resolve EPUB alternatives once, so the text, pictures, equations and
     /// narration all use the same documents. Other users of the package
     /// format, such as eBraille, still read the spine exactly as written.
