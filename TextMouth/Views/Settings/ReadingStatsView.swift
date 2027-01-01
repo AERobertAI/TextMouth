@@ -84,8 +84,11 @@ struct ReadingStatsView: View {
                             Spacer()
                             Text(entry.dateFinished, style: .date).secondaryCaption()
                         }
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(ReadingStatsViewWording.finishedRowLabel(title: entry.title, date: entry.dateFinished))
+                        // The sentence already includes the date. Give it its
+                        // own text element, independent of the date's label.
+                        .accessibilityRepresentation {
+                            Text(verbatim: ReadingStatsViewWording.finishedRowLabel(title: entry.title, date: entry.dateFinished))
+                        }
                     }
                 } header: {
                     Text(ReadingStatsViewWording.recentlyFinishedHeader)
@@ -149,8 +152,13 @@ struct ReadingStatsTileRow: View {
                 }
             }
         }
-        .accessibilityLabel(wording.accessibilityLabel)
-        .accessibilityIdentifier(tile.accessibilityIdentifier)
+        // A label override on a grouped form row can make SwiftUI ask
+        // AppKit for the label it is already resolving (B500). Expose a
+        // single static text instead. Its identity stays fixed on a tick.
+        .accessibilityRepresentation {
+            Text(verbatim: wording.accessibilityLabel)
+                .accessibilityIdentifier(tile.accessibilityIdentifier)
+        }
     }
 }
 

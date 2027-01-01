@@ -375,8 +375,11 @@ Reset to Defaults, at the end of the Mac's Sounds tab and of Sounds on the iPhon
 ## Books Finished and listening time
 <!-- id: books-finished-listening-time; keys: reading_stats.json, streak, Recently Finished, Today, This Week, All Time, sleep; src: TextMouth/Views/Settings/ReadingStatsView.swift, TextMouth/Models/ReadingStatsTile.swift, TextMouth/Services/ReadingStatsService.swift -->
 
-The Stats tab's Books Finished This Year and Books Finished All Time count text books, audiobooks, and podcast episodes apart as well as together, under each count and spoken with it as one sentence, as in "7 books finished this year: 4 text books, 2 audiobooks, and 1 podcast episode".
-On the iPhone the same figures are in Settings, under Statistics, in Reading Statistics.
+In Settings, open Stats on the Mac or Reading Statistics under Statistics on the iPhone.
+VoiceOver reads each figure as one sentence.
+Listening times refresh silently every 30 seconds.
+Read the row again to hear the new time.
+Books Finished This Year and Books Finished All Time show a total and a count for each kind, such as "7 books finished this year: 4 text books, 2 audiobooks, and 1 podcast episode".
 An article from a feed counts as a text book.
 A book finished before TextMouth counted kinds counts by its kind while it is in the library, and among other books once it has left.
 Books Finished counts each book once, however often it is finished, in the year it was first finished, and a rewind that replays a finished book's end counts nothing.
@@ -386,7 +389,7 @@ Once on each device, after a launch's maintenance that has read reading_stats.js
 It keeps the date the book was last opened, so Recently Opened, the Last Opened sort, and Speak Info stay as they were.
 While the statistics file is missing or cannot be read, nothing is moved, and the first launch that reads it makes the move.
 A book whose record is only in the cloud, or that is open in a window, waits for a later launch, and one whose content index disagrees with its row is left where it is.
-The time the Mac sleeps with a book playing is never counted as listening: not in Today, This Week, All Time, the streak, or the book's total.
+TextMouth excludes the time your Mac sleeps from all listening totals and streaks.
 
 ## Restart timer gesture note
 <!-- id: restart-timer-gesture-note; keys: restartTimerGestureEnabled, restartTimerGesturePattern, Restart Sleep Timer, bluetooth, media gesture, Miscellaneous tab; src: TextMouth/Views/Settings/MiscellaneousSettingsView.swift -->

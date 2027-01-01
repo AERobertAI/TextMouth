@@ -150,6 +150,37 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         XCTAssertFalse(sheet.waitForExistence(timeout: 3), "A panel came up by itself:\n\(app.debugDescription)")
     }
 
+    /// Ask for the Stats tree from another process, as VoiceOver does
+    /// (B500). The hosted test exercises the same rows with a finished
+    /// book and a live refresh. This one includes the Settings toolbar.
+    func testOpeningStatsInSettingsExposesAllSixFigures() throws {
+        let app = try launch()
+        continueAfterFailure = false
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: Self.patience), "No Library window")
+        let identifiers = [
+            "today", "thisWeek", "allTime", "currentStreak", "booksFinishedThisYear", "booksFinishedAllTime",
+        ].map { "readingStats." + $0 }
+        let stats = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label == %@ OR title == %@", "Stats", "Stats")
+        ).firstMatch
+        let today = app.descendants(matching: .any).matching(identifier: "readingStats.today").firstMatch
+
+        // Check a fresh window and a return to the tab remembered by Settings.
+        for _ in 0..<2 {
+            app.typeKey(",", modifierFlags: .command)
+            XCTAssertTrue(stats.waitForExistence(timeout: 20), app.debugDescription)
+            stats.click()
+            XCTAssertTrue(today.waitForExistence(timeout: 20), app.debugDescription)
+            let rows = try FormattedTreeSample.elements(below: app).filter { identifiers.contains($0.identifier) }
+            XCTAssertEqual(rows.map(\.identifier), identifiers, FormattedTreeSample.described(rows))
+            for row in rows {
+                XCTAssertFalse(FormattedTreeSample.words(of: row).isEmpty, row.identifier)
+            }
+            app.typeKey("w", modifierFlags: .command)
+            XCTAssertTrue(today.waitForNonExistence(timeout: 20), "Stats stayed open")
+        }
+    }
+
     /// Makes the choice of Formatted Text with `choice`, called `way` in the log, checks that the page comes, and leaves the
     /// reader in Plain Text for the next.
     private func choose(_ way: String, in app: XCUIApplication, by choice: () -> Void) {

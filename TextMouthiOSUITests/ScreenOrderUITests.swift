@@ -235,6 +235,27 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     // MARK: - Settings
 
+    /// The Mac and iPhone share these rows (B500). Reading Statistics
+    /// should expose one complete phrase for each figure, in screen order.
+    func testReadingStatisticsSpeaksEachFigureOnceAndReturnsToSettings() throws {
+        // A fresh sandbox makes even the all-time counts predictable.
+        let app = try launch(sendingBookAt: nil, settingsAt: .storage)
+        openSettings(in: app)
+        let title = "Reading Statistics"
+        let bar = app.navigationBars[title]
+        try pressInSettings(title, until: bar, in: app)
+        let expected = [
+            "Listening time today: 0 seconds", "Listening time this week: 0 seconds",
+            "Total listening time: 0 seconds", "Current listening streak: 0 days",
+            "0 books finished this year", "0 books finished all time",
+        ]
+        XCTAssertTrue(app.staticTexts["readingStats.today"].appears(within: Self.patience), app.debugDescription)
+        let elements = try elementsInOrder(of: app)
+        XCTAssertEqual(elements.map(\.label).filter { expected.contains($0) }, expected, Self.describe(elements))
+        tap(bar.buttons.element(boundBy: 0), until: app.navigationBars["Settings"], in: app, what: "Back to Settings")
+        leaveSettings(in: app)
+    }
+
     /// Settings, pushed from the Library, reads its rows in the spec's order
     /// (under "Settings", "VoiceOver's order"). The list is longer than the
     /// screen, so the screen is read, scrolled a page, and read again until

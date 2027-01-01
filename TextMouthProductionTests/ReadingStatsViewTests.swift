@@ -1,3 +1,4 @@
+import ApplicationServices
 import Combine
 import SwiftUI
 import XCTest
@@ -13,11 +14,9 @@ import XCTest
 ///
 /// The hosted tests render the pane offscreen in a window that is never
 /// shown, with a clock the test sets by hand and ticks the test sends.
-/// SwiftUI builds the accessibility elements of the pane's text only for
-/// a connected assistive app, which these runs never have, so the tests
-/// watch the pane through its clock instead: the pane reads the clock
-/// once each time it reads its figures, so the clock's readings show when
-/// the pane refreshed and for which instant.
+/// The clock records when the pane reads its figures and for which instant.
+/// On GitHub an accessibility client also reads the grouped Settings form,
+/// including the words that replace each tile's visible digits.
 ///
 /// Each test that needs statistics drives its own service over a disposable
 /// statistics file under the isolated test data root, and explicit times
@@ -159,6 +158,77 @@ final class ReadingStatsViewTests: XCTestCase {
             "readingStats.today", "readingStats.thisWeek", "readingStats.allTime",
             "readingStats.currentStreak", "readingStats.booksFinishedThisYear", "readingStats.booksFinishedAllTime",
         ])
+    }
+
+    // MARK: - VoiceOver
+
+    /// Ask for the same attributes together that a screen reader needs when
+    /// entering Stats. A regression can overflow the test host's stack (B500).
+    @MainActor
+    func testVoiceOverReadsTheGroupedStatsPaneAndItsRefreshedValues() throws {
+        try TestMachine.skipUnlessGitHubRunner("A recursive Stats accessibility label can exhaust the main stack")
+        let service = makeService()
+        // A known kind adds a second line to each book count. The same
+        // fixed date as the clock keeps both counts in the same year.
+        let entry = FinishedBookEntry(bookID: UUID().uuidString, title: "Test book", dateFinished: noon, kind: .text)
+        service.stats.finishedBooks = [entry]
+        let finished = ReadingStatsViewWording.finishedRowLabel(title: entry.title, date: entry.dateFinished)
+        service.startSession(bookID: UUID(), at: noon)
+        let clock = ManualClock(now: noon + 31)
+        let ticks = PassthroughSubject<Void, Never>()
+        let size = SettingsView.windowSize
+        let pane = ReadingStatsView(statsService: service, clock: { clock.read() }, refreshTicks: ticks.eraseToAnyPublisher())
+            .formStyle(.grouped)
+            .frame(width: size.width, height: size.height)
+
+        try withHostedView(pane, size: size, until: { _ in !clock.readings.isEmpty }) { host in
+            waitUntilQuiet(host, clock: clock)
+            let before = try spokenRows(in: host)
+            checkRows(before, against: ReadingStatsFigures(service: service, at: clock.now), finished: finished)
+
+            // The refresh must replace the spoken times without adding a
+            // second element for the old value or losing the book's date.
+            let readings = clock.readings.count
+            clock.now += ReadingStatsView.refreshInterval
+            ticks.send()
+            XCTAssertTrue(waitForReading(after: readings, in: host, clock: clock))
+            let after = try spokenRows(in: host)
+            checkRows(after, against: ReadingStatsFigures(service: service, at: clock.now), finished: finished)
+            XCTAssertNotEqual(before, after)
+        }
+    }
+
+    /// One element as the accessibility client read it. Keep the fields
+    /// separate so a title repeated as a value cannot pass as one reading.
+    private struct SpokenRow: Equatable {
+        let identifier: String
+        let words: [String]
+    }
+
+    /// Exercise AppKit's multi-attribute entry point, including labels
+    /// that a lookup by identifier alone would read past.
+    @MainActor
+    private func spokenRows(in host: NSView) throws -> [SpokenRow] {
+        let attributes = [kAXDescriptionAttribute, kAXTitleAttribute, kAXValueAttribute]
+        return try clientElements(in: host).map { control in
+            var values: CFArray?
+            let result = AXUIElementCopyMultipleAttributeValues(control.element, attributes as CFArray, [], &values)
+            XCTAssertEqual(result, .success)
+            let fields = try XCTUnwrap(values as? [Any])
+            let words = fields.compactMap { $0 as? String }.filter { !$0.isEmpty }
+            return SpokenRow(identifier: control.accessibilityIdentifier(), words: words)
+        }
+    }
+
+    /// Require one complete reading per figure, including its detail, and
+    /// one reading of the book title with its finish date.
+    @MainActor
+    private func checkRows(_ rows: [SpokenRow], against figures: ReadingStatsFigures, finished: String) {
+        for tile in ReadingStatsTile.allCases {
+            let matches = rows.filter { $0.identifier == tile.accessibilityIdentifier }
+            XCTAssertEqual(matches.map(\.words), [[tile.wording(for: figures).accessibilityLabel]], "\(tile): \(rows)")
+        }
+        XCTAssertEqual(rows.filter { $0.words == [finished] }.count, 1, "\(rows)")
     }
 
     // MARK: - Figures
