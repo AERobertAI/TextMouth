@@ -187,7 +187,8 @@ enum FormattedTextScript {
     ///   `aria-current="location"` on the sentence's block when `mark` is
     ///   true and on no block when it is false, and, when `scroll` is true,
     ///   brings the sentence into view if it is not, or the word of one that
-    ///   is longer than the view. The
+    ///   is longer than the view: in each box of a book's page that scrolls
+    ///   by itself, and in the window. The
     ///   app marks the block only while the book rests (B58), since the
     ///   iPhone's VoiceOver says "Current location" at each change of the
     ///   mark. It answers the number of the block marked, or -1. Setting and
@@ -267,8 +268,8 @@ enum FormattedTextScript {
     ///   answers VoiceOver's question about the focus only from then on.
     ///   `block` is the page's clock then, in milliseconds since 1970, for a
     ///   measurement to lay beside the time of VoiceOver's question.
-    /// - `scroll`: the person scrolled the page (not this script), at most
-    ///   once a second.
+    /// - `scroll`: the person scrolled the page or a box in it (not this
+    ///   script), at most once a second.
     /// - `part`: Previous part (`block` -1) or Next part (`block` 1), or
     ///   Previous page or Next page in their place, was pressed, by a click
     ///   of any kind: the buttons are buttons, so VoiceOver's press, a
@@ -304,7 +305,7 @@ enum FormattedTextScript {
       let lastScrollPost = -1000;
       // The step `reveal` scrolled last, from where and how far, until the
       // page moves.
-      let lastStep = '';
+      const lastSteps = new Map();
       // Document changes seen: aria-current's, and all others.
       let currentChanges = 0;
       let otherChanges = 0;
@@ -1114,34 +1115,56 @@ enum FormattedTextScript {
         return near < edge ? toStart : Math.min(toStart, far - size + margin(size));
       }
 
-      // Scrolls just far enough to bring a sentence into view, when it is
-      // not. One the view has no room for is followed word by word; where
-      // the word has no place in the page, any part of the sentence will
-      // do. Vertical lines, as a Japanese novel's, follow each other
-      // sideways, most of them from the right.
+      // Brings a sentence into view: first in each box around it that
+      // scrolls by itself (a poem's or a wide table's in a web page), from
+      // the innermost out, then in the window (FU146).
       function reveal(sentenceRange, wordRange) {
-        const {innerWidth: width, innerHeight: height} = window;
-        const {writingMode, direction} = getComputedStyle(document.body || document.documentElement);
+        let element = (wordRange || sentenceRange).startContainer.parentElement;
+        for (; element && element !== document.scrollingElement; element = element.parentElement) {
+          const {overflowX, overflowY} = getComputedStyle(element);
+          if (!/auto|scroll/.test(overflowX + overflowY)) { continue; }
+          const {left, top} = element.getBoundingClientRect();
+          const {clientLeft, clientTop, clientWidth, clientHeight} = element;
+          revealIn(element, left + clientLeft, top + clientTop, clientWidth, clientHeight, sentenceRange, wordRange);
+        }
+        revealIn(window, 0, 0, window.innerWidth, window.innerHeight, sentenceRange, wordRange);
+      }
+
+      // Scrolls `view`, `width` by `height` from `left` and `top`, just far
+      // enough to bring a sentence into it, when it is not. One it has no
+      // room for is followed word by word; where the word has no place in
+      // the page, any part of the sentence will do. Vertical lines, as a
+      // Japanese novel's, follow each other sideways, most of them from the
+      // right.
+      function revealIn(view, left, top, width, height, sentenceRange, wordRange) {
+        const {writingMode, direction} = getComputedStyle(view === window ? document.body || document.documentElement : view);
         const isVertical = writingMode !== 'horizontal-tb';
         const room = (size, isAlong) => isAlong ? size - 2 * margin(size) : size;
-        let box = sentenceRange.getBoundingClientRect();
+        const inView = (range) => {
+          const box = range.getBoundingClientRect();
+          return new DOMRect(box.x - left, box.y - top, box.width, box.height);
+        };
+        let box = inView(sentenceRange);
         if (box.width > room(width, isVertical) || box.height > room(height, !isVertical)) {
           const isPartlyShown = box.bottom > 0 && box.top < height && box.right > 0 && box.left < width;
           if (!wordRange && isPartlyShown) { return; }
-          box = (wordRange || sentenceRange).getBoundingClientRect();
+          box = inView(wordRange || sentenceRange);
         }
         const down = onward(box.top, box.bottom, height, !isVertical);
         const isFromRight = isVertical ? writingMode.endsWith('-rl') : direction === 'rtl';
         const across = isFromRight
           ? -onward(width - box.right, width - box.left, width, isVertical)
           : onward(box.left, box.right, width, isVertical);
-        // A step that the page's end stopped is not tried again at every
+        // A step that the view's end stopped is not tried again at every
         // word: it would pass for a scroll, and hide the person's own.
-        const step = [window.scrollX, window.scrollY, across, down].join();
-        if ((Math.abs(across) < 1 && Math.abs(down) < 1) || step === lastStep) { return; }
-        lastStep = step;
-        ownScroll = performance.now();
-        window.scrollBy(across, down);
+        const place = () => view === window ? [view.scrollX, view.scrollY].join() : [view.scrollLeft, view.scrollTop].join();
+        const before = place();
+        const step = [before, across, down].join();
+        if ((Math.abs(across) < 1 && Math.abs(down) < 1) || step === lastSteps.get(view)) { return; }
+        lastSteps.set(view, step);
+        // At once: the next view is measured with the words in their new place.
+        view.scrollBy({left: across, top: down, behavior: 'instant'});
+        if (view === window || place() !== before) { ownScroll = performance.now(); }
       }
 
       function show(s0, s1, w0, w1, scroll, mark, paintsWord = true) {
@@ -1424,14 +1447,15 @@ enum FormattedTextScript {
       // when VoiceOver asks where the focus is (B290). The message carries
       // the page's clock, which no message's way to the app delays.
       window.addEventListener('focus', () => post('live', Date.now()));
+      // `capture`: a box's own scroll reaches no other listener here.
       window.addEventListener('scroll', () => {
-        lastStep = '';
+        lastSteps.clear();
         const now = performance.now();
         // A scroll just after this script's own is its own.
         if (now - ownScroll < 300 || now - lastScrollPost < 1000) { return; }
         lastScrollPost = now;
         post('scroll', -1);
-      }, {passive: true});
+      }, {passive: true, capture: true});
 
       window.textmouth = {
         setup: setup, show: show, focusBlock: focusBlock, tellOfSwipes: tellOfSwipes, namePages: namePages, state: state,

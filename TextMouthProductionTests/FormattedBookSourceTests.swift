@@ -528,6 +528,34 @@ final class FormattedBookSourceTests: XCTestCase {
         }
     }
 
+    /// A box that scrolls by itself, as a poem's or a wide table's in a web page, brings the spoken sentence into view like the
+    /// window, which alone moved. One in another moves first, and a person's own scroll of a box counts as one (FU146).
+    @MainActor
+    func testABoxThatScrollsFollowsTheSpokenSentence() async throws {
+        let lines = (0..<40).map { "Line \($0) of the poem." }
+        let text = lines.joined(separator: "\n\n")
+        let start = text.utf16Offset(of: try XCTUnwrap(text.range(of: lines[30])).lowerBound)
+        let html = lines.map { "<p>\($0)</p>" }.joined()
+        for (outer, inner) in [("", "height: 120px; overflow: auto"), ("height: 200px; overflow-y: scroll", "height: 90px; overflow: auto"),
+                               ("", "height: 120px; overflow: auto; scroll-behavior: smooth")] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("""
+                <!DOCTYPE html><html><body><div style="\(outer)"><div style="height: 300px"></div><div id="box" style="\(inner)">\(html)</div>
+                <div style="height: 900px"></div></div></body></html>
+                """, reading: text, in: page)
+            let sight = await page.script("""
+                textmouth.show(start, start + 20, start, start + 4, true, false);
+                const line = document.querySelectorAll('#box p')[30].getBoundingClientRect();
+                return [document.getElementById('box'), document.getElementById('box').parentElement, document.documentElement].map((view) => {
+                  const box = view === document.documentElement ? {top: 0, bottom: innerHeight} : view.getBoundingClientRect();
+                  return line.top >= box.top && line.bottom <= box.bottom;
+                });
+                """, ["start": start]) as? [Bool]
+            XCTAssertEqual(sight, [true, true, true], inner)
+        }
+    }
+
     /// "Back to top" in a web page goes to `#top`, which is its beginning though no element has that name.
     @MainActor
     func testALinkToTheTopGoesToThePagesBeginning() async throws {
