@@ -190,7 +190,7 @@ extension AudioEditorModel {
     /// `format`, the book's own file left as it is; says the result. With
     /// `exportsLabels`, the chapter markers and the markers go beside it as
     /// an Audacity label file (FMT06, `exportLabels(beside:)`).
-    func export(as format: AudioExportFormat, to url: URL) async {
+    func export(as format: AudioExportFormat, to url: URL, replacing approved: BookExportService.ItemIdentity? = nil) async {
         guard beginWork() else { return }
         defer { isWorking = false }
         if playing == .previewing {
@@ -204,7 +204,7 @@ extension AudioEditorModel {
         announce(detail)
         defer { endProgress() }
         do {
-            let outcome = try await session.export(to: url, as: format, progress: progressReporter())
+            let outcome = try await session.export(to: url, as: format, replacing: approved, progress: progressReporter())
             endProgress()
             announce(exportLabelsIfAsked(beside: url) + markersLeftOut(outcome.chapterMarkersLeftOut, count: chapters.count))
         } catch {

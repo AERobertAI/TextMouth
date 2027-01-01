@@ -283,7 +283,8 @@ final class AudioEditorSavingTests: XCTestCase {
         model.exportsLabels = true
         let ferry = folder.appendingPathComponent("Ferry.wav")
         await model.export(as: .wav, to: ferry)
-        await model.export(as: .wav, to: ferry)
+        let approved = try XCTUnwrap(BookExportService.ItemIdentity(ofItemAt: ferry))
+        await model.export(as: .wav, to: ferry, replacing: approved)
 
         let expected = "0.000000\t0.000000\tQuay\n1.500000\t1.500000\tMarker 1\n2.500000\t2.500000\tLock\n"
         XCTAssertEqual(try String(contentsOf: folder.appendingPathComponent("Ferry.txt"), encoding: .utf8), expected)
@@ -342,6 +343,81 @@ final class AudioEditorSavingTests: XCTestCase {
         XCTAssertEqual(Double(exported.length) / exported.fileFormat.sampleRate, 5, accuracy: 0.001)
         XCTAssertEqual(try Data(contentsOf: harness.fixture.book.bookFileURL), before, "the book's own file changed")
         XCTAssertTrue(model.session.hasUnsavedEdits)
+    }
+
+    /// What Save saw is the only file a later Replace can cover. A newly
+    /// arrived file can have the same size and date as the one approved.
+    func testMacExportHonorsTheChoiceMadeBeforeRendering() async throws {
+        let harness = try await openRamp(seconds: 2)
+        let model = harness.model
+        let folder = try makeSandboxDirectory("export-choice")
+        let choice = AudioEditorReplacement(fileExtension: "wav")
+        let destination = folder.appendingPathComponent("Take.wav")
+        let audio = harness.fixture.book.bookFileURL
+        let original = try Data(contentsOf: audio)
+        model.exportsLabels = true
+        model.addMarker()
+        await model.session.markersKept()
+        let markers = model.markers
+        let manager = FileManager.default
+        let arrival = Data("incoming".utf8)
+
+        // AppKit still has to append the extension. A new file arriving
+        // before the panel returns never gains replacement permission.
+        choice.consider("Take", in: folder)
+        try arrival.write(to: destination, options: .withoutOverwriting)
+        XCTAssertNil(choice.replacement(at: destination))
+        await model.export(as: .wav, to: destination, replacing: choice.replacement(at: destination))
+        XCTAssertTrue(model.lastMessage.hasPrefix("The audio couldn't be exported."))
+        XCTAssertEqual(try Data(contentsOf: destination), arrival)
+
+        // An existing file is now approved, but changes during the work.
+        choice.consider("Take", in: folder)
+        let approved = try XCTUnwrap(choice.replacement(at: destination))
+        let date = try XCTUnwrap(try destination.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)
+        let next = Data("new take".utf8)
+        try next.write(to: destination, options: .atomic)
+        try manager.setAttributes([.modificationDate: date], ofItemAtPath: destination.path)
+        await model.export(as: .wav, to: destination, replacing: approved)
+        XCTAssertTrue(model.lastMessage.hasPrefix("The audio couldn't be exported."))
+        XCTAssertEqual(try Data(contentsOf: destination), next)
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["Take.wav"])
+        XCTAssertEqual(model.markers, markers)
+        XCTAssertEqual(try Data(contentsOf: audio), original)
+
+        // With fresh consent, a missing source still leaves this take and
+        // writes no label file. A retry exports both after it returns.
+        choice.consider("Take.wav", in: folder)
+        let current = try XCTUnwrap(choice.replacement(at: destination))
+        let away = harness.fixture.package.appendingPathComponent("away.wav")
+        try manager.moveItem(at: audio, to: away)
+        await model.export(as: .wav, to: destination, replacing: current)
+        try manager.moveItem(at: away, to: audio)
+        XCTAssertTrue(model.lastMessage.hasPrefix("The audio couldn't be exported."))
+        XCTAssertEqual(try Data(contentsOf: destination), next)
+        XCTAssertEqual(try manager.contentsOfDirectory(atPath: folder.path), ["Take.wav"])
+        await model.export(as: .wav, to: destination, replacing: current)
+        XCTAssertEqual(model.lastMessage, AudioEditorWording.exported(file: "Take.wav", labels: "Take.txt"))
+        XCTAssertEqual(try AVAudioFile(forReading: destination).length, 16_000)
+        XCTAssertEqual(model.markers, markers)
+    }
+
+    /// Once the audio is delivered a label failure must say what *did*
+    /// get saved. A dangling link occupies the name without a file there.
+    func testFailedLabelsLeaveAnAccurateExportAnnouncement() async throws {
+        let harness = try await openRamp(seconds: 2)
+        let model = harness.model, folder = try makeSandboxDirectory("export-label-refusal")
+        let audio = folder.appendingPathComponent("Excerpt.wav"), labels = folder.appendingPathComponent("Excerpt.txt")
+        let absent = folder.appendingPathComponent("missing.txt")
+        try FileManager.default.createSymbolicLink(at: labels, withDestinationURL: absent)
+        model.addMarker()
+        model.exportsLabels = true
+        await model.export(as: .wav, to: audio)
+        XCTAssertEqual(try AVAudioFile(forReading: audio).length, 16_000)
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: labels.path), absent.path)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: absent.path))
+        XCTAssertTrue(model.lastMessage.hasPrefix("Exported “Excerpt.wav”, but its labels couldn't be written."))
+        XCTAssertEqual(model.markers.count, 1)
     }
 
     // MARK: - Reverting and Discarding

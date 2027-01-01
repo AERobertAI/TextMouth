@@ -143,6 +143,65 @@ final class AudioSectionSaveTests: XCTestCase {
         }
     }
 
+    /// Simulate a provider taking the name at every boundary, including
+    /// inside the final delivery. Nothing in the source book is a receipt
+    /// for an export. Even after a refusal it must still be editable (B469).
+    func testOnlyAFreeNameReceivesAnEditedRecording() async throws {
+        enum Step: CaseIterable { case picked, noScratch, rendering, delivery, refused, done }
+        let (library, book, package) = try sectionBook()
+        let folder = package.deletingLastPathComponent()
+        let file = "audio/a.wav", recording = package.appendingPathComponent(file)
+        let history = AudioEditPackage.historyURL(in: package)
+        let rival = Data("Another recording".utf8)
+        var random = SeededGenerator(state: 469)
+        try await withSession(of: book, audioFile: file, in: library) { session in
+            try await session.perform(.trimStart(to: 0.25))
+            try await session.perform(.setChapter(at: 0, title: "Test"))
+            session.keepMarkers([.init(id: UUID(), time: 0, name: "Start")])
+            await session.markersKept()
+            let before = try [recording, history].map { try Data(contentsOf: $0) }
+            for step in Step.allCases.shuffled(using: &random) {
+                let target = folder.appendingPathComponent("\(step).wav")
+                let scratch = folder.appendingPathComponent("private-\(step)")
+                if step == .picked { try rival.write(to: target, options: .withoutOverwriting) }
+                let delivery = BookExportDelivery(makeScratchFolder: { _ in
+                    if step == .noScratch { throw CocoaError(.fileWriteOutOfSpace) }
+                    if step == .rendering { try rival.write(to: target, options: .withoutOverwriting) }
+                    try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: false)
+                    return scratch
+                }, deliver: { source, destination, stop in
+                    if step == .refused { throw CocoaError(.fileWriteNoPermission) }
+                    if step == .delivery { try rival.write(to: target, options: .withoutOverwriting) }
+                    try BookExportDelivery.standard.deliver(source, destination, stop)
+                })
+                do {
+                    try await session.export(to: target, as: .wav, delivery: delivery)
+                    XCTAssertEqual(step, .done)
+                } catch {
+                    switch step {
+                    case .noScratch: XCTAssertEqual((error as? CocoaError)?.code, .fileWriteOutOfSpace)
+                    case .refused: XCTAssertEqual((error as? CocoaError)?.code, .fileWriteNoPermission)
+                    case .picked, .rendering, .delivery: XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+                    case .done: throw error
+                    }
+                }
+                switch step {
+                case .picked, .rendering, .delivery:
+                    XCTAssertEqual(try Data(contentsOf: target), rival)
+                case .noScratch, .refused:
+                    XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
+                case .done:
+                    let samples = try await measured(target)
+                    let chapters = await AudioPlaybackService.extractChapters(from: target)
+                    XCTAssertEqual(samples.count, 22_000)
+                    XCTAssertEqual(chapters.map(\.title), ["Test"])
+                }
+                XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.path))
+                XCTAssertEqual(try [recording, history].map { try Data(contentsOf: $0) }, before)
+            }
+        }
+    }
+
     /// A stop on the other side of the exchange leaves a complete
     /// edited package. Only the library's earlier row needs to catch up.
     func testReopeningAfterTheExchangeFinishesOnceEvenWithoutAnOriginal() async throws {

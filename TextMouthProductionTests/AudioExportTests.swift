@@ -495,11 +495,12 @@ final class AudioExportTests: XCTestCase {
         let exported = folder.appendingPathComponent("Canal Survey.wav")
         let earlier = Data("An earlier export".utf8)
         try earlier.write(to: exported)
+        let approved = try XCTUnwrap(BookExportService.ItemIdentity(ofItemAt: exported))
 
         // The export stops itself at its first report. It can't begin before this test waits for it.
         let running = OSAllocatedUnfairLock<Task<Void, any Error>?>(initialState: nil)
         let export = Task {
-            _ = try await session.export(to: exported, as: .wav) { _ in running.withLock { $0?.cancel() } }
+            _ = try await session.export(to: exported, as: .wav, replacing: approved) { _ in running.withLock { $0?.cancel() } }
         }
         running.withLock { $0 = export }
         do {
@@ -510,7 +511,7 @@ final class AudioExportTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: exported), earlier)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [exported.lastPathComponent])
 
-        try await session.export(to: exported, as: .wav)
+        try await session.export(to: exported, as: .wav, replacing: approved)
         XCTAssertEqual(try AudioTestFixtures.floatSamples(of: exported).count, 232_000)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [exported.lastPathComponent])
     }
@@ -530,11 +531,32 @@ final class AudioExportTests: XCTestCase {
         let isReplaced = try ReadOnlyFileTests.systemReplaces(options: .usingNewMetadataOnly, in: folder)
 
         var failure: (any Error)?
-        do { _ = try await session.export(to: exported, as: .wav) } catch { failure = error }
+        let approved = try XCTUnwrap(BookExportService.ItemIdentity(ofItemAt: exported))
+        do { _ = try await session.export(to: exported, as: .wav, replacing: approved) } catch { failure = error }
 
         XCTAssertEqual(failure == nil, isReplaced, "\(String(describing: failure))")
         XCTAssertEqual(try Data(contentsOf: exported) == earlier, !isReplaced)
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [exported.lastPathComponent])
+    }
+
+    /// Even a rival that wins the name inside the replacement must
+    /// survive. A failed replacement leaves no backup or scratch bytes.
+    func testExportRestoresAnArrivalAtTheFinalReplacement() throws {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("recording.wav")
+        let scratch = folder.appendingPathComponent("export.wav")
+        let incoming = Data("Another recording".utf8)
+        try Data("Earlier".utf8).write(to: file)
+        try Data("Rendered".utf8).write(to: scratch)
+        let approved = try XCTUnwrap(BookExportService.ItemIdentity(ofItemAt: file))
+        XCTAssertThrowsError(try AudioEditSession.replace(approved, at: file, with: scratch) {
+            try incoming.write(to: file, options: .atomic)
+        }) { error in
+            XCTAssertEqual((error as? CocoaError)?.code, .fileWriteFileExists)
+        }
+        XCTAssertEqual(try Data(contentsOf: file), incoming)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [file.lastPathComponent])
     }
 
     // MARK: - Helpers

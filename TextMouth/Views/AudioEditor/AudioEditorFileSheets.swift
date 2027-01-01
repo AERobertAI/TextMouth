@@ -132,10 +132,13 @@ struct AudioEditorExportSheet: View {
         panel.nameFieldStringValue = model.exportFileName(for: format)
         panel.allowedContentTypes = UTType(filenameExtension: format.fileExtension).map { [$0] } ?? []
         panel.canCreateDirectories = true
+        let choice = AudioEditorReplacement(fileExtension: format.fileExtension)
+        panel.delegate = choice
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        let approved = choice.replacement(at: url)
         let chosen = format
         model.sheet = nil
-        Task { await model.export(as: chosen, to: url) }
+        Task { await model.export(as: chosen, to: url, replacing: approved) }
         #else
         #if DEBUG
         // A UI test names the folder at launch, since no test can drive the
@@ -149,6 +152,44 @@ struct AudioEditorExportSheet: View {
     }
 }
 
+#if os(macOS)
+/// Remember what was there when Save was pressed, before AppKit asks to
+/// replace it. A file arriving during the question is never approved (B469).
+@MainActor
+final class AudioEditorReplacement: NSObject, NSOpenSavePanelDelegate {
+    private let fileExtension: String
+    private var candidates: [BookExportService.ItemIdentity] = []
+
+    /// AppKit can supply the format's extension after calling the delegate.
+    init(fileExtension: String) {
+        self.fileExtension = fileExtension
+    }
+
+    /// Ignore keystrokes. Each new click on Save supersedes the last one.
+    func panel(_ sender: Any, userEnteredFilename filename: String, confirmed: Bool) -> String? {
+        if confirmed {
+            consider(filename, in: (sender as? NSSavePanel)?.directoryURL)
+        }
+        return filename
+    }
+
+    /// Keep only regular files, never a folder or a link.
+    func consider(_ filename: String, in folder: URL?) {
+        candidates = []
+        guard let file = folder?.appendingPathComponent(filename) else { return }
+        candidates = [file, file.appendingPathExtension(fileExtension)].compactMap {
+            BookExportService.ItemIdentity(ofItemAt: $0)
+        }.filter { $0.stamp != nil }
+    }
+
+    /// Only the panel's final choice can authorize a replacement.
+    func replacement(at url: URL) -> BookExportService.ItemIdentity? {
+        guard let file = BookExportService.ItemIdentity(ofItemAt: url), candidates.contains(file) else { return nil }
+        return file
+    }
+}
+#endif
+
 /// Where an export goes when a folder was chosen for it and not a file (the
 /// iPhone, whose folder picker asks nothing about a file already there): a
 /// new file in the folder, so an export never replaces anything.
@@ -160,7 +201,7 @@ enum AudioEditorExportDestination {
     static func file(
         named name: String,
         in folder: URL,
-        exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+        exists: (URL) -> Bool = { BookExportService.ItemIdentity(ofItemAt: $0) != nil }
     ) -> URL {
         let plain = folder.appendingPathComponent(name)
         guard exists(plain) else { return plain }
