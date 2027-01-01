@@ -4,9 +4,9 @@
 Usage: Scripts/test/run-area.py [options] NAME [NAME ...]
 
 A NAME is an area (listed in Scripts/test/areas.conf), a test class, or one test
-method written Class/testMethod (a `func testX()` declared in the class's own file;
-a typo is refused with the closest names; a method whose class is also named runs
-once, with its class). `all`
+method written Class/testMethod (a `func testX()` of the class, in its own block, an
+extension or a base class; a typo is refused with the closest names; a method whose
+class is also named runs once, with its class). `all`
 is a built-in area: every runnable test class of the Mac's bundles (those no
 area lists yet come last). Order is kept, repeats are
 dropped, and ONE xcodebuild run covers them all (each launch of the test host
@@ -202,14 +202,14 @@ def split_classes(values):
 # Listing
 # ---------------------------------------------------------------------------
 
-def list_lines(names, areas, classes, root=None):
+def list_lines(names, areas, classes):
     """Lines for --list: every area when no NAME, else each NAME's classes."""
     if not names:
         everything = testkit.resolve_names([testkit.ALL_AREA], areas, classes)
         lines = [f"{a.name}: {len(a.classes)} classes. {a.description}" for a in areas]
         lines.append(f"{testkit.ALL_AREA}: {len(everything)} classes. Every runnable test class, those no area lists yet last")
         return lines
-    return testkit.resolve_names(names, areas, classes, root=root)
+    return testkit.resolve_names(names, areas, classes)
 
 
 def unassigned_lines(areas, classes, clashes=()):
@@ -845,21 +845,23 @@ def selftest() -> int:
     except testkit.UnknownName as error:
         check("an unknown name offers the closest", "no area or class named 'tw'; closest: two" in str(error), error)
 
-    # One test method, written Class/testMethod: it is checked against its class's file.
+    # One test method, written Class/testMethod: it is checked against its class.
     with tempfile.TemporaryDirectory() as folder:
-        scratch = Path(folder)
-        (scratch / "A.swift").write_text(
-            "final class A: XCTestCase {\n    func testOne() {}\n    @MainActor\n    func testTwo() throws {}\n}\n")
-        method_classes = {"A": testkit.HostedClass("A", "A.swift", 1, 2), "H": testkit.HostedClass("H", "A.swift", 1, 0)}
+        tests = Path(folder) / testkit.TESTS_FOLDER
+        tests.mkdir()
+        (tests / "A.swift").write_text(
+            "final class A: XCTestCase {\n    func testOne() {}\n    @MainActor\n    func testTwo() throws {}\n}\n"
+            "final class H {\n    func help() {}\n}\n")
+        method_classes = testkit.hosted_test_classes(Path(folder))
 
-        def methods(names, classes_only=False, root_arg=scratch):
+        def methods(names, classes_only=False):
             """Resolves `names` against the scratch class A (two tests) and the helper H."""
-            return testkit.resolve_names(names, sample, method_classes, classes_only=classes_only, root=root_arg)
+            return testkit.resolve_names(names, sample, method_classes, classes_only=classes_only)
 
-        def refusal(names, **more):
+        def refusal(names):
             """The message resolving `names` is refused with, or None when it is accepted."""
             try:
-                methods(names, **more)
+                methods(names)
             except testkit.UnknownName as error:
                 return str(error)
             return None
@@ -872,8 +874,7 @@ def selftest() -> int:
         check("a method whose class is also named runs with its class",
               methods(["A/testOne", "A"]) == ["A"] and methods(["A", "A/testOne"]) == ["A"])
         check("a method whose class is in an area runs with its class",
-              testkit.resolve_names(["one", "A/testOne"], sample,
-                                    {n: testkit.HostedClass(n, "A.swift", 1, 1) for n in "ABC"}, root=scratch) == ["A", "B"])
+              testkit.resolve_names(["one", "A/testOne"], sample, method_classes) == ["A", "B"])
         check("a method of another class stays beside a named class",
               testkit.drop_covered_methods(["B", "A/testOne"]) == ["B", "A/testOne"])
         typo = refusal(["A/testOn"])
@@ -881,8 +882,6 @@ def selftest() -> int:
         check("an unknown class in a method is refused", "no class named 'Z'" in (refusal(["Z/testOne"]) or ""))
         check("a helper class's method is refused", "helper class" in (refusal(["H/testOne"]) or ""))
         check("a name that is not a test method is refused", "not a test method name" in (refusal(["A/helper"]) or ""))
-        check("a method is never taken on trust without a root",
-              "no repository root" in (refusal(["A/testOne"], root_arg=None) or ""))
     # A method reaches xcodebuild as one more -only-testing level, in a --repeat run too.
     check("a method becomes -only-testing:Target/Class/method",
           testkit.build_command(Path("/r"), ["A/testOne", "B"], "/tmp/D", use_slot=False)[-2:]
@@ -1339,14 +1338,14 @@ def main(argv) -> int:
             return 0
     try:
         if args.list:
-            print_lines(list_lines(names, areas, classes, root))
+            print_lines(list_lines(names, areas, classes))
             return 0
         if not names and not extra and not args.changed:
             return usage_error("no area or class named; try --list, or -h for help")
-        selected = testkit.resolve_names(names, areas, classes, root=root)
+        selected = testkit.resolve_names(names, areas, classes)
         # Methods and classes mix in one run; a method whose class is also named runs with its class.
         selected = testkit.drop_covered_methods(list(dict.fromkeys(
-            changed_picks + selected + testkit.resolve_names(extra, areas, classes, classes_only=True, root=root))))
+            changed_picks + selected + testkit.resolve_names(extra, areas, classes, classes_only=True))))
     except testkit.UnknownName as error:
         return usage_error(str(error))
     if not selected:
