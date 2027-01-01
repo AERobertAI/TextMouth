@@ -420,6 +420,43 @@ final class SyncSpaceCommandsTests: XCTestCase {
         XCTAssertEqual(fixture.rooms.counts.last, 0)
     }
 
+    /// The status goes on saying that a book waits for room while smaller ones download in later passes, one of unknown size
+    /// first. A kept book left out counts too, though another plan left it out. Each goes from the count once it fits, and
+    /// all do under "Books you open or keep" (B445).
+    func testBooksShortOfRoomAreCountedUntilTheyFit() async {
+        let large = cloudTestBook("Large"), unknown = cloudTestBook("Unknown"), small = cloudTestBook("Small")
+        let kept = cloudTestBook("Kept")
+        let fixture = SpaceFixture(books: [large, unknown, small, kept], recorded: .inCloud)
+        for (book, size) in [(large, 900_000_000), (small, 1_000_000), (kept, 800_000_000)] as [(Book, Int64)] {
+            fixture.fake.setBytesToDownload(size, of: book.id)
+        }
+        fixture.space.free = ArchiveLimits.standard.freeSpaceReserve + 100_000_000
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted, [unknown.id, small.id])
+        XCTAssertEqual(fixture.rooms.counts.last, 2, "the last pass left out only one of them")
+
+        // Now one is kept: two plans are at work, and neither hides what the other leaves out.
+        fixture.kept.setSyncedBooks([kept.id])
+        let keptBooks = fixture.commands.downloadEvictedKeptBooks(in: fixture.model, afterSync: true)
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        await keptBooks?.value
+        XCTAssertEqual(fixture.rooms.counts.last, 2)
+
+        fixture.space.free = ArchiveLimits.standard.freeSpaceReserve + 850_000_000
+        await fixture.commands.downloadEvictedKeptBooks(in: fixture.model, afterSync: true)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted.last, kept.id)
+        XCTAssertEqual(fixture.rooms.counts.last, 1)
+
+        fixture.choice.value = .openedOrKept
+        XCTAssertNil(fixture.commands.downloadMissingBooks(in: fixture.model))
+        XCTAssertEqual(fixture.rooms.counts.last, 0)
+        fixture.choice.value = .allBooks
+        fixture.space.free = ArchiveLimits.standard.freeSpaceReserve + 950_000_000
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted.last, large.id)
+        XCTAssertEqual(fixture.rooms.counts.last, 0)
+    }
+
     /// A sync asks for the kept books and for all others at once. With room for one of two, the kept one downloads and the
     /// other is left out, and it still is while the first has part of its files to come. The room is free again once that
     /// download ends without them, and for a book whose download the listener asked for, once it is cancelled (B443).

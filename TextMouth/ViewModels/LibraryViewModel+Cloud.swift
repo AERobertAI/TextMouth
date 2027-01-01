@@ -600,10 +600,10 @@ final class LibraryCloudCommands {
     /// a refresh that finds them evicted again, or still short of room,
     /// says nothing more.
     private var booksToldOfReadingListDownload: Set<UUID> = []
-    /// The books logged as left out for want of room
-    /// (`logBooksLeftOutForRoom`), until they next start, so each refresh
-    /// that finds one still short adds no line.
-    private var booksLoggedShortOfRoom: Set<UUID> = []
+    /// The books that the plans left out for want of room, until they next
+    /// start: each is logged once (`noteShortOfRoom`), and under "All books"
+    /// the sync's status line counts them (`reportShortOfRoom`).
+    private var booksShortOfRoom: Set<UUID> = []
 
     /// Commands that record into `states` and act through `storage`.
     /// - Parameters:
@@ -870,11 +870,15 @@ final class LibraryCloudCommands {
     /// only in the cloud, one at a time, quietly, as many as the free space allows (`downloadWhatFits`), the
     /// rows saying "Downloading 40%". Never removes one. A book short of room is left, and the sync's status
     /// line says how many (`roomNotice`); a book whose download failed waits `keptBookRetryDelay`.
-    /// Does nothing while the choice is the other one, or sync is off.
+    /// Does nothing while sync is off; under the other choice it only tells the status that no book is short of room.
     /// - Returns: The task running the downloads, which tests await; nil when none needed to start.
     @discardableResult
     func downloadMissingBooks(in library: LibraryViewModel) -> Task<Void, Never>? {
-        guard states.syncIsOn, booksChoice() == .allBooks, !pathIsCostly() else { return nil }
+        guard states.syncIsOn, !pathIsCostly() else { return nil }
+        guard booksChoice() == .allBooks else {
+            reportShortOfRoom()
+            return nil
+        }
         let time = now()
         // A book a person freed stays freed until it is opened again: the next sync does not undo their command.
         let freed = freedOnPurpose()
@@ -883,10 +887,9 @@ final class LibraryCloudCommands {
                 && (keptBookRetryTimes[book.id].map { $0 <= time } ?? true)
                 && !freed.isHeld(book)
         }
-        guard !missing.isEmpty else {
-            roomNotice(0)
-            return nil
-        }
+        // One that is here by now, or has left the library, is no longer short of room.
+        booksShortOfRoom.formIntersection(missing.map(\.id))
+        reportShortOfRoom()
         return downloadWhatFits(of: missing, in: library, from: nil, origin: .allBooks)
     }
 
@@ -1192,10 +1195,10 @@ final class LibraryCloudCommands {
                 if !isFirstPass, !toldOfLaterShortfall {
                     toldOfLaterShortfall = announceShortfallOfLaterPass(plan.short, origin: origin, from: window)
                 }
-                logBooksLeftOutForRoom(plan.short, starting: starting, origin: origin)
-                if origin == .allBooks { roomNotice(plan.short.count) }
+                noteShortOfRoom(plan.short, origin: origin)
                 let downloads = download(starting, in: library, from: window, origin: origin)
                 turnEnd.finish()
+                reportShortOfRoom()
                 await downloads?.value
                 pending = waiting
                 isFirstPass = false
@@ -1283,17 +1286,24 @@ final class LibraryCloudCommands {
         return (fits, short, deferred)
     }
 
-    /// Logs each of `short`, the books left out of a plan for want of room,
-    /// under DOWNLOAD_SKIPPED_NO_ROOM, whoever's they are (the reading
-    /// list's, or books the listener keeps on this Mac): only the log tells
-    /// of the listener's own, since VoiceOver hears of the list's alone. A
-    /// book is logged once until it next starts (`starting`), so a refresh
-    /// that finds it still short each minute adds no line.
-    private func logBooksLeftOutForRoom(_ short: [Book], starting: [Book], origin: DownloadOrigin) {
-        booksLoggedShortOfRoom.subtract(starting.map(\.id))
-        for book in short where booksLoggedShortOfRoom.insert(book.id).inserted {
+    /// Notes each of `short`, the books left out of a plan for want of room,
+    /// and logs it under DOWNLOAD_SKIPPED_NO_ROOM, whoever's they are (the
+    /// reading list's, or books the listener keeps on this Mac): only the log
+    /// tells of the listener's own, since VoiceOver hears of the list's alone.
+    /// A book is logged once until it next starts, so a refresh that finds it
+    /// still short each minute adds no line.
+    private func noteShortOfRoom(_ short: [Book], origin: DownloadOrigin) {
+        for book in short where booksShortOfRoom.insert(book.id).inserted {
             DiagnosticLog.event(.storage, "DOWNLOAD_SKIPPED_NO_ROOM: \(origin.logSource): \(book.cloudLogName)")
         }
+    }
+
+    /// Tells the sync's status how many books "All books" leaves in the cloud for want of room (FR45): all that are short
+    /// now, whichever plan left them out, a kept book's too, and not only those of the latest pass (B445). None under the
+    /// other choice, which misses no book.
+    private func reportShortOfRoom() {
+        guard states.syncIsOn else { return }
+        roomNotice(booksChoice() == .allBooks ? booksShortOfRoom.count : 0)
     }
 
     /// Tells the listener, once for each book, that the reading list's books
@@ -1452,6 +1462,7 @@ final class LibraryCloudCommands {
         let provider = states.libraryLocation.provider
         for book in queued {
             booksDownloading.insert(book.id)
+            booksShortOfRoom.remove(book.id)
             states.beginDownload(of: book.id)
             states.record(.downloading(.notStarted), for: book.id)
         }
