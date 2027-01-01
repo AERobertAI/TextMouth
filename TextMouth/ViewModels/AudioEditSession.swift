@@ -79,6 +79,9 @@ final class AudioEditSession: ObservableObject {
     /// The editor's markers as last asked to be kept, waiting to be
     /// written; nil once every request is written or being written.
     private var markersToKeep: [AudioEditMarker]?
+    /// The markers in the history, as this session last read or wrote them:
+    /// older than the editor's own after a write that failed.
+    private var storedMarkers: [AudioEditMarker]
     /// The write of markers under way, if any.
     private var markersWrite: Task<Void, Never>?
     /// Whether a save is under way: markers asked to be kept meanwhile wait
@@ -107,6 +110,7 @@ final class AudioEditSession: ObservableObject {
         self.bookID = bookID
         self.audioFile = audioFile
         self.list = list
+        storedMarkers = list.markers
         self.timeline = timeline
         self.savedFileRoute = savedFileRoute
         self.policyOverride = policyOverride
@@ -362,18 +366,19 @@ final class AudioEditSession: ObservableObject {
     /// the editor's markers then take one replacement of edits.json (B463).
     /// The book's recording stays as it was until the listener chooses Save.
     func revertToOriginal(deleting markers: [AudioEditMarker]) async throws -> AudioEditComposition {
-        guard canUndo, list.baseCursor == 0, lengthsBefore.count == list.cursor else { throw AudioEditError.originalNeeded }
+        guard canUndo, list.baseCursor == 0 else { throw AudioEditError.originalNeeded }
         let before = list, original = base.timeline
         let preview = try await AudioEditComposition.make(original, sources: sources)
         await markersKept()
         try Task.checkCancellation()
+        let known = [markers, storedMarkers]
         let reverted: AudioEditList
         do {
             reverted = try await Self.changeHistory(place: place) { history in
                 // A second editor may have changed the track or left new
                 // markers since this listener agreed to remove theirs.
                 guard var current = history.list(for: before.audioFile), current.matchesPreview(before),
-                      current.markers == markers else { throw AudioEditError.fileChanged }
+                      known.contains(current.markers) else { throw AudioEditError.fileChanged }
                 let now = Date()
                 while current.canUndo { current.undo(at: now) }
                 current.setMarkers([])
@@ -391,14 +396,17 @@ final class AudioEditSession: ObservableObject {
             reverted = stored
         }
         // As with individual undos, a new edit cancelled here must not
-        // move a bookmark twice when the original is saved.
-        var after = duration, route = savedFileRoute
+        // move a bookmark twice when the original is saved. The way back
+        // isn't known without the length before each edit, as after an edit
+        // that another Mac made.
+        var after = duration, route = lengthsBefore.count == before.cursor ? savedFileRoute : nil
         for (entry, length) in zip(before.appliedEntries.reversed(), lengthsBefore.reversed()) {
             if route?.undo(.init(entry, before: length, after: after)) == false { route = nil }
             after = length
         }
         savedFileRoute = route
         lengthsBefore = []
+        storedMarkers = []
         list = reverted
         timeline = original
         return preview
@@ -475,6 +483,7 @@ final class AudioEditSession: ObservableObject {
                     list.setMarkers(markers)
                     history.setList(list)
                 }
+                storedMarkers = markers
             } catch {
                 // Described by kind, as the editor's other lines are, never
                 // by the markers' names.

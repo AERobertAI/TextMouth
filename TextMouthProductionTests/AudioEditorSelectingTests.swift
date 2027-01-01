@@ -406,6 +406,44 @@ final class AudioEditorSelectingTests: XCTestCase {
         XCTAssertTrue(next.model.session.canRedo)
     }
 
+    /// Revert works after troubles with the history that the editor lives
+    /// through: a marker kept past the audio's end, a marker that couldn't
+    /// be kept, and an edit made on another Mac (B463).
+    func testRevertWorksAfterTroubleWithTheHistory() async throws {
+        enum Trouble: CaseIterable { case markerPastTheEnd, markerNotKept, editElsewhere }
+        for trouble in Trouble.allCases {
+            let fixture = try AudioEditorTestBook.ramp(seconds: 3, for: self)
+            try fixture.changeEdits { list in
+                list.record(.insertSilence(at: 0, duration: 1), at: Date())
+                if trouble == .markerPastTheEnd { list.setMarkers([AudioEditMarker(id: UUID(), time: 60, name: "Weir")]) }
+            }
+            let harness = try await EditorHarness.open(fixture, for: self)
+            let model = harness.model
+            defer { model.windowClosed() }
+            switch trouble {
+            case .markerPastTheEnd:
+                XCTAssertEqual(model.markers.map(\.time), [4], "the editor shows it at the end")
+            case .markerNotKept:
+                let lock = try AudioEditHistoryStore.lockPackage(fixture.package, bookFile: model.session.audioFile)
+                model.addMarker()
+                await model.session.markersKept()
+                close(lock)
+                XCTAssertEqual(try keptMarkers(of: fixture), [])
+            case .editElsewhere:
+                try fixture.changeEdits { $0.record(.insertSilence(at: 0, duration: 1), at: Date()) }
+                await model.insertSilence(1)
+                XCTAssertEqual(model.duration, 6)
+            }
+            let edits = model.session.list.cursor, markers = model.markers.count
+
+            await model.revertToOriginal()
+
+            XCTAssertEqual(model.lastMessage, AudioEditorWording.reverted(edits, markers: markers), "\(trouble)")
+            XCTAssertEqual(model.duration, 3, "\(trouble)")
+            XCTAssertEqual(try keptMarkers(of: fixture), [], "\(trouble)")
+        }
+    }
+
     // MARK: - Helpers
 
     /// The markers the edit list of `fixture`'s book file keeps, as its
