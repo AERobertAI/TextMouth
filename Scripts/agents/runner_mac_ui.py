@@ -25,6 +25,7 @@ AGENTS = Path(__file__).resolve().parent
 ROOT = AGENTS.parents[1]
 sys.path.insert(0, str(AGENTS))
 sys.path.insert(0, str(AGENTS.parent / "test"))
+import process_groups  # noqa: E402  (a stopped run ends xcodebuild with it)
 import runner_audio_probe as common  # noqa: E402  (the runner's shared command runner, `run`)
 import runner_settings  # noqa: E402  (the one check that a step runs on a GitHub runner)
 import runner_voiceover_probe  # noqa: E402  (the command that builds the Mac app)
@@ -77,10 +78,10 @@ def forget_other_copies(app, run=common.run, build=ROOT / "build"):
             for path in others]
 
 
-def run_tests(classes, derived, log, environment, run=subprocess.run, app_run=common.run):
-    """Generates the project, builds the app, and runs `classes`, all output in `log`. `run` runs each command and
-    `app_run` the ones about other copies of the app (a test's stand-ins record them instead). Returns the exit
-    status of the first step that failed, or of the tests."""
+def run_tests(classes, derived, log, environment, run=process_groups.run, app_run=common.run):
+    """Generates the project, builds the app, and runs `classes`, all output in `log`. `run` runs each command and returns
+    its exit status, and `app_run` runs the ones about other copies of the app (a test's stand-ins record them instead).
+    Returns the exit status of the first step that failed, or of the tests."""
     work = Path(derived) / "mac-ui"
     project = work / "project"
     # XcodeGen writes the project into a folder that exists, and fails when there is none.
@@ -95,8 +96,7 @@ def run_tests(classes, derived, log, environment, run=subprocess.run, app_run=co
         out.writelines(line.encode() for line in forget_other_copies(app, app_run))
         for command, variables in steps:
             out.flush()
-            status = run(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
-                         env={**environment, **variables}).returncode
+            status = run(command, cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, env={**environment, **variables})
             if status:
                 return status
     return 0
@@ -116,7 +116,7 @@ def append_app_lines(log, run=common.run, debug_log=DEBUG_LOG):
             out.writelines(f"APP-LOG {name}: {line}\n" for line in text.splitlines()[-APP_LINES:])
 
 
-def main(argv, environment=None, run=subprocess.run, app_run=common.run):
+def main(argv, environment=None, run=process_groups.run, app_run=common.run):
     """Runs the tests and prints the result; exits by it."""
     parser = argparse.ArgumentParser(prog="runner_mac_ui.py", description=__doc__.splitlines()[0])
     parser.add_argument("--derived", required=True)

@@ -1,16 +1,17 @@
 """Tests of runner_mac_ui.py and of how run-on-runner.py runs a request for the Mac's interface tests (FU42)."""
 import contextlib
 import importlib.util
+import inspect
 import io
 import json
 import re
-import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 import testkit_path  # noqa: F401  (puts Scripts/test on the path)
 import testkit  # noqa: F401  (puts Scripts/agents on the path)
+import process_groups
 import runner_mac_ui
 
 # The repository's root: Scripts/agents/tests is three folders below it.
@@ -64,7 +65,7 @@ class CommandTests(unittest.TestCase):
             ran.append((command, options))
             options["stdout"].write(b"Executed 1 test, with 0 failures (0 unexpected) in 1.0 (1.0) seconds\n"
                                     b"** TEST SUCCEEDED **\n")
-            return subprocess.CompletedProcess(command, answers.pop(0) if answers else 0)
+            return answers.pop(0) if answers else 0
 
         with tempfile.TemporaryDirectory() as folder:
             printed = io.StringIO()
@@ -91,6 +92,10 @@ class CommandTests(unittest.TestCase):
     def test_a_failed_build_stops_before_the_tests_and_fails(self):
         status, output, ran = self.run_main({"GITHUB_ACTIONS": "true"}, statuses=[0, 65])
         self.assertEqual((status, len(ran)), (1, 2), output)
+
+    def test_each_command_ends_with_the_script(self):
+        """run-on-runner.py tells this script to end at its time limit, and xcodebuild must not go on alone (TL136)."""
+        self.assertIs(inspect.signature(runner_mac_ui.main).parameters["run"].default, process_groups.run)
 
 
 class OtherCopiesTests(unittest.TestCase):

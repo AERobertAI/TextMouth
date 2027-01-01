@@ -110,7 +110,6 @@ import os
 import re
 import shlex
 import shutil
-import signal
 import subprocess
 import sys
 import tempfile
@@ -254,18 +253,14 @@ def run_child(command, env, root, log_path):
     """Runs the command with all its output in the log. Returns its exit status.
 
     The child gets its own process group, so a Ctrl-C reaches this script (not
-    the child directly); this script then forwards an interrupt to the group
-    and gives it time to release its build slot. Raises KeyboardInterrupt
-    after the child has stopped.
+    the child directly), and so does the SIGTERM of the GitHub runner's time
+    limit. process_groups.run then ends the group, with time to release its
+    build slot, and raises KeyboardInterrupt, or SystemExit for SIGTERM, after
+    the child has stopped.
     """
     with open(log_path, "wb") as log:
-        child = subprocess.Popen(command, cwd=root, env=env, stdin=subprocess.DEVNULL,
-                                 stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-        try:
-            return child.wait()
-        except KeyboardInterrupt:
-            process_groups.end_group(child, ((signal.SIGINT, 20), (signal.SIGTERM, 10), (signal.SIGKILL, 5)))
-            raise
+        return process_groups.run(command, cwd=root, env=env, stdin=subprocess.DEVNULL,
+                                  stdout=log, stderr=subprocess.STDOUT)
 
 
 def summarize_file(log_path, root, elapsed=None, status=None):
