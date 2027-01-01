@@ -159,11 +159,10 @@ struct PhoneGoToModel {
     }
 
     /// Takes `text` from `field`, by the Mac's rule (`JumpFieldOutcome`):
-    /// the text the field started at closes the sheet without moving, except
-    /// the page's, which goes to that page's start; anything else goes to
-    /// `submit`, the reader's jump, which returns nil once it has jumped or
-    /// the refusal. A refusal is kept for its field, and any other field's is
-    /// forgotten, so one sentence shows at a time.
+    /// an unchanged percent or time closes the sheet without moving. A
+    /// field opened while loading had no starting value, so even a blank
+    /// must go to the reader for validation. A page always goes to its
+    /// start. Keep a refusal only for this field, one sentence at a time.
     mutating func take(
         _ text: String,
         from field: PhoneGoToField,
@@ -172,7 +171,7 @@ struct PhoneGoToModel {
         let outcome = JumpFieldOutcome.taking(
             text,
             startedAt: startingText(of: field),
-            submitsUnchanged: field == .page,
+            submitsUnchanged: field == .page || startingTexts[field] == nil,
             submit: submit
         )
         refusals = [:]

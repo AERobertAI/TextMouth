@@ -145,7 +145,7 @@ final class PhoneGoToModelTests: XCTestCase {
         let chapter = Chapter(title: "Counts", text: String(repeating: "abc ", count: 25))
         let content = DocumentContent(title: reader.book.title, author: "", chapters: [chapter])
         // The last place in these 100 UTF-16 units is 99 on both platforms.
-        for (text, target) in [("50", 50), ("0", 0), ("100", 99)] {
+        for (text, target) in [("50", 50), ("٥٠٪", 50), ("0", 0), ("100", 99)] {
             reader.isLoading = true
             reader.content = nil
             var sheet = PhoneGoToModel(reader: reader)
@@ -161,6 +161,31 @@ final class PhoneGoToModelTests: XCTestCase {
             reader.returnToSavedPosition()
             XCTAssertEqual(reader.currentCharacterOffset, 7, text)
         }
+    }
+
+    /// When the sheet had no place to fill in, leaving the field empty
+    /// is an input error. Typing zero still asks for the book's start.
+    func testBlankFieldsFromBeforeTheLoadStayOpenForCorrection() {
+        let reader = makeReader()
+        defer { reader.close() }
+        reader.isLoading = true
+        var sheet = PhoneGoToModel(reader: reader)
+        XCTAssertNil(sheet.take("", from: .percent, in: reader))
+        reader.content = DocumentContent(
+            title: reader.book.title, author: "", chapters: [Chapter(title: "Counts", text: "One two three four.")]
+        )
+        reader.currentCharacterOffset = 7
+        reader.isLoading = false
+        XCTAssertEqual(sheet.take("", from: .percent, in: reader), .refused(JumpInputValidator.emptyPercent))
+        XCTAssertNil(sheet.waitingField(in: reader))
+        XCTAssertEqual(sheet.take("  ", from: .time, in: reader), .refused(TimeEntry.howToType))
+        XCTAssertNotNil(sheet.refusalText(of: .time))
+        XCTAssertEqual(reader.currentCharacterOffset, 7)
+        sheet.noteEdited(.time)
+        XCTAssertEqual(sheet.take("0:00", from: .time, in: reader), .jumped)
+        XCTAssertEqual(reader.currentCharacterOffset, 0)
+        reader.returnToSavedPosition()
+        XCTAssertEqual(reader.currentCharacterOffset, 7)
     }
 
     /// An edit, a different book or Cancel must not move either reader.

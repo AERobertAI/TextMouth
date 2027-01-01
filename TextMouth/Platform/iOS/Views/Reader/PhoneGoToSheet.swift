@@ -53,8 +53,8 @@ struct PhoneGoToSheet: View {
             .toolbar {
                 PhoneSheetButton(title: CommonWording.cancel) { cancel() }
             }
-            // Published before the reader finishes restoring its place.
-            // Take the request on the next turn, while this sheet is open.
+            // @Published sends false before isLoading changes. Retry on
+            // the next turn, after loading finishes, while the sheet is open.
             .onReceive(reader.$isLoading.receive(on: DispatchQueue.main)) { loading in
                 if !loading, !reader.isLoading, let field = model.waitingField(in: reader) { take(field) }
             }
@@ -139,10 +139,9 @@ struct PhoneGoToSheet: View {
         dismiss()
     }
 
-    /// Takes `field` by the Mac's rule: the starting percent or time closes
-    /// the sheet without moving; a jump closes it, and the Mac's "Jumped to
-    /// page 12." is said once it has closed; a refusal stays under the field,
-    /// said once, with focus left in the field.
+    /// An unchanged place closes the sheet. A jump waits for the book,
+    /// then leaves its announcement for dismissal. A refusal stays under
+    /// the field, said once, with focus left in the field.
     private func take(_ field: PhoneGoToField) {
         let typed = texts[field] ?? ""
         var outcome: JumpFieldOutcome?
