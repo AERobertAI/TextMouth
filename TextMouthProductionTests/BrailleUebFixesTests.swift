@@ -80,6 +80,9 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
     /// No letter begins any other sign either, so a mark before "$", "&", "#", "%" or an ellipsis is a mark (FU146), and so is one
     /// that a closing quotation mark stands before or after. Two lower contractions may follow each other, "caffeate".
     func testAMarkBeforeAnySignIsAMark() throws {
+        // A word of letters right up to the boundary has no mark to inspect.
+        let boundary = ["home", "home notes", "home.", "home,*"]
+        XCTAssertEqual(try readings(written(boundary, curedTable), curedTable).map(\.text), boundary)
         try assertFixed([
             ("MIS.N2@S#E", "mission;$5"), ("B1UTY1@L#E", "beauty,£5"), ("YES6@&", "yes!&"), ("*ILD3_?#E", "child:#5"),
             ("?AT1@AHOME", "that,@home"), ("( E7S2@<B@>", "of eggs;<b>"), ("\"<HOME\">2.0", "(home);%"),

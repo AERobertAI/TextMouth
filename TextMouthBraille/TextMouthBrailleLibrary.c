@@ -4830,6 +4830,9 @@ is_after_closing_sign(const widechar *cells, int start, int i) {
    ⠓⠕⠍⠑⠂⠐⠔, and "http://" ⠓⠞⠞⠏⠒⠸⠌⠸⠌. The word begins at `cells[start]`. */
 static int
 is_mark_before_sign(const widechar *cells, int start, int i, int end) {
+	/* A run of letters can occupy the whole word, leaving no cell for a
+	   mark or for the sign that would have to follow it. */
+	if (i + 1 >= end) return 0;
 	return (is_one_of(cells[i], "1236") || (cells[i] == CELL_256 && is_after_closing_sign(cells, start, i))) && is_ueb_sign_at(cells, i + 1, end);
 }
 
