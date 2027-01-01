@@ -107,12 +107,13 @@ final class MP3EncoderTests: XCTestCase {
         var book = ExportBookDetails(title: "Accounts", language: "en-GB")
         book.publisher = "Études Press"
         book.publicationDate = "1980-03"
+        book.named.bookDescription = "Maps & plans."
         let tag = MP3Tag(publication: book)
         let frames = Self.frames(in: Array(tag.encoded()), from: 10)
         XCTAssertEqual(frames.first { $0.id == "TPUB" }?.content, Self.utf16Text("Études Press"))
         XCTAssertEqual(frames.first { $0.id == "TLAN" }?.content, Self.utf16Text("eng"))
         XCTAssertFalse(frames.contains { $0.id == "TYER" })
-        for (name, value) in [("PUBLISHDATE", "1980-03"), ("LANGUAGE_TAG", "en-GB")] {
+        for (name, value) in [("PUBLISHDATE", "1980-03"), ("LANGUAGE_TAG", "en-GB"), ("DESCRIPTION", "Maps & plans.")] {
             let expected = Self.utf16Text(name) + [0, 0] + Array(Self.utf16Text(value).dropFirst())
             XCTAssertTrue(frames.contains { $0.id == "TXXX" && $0.content == expected }, name)
         }
