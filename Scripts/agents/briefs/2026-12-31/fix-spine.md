@@ -3,3 +3,6 @@
 Read fix-wave.md beside this file and B442.
 
 1. B442. Preserve reading order with supported XHTML fallbacks, including chains and cycles. Respect working primary items, explicit duplicates and existing resource/navigation contracts. Test reachable content and reporting when no supported version is found. Own only EPUB parsing, navigation and related tests. Avoid shared HTML reading and DAISY helpers.
+2. B488. Check the media type before treating a compressed Office member as a readable alternative.
+   Include a JPEG to DOCX to XHTML example, genuine XML and HTML cases, and preserve SVG behavior.
+   Continue on the current branch without moving its existing tip.
