@@ -563,6 +563,9 @@ extension BookTextEncodingTests {
         let unnamed = ImportedFileMetadata.read(from: revision, format: .subRip)
         XCTAssertEqual(unnamed.title, "Lesson.02")
         XCTAssertNil(unnamed.language)
+        // "und" says that the file names no language, so the name's stands.
+        try Data("WEBVTT\nLanguage: und\n\n00:00 --> 00:01\nReceipt".utf8).write(to: file)
+        XCTAssertEqual(ImportedFileMetadata.read(from: file, format: .webVTT).language, "en")
     }
 
     /// An LRC file's title and artist tags name its book and its author, and
