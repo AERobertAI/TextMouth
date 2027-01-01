@@ -197,7 +197,8 @@ targetTemplates:
   # GitHub extensions (tables, strikethrough, task lists, autolinks, the tag filter), built once
   # for each platform from the copy in Vendor/swift-cmark (Scripts/vendor/swiftcmark/
   # make_vendor.py, which says what is copied: the C sources and headers of the package's two
-  # products, byte for byte, and the licence). The copy replaces the Swift package, whose headers
+  # products, byte for byte but for the table of HTML's entities and the lookup that reads it
+  # (TL148), and the licence). The copy replaces the Swift package, whose headers
   # the libraries found in the folder where Xcode downloads packages, a path an Xcode update
   # could move. One library holds both products: cmark-gfm's src, and the extensions, which
   # include its headers. The Swift side finds the two module maps in src/include and
