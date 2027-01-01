@@ -92,6 +92,7 @@ final class SealedBookTests: XCTestCase {
         book.readingPosition = ReadingPosition(characterOffset: 7, anchor: anchor)
         book.epubPublisher = "PrivatePublisher92"
         book.epubLanguage = "en-x-hidden96"
+        book.epubISBN = "9780306406157"
         book.setSkippedHeadings([SkippedHeading(level: 1, label: "Skipped93", chapterIndex: 0, characterOffset: 3, anchor: anchor)])
         book.details[.series] = "PrivateSeries90"
         book.details[.bookDescription] = "PrivateDescription97"
@@ -100,7 +101,7 @@ final class SealedBookTests: XCTestCase {
         book.details[.narrator] = "PrivateNarrator91, PrivateReader95"
         book.details.narrators = ["PrivateNarrator91", "PrivateReader95"]
         book.details.authors = [book.author, "PrivateCoauthor94"]
-        book.markEditedByHand([.series, .author, .language])
+        book.markEditedByHand([.series, .author, .language, .isbn])
         try book.makeBookInfo().save(to: book.tmbDirectory)
         let local = SyncLocalFiles(root: try makeSandboxDirectory("PrivateRegisters"))
         let device = SyncDeviceIdentity(name: "Desk", platform: "macos", appVersion: "0.6.20", installID: "desk")
@@ -112,7 +113,7 @@ final class SealedBookTests: XCTestCase {
         let narrators = SyncKey.bookValue(book.id, name: "narrators")
         let coauthors = SyncKey.bookValue(book.id, name: "coauthors")
         let language = SyncKey.bookValue(book.id, name: "language")
-        let extended = [Book.MetadataField.bookDescription, .translators, .contributors].map {
+        let extended = [Book.MetadataField.bookDescription, .translators, .contributors, .isbn].map {
             SyncKey.bookValue(book.id, name: $0.rawValue)
         }
         let delayed = local.loadRegisters()
@@ -138,6 +139,7 @@ final class SealedBookTests: XCTestCase {
         XCTAssertNil(moved.readingPosition?.anchor)
         XCTAssertNil(moved.epubPublisher)
         XCTAssertNil(moved.epubLanguage)
+        XCTAssertNil(moved.epubISBN)
         XCTAssertNil(moved.skippedHeadings)
         let bytes = try LibraryPersistenceService.encodedIndex(received.library)
         for word in ["Adjacent88", "PrivatePublisher92", "Skipped93", "PrivateCoauthor94", "PrivateReader95",
@@ -174,6 +176,7 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(restored.details, book.details)
         XCTAssertEqual(restored.epubPublisher, book.epubPublisher)
         XCTAssertEqual(restored.epubLanguage, book.epubLanguage)
+        XCTAssertEqual(restored.epubISBN, book.epubISBN)
         XCTAssertEqual(restored.skippedHeadings, book.skippedHeadings)
         XCTAssertEqual(restored.readingPosition?.anchor, anchor)
     }

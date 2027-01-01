@@ -53,7 +53,7 @@ enum BookSharedValues {
     static let rowValues: [BookSharedValue] = details + [formattedTextScope, headingPause]
     /// The details any book may have.
     static let details: [BookSharedValue] = Book.MetadataField.details.map { value(of: $0) }
-        + [coauthors, narrators, value(of: .language, rowKey: "epubLanguage")]
+        + [coauthors, narrators, value(of: .language, rowKey: "epubLanguage"), value(of: .isbn, rowKey: "epubISBN")]
 
     /// The shared value named `name`, or nil for a name this TextMouth does not know (a later
     /// TextMouth's, whose entries are kept in the registers and applied to nothing).
@@ -356,7 +356,12 @@ enum BookSharedValues {
         BookSharedValue(
             name: detail.rawValue,
             rowKeys: [rowKey],
-            value: { book in detail.value(in: book.editableMetadata).map(JSONValue.string) },
+            value: { book in
+                // An ISBN read from a different edition would give a
+                // false match in Find Duplicate Books. Only send edits.
+                if detail == .isbn, !book.fieldsEditedByHand.contains(.isbn) { return nil }
+                return detail.value(in: book.editableMetadata).map(JSONValue.string)
+            },
             set: { value, book in
                 guard let text = value.stringValue else { return false }
                 detail.set(text, in: &book)

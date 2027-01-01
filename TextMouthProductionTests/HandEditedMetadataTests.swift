@@ -17,7 +17,7 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(Book.MetadataField.ordered(Set(Book.MetadataField.allCases)), Book.MetadataField.allCases)
         XCTAssertEqual(
             Book.MetadataField.refreshable,
-            [.title, .author, .publisher, .publicationDate, .language, .series, .seriesNumber, .narrator,
+            [.title, .author, .publisher, .publicationDate, .language, .isbn, .series, .seriesNumber, .narrator,
              .translators, .bookDescription, .subjects, .editors, .contributors]
         )
     }
@@ -47,6 +47,7 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(book.details[.seriesNumber], "Value 8")
         XCTAssertEqual(book.details[.narrator], "Value 9")
         XCTAssertEqual(book.epubLanguage, "Value 10")
+        XCTAssertEqual(book.epubISBN, "Value 11")
         for (number, field) in Book.MetadataField.allCases.enumerated() {
             XCTAssertEqual(field.value(in: book.editableMetadata), "Value \(number)", "\(field)")
         }
@@ -68,7 +69,7 @@ final class HandEditedMetadataTests: XCTestCase {
             Book.MetadataField.values(in: epub),
             [
                 .title: "Tide Tables", .author: "Port Authority", .publisher: "Tollgate Press", .publicationDate: "2026",
-                .series: "Harbour Almanacs", .seriesNumber: "4", .narrator: "", .language: "en"
+                .series: "Harbour Almanacs", .seriesNumber: "4", .narrator: "", .language: "en", .isbn: "isbn"
             ]
         )
 
@@ -82,7 +83,7 @@ final class HandEditedMetadataTests: XCTestCase {
             [
                 .title: "Soundings", .author: "Harbour Survey", .audioAlbum: "Coastal Series", .audioGenre: "Field Recording",
                 .audioYear: "2024", .series: "", .seriesNumber: "", .narrator: "Odile Przybylski",
-                .publisher: "", .publicationDate: "", .language: ""
+                .publisher: "", .publicationDate: "", .language: "", .isbn: ""
             ]
         )
     }
@@ -91,7 +92,8 @@ final class HandEditedMetadataTests: XCTestCase {
     /// even if neither file has slots for them. The book record, launch
     /// refresh and the next editor agree about edits and explicit clears.
     func testPublicationDetailsAreEditableOnTextAndAudioBooks() throws {
-        let publication = BookPublication(publisher: "Quay Press", publicationDate: "2022-10", language: "fr_CA")
+        let publication = BookPublication(publisher: "Quay Press", publicationDate: "2022-10",
+                                          language: "fr_CA", isbn: "ISBN-10: 0-8044-2957-X")
         for format in [BookFormat.txt, .audio] {
             var book = Book(title: "Corrections", format: format, filePath: "sample", md5Hash: "sample")
             book.handEdits = .noneSinceImport
@@ -105,7 +107,8 @@ final class HandEditedMetadataTests: XCTestCase {
                 edit = try XCTUnwrap(SimpleBookDetails.edit(from: opened, title: book.title, author: book.author, publication: publication))
             }
             book.applyMetadataEdit(edit)
-            let values: Book.MetadataValues = [.publisher: "Quay Press", .publicationDate: "2022-10", .language: "fr-CA"]
+            let values: Book.MetadataValues = [.publisher: "Quay Press", .publicationDate: "2022-10",
+                                               .language: "fr-CA", .isbn: "0-8044-2957-X"]
             XCTAssertEqual(book.fieldsEditedByHand, Set(values.keys))
             XCTAssertEqual(edit.changes, values)
             let record = try JSONDecoder().decode(BookInfo.self, from: JSONEncoder().encode(book.makeBookInfo()))
@@ -117,6 +120,7 @@ final class HandEditedMetadataTests: XCTestCase {
             book.applyMetadataEdit(Book.MetadataEdit(opened: values, saved: values.mapValues { _ in "" }))
             XCTAssertEqual(book.publication, BookPublication())
             XCTAssertEqual(book.epubLanguage, "")
+            XCTAssertEqual(book.epubISBN, "")
             XCTAssertTrue(LibraryViewModel.refreshedValues(of: book, from: read).isEmpty)
         }
     }

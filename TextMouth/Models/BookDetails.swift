@@ -29,18 +29,20 @@ struct BookPublication: Equatable, Codable, Sendable {
 extension Book {
     /// What a simple sheet or an audiobook opens with.
     var publication: BookPublication {
-        BookPublication(publisher: epubPublisher ?? "", publicationDate: epubPublicationDate ?? "", language: epubLanguage ?? "")
+        BookPublication(publisher: epubPublisher ?? "", publicationDate: epubPublicationDate ?? "",
+                        language: epubLanguage ?? "", isbn: epubISBN ?? "")
     }
 }
 
 extension EPUBMetadata {
     /// An EPUB can also supply values read from the file at opening.
     var publication: BookPublication {
-        get { BookPublication(publisher: publisher, publicationDate: publicationDate, language: language) }
+        get { BookPublication(publisher: publisher, publicationDate: publicationDate, language: language, isbn: isbn) }
         set {
             publisher = newValue.publisher
             publicationDate = newValue.publicationDate
             language = newValue.language
+            isbn = newValue.isbn
         }
     }
 }

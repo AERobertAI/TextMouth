@@ -210,26 +210,41 @@ final class SyncProjectionTests: XCTestCase {
     /// A shared language is a sparse per-book value. A peer can relay it
     /// without knowing its meaning, including an explicit clear.
     func testTypedLanguageSurvivesSyncAndReplacement() throws {
-        let book = Fixtures.book(md5: "first")
-        let key = SyncKey.bookValue(book.id, name: "language")
-        var sent = book
-        for value in ["fr-CA", ""] {
-            sent.applyMetadataEdit(.init(opened: [.language: sent.epubLanguage ?? ""], saved: [.language: value]))
-            let projection = SyncProjection.of(Fixtures.library(books: [sent]), contents: [:])
+        try assertEditAndClear(.language, on: Fixtures.book(md5: "first"), setting: "fr-CA")
+    }
+
+    /// Send an edited ISBN, including a deliberate clear. Each device
+    /// still reads an unedited ISBN from its own file for duplicate checks.
+    func testEditedISBNTravelsWithoutImportingAnotherFilesISBN() throws {
+        var book = Fixtures.book(md5: "first")
+        book.epubISBN = "9780306406157"
+        let key = SyncKey.bookValue(book.id, name: "isbn")
+        XCTAssertNil(SyncProjection.of(Fixtures.library(books: [book]), contents: [:]).values[key])
+        try assertEditAndClear(.isbn, on: book, setting: "0-8044-2957-X")
+    }
+
+    /// Exercise both a new device and a replacement file on an existing row.
+    private func assertEditAndClear(_ field: Book.MetadataField, on book: Book, setting first: String) throws {
+        let key = SyncKey.bookValue(book.id, name: field.rawValue)
+        var edited = book
+        for value in [first, ""] {
+            let before = field.value(in: edited.editableMetadata) ?? ""
+            edited.applyMetadataEdit(.init(opened: [field: before], saved: [field: value]))
+            let projection = SyncProjection.of(Fixtures.library(books: [edited]), contents: [:])
             XCTAssertTrue(projection.byHand.contains(key))
             XCTAssertEqual(projection.values[key], .string(value))
-            let winners = Fixtures.registers(Fixtures.presence(of: sent, wall: 1) + [
+            let winners = Fixtures.registers(Fixtures.presence(of: edited, wall: 1) + [
                 Fixtures.entry(key, .string(value), wall: 2, byHand: true)
             ])
             for initial in [Fixtures.library(), Fixtures.library(books: [book])] {
                 let result = SyncMerge.apply(winners, to: initial, voices: nil)
                 var row = try XCTUnwrap(result.library.books.first ?? result.booksToAdd.first?.book)
-                XCTAssertEqual(row.epubLanguage, value)
-                XCTAssertTrue(row.fieldsEditedByHand.contains(.language))
-                var content = Fixtures.content(of: row, manifest: "new")
+                XCTAssertEqual(field.value(in: row.editableMetadata), value)
+                XCTAssertTrue(row.fieldsEditedByHand.contains(field))
+                var content = Fixtures.content(of: row, manifest: "updated")
                 content.md5Hash = "another"
                 row.takeFiles(of: content)
-                XCTAssertEqual(row.epubLanguage, value)
+                XCTAssertEqual(field.value(in: row.editableMetadata), value)
             }
         }
     }

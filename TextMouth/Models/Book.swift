@@ -1479,6 +1479,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var epubPublisher: String?
         var epubPublicationDate: String?
         var epubLanguage: String?
+        var epubISBN: String?
         var handEdits: HandEdits?
         var details = BookDetails()
     }
@@ -1498,6 +1499,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 epubPublisher: epubPublisher,
                 epubPublicationDate: epubPublicationDate,
                 epubLanguage: epubLanguage,
+                epubISBN: epubISBN,
                 handEdits: handEdits,
                 details: details
             )
@@ -1512,6 +1514,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             epubPublisher = newValue.epubPublisher
             epubPublicationDate = newValue.epubPublicationDate
             epubLanguage = newValue.epubLanguage
+            epubISBN = newValue.epubISBN
             handEdits = newValue.handEdits
             // Details this TextMouth can't read count as none, and setting
             // any lets go of them: they stay while none are set.
@@ -1708,6 +1711,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         if let epubPublisher { merged.publisher = epubPublisher }
         if let epubPublicationDate { merged.publicationDate = epubPublicationDate }
         if let epubLanguage { merged.language = epubLanguage }
+        if let epubISBN { merged.isbn = epubISBN }
         merged.details = details.over(extracted.details)
         // As at launch, the file cannot supply names beside a hand edit.
         // An old row that predates edit tracking can also disagree with
@@ -2389,6 +2393,7 @@ extension Book {
         case seriesNumber
         case narrator
         case language
+        case isbn
         case translators
         case bookDescription
         case subjects
@@ -2403,7 +2408,7 @@ extension Book {
         /// book's file names (`LibraryViewModel.refreshedValues(of:from:)`):
         /// the ones every import reads. An audiobook's album, genre, and
         /// year are read once, at its import.
-        static let refreshable: [MetadataField] = [.title, .author, .publisher, .publicationDate, .language] + details
+        static let refreshable: [MetadataField] = [.title, .author, .publisher, .publicationDate, .language, .isbn] + details
 
         /// `fields` in the order of `allCases`, the order the editors show
         /// them in, each once: the one list a set of fields is written as.
@@ -2422,6 +2427,7 @@ extension Book {
             case .publisher: return metadata.epubPublisher
             case .publicationDate: return metadata.epubPublicationDate
             case .language: return metadata.epubLanguage
+            case .isbn: return metadata.epubISBN
             case .audioAlbum: return metadata.audioAlbum
             case .audioGenre: return metadata.audioGenre
             case .audioYear: return metadata.audioYear
@@ -2438,6 +2444,7 @@ extension Book {
             case .publisher: book.epubPublisher = value
             case .publicationDate: book.epubPublicationDate = value
             case .language: book.epubLanguage = value
+            case .isbn: book.epubISBN = value
             case .audioAlbum: book.audioAlbum = value
             case .audioGenre: book.audioGenre = value
             case .audioYear: book.audioYear = value
@@ -2485,6 +2492,7 @@ extension Book {
             values[.publisher] = publication?.publisher
             values[.publicationDate] = publication?.publicationDate
             values[.language] = publication?.language
+            values[.isbn] = publication?.isbn
             values[.bookDescription] = named.bookDescription
             values[.translators] = named.translators?.joined(separator: "\n")
             values[.editors] = named.editors?.joined(separator: "\n")
@@ -2591,7 +2599,14 @@ extension Book {
             for (field, typed) in saved {
                 if field == .title, Self.isBlank(typed) { continue }
                 let before = opened[field] ?? ""
-                let value = field == .language ? BookPublication.tag(typed) ?? Self.trimmed(typed) : Self.trimmed(typed)
+                // Normalize only an edit, so the file's older spelling
+                // cannot turn into a hand edit on opening the sheet.
+                let value: String
+                switch field {
+                case .language: value = BookPublication.tag(typed) ?? Self.trimmed(typed)
+                case .isbn: value = ISBN.displayValue(of: typed) ?? Self.trimmed(typed)
+                default: value = Self.trimmed(typed)
+                }
                 if !typed.hasSameSpelling(as: before), !value.hasSameSpelling(as: before) {
                     changed[field] = value
                 }

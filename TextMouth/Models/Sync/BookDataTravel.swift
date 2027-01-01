@@ -88,7 +88,7 @@ enum BookDataTravel {
         "audioYear": .travels(.register(.year)),
         "epubPublisher": .travels(.register(.publisher)),
         "epubPublicationDate": .travels(.register(.publicationDate)),
-        "epubISBN": .stays(derived),
+        "epubISBN": .travels(.details),
         "epubLanguage": .travels(.details),
         "epubIdentifier": .stays(derived),
         "epubVersion": .stays(derived),

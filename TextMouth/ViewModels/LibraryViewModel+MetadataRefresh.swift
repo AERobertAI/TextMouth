@@ -39,6 +39,7 @@ struct MetadataReading: Sendable {
             named[.author] = metadata.author
         }
         named[.language] = metadata.language?.nonBlank
+        named[.isbn] = metadata.isbn?.nonBlank
         named[.publisher] = metadata.publisher?.nonBlank
         named[.publicationDate] = metadata.publicationDate?.nonBlank
         self.init(bookID: bookID, named: named, authors: metadata.details.authors, narrators: metadata.details.narrators)
