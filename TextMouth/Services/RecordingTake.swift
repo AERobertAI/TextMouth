@@ -1,4 +1,5 @@
 import AVFoundation
+import Darwin
 import TextMouthBase
 import TextMouthParsers
 
@@ -176,14 +177,38 @@ enum RecordingTakeFiles {
         take.deletingPathExtension().appendingPathExtension(markersFileExtension)
     }
 
-    /// Keeps `markers`, the moments marked in the take at `take`, in seconds,
-    /// in the file beside it, written whole each time so a crash never leaves
-    /// half a list. A failure is a log line: the take itself is unharmed.
-    static func writeMarkers(_ markers: [TimeInterval], for take: URL) {
+    /// One round-trippable number of seconds per line. The newline commits
+    /// the number, so recovery can ignore an interrupted append (FU168).
+    private static func markerLine(_ time: TimeInterval) -> String {
+        "\(time)\n" // l10n: no (a line of the recording's marker file)
+    }
+
+    /// Add just the new time. Check the file against the preceding write
+    /// so a missed or partial write cannot run into the next number. Never
+    /// append through a link or block on a pipe in place of the file.
+    static func appendMarker(_ time: TimeInterval, for take: URL, after offset: Int) throws -> Int {
+        let url = markersURL(for: take)
+        let descriptor = Darwin.open(url.path, O_WRONLY | O_APPEND | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+        guard descriptor >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        var info = stat()
+        guard fstat(descriptor, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              info.st_nlink == 1, info.st_size == offset else { throw CocoaError(.fileWriteUnknown) }
+        let data = Data(markerLine(time).utf8)
+        try file.write(contentsOf: data)
+        try file.close()
+        return offset + data.count
+    }
+
+    /// Start the file or repair it after a failed append. The next write
+    /// needs the length in bytes, or nil to try a repair again.
+    @discardableResult
+    static func writeMarkers(_ markers: [TimeInterval], for take: URL) -> Int? {
         do {
-            try replaceMarkers(markers, for: take)
+            return try replaceMarkers(markers, for: take)
         } catch {
             DiagnosticLog.event(.playback, "RECORDING_MARKERS_NOT_KEPT: \(error.logSummary)")
+            return nil
         }
     }
 
@@ -193,22 +218,32 @@ enum RecordingTakeFiles {
     static func ensureMarkers(for take: RecordedTake) async throws {
         try await Task.detached(priority: .utility) {
             guard !markers(for: take.url).starts(with: take.markers) else { return }
-            try replaceMarkers(take.markers, for: take.url)
+            _ = try replaceMarkers(take.markers, for: take.url)
         }.value
     }
 
     /// Replace the list atomically. A caller relying on it for the only
     /// copy of the markers needs to know when this fails.
-    private static func replaceMarkers(_ markers: [TimeInterval], for take: URL) throws {
-        try SavedFile.write(JSONEncoder().encode(markers), to: markersURL(for: take))
+    private static func replaceMarkers(_ markers: [TimeInterval], for take: URL) throws -> Int {
+        let data = Data(markers.map(markerLine).joined().utf8)
+        try SavedFile.write(data, to: markersURL(for: take))
+        return data.count
     }
 
     /// The markers kept beside the take at `take`, in order: none when the
     /// file is missing or is not a list of times, and never a time that is
     /// negative or not a number.
     static func markers(for take: URL) -> [TimeInterval] {
-        guard let data = try? Data(contentsOf: markersURL(for: take)),
-              let times = try? JSONDecoder().decode([TimeInterval].self, from: data) else { return [] }
+        guard let data = try? Data(contentsOf: markersURL(for: take)) else { return [] }
+        let text = String(decoding: data, as: UTF8.self)
+        let times: [TimeInterval]
+        if text.first(where: { !$0.isWhitespace }) == "[" {
+            // Older versions saved the entire list as one JSON array.
+            times = (try? JSONDecoder().decode([TimeInterval].self, from: data)) ?? []
+        } else {
+            guard let end = text.lastIndex(of: "\n") else { return [] }
+            times = text[..<end].split(separator: "\n").compactMap { TimeInterval($0) }
+        }
         return times.filter { $0.isFinite && $0 >= 0 }.sorted()
     }
 

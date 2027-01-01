@@ -96,6 +96,87 @@ final class RecordingMarkerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: kept.path), "the markers outlived their take")
     }
 
+    /// FU168. Interrupt a write, lose the file, or block the next write.
+    /// The reference is each distinct instant marked. Reopen after every
+    /// repair and after both manual and interrupted stops, in seeded order.
+    func testMarkerRecoveryAfterFailedWritesPausesAndStops() async throws {
+        enum Fault: CaseIterable { case missing, cutOff, blocked }
+        enum Ending: CaseIterable { case stop, stopFailure, disconnect, fullDisk }
+        let folder = try RecordingAudioFixtures.makeTakesFolder(for: self)
+        let backend = FakeCaptureBackend()
+        let service = makeService(backend: backend, folder: folder)
+        var random = SeededGenerator(state: 168)
+        for ending in Ending.allCases.shuffled(using: &random) {
+            await service.start(from: TestMicrophones.builtIn)
+            let url = try XCTUnwrap(service.takeInUse)
+            let file = RecordingTakeFiles.markersURL(for: url)
+            var expected: [TimeInterval] = []
+            var elapsed = 0.0
+            // Record an exact number of samples and sometimes try the
+            // same marker twice while paused.
+            @MainActor
+            func mark() async {
+                let seconds = Double(Int.random(in: 1...4, using: &random)) / 8
+                elapsed += seconds
+                await backend.record(seconds: seconds)
+                let pause = Bool.random(using: &random)
+                if pause { await service.pause() }
+                expected.append(elapsed)
+                let added = await service.addMarker()
+                XCTAssertEqual(added?.number, expected.count)
+                if pause {
+                    let again = await service.addMarker()
+                    XCTAssertEqual(again?.number, expected.count)
+                    await service.resume()
+                }
+            }
+            await mark()
+            for fault in Fault.allCases.shuffled(using: &random) {
+                switch fault {
+                case .missing:
+                    try FileManager.default.removeItem(at: file)
+                case .cutOff:
+                    let data = try Data(contentsOf: file)
+                    try data.dropLast().write(to: file)
+                    XCTAssertEqual(RecordingTakeFiles.markers(for: url), Array(expected.dropLast()))
+                case .blocked:
+                    try FileManager.default.removeItem(at: file)
+                    try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+                    await mark()
+                    try FileManager.default.removeItem(at: file)
+                }
+                await mark()
+                XCTAssertEqual(RecordingTakeFiles.markers(for: url), expected, "\(fault)")
+            }
+            // No later marker can repair this failure. Stop itself must.
+            try FileManager.default.removeItem(at: file)
+            try FileManager.default.createDirectory(at: file, withIntermediateDirectories: false)
+            await mark()
+            try FileManager.default.removeItem(at: file)
+            await backend.record(seconds: 0.125)
+            switch ending {
+            case .stop: await service.stop()
+            case .stopFailure:
+                await backend.failNextStop()
+                await service.stop()
+            case .disconnect: try await backend.disconnect()
+            case .fullDisk: try await backend.fillDisk()
+            }
+            let finished = await eventually {
+                switch service.state {
+                case .finished, .failed: return true
+                default: return false
+                }
+            }
+            guard finished else { return XCTFail("take never finished after \(ending)") }
+            service.reset()
+            let reopened = await RecordingTakeFiles.readLeftBehind(in: folder)
+            XCTAssertEqual(reopened.compactMap { $0.take?.markers }, [expected], "\(ending)")
+            RecordingTakeFiles.remove(url)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+        }
+    }
+
     /// Removing a take's encoding, which a save makes beside it, leaves the
     /// take's markers: the take may be kept for Save Again.
     func testRemovingAnEncodingLeavesTheTakesMarkers() throws {

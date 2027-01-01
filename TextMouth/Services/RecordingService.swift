@@ -158,6 +158,9 @@ final class RecordingService: ObservableObject {
     /// An interruption already closing the file. A simultaneous Stop or an
     /// editor whose start has just returned must wait for the same result.
     private var interruptedStop: Task<Void, Never>?
+    /// The last marker write, yielding the length of the list on disk.
+    /// Each write follows the previous one, even across a pause or stop.
+    private var markerWrite: Task<Int?, Never>?
 
     /// A recorder using `backend` and `permission`, recording into
     /// `takesFolder`.
@@ -349,15 +352,37 @@ final class RecordingService: ObservableObject {
         // The time is read now, not at the last poll.
         await refresh()
         guard isRecording, current?.url == url else { return nil }
-        let time = elapsed
         // Chapters start strictly inside the audio. Until capture advances
         // (particularly while paused), this is still the same marker. Say
         // its number again so the next number agrees with the book (B461).
-        if let last = current?.markers.last, time <= last { return (markerCount, last) }
-        guard time.isFinite, time > 0 else { return nil }
-        current?.markers.append(time)
-        if let markers = current?.markers { RecordingTakeFiles.writeMarkers(markers, for: url) }
-        return (markerCount, time)
+        let time: TimeInterval
+        if let last = current?.markers.last, elapsed <= last {
+            time = last
+        } else {
+            guard elapsed.isFinite, elapsed > 0 else { return nil }
+            time = elapsed
+            current?.markers.append(time)
+            keepMarker(time, number: markerCount, for: url)
+        }
+        let number = markerCount
+        _ = await markerWrite?.value
+        guard isRecording, current?.url == url else { return nil }
+        return (number, time)
+    }
+
+    /// Write off the main actor. Only a failed append takes a copy of the
+    /// list, up to this marker. Later ones may already be queued (FU168).
+    private func keepMarker(_ time: TimeInterval, number: Int, for url: URL) {
+        let previous = markerWrite
+        markerWrite = Task.detached(priority: .utility) { [weak self] in
+            guard let previous else { return RecordingTakeFiles.writeMarkers([time], for: url) }
+            if let offset = await previous.value,
+               let end = try? RecordingTakeFiles.appendMarker(time, for: url, after: offset) {
+                return end
+            }
+            guard let times = await self?.current?.markers else { return nil }
+            return RecordingTakeFiles.writeMarkers(Array(times.prefix(number)), for: url)
+        }
     }
 
     /// How many moments of the take under way are marked.
@@ -504,8 +529,19 @@ final class RecordingService: ObservableObject {
     /// stays, for the Record window to list among the recovered recordings
     /// (B253).
     private func finished(_ take: Take) async -> RecordedTake? {
+        // A save or discard can remove both files as soon as we return.
+        // No queued append may outlive them or reach the next recording.
+        let savedLength = await markerWrite?.value
+        markerWrite = nil
         let url = take.url
-        let measured = await Task.detached { RecordingTakeFiles.measureAndRemoveEmptyTake(at: url) }.value
+        let measured = await Task.detached {
+            // A temporary write failure on the final marker gets one more
+            // chance before a failed save could leave just these files.
+            if savedLength == nil, !take.markers.isEmpty {
+                RecordingTakeFiles.writeMarkers(take.markers, for: url)
+            }
+            return RecordingTakeFiles.measureAndRemoveEmptyTake(at: url)
+        }.value
         guard let duration = measured else { return nil }
         elapsed = duration
         return RecordedTake(
