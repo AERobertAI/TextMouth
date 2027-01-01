@@ -216,7 +216,10 @@ extension LibraryViewModel {
     /// not, and saves the choice; the choice already made saves nothing.
     /// Turning it on takes off none of the books already finished: it acts
     /// on books finished from then on (`removeFinishedBookFromReadingList`).
+    /// So a change of the choice lets go of the books that wait for their
+    /// reader to leave them: they were finished before it, and stay (Q93).
     func setReadingListRemovesFinished(_ removesFinished: Bool) {
+        if removesFinished != readingList.removesFinished { finishedBooksAwaitingRelease = [] }
         editReadingList { list, _ in
             list.removesFinished = removesFinished
         }
