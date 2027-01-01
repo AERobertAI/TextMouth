@@ -186,6 +186,24 @@ final class BookExportPictureTests: XCTestCase {
         XCTAssertEqual(names(in: edited.missing), ["figure.png"])
     }
 
+    /// A file converted in Terminal has no package: its pictures are found in it alone, and nothing of it is kept on this
+    /// Mac, not even which document each chapter is (FU141).
+    func testAFileOpenedByItselfKeepsItsPicturesAndLeavesNoMap() throws {
+        let file = try Fixtures.makeEPUB(
+            documents: [("a/one.xhtml", ""), ("b/two.xhtml", "")],
+            files: [("a/figure.png", ExportPictureFixtures.png), ("b/figure.png", ExportPictureFixtures.gif)]
+        )
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        let maps = try makeSandboxDirectory("PictureMaps")
+        let pictures = BookExportPictures(
+            of: BookExportPictureSource(openedFile: file, as: .epub), maps: FormattedDocumentMapCache(folder: maps)
+        )
+        XCTAssertEqual(pictures.picture(at: place("figure.png", chapter: 1, of: 2))?.kind, .gif)
+        XCTAssertEqual(pictures.picture(at: place("figure.png", chapter: 0, of: 2))?.kind, .png)
+        XCTAssertNil(pictures.missing)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: maps.path), [])
+    }
+
     /// A missing file is relative to its own document too. Two spellings
     /// can name one missing file, and two folders can each lack a plan.
     func testMissingPicturesAreCountedByTheirPathsInTheBook() throws {

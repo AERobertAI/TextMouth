@@ -78,6 +78,13 @@ extension TMouth {
     /// Use the importer's file checks, including a Kindle voucher beside
     /// the book. Unlock exclusively in memory and release even on failure.
     func book(at url: URL, pipedAs format: BookFormat? = nil) throws -> Reading {
+        try book(at: url, pipedAs: format) { reading, _ in reading }
+    }
+
+    /// The same, handing it to `use` with the file it was read from while that file can still be read again: what was
+    /// unpacked or unlocked for this is gone afterwards (FU141). `use` throws nothing itself, or its error would pass for
+    /// the file's.
+    func book<Output>(at url: URL, pipedAs format: BookFormat? = nil, use: (Reading, URL) -> Output) throws -> Output {
         do {
             if let format {
                 // A binary pipe must not become a plausible book through
@@ -87,7 +94,7 @@ extension TMouth {
                       let text = try? TextFileDecoder.decode(data, fileName: "-", format: format,
                                                              policy: .chosen(TextFileDecoder.utf8Identifier))
                 else { throw Failure(message: TMouthWording.unreadable) }
-                return try Self.document(at: url, format: format, suppliedText: text)
+                return use(try Self.document(at: url, format: format, suppliedText: text), url)
             }
             let folder = url.isFolder
             if !folder {
@@ -101,23 +108,28 @@ extension TMouth {
                         let source = directory.appendingPathComponent(plan.source)
                         let text = TextMouthPaths.contentMarkdownPath(in: directory)
                         guard source != text, FileIdentity(itemAt: text) != nil else {
-                            return try Self.document(at: source, format: plan.format)
+                            return use(try Self.document(at: source, format: plan.format), source)
                         }
                         // An edited reading belongs to the listener. Use
                         // it in preference to converting the source again.
                         let record = TextMouthPaths.bookInfoPath(in: directory)
                         let names = try BookInfo.decodeRecordFile(DocumentByteLimit.contents(of: record)).metadata
-                        let markdown = try ContentMarkdown.cacheText(from: DocumentByteLimit.contents(of: text), at: text,
+                        var markdown = try ContentMarkdown.cacheText(from: DocumentByteLimit.contents(of: text), at: text,
                                                                     tables: names.tableReading)
-                        return try Reading.text(markdown, title: names.title, author: names.author, authors: names.details?.authors,
-                                                format: plan.format, language: names.language)
+                        // To keep the pictures, find those that a saved reading doesn't name in the book itself (FU141).
+                        if PictureMarkdown.includeNames,
+                           let named = try? MarkdownCacheService.standaloneText(at: source, format: plan.format).markdown {
+                            markdown = PictureMarkdown.restoringAddresses(in: markdown, from: named, format: plan.format) ?? markdown
+                        }
+                        return use(try Reading.text(markdown, title: names.title, author: names.author, authors: names.details?.authors,
+                                                    format: plan.format, language: names.language), source)
                     }
                 }
             } else if let messages = EmailMailbox.exportedFile(in: url) {
                 // Give the reader Mail's folder name without staging a
                 // copy of the messages on the library's disk.
                 return try WorkingFolder.temporary { directory in
-                    try book(at: FileImportService.mailboxLink(to: messages, in: directory))
+                    try book(at: FileImportService.mailboxLink(to: messages, in: directory), use: use)
                 }
             } else if let publication = PublicationFolder.detect(at: url) {
                 // Only recognized books are packed. Use a private copy
@@ -125,7 +137,7 @@ extension TMouth {
                 let checksum = try PublicationFolder.contentHash(of: url, only: publication.members)
                 return try WorkingFolder.temporary { directory in
                     let packed = try FileImportService.packPublication(publication, at: url, checksum: checksum, into: directory)
-                    return try book(at: packed)
+                    return try book(at: packed, use: use)
                 }
             }
             guard let detected = BookFormat.detect(from: url) else { throw Failure(message: TMouthWording.unreadable) }
@@ -135,7 +147,7 @@ extension TMouth {
                 if detected == .rtfd { try Self.regularFile(RTFDocumentReader.documentFile(at: url, as: .rtfd)) }
             }
             let format = BookFormat.promotingEBraille(detected, at: url)
-            if format.isAudio { return try audio(at: url) }
+            if format.isAudio { return use(try audio(at: url), url) }
             if format.usesTextFileDecoder { _ = try DocumentByteLimit.size(ofFileAt: url) }
             try FileImportService.refuseProtectedKindleBook(at: url, format: format)
             let locked = ProtectionDetector.scheme(ofFileAt: url, format: format) != nil
@@ -143,7 +155,7 @@ extension TMouth {
                 try withPassword { try UnlockedSources.unlock(fileAt: url, format: format, password: $0) }
             }
             defer { if locked { UnlockedSources.release(url) } }
-            return try Self.document(at: url, format: format)
+            return use(try Self.document(at: url, format: format), url)
         } catch let known as Failure { throw known }
         catch let large as DocumentTooLargeError { throw large }
         catch let locked as UnlockFailure { throw locked }
