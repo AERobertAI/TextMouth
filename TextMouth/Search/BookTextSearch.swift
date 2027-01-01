@@ -50,6 +50,15 @@ package enum BookTextSearch {
     /// match.
     package static let contextLength = 30
 
+    /// The most Characters of a match that a result keeps, shows and speaks: a regular expression can match a whole chapter,
+    /// in every book of the library (B413).
+    package static let keptMatchLength = 200
+
+    /// What a result keeps of `match`, a text that matched: all of it, or the beginning of a long one.
+    package static func keptText(of match: some StringProtocol) -> String {
+        String(match.prefix(keptMatchLength))
+    }
+
     /// The invisible mark inside a word that says where a line may divide it.
     private static let softHyphen = "\u{AD}"
 
@@ -278,10 +287,14 @@ package enum BookTextSearch {
 
     /// The match at `matchRange` of `text` with up to `contextLength`
     /// Characters of context on each side, marking with "..." any text cut
-    /// off before or after: what a result's row shows and speaks.
+    /// off before or after: what a result's row shows and speaks. Of a long
+    /// match it holds the beginning alone (`keptMatchLength`).
     package static func contextSnippet(in text: String, around matchRange: Range<String.Index>) -> String {
         let beforeStart = text.index(matchRange.lowerBound, offsetBy: -contextLength, limitedBy: text.startIndex) ?? text.startIndex
-        let afterEnd = text.index(matchRange.upperBound, offsetBy: contextLength, limitedBy: text.endIndex) ?? text.endIndex
+        let shownEnd = text[matchRange].prefix(keptMatchLength).endIndex
+        let afterEnd = shownEnd < matchRange.upperBound
+            ? shownEnd
+            : text.index(matchRange.upperBound, offsetBy: contextLength, limitedBy: text.endIndex) ?? text.endIndex
         let prefix = beforeStart > text.startIndex ? "..." : ""
         let suffix = afterEnd < text.endIndex ? "..." : ""
         return prefix + String(text[beforeStart..<afterEnd]) + suffix

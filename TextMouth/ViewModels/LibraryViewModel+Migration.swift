@@ -197,7 +197,8 @@ extension LibraryViewModel {
     /// Only bookInfo.json is read, with dataless files left in the cloud. A
     /// row whose package or record is in the cloud stays as it is and is
     /// counted in `skips`; a record that is missing, cannot be read, or
-    /// names another book changes nothing.
+    /// names another book changes nothing, and neither does one whose place
+    /// a sync refused (B433).
     private static func adoptNewerRecordedPositions(
         in rows: inout [Book],
         journaled: Set<UUID>,
@@ -225,7 +226,8 @@ extension LibraryViewModel {
             }
             guard record.metadata.bookID == book.id,
                   let recorded = record.state.readingPosition,
-                  recorded.lastUpdated > (book.readingPosition?.lastUpdated ?? .distantPast) else { continue }
+                  recorded.lastUpdated > (book.readingPosition?.lastUpdated ?? .distantPast),
+                  !LibraryPersistenceService.standsOverItsRecord(book) else { continue }
             rows[index].readingPosition = recorded
             if let opened = record.metadata.lastOpened, opened > (book.lastOpened ?? .distantPast) {
                 rows[index].lastOpened = opened

@@ -176,6 +176,8 @@ NAMES_ONLY = {
     "BookSettingsModelTests.swift": ("ReaderViewModel", "playbackScope"),
     # The made-up book of the long lists' tests (B221), in a stopped reader over no file, whose speech is handed to nothing.
     "LongBookSupport.swift": ("ReaderViewModel",),
+    # A static function of the reader's, which reads a book's text and weighs its row against its record (B433). No reader is made.
+    "MergedPlaceHistoryTests.swift": ("ReaderViewModel",),
     # A pure function of the reader's: which sentence of a narration belongs to a time of its recording. No reader is made.
     "NarrationTranscriptTests.swift": ("ReaderViewModel",),
     # AVMetadataItem's names of iTunes tags, which the conversion of an audio file writes; nothing is played.

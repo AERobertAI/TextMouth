@@ -2012,6 +2012,7 @@ targets:
       - TextMouthProductionTests/SyncFolderIOTests.swift
       - TextMouthProductionTests/SyncFolderTests.swift
       - TextMouthProductionTests/SyncFormatTests.swift
+      - TextMouthProductionTests/MergedPlaceHistoryTests.swift
       - TextMouthProductionTests/SyncMergePropertyTests.swift
       - TextMouthProductionTests/SyncOrderKeyTests.swift
       - TextMouthProductionTests/SyncOutboxTests.swift

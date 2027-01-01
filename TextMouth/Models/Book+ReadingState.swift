@@ -153,6 +153,11 @@ extension ReadingPosition {
         date.timeIntervalSince1970.rounded(.down)
     }
 
+    /// When `place` was saved, in whole seconds since 1970, and 0 for no place.
+    static func savedSecond(of place: ReadingPosition?) -> TimeInterval {
+        place.map { storedSecond(of: $0.lastUpdated) } ?? 0
+    }
+
     /// The earliest date that counts as later than `date` (`isSavedLater(than:)`).
     static func nextDate(after date: Date) -> Date {
         date.addingTimeInterval(1)

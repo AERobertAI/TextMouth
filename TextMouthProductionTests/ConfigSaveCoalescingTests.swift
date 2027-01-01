@@ -162,6 +162,28 @@ final class ConfigSaveCoalescingTests: XCTestCase {
         XCTAssertEqual(saved.punctuationPauseLevel, 3, "the other Mac's setting was lost")
     }
 
+    /// A change made while the file was only in the cloud stands when the watcher hears of the file's arrival before any save
+    /// does, and wins over what the file says of the same setting, as it does when a save finds the file (B434).
+    func testAChangeMadeWhileTheFileWasInTheCloudOutlivesItsArrival() throws {
+        let inCloud = OSAllocatedUnfairLock(initialState: false)
+        let (service, _, file) = try makeService(startingWith: ConfigService.AppConfig(), refusingReadsWhile: inCloud)
+        inCloud.withLock { $0 = true }
+        service.config.wordsPerMinute = 330
+        service.saveToDisk()
+        var edit = ConfigService.AppConfig()
+        edit.wordsPerMinute = 410
+        edit.sleepFadeOutDuration = 9
+        try ConfigService.fileData(for: edit).write(to: file, options: .atomic)
+
+        inCloud.withLock { $0 = false }
+        service.handleFileEvent(.write)
+        XCTAssertEqual(service.config.wordsPerMinute, 330)
+        XCTAssertEqual(service.config.sleepFadeOutDuration, 9)
+
+        service.fileMayHaveArrived()
+        XCTAssertEqual(try ConfigService.decode(Data(contentsOf: file)), service.config)
+    }
+
     /// A launch that finds config.json only in the cloud applies none of it
     /// and waits for nothing: the preferences stand until the file is here.
     func testLaunchLeavesAFileOnlyInTheCloudUnapplied() throws {

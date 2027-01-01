@@ -462,6 +462,30 @@ final class LibrarySearchEngineTests: XCTestCase {
         XCTAssertEqual(exact.results[(try library.book(0)).id]?.countReachedLimit, false)
     }
 
+    /// A match as long as its chapter is kept, shown and spoken by its beginning alone, as Search in Book has it, and opens
+    /// at its place all the same. One of the most Characters kept stays whole, with its context (B413).
+    func testALongMatchIsKeptByItsBeginning() throws {
+        let chapter = "It began " + String(repeating: "é and so on ", count: 5_000) + "until the end."
+        let library = try makeLibrary([("Long", chapter)])
+        let options = TextSearchOptions(matchCase: false, isRegularExpression: true)
+        let query = "(?s)began.*end"
+        let match = try XCTUnwrap(search(query, options, in: library).results[library.books[0].id]?.matches.first)
+        XCTAssertEqual(match.matchedText, String(chapter.dropFirst(3).prefix(200)))
+        XCTAssertEqual(match.contextSnippet, String(chapter.prefix(203)) + "...")
+        XCTAssertEqual([match], oracle(query, options, markdown: chapter, title: "Long"))
+
+        let request = LibrarySearchJumpRequest(
+            bookID: library.books[0].id, createdAt: Date(), query: query, options: options, chapterIndex: match.chapterIndex,
+            characterOffset: match.characterOffset, globalOffset: match.globalOffset, matchedText: match.matchedText
+        )
+        XCTAssertTrue(LibrarySearchJumpPlace.holds(for: request, in: [chapter]))
+        XCTAssertFalse(LibrarySearchJumpPlace.holds(for: request, in: [chapter.replacingOccurrences(of: "so on", with: "on")]))
+
+        let whole = try XCTUnwrap(search("(?s)began.{195}", options, in: library).results[library.books[0].id]?.matches.first)
+        XCTAssertEqual(whole.matchedText.count, 200)
+        XCTAssertEqual(whole.contextSnippet, String(chapter.prefix(233)) + "...")
+    }
+
     /// A search cancelled partway ends cancelled: with one worker, nothing
     /// is reported after the cancel; with several, at most the books already
     /// under way when it came, one a worker, and never the rest.
