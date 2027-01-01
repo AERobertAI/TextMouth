@@ -1345,6 +1345,13 @@ extension XCTestCase {
         }
     }
 
+    /// The names and values in `view`'s window that hold any of `parts`, as an accessibility client finds them: one that is
+    /// read twice is there twice.
+    @MainActor
+    func clientWords(saying parts: [String], in view: NSView) -> [String] {
+        clientElements(in: view).flatMap { [$0.label, $0.value] }.filter { words in parts.contains { words.contains($0) } }
+    }
+
     /// The pop-up buttons in `view`'s window, in reading order.
     @MainActor
     func clientPopUps(in view: NSView) -> [ClientPopUp] {
