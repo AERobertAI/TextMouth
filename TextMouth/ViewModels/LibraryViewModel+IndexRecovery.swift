@@ -327,6 +327,7 @@ extension LibraryViewModel {
 
     /// Reads library.json, and notes when it had last been saved (`indexSavedDate`), before anything here saves it again.
     private func readLibraryIndex() -> LibraryLoadResult {
+        adoptedFolderIDs.removeAll()
         let attributes = try? FileManager.default.attributesOfItem(atPath: TextMouthPaths.libraryIndexFile.path)
         indexSavedDate = attributes?[.modificationDate] as? Date ?? .distantFuture
         return LibraryPersistenceService.load()
@@ -485,7 +486,8 @@ extension LibraryViewModel {
         var leftOut = 0
         FileImportService.adoptOrphanedTMBPackages(library: &library, access: access) { leftOut += 1 }
         indexRecovery?.leftOut = leftOut
-        FileImportService.adoptLibraryFolders(library: &library, includingFoldersOnDisk: indexRecovery?.hasEveryFolder != true)
+        let added = FileImportService.adoptLibraryFolders(library: &library, includingFoldersOnDisk: indexRecovery?.hasEveryFolder != true)
+        adoptedFolderIDs.formUnion(library.folders.suffix(added).map(\.id))
         let needsList = indexRecovery?.arrangementNotKept.contains(.readingList) == true
         guard takeArrangementFromSync(readingList: needsList), needsList else { return }
         indexRecovery?.arrangementNotKept.remove(.readingList)

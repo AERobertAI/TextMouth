@@ -117,7 +117,9 @@ final class FeedUIAddFeedTests: XCTestCase {
         world.advance(by: 60)
         world.library.library.folders.removeAll { $0.id == old.folderID }
         let saved = (index: try LibraryIndexSandbox.encoded(world.library.library), date: world.clock.value)
-        world.advance(by: 60)
+        // The feed record rounds the subscription date down to a second.
+        // Its folder was made after the save, within that same second.
+        world.advance(by: 0.25)
         let new = try await addShow("New Show", in: world)
         await world.center.store.flush()
         LibraryPersistenceService.flushPendingSave()
@@ -133,6 +135,36 @@ final class FeedUIAddFeedTests: XCTestCase {
         await waitFor("the feed is in its folder again") { next.feedFolderPath(forFolderID: new.folderID) != nil }
         XCTAssertEqual(next.feedFolderPath(forFolderID: new.folderID), "\(world.folder.path)/New Show")
         XCTAssertNil(next.feedFolderPath(forFolderID: old.folderID), "a deleted folder is back")
+    }
+
+    /// Two groups have a show of the same name. The folder made for the
+    /// subscription is already listed with a new ID when the feed loads,
+    /// since the previous index held no folders (B381).
+    func testAnEmptyIndexDoesNotGiveTheFirstFeedAnotherFolder() async throws {
+        let world = try FeedTestWorld(self, label: "FeedFirstFolder")
+        await world.start()
+        let saved = try LibraryIndexSandbox.encoded(Library())
+        let date = world.clock.value
+        let title = "Bulletin"
+        let other = world.folder.path + "/Other/" + title
+        try TextMouthPaths.ensureLibrarySubfolder(other)
+        world.advance(by: 1)
+        let show = try await addShow(title, in: world)
+        await world.center.store.flush()
+        LibraryPersistenceService.flushPendingSave()
+        try putBack(saved, savedAt: date)
+
+        let next = LibraryViewModel(initializeServices: false)
+        let engine = world.engine(self, on: world.environment)
+        next.feedEngine = engine
+        next.loadLibraryIndex()
+        next.moveFeedDownloadsOnceRecordsLoad()
+        await engine.start(library: next)?.value
+
+        let expected = world.folder.path + "/" + title
+        await waitFor("the folder made for this subscription") { next.feedFolderPath(forFolderID: show.folderID) == expected }
+        XCTAssertEqual(next.library.folders.filter { $0.fullPath == expected }.map(\.id), [show.folderID])
+        XCTAssertTrue(next.library.folders.contains { $0.fullPath == other && $0.id != show.folderID })
     }
 
     /// So is a feed added while the library's index can't be read, once Try Again reads it (B381).

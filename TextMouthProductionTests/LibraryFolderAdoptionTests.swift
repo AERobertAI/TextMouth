@@ -121,13 +121,83 @@ final class LibraryFolderAdoptionTests: XCTestCase {
         let guest = feed("Guest", 4, in: news.folderID), settled = feed("Deleted Shelf", 1, in: radio.id)
 
         let found = FileImportService.adoptFolders(
-            madeFor: [second, first, gone, news, guest, settled], library: &library, libraryDirectory: libraryDirectory
+            madeFor: [second, first, gone, news, guest, settled].map { FeedRecord(feed: $0) },
+            library: &library, libraryDirectory: libraryDirectory
         )
 
         XCTAssertEqual(found, 3)
         XCTAssertEqual(library.folders.map(\.fullPath), ["Radio", "Radio/Local", "Radio/Local/Atlas", "Harbour News", "Radio/Atlas 2"])
-        XCTAssertEqual(library.folders[0].id, radio.id)
-        XCTAssertEqual([2, 3, 4].map { library.folders[$0].id }, [first, news, second].map(\.folderID))
+        XCTAssertEqual(library.folders.first?.id, radio.id)
+        XCTAssertEqual(library.folders.dropFirst(2).map(\.id), [first, news, second].map(\.folderID))
+    }
+
+    /// The records and library save independently. Whatever the order of
+    /// additions, title edits, failed index saves and reloads, each feed
+    /// keeps the folder made for it, including an already adopted row.
+    func testFeedRecordsDistinguishTheSameTitleInDifferentGroups() throws {
+        let groups = ["One", "Two", "Three", "Four"]
+        try makeDirectories(groups.map { $0 + "/Bulletin" })
+        let address = try XCTUnwrap(URL(string: "https://example.org/bulletin"))
+        for seed in 1...40 {
+            var random = SyncSeededGenerator(seed: UInt64(seed))
+            var saved = Library(), records: [FeedRecord] = [], expected: [String: UUID] = [:]
+            for group in groups.shuffled(using: &random) {
+                let path = group + "/Bulletin"
+                let feed = Feed(feedURL: address, folderID: UUID(), subscribedDate: Date(timeIntervalSince1970: 10))
+                var record = FeedRecord(feed: feed)
+                record.createdFolder = .init(id: feed.folderID, path: path, time: 10.75)
+                record.feed.title = Bool.random(using: &random) ? "Bulletin" : "Changed"
+                let bytes = try FeedRecordCoding.encoder().encode(record)
+                records.append(try FeedRecordCoding.decoder().decode(FeedRecord.self, from: bytes))
+                expected[path] = feed.folderID
+                var loaded = saved
+                let adopted = Bool.random(using: &random)
+                    ? FileImportService.adoptLibraryFolders(library: &loaded, libraryDirectory: libraryDirectory) : 0
+                let temporary = Set(loaded.folders.suffix(adopted).map(\.id))
+                let ready = records.shuffled(using: &random)
+                _ = FileImportService.adoptFolders(madeFor: ready, library: &loaded, adopted: temporary, libraryDirectory: libraryDirectory)
+                for (name, id) in expected {
+                    XCTAssertEqual(loaded.folders.filter { $0.fullPath == name }.map(\.id), [id], "seed \(seed), \(name)")
+                }
+                // Only folders created so far exist at the time of this save.
+                loaded.folders.removeAll { $0.name == "Bulletin" && expected[$0.fullPath] == nil }
+                if Bool.random(using: &random) { saved = loaded }
+            }
+        }
+    }
+
+    /// Two records may have the same second of subscription. Listing a
+    /// child's parents first must leave their IDs available to their feeds.
+    func testNestedFeedFoldersWhenTheChildRecordLoadsFirst() throws {
+        let paths = ["Group/Bulletin/Junior", "Group/Bulletin"]
+        try makeDirectories(paths)
+        let records = paths.map { path in
+            let feed = Feed(feedURL: URL(fileURLWithPath: "/feed"), folderID: UUID(), subscribedDate: Date(timeIntervalSince1970: 10))
+            var record = FeedRecord(feed: feed)
+            record.createdFolder = .init(id: feed.folderID, path: path, time: 10.75)
+            return record
+        }
+        var library = Library()
+        XCTAssertEqual(FileImportService.adoptFolders(madeFor: records, library: &library, libraryDirectory: libraryDirectory), 2)
+        for (path, record) in zip(paths, records) {
+            XCTAssertEqual(library.folders.filter { $0.fullPath == path }.map(\.id), [record.feed.folderID])
+        }
+    }
+
+    /// A matching title alone cannot choose between groups or replace an
+    /// existing folder's ID, even when a stale record names the exact path.
+    func testAmbiguousAndAlreadyOwnedFoldersStayAsTheyAre() throws {
+        try makeDirectories(["One/Bulletin", "Two/Bulletin"])
+        var feed = Feed(feedURL: URL(fileURLWithPath: "/feed"), folderID: UUID(), subscribedDate: Date())
+        feed.title = "Bulletin"
+        var record = FeedRecord(feed: feed)
+        var library = Library()
+        XCTAssertEqual(FileImportService.adoptFolders(madeFor: [record], library: &library, libraryDirectory: libraryDirectory), 0)
+        FileImportService.adoptLibraryFolders(library: &library, libraryDirectory: libraryDirectory)
+        let before = library.folders
+        record.createdFolder = .init(id: feed.folderID, path: "Two/Bulletin", time: 1)
+        XCTAssertEqual(FileImportService.adoptFolders(madeFor: [record], library: &library, libraryDirectory: libraryDirectory), 0)
+        XCTAssertEqual(library.folders, before)
     }
 
     /// A folder that a stopped respelling left hidden gets its own name back,

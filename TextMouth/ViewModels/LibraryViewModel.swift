@@ -603,6 +603,9 @@ final class LibraryViewModel: ObservableObject {
     /// When library.json had last been saved as this process read it (B381): the folder of a feed added since isn't in it
     /// (`listFoldersOfUnsavedFeedsAgain()`). The far future where there was none to read.
     var indexSavedDate = Date.distantFuture
+    /// Only IDs assigned by this launch's repair can give way to a feed's
+    /// own ID once its record loads. Never replace a saved folder's ID.
+    var adoptedFolderIDs: Set<UUID> = []
     /// Presents the index recovery options (a sheet, on the Mac of one
     /// Library window, `recoveryWindow`).
     @Published var showIndexRecoveryOptions = false

@@ -56,7 +56,10 @@ extension LibraryViewModel: FeedLibraryHost {
     /// The path of the library folder `folderID`, wherever it has been
     /// renamed or moved to; nil when the folder is gone.
     func feedFolderPath(forFolderID folderID: UUID) -> String? {
-        library.folders.first { $0.id == folderID }?.fullPath
+        // Add Feed just appended its folder. Avoid walking every previous
+        // subscription for each new one in a large OPML file.
+        if let latest = library.folders.last, latest.id == folderID { return latest.fullPath }
+        return library.folders.first { $0.id == folderID }?.fullPath
     }
 
     /// Take one snapshot for an export or a Library view. Keep the
@@ -442,9 +445,17 @@ extension LibraryViewModel: FeedLibraryHost {
     /// and the other devices, which know it, wait for its folder. A feed added before that save has none because somebody
     /// deleted it, and stays without, also where the folder is left on disk.
     func listFoldersOfUnsavedFeedsAgain() {
-        let added = feeds.feeds.filter { $0.subscribedDate > indexSavedDate && feedFolderPath(forFolderID: $0.folderID) == nil }
+        let records = feeds.store.records.values
+        let listedIDs = Set(library.folders.map(\.id))
+        let added = records.filter { record in
+            guard !listedIDs.contains(record.feed.folderID) else { return false }
+            guard let folder = record.createdFolder else { return record.feed.subscribedDate > indexSavedDate }
+            return folder.id == record.feed.folderID && folder.time > indexSavedDate.timeIntervalSince1970
+        }
+        guard !added.isEmpty else { return }
         var listed = library
-        let found = FileImportService.adoptFolders(madeFor: added, library: &listed)
+        let available = adoptedFolderIDs.subtracting(records.map { $0.feed.folderID })
+        let found = FileImportService.adoptFolders(madeFor: added, library: &listed, adopted: available)
         guard found > 0 else { return }
         library = listed
         save()
