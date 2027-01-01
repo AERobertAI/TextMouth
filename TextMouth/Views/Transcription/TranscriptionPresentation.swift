@@ -279,21 +279,18 @@ final class TranscriptionPresenter: ObservableObject {
             return
         }
         // Take an edit saved before the command so the question can say
-        // that it goes too. A save after this look needs a new question.
+        // that it goes too, and so does one that can't be taken: it must not
+        // keep a transcript that the listener wants gone. A save after this
+        // look needs a new question.
         let sessions = library.textEditSessions
-        let reviewed: TranscriptDeletion.Review
-        do {
-            reviewed = try await OffMainWork.runThrowing {
-                if case .hold(let pending) = sessions.settlePendingEdit(of: book) { throw pending }
-                return TranscriptDeletion.Review(in: book.tmbDirectory)
-            }
-        } catch {
-            notice = TranscriptionNotice(title: TranscriptionWording.deleteNoticeTitle, message: error.localizedDescription)
-            return
+        let (holdsEdit, reviewed) = await OffMainWork.run { () -> (Bool, TranscriptDeletion.Review) in
+            var holdsEdit = false
+            if case .hold = sessions.settlePendingEdit(of: book) { holdsEdit = true }
+            return (holdsEdit, TranscriptDeletion.Review(in: book.tmbDirectory))
         }
-        var isEdited = false
-        if case .found(let transcript) = await services.readTranscript(book).lookup {
-            isEdited = transcript.editedAt != nil
+        var isEdited = holdsEdit
+        if case .found(let transcript) = await services.readTranscript(book).lookup, transcript.editedAt != nil {
+            isEdited = true
         }
         // Asked once, even when the command came twice while the
         // transcript was read.

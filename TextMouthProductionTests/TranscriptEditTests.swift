@@ -909,6 +909,41 @@ final class TranscriptEditTests: XCTestCase {
         XCTAssertEqual(sheetAnnouncements.messages, ["Deleted the transcript of Breakwater Notes."])
     }
 
+    /// An edit that can't be taken, here one that drops a chapter, doesn't
+    /// keep its transcript from being deleted. The question says that edits
+    /// go too, and the copy kept of the refused one stays.
+    func testDeleteTranscriptWorksWithAnEditThatCannotBeTaken() async throws {
+        let world = try makeIntegrationWorld("Refused Edit Then Delete")
+        let book = try world.makeSilentAudioBook(title: "Breakwater Notes", trackDurations: [3, 2])
+        try TranscriptStore.install(try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks), for: book)
+        let editor = makeEditor(sessions: world.library.textEditSessions)
+        defer { editor.editor.endAll() }
+        await editor.editor.edit(book, choosingApp: false, in: world.library, from: nil)
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let merged = replacing(
+            MarkdownCacheService.chapterMarker(title: "02") + "\n", with: "", in: try String(contentsOf: cache, encoding: .utf8)
+        )
+        try merged.write(to: cache, atomically: true, encoding: .utf8)
+        let presenter = TranscriptionPresenter(services: {
+            var services = self.makeSheetServices(
+                pauseTextEdit: { await editor.editor.pauseEditing(of: $0) },
+                resumeTextEdit: { await editor.editor.resumeEditing(of: $0) }
+            )
+            services.readTranscript = { TranscriptStore.review(from: $0.tmbDirectory) }
+            return services
+        })
+
+        await presenter.confirmDeletion(of: book, library: world.library, window: nil)
+        let request = try XCTUnwrap(presenter.deletion, presenter.notice?.message ?? "nothing was asked")
+        XCTAssertTrue(request.isEdited)
+        await presenter.deleteConfirmed(request)
+
+        XCTAssertNil(presenter.notice)
+        XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .missing)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cache.path))
+        XCTAssertEqual(try keptCopies(of: book).map { try String(contentsOf: $0, encoding: .utf8) }, [merged])
+    }
+
     /// A session editing a transcribed book hears when the loader writes the
     /// book's text again, as it does once for each book whose text was
     /// written before the text escaped only what the reader needs (layer
