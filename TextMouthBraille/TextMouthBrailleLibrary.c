@@ -4437,7 +4437,7 @@ is_ellipsis_between(const widechar *cells, int start, int i, int end) {
 			only_trailing_marks(cells, after, end) || cells[after] == CELL_3)
 		return 0;
 	if (!is_letter_cell(cells[i - 1]) || !opens_word(cells, start, i - 1)) return 1;
-	if (cells[after] == CELL_6) after++;
+	if (cells[after] == CELL_6 && after + 1 < end) after++;
 	return cells[after] != cells[i - 1] && !(is_letter_cell(cells[after]) && only_trailing_marks(cells, after + 1, end));
 }
 
