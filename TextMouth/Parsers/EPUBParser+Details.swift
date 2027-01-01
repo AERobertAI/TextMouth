@@ -283,7 +283,11 @@ extension EPUBParser {
         for kind in ["creator", "contributor"] {
             for node in index.elements(named: kind) {
                 guard let name = name(of: node) else { continue }
-                var codes = self.roles(of: node, refinedRoles: roles)
+                // Keep a free-form role's spelling. The four roles with
+                // dedicated fields are recognized in either case.
+                var codes = self.roles(of: node, refinedRoles: roles, preservingCase: true).map {
+                    ["aut", "nrt", "trl", "edt"].contains($0.lowercased()) ? $0.lowercased() : $0
+                }
                 if codes.isEmpty, kind == "contributor" { codes.append("") }
                 for code in codes where code != "aut" && code != "nrt" {
                     result.append((node, NamedDetails.Contributor(name, role: code)))

@@ -51,6 +51,11 @@ package struct NamedDetails: Codable, Equatable, Sendable {
             self.name = NamedDetails.oneLine(name)
             self.role = NamedDetails.oneLine(role)
         }
+
+        /// Only a three-letter code can take a MARC relators scheme.
+        package var isRelatorCode: Bool {
+            role.utf8.count == 3 && role.utf8.allSatisfy { (97...122).contains($0) }
+        }
     }
 
     /// File readers group the two principal roles. Keep all other credits

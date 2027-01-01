@@ -367,6 +367,71 @@ final class EPUBPackageEditorTests: XCTestCase {
         }
     }
 
+    /// Adding, moving and then clearing the other credits must leave
+    /// the package ID, the first author's sort name and the text alone.
+    func testOtherCreditsAndSubjectsUseTheirOwnElementsAndKeepRefiners() throws {
+        let more = """
+            <dc:subject id="places">Places, Sweden</dc:subject>
+            <meta refines="#places" property="term">485</meta>
+            <dc:contributor id="art">D. Holder</dc:contributor>
+            <meta refines="#art" property="role">ill</meta>
+            <meta refines="#art" property="file-as">Holder, D.</meta>
+            <meta refines="#c1" property="file-as">Varga, Ines</meta>
+            """
+        let source = Self.holding(Self.epub3, more)
+        var typed = try metadata(of: source)
+        let original = typed
+        typed.details.subjects = ["Atlases & charts", "Places, Sweden"]
+        typed.details.bookDescription = "Maps of <Lund>.\n\nNotes & index."
+        typed.details.setContributors([
+            .init("R. Dale", role: "trl"), .init("Ines Varga", role: "trl"),
+            .init("J. Costa", role: "edt"), .init("D. Holder", role: "Maps & plans"),
+            .init("D. Holder", role: "ill"), .init("Friends of the Library"),
+        ])
+        typed.fieldsToWrite = [.translators, .editors, .contributors, .subjects, .bookDescription]
+        for result in try writing(typed, into: source) {
+            let read = try metadata(of: result)
+            XCTAssertEqual(read.details, typed.details)
+            XCTAssertEqual(read.identifier, original.identifier)
+            XCTAssertEqual(read.author, original.author)
+            for value in ["Holder, D.", "Varga, Ines", ">485<", "Lindqvist, Oskar"] {
+                XCTAssertEqual(count(value, in: result), 1)
+            }
+            XCTAssertEqual(try edited(result) { $0 = typed }, result)
+
+            var cleared = typed
+            cleared.details = NamedDetails()
+            for next in try writing(cleared, into: result) {
+                let empty = try metadata(of: next)
+                XCTAssertEqual(empty.details, NamedDetails())
+                XCTAssertEqual(empty.author, original.author)
+                XCTAssertEqual(empty.identifier, original.identifier)
+                XCTAssertTrue(next.contains("Lindqvist, Oskar"))
+                for value in ["Holder, D.", "Varga, Ines", ">485<", "Ines Varga", "Friends of the Library"] {
+                    XCTAssertFalse(next.contains(value))
+                }
+            }
+        }
+    }
+
+    /// EPUB 2 uses role attributes, including on an illustrator whose
+    /// sort name must follow her when she moves below a new contributor.
+    func testEPUB2RolesAndAnEditToAnExistingDescription() throws {
+        var typed = try metadata(of: Self.epub2)
+        typed.fieldsToWrite = [.bookDescription, .contributors, .editors]
+        typed.details.bookDescription = "A revised edition."
+        typed.details.setContributors([
+            .init("E. Rosario", role: "Charts & maps"), .init("Ngozi Okafor", role: "ill"), .init("A. Malik", role: "edt"),
+        ])
+        for result in try writing(typed, into: Self.epub2) {
+            XCTAssertEqual(try metadata(of: result).details, typed.details)
+            XCTAssertTrue(result.contains("Okafor, Ngozi"))
+            XCTAssertTrue(result.contains("Brandt, Tove"))
+            XCTAssertFalse(result.contains("bold"))
+            XCTAssertFalse(result.contains("marc:relators"))
+        }
+    }
+
     /// Alternate sources become creators too. A new role's ID must not
     /// collide with one already in use, or a stale refinement survive.
     func testListEditOfFallbackAuthorsAndMediaNarrators() throws {

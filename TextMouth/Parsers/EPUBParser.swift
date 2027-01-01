@@ -996,7 +996,7 @@ package enum EPUBParser {
     /// write safety also check roles that the direct one would hide, such
     /// as an EPUB 3 narrator refinement beside an EPUB 2 author attribute.
     static func roles(
-        of element: XMLElement, refinedRoles: [String: [String]], includingAllRoles: Bool = false
+        of element: XMLElement, refinedRoles: [String: [String]], includingAllRoles: Bool = false, preservingCase: Bool = false
     ) -> [String] {
         let prefixed = element.attribute(forName: "opf:role")?.stringValue
         let plain = element.attribute(forName: "role")?.stringValue
@@ -1007,7 +1007,8 @@ package enum EPUBParser {
             let refined = element.attribute(forName: "id")?.stringValue.flatMap { refinedRoles[$0] } ?? []
             roles = [prefixed, plain].compactMap { $0 } + refined
         }
-        return roles.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
+        let trimmed = roles.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return preservingCase ? trimmed : trimmed.map { $0.lowercased() }
     }
 
     /// What the EPUB 3 meta elements of a package say of other elements
