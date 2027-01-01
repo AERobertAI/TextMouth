@@ -842,6 +842,12 @@ final class LibrarySearchModel: ObservableObject {
             let inAll = shown >= shownInAll ? shownInAll : nil
             notes.append(LibrarySearchWording.showing(perBook: shownPerBook, inAll: inAll))
         }
+        return LibrarySearchWording.finished(found: found, notes: notes + unsearchedNotes(tally))
+    }
+
+    /// What a search says of the books whose text it could not read, and why.
+    private static func unsearchedNotes(_ tally: LibrarySearchTally) -> [String] {
+        var notes: [String] = []
         if tally.booksInCloud > 0 {
             notes.append(LibrarySearchWording.inCloud(tally.booksInCloud))
         }
@@ -851,7 +857,7 @@ final class LibrarySearchModel: ObservableObject {
         if tally.booksUnreadable > 0 {
             notes.append(LibrarySearchWording.unreadable(tally.booksUnreadable))
         }
-        return LibrarySearchWording.finished(found: found, notes: notes)
+        return notes
     }
 
     /// `text`, a finished or stopped search's status, saying first where
@@ -1184,6 +1190,11 @@ final class LibrarySearchModel: ObservableObject {
     /// they belong to is still current and the Show All was not stopped
     /// (`stopShowAll()`): one stopped just as its search found every match
     /// lists and says nothing. Called from the Show All's own task.
+    ///
+    /// The list takes what the book holds now, which may be more or fewer
+    /// matches than the search of the library found, or none, and then its
+    /// heading stays and says so. Of a book that can't be read now, the
+    /// matches stay as they are, with Show All to press again (B412).
     private func finishShowAll(
         of group: LibrarySearchGroup,
         outcome: LibrarySearchOutcome,
@@ -1192,24 +1203,17 @@ final class LibrarySearchModel: ObservableObject {
     ) {
         guard !Task.isCancelled, generation == self.generation else { return }
         showAllTask = nil
-        guard case .finished = outcome, let index = groups.firstIndex(where: { $0.id == group.id }) else { return }
+        guard case .finished(let tally) = outcome, let index = groups.firstIndex(where: { $0.id == group.id }) else { return }
+        let unread = Self.unsearchedNotes(tally)
+        guard unread.isEmpty else { return announce(SentenceWording.semicolonJoined(unread)) }
         var updated = groups[index]
-        if let result {
-            updated.book = result.book
-            updated.matches = result.matches
-            // Show All counts no further than it lists
-            // (`LibrarySearchLimits.wholeBook`), so its count is the book's
-            // only when it saw every match. Otherwise the library search's
-            // count, which goes up to a thousand, and its flag stay: a book
-            // of 700 matches still says 700, not "more than 500" or "more
-            // than 700" (the review of November 13, finding 4).
-            if !result.countReachedLimit {
-                updated.matchCount = result.matchCount
-                updated.countReachedLimit = false
-            }
-        }
+        updated.book = result?.book ?? updated.book
+        updated.matches = result?.matches ?? []
+        updated.matchCount = result?.matchCount ?? 0
+        updated.countReachedLimit = result?.countReachedLimit ?? false
         updated.showsAll = true
         groups[index] = updated
+        guard !updated.matches.isEmpty else { return announce(updated.heading) }
         announce(LibrarySearchWording.listedAll(
             updated.matches.count,
             of: updated.matchCount,

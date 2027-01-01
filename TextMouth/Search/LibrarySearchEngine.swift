@@ -91,11 +91,13 @@ package struct LibrarySearchLimits: Sendable, Equatable {
     /// a thousand counted.
     package static let library = LibrarySearchLimits(keptPerBook: 100, countedPerBook: 1_000)
 
-    /// The limits of Show All Matches in a book: as many as Search in Book
-    /// lists (`BookSearchEngine.resultLimit`), each kept.
+    /// The limits of Show All Matches in a book: as many kept as Search in
+    /// Book lists (`BookSearchEngine.resultLimit`), and counted as far as a
+    /// search of the library counts, so its count is the book's own even when
+    /// the text changed since that search (B412).
     package static let wholeBook = LibrarySearchLimits(
         keptPerBook: BookSearchEngine.resultLimit,
-        countedPerBook: BookSearchEngine.resultLimit
+        countedPerBook: library.countedPerBook
     )
 }
 
