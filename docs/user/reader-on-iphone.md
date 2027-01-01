@@ -297,7 +297,7 @@ Limits today:
 - VoiceOver's return to the link after Cancel was heard in the simulator, not yet on a phone.
 
 ## A book's own pages in formatted text
-<!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Dark Mode, text size, pinch zoom; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FU55 -->
+<!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Dark Mode, text size, pinch zoom; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: Q107 -->
 
 Formatted text shows a chapter of an EPUB, an HTML book, a DAISY 2.02 book, or a web archive as the book's own page when its words match the chapter's, as on the Mac (see [Reader windows](reader-windows.md#a-books-own-pages-in-formatted-text)).
 The page has the book's pictures, tables, math, and footnote links, in the publisher's style.
@@ -321,7 +321,7 @@ Limits today (FU55):
 - Hearing the book's page with VoiceOver and checking its layout on an iPhone still need a reader's help.
 
 ## Following the speech, and a long chapter's parts
-<!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU56 -->
+<!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: Q107 -->
 
 In the formatted text, three settings under Reading in Settings decide how it follows the speech (see [the reader's settings](reader-settings-on-iphone.md)).
 By default the text holds still while VoiceOver is in it, and nothing but the highlight follows the speech.

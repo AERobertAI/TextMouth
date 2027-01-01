@@ -405,11 +405,12 @@ An empty book is one empty chapter, which is valid, though TextMouth's own reade
 <!-- id: epub-package-document; keys: content.opf, identifier, accessibility metadata, right-to-left, dc:language; src: TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/XHTMLMarkup.swift -->
 
 The package document names
-- the book's identifier (its library identity, so exporting a book twice gives one identifier), title, details, and series (with its number when written as digits with points between them),
+- the book's identifier (its library identity, so exporting a book twice gives one identifier), title, details, and series (numbered if written as digits with points),
 - its language where the book has one ("und", undetermined, where it does not, and then the chapters carry no language and each block takes its direction from its words),
 - and the date of the export.
+TextMouth's own words are marked with the interface language chosen in Settings.
 
-A book in a right-to-left language or script, such as Hebrew, Arabic, Persian, Urdu, or a language written in Arabic letters, gets right-to-left text and page progression.
+A book in a right-to-left language or script, such as Hebrew, Urdu, or one in Arabic letters, gets right-to-left text and page progression.
 The accessibility metadata says
 - textual, and visual too for a book that keeps pictures,
 - sufficient as text, unless a picture has no words that say what it shows, and alternative text only when every picture has them,
@@ -417,13 +418,13 @@ The accessibility metadata says
 - a table of contents and a reading order always,
 - structural navigation only when the book has headings of its own,
 - and page navigation and page break markers only when it has pages,
-- with a summary in plain words, as in "This book was exported from TextMouth as text only.
+- with a plain summary, such as "This book was exported from TextMouth as text only.
   Its headings are real headings, and the contents list links them.
   It has a page list, and the start of each page is marked in the text.
   It has no pictures, sound, or video, and the text of a picture's description is kept as text."
   With pictures it says "text and pictures", and whether every picture has alternative text.
 
-It claims conformance to no standard.
+It claims no standard.
 
 ### What an EPUB leaves out
 <!-- id: epub-leaves-out; keys: cover, styles, table cell pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->

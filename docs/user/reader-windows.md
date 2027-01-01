@@ -18,13 +18,14 @@ If VoiceOver is already there, TextMouth leaves it there.
 The [iPhone](reader-on-iphone.md) shows one reader at a time.
 
 ## Book content
-<!-- id: reader-book-content; keys: text area, scroll area, braille display, maxDisplayChars, 20000 characters; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel.swift; status: incomplete; issues: DR09 -->
+<!-- id: reader-book-content; keys: text area, scroll area, braille display, maxDisplayChars, 20000 characters; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
 
 Above the playback controls, VoiceOver calls the scroll area Book content.
 It holds up to 20,000 characters around your place in the chapter.
 Interact with it to read with VoiceOver or a braille display, even while the book plays.
 The part shown always holds the reading position, keeps whole paragraphs where it can, and never begins or ends inside a word, except in a language written without spaces.
-The area doesn't scroll to the reading position, so in a long chapter the text begins up to about 10,000 characters before it.
+It doesn't scroll to your place, so in a long chapter up to about 10,000 characters come first.
+[Formatted text](#formatted-text-and-show-text-as) follows the speech.
 
 ## Formatted text, and Show Text As
 <!-- id: reader-formatted-text; keys: Show Text As, Option-Command-R, Control-Tab, Go to Spoken Passage, View menu, Hidden, web view, can't be shown; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
@@ -161,7 +162,7 @@ Limits today:
 - VoiceOver on a Mac has not been heard on a link, or after Cancel.
 
 ## A book's own pages in formatted text
-<!-- id: reader-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, EPUB, DAISY, web archive, Picture; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift; status: incomplete; issues: FU55 -->
+<!-- id: reader-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, EPUB, DAISY, web archive, Picture; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift; status: incomplete; issues: Q107 -->
 
 For an EPUB, an HTML book, a DAISY 2.02 book, or a web archive, formatted text shows each chapter as the book's own page when it can: its pictures, tables, math, and footnote links, in the publisher's fonts, colors, and layout.
 The words read aloud are the same as in plain text, and the highlight follows them on the book's own words.

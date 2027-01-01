@@ -11,7 +11,7 @@ A folder of tracks (FR17): importFileWithReport sends a folder of tracks that no
 A folder with no unpacked book (see the next section), no DAISY book, and no tracks throws FolderWithoutBookError.
 
 ## A book kept unpacked in a folder
-<!-- id: book-kept-unpacked-folder; keys: unzipped EPUB, PublicationFolder, packed file, working copy, Import Folder, Guide.epub, FR79, F1; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/ContentChecksum.swift, TextMouth/Base/FolderContents.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouthProductionTests/PublicationFolderTests.swift, TextMouthProductionTests/PublicationFolderImportTests.swift; status: incomplete; issues: FR79 -->
+<!-- id: book-kept-unpacked-folder; keys: unzipped EPUB, PublicationFolder, packed file, working copy, Import Folder, Guide.epub, FR79, F1; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/ContentChecksum.swift, TextMouth/Base/FolderContents.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouthProductionTests/PublicationFolderTests.swift, TextMouthProductionTests/PublicationFolderImportTests.swift -->
 
 A book kept unpacked in a folder (FR79, F1): an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file, unzipped.
 `PublicationFolder.detect(at:)` tells the kind from the marker files at the folder's top and its `META-INF`, never from its name, in the order eBraille, EPUB, DAISY 2.02, DAISY 3 (an OPF of EPUB's namespace is EPUB's), Office Open XML, OpenDocument.
@@ -40,7 +40,7 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
   An alias is packed as a small file, and a folder name over 250 bytes fails in the system's words.
 
 ## A folder of several books
-<!-- id: folder-of-several-books; keys: folderBooks, importFolderBooks, FolderChoice, talking book folder, loose book, F3, F4; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; status: incomplete; issues: FR79 -->
+<!-- id: folder-of-several-books; keys: folderBooks, importFolderBooks, FolderChoice, talking book folder, loose book, F3, F4; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; status: incomplete; issues: FR136 -->
 
 `FileImportService.folderBooks(in:)` looks through a folder chosen to import, and returns nil when it is imported as one item: one book, a folder of tracks, or a folder with no book beneath.
 `LibraryViewModel.importsFolderOfBooks` runs it on the import queue.

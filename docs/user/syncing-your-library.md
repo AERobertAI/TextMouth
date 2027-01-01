@@ -442,7 +442,7 @@ TextMouth 0.6.19 still syncs subscriptions and ignores those changes to individu
 Once you update it, the next sync brings them.
 
 ## What isn't synced yet
-<!-- id: sync-not-yet; keys: settings, feeds, statistics, sorts, views, Dropbox, text edits, books imported on both; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift; status: incomplete; issues: FR43 -->
+<!-- id: sync-not-yet; keys: settings, feeds, statistics, sorts, views, Dropbox, text edits, books imported on both; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift; status: incomplete; issues: FR134 -->
 
 - Settings, the feeds' global settings, statistics, sorts, views, folders' sort and listening options, and the manual order stay on each device.
   A folder's sort order follows it when a rename or move arrives from another device.

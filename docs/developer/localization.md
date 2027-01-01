@@ -206,7 +206,7 @@ Values, states, and plural forms that both sides changed still conflict.
 [Translating TextMouth](translation.md#the-catalogs-merge-driver) describes the driver in full.
 
 ## The size budget
-<!-- id: localization-size-budget; keys: 150 KB, budgetBytes, budgetFails, l10n-size, English bytes; status: incomplete; issues: FR34; src: Scripts/l10n/config.json, Scripts/l10n/l10n.py -->
+<!-- id: localization-size-budget; keys: 150 KB, budgetBytes, budgetFails, l10n-size, English bytes; src: Scripts/l10n/config.json, Scripts/l10n/l10n.py -->
 
 The English text in the catalog has a budget of 150,000 bytes (`budgetBytes` in `Scripts/l10n/config.json`), and `make l10n-size` reports it, with each blob of the pack.
 The English is over the budget now.

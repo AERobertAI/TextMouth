@@ -151,7 +151,7 @@ The book's style never hides a word that is read aloud.
   This exposes every part of the word to VoiceOver while keeping pictures, labels and links in neighboring elements hidden.
 
 ## Documents several chapters share
-<!-- id: formatted-text-own-shared; keys: isShared, trims, data-tm-outside, align(chapter:of:names:page:), readings(of:shown:), hideOthers, shared document; src: TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift; status: incomplete; issues: FU55 -->
+<!-- id: formatted-text-own-shared; keys: isShared, trims, data-tm-outside, align(chapter:of:names:page:), readings(of:shown:), hideOthers, shared document; src: TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift; status: incomplete; issues: Q107 -->
 
 A DAISY 2.02 book with one content document, and an HTML book or a web archive held as several chapters, have one document for every chapter (`Document.isShared`).
 - Every chapter's words line up with the document at once, end to end, and the shown chapter's result is kept (`align(chapter:of:names:page:)`, with each chapter's text from `readings(of:shown:)`).

@@ -130,7 +130,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
     A link to a file is imported as a copy of that file, under the link's name.
 
 ## A folder of several books
-<!-- id: import-folder-of-books; keys: Folder of Books, Only the Unpacked Books, Import Everything, downloads folder, loose book; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/Models/CollectionWording.swift; status: incomplete; issues: FR79 -->
+<!-- id: import-folder-of-books; keys: Folder of Books, Only the Unpacked Books, Import Everything, downloads folder, loose book; src: TextMouth/Services/FileImportService+FolderBooks.swift, TextMouth/Models/CollectionWording.swift; status: incomplete; issues: FR136 -->
 
 - When a folder inside the chosen one holds an unpacked book or a DAISY book, TextMouth looks through the whole folder, and brings in each book as if you had chosen it alone.
   It looks for unpacked books, DAISY and BARD books, folders of tracks, exported mailboxes, single files it can read, and archives.
@@ -144,10 +144,10 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 - An unpacked book that lies loose among other files imports with its own files alone.
   When TextMouth can't tell which files are its own, as with a Word document's, it is left out, and the alert says to put them into a folder of their own.
   If that leaves no unpacked book to import, nothing is asked or imported.
-- Not built yet: an unpacked book inside a ZIP archive.
+- An unpacked book inside a ZIP archive isn't read.
 
 ## A book kept unpacked in a folder
-<!-- id: import-unpacked-book; keys: unpacked EPUB, unzipped book, Word folder, OpenDocument folder, eBraille folder; src: TextMouth/Parsers/PublicationFolder.swift, TextMouth/Services/FileImportService.swift; status: incomplete; issues: FR79, FMT40 -->
+<!-- id: import-unpacked-book; keys: unpacked EPUB, unzipped book, Word folder, OpenDocument folder, eBraille folder; src: TextMouth/Parsers/PublicationFolder.swift, TextMouth/Services/FileImportService.swift -->
 
 - An unpacked book is the folder an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file unzips to.
 - TextMouth tells it by the files at its top, never by its name, packs a working copy into the one file it came from, and imports that, so the book reads as it would from the file.

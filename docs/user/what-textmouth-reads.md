@@ -8,8 +8,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: epub-files; keys: ZIP member, letter case, XML entity, external entity, title author headings; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/XMLInputGuard.swift -->
 
 - If an EPUB gives a text alternative for a picture or another chapter TextMouth can't read, you hear the text in the chapter's place.
-  An older import can still lack that chapter.
-  See [how to read the original again](#pronunciation-notes-and-fallback-text-in-epub-and-html) before replacing any edited text.
+  A text that several pictures share is read once.
+  An EPUB already in your library gains it at the next launch, with your places on the same words.
+  A text you changed by hand stays until you use [Redo Text Extraction…](settings-storage.md#redo-text-extraction), which saves yours in Kept Copies.
 - A member the book names in another letter case than its ZIP spells it, as a badly made book may, is found all the same: the exact spelling is looked for first.
 - An EPUB never brings in the text of a file on your Mac: an XML entity that names a file, which a crafted book could use to put one into its title, author, or headings, reads as nothing, and the book still reads.
 
@@ -23,9 +24,10 @@ On the book's own page in Formatted Text, the pronunciation stays on the page bu
 Speech and search also skip templates and the messages a web page offers when a browser can't run scripts or play a recording.
 A heading or link inside one of those messages won't turn up in an EPUB's contents.
 
-If a book still reads a pronunciation twice or leaves out a chapter with a text alternative, it may be using text saved before this change.
-[Redo Text Extraction…](settings-storage.md#redo-text-extraction) in Storage settings reads the files of all your text books again.
-It saves any text you edited in Kept Copies before replacing it.
+An EPUB, web page, Kindle or DAISY book added before 0.6.22 that still has these words is read again by itself when TextMouth next starts.
+Your reading position, bookmarks and skipped sections stay at the same words.
+A text you changed stays as it is, and so does one that would lose more than these words.
+For such a book use [Redo Text Extraction…](settings-storage.md#redo-text-extraction), which saves any text you edited in Kept Copies before replacing it.
 
 ## EPUB books with a recorded narration
 <!-- id: narrated-epub; keys: Media Overlays, read-along, publisher's narration, SMIL, transcript, Replace Existing, FMT46; src: TextMouth/Parsers/EPUBMediaOverlays.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Services/FileImportService+MediaOverlays.swift, TextMouth/Services/NarrationTranscript.swift -->
@@ -350,7 +352,7 @@ The running heads of a braille book are [left out](reads-daisy-and-braille.md) w
 - A custom note mark (an asterisk, say) is read as typed.
 
 ### Word documents from before Word 6
-<!-- id: word-1-word-2-documents; keys: WinWord 1, WinWord 2, Word for DOS, Word 5 for the Mac, refused, LibreOffice; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/DocumentReadFailure.swift; status: incomplete; issues: FMT65 -->
+<!-- id: word-1-word-2-documents; keys: WinWord 1, WinWord 2, Word for DOS, Word 5 for the Mac, refused, LibreOffice; src: TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/DocumentReadFailure.swift -->
 
 - TextMouth can't read a document of Word for DOS, Word 1 or 2 for Windows, or Word 4 or 5 for the Mac.
   It says so, and that another program can save it as a .docx file, which TextMouth reads (see [Import progress and errors](import-progress-and-errors.md#documents-textmouths-own-readers-cant-read)).

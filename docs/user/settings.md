@@ -95,7 +95,7 @@ The Playback tab's Pictures group, and Pictures on the iPhone's Settings page, c
 A short sound, High tone at first, plays before a description; choose it beside Pictures read.
 
 ## The language of the interface
-<!-- id: interface-language; keys: Interface Language, language picker, Language & Region, per-app language, right to left, translated interface; status: incomplete; issues: FR34; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceLanguagePicker.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Base/InterfaceText/InterfaceLanguage.swift -->
+<!-- id: interface-language; keys: Interface Language, language picker, Language & Region, per-app language, right to left, translated interface; status: incomplete; issues: FU172; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceLanguagePicker.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Base/InterfaceText/InterfaceLanguage.swift -->
 
 TextMouth's own words, its menus, buttons, hints, and messages, are in 25 languages.
 The first eleven are English, Spanish, Italian, French, Brazilian Portuguese, German, Russian, Ukrainian, Simplified Chinese, Japanese, and Korean.
