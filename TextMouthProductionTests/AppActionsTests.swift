@@ -1,5 +1,7 @@
+import AppIntents
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 @testable import TextMouthParsers
 
 /// What TextMouth's actions in Shortcuts and Siri answer (FR128), each run as
@@ -161,6 +163,96 @@ final class AppActionsTests: XCTestCase {
         let words = await refusal { _ = try await action.perform() }
         XCTAssertEqual(words, "The book is no longer in the library.")
         XCTAssertEqual(opened, [kept.id])
+    }
+
+    // MARK: - Add to Library
+
+    /// The files are copied, since the system takes them back as the action
+    /// ends: each under its own name, beside another of that name, and never
+    /// outside the folder.
+    func testFilesAreCopiedForTheImportEachUnderANameOfItsOwn() async throws {
+        let folder = try makeSandboxDirectory("ActionCopies").appendingPathComponent("New", isDirectory: true)
+        var imported: [URL] = []
+        let shelf = LibraryViewModel(initializeServices: false)
+        AppActions.install(AppActions.App(
+            library: { shelf }, folderForCopies: { folder }, importCopies: { imported += $0 }
+        ))
+        let original = try makeSandboxDirectory("ActionOriginals").appendingPathComponent("Towpath.txt")
+        try Data("By the lock".utf8).write(to: original)
+
+        let action = AddToLibraryIntent()
+        action.files = [
+            IntentFile(fileURL: original),
+            IntentFile(data: Data("By the weir".utf8), filename: "Towpath.txt"),
+            IntentFile(data: Data("Outside".utf8), filename: "../.."),
+        ]
+        _ = try await action.perform()
+
+        XCTAssertEqual(imported.prefix(2).map(\.lastPathComponent), ["Towpath.txt", "Towpath 2.txt"])
+        XCTAssertEqual(try imported.map { try String(contentsOf: $0, encoding: .utf8) }, ["By the lock", "By the weir", "Outside"])
+        XCTAssertEqual(Set(imported.map { $0.deletingLastPathComponent().standardizedFileURL.path }), [folder.standardizedFileURL.path])
+        XCTAssertTrue(FileManager.default.fileExists(atPath: original.path), "the shortcut's own file was moved")
+    }
+
+    /// The answer is what TextMouth says as an import begins.
+    func testAddToLibraryAnswersThatTheImportBegins() async throws {
+        let folder = try makeSandboxDirectory("ActionAnswer")
+        let shelf = LibraryViewModel(initializeServices: false)
+        AppActions.install(AppActions.App(library: { shelf }, folderForCopies: { folder }))
+        let words = try await AppActions.add([IntentFile(data: Data("By the lock".utf8), filename: "Towpath.txt")])
+        XCTAssertEqual(words, "Importing Towpath")
+    }
+
+    // MARK: - Add from URL
+
+    /// A network whose requests `server` answers.
+    private func makeNetwork(of server: FeedStubServer) -> FeedNetwork {
+        addTeardownBlock { server.stop() }
+        return .stubbed(protocolClasses: [FeedStubProtocol.self])
+    }
+
+    /// The address goes through the sheet's own checks: what the sheet can't
+    /// open is refused, and what it warns of is known before anything is
+    /// fetched.
+    func testAnAddressIsCheckedAsInTheSheetBeforeAnythingIsFetched() async throws {
+        _ = shelve([])
+        let server = FeedStubServer()
+        let network = makeNetwork(of: server)
+        server.serve("/tide", StubResponse(headers: ["Content-Type": "text/html"], body: Data(WebTestPages.article().utf8)))
+
+        let words = await refusal {
+            _ = try await AppActions.addFromURLSheet(for: URL(fileURLWithPath: "/tide"), network: network)
+        }
+        XCTAssertEqual(words, "That address isn't a web address TextMouth can open.")
+        let plain = try await AppActions.addFromURLSheet(for: server.insecureURL("/tide"), network: network)
+        XCTAssertEqual(plain.notes, [AddFromURLWording.insecureNote])
+        let secure = try await AppActions.addFromURLSheet(for: server.url("/tide"), network: network)
+        XCTAssertEqual(secure.notes, [])
+        XCTAssertEqual(server.requests(to: "/tide").count, 0)
+    }
+
+    /// The page at the address becomes a book, and one that can't be fetched
+    /// is refused in the sheet's words. Neither is said by VoiceOver too.
+    func testThePageAtAnAddressIsAddedAndAFailureIsTold() async throws {
+        let shelf = makeModel(with: [])
+        library = shelf
+        let server = FeedStubServer()
+        let network = makeNetwork(of: server)
+        server.serve("/tide", StubResponse(headers: ["Content-Type": "text/html"], body: Data(WebTestPages.article().utf8)))
+
+        let missing = try await AppActions.addFromURLSheet(for: server.url("/ebb"), network: network)
+        var words: String?
+        let heard = await recordingAnnouncementsWhileAwaiting {
+            words = await refusal { _ = try await AppActions.pressAdd(in: missing) }
+        }
+        XCTAssertEqual(words, missing.failureMessage)
+        XCTAssertNotNil(words)
+        XCTAssertEqual(heard.announcements.map(\.message), [], "VoiceOver said it too")
+
+        let sheet = try await AppActions.addFromURLSheet(for: server.url("/tide"), network: network)
+        let answer = try await AppActions.pressAdd(in: sheet)
+        XCTAssertEqual(answer, "Importing \(FeedHost.of(server.url("/tide")))")
+        await waitFor("the page is imported", timeout: 60) { shelf.library.books.count == 1 }
     }
 
     // MARK: - Set Sleep Timer

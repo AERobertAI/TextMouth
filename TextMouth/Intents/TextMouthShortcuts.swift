@@ -1,8 +1,9 @@
 import AppIntents
 
 /// The actions that Shortcuts, Spotlight, and Siri offer as soon as TextMouth
-/// is installed (FR128), each with what a listener says to Siri for it. Apple
-/// allows ten.
+/// is installed (FR128), each with what a listener says to Siri for it. An
+/// action that is not named here needs a use of its own in the app, or the
+/// build that ships drops it (`AppActions.install(_:)`). Apple allows ten.
 struct TextMouthShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(

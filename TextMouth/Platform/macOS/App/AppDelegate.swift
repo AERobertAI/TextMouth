@@ -26,7 +26,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             readerInReach: { BookWindows.shared.readerInReach() },
             library: { BookWindows.shared.library },
             playFromAnywhere: { BookWindows.shared.playFromAnywhere() },
-            pause: { BookWindows.shared.pauseFromAnywhere() }
+            pause: { BookWindows.shared.pauseFromAnywhere() },
+            folderForCopies: {
+                // Beside what Add from URL fetches, and as long: a question
+                // about a file may be answered hours after its import.
+                WebFetcher.sweepStaleDownloads(now: Date())
+                return MachineLocalPaths.webDownloads.appendingPathComponent(UUID().uuidString, isDirectory: true)
+            },
+            importCopies: {
+                BookWindows.shared.library?.importFiles(urls: $0, applyingAfterImportingBehavior: false)
+            }
         ))
     }
 

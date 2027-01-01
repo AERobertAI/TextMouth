@@ -1,5 +1,6 @@
 import AppIntents
 import TextMouthBase
+import TextMouthFeeds
 import TextMouthParsers
 
 /// What TextMouth's actions in Shortcuts and Siri (FR128) ask of the running
@@ -25,6 +26,12 @@ enum AppActions {
         var playFromAnywhere: () -> Bool = { false }
         /// Pauses the book heard, and any that is about to play.
         var pause: () -> Void = {}
+        /// A folder for copies of the files that a shortcut gives. The app
+        /// removes them there, once imported or a day later.
+        var folderForCopies: () -> URL? = { nil }
+        /// Imports such copies as files that another app sends. It says nothing
+        /// as it begins, which is the action's to say.
+        var importCopies: ([URL]) -> Void = { _ in }
     }
 
     /// The ways of the app that runs.
@@ -36,13 +43,18 @@ enum AppActions {
     /// action's type by its name, but the build that ships drops every type
     /// that nothing in the program uses: Shortcuts would still list the
     /// actions, and each would fail. Naming the phrases' provider here keeps
-    /// it, and with it every action it offers.
+    /// it, and with it every action it offers; the log's line keeps the others.
     static func install(_ app: App) {
         Self.app = app
         // A test's app has nothing to tell this device's Siri.
         guard !TextMouthRuntime.current.isHostedTest else { return }
         TextMouthShortcuts.updateAppShortcutParameters()
+        DiagnosticLog.trace(.app, "actions without a phrase for Siri: \(withoutPhrase.map { "\($0)" })")
     }
+
+    /// The actions that no one would say to Siri: they take a file or a web
+    /// address, which another step of a shortcut or a share sheet gives.
+    private static let withoutPhrase: [any AppIntent.Type] = [AddFromURLIntent.self, AddToLibraryIntent.self]
 
     // MARK: - The Library
 
@@ -129,6 +141,77 @@ enum AppActions {
             throw ActionRefusal(words: AudioEditError.bookNotInLibrary.localizedDescription)
         }
         library.readerOpener(bookID)
+    }
+
+    /// The app's own Add from URL with `address` filled in, for the library's
+    /// top folder, and Add not pressed yet. What it would have VoiceOver say is
+    /// the action's to say. Throws for an address TextMouth can't open.
+    static func addFromURLSheet(for address: URL, network: FeedNetwork = .app) async throws -> AddFromURLModel {
+        let sheet = AddFromURLModel(
+            library: try await library(), folderPath: "", address: address, network: network, announce: { _ in }
+        )
+        guard sheet.canAdd else {
+            throw ActionRefusal(words: WebFetchError.fetch(.notAWebAddress).message(about: FeedHost.of(address)))
+        }
+        return sheet
+    }
+
+    /// Presses Add in `sheet`. Once the file is fetched and the library has it
+    /// to import, returns what the iPhone says as an import begins.
+    static func pressAdd(in sheet: AddFromURLModel) async throws -> String {
+        await sheet.add()?.value
+        guard sheet.isAdded, let url = sheet.url, let words = PhoneImportWording.importing([FeedHost.of(url)]) else {
+            throw sheet.failureMessage.map(ActionRefusal.init(words:)) ?? CancellationError()
+        }
+        return words
+    }
+
+    /// Adds `files` to the library as files that another app sends, and returns
+    /// what the iPhone says as an import begins.
+    ///
+    /// The files are the action's only while it runs, and the import goes on
+    /// after it, so copies of the app's own are imported.
+    static func add(_ files: [IntentFile]) async throws -> String {
+        _ = try await library()
+        guard let folder = app.folderForCopies() else { throw CancellationError() }
+        do {
+            let copies = try await Task.detached { try copy(files, into: folder) }.value
+            app.importCopies(copies)
+            return PhoneImportWording.starting(copies) ?? ""
+        } catch {
+            throw ActionRefusal(words: error.localizedDescription)
+        }
+    }
+
+    /// Copies `files` into `folder` by their own names, and returns the copies.
+    private nonisolated static func copy(_ files: [IntentFile], into folder: URL) throws -> [URL] {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return try files.map { file in
+            let copy = freePlace(for: file.filename, in: folder)
+            guard let original = file.fileURL else {
+                try file.data.write(to: copy)
+                return copy
+            }
+            let isLent = original.startAccessingSecurityScopedResource()
+            defer { if isLent { original.stopAccessingSecurityScopedResource() } }
+            try FileManager.default.copyItem(at: original, to: copy)
+            return copy
+        }
+    }
+
+    /// A place in `folder` that nothing has yet, for a file called `name`:
+    /// "Dune.epub", or "Dune 2.epub" beside one. A name that leads elsewhere,
+    /// such as "..", counts as taken.
+    private nonisolated static func freePlace(for name: String, in folder: URL) -> URL {
+        let file = (name as NSString).lastPathComponent as NSString
+        let ending = file.pathExtension.isEmpty ? "" : ".\(file.pathExtension)"
+        var place = folder.appendingPathComponent(file as String)
+        var number = 1
+        while FileManager.default.fileExists(atPath: place.path) {
+            number += 1
+            place = folder.appendingPathComponent("\(file.deletingPathExtension) \(number)\(ending)")
+        }
+        return place
     }
 
     /// The minutes a sleep timer takes, as the field of the app's own sheet.

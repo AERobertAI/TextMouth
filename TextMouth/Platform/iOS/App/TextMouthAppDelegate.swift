@@ -181,7 +181,9 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
             readerInReach: { [session = model.session] in session.readerInReach },
             library: { [library = model.library] in library },
             playFromAnywhere: { [session = model.session] in session.playFromAnywhere() },
-            pause: { [session = model.session] in session.pauseFromAnywhere() }
+            pause: { [session = model.session] in session.pauseFromAnywhere() },
+            folderForCopies: { PhoneImportCopier.inboxFolder },
+            importCopies: { PhoneImportCopier.shared.receiveOpenedFiles($0, sayingSo: false) }
         ))
     }
 

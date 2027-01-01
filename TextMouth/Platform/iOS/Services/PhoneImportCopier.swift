@@ -326,15 +326,16 @@ final class PhoneImportCopier: ObservableObject {
     /// Takes `urls`, sent by another app: held until the library has
     /// started, then copied and imported. With a book playing, the book goes
     /// on and nothing is said until the import ends; otherwise "Importing
-    /// Dune" is said, and the book opens once imported.
-    func receiveOpenedFiles(_ urls: [URL], numberedNames: [URL: String] = [:]) {
+    /// Dune" is said, unless an action in Shortcuts answers with it
+    /// (`sayingSo`, FR128), and the book opens once imported.
+    func receiveOpenedFiles(_ urls: [URL], numberedNames: [URL: String] = [:], sayingSo: Bool = true) {
         guard !urls.isEmpty else { return }
         guard library.hasStartedLibrary else {
             holding.hold(urls)
             return
         }
         let route = PhoneImportHolding.route(isBookPlaying: model.session.isAnyBookPlaying)
-        if route == .importAndOpen,
+        if sayingSo, route == .importAndOpen,
            let sentence = PhoneImportWording.starting(urls) {
             PhoneAnnouncer.say(sentence)
         }
@@ -729,7 +730,7 @@ final class PhoneImportCopier: ObservableObject {
 
     /// `Documents/Inbox`, where iOS puts a copy of a file Mail and other
     /// apps send; nil if there is no Documents folder.
-    private static var inboxFolder: URL? {
+    static var inboxFolder: URL? {
         #if DEBUG
         if let folder = PhoneLaunchRequest.inbox(ProcessInfo.processInfo.environment) { return folder }
         #endif
