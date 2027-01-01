@@ -360,8 +360,8 @@ struct ImportedFileMetadata {
     static let epubReaderVersion = "1.3.0"
     /// DAISY can also name several narrators independently.
     static let daisyReaderVersion = "1.3.0"
-    /// The version that keeps repeated names from a FictionBook (B390).
-    static let fictionBookReaderVersion = "1.2.0"
+    /// 1.3.0 adds translators, the annotation and subjects (FR133).
+    static let fictionBookReaderVersion = "1.3.0"
     /// MOBI and KFX files may each name several authors separately.
     static let kindleReaderVersion = "1.1.0"
 
