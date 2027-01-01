@@ -127,8 +127,7 @@ enum PDFDocumentMetadata {
             properties += "<dc:\(name)><rdf:\(kind)>\(items.joined())</rdf:\(kind)></dc:\(name)>\n"
         }
         list("creator", book.authors, ordered: true)
-        let authors = Set(book.authors)
-        list("contributor", book.contributorNames.filter { !authors.contains($0) })
+        list("contributor", book.contributorNames)
         list("subject", book.named.subjects ?? [])
         if let language = book.knownLanguage { list("language", [language]) }
         if let publisher = book.publisher { list("publisher", [publisher]) }

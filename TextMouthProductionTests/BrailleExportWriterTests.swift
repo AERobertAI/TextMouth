@@ -332,7 +332,7 @@ final class BrailleExportWriterTests: XCTestCase {
     func testSeparatePEFCreditsAndPublication() throws {
         var book = ExportBookDetails(title: "Notes", language: "es")
         book.authors = ["Díaz, Ana", "C. Aoki"]
-        book.narrators = ["N. Ruiz"]
+        book.narrators = ["N. Ruiz", "C. Aoki"]
         book.named.translators = ["S. Pardo"]
         book.named.subjects = ["Maps, early", "Travel"]
         book.named.bookDescription = "A & B"
@@ -345,6 +345,8 @@ final class BrailleExportWriterTests: XCTestCase {
         let head = String(decoding: bytes, as: UTF8.self)
         XCTAssertTrue(head.contains("<dc:creator>Díaz, Ana</dc:creator>"))
         XCTAssertTrue(head.contains("<dc:creator>C. Aoki</dc:creator>"))
+        // An author who reads the book is no second person.
+        XCTAssertEqual(head.components(separatedBy: "C. Aoki").count, 2)
         XCTAssertTrue(head.contains("<dc:contributor>N. Ruiz</dc:contributor>"))
         XCTAssertTrue(head.contains("<dc:contributor>S. Pardo</dc:contributor>"))
         XCTAssertTrue(head.contains("<dc:subject>Maps, early</dc:subject>"))

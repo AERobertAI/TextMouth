@@ -170,8 +170,11 @@ package struct ExportBookDetails: Equatable, Sendable {
         return result
     }
 
-    /// Formats with no role field name each contributor once.
-    package var contributorNames: [String] { NamedDetails.names(credits.map(\.name)) }
+    /// Formats with no role field name each contributor once, and no author
+    /// among them: one who reads the book too would be a second person there.
+    package var contributorNames: [String] {
+        NamedDetails.names(credits.map(\.name)).filter { !authors.contains($0) }
+    }
     /// The book's identity in the library, which a writer that gives its
     /// file an identifier (EPUB) derives it from, so the same book exported
     /// twice has the same one; nil for details made without a book.
