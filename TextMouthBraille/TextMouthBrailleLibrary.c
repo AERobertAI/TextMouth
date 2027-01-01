@@ -139,6 +139,8 @@
 #define APP_CELLS "_' xdpqmrw"
 #define RAISES CELL(D1 | D2 | D3 | D5 | OWN_DOTS)
 #define LOWERS CELL(D2 | D4 | D5 | D6 | OWN_DOTS)
+/* ⣐ between two blanks parts two words for liblouis alone: `place_own_cells` takes all three out of the print (`part_signs`). */
+#define PARTS_WORDS CELL(D5 | OWN_DOTS)
 
 /* Print's superscripts and subscripts, from ⁰ to ₜ (`LEVELS`). */
 #define FIRST_RAISED 0x2070
@@ -1813,6 +1815,7 @@ static const struct {
 		{0, 0},
 		{D4 | D5 | D6, 0},
 		{D3, 0},
+		{D5, PARTS_WORDS},
 };
 
 /* Whether `cells[i]`, when it is before `end`, is a digit. */
@@ -2844,6 +2847,11 @@ place_own_cells(translation *t) {
 	for (int k = 0; k < t->length;) {
 		widechar print = t->chars[k];
 		int length = own_cell_at(t, k, &print);
+		if (length > 0 && print == PARTS_WORDS) {
+			if (count > 0 && t->chars[count - 1] == ' ') count--;
+			k += length + (k + length < t->length && t->chars[k + length] == ' ');
+			continue;
+		}
 		if (length > 0 && (print == FIRST_RAISED || print == FIRST_LOWERED)) {
 			level = print;
 			print = 0;
@@ -4366,7 +4374,89 @@ sign_ellipsis(const widechar *cells, int start, int end, int n, int flag, cell_l
 	}
 }
 
-/* What `rewrite_words` writes a word with: `sign_dotted_letters`, `sign_ellipsis`, and `repeat_capitals`, which have
+/* Whether the sign at `cells[i]`, before `end`, is an asterisk ⠔⠔, EBAE's for every reference mark (Rule IV §21), or "[" ⠠⠶. */
+static int
+is_note_sign(const widechar *cells, int i, int end) {
+	return i + 1 < end && ((cells[i] == CELL_35 && cells[i + 1] == CELL_35) ||
+			(cells[i] == CELL_6 && cells[i + 1] == CELL_2356 && (i == 0 || cells[i - 1] != CELL_6)));
+}
+
+/*
+ * Whether a sign that no letter begins is at `cells[i]`, after the marks at the end of a word in `cells[start..end)`, a part of
+ * the text that begins at `cells[0]`: an asterisk, "[", "(" ⠶, a number ⠼, or its dollar sign ⠲. "ea", "bb", "cc", "dd", "ff",
+ * and "gg" stand only "between letters and/or contractions within a word" (EBAE XIII §42), so a lower sign before such a sign
+ * is a mark: "home,*" ⠓⠕⠍⠑⠂⠔⠔, "end."[29]" ⠢⠙⠲⠴⠠⠶⠼⠃⠊⠶⠄. A note's sign may stand right after the letters too: "home**",
+ * "home*1", and "that[29]", where ⠞ alone is the word.
+ */
+static int
+is_sign_after_word(const widechar *cells, int start, int i, int end) {
+	widechar before = cells[i - 1];
+	int is_note = is_note_sign(cells, i, end);
+	int is_bracket = cells[i] == CELL_2356 && !only_trailing_marks(cells, i + 1, end) && !is_note_sign(cells, i + 1, end);
+	int is_number = is_number_at(cells, i, end);
+	int is_dollar = cells[i] == CELL_256 && is_number_at(cells, i + 1, end);
+	int after = i + 1;
+	if (!(is_note || is_bracket || is_number || is_dollar) || opens_word(cells, start, i)) return 0;
+	/* With no word before it ⠆ is "be" ("bebled" ⠆⠼⠙), and ⠄ and ⠲ belong to the number: "'5", "$5". */
+	if (is_one_of(before, "12346'") && opens_word(cells, start, i - 1)) return 0;
+	if (!is_trailing_mark(before)) {
+		if (!is_note || cells[i] != CELL_35) return is_note && is_number_at(cells, i + 2, end);
+		/* ⠔⠔ alone may be "inin", "feminine", and the first of the five cells of "within**" is the word's. */
+		while (after < end && cells[after] == CELL_35) after++;
+		return (after - i) % 2 == 0 && (before != CELL_35 || (i - 2 >= start && cells[i - 2] != CELL_35)) &&
+				(after - i > 2 || is_number_at(cells, after, end));
+	}
+	/* ⠲ after "]" and the like is a full stop before a note's number. */
+	if (is_dollar) return is_one_of(before, "12368");
+	while (is_number && (is_digit_at(cells, after, end) || is_number_mark(cells, after, end))) after++;
+	/* ⠼ is "ble" in "malleableize" ⠍⠁⠇⠇⠂⠼⠊⠵⠑. */
+	if (is_number && after < end && is_letter_cell(cells[after])) return 0;
+	/* A bracket before the sign has to close one, and opens one in "(that(53))". */
+	if (before == CELL_2356)
+		return is_pair_open(cells, i - 2, -1, i - 1, CELL_2356) && !(is_number && after < end && cells[after] == CELL_2356);
+	if (is_bracket) return !is_pair_open(cells, i - 1, -1, i, CELL_2356);
+	/* "§5" is ⠎⠄⠼⠑, and "p.5" and "ch.5" are a page and a chapter. */
+	if (is_number && (before == CELL_3 || before == CELL_256))
+		return is_trailing_mark(cells[i - 2]) || (before == CELL_256 && i - 3 >= start && is_upper_sign(cells[i - 3]));
+	return before != CELL_36;
+}
+
+/* Whether the ellipsis ⠄⠄⠄ begins at `cells[i]`, inside the word `cells[start..end)`, and parts two words, as British print has
+   it, "said...that" ⠎⠙⠄⠄⠄⠞. One letter before it is a letter in "d...n", where others are left out, and in "E...eleven". */
+static int
+is_ellipsis_between(const widechar *cells, int start, int i, int end) {
+	static const widechar ellipsis[] = {CELL_3, CELL_3, CELL_3};
+	int after = i + 3;
+	if (i <= start || !has_cells(cells, i, end, ellipsis, 3) || cells[i - 1] == CELL_3 || opens_word(cells, start, i) ||
+			only_trailing_marks(cells, after, end) || cells[after] == CELL_3)
+		return 0;
+	if (!is_letter_cell(cells[i - 1]) || !opens_word(cells, start, i - 1)) return 1;
+	if (cells[after] == CELL_6) after++;
+	return cells[after] != cells[i - 1] && !(is_letter_cell(cells[after]) && only_trailing_marks(cells, after + 1, end));
+}
+
+/* Writes the word `cells[start..end)` of contracted EBAE with each sign that ends a word (`is_sign_after_word`), and an
+   ellipsis between two, as a word of its own, so that liblouis reads the marks and the word sign before it as at a blank. */
+static void
+part_signs(const widechar *cells, int start, int end, int n, int flag, cell_list *out) {
+	(void)n;
+	(void)flag;
+	int after_ellipsis = -1;
+	for (int i = start; i < end; i++) {
+		int is_ellipsis = is_ellipsis_between(cells, start, i, end);
+		/* A mark after the ellipsis is its own, and a bracket or ⠦ may open what follows. */
+		if (is_ellipsis && (!is_trailing_mark(cells[i + 3]) || cells[i + 3] == CELL_236 || cells[i + 3] == CELL_2356)) after_ellipsis = i + 3;
+		if (is_ellipsis || i == after_ellipsis || (i > start && is_sign_after_word(cells, start, i, end))) {
+			put_cell(out, CELL_BLANK);
+			put_cell(out, PARTS_WORDS);
+			put_cell(out, CELL_BLANK);
+			start = i;
+		}
+		put_cell(out, cells[i]);
+	}
+}
+
+/* What `rewrite_words` writes a word with: `sign_dotted_letters`, `sign_ellipsis`, `repeat_capitals`, and `part_signs`, which have
    no use for its `flag`; `sign_numbers`, whose `flag` says whether the table is contracted; or
    `fix_ebae_word`, whose says whether it reads ⠰ (`has_letter_sign`). */
 typedef void (*word_writer)(const widechar *cells, int start, int end, int n, int flag, cell_list *out);
@@ -4425,7 +4515,8 @@ rewrite_words(const widechar *cells, int n, int flag, word_writer write, int *co
 
 /*
  * Rewrites what liblouis misreads in EBAE's cells `cells[0..n)`: the ellipses
- * (`sign_ellipsis`), the capitals (`repeat_capitals`), and the numbers
+ * (`sign_ellipsis`), the capitals (`repeat_capitals`), in contracted EBAE the
+ * words before a note's sign (`part_signs`), and the numbers
  * (`sign_numbers`), when `signs` is set, and then, in contracted EBAE, the
  * stammered words (`spell_stammers`), `signs` again, all others (`fix_ebae_word`),
  * and how far a letter sign reaches (`end_letter_signs`). Returns the new cells, which the caller frees, and
@@ -4442,6 +4533,7 @@ fix_ebae_cells(const table_emphasis *emphasis, const widechar *cells, int n, int
 	} passes[] = {
 			{signs, 0, sign_ellipsis},
 			{signs, 0, repeat_capitals},
+			{signs && emphasis->contracted, 0, part_signs},
 			{signs, emphasis->contracted, sign_numbers},
 			{signs && emphasis->contracted, emphasis->has_letter_sign, spell_stammers},
 			{emphasis->contracted, emphasis->has_letter_sign, fix_ebae_word},
