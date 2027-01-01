@@ -290,14 +290,15 @@ def dealt(names, count):
 
 def sliced(request, number, count):
     """The request narrowed to shard `number` of `count` (1-based): only that shard's classes, never
-    the full-suite flag. With a count of 1 the request is returned as it is."""
+    the full-suite flag, and the whole request beside them, which merge_shards.py gives back.
+    With a count of 1 the request is returned as it is."""
     # A probe program is not dealt: every shard runs it as given.
     if count <= 1 or runner_program.program_of(request):
         return request
     mine = dealt(classes_of(request), count)[number - 1]
     # The Mac's interface classes stay under the key of their own run.
     key = runner_mac_ui.REQUEST_KEY if runner_mac_ui.classes_of(request) else "classes"
-    return {**request, "areas": [], key: mine, "full": False, "shard": f"{number} of {count}"}
+    return {**request, "areas": [], key: mine, "full": False, "shard": f"{number} of {count}", shard.WHOLE_REQUEST: request}
 
 
 # The least time, in minutes, that must be left of the limit for a retry to be worth starting.

@@ -23,6 +23,7 @@ from unittest import mock
 import bundle_logs
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
 from iphone_sources import read_checkout_once
+import merge_shards  # noqa: E402
 import process_groups  # noqa: E402
 import repo_paths  # noqa: E402
 import test_command  # noqa: E402
@@ -1343,6 +1344,22 @@ class ShardTests(RunnerTestCase):
         self.assertEqual([len([name for name in one if "Module" in name]) for one in slices], [1, 1])
         self.assertEqual(pair, [["OneTests"], ["ShortModuleTests"]], "no job is left without a class")
 
+    def test_the_joined_results_name_the_whole_request_whichever_shard_came_back(self):
+        """They held the request of the first shard, as if its classes were all that ran (TL138)."""
+        request = {"areas": ["stats"], "classes": self.CLASSES, "full": False, "shards": 2, "no_warnings": True}
+        for missing in (None, 1, 2):
+            with self.subTest(missing=missing), mock.patch.object(runner, "classes_of", return_value=self.CLASSES):
+                shards, joined = self.folder / f"shards-{missing}", self.folder / f"joined-{missing}"
+                for number in {1, 2} - {missing}:
+                    out = shards / f"shard-results-{number}"
+                    out.mkdir(parents=True)
+                    part = runner.sliced(request, number, 2)
+                    self.assertLess(len(part["classes"]), len(self.CLASSES))
+                    runner.write_results(part, out, SUMMARY_PASSED, True, 1.0, 0)
+                    (out / "run.log").write_text(LOG_PASSED)
+                self.assertEqual(merge_shards.merge(shards, joined, 2), missing is None)
+                self.assertEqual(json.loads((joined / "request.json").read_text()), request)
+
     def test_a_method_named_beside_its_class_is_dealt_with_it(self):
         """Dealt apart, the method ran in one slice and again with its class in the other (TL132)."""
         request = {"areas": [], "classes": ["ConfigSyncTests/testIt", "ConfigSyncTests", "LoneTests/testOne", "LoneTests/testTwo"],
@@ -1360,7 +1377,7 @@ class ShardTests(RunnerTestCase):
         # it dropped would let every shard of the gate pass a Swift warning, and the gate with them.
         request = {"areas": ["all"], "classes": [], "full": True, "shards": 2, "ios_size": False, "no_warnings": True,
                    "strict_performance": True, "limit_minutes": 90, "requests": [{"agent": "gate", "head": "abc1234"}]}
-        narrowed = ("areas", "classes", "full", "shard")
+        narrowed = ("areas", "classes", "full", "shard", merge_shards.WHOLE_REQUEST)
         with mock.patch.object(runner, "classes_of", return_value=self.CLASSES):
             for number in (1, 2):
                 rules = {key: value for key, value in runner.sliced(request, number, 2).items() if key not in narrowed}
