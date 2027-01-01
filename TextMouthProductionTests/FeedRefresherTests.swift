@@ -170,8 +170,8 @@ final class FeedRefresherTests: XCTestCase {
     /// A merge whose record never reached disk, its write waiting while the
     /// data directory was unavailable when TextMouth quit, is made again by
     /// the next launch's check, though the feed sends the same bytes: this
-    /// Mac's fetch details, written at once, noted the record's date after
-    /// the merge, the record the next launch loads has an older one, and so
+    /// Mac's fetch details, written at once, noted the record's merge ID.
+    /// The record the next launch loads has an older one, and so
     /// the feed is read whole, without validators, and the episode the lost
     /// merge brought is listed and announced. Once that merge is written,
     /// the same body is unchanged again, asked for with its validators.
@@ -236,9 +236,47 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertEqual(conditional.value(forHTTPHeaderField: "If-None-Match"), "\"v2\"")
     }
 
+    /// B422. Neither a rename nor another item within a second will tell
+    /// two saved records apart by date. A stale record needs the full
+    /// body, even if its digest is already in the cache.
+    func testAnUnsavedChangeWithTheSameDateRequestsTheWholeFeed() async throws {
+        let world = try FeedTestWorld(self, label: "FeedSameDate")
+        let date = world.clock.value
+        let first = FeedXML.Item(guid: "a", title: "First")
+        let original = FeedXML.rss(title: "Show", items: [first])
+        let changed = [
+            FeedXML.rss(title: "Renamed", items: [first]),
+            FeedXML.rss(title: "Show", items: [FeedXML.Item(guid: "b", title: "Second"), first])
+        ]
+        for (index, xml) in changed.enumerated() {
+            let path = "/\(index).xml"
+            let url = world.server.url(path)
+            var record = FeedRecord(feed: Feed(feedURL: url, folderID: world.bookFolder.id, subscribedDate: date))
+            var texts = FeedTextCache()
+            let initial = try FeedParser.parse(Data(original.utf8), baseURL: url)
+            FeedReconciler.merge(initial, into: &record, keepEntries: -1, now: date, texts: &texts)
+            let saved = try FeedRecordCoding.encoder().encode(record)
+
+            let body = FeedFetchedBody(data: Data(xml.utf8), finalURL: url, etag: "\"v2\"", lastModified: "Wed, 01 Oct 2026 10:00:00 GMT")
+            let parsed = try FeedParser.parse(body.data, baseURL: url)
+            FeedReconciler.merge(parsed, into: &record, keepEntries: -1, now: date.addingTimeInterval(0.1), texts: &texts)
+            var state = FeedFetchState()
+            state.noteBodyMerged(body, keptEntries: -1, into: record)
+            let older = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: saved)
+            let cache = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: FeedRecordCoding.encoder().encode(state))
+            world.server.serve(path, .feed(xml))
+            let work = await FeedRefresher.fetchAndRead(older, fetchState: cache, network: world.environment.network,
+                                                       discretionary: false, keepEntries: -1, now: date)
+            guard case .read = work else { return XCTFail("Skipped an unsaved merge for \(path)") }
+            let request = try XCTUnwrap(world.server.requests(to: path).last)
+            XCTAssertNil(request.value(forHTTPHeaderField: "If-None-Match"))
+            XCTAssertNil(request.value(forHTTPHeaderField: "If-Modified-Since"))
+        }
+    }
+
     /// The last body read counts only while the record holds its merge. A
     /// merge notes the body's validators and digest, the listing's number,
-    /// and the record's date; the date matches the record's to the whole
+    /// the merge ID and the date. The date matches the record's to the whole
     /// second, as the files store dates, so either one read back from its
     /// file still matches the other in memory. A record with an older date,
     /// or none, does not hold the merge, and neither does a state written
@@ -249,6 +287,7 @@ final class FeedRefresherTests: XCTestCase {
         let address = try XCTUnwrap(URL(string: "https://show.example/feed.xml"))
         var record = FeedRecord(feed: Feed(feedURL: address, folderID: UUID(), subscribedDate: merged))
         record.feed.updatedDate = merged
+        record.mergeID = UUID()
         let body = FeedFetchedBody(data: Data("<rss/>".utf8), finalURL: address, etag: "\"v2\"", lastModified: "Wed, 01 Oct 2026 10:00:00 GMT")
         var state = FeedFetchState()
 
@@ -259,6 +298,7 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertEqual(state.bodyDigest, body.digest)
         XCTAssertEqual(state.keptEntriesOfLastBody, 5)
         XCTAssertEqual(state.recordUpdatedDateOfLastBody, merged)
+        XCTAssertEqual(state.recordMergeID, record.mergeID)
         XCTAssertTrue(state.lastBodyIsMerged(into: record))
         let storedState = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: FeedRecordCoding.encoder().encode(state))
         let storedRecord = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: FeedRecordCoding.encoder().encode(record))
@@ -272,6 +312,10 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertFalse(state.lastBodyIsMerged(into: record), "a record never merged")
 
         record.feed.updatedDate = merged
+        record.mergeID = nil
+        var oldCache = state
+        oldCache.recordMergeID = nil
+        XCTAssertFalse(oldCache.lastBodyIsMerged(into: record), "matching dates without any merge ID")
         let older = try FeedRecordCoding.decoder().decode(
             FeedFetchState.self,
             from: Data(#"{"bodyDigest":"00ff","etag":"\"v1\"","keptEntriesOfLastBody":-1}"#.utf8)
@@ -977,6 +1021,7 @@ final class FeedRefresherTests: XCTestCase {
 
         _ = await world.center.refresh(feed.id)
         XCTAssertEqual(world.center.store.record(of: feed.id)?.feed.feedURL, world.server.url("/final.xml"))
+        XCTAssertEqual(world.center.fetchState(of: feed.id).lastCheck, world.clock.value, "a feed just checked reads as never checked")
         XCTAssertEqual(debugLogLines(containing: "FEED_MOVED: The Tactile Atlas: from \(world.server.host)").count, 2)
     }
 
@@ -993,6 +1038,112 @@ final class FeedRefresherTests: XCTestCase {
 
         XCTAssertEqual(report.outcome, .unchanged)
         XCTAssertEqual(world.center.store.record(of: feed.id)?.feed.feedURL, world.server.url("/new.xml"))
+    }
+
+    /// B421. The new address arrives under the original subscription ID.
+    /// Even a relaunch with the old cache must check it unconditionally.
+    func testASyncedAddressInheritsNeitherGoneNorTheOldValidators() async throws {
+        let world = try FeedTestWorld(self, label: "FeedGoneAtOldAddress")
+        let headers = ["ETag": "\"old\"", "Last-Modified": "Wed, 01 Oct 2026 10:00:00 GMT"]
+        world.server.serve("/old.xml", .feed(FeedXML.rss(items: []), headers: headers), StubResponse(status: 410))
+        let feed = try await world.subscribe("/old.xml")
+        _ = await world.center.refresh(feed.id)
+        XCTAssertTrue(world.center.fetchState(of: feed.id).isGone)
+
+        var moved = feed
+        moved.feedURL = world.server.url("/new.xml")
+        let failed = await world.center.applySync(SyncFeedApplication(feedsToChange: [moved]))
+        XCTAssertEqual(failed, SyncFeedRefusals())
+        XCTAssertNil(world.center.fetchState(of: feed.id).lastError)
+        await world.center.finishForTest()
+        let next = world.engine(self, on: world.environment)
+        await next.start(library: world.library)?.value
+        XCTAssertFalse(next.fetchState(of: feed.id).isGone)
+        world.server.serve("/new.xml", .feed(FeedXML.rss(title: "Now here", items: []), headers: ["ETag": "\"new\""]))
+        let checked = await next.refresher.refresh(feed.id, origin: .scheduled)
+        XCTAssertEqual(checked?.outcome, .updated(newItemIDs: []))
+        let request = try XCTUnwrap(world.server.requests(to: "/new.xml").first)
+        XCTAssertNil(request.value(forHTTPHeaderField: "If-None-Match"))
+        XCTAssertNil(request.value(forHTTPHeaderField: "If-Modified-Since"))
+        XCTAssertEqual(next.fetchState(of: feed.id).etag, "\"new\"")
+        XCTAssertEqual(next.store.record(of: feed.id)?.feed.title, "Now here")
+    }
+
+    /// B421. Hold the old server's reply through a synced change. A check
+    /// of the replacement must run independently. Neither a late move nor
+    /// a late 410 may change its result.
+    func testALateAnswerFromTheOldAddressCannotFinishTheNewCheck() async throws {
+        for gone in [false, true] {
+            let world = try FeedTestWorld(self, label: "FeedLateAddress\(gone)")
+            let first = FeedXML.rss(title: "Original", items: [FeedXML.Item(guid: "a", title: "First")])
+            let stale = FeedXML.rss(title: "Stale", items: [FeedXML.Item(guid: "b", title: "Stale")],
+                                    newFeedURL: world.server.url("/wrong.xml"))
+            let gate = WorkGate()
+            gate.arm()
+            addTeardownBlock { gate.release() }
+            var held = gone ? StubResponse(status: 410) : StubResponse.feed(stale)
+            held.answerGate = gate
+            world.server.serve("/old.xml", .feed(first, headers: ["ETag": "\"old\""]), held)
+            let feed = try await world.subscribe("/old.xml")
+            async let old = world.center.refresh(feed.id)
+            await waitFor("the original request") { gate.wasReached }
+
+            var moved = feed
+            moved.feedURL = world.server.url("/new.xml")
+            world.server.serve("/new.xml", .feed(FeedXML.rss(title: "Current", items: []), headers: ["ETag": "\"new\""]))
+            let failed = await world.center.applySync(SyncFeedApplication(feedsToChange: [moved]))
+            XCTAssertEqual(failed, SyncFeedRefusals())
+            async let current = world.center.refresh(feed.id)
+            await waitFor("a separate request for the replacement") { !world.server.requests(to: "/new.xml").isEmpty }
+            gate.release()
+            // Both get the check of the new address, or one of them a check
+            // after it, which finds the same bytes.
+            let outcomes = await [old, current].map { $0?.outcome }
+            XCTAssertTrue(outcomes.contains(.updated(newItemIDs: [])), "\(outcomes)")
+            XCTAssertTrue(outcomes.allSatisfy { $0 == .updated(newItemIDs: []) || $0 == .unchanged }, "\(outcomes)")
+            let request = try XCTUnwrap(world.server.requests(to: "/new.xml").first)
+            XCTAssertNil(request.value(forHTTPHeaderField: "If-None-Match"))
+            XCTAssertEqual(world.center.store.record(of: feed.id)?.feed.feedURL, moved.feedURL)
+            XCTAssertEqual(world.center.store.record(of: feed.id)?.feed.title, "Current")
+            XCTAssertNil(world.center.store.record(of: feed.id)?.item("guid:b"))
+            XCTAssertEqual(world.center.fetchState(of: feed.id).etag, "\"new\"")
+            XCTAssertFalse(world.center.fetchState(of: feed.id).isGone)
+        }
+    }
+
+    /// Nobody asks again after sync has moved a feed that is being checked.
+    /// The listener still hears how Check Feed ended, and the check at
+    /// launch doesn't leave the feed until the next one.
+    func testACheckThatASyncedAddressOvertakesIsMadeThere() async throws {
+        for origin in [FeedRefreshOrigin.listener, .launch] {
+            let world = try FeedTestWorld(self, label: "FeedOvertaken\(origin)")
+            let gate = WorkGate()
+            gate.arm()
+            addTeardownBlock { gate.release() }
+            var held = StubResponse(status: 410)
+            held.answerGate = gate
+            world.server.serve("/old.xml", .feed(FeedXML.rss(items: [])), held)
+            world.server.serve("/new.xml", .feed(FeedXML.rss(title: "Moved", items: [])))
+            let feed = try await world.subscribe("/old.xml")
+            async let report = world.center.refresher.refresh(feed.id, origin: origin)
+            await waitFor("the original request") { gate.wasReached }
+            // Someone else who asked meanwhile waits for the same check.
+            let joined = Task { @MainActor in await world.center.refresher.refresh(feed.id, origin: origin) }
+            await Task.yield()
+
+            var moved = feed
+            moved.feedURL = world.server.url("/new.xml")
+            let failed = await world.center.applySync(SyncFeedApplication(feedsToChange: [moved]))
+            XCTAssertEqual(failed, SyncFeedRefusals())
+            let (ended, other) = await (report, joined.value)
+            gate.release()
+
+            XCTAssertEqual(ended?.outcome, .updated(newItemIDs: []), "\(origin)")
+            XCTAssertEqual(ended?.feedTitle, "Moved", "\(origin)")
+            XCTAssertEqual(other, ended, "\(origin): the other who waited")
+            XCTAssertEqual(world.server.requests(to: "/new.xml").count, 1, "\(origin)")
+            XCTAssertEqual(world.center.refreshingFeedIDs, [], "\(origin)")
+        }
     }
 
     // MARK: - Overlapping Refreshes
@@ -1277,6 +1428,29 @@ final class FeedRefresherTests: XCTestCase {
         let next = await world.center.refresher.refreshAll(origin: .scheduled, concurrency: 1)
         XCTAssertEqual(next.reports.count, 2)
         XCTAssertFalse(next.reports.contains { $0.outcome == .skipped })
+    }
+
+    /// A check the listener asked for, cut short with the rest, says that it
+    /// was stopped. "No new episodes" would be untrue: nobody has looked.
+    func testTheListenersCheckCutShortSaysThatItWasStopped() async throws {
+        let world = try FeedTestWorld(self, label: "FeedListenerCutShort")
+        let gate = WorkGate()
+        gate.arm()
+        addTeardownBlock { gate.release() }
+        var held = StubResponse.feed(FeedXML.rss(title: "Alpha", items: [FeedXML.Item(guid: "a", title: "A")]))
+        held.answerGate = gate
+        world.server.serve("/feed.xml", .feed(FeedXML.rss(title: "Alpha", items: [])), held)
+        let feed = try await world.subscribe("/feed.xml")
+        async let report = world.center.refresh(feed.id)
+        await waitFor("the request") { gate.wasReached }
+
+        world.center.cutRefreshShort()
+        let ended = await report
+        gate.release()
+
+        XCTAssertEqual(ended?.failure, FeedFetchError.cancelled.message(about: "Alpha"))
+        XCTAssertEqual(world.center.fetchState(of: feed.id).lastError?.message, ended?.failure)
+        XCTAssertEqual(world.center.listedItems(of: feed.id), [])
     }
 
     // MARK: - The App's Own Engine

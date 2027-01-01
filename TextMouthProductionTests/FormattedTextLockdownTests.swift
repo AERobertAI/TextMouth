@@ -37,6 +37,10 @@ final class FormattedTextLockdownTests: XCTestCase {
         XCTAssertEqual(scripts.map(\.isForMainFrameOnly), [true, true])
         XCTAssertNotEqual(FormattedTextLockdown.world, WKContentWorld.page)
         XCTAssertNotEqual(FormattedTextLockdown.world, WKContentWorld.defaultClient)
+
+        // What the scripts' source says about itself stays out of the apps (FU154).
+        let comments = scripts.flatMap { $0.source.split(separator: "\n") }.filter { $0.drop { $0 == " " }.hasPrefix("//") }
+        XCTAssertEqual(comments, [], "a comment of a script is written \\#(/* … */)\\#")
     }
 
     /// The view makes one navigation: its own load of its own page. A link,

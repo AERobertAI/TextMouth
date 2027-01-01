@@ -28,7 +28,7 @@ extension LibraryViewModel {
             switch request {
             case .findBooks(let names):
                 let books = library.books.filter(\.belongsToSharedLibrary)
-                return .found(names.map { TMouth.books(named: $0, in: books).map(FoundBook.init) })
+                return .found(names.map { TMouth.books(named: $0, in: books).map { FoundBook($0) } })
             case .offerRemoval(let book, let way):
                 return .offered(try offerRemoval(of: book, way).offer)
             case .removeBook(let agreed):

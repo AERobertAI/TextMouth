@@ -414,6 +414,30 @@ final class MOBIBookStructureTests: XCTestCase {
         XCTAssertNil(try prepared(fixture).language)
     }
 
+    /// Read the same Dublin Core values for import and for the one-time
+    /// launch pass on an earlier Kindle row.
+    func testEXTHMetadataReachesImportAndRefresh() throws {
+        var fixture = MOBIFixture()
+        fixture.extraEXTH = [
+            101: Array("R. Bell &amp; Sons".utf8), 103: Array("The first map.\n\nThe index.".utf8),
+            104: Array("9780000000002".utf8), 105: Array("Travel, early".utf8),
+            106: Array("1983-05".utf8), 108: Array("Herrera, C.".utf8),
+        ]
+        let read = ImportedFileMetadata.read(from: try writeMOBI(fixture.data()), format: .mobi)
+        XCTAssertEqual(read.publisher, "R. Bell & Sons")
+        XCTAssertEqual(read.publicationDate, "1983-05")
+        XCTAssertEqual(read.isbn, "9780000000002")
+        XCTAssertEqual(read.language, "en")
+        XCTAssertEqual(read.details.bookDescription, "The first map.\n\nThe index.")
+        XCTAssertEqual(read.details.subjects, ["Travel, early"])
+        XCTAssertEqual(read.details.contributors, [.init("Herrera, C.")])
+        let reading = MetadataReading(bookID: UUID(), read: read)
+        XCTAssertEqual(reading.named[.language], "en")
+        XCTAssertEqual(reading.named[.publisher], read.publisher)
+        XCTAssertEqual(reading.named[.bookDescription], read.details.bookDescription)
+        XCTAssertTrue(SemanticVersion.isOutdated(stored: "1.1.0", current: ImportedFileMetadata.readerVersion(for: .mobi)))
+    }
+
     func testABookWithNoNameAtAllTakesTheFilesName() throws {
         var fixture = MOBIFixture()
         fixture.title = nil

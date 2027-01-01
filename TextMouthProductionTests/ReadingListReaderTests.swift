@@ -898,6 +898,41 @@ final class ReadingListReaderTests: XCTestCase {
         XCTAssertTrue(world.library.readingList.contains(first.id), "the book the listener put back left the list")
     }
 
+    /// "Remove books when finished" says that books finished before it is turned on stay (Q93). So does a book that waits
+    /// for its reader to leave it when the option is turned off and on again meanwhile, here or first by another device. It
+    /// stays too with the option left off, and after Mark Unplayed, and leaves when nothing was changed.
+    func testAWaitingBookLeavesTheListOnlyWhenTheOptionStayedOn() throws {
+        let changes: [(String, leaves: Bool, @MainActor (LibraryViewModel, UUID) -> Void)] = [
+            ("nothing changed", true, { _, _ in }),
+            ("turned on again", true, { model, _ in model.setReadingListRemovesFinished(true) }),
+            ("turned off and on again", false, { model, _ in
+                model.setReadingListRemovesFinished(false)
+                model.setReadingListRemovesFinished(true)
+            }),
+            ("turned off by another device and on here", false, { model, _ in
+                model.library.readingList.removesFinished = false
+                model.setReadingListRemovesFinished(true)
+            }),
+            ("left off", false, { model, _ in model.setReadingListRemovesFinished(false) }),
+            ("marked unplayed", false, { model, bookID in model.booksMarkedUnplayedByHand([bookID]) }),
+        ]
+        for (change, leaves, make) in changes {
+            let world = try makeIntegrationWorld("ReadingListOption \(change)")
+            let first = try makeAudioBook("First Crossing", in: world)
+            list([first], in: world, removesFinished: true)
+            world.library.observeFinishedBooks()
+            world.library.holdFinishedBookOnReadingList(first.id)
+            ReadingStatsService.shared.markBookFinished(bookID: first.id, title: first.title)
+            XCTAssertTrue(eventually { world.library.finishedBooksAwaitingRelease.contains(first.id) }, "the list never heard of the end")
+
+            make(world.library, first.id)
+            world.library.releaseFinishedBookFromReadingList(first.id)
+
+            XCTAssertEqual(world.library.readingList.contains(first.id), !leaves, change)
+            XCTAssertTrue(world.library.finishedBooksAwaitingRelease.isEmpty, change)
+        }
+    }
+
     /// The library started as the app starts it (`startLibrary()`) hears of
     /// finished books and of changes to the list by itself: a listed book
     /// leaves the list when Books Finished counts it, and the kept books

@@ -32,7 +32,7 @@ A note's number stands after an asterisk in American and British braille, as the
 Print shows a note and a power alike, so TextMouth goes by what stands before it: "the end²", "1945²", and "£500²" have a note, and "m²" and "12²" a power.
 American braille writes "times", "by", and "minus" for × and −, and British braille has a sign for each sign of arithmetic, with a space before it.
 A book exported before version 0.6.13 keeps its old braille, and one before 0.6.14 has codes in place of most raised and lowered figures, so export it again to get this.
-A PEF is XML that holds the same pages as Unicode braille, for embossers; its head names the book's title, its author when the library has one, its language (English when the book names none), a unique identifier, and the date it was made.
+A PEF is XML that holds the same pages as Unicode braille, for embossers; its head has a unique identifier and, as far as the library knows them, the book's [details](editing-book-details.md#the-fields) but its series.
 
 ## The braille options
 <!-- id: export-braille-options; keys: Cells per line, Lines per page, Print page numbers, Line ends, Braille file characters, CR LF, stepper; src: TextMouth/Views/Export/BrailleExportOptionsView.swift, TextMouth/Models/BookExportWording+App.swift -->

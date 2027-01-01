@@ -34,15 +34,18 @@ final class AudioEditorLevelsTests: XCTestCase {
         let levels = try await AudioEditorLevels.measure(composition)
 
         XCTAssertEqual(levels.duration, 2.5)
-        XCTAssertEqual(levels.decibels.count, 250)
+        // A short file has one overview point per window. Check every
+        // level just as the editor received it from the measuring thread.
+        XCTAssertEqual(levels.windowCount, 250)
+        XCTAssertEqual(levels.overview.count, levels.windowCount)
         for window in 0..<100 {
-            XCTAssertEqual(levels.decibels[checked: window] ?? .nan, -13.47, accuracy: 0.5, "window \(window)")
+            XCTAssertEqual(levels.overview[checked: window] ?? .nan, -13.47, accuracy: 0.5, "window \(window)")
         }
         for window in 100..<150 {
-            XCTAssertEqual(levels.decibels[checked: window], AudioEditorLevels.silence, "window \(window)")
+            XCTAssertEqual(levels.overview[checked: window], AudioEditorLevels.silence, "window \(window)")
         }
         for window in 150..<250 {
-            XCTAssertEqual(levels.decibels[checked: window] ?? .nan, -10.46, accuracy: 0.05, "window \(window)")
+            XCTAssertEqual(levels.overview[checked: window] ?? .nan, -10.46, accuracy: 0.05, "window \(window)")
         }
     }
 
@@ -72,7 +75,7 @@ final class AudioEditorLevelsTests: XCTestCase {
         for (rate, width, _) in Self.pauseRates {
             let frames = 360_042 * width + 1
             let levels = AudioEditorLevels(decibels: decibels, frames: Int64(frames), sampleRate: rate)
-            XCTAssertEqual(levels.pauses(), [
+            XCTAssertEqual(levels.pauses, [
                 AudioEditorPause(start: Double(359_950 * width) / rate, end: Double(360_000 * width) / rate),
                 AudioEditorPause(start: Double(360_001 * width) / rate, end: Double(frames) / rate),
             ], "Pause boundaries at \(rate) Hz")
@@ -84,11 +87,14 @@ final class AudioEditorLevelsTests: XCTestCase {
     func testAnInteriorPauseMustLastAtLeastTheRequestedTime() {
         let decibels = Array(repeating: AudioEditorLevels.silence, count: 40) + [-12]
         for (rate, width, minimum) in Self.pauseRates {
-            let levels = AudioEditorLevels(decibels: decibels, frames: Int64(41 * width), sampleRate: rate)
+            /// Use the same windows for each minimum length.
+            func pauses(shortest: TimeInterval = AudioEditorLevels.shortestPause) -> [AudioEditorPause] {
+                AudioEditorLevels(decibels: decibels, frames: Int64(41 * width), sampleRate: rate, shortest: shortest).pauses
+            }
             let pause = AudioEditorPause(start: 0, end: Double(40 * width) / rate)
-            XCTAssertEqual(levels.pauses(), 40 * width >= minimum ? [pause] : [], "Forty windows at \(rate) Hz")
-            XCTAssertEqual(levels.pauses(shortest: pause.end), [pause], "Exact minimum at \(rate) Hz")
-            XCTAssertEqual(levels.pauses(shortest: pause.end + 1 / rate), [], "One frame short at \(rate) Hz")
+            XCTAssertEqual(pauses(), 40 * width >= minimum ? [pause] : [], "Forty windows at \(rate) Hz")
+            XCTAssertEqual(pauses(shortest: pause.end), [pause], "Exact minimum at \(rate) Hz")
+            XCTAssertEqual(pauses(shortest: pause.end + 1 / rate), [], "One frame short at \(rate) Hz")
         }
     }
 
@@ -110,8 +116,8 @@ final class AudioEditorLevelsTests: XCTestCase {
 
             let exact = measured(quietFrames: minimum)
             let pause = AudioEditorPause(start: Double(lead) / rate, end: Double(lead + minimum) / rate)
-            XCTAssertEqual(exact.pauses(), [pause], "Exactly 0.4 seconds at \(rate) Hz")
-            XCTAssertEqual(measured(quietFrames: minimum - 1).pauses(), [], "One frame short at \(rate) Hz")
+            XCTAssertEqual(exact.pauses, [pause], "Exactly 0.4 seconds at \(rate) Hz")
+            XCTAssertEqual(measured(quietFrames: minimum - 1).pauses, [], "One frame short at \(rate) Hz")
         }
     }
 
@@ -144,7 +150,7 @@ final class AudioEditorLevelsTests: XCTestCase {
                 XCTFail("a released measurement did not complete: \(String(describing: measurement.result))")
                 continue
             }
-            XCTAssertEqual(levels.decibels.count, 250)
+            XCTAssertEqual(levels.windowCount, 250)
         }
     }
 
@@ -209,7 +215,7 @@ final class AudioEditorLevelsTests: XCTestCase {
         holds.release()
         let found = spinUntil(timeout: 10) { model.pauseSearch == .found }
         XCTAssertTrue(found, "the pauses were never found: \(model.pauseSearch)")
-        XCTAssertEqual(model.levels?.decibels.count, 600)
+        XCTAssertEqual(model.levels?.windowCount, 600)
         XCTAssertEqual(model.measuring, newer)
     }
 
@@ -231,7 +237,7 @@ final class AudioEditorLevelsTests: XCTestCase {
         }
         let found = spinUntil(timeout: 10) { model.pauseSearch == .found }
         XCTAssertTrue(found, "the last measurement never completed: \(model.pauseSearch)")
-        XCTAssertEqual(model.levels?.decibels.count, 500)
+        XCTAssertEqual(model.levels?.windowCount, 500)
         XCTAssertEqual(model.levels?.duration, 5)
         XCTAssertEqual(model.measuring, tasks.last)
     }

@@ -109,6 +109,8 @@ EPUB, Word, and OpenDocument exports are written through ExportZIPFile.write(to:
     - The identifier: urn:uuid and the book's library identity in lower case, or a new UUID for a book without one.
     - The title and a separate `dc:creator` for each entry of `ExportBookDetails.authors`.
       Writers that accept only one field get the names joined by commas through `ExportBookDetails.author`.
+    - The book's other details, as far as the library knows them (`ExportBookDetails.publicationLines`): each narrator, translator, editor, and contributor is a `dc:contributor` with its role, and the ISBN a `dc:identifier` beside the export's own.
+      Formats without roles name each contributor once, and no author among them (`contributorNames`).
     - The language: "und" and dir="auto" on every block when the book names none or says "und".
     - The modified date.
     - The accessibility metadata, which the summary follows by the entries written.

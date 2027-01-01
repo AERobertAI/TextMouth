@@ -75,6 +75,10 @@ The lines the person wrote in interface_text.json, which win over the pack's.
 - Who may write the file: only the person, and Edit Interface Text… on both apps, through InterfaceTextOverridesWriter, which fills the file with the interface language's lines as they read now when the file is missing, blank, or lacks that language, and leaves any other file as it is.
   No launch, sync, or move of the data directory writes it.
 - The iPhone's editor (FR84, `PhoneInterfaceTextEditing`) reads the file with `fileDataForEditing` and saves through `saveEdited`, which checks the text as a read checks the file and writes it only when it has no problem of the whole file, then reads it again.
+  It takes at most 8 MB, and filling never makes the file larger than that (B451).
+  Beyond it, the editor gets the interface language alone (`InterfaceTextOverridesWriter.languageOnly`).
+  Save puts that language into the file as it is then (`replacingLanguage`), so the other languages and the top-level keys stay, and refuses a text with anything more.
+  A language's draft is apart from the whole file's, and reopens as it was (`EditScope`) even if the file now fits.
   The Mac's editor is another app, so a file with such a problem can be saved there and is then ignored whole; on the iPhone the editor is the only way to the file, so the file and the lines in force stay.
 - Export Interface Text… writes the same fields with no base and "changed": true on the person's own lines, to a file the person chooses: the Mac through a save panel, the iPhone through the system's file exporter.
   The notes stay in the pack, and the commands that write read them; a check of the person's file reads none.

@@ -93,6 +93,7 @@ package struct DAISYMetadata {
     /// Who reads the book aloud, each in the book's order (FR114): a person,
     /// or the name of a synthetic voice. DAISY has no place for a series.
     package var narrators: [String] = []
+    package var publication = DublinCoreDetails()
 }
 
 // MARK: - File Provider Protocol
@@ -919,7 +920,7 @@ package enum DAISYParser {
             return try ImportCancellation.attempt { try DAISYDTBookHeadParser(path: xmlPath, in: provider).parse() }
         }
         let result = try DAISYOPFParser(path: opfPath, in: provider).parse()
-        return DAISYMetadata(title: result.title, authors: result.creators.names, narrators: result.narrators)
+        return DAISYMetadata(title: result.title, authors: result.creators.names, narrators: result.narrators, publication: result.publication)
     }
 
     // MARK: - DAISY 2.02 Extraction
@@ -1309,7 +1310,7 @@ package enum DAISYParser {
             return nil
         }
         let result = try DAISY202NCCParser(path: nccPath, in: provider).parse()
-        return DAISYMetadata(title: result.title, authors: result.creators.names, narrators: result.narrators)
+        return DAISYMetadata(title: result.title, authors: result.creators.names, narrators: result.narrators, publication: result.publication)
     }
 }
 

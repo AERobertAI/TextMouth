@@ -27,7 +27,7 @@ On the iPhone, the switch for originals of converted audio comes next (see Impor
 - When a book's time is up, TextMouth still keeps it for one more week, and the row counts those days.
   So a wrong date on the iPhone can't empty the list at once.
 - Removed books still take up space.
-  Find Recently Deleted under Library Statistics in Storage, or at the end of the main Library list when there are books to recover and you are outside search and Edit Mode.
+  Find Recently Deleted under Library Statistics in Storage, or at the end of the main Library list when it holds anything and you are outside search and Edit Mode.
   VoiceOver says how many books and how much space they take.
 - On a book's row, listen for the time left and size.
   Double tap for a menu, or use VoiceOver's Actions rotor.
@@ -37,6 +37,9 @@ On the iPhone, the switch for originals of converted audio comes next (see Impor
 - Delete Permanently… asks first and can't be undone.
   More offers Recover All and Delete All Permanently….
   A damaged entry without the book's details offers only deletion.
+- If a book was erased while changes to its text or manifest were unsaved, the changes are at the end, under Unsaved Drafts.
+  Double tap a draft to share a copy or discard it.
+  Delete All Permanently… and the time limit leave drafts alone.
 - Removing a feed download frees its space without putting it here.
   See [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone) for what happens on your other devices.
 

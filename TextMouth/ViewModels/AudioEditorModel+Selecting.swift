@@ -134,6 +134,7 @@ extension AudioEditorModel {
     /// Drops a marker at the cursor, at once, so it can be dropped while
     /// listening; it can be named in the list.
     func addMarker() {
+        guard !isReverting else { return announce(AudioEditorWording.stillWorking) }
         let marker = AudioEditMarker(id: UUID(), time: cursor, name: "")
         markers.append(marker)
         announce(AudioEditorWording.markerAdded(number(of: marker), at: marker.time))
@@ -148,6 +149,7 @@ extension AudioEditorModel {
 
     /// Names the marker `id` `name`, trimmed; empty takes its name away.
     func renameMarker(_ id: UUID, to name: String) {
+        guard !isReverting else { return announce(AudioEditorWording.stillWorking) }
         guard let index = markers.firstIndex(where: { $0.id == id }) else { return }
         markers[index].name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let marker = markers[index]
@@ -156,6 +158,7 @@ extension AudioEditorModel {
 
     /// Deletes the marker `id`, saying which went.
     func deleteMarker(_ id: UUID) {
+        guard !isReverting else { return announce(AudioEditorWording.stillWorking) }
         guard let marker = markers.first(where: { $0.id == id }) else { return }
         let number = number(of: marker)
         markers.removeAll { $0.id == id }

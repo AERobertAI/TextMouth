@@ -645,9 +645,19 @@ class TextMouthUITestCase: XCTestCase {
         }
     }
 
-    /// The text of the "Book content" element, or empty when it holds none.
+    /// The text of the "Book content" element, or empty when it holds none. Play says from the book itself that it has loaded, and
+    /// the screen draws the text a moment later: until then this waits while the element says "Loading" and the title.
     func bookContent(in app: XCUIApplication) throws -> String {
-        try elementsInOrder(of: app).first { $0.label == "Book content" }?.value ?? ""
+        /// What the element says now.
+        func read() throws -> String {
+            try elementsInOrder(of: app).first { $0.label == "Book content" }?.value ?? ""
+        }
+        var text = try read()
+        try Self.repeatUntil(!text.hasPrefix("Loading "), atMost: 40) {
+            Thread.sleep(forTimeInterval: 0.5)
+            text = try read()
+        }
+        return text
     }
 
     /// The frames of every labeled element of `app`, read from one snapshot, as one list of lines to compare.

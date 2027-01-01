@@ -154,6 +154,7 @@ The group has two buttons on both the Mac and the iPhone:
   If the file cannot be made or opened, VoiceOver says so.
   - The Mac opens it in your editor.
   - The iPhone opens it in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)), under the title "Interface Text", since no other app reaches the iPhone's data folder.
+    A file too large for it shows one language at a time: Save keeps the others, and an empty text clears this one.
     Save checks the text first.
     A text with a problem of the whole file is not saved: "Problem with your file of own lines." and its reason stand above the text, VoiceOver says them once, and the lines in use stay.
     A text that passes is saved and read at once, and as the editor closes VoiceOver says "Your own lines in use:" and the number, then "Your own lines ignored:" and the number when any line is ignored.

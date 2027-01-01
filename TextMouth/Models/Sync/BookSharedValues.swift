@@ -52,7 +52,8 @@ enum BookSharedValues {
     /// The values the row alone holds: another device's is written to it, and nothing is read again.
     static let rowValues: [BookSharedValue] = details + [formattedTextScope, headingPause]
     /// The details any book may have.
-    static let details: [BookSharedValue] = Book.MetadataField.details.map(value(of:)) + [coauthors]
+    static let details: [BookSharedValue] = Book.MetadataField.details.map { value(of: $0) }
+        + [coauthors, narrators, value(of: .language, rowKey: "epubLanguage"), value(of: .isbn, rowKey: "epubISBN")]
 
     /// The shared value named `name`, or nil for a name this TextMouth does not know (a later
     /// TextMouth's, whose entries are kept in the registers and applied to nothing).
@@ -299,24 +300,49 @@ enum BookSharedValues {
             return .array(names.dropFirst().map(JSONValue.string))
         },
         set: { value, book in
-            guard let names = coauthorNames(in: value),
+            guard let names = names(in: value, authors: true),
                   names.isEmpty || !Book.isUnknownAuthor(book.author) else { return false }
-            book.details.authors = names.isEmpty ? [] : [book.author] + names
+            let others = Book.furtherAuthors(names, beside: book.author)
+            book.details.authors = others.isEmpty ? [] : [book.author] + others
             return true
         },
         comparable: { $0 },
         reread: { _ in nil },
-        isUsableHere: { coauthorNames(in: $0) != nil },
+        isUsableHere: { names(in: $0, authors: true) != nil },
         detail: .author, clearedDetail: .array([])
+    )
+
+    /// Older devices edit the joined narrator line. Apply boundaries only
+    /// beside the exact line they came from. A stale list can never replace
+    /// a more recent line or revive its names after a clear.
+    static let narrators = BookSharedValue(
+        name: "narrators", rowKeys: ["details"],
+        value: { book in
+            guard let names = book.details.narrators else { return nil }
+            guard names.joined(separator: ", ").hasSameSpelling(as: book.details[.narrator] ?? "") else { return .array([]) }
+            return .array(names.map(JSONValue.string))
+        },
+        set: { value, book in
+            guard let names = names(in: value, authors: false),
+                  names.isEmpty || names.joined(separator: ", ").hasSameSpelling(as: book.details[.narrator] ?? "") else { return false }
+            book.details.narrators = names
+            return true
+        },
+        comparable: { $0 },
+        reread: { _ in nil },
+        isUsableHere: { names(in: $0, authors: false) != nil },
+        detail: .narrator, clearedDetail: .array([])
     )
 
     /// Do not apply a partial list if a later version wrote a different
     /// shape for even one name. A comma within a name is ordinary text.
-    private static func coauthorNames(in value: JSONValue) -> [String]? {
+    private static func names(in value: JSONValue, authors: Bool) -> [String]? {
         guard case .array(let values) = value else { return nil }
         let names = values.compactMap(\.stringValue)
-        guard names.count == values.count,
-              names.allSatisfy({ !Book.isUnknownAuthor($0.trimmingCharacters(in: .whitespacesAndNewlines)) }) else { return nil }
+        guard names.count == values.count, names.allSatisfy({ $0.nonBlank != nil }) else { return nil }
+        if authors {
+            guard !names.contains(where: { Book.isUnknownAuthor($0.trimmingCharacters(in: .whitespacesAndNewlines)) }) else { return nil }
+        } else if names.count == 1 || NamedDetails.names(names) != names { return nil }
         return names
     }
 
@@ -327,14 +353,14 @@ enum BookSharedValues {
     ///
     /// They travel as shared values, and not as registers of `SyncBookField`, because every TextMouth
     /// since 0.6.5 reads a shared value it doesn't know, keeps it, and passes it on.
-    private static func value(of detail: Book.MetadataField) -> BookSharedValue {
+    private static func value(of detail: Book.MetadataField, rowKey: String = "details") -> BookSharedValue {
         BookSharedValue(
             name: detail.rawValue,
-            rowKeys: ["details"],
-            value: { book in book.details[detail].map(JSONValue.string) },
+            rowKeys: [rowKey],
+            value: { detail.value(in: $0.editableMetadata).map(JSONValue.string) },
             set: { value, book in
                 guard let text = value.stringValue else { return false }
-                book.details[detail] = text
+                detail.set(text, in: &book)
                 return true
             },
             comparable: { $0 },

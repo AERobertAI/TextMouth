@@ -109,11 +109,9 @@ extension FileImportService {
             .encoded(AudioManifest(title: metadata.title, author: metadata.author, segments: sections))
             .write(to: AudioManifestLocation.forNewManifest(in: audioDirectory).url)
 
-        var staged = stagedAudioBook(
+        let staged = stagedAudioBook(
             id: bookID,
-            title: metadata.title,
-            author: metadata.author,
-            details: metadata.details,
+            metadata: metadata,
             audioDirectory: audioDirectory,
             md5Hash: epub.md5Hash,
             folderPath: epub.folderPath,
@@ -122,7 +120,6 @@ extension FileImportService {
             source: epub.shown,
             web: epub.web
         )
-        staged.epubLanguage = metadata.language
         // A Cancel pressed by now stops the import after this book.
         let cancellation = ImportCancellation.current.flatMap { $0.isCancelled ? nil : $0 }
         var imported = try ImportCancellation.$current.withValue(cancellation) {

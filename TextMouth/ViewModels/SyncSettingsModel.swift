@@ -188,6 +188,7 @@ final class SyncSettingsModel: ObservableObject {
         case .notInICloudDrive: return SyncWording.notInICloudDrive
         case .libraryNotLocal: return SyncWording.libraryNotLocal(isPhone: isPhone)
         case .outOfSpace: return SyncWording.iCloudDriveFull
+        case .cannotOpen: return SyncWording.cannotOpen(device: SyncWording.thisDevice(isPhone: isPhone))
         case .notASyncFolder, .damaged: return SyncWording.notASyncFolder
         }
     }

@@ -14,18 +14,25 @@ Usage: python3 -I Scripts/vendor/swiftcmark/make_vendor.py --source DIR [--outpu
   --check       write nothing; exit 1 if the output differs from what the script
                 would write (a file differs, is missing, or is extra).
 
-The copy is swift-cmark's own files, byte for byte, and nothing else: the C
-sources and headers its two library products, cmark-gfm (src) and
-cmark-gfm-extensions (extensions), compile, the two module maps through which
-Swift imports them (src/include and extensions/include, whose paths project.yml
-puts on the Swift include path), the two `.inc` tables the C files include,
-and the licence (COPYING). Left out are what the package itself leaves out of
-its targets (the re2c sources `*.re`, which the committed scanners.c and
-ext_scanners.c are generated from, CMakeLists.txt, and the `.in` templates),
-the command-line tool, the API tests, and everything else in the release (its
-tests, fuzzer, benchmarks, manual pages, and build scripts). A file REVISION
-names the release, the repository, and the commit, which this script checks
-the source against.
+The copy is swift-cmark's own files, byte for byte but for the two named below,
+and nothing else: the C sources and headers its two library products, cmark-gfm
+(src) and cmark-gfm-extensions (extensions), compile, the two module maps
+through which Swift imports them (src/include and extensions/include, whose
+paths project.yml puts on the Swift include path), the two `.inc` tables the C
+files include, and the licence (COPYING). Left out are what the package itself
+leaves out of its targets (the re2c sources `*.re`, which the committed
+scanners.c and ext_scanners.c are generated from, CMakeLists.txt, and the `.in`
+templates), the command-line tool, the API tests, and everything else in the
+release (its tests, fuzzer, benchmarks, manual pages, and build scripts). A file
+REVISION names the release, the repository, and the commit, which this script
+checks the source against.
+
+What is changed (TL148): the table of HTML's entities (src/entities.inc) is
+written in a smaller form that holds the same entities, and the lines of
+src/houdini_html_u.c that read a row of it read that form. The release's is a
+pointer and eight bytes for each entity, beside the names: 50 KB of each app.
+The copy's is one text, and the place of each entity in it: 29 KB, with no
+pointer for the system to set when an app starts.
 
 Why it is copied: since the Markdown parser was split into a library of its
 own (FR76), that library found cmark's headers in the folder where Xcode
@@ -39,6 +46,7 @@ MarkdownWalkCorpusTests: the Markdown output must not change. The script stops
 with a message when the checkout is not at the pinned revision.
 """
 import argparse
+import re
 import sys
 from pathlib import Path
 
@@ -73,6 +81,26 @@ LICENSE_NAME = "COPYING"
 # The file that names the release, and the text of it.
 REVISION_NAME = "REVISION"
 
+# The table of HTML's entities, which `compact_entities` writes in a smaller form, and one row of it in the release:
+# the name, and the UTF-8 bytes of its text with the NUL that ends them.
+ENTITIES_NAME = "src/entities.inc"
+ENTITY_ROW = re.compile(rb'^\{\(unsigned char\*\)"([A-Za-z0-9]+)", \{((?:[0-9]+, )+)0\}\},$', re.MULTILINE)
+# The one file that reads the table, and the lines that do: as the release has them, and as the copy has them.
+LOOKUP_NAME = "src/houdini_html_u.c"
+RELEASE_LOOKUP = b"""\
+  int cmp =
+      strncmp((const char *)s, (const char *)cmark_entities[i].entity, len);
+  if (cmp == 0 && cmark_entities[i].entity[len] == 0) {
+    return (const unsigned char *)cmark_entities[i].bytes;
+"""
+COPY_LOOKUP = b"""\
+  /* TextMouth: entity i's name, and after the name's NUL its text (see entities.inc). */
+  const char *entity = cmark_entities + cmark_entity_places[i];
+  int cmp = strncmp((const char *)s, entity, len);
+  if (cmp == 0 && entity[len] == 0) {
+    return (const unsigned char *)entity + len + 1;
+"""
+
 
 class VendorError(Exception):
     """A problem the person upgrading must fix; the message says what."""
@@ -84,8 +112,43 @@ def revision_file_text():
 
 
 def read_bytes(path):
-    """The bytes of `path`, exactly as stored (the copy is byte for byte)."""
+    """The bytes of `path`, exactly as stored (no line ending is changed)."""
     return path.read_bytes()
+
+
+def compact_entities(table):
+    """The release's table of entities, `table`, in the copy's form: one text that holds each entity's name and its text,
+    both ended by a NUL, and the place in it where each entity begins. The order stays, since the lookup halves the table.
+
+    Raises VendorError when a row is not read as one, or when a place does not fit the 16 bits it is given."""
+    limits = re.findall(rb"^#define CMARK_.*$", table, re.MULTILINE)
+    rows, places, length = [], [], 0
+    for name, values in ENTITY_ROW.findall(table):
+        text = bytes(int(value) for value in values.split(b",")[:-1])
+        places.append(length)
+        length += len(name) + len(text) + 2
+        # Three octal digits each, so that no character after an escape is ever read as part of it.
+        rows.append(b'"%s\\000%s\\000"' % (name, b"".join(b"\\%03o" % byte for byte in text)))
+    if b"#define CMARK_NUM_ENTITIES %d" % len(rows) not in limits:
+        raise VendorError(f"{ENTITIES_NAME} holds {len(rows)} rows of the known form, not the number it says")
+    if length > 0xFFFF:
+        raise VendorError(f"the entities take {length} bytes, more than a place of 16 bits can name")
+    lines = [b", ".join(b"%d" % place for place in places[start:start + 16]) for start in range(0, len(places), 16)]
+    return b"\n".join([
+        b"/* Written by TextMouth's Scripts/vendor/swiftcmark/make_vendor.py from the release's own table of the same entities. */",
+        b"", *limits, b"",
+        b"/* Each entity's name and the text it stands for, both ended by a NUL, in the order of the names. */",
+        b"static const char cmark_entities[] =", *rows, b";", b"",
+        b"/* Where each entity begins in cmark_entities. */",
+        b"static const unsigned short cmark_entity_places[CMARK_NUM_ENTITIES] = {", b",\n".join(lines), b"};", b""])
+
+
+def compact_lookup(code):
+    """The release's `LOOKUP_NAME`, `code`, reading the copy's form of the table. Raises VendorError unless it holds the
+    lines that read the release's form exactly once."""
+    if code.count(RELEASE_LOOKUP) != 1:
+        raise VendorError(f"{LOOKUP_NAME} does not read the table of entities as it did: look at RELEASE_LOOKUP")
+    return code.replace(RELEASE_LOOKUP, COPY_LOOKUP)
 
 
 def checkout_revision(source):
@@ -122,6 +185,10 @@ def planned_files(source, check_revision=True):
             raise VendorError(f"{path} holds no {', '.join(suffixes)} file")
         for child in taken:
             files[f"{folder}/{child.name}"] = read_bytes(child)
+    for name, changed in ((ENTITIES_NAME, compact_entities), (LOOKUP_NAME, compact_lookup)):
+        if name not in files:
+            raise VendorError(f"{source} has no {name}")
+        files[name] = changed(files[name])
     license_path = source / LICENSE_NAME
     if not license_path.is_file():
         raise VendorError(f"{source} has no {LICENSE_NAME}")

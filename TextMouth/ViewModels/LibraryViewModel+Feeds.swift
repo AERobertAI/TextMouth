@@ -233,6 +233,8 @@ extension LibraryViewModel: FeedLibraryHost {
         // 2. The rows leave the books, and the indexes are on disk before any
         // file goes; a failed write keeps every file and every row as it was.
         let before = library
+        let listed = Set(updated.readingList.bookIDs)
+        updated.feedShelf.pendingFileRemovals.formUnion(removals.map(\.row.id).filter(listed.contains))
         library = updated
         guard LibraryPersistenceService.saveAndWait(library) else {
             library = before
@@ -255,6 +257,9 @@ extension LibraryViewModel: FeedLibraryHost {
         var changed = false
         for removal in removals {
             let id = removal.row.id
+            // End the temporary hold in the same publication that
+            // restores the book or removes its Reading List entry.
+            if afterwards.feedShelf.pendingFileRemovals.remove(id) != nil { changed = true }
             if let error = failures[id] {
                 outcome.failures.append((row: removal.row, error: error))
                 _ = afterwards.feedShelf.takeRows { $0.id == id }

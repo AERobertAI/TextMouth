@@ -51,7 +51,8 @@ Audacity labels, which mark one audio file, can be written beside a joined book 
 - Encoding as AAC or MP3 loses a little sound each time.
   Joining tracks can change the sample rate or the number of channels to fit them in one file.
   TextMouth writes FLAC at up to 24 bits per sample.
-- When writing M4A, M4B, Apple Lossless, MP3, or FLAC, TextMouth includes the title, author, narrator, series, and series number it knows.
+- When writing M4A, M4B, Apple Lossless, MP3, or FLAC, TextMouth includes the title, author, narrator, series, series number, publisher, publication date, language, and description it knows.
+  MP3 and FLAC have a place for the ISBN too, and FLAC for the subjects, translators, and editors.
   A separate track gets its own title.
   TextMouth also includes a JPEG or PNG cover of up to 8 MiB, without resizing it.
   It looks for "cover" or "folder" with the extension .jpg, .jpeg, or .png in the book's package, then in its folder of tracks.

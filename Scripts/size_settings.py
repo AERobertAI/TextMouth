@@ -226,14 +226,15 @@ def settings(without=(), profile=AUTO, environ=None):
 def testable(profile=AUTO):
     """Arguments shared by release-goldens.sh and both candidate builds. A test bundle needs the app's
     internal declarations, exported symbols and unstripped code, even with full link-time optimization, which
-    the bundle itself goes without (LTO_BUT_IN_TESTS)."""
+    the bundle itself goes without (LTO_BUT_IN_TESTS). Its tests compare the interface text with the whole catalog,
+    so the iPhone's pack keeps the lines that only the Mac shows (INTERFACE_TEXT_PROGRAM, project.yml)."""
     chosen = settings(LEFT_OUT_FOR_TESTS, profile)
     for_the_app = [each.replace("_LTO=YES", "_LTO=" + LTO_BUT_IN_TESTS) for each in chosen]
     if for_the_app != chosen:
         for_the_app.append(NO_LTO_IN_TESTS)
     return ["-configuration", "Release", "SWIFT_OPTIMIZATION_LEVEL=-Osize", *for_the_app,
             "ENABLE_TESTABILITY=YES", "LD_EXPORT_SYMBOLS=YES", "DEAD_CODE_STRIPPING=NO", "DEPLOYMENT_POSTPROCESSING=NO",
-            "STRIP_INSTALLED_PRODUCT=NO", "CLANG_COVERAGE_MAPPING=NO"]
+            "STRIP_INSTALLED_PRODUCT=NO", "CLANG_COVERAGE_MAPPING=NO", "INTERFACE_TEXT_PROGRAM="]
 
 
 USAGE = """usage: size_settings.py [--list] [--without NAME[,NAME...]] [--profile full|light|auto] [--which]

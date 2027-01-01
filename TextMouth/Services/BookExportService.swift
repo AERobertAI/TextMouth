@@ -1896,14 +1896,15 @@ enum BookExportService {
             try writeThroughScratchFile(to: target, cancellation: cancellation, delivery: delivery) { scratch in
                 try text.write(document, to: scratch, cancellation: cancellation)
             }
-        case .speech(let request):
-            // The request names the book's title and author itself, as the
-            // dialog read them, so `book` is not needed. The job checks for
+        case .speech(var request):
+            // Keep the title and artist chosen in the dialog and carry
+            // the rest of the publication with them. The job checks for
             // room where it writes: the scratch folder, which
             // `makeScratchFolder` keeps on the target's volume whenever the
             // system makes one there. The file is moved in as the job's last
             // step, so a move that fails, say to a name taken during the hours
             // the book was spoken, leaves every spoken chapter kept.
+            request.publication = book
             try withScratchFile(for: target, cancellation: cancellation, delivery: delivery, writerCleansUp: true) { scratch, deliver in
                 missingChapters = try SpeechExportJob.run(
                     request,

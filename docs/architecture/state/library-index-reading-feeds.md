@@ -172,7 +172,8 @@ For a package that goes whole, the closure removes the whole package instead.
 A failed index write throws FeedItemPackageError.indexNotWritten before any file is removed.
 The library is put back as it was and saved again, and only the records written first, which hold the rows' own state, have changed.
 A file that can't be removed puts its row back.
-A removed row leaves the reading list.
+A removed row leaves the reading list once its file has gone.
+Until then `FeedShelf.pendingFileRemovals` keeps its place there, unseen, through edits of the list and sync.
 `FeedItemPackage.packageForRemoval` refuses a package outside its feed's folder or a link at the package or either feed directory.
 A synced deletion checks before writing the index and again at removal.
 Remove from Library Only refuses a feed item (staysInItsFeed), since retiring its package would delete its record.
