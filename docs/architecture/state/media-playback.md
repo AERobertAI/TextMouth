@@ -156,7 +156,9 @@ Now Playing uses `Book.briefAuthor` so the shortened list of authors stays the s
   Each reader talks to it through its own NowPlayingSession, whose owner is the reader's readerID, as the sleep timer's is.
   On iPhone the reader that a call paused can resume when the call ends only if it still holds the controls.
   Switching readers, releasing the controls or opening an editor cancels that request.
-  Accepting a remote Pause cancels it immediately, even though the reader handles the command later.
+  If a remote Pause is waiting for delivery, automatic resume waits for the gesture detector.
+  A Pause that completes the sleep timer gesture only restarts the timer.
+  An ordinary Pause cancels automatic resume.
   It takes part in the system's media session (MediaPlayer's command targets, the system's Now Playing center, and CoreAudio's device listeners) only outside a process hosting tests (installsSystemIntegrations(in:); the system's media session, below).
   A reader made with a coordinator of its own (ReaderViewModel's nowPlaying parameter) talks to that one instead, as the tests' readers do.
 
