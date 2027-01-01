@@ -336,24 +336,23 @@ extension AudioEditorModel {
         confirmingRevert = false
         guard canRevert else { return announce(AudioEditorWording.nothingToRevert) }
         guard beginWork() else { return }
-        defer { isWorking = false }
+        isReverting = true
+        defer {
+            isReverting = false
+            isWorking = false
+        }
         stopPlayingForEdit()
-        var count = 0
+        let count = session.list.cursor, markersDeleted = markers.count
         do {
-            while session.canUndo, try await stepBack() != nil {
-                count += 1
-            }
+            let preview = try await session.revertToOriginal(deleting: markers)
+            markers = []
+            clearSelectionQuietly()
+            usePreview(preview)
+            measureLevels()
+            announce(AudioEditorWording.reverted(count, markers: markersDeleted))
         } catch {
             announceFailure(error)
         }
-        let markersDeleted = markers.count
-        if markersDeleted > 0 {
-            markers = []
-        }
-        clearSelectionQuietly()
-        cursor = clamped(cursor)
-        await loadPreview()
-        announce(AudioEditorWording.reverted(count, markers: markersDeleted))
     }
 
     /// Undoes, or redoes, back to the edits the book's file holds, as

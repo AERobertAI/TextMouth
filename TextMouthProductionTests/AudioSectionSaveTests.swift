@@ -64,6 +64,85 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(samples.count, 20_000)
     }
 
+    /// Compare a shuffled sequence with a model of equal-sized trims.
+    /// Only Save changes the recording. Only a committed revert drops
+    /// markers, and even across a reload Redo brings back just the sound.
+    func testRevertAndRefusalsFollowTheEditsAcrossSaves() async throws {
+        enum Action: CaseIterable { case trim, mark, undo, redo, refuse, revert, save, reopen }
+        let (library, book, package) = try sectionBook()
+        let file = "audio/a.wav", track = package.appendingPathComponent(file)
+        let initial = try await measured(track)
+        let step = 0.03125, frames = 250
+        var session = try await AudioEditSession.open(bookID: book.id, audioFile: file, in: library)
+        defer { session.close() }
+        try await session.setPolicyOverride(.keep)
+        var cursor = 0, total = 0, saved = 0
+        var random = SeededGenerator(state: 463)
+        var markers: [AudioEditMarker] = []
+
+        /// A trim discards any redo branch. The marker at zero stays put.
+        func trim() async throws {
+            try await session.perform(.trimStart(to: step))
+            cursor += 1
+            total = cursor
+        }
+
+        let first: [Action] = [.trim, .mark, .save, .reopen, .trim, .refuse, .revert, .save, .reopen, .redo]
+        let shuffled = (0..<3).flatMap { _ in Action.allCases.shuffled(using: &random) }
+        for action in first + shuffled {
+            switch action {
+            case .trim:
+                try await trim()
+            case .mark:
+                markers.append(AudioEditMarker(id: UUID(), time: 0, name: "Start"))
+                session.keepMarkers(markers)
+            case .undo:
+                try await session.undo()
+                cursor = max(0, cursor - 1)
+            case .redo:
+                try await session.redo()
+                cursor = min(total, cursor + 1)
+            case .refuse:
+                if cursor == 0 { try await trim() }
+                let lock = try AudioEditHistoryStore.lockPackage(package, bookFile: book.fileInPackage)
+                defer { close(lock) }
+                do {
+                    _ = try await session.revertToOriginal(deleting: markers)
+                    XCTFail("Reverted while another writer held the package")
+                } catch {
+                    XCTAssertEqual((error as NSError).code, Int(EWOULDBLOCK))
+                }
+            case .revert:
+                if cursor == 0 { try await trim() }
+                let preview = try await session.revertToOriginal(deleting: markers)
+                XCTAssertEqual(preview.frames, Int64(initial.count))
+                cursor = 0
+                markers = []
+                if let route = session.savedFileRoute {
+                    XCTAssertEqual(route.map(2 - Double(saved) * step), 2, accuracy: 0.0001)
+                }
+            case .save:
+                if session.hasUnsavedEdits { try await session.save() }
+                saved = cursor
+            case .reopen:
+                session.close()
+                session = try await AudioEditSession.open(bookID: book.id, audioFile: file, in: library)
+                XCTAssertEqual(session.list.markers, markers)
+            }
+            await session.markersKept()
+            guard case .found(let history, _) = AudioEditHistoryStore.read(fromPackage: package, bookFile: book.fileInPackage)
+            else { return XCTFail("Unreadable history after \(action)") }
+            let stored = try XCTUnwrap(history.list(for: file))
+            XCTAssertEqual(stored.cursor, cursor, "\(action)")
+            XCTAssertEqual(stored.markers, markers, "\(action)")
+            XCTAssertEqual(stored.entries.count, total, "\(action)")
+            XCTAssertEqual(session.canRedo, cursor < total, "\(action)")
+            XCTAssertEqual(session.duration, 3 - Double(cursor) * step, accuracy: 0.0001)
+            let sound = try await measured(track)
+            XCTAssertTrue(sound.elementsEqual(initial.dropFirst(frames * saved)), "\(action)")
+        }
+    }
+
     /// A stop on the other side of the exchange leaves a complete
     /// edited package. Only the library's earlier row needs to catch up.
     func testReopeningAfterTheExchangeFinishesOnceEvenWithoutAnOriginal() async throws {

@@ -306,6 +306,106 @@ final class AudioEditorSelectingTests: XCTestCase {
         XCTAssertEqual(AudioEditorWording.reverted(2, markers: 4), "Reverted to the original audio. Redo brings back the 2 edits. The 4 markers are deleted.")
     }
 
+    /// Refuse each read or write needed by Revert (B463). Once it returns
+    /// marker writes are allowed again, exactly when the old command lost
+    /// the markers and replaced the failure with a success announcement.
+    func testFailedRevertKeepsThePreviewAndTheMarkers() async throws {
+        enum Failure: CaseIterable { case sound, history, temporary, replacement }
+        let harness = try await openRamp(seconds: 4)
+        let model = harness.model, package = harness.fixture.package
+        let sound = harness.fixture.book.bookFileURL, file = AudioEditPackage.historyURL(in: package)
+        let folder = file.deletingLastPathComponent(), manager = FileManager.default
+        await model.insertSilence(1)
+        await model.insertSilence(2)
+        model.move(to: 3)
+        model.addMarker()
+        model.select(.init(start: 1, end: 2))
+        await model.session.markersKept()
+        let markers = model.markers, preview = harness.player.loadedFrames, selection = model.selection
+        let audio = try Data(contentsOf: sound), record = try Data(contentsOf: file)
+        XCTAssertEqual(model.session.list.cursor, 2)
+        XCTAssertEqual(markers.count, 1)
+
+        /// Remove the obstacle before allowing a pending marker write to run.
+        func refuse(_ failure: Failure) async throws {
+            switch failure {
+            case .sound:
+                let away = package.appendingPathComponent("away.wav")
+                try manager.moveItem(at: sound, to: away)
+                defer { try? manager.moveItem(at: away, to: sound) }
+                await model.revertToOriginal()
+            case .history:
+                let lock = try AudioEditHistoryStore.lockPackage(package, bookFile: model.session.audioFile)
+                defer { close(lock) }
+                await model.revertToOriginal()
+            case .temporary:
+                try manager.setAttributes([.posixPermissions: 0o555], ofItemAtPath: folder.path)
+                defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+                await model.revertToOriginal()
+            case .replacement:
+                try manager.setAttributes([.immutable: true], ofItemAtPath: file.path)
+                defer { try? manager.setAttributes([.immutable: false], ofItemAtPath: file.path) }
+                await model.revertToOriginal()
+            }
+        }
+
+        for failure in Failure.allCases {
+            let count = harness.announcements.sentences.count
+            try await refuse(failure)
+            await model.session.markersKept()
+            let said = harness.announcements.sentences.dropFirst(count)
+            XCTAssertEqual(said.count, 1, "\(failure): \(said)")
+            XCTAssertFalse(said.contains { $0.hasPrefix("Reverted") })
+            XCTAssertEqual(model.lastMessage, said.last)
+            XCTAssertEqual(model.markers, markers)
+            XCTAssertEqual(model.selection, selection)
+            XCTAssertEqual(model.session.list.cursor, 2)
+            XCTAssertEqual(harness.player.loadedFrames, preview)
+            XCTAssertEqual(try Data(contentsOf: sound), audio)
+            XCTAssertEqual(try Data(contentsOf: file), record)
+            XCTAssertFalse(model.isWorking)
+        }
+
+        // A later marker from another editor was never part of the question.
+        let other = AudioEditMarker(id: UUID(), time: 1, name: "Other")
+        try harness.fixture.changeEdits { $0.setMarkers(markers + [other]) }
+        await model.revertToOriginal()
+        await model.session.markersKept()
+        XCTAssertEqual(model.lastMessage, AudioEditError.fileChanged.localizedDescription)
+        XCTAssertEqual(try keptMarkers(of: harness.fixture), markers + [other])
+        XCTAssertEqual(model.session.list.cursor, 2)
+    }
+
+    /// A leftover origin record can be locked even though the authoritative
+    /// edits.json was replaced. The listener and the next open must agree.
+    func testRevertWhoseOriginCleanupIsRefusedMatchesTheHistory() async throws {
+        let harness = try await openRamp(seconds: 3)
+        let model = harness.model, package = harness.fixture.package
+        await model.insertSilence(1)
+        model.addMarker()
+        await model.session.markersKept()
+        let source = harness.fixture.book.bookFileURL
+        let take = BookOrigin.OriginalTake(fileName: BookOrigin.originalTakeFileName, lastEditedAt: Date(),
+                                           policyOverride: .keep, policyAtLastEdit: .keep)
+        try FileManager.default.copyItem(at: source, to: package.appendingPathComponent(take.fileName))
+        let origin = BookOrigin(kind: .recording, recordedAt: Date(), duration: 3, inputDeviceName: "", originalTake: take)
+        try origin.save(toPackage: package)
+        let path = package.appendingPathComponent(BookOrigin.fileName).path
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: path)
+        defer { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: path) }
+        await model.revertToOriginal()
+        XCTAssertEqual(model.lastMessage, AudioEditorWording.reverted(1, markers: 1))
+        XCTAssertEqual(model.duration, 3)
+        XCTAssertTrue(model.markers.isEmpty)
+        XCTAssertFalse(model.session.isKeepingMarkers)
+        XCTAssertNotNil(try BookOrigin.load(fromPackage: package)?.originalTake)
+        let next = try await EditorHarness.open(harness.fixture, for: self)
+        defer { next.model.windowClosed() }
+        XCTAssertEqual(next.model.duration, model.duration)
+        XCTAssertEqual(next.model.markers, model.markers)
+        XCTAssertTrue(next.model.session.canRedo)
+    }
+
     // MARK: - Helpers
 
     /// The markers the edit list of `fixture`'s book file keeps, as its

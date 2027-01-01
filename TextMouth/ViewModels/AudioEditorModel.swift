@@ -81,8 +81,13 @@ final class AudioEditorModel: ObservableObject {
     /// as the window opens, and every change to them is kept there again
     /// (`AudioEditSession.keepMarkers`).
     @Published var markers: [AudioEditMarker] = [] {
-        didSet { session.keepMarkers(markers) }
+        didSet {
+            // Revert has already committed the empty list with the undo.
+            if !isReverting { session.keepMarkers(markers) }
+        }
     }
+    /// No new marker can join the set the listener agreed to delete.
+    var isReverting = false
     /// Whether Export also writes the chapter markers and the markers
     /// beside the exported audio as an Audacity label file (FMT06,
     /// `exportLabels(beside:)`): off until it is checked in Export Audio,
@@ -362,18 +367,26 @@ final class AudioEditorModel: ObservableObject {
         do {
             let preview = try await session.makePreview()
             guard load == previewLoads else { return }
-            cursor = clamped(cursor)
-            playing = .idle
-            isPlaying = false
-            player.load(preview, at: cursor)
-            hasPreview = true
+            usePreview(preview)
         } catch {
+            guard load == previewLoads else { return }
             hasPreview = false
             announceFailure(error)
         }
         if measuring {
             measureLevels()
         }
+    }
+
+    /// Install a prepared preview without another fallible read, including
+    /// the original checked before a revert. Ignore older loads still out.
+    func usePreview(_ preview: AudioEditComposition) {
+        previewLoads += 1
+        cursor = clamped(cursor)
+        playing = .idle
+        isPlaying = false
+        player.load(preview, at: cursor)
+        hasPreview = true
     }
 
     // MARK: Announcing
