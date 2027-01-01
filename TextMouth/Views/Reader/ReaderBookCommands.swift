@@ -131,6 +131,8 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// Closes a list that is over the reader, such as Headings, and says
     /// whether a dialog may open now (`openDialog(_:)`).
     private let makesRoom: @MainActor () -> Bool
+    /// Whether anything is over the reader, a list too (`openExport()`).
+    private let isCovered: @MainActor () -> Bool
     /// Which audiobooks are transcribed (FR05), observed so Edit Text and
     /// Delete Transcript… follow the reader's book.
     @ObservedObject private var transcribedBooks = TranscribedBooks.shared
@@ -146,13 +148,15 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// The commands of `viewModel`'s book, opening the Export dialog through
     /// `exportModel`, Move to Library…'s sheet through `moveToLibrary`
     /// (FR11, branch D), and the transcription dialogs through
-    /// `transcription`, each once `makesRoom` has said that it may.
+    /// `transcription`, each once `makesRoom` has said that it may, and
+    /// Export only while `isCovered` says that nothing else has opened.
     init(
         viewModel: ReaderViewModel,
         exportModel: Binding<BookExportModel?>,
         moveToLibrary: Binding<MoveToLibraryRequest?> = .constant(nil),
         transcription: TranscriptionPresenter,
-        makesRoom: @escaping @MainActor () -> Bool = { true }
+        makesRoom: @escaping @MainActor () -> Bool = { true },
+        isCovered: @escaping @MainActor () -> Bool = { false }
     ) {
         self.viewModel = viewModel
         _settings = ObservedObject(wrappedValue: viewModel.settingsViewModel)
@@ -160,6 +164,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
         _moveToLibrary = moveToLibrary
         _transcription = ObservedObject(wrappedValue: transcription)
         self.makesRoom = makesRoom
+        self.isCovered = isCovered
     }
 
     func body(content: Content) -> some View {
@@ -256,10 +261,13 @@ struct ReaderBookCommandsSupport: ViewModifier {
     /// finished, VoiceOver hears to close that first. Until 0.6.21 it came
     /// up unasked once the other had closed (FU145).
     private func openDialog(_ open: @MainActor () -> Void) {
-        guard makesRoom() else {
-            return VoiceOverAnnouncer.announce(ReaderViewWording.closeThisFirst, from: viewModel.hostWindow)
-        }
+        guard makesRoom() else { return sayCloseThisFirst() }
         open()
+    }
+
+    /// Says that what is over the reader must be closed before a dialog opens.
+    private func sayCloseThisFirst() {
+        VoiceOverAnnouncer.announce(ReaderViewWording.closeThisFirst, from: viewModel.hostWindow)
     }
 
     /// Reloads the reader's book from the web address it was added from
@@ -382,7 +390,8 @@ struct ReaderBookCommandsSupport: ViewModifier {
     }
 
     /// Opens the Export dialog for the reader's book, as the library holds
-    /// it now, unless it is open already.
+    /// it now, unless it is open already. Formatted text gives its selection
+    /// a moment later: what the listener opened meanwhile stays (B446).
     private func openExport() {
         guard exportModel == nil else { return }
         let mode = settings.bookContentMode.shown(forAudiobook: viewModel.isAudioBook)
@@ -397,6 +406,7 @@ struct ReaderBookCommandsSupport: ViewModifier {
             #endif
         }) { words in
             guard exportModel == nil else { return }
+            guard !isCovered() else { return sayCloseThisFirst() }
             exportModel = BookExportModel(
                 books: [currentBook], library: viewModel.libraryViewModel, fromReadingList: viewModel.isOpenedFromReadingList,
                 selectedText: words, sharing: .live
