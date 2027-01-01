@@ -35,6 +35,8 @@ struct PEFMetadata: Equatable, Sendable {
     }
     var publisher: String?
     var contributors: [String] = []
+    var subjects: [String] = []
+    var bookDescription: String?
     /// A BCP 47 language tag, such as "en".
     var language: String
     /// A unique identifier, such as "urn:uuid:" and a UUID.
@@ -213,6 +215,12 @@ enum BrailleFileWriter {
         }
         for name in metadata.contributors {
             lines.append("\t\t\t<dc:contributor>\(escaped(name))</dc:contributor>")
+        }
+        for subject in metadata.subjects {
+            lines.append("\t\t\t<dc:subject>\(escaped(subject))</dc:subject>")
+        }
+        if let text = metadata.bookDescription {
+            lines.append("\t\t\t<dc:description>\(escaped(text))</dc:description>")
         }
         lines += [
             "\t\t\t<dc:date>\(escaped(metadata.date))</dc:date>",

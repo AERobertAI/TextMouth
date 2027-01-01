@@ -114,8 +114,9 @@ enum PDFDocumentMetadata {
     /// pictures are all described or not.
     static func packet(for book: ExportBookDetails, outline: [PDFOutlineEntry], everyPictureIsDescribed: Bool) -> Data {
         var properties = ""
-        if XMLEscaping.hasVisibleText(book.title) {
-            properties += "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">\(XMLEscaping.text(book.title))</rdf:li></rdf:Alt></dc:title>\n" // l10n: no (XMP)
+        // The title and description are language alternatives in XMP.
+        for (name, value) in [("title", book.title), ("description", book.bookDescription ?? "")] where XMLEscaping.hasVisibleText(value) {
+            properties += "<dc:\(name)><rdf:Alt><rdf:li xml:lang=\"x-default\">\(XMLEscaping.text(value))</rdf:li></rdf:Alt></dc:\(name)>\n" // l10n: no (XMP)
         }
         /// XMP represents creators and dates as ordered arrays, and the
         /// other Dublin Core lists as unordered ones, even for one value.
@@ -127,7 +128,8 @@ enum PDFDocumentMetadata {
         }
         list("creator", book.authors, ordered: true)
         let authors = Set(book.authors)
-        list("contributor", book.narrators.filter { !authors.contains($0) })
+        list("contributor", book.contributorNames.filter { !authors.contains($0) })
+        list("subject", book.named.subjects ?? [])
         if let language = book.knownLanguage { list("language", [language]) }
         if let publisher = book.publisher { list("publisher", [publisher]) }
         // A catalog can say "circa 1900". Only dates that fit the XMP

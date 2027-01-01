@@ -340,6 +340,9 @@ final class BrailleExportWriterTests: XCTestCase {
         var book = ExportBookDetails(title: "Notes", language: "es")
         book.authors = ["Díaz, Ana", "C. Aoki"]
         book.narrators = ["N. Ruiz"]
+        book.named.translators = ["S. Pardo"]
+        book.named.subjects = ["Maps, early", "Travel"]
+        book.named.bookDescription = "A & B"
         book.publisher = "C & R"
         book.publicationDate = "1991-04-02"
         let bytes = try BrailleFileWriter.pef(
@@ -350,6 +353,10 @@ final class BrailleExportWriterTests: XCTestCase {
         XCTAssertTrue(head.contains("<dc:creator>Díaz, Ana</dc:creator>"))
         XCTAssertTrue(head.contains("<dc:creator>C. Aoki</dc:creator>"))
         XCTAssertTrue(head.contains("<dc:contributor>N. Ruiz</dc:contributor>"))
+        XCTAssertTrue(head.contains("<dc:contributor>S. Pardo</dc:contributor>"))
+        XCTAssertTrue(head.contains("<dc:subject>Maps, early</dc:subject>"))
+        XCTAssertTrue(head.contains("<dc:subject>Travel</dc:subject>"))
+        XCTAssertTrue(head.contains("<dc:description>A &amp; B</dc:description>"))
         XCTAssertTrue(head.contains("<dc:publisher>C &amp; R</dc:publisher>"))
         XCTAssertTrue(head.contains("<dc:date>1991-04-02</dc:date>"))
         XCTAssertTrue(head.contains("<dc:language>es</dc:language>"))

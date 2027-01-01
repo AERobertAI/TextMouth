@@ -8,10 +8,14 @@ extension ExportBookDetails {
         var lines: [String] = []
         if let publisher { lines.append("<dc:publisher>\(XMLEscaping.text(publisher))</dc:publisher>") }
         if let publicationDate { lines.append("<dc:date>\(XMLEscaping.text(publicationDate))</dc:date>") }
-        for (index, name) in narrators.enumerated() {
+        if let text = bookDescription { lines.append("<dc:description>\(XMLEscaping.text(text))</dc:description>") }
+        for subject in named.subjects ?? [] { lines.append("<dc:subject>\(XMLEscaping.text(subject))</dc:subject>") }
+        for (index, credit) in credits.enumerated() {
             let id = "person-\(index + 1)"
-            lines.append("<dc:contributor id=\"\(id)\">\(XMLEscaping.text(name))</dc:contributor>")
-            lines.append("<meta refines=\"#\(id)\" property=\"role\" scheme=\"marc:relators\">nrt</meta>") // l10n: no (EPUB syntax)
+            lines.append("<dc:contributor id=\"\(id)\">\(XMLEscaping.text(credit.name))</dc:contributor>")
+            guard !credit.role.isEmpty else { continue }
+            let scheme = credit.isRelatorCode ? " scheme=\"marc:relators\"" : "" // l10n: no (EPUB syntax)
+            lines.append("<meta refines=\"#\(id)\" property=\"role\"\(scheme)>\(XMLEscaping.text(credit.role))</meta>") // l10n: no (EPUB syntax)
         }
         return lines
     }

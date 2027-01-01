@@ -261,7 +261,14 @@ final class EPUBExportWriterTests: XCTestCase {
     /// publication detail and one credit per narrator, in reading order.
     func testPublicationAndNarratorsSurviveAnExport() throws {
         var book = Book(title: "Reading list", author: "A. Diaz", format: .txt, filePath: "list.txt", md5Hash: "sample")
-        book.details = BookDetails(NamedDetails(narrators: ["B. Leung", "Quinn, F."]))
+        var named = NamedDetails(narrators: ["B. Leung", "Quinn, F."])
+        named.bookDescription = "Maps & plans.\n\nIncludes <notes>."
+        named.subjects = ["Maps, French", "Atlases"]
+        named.setContributors([
+            .init("C. Leduc", role: "trl"), .init("B. Leung", role: "edt"),
+            .init("D. Pereira", role: "Charts & maps"), .init("R. Holt"),
+        ])
+        book.details = BookDetails(named)
         book.epubPublisher = "Carr & Cie"
         book.epubPublicationDate = "1983-05"
         book.epubLanguage = "fr-CA"
@@ -271,6 +278,7 @@ final class EPUBExportWriterTests: XCTestCase {
         XCTAssertEqual(read.publicationDate, book.epubPublicationDate)
         XCTAssertEqual(read.language, book.epubLanguage)
         XCTAssertEqual(read.details.narratorNames, book.namedDetails.narratorNames)
+        XCTAssertEqual(read.details, named)
         XCTAssertEqual(read.author, book.author)
     }
 

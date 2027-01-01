@@ -77,9 +77,14 @@ package struct HTMLExportWriter: TextExportFileWriter {
             lines.append("<meta name=\"author\" content=\"\(XMLEscaping.attribute(author))\"/>") // l10n: no (HTML file syntax)
         }
         let book = document.book
+        if let description = book.bookDescription {
+            lines.append("<meta name=\"description\" content=\"\(XMLEscaping.attribute(description))\"/>") // l10n: no (HTML file syntax)
+        }
+        let contributors = book.contributorNames
+        let subjects = book.named.subjects ?? []
         // Keep publication separate from the date this page was saved.
         // Only declare Dublin Core when the head uses it.
-        if book.publisher != nil || book.publicationDate != nil || !book.narrators.isEmpty {
+        if book.publisher != nil || book.publicationDate != nil || !contributors.isEmpty || !subjects.isEmpty {
             lines.append("<link rel=\"schema.DCTERMS\" href=\"http://purl.org/dc/terms/\"/>") // l10n: no (DC-HTML)
             /// One literal of the Dublin Core vocabulary.
             func property(_ name: String, _ text: String?) {
@@ -87,7 +92,8 @@ package struct HTMLExportWriter: TextExportFileWriter {
             }
             property("publisher", book.publisher)
             property("issued", book.publicationDate)
-            for name in book.narrators { property("contributor", name) }
+            for name in contributors { property("contributor", name) }
+            for subject in subjects { property("subject", subject) }
         }
         lines.append("</head>")
         lines.append("<body>")

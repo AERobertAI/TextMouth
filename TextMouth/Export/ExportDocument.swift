@@ -147,8 +147,28 @@ package struct ExportBookDetails: Equatable, Sendable {
     /// day and program that made the export file.
     package var publisher: String?
     package var publicationDate: String?
-    /// People credited individually in formats that list contributors.
-    package var narrators: [String] = []
+    /// Keep the library's boundaries for people, roles and subjects.
+    package var named = NamedDetails()
+    /// Omit a description the listener has cleared.
+    package var bookDescription: String? { named.bookDescription?.nonBlank }
+    /// Preserve names containing commas in both directions.
+    package var narrators: [String] {
+        get { named.narratorNames }
+        set { named.setNarrators(newValue) }
+    }
+
+    /// EPUB can assign each name its role. A person in two roles keeps
+    /// both, even when the name is identical to an author's.
+    package var credits: [NamedDetails.Contributor] {
+        var result = narrators.map { NamedDetails.Contributor($0, role: "nrt") }
+        result += (named.translators ?? []).map { .init($0, role: "trl") }
+        result += (named.editors ?? []).map { .init($0, role: "edt") }
+        result += named.contributors ?? []
+        return result
+    }
+
+    /// Formats with no role field name each contributor once.
+    package var contributorNames: [String] { NamedDetails.names(credits.map(\.name)) }
     /// The book's identity in the library, which a writer that gives its
     /// file an identifier (EPUB) derives it from, so the same book exported
     /// twice has the same one; nil for details made without a book.

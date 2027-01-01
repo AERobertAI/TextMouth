@@ -94,12 +94,19 @@ final class HTMLExportWriterTests: XCTestCase {
         book.publisher = "Author's \"Cut\""
         book.publicationDate = "2024"
         book.narrators = ["A & B"]
+        book.named.translators = ["C. Bernard"]
+        book.named.bookDescription = "A <guide>."
+        book.named.subjects = ["Docks, old", "Wharves"]
         let html = try page(of: ExportDocument(book: book, blocks: []))
         XCTAssertTrue(html.contains("name=\"author\" content=\"H. Klein\""))
         XCTAssertTrue(html.contains("name=\"author\" content=\"Ross, D.\""))
         XCTAssertTrue(html.contains("name=\"DCTERMS.publisher\" content=\"Author's &quot;Cut&quot;\""))
         XCTAssertTrue(html.contains("name=\"DCTERMS.issued\" content=\"2024\""))
         XCTAssertTrue(html.contains("name=\"DCTERMS.contributor\" content=\"A &amp; B\""))
+        XCTAssertTrue(html.contains("name=\"DCTERMS.contributor\" content=\"C. Bernard\""))
+        XCTAssertTrue(html.contains("name=\"description\" content=\"A &lt;guide&gt;.\""))
+        XCTAssertTrue(html.contains("name=\"DCTERMS.subject\" content=\"Docks, old\""))
+        XCTAssertTrue(html.contains("name=\"DCTERMS.subject\" content=\"Wharves\""))
     }
 
     /// A fixture with every kind of block and every style, pinned whole.
