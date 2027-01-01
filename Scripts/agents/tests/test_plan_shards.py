@@ -165,6 +165,14 @@ class PlanShardsTests(unittest.TestCase):
         self.assertEqual(self.output({"classes": ["ChatterTests"]})["ios_shards"], "1")
         self.assertEqual(self.output({"full": True, "ios": False})["ios_shards"], "1")
 
+    def test_repeats_count_in_the_plan_but_plan_no_job_without_a_class(self):
+        """Tests repeated four times take the time of four (TL133). One class is one job's all the same."""
+        some = ios_ui_tests.ui_classes()[:3]
+        with self.counting_ios_as(700):
+            jobs = [self.output({"classes": classes, "test_iterations": count})["ios_shards"]
+                    for classes, count in ((some, 1), (some, 4), (some[:1], 4))]
+        self.assertEqual(jobs, ["2", "3", "1"])
+
     def test_a_request_may_say_how_many_iphone_jobs_within_the_most(self):
         self.assertEqual(self.output({"ios_shards": 2})["ios_shards"], "2")
         # With one Mac shard there is room for a fourth; with more Mac shards, and no interface tests asked, the most is 3.
