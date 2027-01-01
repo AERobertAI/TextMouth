@@ -72,6 +72,8 @@ struct PhoneSleepTimerSheet: View {
                 .voiceOverLands(on: openingFocus, $focus, row: openingRow) { proxy.scrollTo(openingFocus) }
             }
             .navigationTitle(PhoneSleepTimerVocabulary.title)
+            // The book a timer will start can differ from the one heard.
+            .navigationSubtitle(reader.book.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 PhoneSheetButton(title: CommonWording.close, hint: PhoneSleepTimerVocabulary.closeHint) {

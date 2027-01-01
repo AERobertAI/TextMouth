@@ -370,9 +370,9 @@ final class ReaderUITests: TextMouthUITestCase {
         handBack(app, on: .reader)
     }
 
-    /// Q91. Has UIKit dismissed Book Actions by the time the next book
-    /// arrives? If the menu survives, press commands that identify their
-    /// book, without saving, typing, starting audio or reopening the menu.
+    /// Q91. UIKit leaves Book Actions open through automatic advance.
+    /// Each press must keep the book the listener chose. Inspect the
+    /// actual sheets without saving, typing, or starting audio.
     func testBookActionsDuringAutomaticAdvance() throws {
         #if !targetEnvironment(simulator)
         try XCTSkipIf(true, "Only the simulator shares the test's folder with the app")
@@ -393,7 +393,9 @@ final class ReaderUITests: TextMouthUITestCase {
         // Take turns as the two books. Each command comes from a menu made
         // while the first of the pair was still on screen.
         var from = first, to = second
-        for item in ["Edit Text…", Self.bookSettings, "Export this book", "Protect with Password…", "Search Library…"] {
+        let sheets = ["Edit Text…", Self.bookSettings, "Export this book", "Protect with Password…"]
+        let needReader = ["Search in Book", "Sleep Timer"]
+        for item in sheets + needReader + ["Search Library…"] {
             XCTAssertTrue(app.navigationBars[from].waitForExistence(timeout: Self.patience), app.debugDescription)
             let command = app.buttons[item]
             openBookActions(until: command, in: app)
@@ -404,20 +406,21 @@ final class ReaderUITests: TextMouthUITestCase {
                 guard Date() < deadline else { return XCTFail("No advance from \(from) to \(to) for \(item)\n\(app.debugDescription)") }
                 Thread.sleep(forTimeInterval: 0.1)
             }
+            // A command that brings its book back can open the same
+            // book's menu next. Require another explicit advance.
+            try Data().write(to: notes.appendingPathComponent("advance"), options: .atomic)
             try waitUntilStill(app)
-            if !command.exists {
-                XCTAssertFalse(app.buttons["Search in Book"].exists, "Only \(item) disappeared")
-                XCTAssertTrue(app.buttons["Book Actions"].isHittable, app.debugDescription)
-                XCTAssertTrue(app.navigationBars[to].exists, app.debugDescription)
-                recordMenuResult("\(from) to \(to), UIKit dismissed Book Actions before \(item)")
-                return
-            }
-            XCTAssertTrue(command.isHittable, "The menu stayed up but \(item) cannot be pressed")
+            guard command.isHittable else { return XCTFail("Lost \(item) on the way from \(from) to \(to)\n\(app.debugDescription)") }
             keepScreenshot(of: app, named: "Q91 before \(item)")
             command.tap()
             let destination = try destinationOfMenuItem(item, in: app, books: [from, to])
-            recordMenuResult("\(from) to \(to), Book Actions stayed open, \(item) reached \(destination)")
-            swap(&from, &to)
+            // Search Library has no book in its title. Check the same
+            // chosen row at dispatch as well as what actually opened.
+            let chosen = try newNotes(in: notes, since: &read)
+            XCTAssertTrue(chosen.contains("chosen \(from)"), "\(item) from \(from) reached \(chosen)")
+            XCTAssertEqual(destination, item == "Search Library…" ? "Search Library" : from, item)
+            recordMenuResult("\(from) to \(to), \(item) reached \(destination)")
+            if !needReader.contains(item) { swap(&from, &to) }
         }
     }
 
@@ -458,14 +461,23 @@ final class ReaderUITests: TextMouthUITestCase {
             result = try XCTUnwrap(panel.first(where: books.contains), "\(labels)")
             app.buttons["Cancel"].tap()
             XCTAssertTrue(app.secureTextFields["protect.new"].disappears(within: Self.patience), app.debugDescription)
+        case "Search in Book", "Sleep Timer":
+            // These commands can move or play the book. Its reader
+            // must be the one under the sheet when it closes.
+            let close = item == "Search in Book" ? "Back to Book" : "Close"
+            XCTAssertTrue(app.buttons[close].appears(within: Self.patience), app.debugDescription)
+            closeSheet(titled: item, with: close, in: app)
+            XCTAssertTrue(app.buttons["Book Actions"].becomesHittable(within: Self.patience), app.debugDescription)
+            result = try XCTUnwrap(books.first { app.navigationBars[$0].exists }, app.debugDescription)
+        case "Search Library…":
+            // The search belongs to the library. It must open even
+            // though the reader that supplied its menu has closed.
+            let search = app.navigationBars["Search Library"]
+            XCTAssertTrue(search.appears(within: Self.patience), app.debugDescription)
+            result = search.exists ? "Search Library" : "no search"
         default:
-            // Search Library checks for the same reader at the press. It
-            // either leaves the new reader on screen or opens the search.
-            try waitUntilStill(app)
-            if app.navigationBars["Search Library"].exists { return "Search Library" }
-            XCTAssertFalse(app.buttons["Search in Book"].exists, app.debugDescription)
-            XCTAssertTrue(readersOwnButton(in: app).isHittable, app.debugDescription)
-            result = "no search"
+            XCTFail("No destination check for \(item)")
+            result = ""
         }
         return result
     }

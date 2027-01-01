@@ -712,11 +712,13 @@ final class PhoneReaderModel {
     /// - Parameter afterMenu: Whether the Book Actions menu's item was
     ///   pressed, which closes the menu: with VoiceOver on, the words wait
     ///   out the return of its focus to the button (`PhoneSpeakInfo`).
+    /// - Parameter chosen: The reader whose book supplied an open menu.
+    ///   Its summary is still that book's after automatic advance.
     /// - Returns: The words said, or nil when nothing was (no book is open,
     ///   or the press stopped the app's voice).
     @discardableResult
-    func speakInfo(_ detail: SummaryDetail, now: Date = Date(), afterMenu: Bool = false) -> String? {
-        guard let reader else { return nil }
+    func speakInfo(_ detail: SummaryDetail, now: Date = Date(), afterMenu: Bool = false, for chosen: ReaderViewModel? = nil) -> String? {
+        guard let reader = chosen ?? reader else { return nil }
         let settings = reader.settingsViewModel
         return infoSpeaker.press(
             detail,

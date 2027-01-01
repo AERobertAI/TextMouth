@@ -1200,6 +1200,28 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(direct, [macInfoWords(.brief, of: reader)])
     }
 
+    /// An automatic advance closes the first reader. Its open menu
+    /// still describes that book, while the rotor describes the new one.
+    func testSpeakInfoAfterAutomaticAdvanceKeepsTheMenusBook() {
+        let original = makeReader()
+        original.close()
+        var saved = original.book
+        saved.title = "Sunday departures"
+        original.libraryViewModel.library = Library(books: [saved])
+        let (model, current) = makeModel()
+        var afterMenu: [String] = []
+        var direct: [String] = []
+        model.infoSpeaker = PhoneSpeakInfo(say: { direct.append($0) }, sayAfterMenu: { afterMenu.append($0) })
+
+        model.speakInfo(.brief, now: Self.infoMoment, afterMenu: true, for: original)
+        model.speakInfo(.brief, now: Self.infoMoment)
+
+        XCTAssertEqual(afterMenu, [macInfoWords(.brief, of: original)])
+        XCTAssertTrue(afterMenu.first?.hasPrefix(saved.title) == true)
+        XCTAssertEqual(direct, [macInfoWords(.brief, of: current)])
+        XCTAssertNotEqual(afterMenu, direct)
+    }
+
     /// Book Actions' two actions on the Actions rotor reach the same words:
     /// the brief summary, then the full one, each said once.
     func testBookActionsActionsSayTheSummaries() {

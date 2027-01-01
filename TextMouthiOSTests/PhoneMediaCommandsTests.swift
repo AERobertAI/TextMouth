@@ -262,6 +262,37 @@ final class PhoneMediaCommandsTests: XCTestCase {
         XCTAssertEqual(coordinator.phoneRemoteCommands, unit, "the editor has closed")
     }
 
+    // MARK: - Book Actions (Q91)
+
+    /// A rename keeps the chosen book. An identically named replacement
+    /// cannot take its place, even if it is now the only book in the list.
+    func testMenuUsesTheChosenRowOrNamesTheMissingBook() throws {
+        let book = Book(title: "Arrival board", format: .txt, filePath: "/Users/reader/one.txt", md5Hash: "one")
+        let other = Book(title: book.title, format: .txt, filePath: "/Users/reader/two.txt", md5Hash: "two")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book, other])
+        let menu = PhoneBookMenu(book: book, library: library)
+        var said: [String] = []
+        var rename = book
+        rename.title = "Sunday departures"
+        library.library = Library(books: [other, rename])
+        let row = try XCTUnwrap(menu.resolve { said.append($0) })
+        XCTAssertEqual(row.id, book.id)
+        XCTAssertEqual(row.title, rename.title)
+        XCTAssertTrue(said.isEmpty)
+
+        // The panel takes the updated row, with the original action.
+        let request = try XCTUnwrap(menu.passwordRequest(for: row, changing: false))
+        XCTAssertEqual(request.id, book.id)
+        XCTAssertEqual(request.book.title, rename.title)
+        XCTAssertNil(menu.passwordRequest(for: other, changing: false))
+        XCTAssertNil(menu.passwordRequest(for: row, changing: true))
+
+        library.library = Library(books: [other])
+        XCTAssertNil(menu.resolve { said.append($0) })
+        XCTAssertEqual(said, ["Arrival board is no longer in the library."])
+    }
+
     // MARK: - Keys in the Reader
 
     /// Route keys to a silent, in-memory reader. To hold the load open,
