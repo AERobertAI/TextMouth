@@ -1219,11 +1219,13 @@ struct StorageExtractionRows: View {
                 ProgressView(value: Double(extraction.current),
                              total: Double(max(extraction.total, 1)))
                     .progressViewStyle(.linear)
+                    // On the bar, whose value VoiceOver follows, and not on the whole row of the grouped form (B502).
+                    .accessibilityLabel(StorageSettingsWording.extractionProgressLabel(current: extraction.current, total: extraction.total))
+                // The bar's label says these numbers.
                 Text(StorageSettingsWording.extractionProgress(current: extraction.current, total: extraction.total))
                     .secondaryCaption()
+                    .accessibilityHidden(true)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(StorageSettingsWording.extractionProgressLabel(current: extraction.current, total: extraction.total))
         } else {
             Text(StorageSettingsWording.redoExtractionCaption).secondaryCaption()
             // What the last run did, such as how many books in the
