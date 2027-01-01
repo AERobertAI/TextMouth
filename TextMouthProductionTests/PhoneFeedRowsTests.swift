@@ -235,6 +235,23 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertNil(rows.row(article))
     }
 
+    /// Every key typed in the search field makes the list again, now with a
+    /// row for each matching item of every feed. Prints what that costs
+    /// (`PhoneLibraryRowsTests` prints what the other changes cost), with no
+    /// limit on the time.
+    func testTheCostOfATitleSearchOverAThousandEpisodes() async throws {
+        let world = try FeedTestWorld(self, label: "PhoneFeedSearchCost")
+        let items = (0..<1_000).map { FeedXML.Item(guid: "\($0)", title: "Map \($0)") }
+        _ = try await subscribe(world, title: "Atlas", path: "/atlas.xml", items: items)
+        let rows = PhoneLibraryFixture.rows(of: world.library)
+        let clock = ContinuousClock()
+        let all = clock.measure { rows.search(for: "m") }
+        XCTAssertEqual(rows.searchCounts.items, 1_000)
+        let one = clock.measure { rows.search(for: "map 999") }
+        XCTAssertEqual(rows.searchCounts.items, 1)
+        print("PHONE_ROWS_TIMING: 1,000 listed episodes, a search that finds all \(all), one \(one)")
+    }
+
     /// A feed's folder lists its items newest first under the Mac's heading;
     /// each item not downloaded is a row of its own whose label, notes, hint,
     /// and commands are the Mac's, less the two the phone doesn't have yet.
