@@ -156,7 +156,19 @@ actor SyncEngine {
         let device = state!
         var outbox = SyncOutbox(local: local, device: device)
         try outbox.adoptUnindexedFiles()
-        var registers = local.loadRegisters()
+        var registers: SyncRegisters
+        if let saved = local.savedRegisters() {
+            registers = saved
+            cursors = local.loadCursors()
+        } else {
+            // The outbox can rebuild our own changes, but a peer may have sent more since our last
+            // snapshot. Forget its cursor on disk before even an offline record can save incomplete
+            // registers and make those files look merged again on the next launch (B418).
+            registers = SyncRegisters()
+            let empty = SyncCursors()
+            try local.saveCursors(empty)
+            cursors = empty
+        }
         // Files past `throughSeq` never reached the registers.
         let missed = outbox.entries(after: registers.throughSeq)
         if !missed.isEmpty {
@@ -167,7 +179,6 @@ actor SyncEngine {
         self.registers = registers
         clock = local.loadClock(device: device.deviceID)
         baseline = local.loadBaseline()
-        cursors = local.loadCursors()
         snapshotDue = fresh
         // Whatever an earlier run left half made in Staging is not wanted: nothing is fetching now.
         if let leftovers = try? FileManager.default.contentsOfDirectory(at: local.stagingFolder, includingPropertiesForKeys: nil) {
@@ -292,7 +303,7 @@ actor SyncEngine {
         outgoing += companions
         // The baseline stays in the local IDs that the next projection will read.
         let sent = aliases?.sending(outgoing) ?? outgoing
-        let seq = sent.isEmpty ? nil : try outbox.append(sent)
+        let seq = sent.isEmpty ? nil : try outbox.writeFile(sent)
         // The outbox file is on disk: the registers and the baseline take the entries in memory at once, before any
         // save that may fail, so a snapshot made after a failed save still holds them (a snapshot that left them out
         // would make every device skip the files that do).
@@ -303,6 +314,7 @@ actor SyncEngine {
             baseline.absorb(outgoing)
             baseline.absorb(localOnly)
         }
+        if seq != nil { try outbox.saveIndex() }
         try stopAfter?(.outboxWrite)
         try local.saveClock(clock)
         try local.saveRegisters(registers)
