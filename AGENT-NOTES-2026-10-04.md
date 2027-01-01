@@ -1,5 +1,32 @@
 # Agent notes for TextMouth
 
+## December 31, 2026. Audit fixes under test on `try/0622-wave2`
+
+- **Q89, Q90, Q98 and Q99.** Both DAISY worker stacks and the deep page passed on GitHub in run 53058892324 without a restart.
+  Keep the tests with no depth limit on GitHub.
+  B490 still tracks a hidden navigation heading or parent.
+- **B442, B483, B488, B492 and B494.** See `docs/user/what-textmouth-reads.md` and `docs/architecture/state/imports-daisy.md`.
+  An older extraction can lack a chapter even after the map refreshes.
+  B482 tracks older text and B491 tracks a link that still uses the original document's name.
+  Check both printed text and recordings when the substitute has an overlay without a usable clip.
+- **B430, B415, B418 and B487.** The feed examples with original GUIDs now keep both entries in either order.
+  B486 tracks a URL-derived identity that later gains a GUID.
+  B485 tracks a valid earlier register file with later peer cursors.
+  Check the save and recovery order in `docs/architecture/state/library-sync.md`.
+- **B438 and B439.** The iPhone offers a copy for a draft too large to edit.
+  See `docs/user/reader-on-iphone.md`.
+  Q104 covers the system share sheet and Escape.
+  Use a real device for VoiceOver focus and share destinations, and ask native speakers to review the 24 translations.
+  B484 covers a saved document that cannot be opened, B440 a book already erased.
+- **B471, B481, B489 and B493.** Pauses use frame counts, including the final short window.
+  Use a real iPhone for the end of a call after switching readers, pressing Pause or opening an editor.
+  Tests use simulated media controls.
+  See `docs/user/editing-audio.md` and `docs/user/reader-on-iphone.md`.
+- **Q94, Q95 and Q100–Q103.** A second conflict report increments the count and only the first signals the wait.
+  This is the guard to check when the test lint flags `fulfill()`.
+- **Q97.** Keep open until the cause is known.
+  If the reader misses Option-Command-F again, inspect the app's recorded key deliveries and active shortcut hosts in the failure message.
+
 ## December 31, 2026. Reading changes under test on `try/0622-wave1`
 
 - **B390, B393 and B396.** Describe the first author used to sort and the complete names in search, book settings and exports in `docs/user/library-window.md`. Short rows name up to two and give the remaining count. Cover `tmouth`'s primary author and extra JSON list. An existing library gets a metadata pass for EPUB, DAISY, FictionBook, MOBI, KFX and braille, including BRF and BRL. A converted DAISY recording may need importing from the original. See `docs/user/reads-daisy-and-braille.md` and `docs/architecture/state/package-records.md`.
