@@ -334,6 +334,27 @@ final class BrailleExportWriterTests: XCTestCase {
         XCTAssertEqual(first.date.count, 10)
     }
 
+    /// The PEF head names the publication and the individuals, including
+    /// when a name contains the punctuation that joins a display credit.
+    func testSeparatePEFCreditsAndPublication() throws {
+        var book = ExportBookDetails(title: "Notes", language: "es")
+        book.authors = ["Díaz, Ana", "C. Aoki"]
+        book.narrators = ["N. Ruiz"]
+        book.publisher = "C & R"
+        book.publicationDate = "1991-04-02"
+        let bytes = try BrailleFileWriter.pef(
+            pages: [[""]], metadata: PEFExportWriter.metadata(of: book),
+            format: BraillePageFormat(cellsPerLine: 30, linesPerPage: 25)
+        )
+        let head = String(decoding: bytes, as: UTF8.self)
+        XCTAssertTrue(head.contains("<dc:creator>Díaz, Ana</dc:creator>"))
+        XCTAssertTrue(head.contains("<dc:creator>C. Aoki</dc:creator>"))
+        XCTAssertTrue(head.contains("<dc:contributor>N. Ruiz</dc:contributor>"))
+        XCTAssertTrue(head.contains("<dc:publisher>C &amp; R</dc:publisher>"))
+        XCTAssertTrue(head.contains("<dc:date>1991-04-02</dc:date>"))
+        XCTAssertTrue(head.contains("<dc:language>es</dc:language>"))
+    }
+
     /// An unknown table fails with the translator's sentence as a
     /// `TextExportError`, so the dialog says what stopped it, and leaves no
     /// file and no hidden file behind.

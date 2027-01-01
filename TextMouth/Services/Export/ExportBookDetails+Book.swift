@@ -12,6 +12,9 @@ extension ExportBookDetails {
     /// series with its number there, and whether it was made from a braille
     /// file.
     init(_ book: Book) {
+        // A transfer can bring a protected file before its sparse row.
+        // Keep private names out of newly generated public metadata too.
+        let book = book.isProtectedForDisplay ? book.withoutPrivateDetails() : book
         self.init(
             title: book.title,
             language: book.epubLanguage.flatMap(Self.languageTag),
@@ -20,6 +23,9 @@ extension ExportBookDetails {
             seriesNumber: book.details[.seriesNumber]?.nonBlank
         )
         authors = book.authorNames
+        publisher = book.epubPublisher?.nonBlank
+        publicationDate = book.epubPublicationDate?.nonBlank
+        narrators = book.namedDetails.narratorNames
         isMadeFromBraille = book.format == .braille
     }
 }

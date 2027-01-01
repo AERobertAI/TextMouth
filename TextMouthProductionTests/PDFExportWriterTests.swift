@@ -18,6 +18,27 @@ import XCTest
 final class PDFExportWriterTests: XCTestCase {
     private typealias Element = PDFStructureReader.Element
 
+    /// The XMP packet has ordered creator and date sequences. A free-form
+    /// date stays in the catalog without making an invalid PDF date.
+    func testPublicationAndSeparateCreditsInXMP() {
+        var book = ExportBookDetails(title: "Notes")
+        book.authors = ["A. Butler", "Vega, C."]
+        book.narrators = ["J. & F."]
+        book.publisher = "Quay <Books>"
+        book.publicationDate = "1990-08"
+        /// Read only the metadata packet. No graphics context is needed.
+        func packet(_ book: ExportBookDetails) -> String {
+            String(decoding: PDFDocumentMetadata.packet(for: book, outline: [], everyPictureIsDescribed: true), as: UTF8.self)
+        }
+        let xml = packet(book)
+        XCTAssertTrue(xml.contains("<dc:creator><rdf:Seq><rdf:li>A. Butler</rdf:li><rdf:li>Vega, C.</rdf:li>"))
+        XCTAssertTrue(xml.contains("<dc:contributor><rdf:Bag><rdf:li>J. &amp; F.</rdf:li>"))
+        XCTAssertTrue(xml.contains("<dc:publisher><rdf:Bag><rdf:li>Quay &lt;Books&gt;</rdf:li>"))
+        XCTAssertTrue(xml.contains("<dc:date><rdf:Seq><rdf:li>1990-08</rdf:li>"))
+        book.publicationDate = "circa 1900"
+        XCTAssertFalse(packet(book).contains("<dc:date>"))
+    }
+
     // MARK: - Every Kind of Element
 
     /// A book with every kind of block: the tags are the book's blocks, in the

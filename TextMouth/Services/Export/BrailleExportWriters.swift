@@ -146,13 +146,17 @@ struct PEFExportWriter: TextExportWriter {
     /// unknown, its language or English when it names none, an identifier
     /// made of `id`, and the day `date` falls on.
     static func metadata(of book: ExportBookDetails, id: UUID = UUID(), date: Date = Date()) -> PEFMetadata {
-        PEFMetadata(
+        var metadata = PEFMetadata(
             title: book.title,
-            author: book.author ?? "",
+            author: "",
             language: book.language ?? "en",
             identifier: "urn:uuid:\(id.uuidString.lowercased())",
-            date: dayString(of: date)
+            date: book.publicationDate ?? dayString(of: date)
         )
+        metadata.authors = book.authors
+        metadata.publisher = book.publisher
+        metadata.contributors = book.narrators
+        return metadata
     }
 
     /// `date` as yyyy-MM-dd in the Gregorian calendar and the POSIX locale,

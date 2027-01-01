@@ -143,6 +143,12 @@ package struct ExportBookDetails: Equatable, Sendable {
     /// nil when the book names none or names one that is not a tag
     /// (`languageTag(_:)`).
     package var language: String?
+    /// Publication details belong to the book, independently of the
+    /// day and program that made the export file.
+    package var publisher: String?
+    package var publicationDate: String?
+    /// People credited individually in formats that list contributors.
+    package var narrators: [String] = []
     /// The book's identity in the library, which a writer that gives its
     /// file an identifier (EPUB) derives it from, so the same book exported
     /// twice has the same one; nil for details made without a book.

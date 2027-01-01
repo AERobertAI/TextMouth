@@ -495,6 +495,7 @@ package struct EPUBPackageBuilder {
             lines.append("<dc:creator>\(XMLEscaping.text(creator))</dc:creator>")
         }
         lines.append("<dc:language>\(languageTag)</dc:language>")
+        lines += book.publicationLines
         lines += Self.seriesLines(of: book)
         lines.append("<meta property=\"dcterms:modified\">\(EPUBExportWriter.timestamp(file.date))</meta>") // l10n: no (EPUB file syntax)
         lines += accessModes.map { "<meta property=\"schema:accessMode\">\($0)</meta>" } // l10n: no (EPUB file syntax)

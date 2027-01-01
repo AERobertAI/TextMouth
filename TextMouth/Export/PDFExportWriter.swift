@@ -103,11 +103,22 @@ enum PDFDocumentMetadata {
         if XMLEscaping.hasVisibleText(book.title) {
             properties += "<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">\(XMLEscaping.text(book.title))</rdf:li></rdf:Alt></dc:title>\n" // l10n: no (XMP)
         }
-        if let author = book.author, XMLEscaping.hasVisibleText(author) {
-            properties += "<dc:creator><rdf:Seq><rdf:li>\(XMLEscaping.text(author))</rdf:li></rdf:Seq></dc:creator>\n" // l10n: no (XMP)
+        /// XMP represents creators and dates as ordered arrays, and the
+        /// other Dublin Core lists as unordered ones, even for one value.
+        func list(_ name: String, _ values: [String], ordered: Bool = false) {
+            let kind = ordered ? "Seq" : "Bag"
+            let items = values.filter(XMLEscaping.hasVisibleText).map { "<rdf:li>\(XMLEscaping.text($0))</rdf:li>" }
+            guard !items.isEmpty else { return }
+            properties += "<dc:\(name)><rdf:\(kind)>\(items.joined())</rdf:\(kind)></dc:\(name)>\n"
         }
-        if let language = book.knownLanguage {
-            properties += "<dc:language><rdf:Bag><rdf:li>\(XMLEscaping.text(language))</rdf:li></rdf:Bag></dc:language>\n" // l10n: no (XMP)
+        list("creator", book.authors, ordered: true)
+        list("contributor", book.narrators.filter { !book.authors.contains($0) })
+        if let language = book.knownLanguage { list("language", [language]) }
+        if let publisher = book.publisher { list("publisher", [publisher]) }
+        // A catalog can say "circa 1900". Only dates that fit the XMP
+        // date type belong here. Keep the catalog's own words in the row.
+        if let date = book.publicationDate, date.wholeMatch(of: /[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?/) != nil {
+            list("date", [date], ordered: true)
         }
         if meetsAccessibilityStandard(book, outline: outline, everyPictureIsDescribed: everyPictureIsDescribed) {
             properties += "<pdfuaid:part>1</pdfuaid:part>\n" // l10n: no (XMP)

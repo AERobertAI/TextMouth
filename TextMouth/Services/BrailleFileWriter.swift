@@ -27,13 +27,29 @@ enum BrailleLineEnd: Equatable, Hashable, Sendable {
 /// What a PEF says about its book (FMT22).
 struct PEFMetadata: Equatable, Sendable {
     var title: String
-    var author: String
+    var authors: [String] = []
+    /// Preserve the single-credit interface for callers without a list.
+    var author: String {
+        get { authors.joined(separator: ", ") }
+        set { authors = newValue.isEmpty ? [] : [newValue] }
+    }
+    var publisher: String?
+    var contributors: [String] = []
     /// A BCP 47 language tag, such as "en".
     var language: String
     /// A unique identifier, such as "urn:uuid:" and a UUID.
     var identifier: String
-    /// The day it was made, written yyyy-mm-dd.
+    /// Publication date, or the day the export was made when unknown.
     var date: String
+
+    /// The head of a PEF made with a single credit or none.
+    init(title: String, author: String, language: String, identifier: String, date: String) {
+        self.title = title
+        self.language = language
+        self.identifier = identifier
+        self.date = date
+        self.author = author
+    }
 }
 
 // MARK: - Writers
@@ -189,8 +205,14 @@ enum BrailleFileWriter {
         ]
         // A book without an author has no creator element (an empty one is
         // an empty name, which a reader would show as one).
-        if !metadata.author.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            lines.append("\t\t\t<dc:creator>\(escaped(metadata.author))</dc:creator>")
+        for name in metadata.authors where !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            lines.append("\t\t\t<dc:creator>\(escaped(name))</dc:creator>")
+        }
+        if let publisher = metadata.publisher {
+            lines.append("\t\t\t<dc:publisher>\(escaped(publisher))</dc:publisher>")
+        }
+        for name in metadata.contributors {
+            lines.append("\t\t\t<dc:contributor>\(escaped(name))</dc:contributor>")
         }
         lines += [
             "\t\t\t<dc:date>\(escaped(metadata.date))</dc:date>",
