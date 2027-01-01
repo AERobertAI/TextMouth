@@ -157,6 +157,9 @@ final class RecordingWindowModel: ObservableObject {
     /// Why the system paused the take, while it is paused for the system and
     /// not by the listener: its status says why, not only "Paused.".
     private var systemPause: SystemPause?
+    /// An interruption waiting for permission belongs to this start only.
+    /// There is no take URL yet with which to distinguish a later attempt.
+    private var startNumber: UInt = 0
     /// Whether the interruption that paused the take was already said, which
     /// happens once: as it ends with TextMouth the active app, or as the
     /// listener comes back to the app, whichever is first
@@ -412,6 +415,8 @@ final class RecordingWindowModel: ObservableObject {
     /// capture begins. Resuming the books is the listener's to do.
     func record() async {
         guard canRecord, let device = selectedDevice else { return }
+        startNumber &+= 1
+        interruptionInForceSinceStart = false
         phase = .recordingControls
         skippedLevel = false
         explainedSkippedLevel = false
@@ -612,11 +617,9 @@ final class RecordingWindowModel: ObservableObject {
     func interruptionBeganWhileStarting() -> Task<Void, Never> {
         // Noted before any wait, so an end heard later always finds it.
         interruptionInForceSinceStart = true
-        return Task {
-            await startSettled()
-            guard interruptionInForceSinceStart else { return }
+        return Task { [startNumber] in
+            guard await startSettled(startNumber), interruptionInForceSinceStart else { return }
             interruptionInForceSinceStart = false
-            // Does nothing when the start failed: there is no take to keep.
             await pauseForSystem(.interruption)
         }
     }
@@ -629,7 +632,10 @@ final class RecordingWindowModel: ObservableObject {
     @discardableResult
     func interruptionEndedUnderATake() -> Task<Void, Never> {
         interruptionInForceSinceStart = false
-        return Task { await recoverCapture() }
+        return Task { [startNumber] in
+            guard startNumber == self.startNumber else { return }
+            await recoverCapture()
+        }
     }
 
     /// The system's media services were reset while the take was starting.
@@ -638,8 +644,8 @@ final class RecordingWindowModel: ObservableObject {
     /// is (`pauseForInterruptionWithoutEnd()`). A take whose capture was
     /// built after the reset, and runs, goes on.
     func mediaServicesResetWhileStarting() async {
-        await startSettled()
-        guard service.state == .recording, !(await service.isCapturing) else { return }
+        let start = startNumber
+        guard await startSettled(start), !(await service.isCapturing), start == startNumber else { return }
         await pauseForInterruptionWithoutEnd()
     }
 
@@ -711,10 +717,10 @@ final class RecordingWindowModel: ObservableObject {
         }
         isRecoveringCapture = true
         defer { isRecoveringCapture = false }
+        let start = startNumber
         repeat {
             hardwareChangedAgain = false
-            await startSettled()
-            guard service.state == .recording else { return }
+            guard await startSettled(start), !interruptionInForceSinceStart else { return }
             guard await service.recoverCapture() == .pausedForFailure else { continue }
             // Set before it is said, so the recorder's own "Paused." never
             // replaces the reason.
@@ -724,19 +730,12 @@ final class RecordingWindowModel: ObservableObject {
         } while hardwareChangedAgain
     }
 
-    /// How often `startSettled()` looks whether the take has started, and
-    /// how many times at most: ten seconds in all, the time a start is given
-    /// before it counts as failed.
-    private static let startSettlingStep: Duration = .milliseconds(100)
-    private static let startSettlingTries = 100
-
-    /// Returns once the take is no longer starting, or after ten seconds.
-    private func startSettled() async {
-        var tries = 0
-        while service.state == .starting, tries < Self.startSettlingTries {
-            try? await Task.sleep(for: Self.startSettlingStep)
-            tries += 1
-        }
+    /// Permission has no deadline. The recorder wakes us on each change,
+    /// including a refusal or a failed start. Never pause or restart the
+    /// next take for an event that belonged to this one (Q96).
+    private func startSettled(_ start: UInt) async -> Bool {
+        await waitWhile(start == startNumber && service.state == .starting)
+        return start == startNumber && service.state == .recording
     }
 
     /// Before a take whose microphone went away resumes: reads the
@@ -812,7 +811,13 @@ final class RecordingWindowModel: ObservableObject {
     /// Returns once no take is starting, ending, or being saved: at once,
     /// or when the work under way is over, however it ended.
     func settle() async {
-        while isSettling {
+        await waitWhile(isSettling)
+    }
+
+    /// Starts, saves and close requests hear the same state changes, but
+    /// each waits only for the work it needs.
+    private func waitWhile(_ pending: @autoclosure () -> Bool) async {
+        while pending() {
             await withCheckedContinuation { settleWaiters.append($0) }
         }
     }
