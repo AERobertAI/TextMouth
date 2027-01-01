@@ -104,6 +104,7 @@ You might hear a dedication before the recording starts, or a footnote between t
 - Feeds refresh when TextMouth opens and every hour while it runs, unless the Feeds tab of Settings says otherwise, skipping an hour in Low Power Mode.
 - A feed you unsubscribed from is never refreshed, at launch, every hour, or by Refresh All Feeds, until you choose Resubscribe (see [A feed's commands](feed-commands.md#a-feeds-commands)).
 - Each feed's List and download choice decides which of its episodes and articles are listed and which download by themselves.
+  If a publisher moves an episode and gives its old address to another, TextMouth checks the episode identifiers across the list before matching downloads by address.
   Unless you choose otherwise, every one the feed lists is listed, and those of the newest 5 not yet played are kept downloaded (see [Listing and downloading](feed-downloads.md#listing-and-downloading)).
 - Those refreshes, and the episodes TextMouth downloads by itself, never use a network with data limits, such as Low Data Mode or a phone's hotspot.
   Such an episode waits, its row saying "Waiting to Download, it downloads once this Mac is on a network without data limits" (or "this iPhone"), and is asked for again after the next refresh TextMouth makes by itself on a network without them.

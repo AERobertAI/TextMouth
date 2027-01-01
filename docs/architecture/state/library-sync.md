@@ -370,10 +370,13 @@ TextMouth 0.6.12 and earlier apply every place at once.
 ## Reading other devices' files
 <!-- id: library-sync-reader-cursor; keys: SyncReader, cursor, seq, snapshot, notArrived, 30 seconds, two minutes; src: TextMouth/Services/Sync/SyncReader.swift, TextMouth/Services/Sync/SyncEngine.swift -->
 
-iCloud Drive promises no order, so `SyncReader` never takes a listing to hold every file.
-A device's cursor moves only to the next `seq`: a `seq` that is missing or not readable yet holds it, unless a later snapshot that reads covers it, and then the cursor jumps to that snapshot.
-The newest `seq` a device expects is the highest it lists or its `device.json` says.
-A device read for the first time starts at its newest readable snapshot.
+iCloud Drive can deliver files out of order.
+`SyncReader` advances a device's cursor one `seq` at a time.
+A missing or unreadable file holds it unless a later readable snapshot covers the gap.
+The expected end is the highest `seq` in the listing or `device.json`.
+The first read starts at the newest readable snapshot.
+If the registers are missing or unreadable, the engine clears the cursors before any offline edit.
+It rebuilds from the outbox and rereads peers when available.
 
 Reading is bounded (R2): 30 seconds a file and two minutes a moment (`SyncReadLimits`).
 A device whose newest files hadn't arrived is named in `notArrived`, which says "Some changes from another device haven't downloaded yet"; a later TextMouth's file is left alone and said; a read refused at once for want of a network sets `sawOffline`.
@@ -381,10 +384,10 @@ A device whose newest files hadn't arrived is named in `notArrived`, which says 
 ## The save order
 <!-- id: library-sync-save-order; keys: crash, SyncStep, registers before cursors, clock, throughSeq, atomic; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
 
-The order is chosen so that a crash between two saves re-reads, never loses:
-1. Recording: the outbox file is written first.
-   The registers and baseline take the entries in memory at once, before any save that can fail, so a snapshot made after a failed save still holds them.
-   Then the clock, the registers, and the baseline are saved.
+The save order allows replay after a crash.
+1. Write the outbox file and immediately update the registers and baseline in memory so snapshots include those entries even if a later save fails.
+   Save the device sequence, outbox index, clock, registers and baseline in order.
+   A copy retries a failed sequence save before writing the index.
 2. An exchange: publish `device.json`, copy the outbox, read the upload states, retire uploaded files, and read other devices' files.
 3. The merge into the registers, then the registers, the clock, and last the cursors.
 4. Apply, save the library, then save the baseline.
