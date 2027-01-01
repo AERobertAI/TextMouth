@@ -498,8 +498,10 @@ private struct SyncApplier {
             }
             // An old hand-typed credit can stand alone. Reading the file
             // on a different device must not add names beside it (B396).
+            // Where the store put a file's own credit over the typed one,
+            // the row still notes the edit, but that credit's names belong.
             if shared.detail == .author, !entry.byHand, book.handEdits?.contains(.author) == true,
-               entry.value != shared.clearedDetail { continue }
+               entries[.book(book.id, .author)]?.byHand != false, entry.value != shared.clearedDetail { continue }
             guard shared.value(book) == entry.value || shared.set(entry.value, &book) else { continue }
             // The primary author's register alone carries its edit note.
             if let detail = shared.detail, detail != .author, entry.byHand, !book.fieldsEditedByHand.contains(detail) {

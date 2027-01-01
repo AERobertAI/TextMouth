@@ -1376,6 +1376,165 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(receiver.loadCursors().merged[peer], 2)
     }
 
+    /// Registers put back from a backup lack what a peer sent since, and the cursors beside them are newer. What they lack
+    /// is read again, after an offline choice made here and a restart too, whether TextMouth 0.6.21 wrote them or this one (B485).
+    func testOlderRegistersReadThePeersChangesAgain() async throws {
+        let sandbox = try makeSandboxDirectory("sync-older-registers")
+        let (_, folder) = makeDrive(sandbox)
+        let files = local(sandbox, "phone"), phoneID = identity("iPhone", install: "p")
+        let phone = try SyncEngine(local: files, identity: phoneID)
+        let mac = try SyncEngine(local: local(sandbox, "mac"), identity: identity())
+        for engine in [mac, phone] { _ = try await engine.exchange(in: folder) }
+        let older = try Data(contentsOf: files.registersURL)
+        try await mac.recordKeep(true, for: [book])
+        for engine in [mac, phone] { _ = try await engine.exchange(in: folder) }
+
+        // As TextMouth 0.6.21 and earlier saved them.
+        var earliest = try XCTUnwrap(JSONSerialization.jsonObject(with: older) as? [String: Any])
+        earliest["cursors"] = nil
+        var mine: Set<UUID> = []
+        for registers in [older, try JSONSerialization.data(withJSONObject: earliest)] {
+            try registers.write(to: files.registersURL)
+            let offline = try SyncEngine(local: files, identity: phoneID)
+            let choice = UUID()
+            mine.insert(choice)
+            try await offline.recordKeep(true, for: [choice])
+            let reopened = try SyncEngine(local: files, identity: phoneID)
+            _ = try await reopened.exchange(in: folder)
+            let kept = await reopened.keptBookIDs()
+            XCTAssertEqual(kept, mine.union([book]))
+            let next = try await SyncEngine(local: files, identity: phoneID).exchange(in: folder)
+            XCTAssertTrue(next.read.entries.isEmpty, "what the registers hold is read once")
+        }
+    }
+
+    /// A change file that had not been sent is gone, or a power cut left nothing in it, and the device's own state is older.
+    /// Sync opens all the same, offline too, and uses no number twice. Another device gets every choice and waits for none (B495).
+    func testALostOutboxFileKeepsItsNumberAndASnapshotTakesItsPlace() async throws {
+        for left in [nil, Data()] {
+            let sandbox = try makeSandboxDirectory("sync-lost-outbox-file")
+            let (_, folder) = makeDrive(sandbox)
+            let files = local(sandbox, "mac")
+            var mac = try SyncEngine(local: files, identity: identity())
+            _ = try await mac.exchange(in: folder)
+            let older = try Data(contentsOf: files.deviceURL)
+            try await mac.recordKeep(true, for: [book])
+            try older.write(to: files.deviceURL)
+            let change = files.outboxFolder.appendingPathComponent(SyncNames.changeFile(seq: 2, kind: .changes))
+            if let left { try left.write(to: change) } else { try FileManager.default.removeItem(at: change) }
+
+            for _ in 0..<2 { mac = try SyncEngine(local: files, identity: identity()) }
+            XCTAssertEqual(files.loadDevice()?.lastSeq, 2)
+            let later = UUID()
+            try await mac.recordKeep(true, for: [later])
+            let sent = try await mac.exchange(in: folder)
+            XCTAssertFalse(sent.tookNewIdentity)
+            let phone = try SyncEngine(local: local(sandbox, "phone"), identity: identity("iPhone", install: "p"))
+            let received = try await phone.exchange(in: folder)
+            XCTAssertTrue(received.read.notArrived.isEmpty)
+            let kept = await phone.keptBookIDs()
+            XCTAssertEqual(kept, [book, later])
+            let pending = await mac.outboxStatus()
+            XCTAssertFalse(pending.needsCopy)
+        }
+    }
+
+    /// The change file is gone here, but its copy is in the folder: TextMouth stopped before it noted that, or an older note
+    /// was put back. The copy is this device's own, so it goes on as it was, with what the copy holds, also where a quit only
+    /// sends and the next start has just the saved files (B495).
+    func testALostOutboxFileIsTakenFromItsCopyInTheFolder() async throws {
+        let sandbox = try makeSandboxDirectory("sync-lost-outbox-file-sent")
+        let (drive, folder) = makeDrive(sandbox)
+        let files = local(sandbox, "mac")
+        let mac = try SyncEngine(local: files, identity: identity())
+        _ = try await mac.exchange(in: folder)
+        let registers = try Data(contentsOf: files.registersURL)
+        try await mac.recordKeep(true, for: [book])
+        let index = try Data(contentsOf: files.outboxIndexURL)
+        _ = try await mac.exchange(in: folder)
+        let copied = drive.copiedNames
+        try index.write(to: files.outboxIndexURL)
+        try registers.write(to: files.registersURL)
+        try FileManager.default.removeItem(at: files.outboxFolder.appendingPathComponent(SyncNames.changeFile(seq: 2, kind: .changes)))
+
+        let reopened = try SyncEngine(local: files, identity: identity())
+        let result = try await reopened.exchange(in: folder, readsOthers: false)
+        XCTAssertFalse(result.tookNewIdentity)
+        XCTAssertEqual(drive.copiedNames, copied, "nothing is sent again")
+        let kept = try await SyncEngine(local: files, identity: identity()).keptBookIDs()
+        XCTAssertEqual(kept, [book])
+    }
+
+    /// The files this device sent are gone from the folder, as after a person emptied it. A device that joins then waits for
+    /// nothing, and holds every choice.
+    func testAnEmptiedFolderGetsASnapshot() async throws {
+        let sandbox = try makeSandboxDirectory("sync-emptied-folder")
+        let (_, folder) = makeDrive(sandbox)
+        let mac = try SyncEngine(local: local(sandbox, "mac"), identity: identity())
+        try await mac.recordKeep(true, for: [book])
+        _ = try await mac.exchange(in: folder)
+        let own = folder.deviceFolder(await mac.deviceID)
+        try FileManager.default.removeItem(at: own)
+        _ = try await mac.exchange(in: folder)
+        let phone = try SyncEngine(local: local(sandbox, "phone"), identity: identity("iPhone", install: "p"))
+        let received = try await phone.exchange(in: folder)
+        XCTAssertTrue(received.read.notArrived.isEmpty)
+        let kept = await phone.keptBookIDs()
+        XCTAssertEqual(kept, [book])
+    }
+
+    /// TextMouth stops, or the disk is full, half way through a change of identity. The next start makes the change anew: with
+    /// the clock of the old ID this device's backups would be refused for good.
+    func testAChangeOfIdentityStoppedHalfWayIsMadeAnew() async throws {
+        let row = SyncTestFixtures.book()
+        for name in ["outbox.json", "registers.json", "cursors.json", "baseline.json", "clock.json"] {
+            let files = local(try makeSandboxDirectory("sync-half-identity"), "mac")
+            let old = try SyncEngine(local: files, identity: identity())
+            try await old.record(library: SyncTestFixtures.library(books: [row]))
+            try files.saveCursors(SyncCursors())
+            // A folder in the place of the file refuses its replacement.
+            let url = files.root.appendingPathComponent(name), before = try Data(contentsOf: url)
+            try FileManager.default.removeItem(at: url)
+            try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false)
+            XCTAssertThrowsError(try SyncEngine(local: files, identity: identity(install: "install-2")), name)
+            try FileManager.default.removeItem(at: url)
+            try before.write(to: url)
+
+            let restored = try SyncEngine(local: files, identity: identity(install: "install-2"))
+            let pending = await restored.pendingChanges()
+            XCTAssertEqual(pending, 0, name)
+            try await restored.record(library: SyncTestFixtures.library(books: [row]))
+            let scan = await restored.beginBackup()
+            let sent = try await restored.recordContent(SyncTestFixtures.content(of: row), for: row.id, replacing: nil, scanned: scan)
+            XCTAssertTrue(sent, name)
+        }
+    }
+
+    /// The clock's file is gone, or from before this device had a new ID, and another device's clock is an hour ahead. What a
+    /// person chooses here after seeing that device's choice still wins, and a backup is taken.
+    func testALostOrOlderClockStillDatesAChoiceAfterWhatIsKnown() async throws {
+        let row = SyncTestFixtures.book()
+        for older in [nil, SyncClock(device: "an-earlier-id")] {
+            let sandbox = try makeSandboxDirectory("sync-older-clock")
+            let (_, folder) = makeDrive(sandbox)
+            let ahead = try SyncEngine(local: local(sandbox, "mac"), identity: identity(), now: { Date().addingTimeInterval(3_600) })
+            let files = local(sandbox, "phone"), phoneID = identity("iPhone", install: "p")
+            let phone = try SyncEngine(local: files, identity: phoneID)
+            try await phone.record(library: SyncTestFixtures.library(books: [row]))
+            try await ahead.recordKeep(true, for: [book])
+            for engine in [ahead, phone] { _ = try await engine.exchange(in: folder) }
+            if let older { try files.saveClock(older) } else { try FileManager.default.removeItem(at: files.clockURL) }
+
+            let reopened = try SyncEngine(local: files, identity: phoneID)
+            try await reopened.recordKeep(false, for: [book])
+            let kept = await reopened.keptBookIDs()
+            XCTAssertEqual(kept, [])
+            let scan = await reopened.beginBackup()
+            let sent = try await reopened.recordContent(SyncTestFixtures.content(of: row), for: row.id, replacing: nil, scanned: scan)
+            XCTAssertTrue(sent)
+        }
+    }
+
     /// Only this metadata save fails. A directory at its name refuses atomic replacement while the change file
     /// can still be written. Put back the previous metadata as a failed write would leave it (B415).
     private func failKeepSave(on engine: SyncEngine, at url: URL) async throws {
