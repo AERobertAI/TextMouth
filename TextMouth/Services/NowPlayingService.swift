@@ -436,9 +436,19 @@ final class NowPlayingService {
     /// `PhoneAudioSession.install(session:)`. Nil answers
     /// `.noActionableNowPlayingItem`.
     var noOwnerPlayHandler: (@MainActor () -> Void)?
-    /// An explicit Pause, a change of focus, or releasing the controls
-    /// cancels automatic resume, even if the same reader gets focus back.
-    var cancelInterruptionResume: (@MainActor () -> Void)?
+    /// Withdraw the audio session's permission to resume after a call.
+    var onListenerPause: (@MainActor () -> Void)?
+    /// Pauses awaiting the gesture detector in this routing revision. A
+    /// call may end while they wait, before we know which ones mean Pause.
+    private var queuedPauses = 0
+    private var resumeAfterPauses: UUID?
+
+    /// A listener's choice stands whether the call is still in progress
+    /// or its end has already asked to resume behind a queued Pause.
+    func cancelInterruptionResume() {
+        resumeAfterPauses = nil
+        onListenerPause?()
+    }
     #endif
 
     /// Detector for the experimental "restart sleep timer via media
@@ -606,7 +616,7 @@ final class NowPlayingService {
         if focusedOwnerID != ownerID {
             noteExternalRoutingChange()
             #if os(iOS)
-            cancelInterruptionResume?()
+            cancelInterruptionResume()
             #endif
             focusedOwnerID = ownerID
         }
@@ -1000,11 +1010,10 @@ final class NowPlayingService {
         // A killed app the system wakes for a Play has no reader yet: the
         // Play opens the book last open (the engineer's review, F9).
         if activeOwnerID == nil { return acceptCommandWithNoReader(request) }
-        // A call can end before the main queue delivers an accepted Pause.
-        // Resuming then would also invalidate that queued command (B489).
-        // Withdraw only the automatic resume here. The reader's Pause and
-        // the routing check still wait until MediaPlayer has its answer.
-        if request == .pause { cancelInterruptionResume?() }
+        // Resuming before delivery would invalidate a real Pause (B489).
+        // It might also be just the end of a timer gesture (B497). Leave
+        // the decision to the gesture detector in normal command order.
+        if request == .pause { queuedPauses += 1 }
         #endif
         guard activeOwnerID != nil else { return .commandFailed }
 
@@ -1063,6 +1072,9 @@ final class NowPlayingService {
             command.request, isSuppressed: command.wasSuppressed,
             receivedAt: command.receivedAt, suppressionDeadline: command.suppressionDeadline
         )
+        #if os(iOS)
+        if command.request == .pause { finishQueuedPause() }
+        #endif
         diagnostic("command deferred request=\(command.request.rawValue) result=\(result)")
     }
 
@@ -1177,8 +1189,7 @@ final class NowPlayingService {
         }
         if consumeForGesture(.pause, receivedAt: receivedAt) { return .success }
         #if os(iOS)
-        // Direct delivery has no admission step to cancel the resume.
-        if !isPerformingRemoteCommand { cancelInterruptionResume?() }
+        cancelInterruptionResume()
         #endif
         let action = RemoteMediaCommandPolicy.pause(
             isSuppressed: suppressed,
@@ -1360,7 +1371,7 @@ final class NowPlayingService {
             // paused; an older queued Play must not immediately reclaim them.
             noteExternalRoutingChange()
             #if os(iOS)
-            cancelInterruptionResume?()
+            cancelInterruptionResume()
             #endif
         }
         if playingOwnerID == ownerID {
@@ -1856,6 +1867,11 @@ final class NowPlayingService {
     private func noteExternalRoutingChange() {
         guard !isPerformingRemoteCommand else { return }
         externalRoutingRevision &+= 1
+        #if os(iOS)
+        // The stale-command guard will discard the old queue on delivery.
+        queuedPauses = 0
+        resumeAfterPauses = nil
+        #endif
     }
 
     private func diagnostic(_ message: String) {
@@ -1943,6 +1959,10 @@ extension NowPlayingService {
     func phoneAudioResponse(
         to event: PhoneAudioEvent, using policy: inout PhoneAudioEventPolicy, isFadingToSleep: Bool
     ) -> PhoneAudioResponse {
+        // A second interruption or a reset takes the audio away even if
+        // a queued Pause kept the reader silent after the previous call.
+        if case .interruptionBegan = event { resumeAfterPauses = nil }
+        if event == .mediaServicesReset { resumeAfterPauses = nil }
         let ownerPlays = activeHandlers?.isCurrentlyPlaying() == true
         let playing = ownerPlays || anyReaderCountsAsPlaying
         let owner = playing && !ownerPlays ? nil : activeOwnerID
@@ -1962,7 +1982,11 @@ extension NowPlayingService {
         case .pauseAndSave:
             pausePlayingReadersForInterruption()
         case .resume(let readerID):
-            resumeReaderAfterInterruption(ownerID: readerID)
+            if queuedPauses > 0 {
+                resumeAfterPauses = readerID
+            } else {
+                resumeReaderAfterInterruption(ownerID: readerID)
+            }
         case .pauseForLostRoute:
             // The engineer's review, F25: no suppress window on the phone. It
             // gates Play and Toggle for macOS's spurious press, and would eat
@@ -2021,6 +2045,15 @@ extension NowPlayingService {
             }
         }
         diagnostic("readers paused count=\(playing.count) trigger=interruption")
+    }
+
+    /// A real Pause has already withdrawn permission. If all the Pauses
+    /// completed gestures, play on unless another command started a book.
+    private func finishQueuedPause() {
+        queuedPauses -= 1
+        guard queuedPauses == 0, let ownerID = resumeAfterPauses else { return }
+        resumeAfterPauses = nil
+        if !anyReaderCountsAsPlaying { resumeReaderAfterInterruption(ownerID: ownerID) }
     }
 
     /// Plays on the book an interruption paused, once it ends with

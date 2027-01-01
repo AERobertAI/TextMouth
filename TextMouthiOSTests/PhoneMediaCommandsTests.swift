@@ -19,6 +19,7 @@ final class PhoneMediaCommandsTests: XCTestCase {
         var commands: [@MainActor @Sendable () -> Void] = []
         lazy var media = NowPlayingService(
             installsSystemIntegrations: false, diagnosticSink: { _ in },
+            now: { Date(timeIntervalSinceReferenceDate: 100) },
             scheduleRemoteCommandAction: { [weak self] in self?.commands.append($0) }
         )
         let first = UUID()
@@ -31,7 +32,7 @@ final class PhoneMediaCommandsTests: XCTestCase {
         /// A book waiting for speech counts as playing even before it
         /// tells Now Playing that playback started.
         init(waitingForSpeech: Bool = false) {
-            media.cancelInterruptionResume = { [weak self] in self?.policy.listenerPaused() }
+            media.onListenerPause = { [weak self] in self?.policy.listenerPaused() }
             open(first)
             playing = first
             if !waitingForSpeech {
@@ -168,6 +169,61 @@ final class PhoneMediaCommandsTests: XCTestCase {
         XCTAssertEqual(call.pauses, [call.first], "Only the interruption should have paused a reader")
         XCTAssertEqual(call.plays, [call.second])
         XCTAssertEqual(call.playing, call.second)
+    }
+
+    /// B497: the Pause that completes the timer gesture belongs only to
+    /// the timer, whether the call ends before or after command delivery.
+    func testTimerGesturePauseLetsTheInterruptedReaderResume() throws {
+        for endBeforeDelivery in [false, true] {
+            let call = Call()
+            call.media.updateGestureSettings(enabled: true, pattern: "pause", window: 2)
+            call.send(.interruptionBegan(becauseRouteDisconnected: false))
+            XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+            let deliver = try XCTUnwrap(call.commands.first)
+            if endBeforeDelivery { call.send(.interruptionEnded(shouldResume: true)) }
+            XCTAssertEqual(call.plays, [])
+            deliver()
+            if !endBeforeDelivery { call.send(.interruptionEnded(shouldResume: true)) }
+            XCTAssertEqual(call.pauses, [call.first], "Only the interruption paused the reader")
+            XCTAssertEqual(call.plays, [call.first])
+        }
+    }
+
+    /// The first Pause ends a gesture. A second Pause in the same burst
+    /// still asks to stay quiet. Nothing should start between the two.
+    func testRealPauseQueuedBehindATimerGesturePreventsResume() {
+        let call = Call()
+        call.media.updateGestureSettings(enabled: true, pattern: "skipForward,pause", window: 2)
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertEqual(call.media.acceptRemoteCommand(.skipForward), .success)
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        call.send(.interruptionEnded(shouldResume: true))
+        for deliver in call.commands { deliver() }
+        XCTAssertEqual(call.pauses, [call.first, call.first])
+        XCTAssertEqual(call.plays, [])
+    }
+
+    /// After the call ends, the queued gesture must still respect a
+    /// listener opening an editor, switching books, or losing the route.
+    func testTimerGestureCannotRestoreWithdrawnResume() throws {
+        let changes: [(String, (Call) -> Void)] = [
+            ("editor", { $0.media.cancelInterruptionResume() }),
+            ("book", { $0.open($0.second) }),
+            ("route", { $0.send(.routeChanged(.oldDeviceUnavailable)) }),
+            ("another call", { $0.send(.interruptionBegan(becauseRouteDisconnected: false)) })
+        ]
+        for (change, act) in changes {
+            let call = Call()
+            call.media.updateGestureSettings(enabled: true, pattern: "pause", window: 2)
+            call.send(.interruptionBegan(becauseRouteDisconnected: false))
+            XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+            let deliver = try XCTUnwrap(call.commands.first)
+            call.send(.interruptionEnded(shouldResume: true))
+            act(call)
+            deliver()
+            XCTAssertEqual(call.plays, [], change)
+        }
     }
 
     // MARK: - The Audio Editor (FU18)
