@@ -117,7 +117,9 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
   What the failed narration's conversion noted in the run (`lacksSound`, `audioNotice`) is dropped, since the text's package holds the whole EPUB (B165).
   Overlays that name no recording, written for a synthesized voice, are no narration, and nothing is told.
 - `EPUBNarration` reads the overlays with `DAISYAudioSMILParser` into phrases: a clip, and the words of the element it reads (`EPUBNarratedDocument`).
-  Each replaced spine entry retains its original overlay ID in case the replacement has no overlay file.
+  Each replaced spine entry retains its original overlay ID in case the replacement has no usable clip.
+  A shared overlay plays only once, and its result is reused at later entries.
+  A refused or malformed overlay still stops the narration.
   A SMIL text link follows the selected document and keeps its fragment.
   A reference out of the book fails the narration, and a clip of a file the book lacks, or holds encrypted, is passed over, its words counted as left out.
 - `readsTheBook` wants half the letters, or no more than 5,000 left out, which is a guess at what title and copyright pages hold.
