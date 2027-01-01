@@ -512,6 +512,22 @@ final class FormattedBookSourceTests: XCTestCase {
         }
     }
 
+    /// A page's style can forbid selecting, and nothing could be copied from it. The words read aloud can be selected; a page
+    /// number, which is no part of them, stays out of what is copied (FU146).
+    @MainActor
+    func testWordsThatAreReadCanBeSelected() async throws {
+        for rule in ["body { -webkit-user-select: none }", "#text { -webkit-user-select: none !important }", "* { -webkit-user-select: none }"] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            try await load("""
+                <html><head><style>\(rule) small { -webkit-user-select: none }</style></head>
+                <body><p id="text">The <b>ferry</b> left.<small> ←</small></p></body></html>
+                """, reading: "The ferry left.", in: page)
+            let selected = await page.script("getSelection().selectAllChildren(document.body); return getSelection().toString().trim()") as? String
+            XCTAssertEqual(selected, "The ferry left.", rule)
+        }
+    }
+
     /// "Back to top" in a web page goes to `#top`, which is its beginning though no element has that name.
     @MainActor
     func testALinkToTheTopGoesToThePagesBeginning() async throws {

@@ -834,6 +834,11 @@ enum FormattedTextScript {
               element.open = true;
               shown += 1;
             }
+            // What is read aloud can be selected, and so copied, also where
+            // the book's style forbids it (FU146).
+            if (getComputedStyle(element).webkitUserSelect === 'none') {
+              element.style.setProperty('-webkit-user-select', 'text', 'important');
+            }
             if (!isHidden(element)) { continue; }
             element.setAttribute('data-tm-shown', '');
             shown += 1;
