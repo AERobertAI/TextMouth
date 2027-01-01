@@ -1872,8 +1872,10 @@ final class NowPlayingService {
         externalRoutingRevision &+= 1
         #if os(iOS)
         // The stale-command guard will discard the old queue on delivery.
+        // A Pause in it, pressed just as a call came, still asks for quiet.
+        guard queuedPauses > 0 else { return }
         queuedPauses = 0
-        resumeAfterPauses = nil
+        cancelInterruptionResume()
         #endif
     }
 
