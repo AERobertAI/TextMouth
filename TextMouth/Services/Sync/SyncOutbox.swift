@@ -191,8 +191,12 @@ struct SyncOutbox: Sendable {
     /// holds already): `SyncOutboxConflict.anotherWriter`. One that can't be read yet is left out: not known to
     /// be ours. This reads, so it is done before `copyVerified`, which changes the outbox; an actor calls the two
     /// in turn, never holding the outbox across a wait.
-    func verifiedPresent(in deviceFolder: URL, using access: any SyncFolderAccess) async throws -> Set<String> {
-        let present = Set(((try? access.list(deviceFolder)) ?? []).map(\.name))
+    /// - Parameter publishing: The engine's listing before it advertises its sequence. An unreadable
+    ///   copy must then hold the publication too. A direct copy leaves just that file pending.
+    func verifiedPresent(
+        in deviceFolder: URL, using access: any SyncFolderAccess, publishing: Set<String>? = nil
+    ) async throws -> Set<String> {
+        let present = publishing ?? Set(((try? access.list(deviceFolder)) ?? []).map(\.name))
         var verified: Set<String> = []
         for item in index.items where item.state == .written {
             // Changes and snapshots share one sequence. A different kind under the same number
@@ -203,10 +207,15 @@ struct SyncOutbox: Sendable {
             }
             let name = SyncNames.changeFile(seq: item.seq, kind: item.kind)
             guard present.contains(name) else { continue }
-            guard let remote = try? await access.read(deviceFolder.appendingPathComponent(name), within: .seconds(10)) else { continue }
-            guard let mine = try? Data(contentsOf: fileURL(item.seq, item.kind)), mine == remote else {
-                throw SyncOutboxConflict.anotherWriter(seq: item.seq)
+            let remote: Data
+            do {
+                remote = try await access.read(deviceFolder.appendingPathComponent(name), within: .seconds(10))
+            } catch {
+                if publishing != nil { throw error }
+                continue
             }
+            let mine = try Data(contentsOf: fileURL(item.seq, item.kind))
+            guard mine == remote else { throw SyncOutboxConflict.anotherWriter(seq: item.seq) }
             verified.insert(name)
         }
         return verified
