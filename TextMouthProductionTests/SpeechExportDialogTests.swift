@@ -1430,6 +1430,24 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertNil(session.cardModel, "the card did not close once the export had ended")
     }
 
+    /// The app's session lives as long as the app, and a model holds its whole book: once an export has ended and its sheet
+    /// has closed, the session holds its model no more (FU165).
+    func testAFinishedExportsModelIsLetGo() async throws {
+        let dialog = try await makeDialog("Speech Session Let Go")
+        let session = PhoneExportSession(tasking: .none)
+        weak var held: BookExportModel?
+        do {
+            let model = BookExportModel(books: [dialog.book], library: dialog.world.library, destination: dialog.folder)
+            await model.load()
+            held = model
+            let outcome = try await end(of: ExportRun(of: model, through: session))
+            XCTAssertTrue(BookExportModel.didEverything(outcome))
+            session.sheetClosed(model)
+        }
+        let isGone = await eventually { held == nil }
+        XCTAssertTrue(isGone, "the session kept the export's model")
+    }
+
     /// An export for sharing never goes on without its sheet (FR72), even while its spoken audio file is made: the share
     /// sheet, the only way to its files, opens from the sheet. So the sheet's closing stops it, and once it ends its file
     /// is offered from the app's own folder.

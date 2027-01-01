@@ -69,7 +69,7 @@ final class PhoneExportSession: ObservableObject {
 
     /// How a task is started.
     private let tasking: PhoneExportTasking
-    /// The export most recently begun, until it has ended and its card is closed.
+    /// The export most recently begun, until it has ended and no card shows it: its model holds the whole book (FU165).
     private var current: BookExportModel?
     /// The system's task for `current`, while there is one.
     private var handle: (any PhoneExportTaskHandle)?
@@ -200,7 +200,11 @@ final class PhoneExportSession: ObservableObject {
         watching = nil
         handle?.finish(success: outcome.map { $0.failures.isEmpty && !$0.wasCancelled } ?? false)
         handle = nil
-        if cardModel === model { cardEvents.send(.ended) }
+        if cardModel === model {
+            cardEvents.send(.ended)
+        } else {
+            current = nil
+        }
     }
 
     // MARK: The Sheet Closing, and the Card
