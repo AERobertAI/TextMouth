@@ -636,6 +636,68 @@ def sheet_has_escape(lines, index):
     return not rendered(code, set(), True, sheet_content(statement))
 
 
+# What SwiftUI lays out around other views: a label on one is a label on the whole row (B500).
+GROUP = re.compile(r"(?<![.\w])(?:LabeledContent|[HVZ]Stack|Lazy[HV](?:Stack|Grid)|Grid|GridRow|Group|ViewThatFits|ForEach|Section)"
+                   r"(?=\s*[({])")
+# What makes the row an element apart from its children, or puts other views in their place for VoiceOver.
+APART = re.compile(r"\.accessibility(?:Representation\b|Element\(\s*(?:\)|children:\s*\.(?:ignore|contain)\b))")
+CALL_NAME = re.compile(r"\.?\w+")
+CALL_OPENER = re.compile(r"\s*(?:\w+:\s*)?([({])")
+NEXT_MODIFIER = re.compile(r"\s*(?=\.\w)")
+
+
+def call_end(code, start):
+    """Where the call that begins at `start` ends, such as `HStack(spacing: 8) { ... }` or `.padding()`: behind its
+    arguments and all its closures."""
+    end = CALL_NAME.match(code, start).end()
+    while opener := CALL_OPENER.match(code, end):
+        end = after_group(code, opener.end(), "()" if opener[1] == "(" else "{}")
+    return end
+
+
+def modifiers_after(code, end):
+    """The start and end of each modifier chained to the view whose call ends at `end`, none of those inside it."""
+    while dot := NEXT_MODIFIER.match(code, end):
+        end = call_end(code, dot.end())
+        yield dot.end(), end
+
+
+def one_view_at_a_time(code):
+    """Whether a Group that holds `code` shows one view on each way through its conditions, and that view is no group:
+    a label on the Group is then the view's own."""
+    code = code.strip()
+    if branch := BRANCH.match(code):
+        end = after_group(code, branch.end())
+        inside = code[branch.end():end - 1]
+        arms = list(switch_cases(inside)) if branch[1] == "switch" else [inside]
+        while other := ELSE.match(code, end):
+            end = after_group(code, other.end())
+            arms.append(code[other.end():end - 1])
+        return not code[end:].strip() and all(one_view_at_a_time(arm) for arm in arms)
+    if GROUP.match(code) or not CALL_NAME.match(code):
+        return False
+    end = call_end(code, 0)
+    for _, end in modifiers_after(code, end):
+        pass
+    return not code[end:].strip()
+
+
+def labelled_groups(lines):
+    """The indexes of the lines that label a whole group whose children are neither ignored, contained nor replaced."""
+    # An #if around a modifier does not end the chain.
+    code = "\n".join("" if line.lstrip().startswith("#") else line for line in lines)
+    found = set()
+    for group in GROUP.finditer(code):
+        end = call_end(code, group.start())
+        chain = [start for start, _ in modifiers_after(code, end)]
+        if any(APART.match(code, start) for start in chain):
+            continue
+        if group[0] == "Group" and one_view_at_a_time(code[group.end():end].strip()[1:-1]):
+            continue
+        found.update(code.count("\n", 0, start) for start in chain if LABELLED.match(code, start))
+    return found
+
+
 # Words and signs that point at something by sight or by a gesture, which
 # nothing says to a blind user. The list starts from
 # A10AccessibilityTests.testNoneOfTheseHintsNamesAGestureAClickOrASign.
@@ -696,6 +758,10 @@ RULES = [
     Rule("alert-escape", ERROR, r"\.alert\(",
          "SwiftUI gives an alert's button one key, so a Cancel that takes Return leaves Escape nothing to press; "
          "use .alertWithSafeKeys"),
+    Rule("label-on-group", ERROR, LABELLED.pattern,
+         "a label on a whole row or group crashed Stats on the Mac: SwiftUI and AppKit asked each other for it "
+         "without end (B500). Label the control inside, give the row .accessibilityRepresentation { Text(...) }, or "
+         "ignore or contain its children with .accessibilityElement"),
 
     # ---- REVIEW: suspect; a person decides -------------------------------
     Rule("unlabelled-image", REVIEW, r"\bImage\((?:systemName:|\")",
@@ -866,6 +932,26 @@ SELFTEST_CASES = [
     ("section-sheet", "Section {\n    a()\n} header: {\n    Text(title)\n}\n.alert(question, isPresented: $asks) {\n    answers()\n}",
      "Form {\n    Section {\n        a()\n    }\n}\n.alert(question, isPresented: $asks) {\n    answers()\n}"),
     ("section-sheet", "ForEach(rows) { row in\n    Text(row.name)\n}\n.phoneAlert(title, isPresented: $asks)", None),
+    ("label-on-group", 'LabeledContent(title) {\n    Text(value)\n}\n.accessibilityLabel(label)',
+     'LabeledContent(title) {\n    Text(value)\n}\n.accessibilityRepresentation {\n    Text(label)\n}'),
+    ("label-on-group", 'HStack {\n    Text(a)\n    Text(b)\n}\n.accessibilityElement(children: .combine)\n.accessibilityLabel(label)',
+     'HStack {\n    Text(a)\n    Text(b)\n}\n.accessibilityElement(children: .ignore)\n.accessibilityLabel(label)'),
+    # What a child does for itself is no excuse for the row.
+    ("label-on-group", 'VStack(spacing: 4) {\n    Text(a)\n        .accessibilityElement(children: .ignore)\n}\n'
+     '.overlay { Line() }\n.accessibilityLabel(label)',
+     'VStack(spacing: 4) {\n    Text(a)\n}\n.overlay { Line() }\n.accessibilityElement(children: .contain)\n.accessibilityLabel(label)'),
+    ("label-on-group", 'GridRow { Text(a); Text(b) }.accessibilityLabel(label)', 'GridRow { Text(a).accessibilityLabel(label); Text(b) }'),
+    ("label-on-group", 'return Section(title) {\n    rows\n}\n.accessibilityLabel(label)',
+     'Toggle(isOn: $on) {\n    HStack { Text(a); Text(b) }\n}\n.accessibilityLabel(label)'),
+    # A Group may choose between controls that share a label.
+    ("label-on-group", 'Group {\n    Text(a)\n    Text(b)\n}\n.accessibilityLabel(label)',
+     'Group {\n    if shows { TextField(a, text: $b).padding() }\n    else { SecureField(a, text: $b) }\n}\n.accessibilityLabel(label)'),
+    ("label-on-group", 'Group {\n    if wide {\n        HStack { Text(a); Text(b) }\n    } else {\n        Text(a)\n    }\n}\n.accessibilityLabel(label)',
+     'Group {\n    #if os(macOS)\n    Menu(title) { rows }\n    #else\n    Button(title) { open() }\n    #endif\n}\n.accessibilityLabel(label)'),
+    ("label-on-group", 'Group {\n    switch x {\n    case .one: Text(a)\n    default: Text(b); Text(c)\n    }\n}\n.accessibilityLabel(label)',
+     'Group {\n    switch x {\n    case .one: Text(a)\n    default: Text(b)\n    }\n}\n.accessibilityLabel(label)'),
+    ("label-on-group", 'LabeledContent(a, value: b)\n    #if os(macOS)\n    .help(c)\n    #endif\n    .accessibilityLabel(label)',
+     '#if os(iOS)\nLabeledContent(a, value: b)\n    .accessibilityLabel(label)\n#endif'),
     ("unlabelled-image", 'Image(systemName: "star")\n    .font(.title)', 'Image(systemName: "star")\n    .accessibilityHidden(true)'),
     ("unlabelled-image", 'HStack {\n    Image(systemName: "star")\n    Text(x)\n}',
      'Image(systemName: "star").accessibilityLabel("Starred")'),
@@ -918,14 +1004,17 @@ def lint(path, text, only_lines=None):
     """Lint one snippet or file with this linter's rules.
 
     Filter the rules that need the file's path here, for the selftest
-    and for the command line alike. Only a Mac view needs a Mac shortcut."""
+    and for the command line alike. Only a Mac view needs a Mac shortcut, or a
+    label that AppKit can read."""
     hits = _engine_lint_file(path, text, RULES, only_lines)
-    if any(h.rule in ("sheet-escape", "alert-escape") for h in hits):
+    if any(h.rule in ("sheet-escape", "alert-escape", "label-on-group") for h in hits):
         phone = path.startswith(("TextMouth/Platform/iOS/", "TextMouth/Phone/"))
         if not phone:
             lines = list(platform_lines(difflint.mask_swift(text).code, "macOS"))
         hits = [h for h in hits if h.rule != "sheet-escape" or (not phone and not sheet_has_escape(lines, h.line - 1))]
         hits = [h for h in hits if h.rule != "alert-escape" or (not phone and not alert_has_escape(lines, h.line - 1))]
+        groups = set() if phone else labelled_groups(lines)
+        hits = [h for h in hits if h.rule != "label-on-group" or h.line - 1 in groups]
     return [h for h in hits
             if not (h.rule == "direct-announcement"
                     and os.path.basename(path) in ANNOUNCER_FILES)]
@@ -987,6 +1076,11 @@ def selftest():
     hits = lint("s.swift", 'a.accessibilityLabel("")\nb.accessibilityLabel("")', only_lines={2})
     if [h.line for h in hits] != [2]:
         failures.append("only_lines should limit the check")
+
+    # AppKit has no part in the iPhone's rows.
+    row = "HStack { Text(a); Text(b) }.accessibilityLabel(label)"
+    if lint("TextMouth/Platform/iOS/Views/Row.swift", row) or not lint("TextMouth/Platform/macOS/Views/Row.swift", row):
+        failures.append("label-on-group should judge the Mac's rows, and not the iPhone's")
 
     for failure in failures:
         print(f"selftest FAILED: {failure}")
