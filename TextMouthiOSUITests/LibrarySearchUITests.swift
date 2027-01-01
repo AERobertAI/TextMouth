@@ -109,7 +109,8 @@ final class LibrarySearchUITests: TextMouthUITestCase {
     /// from a result reuses the existing search, with one Back to Library.
     func testBookActionsAndTheReaderKeyReachTheSameSearch() throws {
         try requireSound("Typing a search from the reader")
-        let app = try launchIntoTheReader()
+        let notes = try noteFolder()
+        let app = try launchIntoTheReader(environment: ["TEXTMOUTH_UI_KEYS": notes.path])
         pressFirstCommandKey(in: app)
         let bar = app.navigationBars[Self.title]
         let back = app.navigationBars.buttons.element(boundBy: 0)
@@ -118,10 +119,20 @@ final class LibrarySearchUITests: TextMouthUITestCase {
         tap(actions, until: search, in: app, what: "Book Actions")
         tap(search, until: bar, in: app, what: "Search Library in Book Actions")
         back.tap()
-        XCTAssertTrue(actions.appears(within: Self.patience), "Back left the book")
+        // Check the old search has gone before counting its bar as a response to the key.
+        // Book Actions can be in the tree while the reader is still behind that search.
+        guard bar.disappears(within: Self.patience), actions.becomesHittable(within: Self.patience) else {
+            return XCTFail("Back did not return to a usable reader")
+        }
 
+        // Send the key just once. On a miss, report which keys reached the window and
+        // which screens could take them, including the first Command key for comparison.
         app.typeKey("f", modifierFlags: [.command, .option])
-        XCTAssertTrue(bar.appears(within: Self.patience), "The reader missed Option-Command-F")
+        guard bar.appears(within: Self.patience) else {
+            var read = Set<URL>()
+            let keys = try newNotes(in: notes, since: &read)
+            return XCTFail("The reader missed Option-Command-F. The window recorded \(keys)")
+        }
         try type(Self.word, intoFieldLabeled: Self.fieldLabel, in: app)
         _ = try waitForStatus(holding: " in 1 book", in: app)
         let row = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", in \(Self.bookTitle)")).firstMatch
