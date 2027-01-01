@@ -69,7 +69,21 @@ private final class SyncFolderHistory {
         folder = SyncFolder(root: drive.root, access: drive)
         books = (1...3).map(F.id)
         let library = F.library(books: books.map { F.book(id: $0, title: "First") })
-        for number in 0..<Int.random(in: 2...3, using: &random) { devices.append(device(number, root: root, library: library)) }
+        for number in 0..<Int.random(in: 2...3, using: &random) {
+            devices.append(device(number, root: root, library: library))
+            openInPlace(number)
+        }
+    }
+
+    /// Opens the new installation `number` with an ID that comes after those of the ones before. The order of the IDs, which
+    /// are random, decides between equal stamps and whose files are read first: a seed would play differently each time.
+    private func openInPlace(_ number: Int) {
+        for _ in 0..<200 {
+            open(number)
+            let id = devices[number].files.loadDevice()?.deviceID ?? ""
+            if let digit = Int(id.prefix(1), radix: 16), digit / 6 == number { return }
+            try? FileManager.default.removeItem(at: devices[number].files.root)
+        }
     }
 
     /// The installation `number`, not open yet.
@@ -299,9 +313,10 @@ private final class SyncFolderHistory {
 
     /// A trouble for the next act of the device `at`, more often none.
     private func trouble(_ at: Int) -> Trouble {
-        let shared = [SyncNames.deviceFile] + ((try? folder.deviceIDs()) ?? []).flatMap { device in
+        // In an order of their own, not that of the devices' IDs: one that is new is random (`openInPlace`).
+        let shared = ([SyncNames.deviceFile] + ((try? folder.deviceIDs()) ?? []).flatMap { device in
             ((try? drive.list(folder.deviceFolder(device))) ?? []).map(\.name).suffix(3)
-        }
+        }).sorted()
         let name = shared.randomElement(using: &random) ?? SyncNames.deviceFile
         switch Int.random(in: 0..<12, using: &random) {
         case 0, 1: return .stop(SyncStep.allCases.randomElement(using: &random) ?? .record)
@@ -405,7 +420,7 @@ private final class SyncFolderHistory {
     }
 }
 
-/// The histories, each with a seed that replays it.
+/// The histories, each with a seed that replays it. Only after a device took a new ID can a replay differ (`openInPlace`).
 final class SyncFolderHistoryTests: XCTestCase {
     /// Plays the history of `seed` and reports what went wrong, with its last events.
     @MainActor
@@ -417,7 +432,7 @@ final class SyncFolderHistoryTests: XCTestCase {
     }
 
     /// Whatever fails, every choice reaches every device, and nobody waits for what never comes. Each of these histories
-    /// failed before 0.6.22: with a lost outbox file (15, 28, 65), an old author or title sent as typed now (27, 67), or a
+    /// once failed: with a lost outbox file (15, 28, 65), an old author or title sent as typed now (27, 67), or a
     /// second author that only some devices named (87, 580). Play more of them, such as 1...400, after a change of the sync.
     @MainActor
     func testRandomHistories() async throws {
