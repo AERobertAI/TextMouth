@@ -10,7 +10,7 @@ import TextMouthSearch
 // megabyte in the Release app, 0.7 s for a 25 MB anthology and 0.8 to 1.3 s
 // for a 20 MB book in one chapter, with a transient peak of 5 to 22 times
 // the text. The reading text that parse gives is kept here, so the next open
-// of the same content.md reads it in a hundredth of the time instead.
+// of the same content.md reads it in a few hundredths of the time instead.
 
 // MARK: - The Key
 
@@ -99,7 +99,7 @@ struct ReadingTextCache: Sendable {
 
     /// The smallest content.md, in bytes, whose reading text is kept: a
     /// megabyte, which the Release app parses in about 30 ms. Kept, the same
-    /// reading text is read in under a millisecond; a smaller book, as the
+    /// reading text is read in about a millisecond; a smaller book, as the
     /// median book of the developer's library (0.7 MB) is, would save too
     /// little to be worth a file.
     static let minimumContentByteCount = 1_048_576
