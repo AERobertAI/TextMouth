@@ -121,7 +121,7 @@ extension FileImportService {
     ) throws -> Book {
         guard web.source.archiveMember != nil else { throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook) }
         var web = web
-        web.reloadingArchive = true
+        web.isReload = true
         // Check before even opening the archive and carry the same queue
         // cancellation to work that may leave the importing thread.
         try ImportCancellation.throwIfCancelled()

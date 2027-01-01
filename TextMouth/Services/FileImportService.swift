@@ -50,9 +50,9 @@ struct WebImportOrigin: Equatable, Sendable {
     var takesNarration = true
     /// A successful reading can have no title. Only an unread page needs a lookup.
     var page: WebPageText.Reading?
-    /// A reload has no batch alert in which to report a partial book.
-    /// Refuse such a replacement before its staged package is published.
-    var reloadingArchive = false
+    /// A reload, whether of one file or of a member of an archive, refuses
+    /// a partial replacement before publishing its staged package.
+    var isReload = false
     /// The checksum of the file that a reloaded book was made from. Its
     /// archive changes with any of its books, and this one stays as it is,
     /// an edit of its text included, while its own file is the same.
@@ -1851,7 +1851,7 @@ enum FileImportService {
             // (FR41). The person is asked for the password afterwards, and
             // may leave it locked (Import Locked).
             if let scheme = ProtectionDetector.scheme(ofFileAt: stagedFile, format: format) {
-                if web?.reloadingArchive == true { throw BookLockedError() }
+                if web?.isReload == true { throw BookLockedError() }
                 // An unlocked copy contains only the counted entries. Check
                 // here, since a locked import skips the book's ordinary reader
                 // and an older copy must still open as far as it goes.
@@ -1872,7 +1872,7 @@ enum FileImportService {
             var imported = try publishReadableBook(
                 staged, from: staging, run: &run, refusingBlankText: true, adoptingDocumentNames: true,
                 guessingEncoding: true, adoptingTableCommas: true, pairingTranscripts: format.isAudio ? .besideFile(sourceURL) : nil,
-                refusingIncomplete: web?.reloadingArchive == true
+                refusingIncomplete: web?.isReload == true
             )
             // A DAISY package is copied file by file from its folder; an RTFD
             // is a folder, whole, which no import deletes.
@@ -2804,10 +2804,10 @@ enum FileImportService {
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
         let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }
-        // A partial Add has a warning. A web archive's reload must keep
+        // A partial Add has a warning. A web reload must keep
         // the existing book instead of silently dropping words or tracks.
         if refusingIncomplete {
-            if !content.report.isComplete { throw LibraryEditFailure(message: content.report.message) }
+            try content.report.requireCompleteForReload()
             if let transcriptNotice { throw LibraryEditFailure(message: transcriptNotice) }
             if run.lacksSound {
                 if let notice = run.audioNotice { throw LibraryEditFailure(message: notice) }
@@ -4131,7 +4131,7 @@ enum FileImportService {
             )
             var importedTimedText = false
             var imported = try finishingImport(afterNaming: chapterNaming) {
-                try publishReadableBook(staged, from: staging, run: &run, refusingIncomplete: web?.reloadingArchive == true, attachingTranscript: { book, index in
+                try publishReadableBook(staged, from: staging, run: &run, refusingIncomplete: web?.isReload == true, attachingTranscript: { book, index in
                     // A damaged optional transcript must not cost the listener
                     // an otherwise playable audio book. Cancel still wins.
                     importedTimedText = try ImportCancellation.attempt {
@@ -4493,7 +4493,7 @@ enum FileImportService {
             if !omitted.isEmpty {
                 // Keep the old book on Reload. Name the omissions even if no track is left.
                 let notice = SentenceWording.joined([ArchiveStandInWording.unusableName, ArchiveLeftoversWording.notImported(omitted)])
-                guard web?.reloadingArchive != true, files.contains(where: { formatByName(of: $0) == .audio }) else {
+                guard web?.isReload != true, files.contains(where: { formatByName(of: $0) == .audio }) else {
                     throw LibraryEditFailure(message: notice)
                 }
                 run.audioNotice = notice
@@ -4630,7 +4630,7 @@ enum FileImportService {
                 transcriptFolder, reportUnmatched: transcriptFolder == audioDirectory || transcriptFolder == source
             )
             var imported = try publishReadableBook(
-                staged, from: staging, run: &run, pairingTranscripts: pairing, refusingIncomplete: web?.reloadingArchive == true
+                staged, from: staging, run: &run, pairingTranscripts: pairing, refusingIncomplete: web?.isReload == true
             )
             imported.isFromWeb = web != nil
             if let leftovers {

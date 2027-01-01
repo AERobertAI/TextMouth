@@ -5,6 +5,14 @@ import TextMouthBase
 import TextMouthParsers
 import TextMouthSearch
 
+extension ExtractionReport {
+    /// Add may keep recovered words with a warning. A reload must refuse
+    /// them before publishing a package or rewriting an open book's cache.
+    func requireCompleteForReload() throws {
+        guard isComplete else { throw LibraryEditFailure(message: message) }
+    }
+}
+
 /// Manages cached Markdown content files (content.md) inside .tmb packages.
 /// All non-audio book formats are converted to Markdown at import time and stored
 /// in the .tmb bundle. The reader loads from this cache instead of re-parsing
@@ -129,15 +137,20 @@ enum MarkdownCacheService {
         /// Whether the book is read again only to say its tables' column names
         /// (FR25), so a text without any to say stays as it is.
         fileprivate let isForColumnNames: Bool
+        /// A web reload must leave both the old text and index untouched
+        /// when the new file supplied only part of its text.
+        fileprivate let isWebReload: Bool
         /// A print upgrade must keep each marked word or leave the old text alone.
         fileprivate let checksPDFPlaces: Bool
 
         /// Redo may deliberately replace a dataless cache without downloading it (FR02).
         init(
             access: MaintenanceFileAccess, requiresJournal: Bool = false, leavesEditedText: Bool = false,
-            isForColumnNames: Bool = false, expectedEdit: String? = nil, checksPDFPlaces: Bool = false
+            isForColumnNames: Bool = false, expectedEdit: String? = nil, checksPDFPlaces: Bool = false,
+            isWebReload: Bool = false
         ) {
             self.access = access
+            self.isWebReload = isWebReload
             self.checksPDFPlaces = checksPDFPlaces
             let protect = leavesEditedText || expectedEdit != nil || checksPDFPlaces
             self.leavesEditedText = protect
@@ -594,6 +607,9 @@ enum MarkdownCacheService {
                 logIncompleteContent(report, of: book)
                 throw EPUBParserError.noReadableChapters(report)
             }
+            // An open book bypasses staged import. Refuse before writing,
+            // while the re-read can still put the earlier source back.
+            if batch?.isWebReload == true { try extracted.report.requireCompleteForReload() }
             if case .fileAskingFirst = source, extracted.report.pdf?.leavesTextsToChoose == true,
                let reading = heldReading(of: book, extracted, beside: earlierText, source: sourceFingerprint) {
                 throw PagesCameBackWithLess(reading: reading)
@@ -1437,7 +1453,8 @@ enum MarkdownCacheService {
             guessedEncoding = decoded.guessedEncodingIdentifier
             markdown = PlainTextParser.markdown(text: decoded.text, includesPages: includesPages)
         case .docx:
-            markdown = try DOCXParser.extractMarkdown(from: url, includesPages: includesPages)
+            let document = try DOCXParser.extract(from: url, includesPages: includesPages)
+            return ExtractedCache(markdown: document.markdown, report: document.report)
         case .rtf, .rtfd, .doc, .odt, .wordml:
             // One reading gives the Markdown and the names the head of its
             // HTML holds.

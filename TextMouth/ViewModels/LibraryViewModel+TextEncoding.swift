@@ -581,7 +581,8 @@ extension LibraryViewModel {
         // the atomic write. A test's stop leaves the journal for the next launch.
         let write = MarkdownCacheService.BatchWrite(
             access: access, requiresJournal: true, leavesEditedText: leavesEditedText,
-            isForColumnNames: choice == .tableReading(.columnNames) && !book.format.isSpreadsheet
+            isForColumnNames: choice == .tableReading(.columnNames) && !book.format.isSpreadsheet,
+            isWebReload: reloaded != nil
         )
         var journalStays = false
         var saved = false

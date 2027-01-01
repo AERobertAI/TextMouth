@@ -84,6 +84,118 @@ final class LostWebBookTests: XCTestCase {
         return book
     }
 
+    // MARK: - Damaged replacements
+
+    /// Start with a complete book. A new copy whose reader salvaged some
+    /// words must leave both files and the server's earlier validators alone.
+    private func checkIncompleteReload(
+        of whole: URL, with partial: URL, naming part: String, inArchive: Bool = true, open: Bool = false
+    ) async throws {
+        let model = try makeLibrary()
+        let name = whole.lastPathComponent
+        let bytes = try Data(contentsOf: partial)
+        var source = WebSource(address: Self.address.appendingPathComponent(inArchive ? "Books.zip" : name))
+        if inArchive {
+            let zip = try makeTemporaryZip(prefix: "Reload", entries: [name: bytes], compressionMethod: .deflate)
+            defer { try? FileManager.default.removeItem(at: zip) }
+            source.archiveMember = [name]
+            OnePageServer.page.value = .init(type: "application/zip", body: "", data: try Data(contentsOf: zip))
+        } else {
+            OnePageServer.page.value = .init(type: "application/octet-stream", body: "", data: bytes)
+        }
+        source.etag = "\"earlier\""
+        source.digest = try FileImportService.md5Hash(of: whole)
+        let old = try FileImportService.importFileWithReport(from: whole, checksum: nil, web: WebImportOrigin(source: source))
+        XCTAssertTrue(old.report.isComplete, old.report.message)
+        let book = old.book
+        model.library.books.append(book)
+        if open { model.registerOpenBook(book.id) }
+        defer { if open { model.unregisterOpenBook(book.id) } }
+        let cache = try Data(contentsOf: MarkdownCacheService.cacheURL(for: book))
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+        guard case .kept(let reason) = outcome else { return XCTFail("replaced a complete book: \(outcome)") }
+        XCTAssertTrue(reason.contains(part), reason)
+        let kept = try row(book, in: model)
+        XCTAssertTrue(kept.webSource?.lastProblem?.contains(part) == true)
+        XCTAssertEqual(kept.webSource?.etag, source.etag)
+        XCTAssertEqual(kept.webSource?.digest, source.digest)
+        XCTAssertEqual(kept.tmbDirectoryName, book.tmbDirectoryName)
+        XCTAssertEqual(try Data(contentsOf: kept.bookFileURL), try Data(contentsOf: whole))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: kept)), cache)
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
+    }
+
+    /// A cut leaves an entire paragraph and part of the next. Neither a
+    /// direct download nor a member of a web archive may replace the book.
+    func testReloadKeepsTheWholeWordDocument() async throws {
+        let story = docxDocumentXML(docxParagraph(docxRun("At the desk.")) + docxParagraph(docxRun("Cut the cloth wider.")))
+        let cut = try XCTUnwrap(story.range(of: " wider."))
+        let whole = try makeDOCXPackage(document: story)
+        let partial = try makeDOCXPackage(document: String(story[..<cut.lowerBound]))
+        try await checkIncompleteReload(of: whole, with: partial, naming: DOCXParser.Part.document)
+        try await checkIncompleteReload(of: whole, with: partial, naming: DOCXParser.Part.document, inArchive: false)
+        // An open book takes the in-place re-read path.
+        try await checkIncompleteReload(of: whole, with: partial, naming: DOCXParser.Part.document, inArchive: false, open: true)
+    }
+
+    /// Model the book's two files independently. A save changes only the
+    /// reading text. Only a whole download can advance the source, and it
+    /// must keep any edited text it replaces. Failures change neither.
+    func testWordEditsAndFailedReloadsInSeededOrders() async throws {
+        let model = try makeLibrary()
+        let address = Self.address.appendingPathComponent("Workshop.docx")
+        let first = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("Edition zero"))))
+        let book = try FileImportService.importFileWithReport(
+            from: first, checksum: nil, web: WebImportOrigin(source: WebSource(address: address))
+        ).book
+        model.library.books.append(book)
+        var source = try Data(contentsOf: first)
+        var text = try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+        var edit: String?
+        var random = SeededGenerator(state: 457)
+        enum Step { case edit, save, offline, cut, replace }
+        let steps = Array(repeating: [Step.edit, .save, .offline, .cut, .replace], count: 3).flatMap { $0.shuffled(using: &random) }
+        for (number, step) in steps.enumerated() {
+            let current = try row(book, in: model)
+            switch step {
+            case .edit:
+                text += "\n\nCheck stitching \(number)"
+                try text.write(to: MarkdownCacheService.cacheURL(for: current), atomically: true, encoding: .utf8)
+                edit = text
+            case .save:
+                try current.saveBookInfoThrowing(inPackageAt: current.tmbDirectory)
+            case .offline, .cut, .replace:
+                // Force a new answer even after a successful reload.
+                model.updateBook(id: book.id) { $0.webSource?.etag = nil }
+                let xml = docxDocumentXML(docxParagraph(docxRun("Edition \(number + 1)")))
+                let file = try makeDOCXPackage(document: step == .cut ? String(xml.dropLast(15)) : xml)
+                let bytes = try Data(contentsOf: file)
+                OnePageServer.page.value = step == .offline ? nil : .init(type: "application/octet-stream", body: "", data: bytes)
+                let result = await model.reloadFromWeb(bookID: book.id, network: network)
+                if step == .replace {
+                    guard case .updated = result else { return XCTFail("step \(number): \(result)") }
+                    let updated = try row(book, in: model)
+                    if let edit {
+                        let copies = LibraryIndexQuarantine.existingCopies(
+                            of: MarkdownCacheService.cacheURL(for: updated), marker: TextMouthPaths.keptTextCopyMarker
+                        )
+                        XCTAssertTrue(try copies.contains { try String(contentsOf: $0, encoding: .utf8) == edit })
+                    }
+                    source = bytes
+                    text = try DOCXParser.extractMarkdown(from: file)
+                    edit = nil
+                } else {
+                    guard case .kept = result else { return XCTFail("step \(number): \(result)") }
+                }
+            }
+            let actual = try row(book, in: model)
+            XCTAssertEqual(try Data(contentsOf: actual.bookFileURL), source, "step \(number)")
+            XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: actual), encoding: .utf8), text, "step \(number)")
+        }
+    }
+
+    // MARK: - Lost book fixtures
+
     /// Deletes the package of `book`, and the folder that held it, as Finder does.
     private func lose(_ book: Book) throws {
         try FileManager.default.removeItem(at: book.tmbDirectory.deletingLastPathComponent())
@@ -752,6 +864,8 @@ private final class OnePageServer: URLProtocol, @unchecked Sendable {
     struct Page: Sendable {
         var type: String
         var body: String
+        /// A document or archive has bytes that are not UTF-8.
+        var data: Data?
         /// Hold the connection after the first byte for a Cancel test.
         var holdsOpen = false
     }
@@ -780,7 +894,7 @@ private final class OnePageServer: URLProtocol, @unchecked Sendable {
         let validator = request.value(forHTTPHeaderField: "If-None-Match")
         Self.validators.value.append(validator)
         let unchanged = validator == Self.etag && !page.holdsOpen
-        let body = unchanged ? Data() : Data(page.body.utf8)
+        let body = unchanged ? Data() : (page.data ?? Data(page.body.utf8))
         guard let response = HTTPURLResponse(
             url: url, statusCode: unchanged ? 304 : 200, httpVersion: "HTTP/1.1",
             headerFields: ["Content-Type": page.type, "Content-Length": String(body.count), "ETag": Self.etag]

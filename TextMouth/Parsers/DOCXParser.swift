@@ -273,10 +273,18 @@ package enum DOCXParser {
         ).convert()
     }
 
-    /// Default report for a document whose text part broke off after some of
-    /// its text was read: one line in the console and in the debug log. The
-    /// import layer has no warning channel yet, so the reader is not told;
-    /// the recovered words stay readable either way.
+    /// Give the cache the same recovered words as a direct reading, with
+    /// enough information to warn on Add and keep an earlier copy on Reload.
+    package static func extract(from url: URL, includesPages: Bool) throws -> (markdown: String, report: ExtractionReport) {
+        var report = ExtractionReport()
+        let markdown = try extractMarkdown(from: url, includesPages: includesPages) { problem in
+            logIncompleteContent(problem)
+            report.noteDocumentProblem(problem)
+        }
+        return (markdown, report)
+    }
+
+    /// Keep each diagnostic in the log, including later damaged parts.
     package static func logIncompleteContent(_ diagnostic: DOCXParserError) {
         PackageDamage.log(diagnostic, tag: "DOCX_INCOMPLETE_CONTENT")
     }

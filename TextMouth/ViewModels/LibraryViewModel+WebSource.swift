@@ -514,6 +514,7 @@ extension LibraryViewModel {
         }
         let web = WebImportOrigin(
             source: source, reading: webReading(of: book), takesNarration: book.format.isAudio, page: download.page,
+            isReload: true,
             // A book this device has yet to fetch holds no file to compare.
             heldChecksum: isFirstLoad ? nil : book.audioTrackSourceHash
         )
