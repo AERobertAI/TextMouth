@@ -78,5 +78,7 @@ Nothing in either has run on a phone: the sources' own notes list what the hand 
   It ends a punch-in the system interrupts (`heard(_:)`, by `PhoneRecordingEventPolicy`, with no Resume).
 - `PhonePunchInCue` waits for VoiceOver to finish the sentence before the take and sounds a tone of the app's own.
 - A save or an export begins a continued processing task through `PhoneExportTasking`, with the app held running meanwhile (`beginHold`).
+  The task ends as successful only once the file is written (`AudioEditorProgress.succeeded`, B464).
+  An expiry that arrives late never stops the next save, since it names its own task (B465).
   The export sheet asks for a folder with the system's picker and writes a new file named by `AudioEditorExportDestination`.
 - `closedBooks` tells the Library which book's editor closed, once its screen is gone, so VoiceOver's focus returns to that row.

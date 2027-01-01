@@ -165,17 +165,19 @@ When the editor closes, VoiceOver returns to the menu, row or button that opened
   A text it can't take stays in the editor as you left it: the reason, in the Mac's words, takes the note's place above the text, and VoiceOver says it once.
 - The editor keeps a draft on your iPhone within about 10 seconds of an edit and when TextMouth goes into the background.
   When you reopen the same text, a note above your draft says the changes were never saved.
-  If the saved text has changed, the warning that Save will replace it returns each time you reopen the draft.
-  If the draft is too large to open, Share… gives you a copy.
-  Done and Escape keep that draft on your iPhone.
+  If the saved text has changed, or TextMouth can't tell, it also warns that Save will replace it.
+  If the draft is too large, or the saved text can't be opened, Share… offers a copy of the draft.
+  Done and Escape keep that draft.
   A successful save or a confirmed Discard removes the draft.
-  If they can't be kept, the debug log says so with EDITOR_DRAFT_NOT_KEPT (see [The diagnostic logs](library-logs.md)).
+  If a draft can't be kept, VoiceOver says why once, the note shows it, and the debug log has EDITOR_DRAFT_NOT_KEPT (see [The diagnostic logs](library-logs.md)).
+  An erased book's draft is in [Recently Deleted](settings-storage.md#recently-deleted-on-the-iphone).
 - Cancel closes the editor.
   With changes, it first asks "Discard your changes?", with Discard and Cancel; the two-finger scrub is Cancel.
 - The editor keeps a refused edit.
   If the text or manifest still holds it, TextMouth tries to restore the last version it took, at once and, if needed, again at close.
   For a book's text, the message says whether it [kept a copy](editing-book-text.md#on-the-iphone).
 - A text larger than 8 MB is not opened: VoiceOver says its size and the largest the editor takes.
+  For interface text it shows [one language](settings.md#your-own-words-for-the-interface) instead.
 - What Edit Text… and Edit Manifest… do to a book is on [Editing a book's text](editing-book-text.md) and [Editing an imported book's manifest](audiobook-manifest.md#editing-an-imported-books-manifest).
   Edit Interface Text… is on [Your own words for the interface](settings.md#your-own-words-for-the-interface), and Edit Rules… on [Transcribing an audiobook](transcribing.md#on-the-iphone).
 - Only the Mac offers Edit Text With… and Edit Manifest With… to choose another editor.

@@ -37,7 +37,7 @@ enum InterfaceTextEditing {
             return false
         case .unknownVersion:
             announce(InterfaceTextOverridesWording.editVersionUnknown)
-        case .written, .leftAsItIs:
+        case .written, .leftAsItIs, .languageOnly:
             break
         }
         do {

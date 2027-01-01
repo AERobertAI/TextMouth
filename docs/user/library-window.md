@@ -172,10 +172,11 @@ A feed's episode or article in a folder can't be moved, and they say "TITLE is a
 ## Move Up and Move Down on a row
 <!-- id: move-up-move-down-row; keys: row actions, Actions menu, accessibility action, LibraryManualMove; src: TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/ViewModels/LibraryViewModel+SortAndOrder.swift -->
 
-Where the list shows an order you arrange, a folder in manual order or the Reading List, a book's row also offers Move Up and Move Down in its context menu and as the first of its actions in VoiceOver's Actions menu (VO-Command-Space), each only where the book can make that move.
+Where the list shows an order you arrange, a folder in manual order or the Reading List, a book's row also offers Move Up and Move Down in its context menu and first in VoiceOver's Actions menu (VO-Command-Space), each only where the book can make that move.
 The first book offers Move Down alone, and a book alone in the list offers neither.
 The VoiceOver actions move the book one place and say where it now stands, as in "Dune, 3 of 12"; the context menu's items, and Move Book Up and Move Book Down from the Library menu or the keyboard, say which book the move passed, as in "Moved Dune above Almanac".
-Should the list change after the row offered a move it can no longer make, the action says so, as in "Dune can't move up."
+If the list changed after the row offered a move, the action says so, as in "Dune can't move up."
+On the iPhone, clear a search before you move a book.
 
 ## Edit Mode
 <!-- id: edit-mode; keys: select several books, Select All, Deselect All, Exit edit mode, Command-E, toggleEditMode; src: TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/KeyboardShortcut.swift -->

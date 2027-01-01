@@ -32,7 +32,7 @@ enum PageReaderVersions {
     /// theirs later, each with a case of its own and its own version, which
     /// reads again only its own books (V07).
     ///
-    /// EPUB is at "1.0.6", and HTML at "1.0.8" (below). At "1.0.1" the HTML converter they
+    /// EPUB is at "1.0.8", and HTML at "1.0.9" (below). At "1.0.1" the HTML converter they
     /// share stopped leaving a page-break element's number in the label of a
     /// heading that holds one ("Part 9Two" is "Part Two"), which changed the
     /// reading text of the books that have such a heading and of no others.
@@ -64,7 +64,10 @@ enum PageReaderVersions {
     /// read again if the source letters one (`mayLetterLists(in:)`). They also
     /// read nothing for a line's end inside Chinese or Japanese, whatever tags
     /// stand beside it (FU96), so a book whose stored text has a space there
-    /// is read again (`mayJoinLines(_:)`).
+    /// is read again (`mayJoinLines(_:)`). At EPUB's "1.0.8" a picture in the
+    /// reading order is read by the text its package names for it, which was
+    /// left out without a word (B442). Nothing in the stored text tells, but the
+    /// package does (`alternativeReader`, B482).
     ///
     /// A picture without a description that stands in a heading keeps its place
     /// below it since B195, which raised no version: no words change, and no
@@ -97,7 +100,9 @@ enum PageReaderVersions {
     /// version to raise.
     static func current(for format: BookFormat) -> String? {
         switch format {
-        case .epub, .html:
+        case .epub:
+            return alternativeReader.now
+        case .html:
             return equationReaders[format]?.now
         case .pdf:
             // Every PDF imported was stamped "1.0.0" until text recognition
@@ -482,6 +487,10 @@ enum PageReaderVersions {
         .kfx: ("1.0.0", "1.0.1"), .mobi: ("1.1.5", "1.1.6"),
     ]
 
+    /// EPUB's page reader since it reads a picture's text alternative (B482).
+    /// Once only, look in the package: a book without one takes the new stamp.
+    private static let alternativeReader = (before: "1.0.7", now: "1.0.8")
+
     /// The page readers that only keep a picture alone in its table cell
     /// (B171), each with the version before it. Only the text of a table read
     /// with commas (B26) differs, with names before its cells too (FR25), so
@@ -667,17 +676,28 @@ enum PageReaderVersions {
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
         if let change = markdownNoteChange(of: book) { return { change($0) != nil } }
         guard let stamp = book.pageReaderVersion, !stamp.contains(noteSeparator) else { return nil }
-        let format = book.format
-        let current = current(for: format)
-        guard let step = equationReaders[format], step.now == current else {
-            return earlierChange(of: book, stamp: stamp, through: current)
-        }
-        let earlier = earlierChange(of: book, stamp: stamp, through: step.before)
-        guard reader(named: stamp, of: book) == step.before || earlier != nil else { return nil }
+        return change(of: book, stamp: stamp, through: current(for: book.format))
+    }
+
+    /// The same for the updates up to `version`. The last ones ask the
+    /// book's file, each after the questions of those before it.
+    private static func change(of book: Book, stamp: String, through version: String?) -> (@Sendable (String) -> Bool)? {
         // Capture the path, not the book. Do not open the source if an
         // earlier change already calls for a new reading.
-        let file = book.bookFileURL
-        return { earlier?($0) == true || EquationSource.contains(in: file, format: format) }
+        let file = book.bookFileURL, format = book.format
+        let before: String, isInFile: @Sendable () -> Bool
+        if format == .epub, version == alternativeReader.now {
+            before = alternativeReader.before
+            isInFile = { (try? EPUBParser.textAlternatives(ofBookAt: file))?.isEmpty == false }
+        } else if let step = equationReaders[format], version == step.now {
+            before = step.before
+            isInFile = { EquationSource.contains(in: file, format: format) }
+        } else {
+            return earlierChange(of: book, stamp: stamp, through: version)
+        }
+        let earlier = change(of: book, stamp: stamp, through: before)
+        guard reader(named: stamp, of: book) == before || earlier != nil else { return nil }
+        return { earlier?($0) == true || isInFile() }
     }
 
     /// A book may have missed more than one update. Ask the previous

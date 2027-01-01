@@ -67,8 +67,9 @@ struct AudioFilterProcessor: AudioEditProcessing {
         try AudioEditScratch.make(sources.scratch)
         let input = sources.scratch.appendingPathComponent(".\(UUID().uuidString).input.caf")
         let partial = sources.scratch.appendingPathComponent(".\(UUID().uuidString).processed.caf")
+        var ownsInput = true
         defer {
-            try? FileManager.default.removeItem(at: input)
+            if ownsInput { try? FileManager.default.removeItem(at: input) }
             try? FileManager.default.removeItem(at: partial)
         }
         _ = try await AudioEditRenderer.render(
@@ -81,7 +82,9 @@ struct AudioFilterProcessor: AudioEditProcessing {
         )
         var silences: [Range<Int64>]?
         if let filters {
-            try AudioFilterRunner.run(filters, input: input, output: partial, scratch: sources.scratch) {
+            // The first pass can release this private file immediately.
+            ownsInput = false
+            try AudioFilterRunner.run(filters, input: input, output: partial, scratch: sources.scratch, consumingInput: true) {
                 if timed { silences = $0 }
             }
         } else if let ffmpeg = effectiveEngine.ffmpeg {
@@ -99,6 +102,7 @@ struct AudioFilterProcessor: AudioEditProcessing {
         // measurement can ask at once) makes the same file. Each puts its
         // own in place in one step, so neither ever finds the result
         // missing (#1988).
+        try Task.checkCancellation()
         try SavedFile.renameReplacing(partial, result)
         return AudioEditTimeline.Segment(
             source: .processed(name),

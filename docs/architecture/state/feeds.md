@@ -18,9 +18,9 @@ A refresh that omits the feed's own credit leaves both of its fields alone.
   - and its items, newest first (FeedItem, each with its download's state, who asked for its download last, when it played, when its download was deleted, and when the item was deleted).
   An item's state may be inLibrary(bookID:), once Move to Library… made its download a book of the library's own: FeedItemState.libraryBookID reads it, linkedBookID either kind, and bookID stays a download's alone.
   An item In Library is always listed, never new, not counted as a download, and counted among the newest N items.
-  The size, Feed.entryTotal, a FeedEntryTotal, counts the entries the feed lists, each once, the ones the listener deleted among them, and says whether the feed lists more than the parser reads (listsMore, past FeedParser.maximumItems, 2,000).
-  It is optional, so an older record loads without it.
-  It is one file in the data directory's Feeds folder, `Feeds/<feed ID>.json` (FeedPaths), pretty-printed with sorted keys and ISO 8601 dates.
+  The size, Feed.entryTotal, counts the entries the feed lists, each once, those the listener deleted included, and says whether the feed lists more than the 2,000 the parser reads (listsMore, FeedParser.maximumItems).
+  An older record loads without it.
+  It is one file in the data directory's Feeds folder, `Feeds/<feed ID>.json` (FeedPaths), with sorted keys, ISO 8601 dates and no indentation.
   The file's name decides the feed's ID, so a sync service's conflict copy is never read.
   Beside it, `Feeds/<feed ID>/` holds:
   - the feed's downloaded items' packages and its own index of them, which the library model owns ([Feed items](library-index-reading-feeds.md)),
@@ -31,20 +31,21 @@ A refresh that omits the feed's own credit leaves both of its fields alone.
 <!-- id: feed-record-writers; keys: FeedReconciler, Retry; src: TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/Feeds/FeedStore.swift -->
 
 - Who may write it:
-  - FeedCenter's operations (subscribing, unsubscribing and resubscribing, a feed's folder and its own settings, marking an item played or unplayed, or every item played, deleting a download or an item, and deleting the feed, below),
+  - FeedCenter's operations (subscribing, unsubscribing and resubscribing, a feed's folder and its own settings, marking an item played or unplayed, or every item played, deleting a download or an item, and deleting the feed),
   - FeedReconciler's merges of a refresh,
-    - each of which records the feed's size before the kept-entries rule, whose number is now the feed's listing ([List and download choice, newest-N rule](feeds-interface.md)),
-    - chooses the items kept, keeping beside the newest every item downloaded or downloading, every item played, and every item whose row the library keeps after its file went (FeedReconciler.kept, keepingRecordsOf:),
+    - each of which records the feed's size before the kept-entries rule, whose number is now the feed's listing,
+    - and keeps, beside the newest, every item downloaded, downloading, moved, played or deleted, or whose row the library keeps after its file went (FeedReconciler.kept, keepingRecordsOf:),
   - the download manager,
-  - the lifecycle (played downloads, below),
+  - the lifecycle of played downloads,
   - the newest-N rule and the move to the List and download choice ([List and download choice, newest-N rule](feeds-interface.md)),
   - and Move to Library…, which marks an item In Library ([Feed items](library-index-reading-feeds.md)).
-  Each durable change is written atomically on the store's serial queue, as storage work (StorageWork.savingFeeds), so a data-directory move waits for it; a download's progress is never written, an item downloading or waiting to being written as not downloaded (FeedRecord.durable).
+  Each durable change is written atomically on the store's serial queue, as storage work (StorageWork.savingFeeds), so a data-directory move waits for it.
+  A download's progress is never written: an item downloading or waiting is written as not downloaded (FeedRecord.durable).
   A change of a feed's own voice, speed, or pitch is written once none has come for half a second (`update(_:onceSettled:_:)`), since a record can be megabytes; `writeWhatSettles()` begins that write at once, for a flush and a quit.
   While the data directory is unavailable, or after a write fails (FEED_RECORD_SAVE_FAILED), the change waits in memory, written with the feed's next change or once the data directory is back.
   A failed write is reported to PersistenceFailureCenter under feed subscriptions (feedRecords, keyed by the feed).
   Retry runs the current change on the serial queue after earlier writes, waiting out held storage work ([saving failures](saving-failures.md)).
-  A successful write settles the failure.
+  A successful write settles the failure, but not for a change that came after it was asked for (`changesUnderWay`).
   `FeedEnvironment.failureCenter` lets tests supply their own center.
 - How others observe it: FeedCenter republishes every change of the records and the fetch details, publishes the feeds refreshing (refreshingFeedIDs), and sends FeedEvent values:
   - a subscription, a refresh's end, the end of a refresh of every feed, a download's start, end, failure, or cancelling (downloadCancelled(feedID:itemID:)),
@@ -87,12 +88,12 @@ Unsubscribe writes a record and keeps the feed.
 - Owner: FeedFetchStates, on the main actor: for each feed,
   - the ETag and Last-Modified date a refresh sends back, the SHA-256 digest of the body last read, the number of entries kept when it was merged,
   - the last check and the last success, the last failure's sentence, and whether the server said the feed is gone.
-  One file per feed in this Mac's Caches folder (MachineLocalPaths.feedCaches, Fetch `State/<feed ID>.json`), written on a serial queue of its own and never synced, since a refresh changes them every time.
-  A file that can't be read counts as missing, and macOS emptying Caches only means each feed is read whole once.
-  It also notes the updatedDate of the record after the merge of the last body read (recordUpdatedDateOfLastBody, decoded leniently, so an older file still reads).
-  And FeedRefresher.fetchAndRead counts the last body, by its digest or a 304, as merged only while the loaded record has that date, to the whole second (lastBodyIsMerged(into:)).
-  Otherwise it reads the feed whole and merges again, so a merge whose write was lost, when TextMouth quit or the data directory was unavailable, never hides its new episodes behind an unchanged check.
-  A merge that changed no item keeps the record's date.
+  One file per feed in this Mac's Caches folder (MachineLocalPaths.feedCaches, `Fetch State/<feed ID>.json`), written on a serial queue of its own and never synced.
+  A feed whose file is missing or can't be read is read whole once.
+  The file also holds a digest of the address it is for, and the record's `mergeID`, which never syncs, and updatedDate after the last body's merge (recordMergeID, recordUpdatedDateOfLastBody).
+  For another address, `forAddress(_:)` keeps only the time of the last success.
+  The last body counts only while the loaded record has that ID and, to the whole second, that date (lastBodyIsMerged(into:)), so a merge whose write was lost never hides its new episodes.
+  A merge that changed nothing keeps the ID, and one that changed no item the date.
 - Who may write it: the refresher after each check, and subscribing.
   Unsubscribe keeps them for Resubscribe's check.
   [Delete Feed…](#deleting-a-feed) clears them only if the record is gone when the command finishes.
@@ -104,20 +105,18 @@ Unsubscribe writes a record and keeps the feed.
 - `FeedCenter.shared` owns `FeedRefresher`.
   `FeedNetwork` uses two ephemeral sessions, one for feeds and pages, one for downloads.
   Both send TextMouth's User-Agent, keep no cookies and cache nothing on disk.
-  They are the app's only network connections, a search of the podcast directory going through them too, and App Transport Security allows arbitrary loads (Info.plist), since many feeds and episode hosts still use plain http; a feed that uses http is flagged (Feed.usesInsecureTransport).
+  They are the app's only network connections, the podcast directory's too.
+  App Transport Security allows arbitrary loads (Info.plist), since many feeds and episode hosts still use plain http; such a feed is flagged (Feed.usesInsecureTransport).
 - Who may write it: FeedCenter: at launch when feedRefreshAtLaunch is on, every feedRefreshIntervalHours hours while TextMouth runs (never while that is 0; a turn in Low Power Mode is skipped; `ScheduleLoop`, shared with web reloads), and when the listener asks (refresh(_:) and refreshAll(origin:)).
   The refreshes TextMouth makes by itself never use an expensive or constrained network, and skip a feed the server called gone (FeedRefreshOrigin.isDiscretionary).
   At most four feeds refresh at once; one feed's never overlap.
-  A feed the listener unsubscribed from is never refreshed (FeedRefresher.isChecked(_:)):
-  - refreshAll(origin:) passes over it, with no report,
-  - refresh(_:origin:) returns nil before fetching,
-  - and a fetch under way as the listener unsubscribed changes nothing once it ends;
-  - Check Feed chosen from a menu drawn before says so (FeedWording.notChecked(title:)).
-- How others observe it: a fetch sends the last ETag and Last-Modified date, and a 304, or a body whose digest matches the last, is unchanged, the feed's size kept as it was, unless:
-  - the number of entries kept has changed since,
-  - or the record does not know its feed's size (Feed.entryTotal nil), when FeedRefresher.fetchAndRead sends no validators and reads the feed whole once.
+  A feed the listener unsubscribed from is never refreshed (FeedRefresher.isChecked(_:)): refreshAll(origin:) passes over it, refresh(_:origin:) returns nil, and a fetch under way meanwhile changes nothing.
+  Check Feed chosen from a menu drawn before says so (FeedWording.notChecked(title:)).
+- How others observe it: a fetch sends the last ETag and Last-Modified date, and a 304, or a body whose digest matches the last, is unchanged, the feed's size kept as it was.
+  FeedRefresher.fetchAndRead sends no validators and reads the feed whole when the last body [doesn't count](#this-macs-fetch-details), the number of entries kept has changed, or the record doesn't know its feed's size (Feed.entryTotal nil).
   FeedParser reads RSS 0.9x and 2.0, RSS 1.0, and Atom, with Apple's podcast elements and Podcasting 2.0's, up to 25 MB and 2,000 items, with XMLParser, and repairs one that isn't well-formed with [the portable XML tree](../platforms.md#the-portable-xml-tree) (FEED_PARSE_REPAIRED).
-  A document whose first character is "{" is JSON Feed, 1.1 or 1.0, which JSONFeedParser reads, through FeedJSON, into the same ParsedFeed (format json), so it is merged, listed, and downloaded as any other; JSON that names no JSON Feed version is no feed.
+  An Atom entry's page is its alternate link, never its ID, and `xml:base` resolves Atom's relative addresses.
+  A document whose first character is "{" is JSON Feed, 1.1 or 1.0, which JSONFeedParser reads, through FeedJSON, into the same ParsedFeed (format json); JSON that names no JSON Feed version is no feed.
   The readers share the rules for choosing an enclosure (FeedEnclosure.preferred(among:otherwise:)), an untitled item's stand-in title (ParsedItem.standInTitle(from:isHTML:)), and dropping content that only repeats the summary (ParsedItem.isRepeating(_:_:)).
   FeedDiscovery takes a page's application/feed+json alternate too, never plain application/json.
   Fetch, parsing and a first merge run off the main actor to prepare the texts.
@@ -125,12 +124,16 @@ Unsubscribe writes a record and keeps the feed.
   `FeedReconciler` gives new listings their [waiting dates](library-sync-devices.md#a-feed-item-on-two-devices) before either pass trims the list.
   A deleted item takes no slot and a played item keeps its date outside the window.
   Neither is announced as new.
+  `ItemMatcher` finds an entry's item by its guid, today's or the first, else by its file's address; a guid that a listing leaves out is kept.
+  At that address another title and date make another episode, except between two without a guid, and the one it replaces stays only if the listener holds it.
+  A new item whose ID is taken gets a digest with its title and date, so no two episodes share a sync key.
   A feed that moved for good, by a permanent redirect or itunes:new-feed-url, is fetched from its new address from then on (FEED_MOVED).
+  A move that arrives by sync ends the check under way, and its caller gets one of the new address (`addressChanged(of:)`).
   `FeedCenter` sends a `FeedRefreshReport` for each feed and a `FeedRefreshSummary` for a batch.
   `refreshEnded` asks for a sweep and a pass of the [newest-N rule](feeds-interface.md).
-  The transfers and fetches wait on a FeedOnceContinuation (Feeds/FeedNetwork.swift), resumed once only, by whichever comes first, the task's end or its cancel, since a CheckedContinuation resumed twice traps.
-  A transfer or fetch cancelled before it begins throws its cancelled failure before any URLSession task exists (even offline).
-  And one cancelled between the check and the delegate is caught by URLSessionTask.resumeUnlessCancelled(otherwise:), so a cancel in the turn a download starts never leaves FeedDownloadManager.run waiting for good.
+  Transfers and fetches wait on a FeedOnceContinuation (Feeds/FeedNetwork.swift), resumed by whichever comes first, the task's end or its cancel, since a CheckedContinuation resumed twice traps.
+  One cancelled before it begins throws before any URLSession task exists, even offline.
+  One cancelled between that check and the delegate is caught by URLSessionTask.resumeUnlessCancelled(otherwise:), so no cancel leaves FeedDownloadManager.run waiting for good.
 
 ## Downloads
 <!-- id: downloads; keys: FeedDownloadManager, episode, enclosure, quit, Command-Q, partial download, queue; src: TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/Feeds/FeedDownloadManager+PartialDownloads.swift, TextMouth/Feeds/FeedTransfer.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouth/Models/FeedBookLink.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/ImportStaging.swift, TextMouth/App/QuitFinisher.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift -->
@@ -275,7 +278,7 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
 - Owner: each item's playedDate, downloadedDate, and downloadDeletedDate, in its feed's record.
 - Who may write it: ReadingStatsService.markBookFinished posts bookDidFinish, and FeedCenter marks the item whose download finished played (FEED_ITEM_PLAYED), so a finished episode or article counts among Books Finished too.
   The listener sets or clears it with markPlayed(_:of:) and markUnplayed(_:of:), and markAllPlayed(of:) sets it for every unplayed item of a feed, in one change of its record.
-  A sweep (requestSweep()) runs at launch, after each refresh, when an item plays to its end or is marked played, and whenever the books open in readers change, as when a reader closes.
+  A sweep (requestSweep()) runs at launch, after each refresh, when an item plays to its end or is marked played, and whenever the books open in readers change.
   It deletes the file of each download played at least feedDeleteDownloadsDaysAfterPlayed days ago, or the feed's own number (0 at once, -1 never), for good, with dataless files left in the cloud.
   One the listener asked for after the item had played (downloadedDate) isn't due until it plays anew (B215).
   Nor is one still to be heard here (`hasUnheardDownload`) when another device played the item, before the download arrived or after: `dateUnheardDownload(at:)` dates it behind that mark, whose clock can be ahead (FR56).
@@ -285,16 +288,16 @@ The feed downloads' progress (FR10's feed half): what each Library window's feed
     This covers open readers, exports, transcription, Edit Text and audio conversion, from the queue through cleanup (`OggConversionProgress.pendingBookIDs`).
     It covers a transcript being changed too: Clean Up, its Undo, and Delete (`TranscriptStore.rewriting`), and Attach Transcript (`TranscriptAttachments.bookIDs`, B293).
     After a day the iPhone can close a finished reader behind the Library (`closeFinishedReader`, B206), only if nothing remains to hear and no other work holds the book.
-    Both rules check again after reading cloud state and report busy books in `inUseBookIDs`.
+    Both rules check again after reading cloud state, each download against the rule too (`confirming`), and report busy books in `inUseBookIDs`.
   - never while the library's index is being recovered, never a download made before FR11 that has not moved into its feed's folder,
   - and, in a library in the cloud, only a package this Mac holds whole, as the packages' cloud states, read off the main thread first, say (packagesHeldWhole, FEED_SWEEP_LEFT_IN_CLOUD).
-  The removal goes through removeDue(_:from:by:at:putOffEvent:), which the newest-N rule shares ([List and download choice, newest-N rule](feeds-interface.md)):
+  The removal goes through removeDue(_:from:by:at:putOffEvent:confirming:), which the [newest-N rule](feeds-interface.md) shares:
   - the records and the feeds' indexes are written and waited for on the main actor (LibraryViewModel.readyFeedFilesForRemoval(of:keepingPackages:)),
   - the files are removed off the main thread, on the download manager's import queue (FeedDownloadManager.runBesideImports(_:)), inside StorageBoundary.perform as StorageWork.removingFeedDownloads,
   - so a data-directory move and a removal wait for each other (a removal held logs FEED_DOWNLOAD_DELETE_WAITING),
-  - reading TextMouthPaths.root only after any wait so it removes from the data directory as the move left it,
+  - reading TextMouthPaths.root only after any wait, as the move left it,
   - and the outcome is settled on the main actor (settleFeedFileRemovals(_:failures:)).
-  No removal races a download that restores an item into its kept package: a restore is asked for only once the item's row is on the feed's shelf, and its import then waits on that queue behind the removal.
+  No removal races a download into a kept package: it is asked for only once the item's row is on the feed's shelf, and its import then waits on that queue behind the removal.
   Each removal writes FEED_DOWNLOAD_DELETED, saying whether the package was kept and which rule removed it.
   A failed index write puts the sweep off (FEED_SWEEP_PUT_OFF), and the newest-N rule's removals (FEED_RULE_PUT_OFF), whose passes log what they asked for (FEED_RULE_DOWNLOADS) and the downloads they left in the cloud (FEED_RULE_LEFT_IN_CLOUD).
   An item whose book the library no longer lists is noted not downloaded (FEED_DOWNLOAD_FORGOTTEN), as is one In Library whose book has left the library (FEED_LIBRARY_BOOK_GONE).

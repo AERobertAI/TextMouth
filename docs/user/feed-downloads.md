@@ -33,6 +33,7 @@ When TextMouth holds more than 5 of its own downloads of a feed, as once a newer
 Like [Delete Download](feed-commands.md#delete-download-keeps-your-place), it keeps your place and bookmarks, including ones saved on another device, along with your settings and transcript.
 If the publisher changes the recording's address and keeps the episode's ID, your place still goes with it.
 This rule never removes a download you asked for, one made before the rule existed, or one on the reading list.
+It looks again just before it removes one, so what you choose meanwhile counts.
 One that is [in use](feed-commands.md#an-episodes-or-articles-commands), as while it is open in a reader or being converted, it leaves for a later pass.
 Nor does it remove, in a library in the cloud, one not wholly on this Mac.
 A download that waits or fails removes nothing.
@@ -139,6 +140,8 @@ If you press Retry while TextMouth is moving its data directory, rebuilding it, 
 The words are "TextMouth saves them once the move of its data directory ends.", "TextMouth saves them once it has finished rebuilding its data directory.", or "TextMouth saves them once it has finished moving books between folders."
 While TextMouth is opening again on another library, the row says "TextMouth is opening again on another library, so they stay unsaved in this one."
 When the save has ended, VoiceOver says "Feed subscriptions saved.", or "Retry did not succeed." if it failed again.
+Retry saves your feeds as they are then, with every change you made meanwhile.
+If TextMouth quits before it has saved what a check found, the next check reads the whole feed again, so no episode is missed.
 
 ### Quitting while episodes download
 <!-- id: feeds-quit-while-downloading; keys: Quitting TextMouth window, Command-Q, Quit Anyway, log out, shut down, resume data, three seconds; src: TextMouth/App/QuitFinisher.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift, TextMouth/Services/Feeds/FeedDownloadManager+PartialDownloads.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift -->

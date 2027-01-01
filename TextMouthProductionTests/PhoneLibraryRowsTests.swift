@@ -396,6 +396,68 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertEqual(rows.sections.first?.rows.first?.title, "Novels")
     }
 
+    /// Sync folds two same-named folders into the older one. Only the ID
+    /// changes. Activate the visible row after that publication alone,
+    /// with the ordinary list and a title search both already open.
+    func testAFoldedFolderOpensUnderItsSurvivingID() throws {
+        let local = BookFolder(name: "Schedules")
+        let model = PhoneLibraryFixture.model(books: [], folders: [local])
+        let root = PhoneLibraryFixture.rows(of: model)
+        let search = PhoneLibraryFixture.rows(of: model)
+        search.search(for: "sched")
+        let survivor = UUID()
+        let entries = SyncTestFixtures.registers([
+            SyncTestFixtures.entry(.folder(survivor, .presence), .bool(true), wall: 1),
+            SyncTestFixtures.entry(.folder(survivor, .name), .string(local.name), wall: 1),
+        ])
+        let plan = SyncFolderPlan(library: model.library, entries: entries.entries)
+        XCTAssertEqual(plan.redirect[local.id], survivor)
+        XCTAssertEqual(plan.folders.map(\.fullPath), [local.fullPath])
+        XCTAssertEqual(root.rowIDs, [.folder(local.id)])
+        XCTAssertEqual(search.rowIDs, [.folder(local.id)])
+        model.library.folders = plan.folders
+        drainMainQueue()
+        for rows in [root, search] {
+            guard case .folder(let id) = rows.rowIDs.first else { return XCTFail("No folder row") }
+            XCTAssertEqual(id, survivor)
+            XCTAssertEqual(rows.libraryFolder(id)?.fullPath, local.fullPath)
+            XCTAssertNil(rows.libraryFolder(local.id))
+            XCTAssertEqual(rows.folderRotorEntries().map(\.id), [.folder(survivor)])
+        }
+    }
+
+    /// Two feeds can use the same title and even the same item ID. The
+    /// commands on each row must still address the feed that remains.
+    func testAnIdenticalFeedReplacementChangesBothRowIDs() throws {
+        let folder = BookFolder(name: "Reports")
+        let model = PhoneLibraryFixture.model(books: [], folders: [folder])
+        var environment = FeedEnvironment.app
+        environment.records = .folder(try makeSandboxDirectory("PhoneFeedReplacement"))
+        environment.preferences = makeSandboxedPreferences("PhoneFeedReplacement")
+        environment.fetchStateFolder = nil
+        environment.finishedBooksSource = nil
+        environment.transfers = nil
+        let center = makeFeedEngine(on: environment)
+        model.feedEngine = center
+        let url = try XCTUnwrap(URL(string: "https://example.org/reports"))
+        let now = Date()
+        let old = Feed(feedURL: url, folderID: folder.id, subscribedDate: now)
+        let new = Feed(feedURL: url, folderID: folder.id, subscribedDate: now)
+        let item = FeedItem(id: "one", title: "Timetables", firstSeen: now)
+        center.store.add(FeedRecord(feed: old, items: [item]))
+        let root = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(category: .allItems, folderPath: ""))
+        let child = PhoneLibraryFixture.rows(of: model, at: LibraryLocation(category: .folders, folderPath: folder.fullPath))
+        XCTAssertTrue(root.contains(.feed(old.id)))
+        XCTAssertTrue(child.contains(.feedItem(feedID: old.id, itemID: item.id)))
+        center.store.remove(old.id)
+        center.store.add(FeedRecord(feed: new, items: [item]))
+        drainMainQueue()
+        XCTAssertTrue(root.contains(.feed(new.id)))
+        XCTAssertTrue(child.contains(.feedItem(feedID: new.id, itemID: item.id)))
+        XCTAssertFalse(root.contains(.feed(old.id)))
+        XCTAssertFalse(child.contains(.feedItem(feedID: old.id, itemID: item.id)))
+    }
+
     /// A folder's count changing is a change of the list.
     func testAFolderCountChangeRepublishes() throws {
         let model = PhoneLibraryFixture.model(
@@ -456,6 +518,69 @@ final class PhoneLibraryRowsTests: XCTestCase {
     }
 
     // MARK: - Searching
+
+    /// Run on both platforms. A moved article is already an ordinary
+    /// book. Searching its title must not give it a second Open action.
+    func testTitleSearchCountsEachFeedItemOnceAfterAMoveToLibrary() async throws {
+        let folder = BookFolder(name: "Weekly reports")
+        let url = try XCTUnwrap(URL(string: "https://reports.example/feed.xml"))
+        var feed = Feed(feedURL: url, folderID: folder.id, subscribedDate: Date())
+        feed.title = folder.name
+        let moved = PhoneLibraryFixture.book("Fares and tickets")
+        var download = PhoneLibraryFixture.book("Fares by route")
+        download.feedLink = FeedBookLink(feedID: feed.id, itemID: "saved")
+        let library = PhoneLibraryFixture.model(books: [moved, download], folders: [folder])
+        let sandbox = try makeSandboxDirectory("PhoneFeedSearch")
+        var environment = FeedEnvironment.app
+        environment.records = .folder(sandbox.appendingPathComponent("records"))
+        environment.downloadsFolder = sandbox.appendingPathComponent("downloads")
+        environment.resumeFolder = sandbox.appendingPathComponent("resume")
+        environment.fetchStateFolder = nil
+        environment.finishedBooksSource = nil
+        environment.transfers = nil
+        environment.preferences = makeSandboxedPreferences("PhoneFeedSearch")
+        let center = makeFeedEngine(on: environment)
+        library.feedEngine = center
+        await center.start(library: library)?.value
+        center.store.add(FeedRecord(feed: feed, items: [
+            FeedItem(id: "moved", title: moved.title, firstSeen: Date(), state: .inLibrary(bookID: moved.id)),
+            FeedItem(id: "saved", title: download.title, firstSeen: Date(), state: .downloaded(bookID: download.id)),
+            FeedItem(id: "online", title: "Fares next year", firstSeen: Date()),
+        ]))
+        let rows = PhoneLibraryFixture.rows(of: library)
+        rows.search(for: "fares")
+        XCTAssertEqual(Set(rows.rowIDs), [.book(moved.id), .book(download.id), .feedItem(feedID: feed.id, itemID: "online")])
+        XCTAssertEqual(rows.rowIDs.count, 3)
+        XCTAssertEqual(rows.searchAnnouncement, "1 book, 2 articles")
+        XCTAssertEqual(Set(rows.listedBookIDs), [moved.id, download.id])
+
+        // A batch and a single update must preserve the same commands,
+        // including the absence of the feed's commands on the moved book.
+        await waitForMainQueueTurnAsync()
+        let before = rows.sections.flatMap(\.rows).map(\.commands)
+        let builds = rows.buildCount
+        let saved = try XCTUnwrap(rows.row(.book(download.id)))
+        XCTAssertTrue(saved.commands.contains { $0.action == .feedItem(.deleteDownload) })
+        library.openBookIDs = [moved.id, download.id]
+        await waitForMainQueueTurnAsync()
+        XCTAssertTrue(rows.row(.book(download.id))?.label.contains(LibrarySubviewWording.nowReading) == true)
+        XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.commands), before)
+        library.openBookIDs = [moved.id]
+        await waitForMainQueueTurnAsync()
+        XCTAssertEqual(rows.row(.book(download.id)), saved)
+        XCTAssertEqual(rows.buildCount, builds)
+
+        // A downloaded book is outside the ordinary Books section, but
+        // a Reading List change must still refresh its label and actions.
+        library.library.readingList = ReadingList(bookIDs: [download.id])
+        await waitForMainQueueTurnAsync()
+        let added = try XCTUnwrap(rows.row(.book(download.id)))
+        XCTAssertTrue(added.commands.contains { $0.action == .removeFromReadingList })
+        XCTAssertFalse(added.commands.contains { $0.action == .addToReadingList })
+        library.library.readingList = ReadingList(bookIDs: [])
+        await waitForMainQueueTurnAsync()
+        XCTAssertEqual(rows.row(.book(download.id)), saved)
+    }
 
     /// A search at the top of a library kept in folders finds the books in
     /// its folders, and the folders whose names hold the text, and the
@@ -647,6 +772,45 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
     // MARK: - Moves and Removal
 
+    /// A shortcut refused in a title search and a previously offered row
+    /// action delivered after the search began must leave every book in
+    /// place, including the ones the listener cannot hear in the results.
+    func testSearchCannotReorderAHiddenListOrManualFolder() throws {
+        var random = SeededGenerator(state: 409)
+        let books = ["Talk 1", "Tuesday", "Talk 2", "Wednesday", "Talk 3"].enumerated().map {
+            PhoneLibraryFixture.book($0.element, order: $0.offset)
+        }
+        let model = PhoneLibraryFixture.model(books: books, readingList: books.map(\.id))
+        model.library.folderSortSettings[""] = FolderSortSetting(sortField: .manual, sortAscending: true)
+        let rows = PhoneLibraryFixture.rows(of: model)
+        for step in 0..<32 {
+            // A fresh order between searches represents a reload or an
+            // edit in another window. Check both orders, whichever is shown.
+            let list = step == 0 ? books : books.shuffled(using: &random)
+            let folder = step == 0 ? books : books.shuffled(using: &random)
+            model.library.readingList = ReadingList(bookIDs: list.map(\.id))
+            model.library.books = folder.enumerated().map { index, original in
+                var book = original
+                book.manualSortOrder = index
+                return book
+            }
+            let reading = step.isMultiple(of: 2)
+            rows.show(LibraryLocation(category: reading ? .readingList : .folders, folderPath: ""))
+            rows.search(for: "Talk")
+            let id = try XCTUnwrap(rows.listedBookIDs.dropFirst().first)
+            let book = try XCTUnwrap(model.bookByID(id))
+            let direction = step == 0 || Bool.random(using: &random) ? -1 : 1
+            let actions = try XCTUnwrap(rows.row(.book(id))).commands.map(\.action)
+            XCTAssertFalse(actions.contains(.moveUp) || actions.contains(.moveDown))
+            XCTAssertEqual(rows.moveRefusal(on: .book(id), direction: direction), PhoneRowWording.clearSearchToMove)
+            XCTAssertEqual(rows.move(book, direction: direction), PhoneRowWording.clearSearchToMove)
+            XCTAssertEqual(model.readingList.bookIDs, list.map(\.id))
+            XCTAssertEqual(model.library.books.map(\.manualSortOrder), folder.indices.map { Optional($0) })
+            rows.search(for: "")
+            XCTAssertEqual(rows.listedBookIDs, (reading ? list : folder).map(\.id))
+        }
+    }
+
     /// In a folder in manual order, rows offer Move Up and Move Down where
     /// the book can move.
     func testManualOrderOffersMoves() throws {
@@ -769,6 +933,50 @@ final class PhoneLibraryRowsTests: XCTestCase {
     }
 
     // MARK: - What Changes One Row by Itself (DR27, FR43, FU60)
+
+    /// Count visits directly. A batch sees each entry at most once, a
+    /// single change none after its own, and both take the first match.
+    /// Print both costs beside the FU60 timings without a speed limit.
+    func testOnePassForAThousandChangedFeedBooks() throws {
+        let feed = UUID()
+        let books = (0..<1_000).map { PhoneLibraryFixture.audiobook("Recording \($0)") }
+        let entries = books.map { book in
+            FeedFolderEntry.book(book, actions: [FeedItemAction(
+                command: .markPlayed, feedID: feed, itemID: book.title, itemTitle: book.title,
+                isArticle: false, title: "Mark Played"
+            )])
+        }
+        let ids = Set(books.map(\.id))
+        let middle = try XCTUnwrap(books.dropFirst(500).first)
+        let clock = ContinuousClock()
+        var visits = 0
+        let counted = entries.lazy.map { entry in
+            visits += 1
+            return entry
+        }
+        let start = clock.now
+        let single = PhoneFeedRows.actionsByBook(for: [middle.id], in: counted)
+        let singleTime = clock.now - start
+        XCTAssertEqual(visits, 501)
+        XCTAssertEqual(single[middle.id]?.map(\.command), [.markPlayed])
+
+        visits = 0
+        let batchStart = clock.now
+        let all = PhoneFeedRows.actionsByBook(for: ids, in: counted)
+        let batchTime = clock.now - batchStart
+        XCTAssertEqual(visits, 1_000)
+        XCTAssertEqual(all.count, ids.count)
+        XCTAssertEqual(all[middle.id], single[middle.id])
+        print("PHONE_ROWS_TIMING: 1,000 feed books, single \(singleTime), batch \(batchTime)")
+
+        // Ask for a missing ID too, so both copies are visited even if
+        // collection stops as soon as every requested ID is found.
+        let repeated = entries + [.book(middle, actions: [])]
+        let subset = PhoneFeedRows.actionsByBook(for: [UUID(), middle.id], in: repeated)
+        XCTAssertEqual(subset, single)
+        let reversed = PhoneFeedRows.actionsByBook(for: [UUID(), middle.id], in: repeated.reversed())
+        XCTAssertEqual(reversed, [middle.id: []])
+    }
 
     /// A transcribed audiobook's row says Transcribed after its title, as the Mac's does, and offers Retranscribe
     /// Audio… and Delete Transcript…; one being transcribed says Transcribing. Each change of the rows' store of

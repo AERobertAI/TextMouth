@@ -577,16 +577,14 @@ struct TextDraftDestination: View {
     var body: some View {
         let name = RecordingWording.folderLabel
         let folder = RecordingWording.folderName(model.folderPath)
-        Group {
-            #if os(iOS)
-            // In place of `LabeledContent`, whose value iOS draws in gray.
-            PhoneValueRow(name: name, value: folder)
-            #else
-            LabeledContent(name, value: folder)
-            #endif
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(SentenceWording.commaJoined([name, folder]))
+        #if os(iOS)
+        // In place of `LabeledContent`, whose value iOS draws in gray.
+        PhoneValueRow(name: name, value: folder).readAsOneElement()
+        #else
+        // A text of its own for VoiceOver, as the Location row of Settings has (B502), and no label on the row.
+        LabeledContent(name, value: folder)
+            .accessibilityRepresentation { Text(verbatim: SentenceWording.commaJoined([name, folder])) }
+        #endif
         OperationFailureNotice(message: model.draftFailure)
     }
 }

@@ -25,6 +25,8 @@ Once you create a folder it stays in the Library even if you cancel Add Feed.
 - A Feeds section lists each feed in one row, in the Mac's words: its title, Feed, its episodes counted, and its last check.
   The Library view sheet offers Feeds, and any view that lists feeds, once there is a feed.
 - Opening a feed's row opens its folder, which lists its episodes or articles, newest first, under a heading that counts them, with a summary line after the last row; Back returns focus to the feed's row.
+- Searching the Library by title also finds listed episodes and articles, downloaded or not, under their feed's title.
+  One you moved to the Library is found once, as a book.
 - An episode's row says its state in the Mac's words ("Not Downloaded", "Downloading", "Waiting to Download", "Download Failed", "In Library"), "Played" once you have heard it, and the place you stopped at; a downloaded one has its book's row.
   If you stopped on the Mac, the [place and bookmark count](feeds.md#a-feeds-folder-and-its-episodes) can reach the row while the iPhone still says "Not Downloaded".
   A double tap opens an episode in the reader, downloading it first when it isn't here; the reader opening says that download's end.

@@ -129,9 +129,8 @@ struct AudioEditSaveOutcome: Equatable, Sendable {
     /// Whether anything was rendered: false when the file already held
     /// every applied edit.
     let rendered: Bool
-    /// Whether the file was written without its chapter markers, their
-    /// marker list refused (FMT11), which the save then says.
-    var chapterMarkersLeftOut = false
+    /// What the encoder could not include, before the editor reloads the file.
+    var chapterLoss: AudioEditRenderer.ChapterLoss?
 }
 
 extension LibraryViewModel {
@@ -233,7 +232,7 @@ extension LibraryViewModel {
                 audioFile: saved.render.audioFile,
                 duration: saved.render.duration,
                 rendered: saved.render.rendered,
-                chapterMarkersLeftOut: saved.render.chapterMarkersLeftOut
+                chapterLoss: saved.render.chapterLoss
             )
         }
         haveSharingBooksFollow(library.books[row], toFile: saved.bookFilePath, index: analysis, editedHash: saved.hash)
@@ -281,7 +280,7 @@ extension LibraryViewModel {
             audioFile: saved.render.audioFile,
             duration: saved.render.duration,
             rendered: true,
-            chapterMarkersLeftOut: saved.render.chapterMarkersLeftOut
+            chapterLoss: saved.render.chapterLoss
         )
     }
 
