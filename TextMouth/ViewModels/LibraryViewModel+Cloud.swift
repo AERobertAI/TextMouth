@@ -1401,7 +1401,8 @@ final class LibraryCloudCommands {
             self != .keptBookRefresh && self != .allBooks
         }
 
-        /// Whether the books' words, as the reading list's notice says them, are the quiet ones.
+        /// Whether nobody asked for the books just now: a refresh or a sync found them missing. The reading list's notice
+        /// then has its quiet words, and each book asks at its turn whether it may still download.
         var isQuiet: Bool {
             self == .keptBookRefresh || self == .allBooks
         }
@@ -1509,9 +1510,10 @@ final class LibraryCloudCommands {
             states.endDownload(of: bookID)
         }
         guard let book = library.bookByID(bookID) else { return nil }
-        // "All books" goes on only while it is still the choice and the path does not cost: Wi-Fi lost, Low Data
-        // Mode turned on, or the choice changed while earlier books downloaded, stops the books still queued.
-        if origin == .allBooks, pathIsCostly() || booksChoice() != .allBooks {
+        // What nobody asked for just now goes on only while it is wanted and the path does not cost: Wi-Fi lost, Low Data
+        // Mode turned on, or the choice changed while earlier books downloaded, stops the books still queued. In a
+        // library in a cloud folder the network is its service's affair.
+        if origin.isQuiet, !isStillWanted(book, in: library, origin: origin) || (!states.isCloudLibrary && pathIsCostly()) {
             states.record(.inCloud, for: bookID)
             return nil
         }

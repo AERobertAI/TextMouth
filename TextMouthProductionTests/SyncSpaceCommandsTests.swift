@@ -678,6 +678,29 @@ final class SyncSpaceCommandsTests: XCTestCase {
         XCTAssertNil(fixture.commands.downloadMissingBooks(in: fixture.model))
     }
 
+    /// So do the books kept on all devices: with Low Data Mode turned on, or no longer kept, while the first downloads, the
+    /// second stays in the cloud (B444). What the listener asked for goes on, whatever the path costs.
+    func testAKeptBookInTheQueueAsksForThePathAndTheChoiceAgain() async {
+        for change in ["path", "choice", "asked for"] {
+            let books = [cloudTestBook("One"), cloudTestBook("Two")]
+            let fixture = SpaceFixture(books: books, recorded: .inCloud)
+            fixture.kept.setSyncedBooks(Set(books.map(\.id)))
+            fixture.fake.scriptDownload(of: books[0].id, steps: [], holdsOpen: true)
+            let task = change == "asked for" ? fixture.commands.download(books, in: fixture.model, from: nil)
+                : fixture.commands.downloadEvictedKeptBooks(in: fixture.model, afterSync: true)
+            let began = await eventually(timeout: 10) { fixture.fake.downloadsStarted == [books[0].id] }
+            XCTAssertTrue(began, change)
+
+            if change == "choice" { fixture.kept.setSyncedBooks([books[0].id]) } else { fixture.costly.value = true }
+            fixture.fake.finishHeldDownload(of: books[0].id)
+            await task?.value
+
+            XCTAssertEqual(fixture.states.state(of: books[0].id), .downloaded, change)
+            XCTAssertEqual(fixture.states.state(of: books[1].id), change == "asked for" ? .downloaded : .inCloud, change)
+            XCTAssertEqual(fixture.fake.downloadsStarted.count, change == "asked for" ? 2 : 1, change)
+        }
+    }
+
     /// A person's Remove Download on a path that costs asks for no download: it says the copy needs Wi-Fi.
     func testRemoveDownloadOnACostlyPathDoesNotDownloadToProve() async {
         let book = cloudTestBook()
