@@ -394,7 +394,7 @@ final class BrailleImportTests: XCTestCase {
         let url = try makeSandboxDirectory("BrailleImportBook").appendingPathComponent("book.\(kind == .pef ? "pef" : "brf")")
         switch kind {
         case .pef:
-            let metadata = PEFMetadata(title: "Grade Two Sample", author: "Test Author", language: "en",
+            let metadata = PEFMetadata(title: "Grade Two Sample", authors: ["Test Author"], language: "en",
                                        identifier: "urn:uuid:5b0a3f6e-6c1d-4a35-9d57-0e2f6a1b7c10", date: "2026-10-20")
             try BrailleDocumentWriter.pef(of: blocks, metadata: metadata, options: options, workingIn: work).write(to: url)
         default:

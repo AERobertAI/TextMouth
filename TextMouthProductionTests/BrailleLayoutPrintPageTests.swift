@@ -197,7 +197,7 @@ final class BrailleLayoutPrintPageTests: XCTestCase {
         _ pages: [[String]], format: BraillePageFormat, code: EnglishBrailleCode? = .unified,
         file: StaticString = #filePath, line: UInt = #line
     ) throws -> BrailleStructure {
-        let metadata = PEFMetadata(title: "Test", author: "", language: "en", identifier: "test", date: "2026-12-26")
+        let metadata = PEFMetadata(title: "Test", language: "en", identifier: "test", date: "2026-12-26")
         let brf = try BrailleFileReader.pages(fromASCII: BrailleFileWriter.brf(pages: pages), kind: .brf)
         let pef = try BrailleFileReader.pages(fromPEF: BrailleFileWriter.pef(pages: pages, metadata: metadata, format: format))
         let read = BraillePageAnalyzer.structure(of: brf, code: code)

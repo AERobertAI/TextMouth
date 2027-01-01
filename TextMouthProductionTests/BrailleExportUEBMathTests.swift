@@ -381,7 +381,7 @@ final class BrailleExportUEBMathTests: XCTestCase {
         )
         let blocks = BrailleExportBlocks.printBlocks(of: document)
         XCTAssertTrue(blocks.allSatisfy { $0.equations.isEmpty })
-        let meta = PEFMetadata(title: "Plain Book", author: "", language: "en", identifier: "sample", date: "2026-12-29")
+        let meta = PEFMetadata(title: "Plain Book", language: "en", identifier: "sample", date: "2026-12-29")
         let folder = try makeSandboxDirectory("ByteIdentical")
         let format = BraillePageFormat(linesPerPage: 12, numbersPages: false)
         let samples = [

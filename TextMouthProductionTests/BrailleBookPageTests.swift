@@ -430,7 +430,7 @@ final class BrailleBookPageTests: XCTestCase {
         let blank = ["", ""]
         let pef = try BrailleFileWriter.pef(
             pages: [[cells("  ,ONE4"), numberRow("#A")], blank, [cells("  ,TWO4"), numberRow("#B")], blank],
-            metadata: PEFMetadata(title: "Two Sided", author: "", language: "en", identifier: "urn:uuid:two-sided", date: "2026-10-24"),
+            metadata: PEFMetadata(title: "Two Sided", language: "en", identifier: "urn:uuid:two-sided", date: "2026-10-24"),
             format: BraillePageFormat()
         )
         let url = try makeSandboxDirectory("BraillePageLabels").appendingPathComponent("two-sided.pef")

@@ -24,15 +24,13 @@ enum BrailleLineEnd: Equatable, Hashable, Sendable {
 
 // MARK: - PEF metadata
 
-/// What a PEF says about its book (FMT22).
+/// What a PEF says about its book (FMT22). What the library doesn't know
+/// is left out: an invented language would pick the wrong voice on importing
+/// the file again (B427), and the day of the export would come back as the
+/// day the book was published.
 struct PEFMetadata: Equatable, Sendable {
     var title: String
     var authors: [String] = []
-    /// Preserve the single-credit interface for callers without a list.
-    var author: String {
-        get { authors.joined(separator: ", ") }
-        set { authors = newValue.isEmpty ? [] : [newValue] }
-    }
     var publisher: String?
     var contributors: [String] = []
     var subjects: [String] = []
@@ -40,20 +38,11 @@ struct PEFMetadata: Equatable, Sendable {
     /// The print edition from which this braille file was made.
     var sourceISBN: String?
     /// A BCP 47 language tag, such as "en".
-    var language: String
+    var language: String?
     /// A unique identifier, such as "urn:uuid:" and a UUID.
     var identifier: String
-    /// Publication date, or the day the export was made when unknown.
-    var date: String
-
-    /// The head of a PEF made with a single credit or none.
-    init(title: String, author: String, language: String, identifier: String, date: String) {
-        self.title = title
-        self.language = language
-        self.identifier = identifier
-        self.date = date
-        self.author = author
-    }
+    /// The book's publication date.
+    var date: String?
 }
 
 // MARK: - Writers
@@ -187,9 +176,9 @@ enum BrailleFileWriter {
     /// else, and an eight-dot cell but the escape backslash is refused),
     /// tabs indent, and every line ends in LF.
     ///
-    /// The head holds the metadata, each text XML-escaped; an empty author
-    /// leaves out `dc:creator`. The volume's size is `format` held to its
-    /// ranges, as the layout holds it.
+    /// The head holds the metadata, each text XML-escaped, and no element
+    /// for a blank one. The volume's size is `format` held to its ranges, as
+    /// the layout holds it.
     /// - Throws: `EightDotCell`, as `brf(pages:lineEnd:)` does.
     static func pef(pages: [[String]], metadata: PEFMetadata, format: BraillePageFormat) throws -> Data {
         // Every PEF metadata value goes into element text, so quotes stay.
@@ -207,32 +196,21 @@ enum BrailleFileWriter {
             "\t\t\t<dc:identifier>\(escaped(metadata.identifier))</dc:identifier>",
             "\t\t\t<dc:title>\(escaped(metadata.title))</dc:title>",
         ]
-        // A book without an author has no creator element (an empty one is
-        // an empty name, which a reader would show as one).
-        for name in metadata.authors where !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            lines.append("\t\t\t<dc:creator>\(escaped(name))</dc:creator>")
+        /// An element of the head for each of `values` that says something:
+        /// an empty creator is an empty name, which a reader would show.
+        func property(_ name: String, _ values: [String?]) {
+            for value in values.compactMap({ $0?.nonBlank }) {
+                lines.append("\t\t\t<dc:\(name)>\(escaped(value))</dc:\(name)>")
+            }
         }
-        if let publisher = metadata.publisher {
-            lines.append("\t\t\t<dc:publisher>\(escaped(publisher))</dc:publisher>")
-        }
-        for name in metadata.contributors {
-            lines.append("\t\t\t<dc:contributor>\(escaped(name))</dc:contributor>")
-        }
-        for subject in metadata.subjects {
-            lines.append("\t\t\t<dc:subject>\(escaped(subject))</dc:subject>")
-        }
-        if let text = metadata.bookDescription {
-            lines.append("\t\t\t<dc:description>\(escaped(text))</dc:description>")
-        }
-        lines.append("\t\t\t<dc:date>\(escaped(metadata.date))</dc:date>")
-        if let source = metadata.sourceISBN {
-            lines.append("\t\t\t<dc:source>\(escaped(source))</dc:source>")
-        }
-        // The PEF head allows no language. An invented default would
-        // pick the wrong voice on importing the file again (B427).
-        if !metadata.language.isEmpty {
-            lines.append("\t\t\t<dc:language>\(escaped(metadata.language))</dc:language>")
-        }
+        property("creator", metadata.authors)
+        property("publisher", [metadata.publisher])
+        property("contributor", metadata.contributors)
+        property("subject", metadata.subjects)
+        property("description", [metadata.bookDescription])
+        property("date", [metadata.date])
+        property("source", [metadata.sourceISBN])
+        property("language", [metadata.language])
         lines += [
             "\t\t</meta>",
             "\t</head>",
