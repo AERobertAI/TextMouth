@@ -446,7 +446,7 @@ class Summary:
     warnings: Tuple[Tuple[str, str, str], ...] = ()  # (path from the checkout's top, line, message): make check's
     crash: Optional[str] = None
     retried: Tuple[str, ...] = ()              # "RETRIED Class.test passed on try 2 of 3" (or skipped), one per test
-    succeeded: bool = False                    # "** TEST SUCCEEDED **" (or "TEST EXECUTE SUCCEEDED") seen
+    succeeded: bool = False                    # what xcodebuild's verdicts say of the run (_run_succeeded)
     tail: Tuple[str, ...] = ()                 # last log lines, shown when nothing else explains a failure
     log_path: Optional[str] = None             # set by the caller
     elapsed: Optional[float] = None            # seconds, set by the caller
@@ -470,6 +470,9 @@ _COMPILE_ERROR = re.compile(r"^(/.+?\.(?:swift|c|h|m|mm|cpp|cc|hpp|modulemap)):(
 # line starting at "error:".
 _BARE_ERROR = re.compile(r"^(?:[\w+.-]+: )?(?:fatal )?error: (?!Error Domain=)(.*)$")
 _CRASH = re.compile(r"crashed|Restarting after unexpected exit, crash, or test timeout")
+# xcodebuild's own verdict: `test` prints TEST SUCCEEDED or TEST FAILED, `test-without-building` (the --repeat runs, and the
+# two runs of bundles_beside.py) the same with EXECUTE.
+_VERDICT = re.compile(r"\*\* TEST (?:EXECUTE )?(?:SUCCEEDED|FAILED) \*\*")
 # The build wrapper copies the agent's unread board messages into the log
 # (bbs.py's describe_message): a header "#2491 finding from a to b, 10:02:11
 # 17 Oct: topic", then the reply, files, and body lines, each indented two
@@ -515,6 +518,15 @@ def _swift_warnings(text: str, root: Path) -> Tuple[Tuple[str, str, str], ...]:
     return tuple(dict.fromkeys(parts))
 
 
+def _run_succeeded(verdicts: Sequence[str]) -> bool:
+    """Whether a log's `verdicts` (_VERDICT, in their order) say that its run passed. The last one is the run's: a log joined
+    from shards holds each shard's and closes with its own, which is a failure when a shard is missing (TL135). Two runs
+    beside each other have a TEST EXECUTE verdict each and none together, so there a failed first one counts too."""
+    if not verdicts or "SUCCEEDED" not in verdicts[-1]:
+        return False
+    return "EXECUTE" not in verdicts[-1] or "** TEST EXECUTE FAILED **" not in verdicts
+
+
 def _executed_without_tries(line: str, tests: int, skipped: int, failures: int) -> str:
     """`line` (an Executed line) with the counts of the tests' final outcomes in place of xcodebuild's, which
     count every try of a retried test; its times are kept."""
@@ -544,7 +556,7 @@ def summarize_log(text: str, root: Path) -> Summary:
     failed_order: List[str] = []
     errors: Dict[Tuple[str, str, str], None] = {}
     crash = None
-    succeeded = False
+    verdicts: List[str] = []
     # make check's rule reads the warnings from the log as it was written.
     written, text = text, app_log_lines.rejoin(text)
     lines = text.splitlines()
@@ -554,9 +566,9 @@ def summarize_log(text: str, root: Path) -> Summary:
         if match:
             executed_line, executed, failures = match.group(1).strip(), int(match.group(2)), int(match.group(3))
             continue
-        # `test` prints TEST SUCCEEDED; `test-without-building` (the --repeat runs) TEST EXECUTE SUCCEEDED.
-        if "** TEST SUCCEEDED **" in line or "** TEST EXECUTE SUCCEEDED **" in line:
-            succeeded = True
+        match = _VERDICT.search(line)
+        if match:
+            verdicts.append(match.group())
             continue
         match = _TEST_ERROR.match(line)
         if match:
@@ -614,7 +626,7 @@ def summarize_log(text: str, root: Path) -> Summary:
     return Summary(
         executed_line=executed_line, executed=executed, failures=failures, retried=retried,
         failed_tests=failed_tests, errors=tuple(errors), warnings=_swift_warnings(written, root),
-        crash=crash, succeeded=succeeded,
+        crash=crash, succeeded=_run_succeeded(verdicts),
         tail=tuple(l.strip() for l in lines if l.strip())[-3:])
 
 
