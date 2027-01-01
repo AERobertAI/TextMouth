@@ -42,20 +42,24 @@ final class PhoneFileEditorDrafts: Sendable {
     private let folder: @Sendable () -> URL
     /// The one queue every draft is read, written, and removed on.
     private let queue: DispatchQueue
+    /// Tests can fail a single replacement without filling the disk.
+    private let writeFile: @Sendable (Data, URL) throws -> Void
 
     /// Drafts kept in the folder `folder` gives.
     init(
         queue: DispatchQueue = DispatchQueue(label: "com.textmouth.phone-file-editor-drafts", qos: .userInitiated), // l10n: no (a queue's name)
+        writeFile: @escaping @Sendable (Data, URL) throws -> Void = { try SavedFile.write($0, to: $1) },
         folder: @escaping @Sendable () -> URL
     ) {
         self.queue = queue
+        self.writeFile = writeFile
         self.folder = folder
     }
 
     /// Reopening an editor waits behind the last draft in this home.
     func forHome(_ home: LibraryHome) -> PhoneFileEditorDrafts {
         guard home != .shared else { return self }
-        return PhoneFileEditorDrafts(queue: home.writes) { home.localFolder(MachineLocalPaths.editorDrafts) }
+        return PhoneFileEditorDrafts(queue: home.writes, writeFile: writeFile) { home.localFolder(MachineLocalPaths.editorDrafts) }
     }
 
     // MARK: Keeping
@@ -65,18 +69,18 @@ final class PhoneFileEditorDrafts: Sendable {
     /// wait for this write to finish without blocking the main actor.
     func keep(
         _ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind,
-        completion: @escaping @Sendable () -> Void = {}
+        completion: @escaping @Sendable (String?) -> Void = { _ in }
     ) {
         queue.async { [self] in
-            write(text, openedDigest: openedDigest, for: kind)
-            completion()
+            completion(write(text, openedDigest: openedDigest, for: kind))
         }
     }
 
     /// Keeps `text` as the draft of `kind` before returning, after whatever
     /// was asked before it: for the moment TextMouth goes to the background,
     /// after which iOS may end it at any time.
-    func keepNow(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) {
+    @discardableResult
+    func keepNow(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) -> String? {
         queue.sync { write(text, openedDigest: openedDigest, for: kind) }
     }
 
@@ -97,6 +101,8 @@ final class PhoneFileEditorDrafts: Sendable {
     enum Restoration: Sendable {
         case editable(PhoneFileEditorDraft)
         case oversized(bytes: Int)
+        /// A regular file that could not be decoded is still recoverable.
+        case unreadable
 
         /// Only a draft within the limit has text in memory.
         var editableDraft: PhoneFileEditorDraft? {
@@ -162,16 +168,18 @@ final class PhoneFileEditorDrafts: Sendable {
         folder().appendingPathComponent(Self.fileName(for: kind) + ".opened")
     }
 
-    /// Writes the draft's two files, each in one step: the digest first, so
-    /// a text never stands beside the digest of an older draft. A write that
-    /// fails is logged, by what failed alone, never by the text.
-    private func write(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) {
+    /// Commit the words first. A full disk must never give an older draft
+    /// a newer baseline, hiding the warning that Save will replace a change.
+    /// If only the small sidecar fails, the new words are still recoverable.
+    private func write(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) -> String? {
         do {
             try FileManager.default.createDirectory(at: folder(), withIntermediateDirectories: true)
-            try SavedFile.write(Data(openedDigest.utf8), to: openedDigestURL(for: kind))
-            try SavedFile.write(Data(text.utf8), to: textURL(for: kind))
+            try writeFile(Data(text.utf8), textURL(for: kind))
+            try writeFile(Data(openedDigest.utf8), openedDigestURL(for: kind))
+            return nil
         } catch {
             DiagnosticLog.event(.storage, "EDITOR_DRAFT_NOT_KEPT: \(Self.fileName(for: kind)): \(error.localizedDescription)") // l10n: no (debug log text)
+            return error.localizedDescription
         }
     }
 
@@ -197,7 +205,7 @@ final class PhoneFileEditorDrafts: Sendable {
         guard let count = byteCount(of: kind) else { return nil }
         guard count <= limit else { return .oversized(bytes: count) }
         guard let bytes = try? SmallTextFile.data(at: textURL(for: kind), byteLimit: limit), bytes.count == count,
-              let text = ContentMarkdown.exactText(of: bytes) else { return nil }
+              let text = ContentMarkdown.exactText(of: bytes) else { return .unreadable }
         // A missing or damaged digest must never cost the person the text.
         let digest = try? SmallTextFile.data(at: openedDigestURL(for: kind), byteLimit: 1024)
         return .editable(PhoneFileEditorDraft(text: text, openedDigest: digest.flatMap { String(data: $0, encoding: .utf8) }))

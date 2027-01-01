@@ -205,7 +205,14 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// What the screen says above the text: the explanation it opened with,
     /// then why the last save was refused. Static text, so VoiceOver and a
     /// braille display read it where it is, as often as wanted.
-    @Published private(set) var notice: String?
+    @Published private var message: String?
+    /// A failed safety copy must not hide a changed-file warning or a
+    /// refused save. Keep both readable until a retry succeeds.
+    @Published private var draftFailure: String?
+    var notice: String? {
+        guard let draftFailure else { return message }
+        return SentenceWording.joined([draftFailure, message].compactMap { $0 })
+    }
     /// Save, or the copy made for sharing, blocks another action until it finishes.
     @Published private(set) var isSaving = false
     /// Whether Cancel's question about the changes is up.
@@ -232,6 +239,8 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// Whether a change is waiting to be kept, so that a burst of typing
     /// asks for one write.
     private var isDraftWaiting = false
+    /// An earlier timer's reply can arrive after a synchronous suspension.
+    private var draftRevision = 0
     /// If typing continued during Save, compare against the text just
     /// taken, even when Undo gets all the way back to the opening text.
     private var savedText: String?
@@ -263,19 +272,19 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         self.waitToKeepDraft = waitToKeepDraft
         self.announce = announce
         self.finished = finished
-        if case .oversized(let bytes) = draft {
-            recoveryNotice = PhoneFileEditorWording.oversizedDraft(bytes: bytes)
-        } else {
-            recoveryNotice = document.recoveryNotice
+        switch draft {
+        case .oversized(let bytes): recoveryNotice = PhoneFileEditorWording.oversizedDraft(bytes: bytes)
+        case .unreadable: recoveryNotice = PhoneFileEditorWording.recoverDraft
+        case .editable, nil: recoveryNotice = document.recoveryNotice
         }
         if let recoveryNotice {
             openingText = document.text
-            notice = recoveryNotice
+            message = recoveryNotice
             return
         }
         let editable = draft?.editableDraft
         openingText = editable?.text ?? document.text
-        notice = Self.openingNotice(of: document, restoring: editable)
+        message = Self.openingNotice(of: document, restoring: editable)
         // Opening a draft over newer saved text is no permission to replace
         // that text. Even an immediate suspension must preserve the warning.
         if let original = editable?.openedDigest { openedDigest = original }
@@ -327,14 +336,35 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     private func keepDraft(waiting: Bool) {
         guard let drafts, !isClosed, !isRecoveringDraft, let text = currentText() else { return }
         guard isSaving || hasChanges(in: text) else {
+            draftRevision += 1
+            draftFailure = nil
             drafts.remove(document.kind)
             return
         }
+        keep(text, in: drafts, waiting: waiting)
+    }
+
+    /// Queue writes in the order of the edits. Only the newest report
+    /// belongs to the text now on screen.
+    private func keep(_ text: String, in drafts: PhoneFileEditorDrafts, waiting: Bool) {
+        draftRevision += 1
+        let revision = draftRevision
         if waiting {
-            drafts.keepNow(text, openedDigest: openedDigest, for: document.kind)
+            reportDraft(drafts.keepNow(text, openedDigest: openedDigest, for: document.kind), revision: revision)
         } else {
-            drafts.keep(text, openedDigest: openedDigest, for: document.kind)
+            drafts.keep(text, openedDigest: openedDigest, for: document.kind) { [weak self] failure in
+                Task { @MainActor in self?.reportDraft(failure, revision: revision) }
+            }
         }
+    }
+
+    /// A persistent failure is spoken once, even across repeated retries.
+    private func reportDraft(_ failure: String?, revision: Int) {
+        guard !isClosed, revision == draftRevision else { return }
+        let warning = failure.map { SentenceWording.joined([TextInputWording.draftFailed, $0]) }
+        guard warning != draftFailure else { return }
+        draftFailure = warning
+        if let warning { announce(warning) }
     }
 
     /// Compare the bytes that Save writes. Swift's String equality treats
@@ -357,15 +387,18 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         }
         isSaving = true
         hasSaved = true
-        // Save can beat the draft timer. Keep exactly the submitted edit
-        // before starting a book's expensive check, so an interruption
-        // leaves both the edit and the previous text recoverable (B75).
-        if let drafts, case .bookText = document.kind {
+        // Save can beat the draft timer. Keep the submitted edit before
+        // validation for every document. A failed safety copy is reported
+        // but must not prevent a successful save to the destination.
+        if let drafts {
             // Enqueue before yielding. Hopping to a global queue first
             // could put this older draft behind a newer background write.
-            await withCheckedContinuation { continuation in
-                drafts.keep(text, openedDigest: openedDigest, for: document.kind) { continuation.resume() }
+            draftRevision += 1
+            let revision = draftRevision
+            let failure: String? = await withCheckedContinuation { continuation in
+                drafts.keep(text, openedDigest: openedDigest, for: document.kind) { continuation.resume(returning: $0) }
             }
+            reportDraft(failure, revision: revision)
         }
         let outcome = await document.save(text)
         isSaving = false
@@ -383,7 +416,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
             if let latest = currentText(), !latest.utf8.elementsEqual(text.utf8) {
                 savedText = text
                 openedDigest = PhoneFileEditorDrafts.digest(of: text)
-                drafts?.keep(latest, openedDigest: openedDigest, for: document.kind)
+                if let drafts { keep(latest, in: drafts, waiting: false) }
                 showRefusal(OperationOutcomeWording.unsavedChanges)
                 return
             }
@@ -396,7 +429,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
 
     /// Keep the reason available to braille after speaking it once.
     private func showRefusal(_ why: String) {
-        notice = why
+        message = why
         announce(why)
     }
 
@@ -412,7 +445,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
                 await OffMainWork.run { shares.finish(file) }
                 return nil
             }
-            notice = recoveryNotice
+            message = recoveryNotice
             return file
         } catch {
             if !isClosed { showRefusal(KeptCopyWording.unavailable) }
