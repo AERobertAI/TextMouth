@@ -18,6 +18,9 @@ What a person reads is in [Feeds on the iPhone](../user/feeds-on-iphone.md), and
 - `offers(_:)` leaves out Show in Finder alone, which is the Mac's.
 - `gather` collects what one Library screen holds of feeds: the Feeds section's rows, the folders (a feed's own folder is not also listed as a folder), and the feed counts a folder's row says.
   In a feed's folder it gathers the items, newest first, and the summary (`summary(of:books:wordsPerMinute:livePositions:)`).
+- In a title search, `search` narrows every feed's listing as its folder does, and leaves out the items whose books All Items already found.
+- The list's signature holds the IDs of its folders and feeds, since sync can put another one in place of one with the same name and counts.
+- When only some books changed, their rows alone are built anew, and `actionsByBook` reads the feeds' entries once for all of them.
 - `feedAction` and `itemAction` build a command from the engine's record when it runs, not as the row was drawn, so a menu drawn before a download ended still acts on the item as it is, and nothing runs for a feed or item that has gone.
 - `PhoneLibraryChoices.views` offers Feeds in the Library view sheet, and any view that lists feeds, once a feed exists.
 

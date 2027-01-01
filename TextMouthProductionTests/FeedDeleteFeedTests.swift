@@ -472,7 +472,8 @@ final class FeedDeleteFeedTests: XCTestCase {
             from: world.library,
             by: "a test",
             at: world.clock.value,
-            putOffEvent: "FEED_SWEEP_PUT_OFF"
+            putOffEvent: "FEED_SWEEP_PUT_OFF",
+            confirming: { _, _, _ in [book.id] } // Only closing the feed can stop this removal.
         )
 
         XCTAssertEqual(whileClosed.deletedBookIDs, [])

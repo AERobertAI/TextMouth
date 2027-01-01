@@ -14494,6 +14494,7 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
 			);
 			name = "Pack interface text";
 			outputFileListPaths = (
@@ -14502,7 +14503,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/usr/bin/python3 -I -B \"$SRCROOT/Scripts/l10n/pack.py\" build --catalog \"$SRCROOT/TextMouth/Localization/Localizable.xcstrings\" --out \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Strings.pack\" --remove-apple-tables --display-name \"$TEXTMOUTH_TEST_DISPLAY_NAME\" --stamp \"$DERIVED_FILE_DIR/Strings.pack.stamp\" --platform \"$PLATFORM_NAME\"";
+			shellScript = "/usr/bin/python3 -I -B \"$SRCROOT/Scripts/l10n/pack.py\" build --catalog \"$SRCROOT/TextMouth/Localization/Localizable.xcstrings\" --out \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Strings.pack\" --remove-apple-tables --display-name \"$TEXTMOUTH_TEST_DISPLAY_NAME\" --stamp \"$DERIVED_FILE_DIR/Strings.pack.stamp\" --platform \"$PLATFORM_NAME\" --program \"$INTERFACE_TEXT_PROGRAM\"";
 		};
 		60BBF050BE52CFCA5752B5E9 /* Copy Swift Objective-C Interface Header */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -14635,6 +14636,7 @@
 			inputFileListPaths = (
 			);
 			inputPaths = (
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
 			);
 			name = "Pack interface text";
 			outputFileListPaths = (
@@ -14643,7 +14645,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "/usr/bin/python3 -I -B \"$SRCROOT/Scripts/l10n/pack.py\" build --catalog \"$SRCROOT/TextMouth/Localization/Localizable.xcstrings\" --out \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Strings.pack\" --remove-apple-tables --display-name \"$TEXTMOUTH_TEST_DISPLAY_NAME\" --stamp \"$DERIVED_FILE_DIR/Strings.pack.stamp\" --platform \"$PLATFORM_NAME\"";
+			shellScript = "/usr/bin/python3 -I -B \"$SRCROOT/Scripts/l10n/pack.py\" build --catalog \"$SRCROOT/TextMouth/Localization/Localizable.xcstrings\" --out \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Strings.pack\" --remove-apple-tables --display-name \"$TEXTMOUTH_TEST_DISPLAY_NAME\" --stamp \"$DERIVED_FILE_DIR/Strings.pack.stamp\" --platform \"$PLATFORM_NAME\" --program \"$INTERFACE_TEXT_PROGRAM\"";
 		};
 		D1DCA5A2F8A0BB6C76FA2DC7 /* Pack braille tables */ = {
 			isa = PBXShellScriptBuildPhase;
@@ -20737,6 +20739,7 @@
 				INFOPLIST_FILE = TextMouth/Platform/iOS/Info.plist;
 				INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INTERFACE_TEXT_PROGRAM = "$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)";
 				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				LD_EXPORT_SYMBOLS = NO;
 				LD_RUNPATH_SEARCH_PATHS = (

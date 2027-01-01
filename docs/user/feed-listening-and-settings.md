@@ -73,6 +73,8 @@ A book read from the reading list never asks, since the reading list goes on to 
 Refreshing: Refresh every feed when TextMouth opens, on by default; Refresh feeds every 1 to 168 hours, 1 by default, or Only at launch and when I ask; and Refresh All Feeds Now, also in the Library menu as Refresh All Feeds, which says what came, as in "Refreshed 3 feeds: 2 new episodes."
 Each checks only the feeds you subscribe to; with every feed unsubscribed from, Refresh All Feeds says "Every feed is unsubscribed, so none was checked.
 Choose Resubscribe on a feed's row, or in its Feed Settings, to check it again."
+When sync brings a feed's new address, TextMouth checks the feed there from then on, even if the old address had stopped working.
+A check under way goes on there too.
 
 ### Episodes and Articles
 <!-- id: feeds-settings-episodes-articles; keys: feedItems, feedNewestCount, feedDeleteDownloadsDaysAfterPlayed, number field, stepper, ten seconds; src: TextMouth/Views/Feeds/FeedSettingsView.swift, TextMouth/Views/Feeds/FeedItemPolicyControls.swift, TextMouth/Views/Feeds/FeedThresholdControl.swift, TextMouth/Models/FeedItemPolicy.swift, TextMouth/Models/FeedSettings.swift, TextMouth/Services/Feeds/FeedLifecycle.swift, TextMouth/Phone/PhoneSession.swift -->
@@ -89,7 +91,7 @@ VoiceOver then says, as in "List and download is now in effect: Only the newest 
 Then Delete downloads after playing, from 0, at once, to 365 days, 1 by default, or Never delete played downloads.
 In Settings and Feed Settings, fewer days take effect when you leave the tab or screen, quit the Mac app or put the iPhone app in the background.
 That way, typing 15 does not delete a download after just 1 day.
-More days and Never take effect at once.
+More days and Never take effect at once, and so does Mark Unplayed, even for a download that TextMouth was about to delete.
 One you download again after playing it stays until it has played again, whatever the number of days.
 With [sync](syncing-your-library.md#what-sync-carries) on, a download you asked for here stays when the episode plays or is marked played on another device, until it has played here too.
 One that TextMouth keeps as one of the newest goes by the day the episode played, on any of your devices.

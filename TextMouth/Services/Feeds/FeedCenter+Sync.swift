@@ -149,7 +149,10 @@ extension FeedCenter {
             }
             return true
         }
-        if lands(\.feedURL, as: .address) { store.update(feed.id) { $0.feed.feedURL = feed.feedURL } }
+        if lands(\.feedURL, as: .address) {
+            store.update(feed.id) { $0.feed.feedURL = feed.feedURL }
+            refresher.addressChanged(of: feed.id)
+        }
         // A refresh may have landed between projection and application.
         // Union with the live record, and never cross a competing redirect.
         if let items = feed.seenItemDigests, store.record(of: feed.id)?.feed.feedURL == feed.feedURL {

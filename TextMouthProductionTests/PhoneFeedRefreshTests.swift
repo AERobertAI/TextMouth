@@ -3,6 +3,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
 @testable import TextMouthFeeds
+@testable import TextMouthParsers
 
 /// The iPhone's refresh of every feed in the background (FR53, phase F2), as
 /// plain logic: what is asked of the system's scheduler and when, and one run
@@ -11,6 +12,53 @@ import XCTest
 /// scheduler or network. Only the receipt deadline uses a real clock.
 @MainActor
 final class PhoneFeedRefreshTests: XCTestCase {
+    /// Keep each launch's files and preferences in this test's sandbox.
+    /// No background work, notification or real network can start here.
+    private func isolatedEnvironment(_ label: String) throws -> FeedEnvironment {
+        let root = try makeSandboxDirectory(label)
+        var result = FeedEnvironment.app
+        result.records = .folder(root.appendingPathComponent("Records"))
+        result.fetchStateFolder = root.appendingPathComponent("Checks")
+        result.downloadsFolder = root.appendingPathComponent("Downloads")
+        result.resumeFolder = root.appendingPathComponent("Resume")
+        result.preferences = makeSandboxedPreferences(label)
+        result.failureCenter = PersistenceFailureCenter()
+        result.finishedBooksSource = nil
+        result.worksOnItsOwn = false
+        result.transfers = nil
+        return result
+    }
+
+    /// B453. Simulate choosing Never as the engine asks for its storage
+    /// survey, after the selection and before the library changes.
+    func testNeverStopsAnAlreadyPlannedSweep() async throws {
+        let library = LibraryViewModel(initializeServices: false)
+        let address = try XCTUnwrap(URL(string: "https://show.example/feed"))
+        var feed = Feed(feedURL: address, folderID: UUID(), subscribedDate: now)
+        feed.deleteDownloadsDaysAfterPlayedOverride = 0
+        var row = SyncTestFixtures.book()
+        row.feedLink = FeedBookLink(feedID: feed.id, itemID: "guid:a")
+        library.library.books = [row]
+        let item = FeedItem(id: "guid:a", title: "A", firstSeen: now, state: .downloaded(bookID: row.id), playedDate: now)
+        var environment = try isolatedEnvironment("FeedSweepChoice")
+        environment.now = { [now] in now }
+        environment.bookStorage = { [weak library, id = feed.id] in
+            library?.feedEngine?.setDeleteDownloadsDaysAfterPlayed(-1, of: id)
+            return FakeBookCloudStorage(location: .local)
+        }
+        let center = makeFeedEngine(on: environment)
+        library.feedEngine = center
+        await center.start(library: library)?.value
+        center.store.add(FeedRecord(feed: feed, items: [item]))
+        XCTAssertTrue(center.downloadIsDue(ofBook: row.id))
+        let sweep = await center.sweepPlayedDownloads()
+        XCTAssertFalse(center.downloadIsDue(ofBook: row.id))
+        XCTAssertEqual(center.store.record(of: feed.id)?.feed.deleteDownloadsDaysAfterPlayedOverride, -1)
+        XCTAssertTrue(sweep.deletedBookIDs.isEmpty)
+        XCTAssertEqual(center.store.record(of: feed.id)?.item(item.id)?.state, item.state)
+        XCTAssertNotNil(library.bookByID(row.id))
+    }
+
     /// B430. After a change of guid and a restart, the next refresh must
     /// still find a download by the current guid when its address changes.
     func testRenumberedDownloadSurvivesAddressReuseOutsideTheNewestEntry() throws {
@@ -44,6 +92,155 @@ final class PhoneFeedRefreshTests: XCTestCase {
         XCTAssertEqual(record.item(downloadedAs: bookID)?.guid, "a")
         XCTAssertEqual(record.item(downloadedAs: bookID)?.enclosure?.url.lastPathComponent, "y.mp3")
         XCTAssertEqual(record.item("guid:b")?.state, .notDownloaded)
+    }
+
+    /// B422. Save the two files independently, lose a write or relaunch.
+    /// Model each changed edition by its unique title. No-op refreshes
+    /// must keep the existing edition eligible for conditional requests.
+    func testOnlyTheEditionOnDiskCanUseTheCachedValidators() throws {
+        let url = try XCTUnwrap(URL(string: "https://show.example/feed.xml"))
+        var random = SyncSeededGenerator(seed: 422)
+        var record = FeedRecord(feed: Feed(feedURL: url, folderID: UUID(), subscribedDate: now))
+        var texts = FeedTextCache()
+        var savedRecord = record
+        var savedCache = FeedFetchState()
+        var cachedTitle: String?
+        for step in 1...64 {
+            let title = step == 1 || Bool.random(using: &random) ? "Edition \(step)" : record.feed.title
+            let data = Data("""
+                <rss version="2.0"><channel><title>\(title)</title>
+                <item><guid>a</guid><title>First</title></item></channel></rss>
+                """.utf8)
+            let parsed = try FeedParser.parse(data, baseURL: url)
+            FeedReconciler.merge(parsed, into: &record, keepEntries: -1, now: now, texts: &texts)
+            var cache = FeedFetchState()
+            cache.noteBodyMerged(FeedFetchedBody(data: data, finalURL: url, etag: "v\(step)"), keptEntries: -1, into: record)
+
+            // Either file can reach disk first. A restart loses the rest.
+            if step == 1 || Bool.random(using: &random) {
+                savedRecord = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: FeedRecordCoding.encoder().encode(record))
+            }
+            if step == 1 || Bool.random(using: &random) {
+                savedCache = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: FeedRecordCoding.encoder().encode(cache))
+                cachedTitle = title
+            }
+            XCTAssertEqual(savedCache.lastBodyIsMerged(into: savedRecord), savedRecord.feed.title == cachedTitle, "step \(step)")
+            if Bool.random(using: &random) { record = savedRecord }
+        }
+    }
+
+    /// B431. An ID is just a name in both Atom formats. RSS retains
+    /// its own permalink default and its explicit opt-out.
+    func testOnlyAnRSSGuidDefaultsToAPermalink() throws {
+        let url = try XCTUnwrap(URL(string: "https://show.example/feed.xml"))
+        let identifier = "https://id.example/7"
+        for namespace in [FeedNamespace.atom, FeedNamespace.atom03] {
+            let xml = """
+                <feed xmlns="\(namespace)"><title>Routes</title><entry>
+                <id>\(identifier)</id><title>Arrivals</title><content>Platform seven.</content></entry></feed>
+                """
+            let feed = try FeedParser.parse(Data(xml.utf8), baseURL: url)
+            let item = try XCTUnwrap(feed.items.first)
+            XCTAssertEqual(item.identity, "guid:" + identifier)
+            XCTAssertNil(item.link)
+            XCTAssertEqual(item.content?.text, "Platform seven.")
+        }
+        let rss = """
+            <rss version="2.0"><channel><title>Routes</title>
+            <item><guid>\(identifier)</guid><title>Arrivals</title></item>
+            <item><guid isPermaLink="false">https://id.example/8</guid><title>Departures</title></item>
+            </channel></rss>
+            """
+        let parsed = try FeedParser.parse(Data(rss.utf8), baseURL: url)
+        XCTAssertEqual(parsed.items.count, 2)
+        XCTAssertEqual(parsed.items.first?.link?.absoluteString, identifier)
+        XCTAssertNil(parsed.items.last?.link)
+    }
+
+    /// B432. The strict and repaired readers must resolve the same
+    /// absolute and relative bases and pop them before the next sibling.
+    func testAtomLinksInheritOnlyTheBasesOfTheirOpenElements() throws {
+        let url = try XCTUnwrap(URL(string: "https://fetch.example/feeds/daily.xml"))
+        for repaired in [false, true] {
+            let xml = """
+                <feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://show.example/week/">
+                <title>\(repaired ? "Routes & Times" : "Routes")</title><link href="index"/>
+                <entry xml:base="../day/"><id>urn:day</id><title>Daily</title>
+                <link xml:base="notes/" rel="alternate" href="today"/>
+                <link rel="enclosure" href="show.mp3" type="audio/mpeg"/></entry>
+                <entry base="https://ignored.example/"><id>urn:week</id><title>Weekly</title>
+                <link href="today"/><link xml:base="https://files.example/" rel="enclosure" href="week.mp3"/></entry>
+                <entry xml:base="file:///not-a-feed/"><id>urn:file</id><title>Other</title>
+                <link href="not-a-page"/><link rel="enclosure" href="not-a-file.mp3"/></entry>
+                <entry><id>urn:direct</id><link href="https://other.example/page"/></entry></feed>
+                """
+            let parsed = try FeedParser.parse(Data(xml.utf8), baseURL: url)
+            XCTAssertEqual(parsed.repair != nil, repaired)
+            XCTAssertEqual(parsed.siteLink?.absoluteString, "https://show.example/week/index")
+            let day = try XCTUnwrap(parsed.items.first { $0.guid == "urn:day" })
+            XCTAssertEqual(day.link?.absoluteString, "https://show.example/day/notes/today")
+            XCTAssertEqual(day.enclosure?.url.absoluteString, "https://show.example/day/show.mp3")
+            let week = try XCTUnwrap(parsed.items.first { $0.guid == "urn:week" })
+            XCTAssertEqual(week.link?.absoluteString, "https://show.example/week/today")
+            XCTAssertEqual(week.enclosure?.url.absoluteString, "https://files.example/week.mp3")
+            let file = try XCTUnwrap(parsed.items.first { $0.guid == "urn:file" })
+            XCTAssertNil(file.link)
+            XCTAssertNil(file.enclosure)
+            XCTAssertEqual(parsed.items.last?.link?.absoluteString, "https://other.example/page")
+        }
+    }
+
+    /// B421. Keep a single file per feed ID, as on disk. A request can
+    /// use its details only at the address that wrote them, even when
+    /// just the subscription query changed or the latest write was lost.
+    func testSavedFailuresAndValidatorsFollowOnlyTheirOwnAddress() throws {
+        let addresses = try ["one", "two", "three"].map { name in
+            try XCTUnwrap(URL(string: "https://show.example/feed?edition=\(name)"))
+        }
+        var saved = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: Data(#"{"isGone":true,"etag":"legacy"}"#.utf8))
+        var savedAddress: URL?
+        var savedGone = false
+        var savedTag: String?
+        var random = SyncSeededGenerator(seed: 421)
+        for step in 1...48 {
+            let address = try XCTUnwrap(addresses.randomElement(using: &random))
+            var state = saved.forAddress(address)
+            XCTAssertEqual(state.isGone, savedAddress == address && savedGone, "step \(step)")
+            XCTAssertEqual(state.etag, savedAddress == address ? savedTag : nil, "step \(step)")
+            if Bool.random(using: &random) {
+                state.isGone = Bool.random(using: &random)
+                state.etag = "v\(step)"
+                let data = try FeedRecordCoding.encoder().encode(state)
+                XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("edition="))
+                saved = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: data)
+                savedAddress = address
+                savedGone = state.isGone
+                savedTag = state.etag
+            }
+        }
+    }
+
+    /// The day of the last check is still said when the details come from a
+    /// version that noted no address, and after a move. Nothing else would
+    /// bring it back for an unsubscribed feed, which is never checked. A
+    /// failure stays with its address, so the day is that of the last success.
+    func testTheDayOfTheLastCheckOutlastsItsAddress() throws {
+        let saved = #"""
+            {"lastCheck":"2026-10-09T15:05:00Z","lastSuccess":"2026-10-08T15:05:00Z",
+            "lastError":{"message":"The server didn't answer.","date":"2026-10-09T15:05:00Z"}}
+            """#
+        var state = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: Data(saved.utf8))
+        var checked = FeedFetchState()
+        checked.lastCheck = try XCTUnwrap(state.lastSuccess)
+        for path in ["feed", "moved"] {
+            state = state.forAddress(try XCTUnwrap(URL(string: "https://show.example/\(path)")))
+            for subscribed in [true, false] {
+                XCTAssertEqual(
+                    FeedWording.check(state, isRefreshing: false, isSubscribed: subscribed, now: now),
+                    FeedWording.check(checked, isRefreshing: false, isSubscribed: subscribed, now: now), path
+                )
+            }
+        }
     }
 
     /// The next download can use separate names after a feed refresh,
