@@ -515,8 +515,9 @@ final class SyncFeedTests: XCTestCase {
 
     /// A daily show can put each episode in one file and drop the one before.
     /// The newcomer is new, even after the first was deleted, and the first
-    /// keeps what the listener did. A guid that comes late or changes finds
-    /// the same episode while its title or its date is still the same.
+    /// keeps what the listener did. Another that held nothing goes with its
+    /// file. A guid that comes late or changes finds the same episode while
+    /// its title or its date is still the same.
     func testEachEpisodePutInOneFileGetsARowOfItsOwn() throws {
         let show = feed(folderID: UUID())
         let file = "https://show.example/latest.mp3"
@@ -545,7 +546,7 @@ final class SyncFeedTests: XCTestCase {
                 XCTAssertEqual(record.items.first?.title, edition.title, context)
                 XCTAssertNil(record.items.first?.playedDate, context)
             }
-            XCTAssertEqual(record.items.map(\.title), ["Four", "Three again", "Two", "One"])
+            XCTAssertEqual(record.items.map(\.title), ["Four", "One"])
         }
     }
 
@@ -555,7 +556,7 @@ final class SyncFeedTests: XCTestCase {
     func testDevicesThatMissedEditionsGiveEachEpisodeItsOwnKey() throws {
         let show = feed(folderID: UUID())
         let file = "https://show.example/latest.mp3"
-        /// The IDs by title after `names`, each listed alone, first without its guid and then with it.
+        /// The IDs by title after `names`, each listed alone, first without its guid and then with it, and played.
         func ids(_ names: [String]) throws -> [String: FeedItem.ID] {
             var record = FeedRecord(feed: show)
             var texts = FeedTextCache()
@@ -565,6 +566,8 @@ final class SyncFeedTests: XCTestCase {
                     let listing = try parsed([entry(name, file, guid: guid, on: date)])
                     FeedReconciler.merge(listing, into: &record, keepEntries: -1, now: date, texts: &texts)
                 }
+                let slot = try XCTUnwrap(record.items.firstIndex { $0.title == name })
+                record.items[slot].playedDate = date
             }
             return Dictionary(uniqueKeysWithValues: record.items.map { ($0.title, $0.id) })
         }

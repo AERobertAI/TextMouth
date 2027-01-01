@@ -35,7 +35,8 @@ import TextMouthParsers
 /// channel once, a feed's window moving) never lets a later read add it
 /// again as a new episode; then it goes. Items the feed no longer lists
 /// count among the newest like any other, so a feed that lists only its
-/// last few episodes still keeps the ones before them.
+/// last few episodes still keeps the ones before them, save one that holds
+/// nothing of the listener's and whose file another episode has taken.
 ///
 /// An item is new, and announced, when it was not in the record and was
 /// published after the newest date the feed had given before
@@ -171,9 +172,14 @@ enum FeedReconciler {
         // server fault sends) keeps every deleted one, however old its
         // deletion: the 90 days count deletions from a feed that went on
         // listing the others, and one empty read must not forget them.
+        // One whose file's address is now a listed episode's would download
+        // that one's recording, so it stays only while the listener holds it.
         let listsNoneOfTheRecord = !record.items.isEmpty && candidates.allSatisfy { addedIDs.contains($0.id) }
-        candidates += matcher.unclaimed.filter {
-            keepsUnlisted($0, at: now, keepingEveryDeletion: listsNoneOfTheRecord)
+        let listedFiles = Set(feed.items.compactMap { $0.enclosure?.url.absoluteString })
+        candidates += matcher.unclaimed.filter { item in
+            let isReplaced = item.enclosure.map { listedFiles.contains($0.url.absoluteString) } ?? false
+            return keepsUnlisted(item, at: now, keepingEveryDeletion: listsNoneOfTheRecord)
+                && (!isReplaced || isHeld(item, keepingRecordsOf: keptRecords))
         }
 
         // The kept-entries rule.
@@ -268,18 +274,21 @@ enum FeedReconciler {
         var kept: [FeedItem] = []
         var listedKept = 0
         for item in ordered {
-            if item.deletedDate != nil {
-                kept.append(item)
-                continue
-            }
-            let isWithinNewest = keepEntries < 0 || listedKept < keepEntries
-            let holdsTheListenersRecord = item.playedDate != nil || keptRecords.contains(item.id)
-            if isWithinNewest || item.state.linkedBookID != nil || item.state.isDownloading || holdsTheListenersRecord {
+            if keepEntries < 0 || listedKept < keepEntries || isHeld(item, keepingRecordsOf: keptRecords) {
                 kept.append(item)
             }
-            listedKept += 1
+            // A deleted item takes no place among the newest.
+            if item.deletedDate == nil { listedKept += 1 }
         }
         return kept
+    }
+
+    /// Whether the record keeps `item` however few entries it keeps: the
+    /// listener downloaded, moved, played or deleted it, or its package was
+    /// kept (`keptRecords`).
+    private static func isHeld(_ item: FeedItem, keepingRecordsOf keptRecords: Set<FeedItem.ID>) -> Bool {
+        item.state.linkedBookID != nil || item.state.isDownloading || item.playedDate != nil || item.deletedDate != nil
+            || keptRecords.contains(item.id)
     }
 
     /// Whether a merge at `now` keeps `item`, which the feed no longer
