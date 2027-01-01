@@ -149,12 +149,12 @@ struct SyncOutbox: Sendable {
     mutating func adoptUnindexedFiles() throws -> Int {
         try recoverIndexedSequence()
         let names = (try? FileManager.default.contentsOfDirectory(atPath: local.outboxFolder.path)) ?? []
-        var found = 0
+        var found = 0, known = Set(index.items.map(\.seq))
         for name in names.sorted() {
-            guard let parsed = SyncNames.parseChangeFile(name),
-                  !index.items.contains(where: { $0.seq == parsed.seq }),
+            guard let parsed = SyncNames.parseChangeFile(name), !known.contains(parsed.seq),
                   let file = file(parsed.seq, kind: parsed.kind) else { continue }
             try checkOwner(of: file)
+            known.insert(parsed.seq)
             index.items.append(.init(seq: parsed.seq, kind: parsed.kind, count: file.entries.count, state: .written, confirmed: false, copiedAt: nil))
             device.lastSeq = max(device.lastSeq, parsed.seq)
             found += 1
@@ -259,7 +259,7 @@ struct SyncOutbox: Sendable {
         return Set(there.map(\.seq).filter { $0 > snapshot }).count == device.lastSeq - snapshot
     }
 
-    /// Forgets the files of `seqs`, which are nowhere, once a later snapshot takes their place.
+    /// Forgets the files of `seqs`, whose place a later snapshot takes.
     mutating func forget(_ seqs: Set<Int>) throws {
         guard !seqs.isEmpty else { return }
         index.items.removeAll { seqs.contains($0.seq) }
@@ -307,8 +307,8 @@ struct SyncOutbox: Sendable {
 
     /// Marks the files of `seqs` as copied into the folder, and saves the index.
     mutating func markCopied(_ seqs: [Int], now: Date = Date()) throws {
-        for seq in seqs {
-            guard let position = index.items.firstIndex(where: { $0.seq == seq }) else { continue }
+        let copied = Set(seqs)
+        for position in index.items.indices where copied.contains(index.items[position].seq) {
             index.items[position].state = .copied
             index.items[position].copiedAt = index.items[position].copiedAt ?? now
         }
@@ -389,8 +389,7 @@ struct SyncOutbox: Sendable {
             // The outbox's own file: a copy exists in the sync folder, uploaded.
             try? FileManager.default.removeItem(at: fileURL(item.seq, item.kind))
         }
-        index.items.removeAll { item in retiring.contains { $0.seq == item.seq } }
-        try saveIndex()
+        try forget(Set(retiring.map(\.seq)))
         return retiring.count
     }
 
