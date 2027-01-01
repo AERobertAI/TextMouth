@@ -275,23 +275,60 @@ final class DOCXNotesTests: XCTestCase {
         XCTAssertTrue(result.report.message.contains(name))
     }
 
-    /// A named story cannot fall back to a different story. A target
-    /// outside the package never supplies a part, whatever its name.
-    func testMissingAndExternalStoriesDoNotReadAnUnrelatedPart() throws {
+    /// A story that the package names and lacks is not replaced by another
+    /// one. A list that is damaged, or whose link leaves the package, names
+    /// none: the story at its usual place opens, as it did before.
+    func testAMissingStoryIsRefusedAndAnUnusableLinkLeavesTheUsualOne() throws {
         let root = pptxRelationshipsXML([("book", "officeDocument", "text/main.xml")])
-        let old = docxDocumentXML(docxParagraph(docxRun("Earlier text")))
-        let missing = try makeDOCXPackage(document: old, otherParts: ["_rels/.rels": root])
+        let usual = docxDocumentXML(docxParagraph(docxRun("Usual text")))
+        let other = docxDocumentXML(docxParagraph(docxRun("Other text")))
+        let missing = try makeDOCXPackage(document: usual, otherParts: ["_rels/.rels": root])
         XCTAssertThrowsError(try DOCXParser.extractMarkdown(from: missing)) { error in
             XCTAssertTrue(error.localizedDescription.contains("text/main.xml"))
         }
-        let outside = root.replacingOccurrences(of: #"Id="book""#, with: #"Id="book" TargetMode="External""#)
-        let external = try makeDOCXPackage(document: old, otherParts: ["_rels/.rels": outside, "text/main.xml": old])
-        XCTAssertThrowsError(try DOCXParser.extractMarkdown(from: external))
-        for target in ["", #"Target="../main.xml""#] {
-            let invalid = root.replacingOccurrences(of: #"Target="text/main.xml""#, with: target)
-            let file = try makeDOCXPackage(document: old, otherParts: ["_rels/.rels": invalid])
-            XCTAssertThrowsError(try DOCXParser.extractMarkdown(from: file))
+        let lists = [
+            root.replacingOccurrences(of: #"Id="book""#, with: #"Id="book" TargetMode="External""#),
+            root.replacingOccurrences(of: #"Target="text/main.xml""#, with: ""),
+            root.replacingOccurrences(of: "text/main.xml", with: "../main.xml"),
+            String(root.dropLast(20)), ""
+        ]
+        for list in lists {
+            let file = try makeDOCXPackage(document: usual, otherParts: ["_rels/.rels": list, "text/main.xml": other])
+            let result = try DOCXParser.extract(from: file, includesPages: false)
+            XCTAssertEqual(result.markdown, "Usual text", list)
+            XCTAssertTrue(result.report.isComplete, list)
+            XCTAssertFalse(DOCXParser.usesRenamedParts(at: file), list)
         }
+    }
+
+    /// The names of parts differ in nothing but their capitals to Word, and
+    /// another program may write a link in other ones than the part has.
+    func testALinkInOtherCapitalsFindsItsPart() throws {
+        let file = try makeDOCXPackage(
+            document: docxDocumentXML(body()), footnotes: footnotesPart(docxNote("footnote", id: 1, text: "Check the gauge")),
+            otherParts: [
+                "_rels/.rels": pptxRelationshipsXML([("book", "officeDocument", "Word/Document.xml")]),
+                DOCXParser.Part.documentRelationships: pptxRelationshipsXML([("notes", "footnotes", "FootNotes.xml")])
+            ]
+        )
+        let result = try DOCXParser.extract(from: file, includesPages: false)
+        XCTAssertEqual(result.markdown, "Main text goes on\n\nCheck the gauge")
+        XCTAssertTrue(result.report.isComplete, result.report.message)
+    }
+
+    /// Another program can leave an empty notes or comments part, or none
+    /// at all, in a document that refers to no note. Nothing of it is lost,
+    /// so Add has nothing to warn of and a reload nothing to refuse.
+    func testADamagedPartThatNoReferenceNamesIsNoLoss() throws {
+        let document = docxDocumentXML(docxParagraph(docxRun("Main text")))
+        let links = pptxRelationshipsXML([("notes", "endnotes", "endnotes.xml")])
+        let file = try makeDOCXPackage(
+            document: document, footnotes: "<w:footnotes>",
+            otherParts: [DOCXParser.Part.comments: "", DOCXParser.Part.documentRelationships: links]
+        )
+        let result = try MarginReading.$current.withValue(.both) { try DOCXParser.extract(from: file, includesPages: false) }
+        XCTAssertEqual(result.markdown, "Main text")
+        XCTAssertTrue(result.report.isComplete, result.report.message)
     }
 
     // MARK: - Limits and damage

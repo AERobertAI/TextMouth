@@ -72,21 +72,19 @@ struct DOCXMarginReader {
 
     /// The headers and footers of each of `sections`, in order.
     /// - Parameters:
-    ///   - settings: the settings part's path, when the link is usable.
+    ///   - settings: the settings part's path.
     ///   - resolve: the internal target of a relationship of the story, by ID.
     ///   - limit: the most bytes of parts to read: the parts are the
     ///     document's own, a few kilobytes each, unless it was made to harm.
     /// - Throws: `ImportCancelled` or a checksum failure on import.
     ///   Other damage is noted in `damage`.
     mutating func margins(
-        of sections: [DOCXSection], settings: String? = DOCXParser.Part.settings,
+        of sections: [DOCXSection], settings: String = DOCXParser.Part.settings,
         limit: Int64 = DocumentByteLimit.current, resolve: (String) -> String?
     ) throws -> [[MarginText]] {
         // The even pages' stand on none unless the whole document says so.
-        let hasEvenPages = try settings.flatMap { file in
-            try optional(file, limit: limit) { data, path in
-                try DOCXSettingsParser(data: data, file: path).parse()
-            }
+        let hasEvenPages = try optional(settings, limit: limit) { data, path in
+            try DOCXSettingsParser(data: data, file: path).parse()
         } ?? false
 
         // A relationship is resolved on first use. Two relationships

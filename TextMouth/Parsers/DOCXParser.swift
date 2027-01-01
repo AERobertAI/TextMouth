@@ -69,7 +69,7 @@ package enum DOCXParserError: LocalizedError, LogDescribing {
 /// the main story and the parts that supply its notes and formatting.
 package enum DOCXParser {
 
-    /// Conventional paths for packages that omit a relationship.
+    /// Conventional paths, for a relationship that is missing or leads nowhere.
     package enum Part {
         /// The document's text: paragraphs, runs, tables, and hyperlinks.
         package static let document = "word/document.xml"
@@ -100,15 +100,16 @@ package enum DOCXParser {
         let links: OfficeRelationships
         var document: String { links.source }
         static let notes = [Part.footnotes, Part.endnotes, Part.comments]
-        var stories: [String] { [document] + Self.notes.compactMap(path) }
+        var stories: [String] { [document] + Self.notes.map(path) }
 
-        /// Both links are relative to the part that owns them. An external
-        /// or out-of-package target never supplies the story.
+        /// Both links are relative to the part that owns them. As for a
+        /// workbook, a package's own list that is damaged or has no usable
+        /// link leaves the story at its usual place, where it opened before.
         init(read: (String) throws -> Data?) throws {
-            let root = try OfficeRelationships(of: "", data: read(OfficePartPaths.relationshipsPath(ofPartAt: "")))
-            guard let main = root.firstPart(ofKind: "/officeDocument", otherwise: Part.document) else {
-                throw Self.brokenLink(from: "")
+            let root = try ImportCancellation.attempt {
+                try OfficeRelationships(of: "", data: read(OfficePartPaths.relationshipsPath(ofPartAt: "")))
             }
+            let main = root?.firstPart(ofKind: "/officeDocument") ?? Part.document
             links = try OfficeRelationships(of: main, data: read(OfficePartPaths.relationshipsPath(ofPartAt: main)))
         }
 
@@ -124,15 +125,10 @@ package enum DOCXParser {
 
         /// Word's relationships for notes, settings and styles end in
         /// the conventional filename without its .xml extension.
-        func path(_ conventional: String) -> String? {
+        func path(_ conventional: String) -> String {
             let name = (conventional as NSString).lastPathComponent
             let kind = (name as NSString).deletingPathExtension
-            return links.firstPart(ofKind: "/" + kind, otherwise: conventional)
-        }
-
-        /// Report the link's own file, never an address outside the ZIP.
-        static func brokenLink(from source: String) -> DOCXParserError {
-            .malformedXML(file: OfficePartPaths.relationshipsPath(ofPartAt: source), reason: OfficeRelationships.missingTarget)
+            return links.firstPart(ofKind: "/" + kind) ?? conventional
         }
     }
 
@@ -141,11 +137,11 @@ package enum DOCXParser {
     /// give no reason to replace the text that is already in the library.
     package static func usesRenamedParts(at file: URL) -> Bool {
         guard let archive = try? openArchive(at: file), let parts = try? Parts(in: archive),
-              archive[parts.document] != nil else { return false }
-        if parts.document != Part.document { return true }
-        return (Parts.notes + [Part.styles, Part.numbering, Part.fontTable, Part.settings]).contains { conventional in
-            guard let actual = parts.path(conventional), actual != conventional else { return false }
-            return archive[actual] != nil
+              archive.file(at: parts.document) != nil else { return false }
+        let others = Parts.notes + [Part.styles, Part.numbering, Part.fontTable, Part.settings]
+        return parts.document != Part.document || others.contains { conventional in
+            let actual = parts.path(conventional)
+            return actual != conventional && archive.file(at: actual) != nil
         }
     }
 
@@ -265,20 +261,22 @@ package enum DOCXParser {
             case Part.endnotes: references.endnotes
             default: comments
             }
-            try ImportCancellation.throwIfCancelled()
-            guard let notesPart = parts.path(kind) else {
-                if !ids.isEmpty { reportIncompleteContent(Parts.brokenLink(from: parts.document)) }
-                continue
+            /// Damage costs the text nothing where no reference leads to a
+            /// note: another program's empty comments part, for one.
+            func report(_ damage: DOCXParserError) {
+                if ids.isEmpty { logIncompleteContent(damage) } else { reportIncompleteContent(damage) }
             }
+            try ImportCancellation.throwIfCancelled()
+            let notesPart = parts.path(kind)
             do {
                 let notes = try convertNotes(
                     from: archive, at: notesPart, ids: ids, referenceStyles: references.runStyles,
                     styles: styles, numbering: numbering, keepsLineBreaks: keepsLineBreaks
                 )
                 if notes == nil, !ids.isEmpty {
-                    reportIncompleteContent(.missingEntry(notesPart))
+                    report(.missingEntry(notesPart))
                 } else if let diagnostic = notes?.diagnostic {
-                    reportIncompleteContent(diagnostic)
+                    report(diagnostic)
                 }
                 if let ofNotes = notes?.references.comments { comments.formUnion(ofNotes) }
                 if let notesMarkdown = notes?.markdown, !notesMarkdown.isEmpty {
@@ -288,9 +286,9 @@ package enum DOCXParser {
                 throw cancelled
             } catch let damage as DOCXParserError {
                 try damage.refuseWrongChecksum()
-                reportIncompleteContent(damage)
+                report(damage)
             } catch {
-                reportIncompleteContent(.malformedXML(file: notesPart, reason: "it could not be unpacked")) // l10n: no (a parser's damage reason)
+                report(.malformedXML(file: notesPart, reason: "it could not be unpacked")) // l10n: no (a parser's damage reason)
             }
         }
         return markdown
@@ -433,7 +431,8 @@ package enum DOCXParser {
     }
 
     /// Extract the raw data of the entry at `path`, or nil when the archive
-    /// has no such entry. The entry is read through the shared
+    /// has no such entry. A link may spell a part's name in other capitals
+    /// than the archive does (ST09). The entry is read through the shared
     /// `ArchiveEntryReader`, so a part larger than the most TextMouth reads
     /// from one file is refused rather than read whole into memory (TODO I05).
     /// - Throws: `DOCXParserError.malformedXML` naming the part when it holds
@@ -441,7 +440,7 @@ package enum DOCXParser {
     ///   exists but cannot be unpacked (the ZIP damage is then said in plain
     ///   words, and ZIPFoundation's own error is logged as `DOCX_ZIP_ERROR`).
     private static func extractOptionalData(from archive: IndexedArchive, path: String, limit: Int64? = nil) throws -> Data? {
-        guard let entry = archive[path] else { return nil }
+        guard let entry = archive.file(at: path) else { return nil }
         do {
             // A margin also has a shared budget across its parts. Keep
             // the ordinary limit for this entry even when that is lower.
@@ -466,12 +465,12 @@ package enum DOCXParser {
     /// - Throws: `DOCXParserError.malformedXML` naming the part when it is
     ///   present but damaged, or cannot be unpacked.
     private static func parseOptionalPart<Content>(
-        _ path: String?,
+        _ path: String,
         in archive: IndexedArchive,
         absent: Content,
         parse: (_ data: Data, _ path: String) throws -> Content
     ) throws -> Content {
-        guard let path, let data = try extractOptionalData(from: archive, path: path) else { return absent }
+        guard let data = try extractOptionalData(from: archive, path: path) else { return absent }
         return try parse(data, path)
     }
 

@@ -138,10 +138,4 @@ package struct OfficeRelationships {
     package func firstPart(ofKind suffix: String) -> String? {
         types.filter { $0.value.hasSuffix(suffix) }.keys.sorted().firstResult(part(for:))
     }
-
-    /// Use a conventional path only when there is no relationship of
-    /// this kind. An unusable target cannot authorize some other part.
-    func firstPart(ofKind suffix: String, otherwise path: String) -> String? {
-        types.values.contains { $0.hasSuffix(suffix) } ? firstPart(ofKind: suffix) : path
-    }
 }
