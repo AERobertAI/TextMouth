@@ -480,6 +480,31 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         }
     }
 
+    /// The disk can be too full for the safety copy, and still take the
+    /// text itself. "Could not save the draft" would sound like a failed
+    /// Save then. After a refusal it is so, and is said with the reason.
+    func testAFailedSafetyCopyIsReportedOnlyWhenSaveIsRefused() async throws {
+        let directory = try makeSandboxDirectory("No room for the copy")
+        let drafts = PhoneFileEditorDrafts(writeFile: { _, _ in throw CocoaError(.fileWriteOutOfSpace) }, folder: { directory })
+        for outcome in [PhoneFileEditorSaveOutcome.saved(announcement: "Updated."), .refused("Invalid line")] {
+            let desk = Desk()
+            desk.outcome = outcome
+            var heard: [String] = []
+            let model = PhoneFileEditorModel(document: document(.interfaceText, desk: desk), drafts: drafts,
+                                             announce: { heard.append($0) }, finished: { _, _ in desk.closings += 1 })
+            await model.save(Self.editedText)
+            XCTAssertEqual(desk.saved, [Self.editedText])
+            if desk.closings == 1 {
+                XCTAssertEqual(heard, [])
+            } else {
+                XCTAssertEqual(heard.count, 2)
+                XCTAssertTrue(heard[0].hasPrefix(TextInputWording.draftFailed), heard[0])
+                XCTAssertEqual(heard.last, "Invalid line")
+                XCTAssertEqual(model.notice, SentenceWording.joined(heard))
+            }
+        }
+    }
+
     /// A save taken removes the draft: its text is the saved text now.
     func testASaveTakenRemovesTheDraft() async throws {
         let drafts = try makeDrafts()

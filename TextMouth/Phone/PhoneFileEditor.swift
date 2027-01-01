@@ -399,17 +399,17 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         isSaving = true
         hasSaved = true
         // Save can beat the draft timer. Keep the submitted edit before
-        // validation for every document. A failed safety copy is reported
-        // but must not prevent a successful save to the destination.
+        // validation for every document. A failed safety copy must not
+        // prevent a successful save to the destination.
+        draftRevision += 1
+        let revision = draftRevision
+        var draftProblem: String?
         if let drafts {
             // Enqueue before yielding. Hopping to a global queue first
             // could put this older draft behind a newer background write.
-            draftRevision += 1
-            let revision = draftRevision
-            let failure: String? = await withCheckedContinuation { continuation in
+            draftProblem = await withCheckedContinuation { continuation in
                 drafts.keep(text, openedDigest: openedDigest, for: document.kind) { continuation.resume(returning: $0) }
             }
-            reportDraft(failure, revision: revision)
         }
         let outcome = await document.save(text)
         isSaving = false
@@ -434,6 +434,8 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
             saveIncludesNotice = includesNotice
             await close(saying: announcement)
         case .refused(let why):
+            // Only an edit that stays unsaved needs its safety copy.
+            reportDraft(draftProblem, revision: revision)
             showRefusal(why)
         }
     }
