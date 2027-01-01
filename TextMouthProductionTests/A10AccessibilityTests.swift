@@ -105,6 +105,31 @@ final class ReadOnceTests: XCTestCase {
         }
     }
 
+    /// Each choice of the Voice tab's pop-up, in the grouped form the window draws, names the voice and its quality (B502).
+    func testEachVoiceIsAChoiceWithItsQuality() throws {
+        try skipUnlessMenusMayOpen()
+        // The tab starts with the English voices. They are listed first, since the speech service can be slow to answer.
+        let voices = Array(AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }.prefix(3))
+        let settings = SettingsViewModel(
+            notificationCenter: NotificationCenter(), initializeServices: false,
+            userDefaults: makeSandboxedPreferences("VoiceChoices"),
+            voiceCatalog: VoiceCatalog(notificationCenter: NotificationCenter(), listVoices: { voices })
+        )
+        let size = SettingsView.windowSize
+        let view = VoiceSettingsView().environmentObject(settings)
+            .formStyle(.grouped)
+            .frame(width: size.width, height: size.height)
+        try withHostedView(view, size: size, until: { _ in !settings.availableVoices.isEmpty }) { host in
+            let popUp = try XCTUnwrap(clientPopUps(in: host).first { $0.label == SettingsWording.selectVoiceLabel })
+            let titles = popUp.itemTitles
+            XCTAssertFalse(settings.availableVoices.isEmpty, "No voice to choose")
+            for voice in settings.availableVoices {
+                let choice = SettingsWording.voiceChoice(name: voice.name, quality: settings.voiceQualityLabel(voice))
+                XCTAssertTrue(titles.contains(choice), "\(choice) is not among \(titles)")
+            }
+        }
+    }
+
     /// The custom sleep timer's stepper says its minutes with their unit,
     /// as the field beside it does: "30 minutes", not "30".
     func testTheCustomTimerStepperSaysItsUnit() throws {

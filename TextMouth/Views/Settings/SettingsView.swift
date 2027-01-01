@@ -190,13 +190,10 @@ struct VoiceSettingsView: View {
                     Text(label).tag(settingsViewModel.selectedVoiceID)
                 }
                 ForEach(settingsViewModel.availableVoices, id: \.identifier) { voice in
-                    HStack {
-                        Text(voice.name)
-                        Text(SettingsWording.qualityInParentheses(settingsViewModel.voiceQualityLabel(voice)))
-                            .foregroundColor(.secondary)
-                    }
-                    .tag(voice.identifier)
-                    .accessibilityLabel(SettingsWording.voiceLabel(name: voice.name, quality: settingsViewModel.voiceQualityLabel(voice)))
+                    // One text with its label, not a label on a stack of two: see the Location row of Storage (B502).
+                    Text(SettingsWording.voiceChoice(name: voice.name, quality: settingsViewModel.voiceQualityLabel(voice)))
+                        .tag(voice.identifier)
+                        .accessibilityLabel(SettingsWording.voiceLabel(name: voice.name, quality: settingsViewModel.voiceQualityLabel(voice)))
                 }
             }
             .accessibilityLabel(SettingsWording.selectVoiceLabel)
@@ -772,6 +769,10 @@ enum SettingsWording {
     static func qualityInParentheses(_ quality: String) -> String {
         // Translators: Voice quality in parentheses in voice pop-up. %@: quality, such as Enhanced.
         InterfaceText.line("common.openValueClose", "(\(quality))")
+    }
+    /// A voice as its choice in the pop-up shows it: "Samantha (Enhanced)".
+    static func voiceChoice(name: String, quality: String) -> String {
+        SentenceWording.joined([name, qualityInParentheses(quality)])
     }
     /// A voice's VoiceOver label.
     static func voiceLabel(name: String, quality: String) -> String {
