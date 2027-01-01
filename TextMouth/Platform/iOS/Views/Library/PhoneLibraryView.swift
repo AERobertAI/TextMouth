@@ -255,7 +255,7 @@ struct PhoneLibraryView: View {
                     PhoneLibrarySummaryText(summary: summary, library: library)
                 }
                 if !isFolderScreen, !rows.isSearching, bar == nil, let bin = library.recentlyDeleted {
-                    PhoneRecentlyDeletedButton(bin: bin, alwaysShown: false) {
+                    PhoneRecentlyDeletedButton(library: library, bin: bin, alwaysShown: false) {
                         open(.recentlyDeleted, from: .recentlyDeleted)
                     }
                     .accessibilityFocused($focus, equals: .recentlyDeleted)
@@ -834,7 +834,8 @@ struct PhoneLibraryView: View {
         } else if let opener = sheetOpener {
             let before = rowsWhenSheetOpened
             DispatchQueue.main.async {
-                if opener == .recentlyDeleted, library.recentlyDeleted?.entries.isEmpty == true { return }
+                if opener == .recentlyDeleted, let bin = library.recentlyDeleted,
+                   bin.entries.isEmpty, bin.drafts(in: library).isEmpty { return }
                 guard case .row(let row) = opener else {
                     requestFocus(opener)
                     return

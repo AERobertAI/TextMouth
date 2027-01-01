@@ -1242,6 +1242,122 @@ extension PhoneLibraryEditTests {
         XCTAssertEqual(RecentlyDeletedWording.eraseWarning([entry, damaged]), "2 books\nYou can't undo this.")
     }
 
+    /// Recover restores the book's own route to its drafts. Permanent
+    /// deletion removes only the book. Share and Discard act on one draft
+    /// at a time, even with no book receipts left on the next launch.
+    func testErasedBooksLeaveTheirDraftsRecoverableInRecentlyDeleted() async throws {
+        let (store, book, folder) = try removalFixture(current: true)
+        let library = PhoneLibraryFixture.model(books: [book], folders: [folder])
+        let directory = try makeSandboxDirectory("Removed book drafts")
+        let drafts = PhoneFileEditorDrafts(folder: { directory })
+        let bin = RecentlyDeletedBooks()
+        bin.draftStore = drafts
+        library.recentlyDeleted = bin
+        let text = PhoneFileEditorDocument.Kind.bookText(book.id)
+        let manifest = PhoneFileEditorDocument.Kind.manifest(book.id)
+        drafts.keep("A change of plan.", openedDigest: "a", for: text)
+        drafts.keep("Earlier tracks", openedDigest: "b", for: manifest)
+        drafts.keep("Other changes", openedDigest: "c", for: .interfaceText)
+
+        library.removeBooksAndDelete([book])
+        let listed = await eventually(timeout: 5) { bin.entries.first?.record?.book.id == book.id }
+        XCTAssertTrue(listed)
+        XCTAssertTrue(bin.drafts(in: library).isEmpty)
+        _ = library.recoverBooks(bin.entries)
+        XCTAssertNotNil(library.bookByID(book.id))
+        let retained = await drafts.draft(for: text)
+        XCTAssertEqual(retained, PhoneFileEditorDraft(text: "A change of plan.", openedDigest: "a"))
+        library.removeBooksAndDelete([try XCTUnwrap(library.bookByID(book.id))])
+        _ = await library.eraseConfirmed(try store.entries())
+        XCTAssertTrue(try store.entries().isEmpty)
+
+        let fresh = RecentlyDeletedBooks()
+        fresh.draftStore = drafts
+        library.recentlyDeleted = fresh
+        fresh.refresh()
+        let appeared = await eventually(timeout: 5) { fresh.drafts(in: library).count == 2 }
+        XCTAssertTrue(appeared)
+        let row = try XCTUnwrap(fresh.drafts(in: library).first { $0.file.kind == text })
+        XCTAssertTrue(row.label.contains("A change of plan."))
+        let shares = KeptCopyShares(temporary: try makeSandboxDirectory("Recovered draft copy"))
+        let model = fresh.recovery(of: row, in: library, announce: { _ in }, finished: {})
+        let shared = await model.shareDraft(using: shares)
+        let file = try XCTUnwrap(shared)
+        XCTAssertEqual(try String(contentsOf: file, encoding: .utf8), "A change of plan.")
+        shares.finish(file)
+        await model.cancel(text: "")
+        let unchanged = await drafts.draft(for: text)
+        XCTAssertEqual(unchanged, retained)
+
+        // A synced return between choosing the row and confirming the
+        // question takes the draft out of this sheet's hands.
+        let again = fresh.recovery(of: row, in: library, announce: { _ in }, finished: {})
+        library.library.books = [book]
+        XCTAssertTrue(fresh.drafts(in: library).isEmpty)
+        await again.discard()
+        let protected = await drafts.draft(for: text)
+        XCTAssertEqual(protected, retained)
+        await again.cancel(text: "")
+        library.library.books = []
+        let discard = fresh.recovery(of: row, in: library, announce: { _ in }, finished: {})
+        await discard.discard()
+        let gone = await drafts.hasDraft(for: text)
+        let other = await drafts.draft(for: manifest)
+        XCTAssertFalse(gone)
+        XCTAssertEqual(other?.text, "Earlier tracks")
+    }
+
+    /// Mix recoveries, new edits, stale confirmations and relaunches. The
+    /// model retains only the last edit of each type, under its own ID.
+    func testBookDraftListTracksOnlyTheConfirmedVersion() async throws {
+        let folder = try makeSandboxDirectory("Draft listing")
+        let books = (0..<4).map { _ in UUID() }
+        var drafts = PhoneFileEditorDrafts(folder: { folder })
+        let link = drafts.textURL(for: .bookText(UUID()))
+        let target = drafts.textURL(for: .cleanupRules)
+        drafts.keepNow("Rules", openedDigest: "rules", for: .cleanupRules)
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: target)
+        try Data().write(to: folder.appendingPathComponent("manifest-invalid.txt"))
+        var recoverable: Set<UUID> = []
+        var expected: [String: (id: UUID, text: String)] = [:]
+        var random = SeededGenerator(state: 440)
+        for step in 0..<72 {
+            let id = try XCTUnwrap(books.randomElement(using: &random))
+            let kind: PhoneFileEditorDocument.Kind = Bool.random(using: &random) ? .manifest(id) : .bookText(id)
+            let name = PhoneFileEditorDrafts.fileName(for: kind)
+            let selection = try await drafts.bookDrafts(excluding: recoverable)
+            let offered = selection.first { $0.id == name }
+            switch random.next() % 6 {
+            case 0:
+                recoverable.insert(id)
+            case 1:
+                recoverable.remove(id)
+            case 2:
+                if let offered {
+                    try await drafts.discard(offered.file)
+                    expected[name] = nil
+                }
+            case 3:
+                drafts = PhoneFileEditorDrafts(folder: { folder })
+            default:
+                let text = "Page \(step)"
+                drafts.keep(text, openedDigest: "previous", for: kind)
+                expected[name] = (id, text)
+                if let offered {
+                    do {
+                        try await drafts.discard(offered.file)
+                        XCTFail("Step \(step) discarded a replacement")
+                    } catch CocoaError.fileReadNoSuchFile {}
+                }
+            }
+            let rows = try await drafts.bookDrafts(excluding: recoverable)
+            let visible = expected.filter { !recoverable.contains($0.value.id) }
+            XCTAssertEqual(Set(rows.map(\.id)), Set(visible.keys), "Step \(step)")
+            for row in rows { XCTAssertEqual(row.sample, visible[row.id]?.text, "Step \(step)") }
+        }
+        XCTAssertEqual(try String(contentsOf: target, encoding: .utf8), "Rules")
+    }
+
     /// Delete All confirms the copies in view, not a moving target. Even
     /// with confirmation disabled for Remove, no other command erases them.
     func testPermanentDeleteAppliesOnlyToConfirmedEntries() async throws {

@@ -198,6 +198,8 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     private let recoveryNotice: String?
     /// Keep a later edit at the same path out of this screen's actions.
     private let recoveryFile: PhoneFileEditorDrafts.File?
+    /// A book restored while its draft was on screen owns the draft again.
+    var mayRecover: @MainActor () -> Bool = { true }
     /// True when this screen offers the draft as a file instead of editing.
     var isRecoveringDraft: Bool { recoveryNotice != nil }
     /// Gives the text view's text now, or nil before the view is made; set
@@ -439,6 +441,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// available and the original intact, even if the sheet went away.
     func shareDraft(using shares: KeptCopyShares = .current) async -> URL? {
         guard let recoveryFile, !isClosed, !isSaving, let drafts else { return nil }
+        guard mayRecover() else { showRefusal(KeptCopyWording.unavailable); return nil }
         isSaving = true
         defer { isSaving = false }
         do {
@@ -475,6 +478,7 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         isAskingToDiscard = false
         // A recovery screen can outlive the file its question names.
         if let recoveryFile, let drafts {
+            guard mayRecover() else { showRefusal(KeptCopyWording.unavailable); return }
             isSaving = true
             defer { isSaving = false }
             do {

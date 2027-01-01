@@ -104,6 +104,55 @@ final class PhoneFileEditorDrafts: Sendable {
         await OffMainWork.run(on: queue) { [self] in currentFile(kind) }
     }
 
+    /// Old drafts have no book title. A short sample distinguishes them
+    /// without reading a whole draft or speaking a file name or UUID.
+    struct BookDraft: Identifiable, Equatable, Sendable {
+        let bookID: UUID
+        let file: File
+        let sample: String
+        var id: String { PhoneFileEditorDrafts.fileName(for: file.kind) }
+
+        /// The row and recovery screen describe the same file.
+        var label: String {
+            let type = file.kind == .bookText(bookID) ? PhoneFileEditorWording.textLabel : RecentlyDeletedWording.manifest
+            let name = SentenceWording.commaJoined([type, sample].filter { !$0.isEmpty })
+            return KeptCopyWording.label(name: name, date: PhoneKeptCopy.modificationDate(of: file.identity), bytes: file.identity.byteCount)
+        }
+    }
+
+    /// Look only at the two names this store writes for a book. Ignore
+    /// links, partial files, Settings drafts and books still recoverable
+    /// through a receipt. A new installation has no drafts folder.
+    func bookDrafts(excluding recoverable: Set<UUID>) async throws -> [BookDraft] {
+        try await OffMainWork.runThrowing(on: queue) { [self] in
+            let names: [String]
+            do { names = try FileManager.default.contentsOfDirectory(atPath: folder().path) }
+            catch CocoaError.fileReadNoSuchFile { return [] }
+            let rows = names.compactMap { name -> BookDraft? in
+                guard name.hasSuffix(".txt"), let dash = name.firstIndex(of: "-"),
+                      let id = UUID(uuidString: String(name[dash...].dropFirst().dropLast(4))),
+                      !recoverable.contains(id) else { return nil }
+                let kind: PhoneFileEditorDocument.Kind = name.hasPrefix("text-") ? .bookText(id) : .manifest(id)
+                guard name == Self.fileName(for: kind) + ".txt", let file = currentFile(kind) else { return nil }
+                return BookDraft(bookID: id, file: file, sample: sample(of: kind))
+            }
+            return rows.sorted {
+                let a = $0.file.identity.modificationTimeNanoseconds, b = $1.file.identity.modificationTimeNanoseconds
+                return a == b ? $0.id < $1.id : a > b
+            }
+        }
+    }
+
+    /// Limit even a single line of pasted text. Leave an unreadable draft
+    /// on the list with its type, date and size.
+    private func sample(of kind: PhoneFileEditorDocument.Kind) -> String {
+        guard let source = try? FileHandle(forReadingFrom: textURL(for: kind)) else { return "" }
+        defer { try? source.close() }
+        guard let bytes = try? source.read(upToCount: 256) else { return "" }
+        let words = String(decoding: bytes, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        return String(words.joined(separator: " ").prefix(60))
+    }
+
     /// Presence alone prevents Edit Text from shortening the original
     /// Markdown. Do not fetch a whole draft just to answer that question.
     func hasDraft(for kind: PhoneFileEditorDocument.Kind) async -> Bool {

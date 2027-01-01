@@ -180,6 +180,30 @@ final class FileEditorUITests: TextMouthUITestCase {
         )
     }
 
+    /// With every book gone, the Library still offers Recently Deleted.
+    /// Done leaves the draft. Only a confirmed Discard empties the list.
+    func testRecentlyDeletedOffersAnErasedBooksDraft() throws {
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_ERASED_BOOK_DRAFT": "1"])
+        let deleted = app.buttons["Recently Deleted"]
+        XCTAssertTrue(deleted.becomesHittable(within: Self.patience))
+        let draft = button(beginning: "Text, Meet at the pier.", in: app)
+        tap(deleted, until: draft, in: app, what: "Recently Deleted")
+        XCTAssertFalse(app.buttons["More"].isEnabled, "Delete All must not include drafts")
+        let share = app.buttons["Share…"]
+        tap(draft, until: share, in: app, what: "Unsaved draft")
+        XCTAssertFalse(textView(in: app).exists)
+        XCTAssertFalse(app.buttons["Save"].exists)
+        tap(app.buttons["Done"], until: draft, in: app, what: "Keep the draft")
+        tap(draft, until: share, in: app, what: "Reopen the draft")
+        let question = app.alerts["Discard your changes?"]
+        tap(app.buttons["Discard"], until: question, in: app, what: "Discard")
+        discardChanges(answering: question, closing: share, returningTo: app.buttons["Close"], in: app)
+        XCTAssertTrue(app.staticTexts["No recently deleted books."].appears(within: Self.patience))
+        XCTAssertFalse(draft.exists)
+        closeSheet(titled: "Recently Deleted", with: "Close", in: app)
+        XCTAssertTrue(deleted.disappears(within: Self.patience))
+    }
+
     /// Recovery offers a copy, never an editor on a truncated draft. Done
     /// leaves it available. Only a confirmed Discard restores normal editing.
     func testAnOversizedDraftCanBeKeptOrDiscardedWithoutOpeningItsText() throws {
