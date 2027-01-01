@@ -906,19 +906,18 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(rendered.count, 1)
         let processed = try XCTUnwrap(rendered.first)
         XCTAssertTrue(processed.lastPathComponent.hasPrefix("processed-"))
-        let samples = try await measured(processed)
-        XCTAssertEqual(samples.count, 8_000)
-        XCTAssertEqual(ToneMeasurement.toneFrequency(samples, sampleRate: Self.rate), 440, accuracy: 2)
+        let trimmed = try Data(contentsOf: processed)
         try await session.undo()
         XCTAssertEqual(session.timeline.length, 16_000)
         try await session.redo()
         XCTAssertEqual(session.timeline.length, 8_000)
         XCTAssertEqual(try Data(contentsOf: track), original)
-        let redone = try await measured(processed)
-        XCTAssertEqual(redone, samples)
+        XCTAssertEqual(try Data(contentsOf: processed), trimmed)
         try await session.perform(.setChapter(at: 0, title: "Start"))
         try await session.save()
         try await checkRecording(track, frames: 8_000, opening: "Start")
+        let samples = try await measured(track)
+        XCTAssertEqual(ToneMeasurement.toneFrequency(samples, sampleRate: Self.rate), 440, accuracy: 2)
     }
 
     /// A wrapped manifest plays a second file and repeats a portion of
