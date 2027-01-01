@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// An edit that was under way in the iPhone's editor and never saved (FR84),
 /// as it was last kept.
@@ -42,20 +43,24 @@ final class PhoneFileEditorDrafts: Sendable {
     private let folder: @Sendable () -> URL
     /// The one queue every draft is read, written, and removed on.
     private let queue: DispatchQueue
+    /// Tests can fail a single replacement without filling the disk.
+    private let writeFile: @Sendable (Data, URL) throws -> Void
 
     /// Drafts kept in the folder `folder` gives.
     init(
         queue: DispatchQueue = DispatchQueue(label: "com.textmouth.phone-file-editor-drafts", qos: .userInitiated), // l10n: no (a queue's name)
+        writeFile: @escaping @Sendable (Data, URL) throws -> Void = { try SavedFile.write($0, to: $1) },
         folder: @escaping @Sendable () -> URL
     ) {
         self.queue = queue
+        self.writeFile = writeFile
         self.folder = folder
     }
 
     /// Reopening an editor waits behind the last draft in this home.
     func forHome(_ home: LibraryHome) -> PhoneFileEditorDrafts {
         guard home != .shared else { return self }
-        return PhoneFileEditorDrafts(queue: home.writes) { home.localFolder(MachineLocalPaths.editorDrafts) }
+        return PhoneFileEditorDrafts(queue: home.writes, writeFile: writeFile) { home.localFolder(MachineLocalPaths.editorDrafts) }
     }
 
     // MARK: Keeping
@@ -65,38 +70,103 @@ final class PhoneFileEditorDrafts: Sendable {
     /// wait for this write to finish without blocking the main actor.
     func keep(
         _ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind,
-        completion: @escaping @Sendable () -> Void = {}
+        completion: @escaping @Sendable (String?) -> Void = { _ in }
     ) {
         queue.async { [self] in
-            write(text, openedDigest: openedDigest, for: kind)
-            completion()
+            completion(write(text, openedDigest: openedDigest, for: kind))
         }
     }
 
     /// Keeps `text` as the draft of `kind` before returning, after whatever
     /// was asked before it: for the moment TextMouth goes to the background,
     /// after which iOS may end it at any time.
-    func keepNow(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) {
+    @discardableResult
+    func keepNow(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) -> String? {
         queue.sync { write(text, openedDigest: openedDigest, for: kind) }
     }
 
-    /// Removes the draft of `kind`, if there is one, after whatever was
-    /// asked before it.
-    func remove(_ kind: PhoneFileEditorDocument.Kind) {
-        queue.async { [self] in delete(kind) }
+    /// If Undo returned to the saved words just before suspension, wait
+    /// for the removal too. Otherwise the older edit could reappear.
+    func remove(_ kind: PhoneFileEditorDocument.Kind, waiting: Bool = false) {
+        let work: @Sendable () -> Void = { [self] in try? delete(kind) }
+        if waiting { queue.sync(execute: work) }
+        else { queue.async(execute: work) }
+    }
+
+    /// Share and Discard belong to this version of the file, even if a
+    /// later edit gets the very same name and length.
+    struct File: Equatable, Sendable {
+        let kind: PhoneFileEditorDocument.Kind
+        let identity: ContentFileIdentity
+        var bytes: Int { Int(clamping: identity.byteCount) }
+    }
+
+    /// Snapshot the identity after any pending write without reading the text.
+    func file(for kind: PhoneFileEditorDocument.Kind) async -> File? {
+        await OffMainWork.run(on: queue) { [self] in currentFile(kind) }
+    }
+
+    /// Old drafts have no book title. A short sample distinguishes them
+    /// without reading a whole draft or speaking a file name or UUID.
+    struct BookDraft: Identifiable, Equatable, Sendable {
+        let bookID: UUID
+        let file: File
+        let sample: String
+        var id: String { PhoneFileEditorDrafts.fileName(for: file.kind) }
+
+        /// The row and recovery screen describe the same file.
+        var label: String {
+            let type = file.kind == .bookText(bookID) ? PhoneFileEditorWording.textLabel : RecentlyDeletedWording.manifest
+            let name = SentenceWording.commaJoined([type, sample].filter { !$0.isEmpty })
+            return KeptCopyWording.label(name: name, date: PhoneKeptCopy.modificationDate(of: file.identity), bytes: file.identity.byteCount)
+        }
+    }
+
+    /// Look only at the two names this store writes for a book. Ignore
+    /// links, partial files, Settings drafts and books still recoverable
+    /// through a receipt. A new installation has no drafts folder.
+    func bookDrafts(excluding recoverable: Set<UUID>) async throws -> [BookDraft] {
+        try await OffMainWork.runThrowing(on: queue) { [self] in
+            let names: [String]
+            do { names = try FileManager.default.contentsOfDirectory(atPath: folder().path) }
+            catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile { return [] }
+            let rows = names.compactMap { name -> BookDraft? in
+                guard name.hasSuffix(".txt"), let dash = name.firstIndex(of: "-"),
+                      let id = UUID(uuidString: String(name[dash...].dropFirst().dropLast(4))),
+                      !recoverable.contains(id) else { return nil }
+                let kind: PhoneFileEditorDocument.Kind = name.hasPrefix("text-") ? .bookText(id) : .manifest(id)
+                guard name == Self.fileName(for: kind) + ".txt", let file = currentFile(kind) else { return nil }
+                return BookDraft(bookID: id, file: file, sample: sample(of: kind))
+            }
+            return rows.sorted {
+                let a = $0.file.identity.modificationTimeNanoseconds, b = $1.file.identity.modificationTimeNanoseconds
+                return a == b ? $0.id < $1.id : a > b
+            }
+        }
+    }
+
+    /// Limit even a single line of pasted text. Leave an unreadable draft
+    /// on the list with its type, date and size.
+    private func sample(of kind: PhoneFileEditorDocument.Kind) -> String {
+        guard let source = try? FileHandle(forReadingFrom: textURL(for: kind)) else { return "" }
+        defer { try? source.close() }
+        guard let bytes = try? source.read(upToCount: 256) else { return "" }
+        let words = String(decoding: bytes, as: UTF8.self).split(whereSeparator: \.isWhitespace)
+        return String(words.joined(separator: " ").prefix(60))
     }
 
     /// Presence alone prevents Edit Text from shortening the original
     /// Markdown. Do not fetch a whole draft just to answer that question.
     func hasDraft(for kind: PhoneFileEditorDocument.Kind) async -> Bool {
-        await OffMainWork.run(on: queue) { [self] in byteCount(of: kind) != nil }
+        await file(for: kind) != nil
     }
 
     /// An oversized draft stays on disk until the person decides what to
     /// do with it. Treating it as absent would let the next edit erase it.
     enum Restoration: Sendable {
         case editable(PhoneFileEditorDraft)
-        case oversized(bytes: Int)
+        /// A regular file that cannot be edited is still recoverable.
+        case copyOnly(File)
 
         /// Only a draft within the limit has text in memory.
         var editableDraft: PhoneFileEditorDraft? {
@@ -117,18 +187,27 @@ final class PhoneFileEditorDrafts: Sendable {
 
     /// Give the share sheet its own file, never the only copy of an edit.
     /// Copy on disk so recovery also works for drafts too large to decode.
-    func share(_ kind: PhoneFileEditorDocument.Kind, using shares: KeptCopyShares = .current) async throws -> URL {
+    func share(_ draft: File, using shares: KeptCopyShares = .current) async throws -> URL {
         try await OffMainWork.runThrowing(on: queue) { [self] in
-            guard byteCount(of: kind) != nil else { throw CocoaError(.fileReadNoSuchFile) }
+            guard currentFile(draft.kind) == draft else { throw CocoaError(.fileReadNoSuchFile) }
             let folder = try shares.makeFolder()
             let file = folder.appendingPathComponent("TextMouth.txt") // l10n: no (file name)
             do {
-                try FileManager.default.copyItem(at: textURL(for: kind), to: file)
+                try FileManager.default.copyItem(at: textURL(for: draft.kind), to: file)
                 return file
             } catch {
                 shares.finish(file)
                 throw error
             }
+        }
+    }
+
+    /// A stale question cannot remove a new edit. Report a failed removal
+    /// and keep the sheet open, with the original file still recoverable.
+    func discard(_ draft: File) async throws {
+        try await OffMainWork.runThrowing(on: queue) { [self] in
+            guard currentFile(draft.kind) == draft else { throw CocoaError(.fileReadNoSuchFile) }
+            try delete(draft.kind)
         }
     }
 
@@ -147,6 +226,7 @@ final class PhoneFileEditorDrafts: Sendable {
         case .bookText(let bookID): return "text-\(bookID.uuidString)" // l10n: no (a file name)
         case .manifest(let bookID): return "manifest-\(bookID.uuidString)" // l10n: no (a file name)
         case .interfaceText: return "interface-text" // l10n: no (a file name)
+        case .interfaceLanguage(let language): return "interface-text-\(InterfaceLanguage.resolve(language))" // l10n: no (a file name)
         case .cleanupRules: return "cleanup-rules" // l10n: no (a file name)
         }
     }
@@ -162,31 +242,44 @@ final class PhoneFileEditorDrafts: Sendable {
         folder().appendingPathComponent(Self.fileName(for: kind) + ".opened")
     }
 
-    /// Writes the draft's two files, each in one step: the digest first, so
-    /// a text never stands beside the digest of an older draft. A write that
-    /// fails is logged, by what failed alone, never by the text.
-    private func write(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) {
+    /// An absent or empty baseline means the editor cannot verify that
+    /// the saved text is still what the person started with.
+    private func baseline(for kind: PhoneFileEditorDocument.Kind) -> String? {
+        let url = openedDigestURL(for: kind)
+        guard PhoneKeptCopy.regularFile(url) != nil,
+              let data = try? SmallTextFile.data(at: url, byteLimit: 1024), !data.isEmpty else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// Usually the baseline is unchanged, and only the text needs writing.
+    /// A different one goes first. So wherever this fails or is stopped,
+    /// no draft stands beside another's baseline. One without a baseline
+    /// makes the editor warn that it couldn't be checked.
+    private func write(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) -> String? {
         do {
             try FileManager.default.createDirectory(at: folder(), withIntermediateDirectories: true)
-            try SavedFile.write(Data(openedDigest.utf8), to: openedDigestURL(for: kind))
-            try SavedFile.write(Data(text.utf8), to: textURL(for: kind))
+            let beside = openedDigestURL(for: kind)
+            let isOther = baseline(for: kind) != openedDigest
+            if isOther { unlink(beside.path) }
+            try writeFile(Data(text.utf8), textURL(for: kind))
+            if isOther, !openedDigest.isEmpty { try writeFile(Data(openedDigest.utf8), beside) }
+            return nil
         } catch {
             DiagnosticLog.event(.storage, "EDITOR_DRAFT_NOT_KEPT: \(Self.fileName(for: kind)): \(error.localizedDescription)") // l10n: no (debug log text)
+            return error.localizedDescription
         }
     }
 
-    /// Deletes the draft's two files; one that is not there is no failure.
-    private func delete(_ kind: PhoneFileEditorDocument.Kind) {
-        for url in [textURL(for: kind), openedDigestURL(for: kind)] {
-            try? FileManager.default.removeItem(at: url)
-        }
+    /// Unlink only files, never a folder found in their place. Keep the
+    /// baseline if removing the text failed.
+    private func delete(_ kind: PhoneFileEditorDocument.Kind) throws {
+        if unlink(textURL(for: kind).path) != 0, errno != ENOENT { throw POSIXError(errno: errno) }
+        unlink(openedDigestURL(for: kind).path)
     }
 
     /// Only a regular draft in this folder can be opened or shared.
-    private func byteCount(of kind: PhoneFileEditorDocument.Kind) -> Int? {
-        let values = try? textURL(for: kind).resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-        guard values?.isRegularFile == true, values?.isSymbolicLink == false else { return nil }
-        return values?.fileSize
+    private func currentFile(_ kind: PhoneFileEditorDocument.Kind) -> File? {
+        PhoneKeptCopy.regularFile(textURL(for: kind)).map { File(kind: kind, identity: $0) }
     }
 
     /// A paste may have taken the text past the opening limit. Check its
@@ -194,12 +287,60 @@ final class PhoneFileEditorDrafts: Sendable {
     /// of valid draft text, even a leading byte order mark typed by hand.
     private func read(_ kind: PhoneFileEditorDocument.Kind) -> Restoration? {
         let limit = PhoneFileEditorLimits.largestTextBytes
-        guard let count = byteCount(of: kind) else { return nil }
-        guard count <= limit else { return .oversized(bytes: count) }
-        guard let bytes = try? SmallTextFile.data(at: textURL(for: kind), byteLimit: limit), bytes.count == count,
-              let text = ContentMarkdown.exactText(of: bytes) else { return nil }
+        guard let file = currentFile(kind) else { return nil }
+        guard file.bytes <= limit,
+              let bytes = try? SmallTextFile.data(at: textURL(for: kind), byteLimit: limit), bytes.count == file.bytes,
+              let text = ContentMarkdown.exactText(of: bytes) else { return .copyOnly(file) }
         // A missing or damaged digest must never cost the person the text.
-        let digest = try? SmallTextFile.data(at: openedDigestURL(for: kind), byteLimit: 1024)
-        return .editable(PhoneFileEditorDraft(text: text, openedDigest: digest.flatMap { String(data: $0, encoding: .utf8) }))
+        return .editable(PhoneFileEditorDraft(text: text, openedDigest: baseline(for: kind)))
+    }
+}
+
+/// One immutable snapshot of the draft files beside Recently Deleted.
+/// A sandbox can supply the store, and a stale scan can be dropped whole.
+struct RemovedBookDrafts: Sendable {
+    let store: PhoneFileEditorDrafts
+    fileprivate let candidates: [PhoneFileEditorDrafts.BookDraft]
+
+    /// Begin with no results until the directory has been read.
+    init(store: PhoneFileEditorDrafts = .shared, candidates: [PhoneFileEditorDrafts.BookDraft] = []) {
+        self.store = store
+        self.candidates = candidates
+    }
+
+    /// Keep a recovered book out of the scan, including pending receipts.
+    func refreshed(excluding ids: Set<UUID>) async throws -> Self {
+        Self(store: store, candidates: try await store.bookDrafts(excluding: ids))
+    }
+}
+
+extension RecentlyDeletedBooks {
+    /// Check the live index again at activation. A synced return can put
+    /// the book back after a row or a Discard question was presented.
+    ///
+    /// Until the library and the receipts can be read, a book that is
+    /// missing need not have been erased. Offer none of the drafts then.
+    func drafts(in library: LibraryViewModel) -> [PhoneFileEditorDrafts.BookDraft] {
+        guard library.indexRecovery == nil, library.dataDirectoryUnavailability == nil, problem == nil,
+              !bookDrafts.candidates.isEmpty else { return [] }
+        let hidden = RecentlyDeleted.Recovery.unlistedIDs(in: library.library)
+        return bookDrafts.candidates.filter { !hidden.contains($0.bookID) && library.bookByID($0.bookID) == nil }
+    }
+
+    /// Reuse the editor's copy, confirmation and Escape handling. No book
+    /// session is opened, and the original cannot be recreated by Save.
+    func recovery(
+        of draft: PhoneFileEditorDrafts.BookDraft, in library: LibraryViewModel,
+        announce: @escaping @MainActor (String) -> Void = { PhoneAnnouncer.say($0) },
+        finished: @escaping @MainActor () -> Void
+    ) -> PhoneFileEditorModel {
+        let source = PhoneFileEditorDocument.DraftSource(kind: draft.file.kind, title: draft.label)
+        let model = PhoneFileEditorModel(document: source.recovery(), draft: .copyOnly(draft.file), drafts: bookDrafts.store,
+                                         announce: announce, finished: { _, _ in finished() })
+        model.mayRecover = { [weak self, weak library] in
+            guard let self, let library, !applyingSync else { return false }
+            return drafts(in: library).contains(draft)
+        }
+        return model
     }
 }

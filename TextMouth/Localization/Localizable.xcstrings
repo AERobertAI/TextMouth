@@ -615997,6 +615997,162 @@
         }
       }
     },
+    "phoneFileEditor.draftUnknownBaseline" : {
+      "comment" : "iPhone editor restored a draft without its original file information. Match the Save button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ربما تغيّر النص المحفوظ منذ ذلك الحين. يستبدل «حفظ» النص المحفوظ بهذا النص."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সংরক্ষিত টেক্সট এর মধ্যে বদলে গিয়ে থাকতে পারে। “সংরক্ষণ করুন” সেটিকে এই টেক্সট দিয়ে প্রতিস্থাপন করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der gesicherte Text könnte sich seitdem geändert haben. „Sichern“ ersetzt ihn durch diesen Text."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The saved text may have changed since then. Save replaces it with this text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Puede que el texto guardado haya cambiado desde entonces. Guardar lo sustituye por este texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ممکن است متن ذخیره‌شده از آن زمان تغییر کرده باشد. «ذخیره» آن را با این متن جایگزین می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le texte enregistré a peut-être changé depuis. Enregistrer le remplace par ce texte."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ייתכן שהטקסט שנשמר השתנה מאז. ״שמור״ מחליף אותו בטקסט הזה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सहेजा गया टेक्स्ट तब से बदल गया हो सकता है। “सहेजें” उसे इस टेक्स्ट से बदल देता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks yang disimpan mungkin telah berubah sejak saat itu. Simpan menggantinya dengan teks ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il testo salvato potrebbe essere cambiato da allora. Salva lo sostituisce con questo testo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保存されているテキストはその後変更された可能性があります。「保存」すると、このテキストに置き換わります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장된 텍스트가 그 뒤로 바뀌었을 수 있습니다. ‘저장’하면 이 텍스트로 대치됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De bewaarde tekst is sindsdien mogelijk veranderd. Bewaar vervangt die door deze tekst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zachowany tekst mógł się od tego czasu zmienić. Zachowaj zastąpi go tym tekstem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O texto salvo pode ter mudado desde então. Salvar o substitui por este texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сохранённый текст мог с тех пор измениться. «Сохранить» заменит его этим текстом."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den sparade texten kan ha ändrats sedan dess. Spara ersätter den med den här texten."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความที่บันทึกไว้อาจเปลี่ยนแปลงไปตั้งแต่ตอนนั้น “บันทึก” จะแทนที่ข้อความที่บันทึกไว้ด้วยข้อความนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kayıtlı metin o zamandan beri değişmiş olabilir. Kaydet onu bu metinle değiştirir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Збережений текст міг відтоді змінитися. «Зберегти» замінить його цим текстом."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ہو سکتا ہے کہ محفوظ شدہ متن اس کے بعد بدل گیا ہو۔ ”محفوظ کریں“ اسے اس متن سے بدل دیتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản đã lưu có thể đã thay đổi kể từ đó. Lưu sẽ thay thế nội dung đã lưu bằng văn bản này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已存储的文本此后可能有变化。“存储”会用此文本替换它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已儲存的文字此後可能有變更。「儲存」會以此文字取代它。"
+          }
+        }
+      }
+    },
     "phoneFileEditor.editCleanupRulesHint" : {
       "comment" : "Hint of Edit Rules button in iPhone Clean Up Transcript sheet. Match editor's Save button.",
       "extractionState" : "manual",
@@ -616933,6 +617089,162 @@
         }
       }
     },
+    "phoneFileEditor.oneLanguage" : {
+      "comment" : "iPhone editor shows just the current language of a large file of custom interface lines. Saving preserves all other languages.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تظهر هذه اللغة فقط. عند الحفظ، تبقى اللغات الأخرى كما هي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "শুধু এই ভাষাটি দেখানো হচ্ছে। সেভ করলে আপনার অন্য ভাষাগুলি অপরিবর্তিত থাকবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nur diese Sprache wird angezeigt. Beim Sichern bleiben deine anderen Sprachen erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only this language is shown. Saving keeps your other languages."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solo se muestra este idioma. Al guardar se conservan los demás idiomas."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فقط این زبان نمایش داده می‌شود. با ذخیره کردن، زبان‌های دیگرتان حفظ می‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seule cette langue est affichée. L’enregistrement conserve vos autres langues."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "רק השפה הזו מוצגת. השמירה משאירה את השפות האחרות שלך ללא שינוי."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "केवल यही भाषा दिखाई जा रही है। सहेजने पर आपकी अन्य भाषाएँ जस की तस रहेंगी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hanya bahasa ini yang ditampilkan. Saat Anda menyimpan, bahasa lainnya tetap dipertahankan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Viene mostrata solo questa lingua. Quando salvi, le altre lingue rimangono invariate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この言語だけを表示しています。保存してもほかの言語はそのまま残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 언어만 표시됩니다. 저장해도 다른 언어는 그대로 유지됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alleen deze taal wordt weergegeven. Bij het bewaren blijven je andere talen behouden."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wyświetlany jest tylko ten język. Po zapisaniu pozostałe języki pozostaną bez zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Somente este idioma é exibido. Os outros idiomas são mantidos ao salvar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Показан только этот язык. При сохранении остальные языки останутся без изменений."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Endast det här språket visas. Dina andra språk behålls när du sparar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แสดงเฉพาะภาษานี้ เมื่อบันทึก ภาษาอื่นของคุณจะยังคงอยู่ตามเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yalnızca bu dil gösterilir. Kaydettiğinizde diğer dilleriniz korunur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Показано лише цю мову. Після збереження інші мови залишаться без змін."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صرف یہی زبان دکھائی جا رہی ہے۔ محفوظ کرنے پر آپ کی دوسری زبانیں برقرار رہیں گی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chỉ ngôn ngữ này được hiển thị. Khi bạn lưu, các ngôn ngữ khác vẫn được giữ nguyên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "只显示当前语言。存储时会保留其他语言。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "只顯示目前的語言。儲存時會保留其他語言。"
+          }
+        }
+      }
+    },
     "phoneFileEditor.oversizedDraft" : {
       "comment" : "iPhone editor draft recovery. First %@: byte count. Second %@: maximum byte count.",
       "extractionState" : "manual",
@@ -617085,6 +617397,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "尚未儲存的草稿太大，無法打開（%@ 位元組，上限為 %@ 位元組）。你可以分享副本。關閉後，草稿會保留在這裡。"
+          }
+        }
+      }
+    },
+    "phoneFileEditor.recoverDraft" : {
+      "comment" : "iPhone editor notice when only a draft is available.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يمكنك مشاركة نسخة من مسودتك غير المحفوظة. تبقى المسودة هنا بعد الإغلاق."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনি আপনার সেভ না করা খসড়ার একটি কপি শেয়ার করতে পারেন। বন্ধ করলেও খসড়াটি এখানেই থাকবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du kannst eine Kopie deines ungesicherten Entwurfs teilen. Beim Schließen bleibt der Entwurf hier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can share a copy of your unsaved draft. Closing keeps the draft here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Puedes compartir una copia de tu borrador sin guardar. Al cerrar, el borrador se conserva aquí."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "می‌توانید یک نسخه از پیش‌نویس ذخیره‌نشدهٔ خود را به اشتراک بگذارید. پس از بستن، پیش‌نویس اینجا می‌ماند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vous pouvez partager une copie de votre brouillon non enregistré. Le brouillon reste ici après la fermeture."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ניתן לשתף עותק של הטיוטה שלא נשמרה. הטיוטה תישאר כאן לאחר הסגירה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आप अपने बिना सहेजे गए ड्राफ़्ट की कॉपी शेयर कर सकते हैं। बंद करने पर भी ड्राफ़्ट यहीं रहेगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anda dapat membagikan salinan draf yang belum disimpan. Draf tetap ada di sini setelah ditutup."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Puoi condividere una copia della bozza non salvata. Quando chiudi, la bozza rimane qui."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未保存の下書きのコピーを共有できます。閉じても下書きはここに残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장하지 않은 초안의 복사본을 공유할 수 있습니다. 닫아도 초안은 여기에 남아 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je kunt een kopie van je onbewaarde concept delen. Na het sluiten blijft het concept hier staan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Możesz udostępnić kopię niezachowanej wersji roboczej. Po zamknięciu wersja robocza pozostanie tutaj."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Você pode compartilhar uma cópia do rascunho não salvo. Ao fechar, o rascunho fica aqui."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вы можете поделиться копией несохранённого черновика. После закрытия черновик останется здесь."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du kan dela en kopia av ditt osparade utkast. Utkastet finns kvar här när du stänger."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คุณสามารถแชร์สำเนาฉบับร่างที่ยังไม่ได้บันทึกได้ ฉบับร่างจะยังอยู่ที่นี่เมื่อปิด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kaydedilmemiş taslağınızın bir kopyasını paylaşabilirsiniz. Kapattığınızda taslak burada kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ви можете поділитися копією незбереженої чернетки. Після закриття чернетка залишиться тут."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ اپنے غیر محفوظ شدہ مسودے کی ایک نقل شیئر کر سکتے ہیں۔ بند کرنے پر بھی مسودہ یہیں رہے گا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bạn có thể chia sẻ một bản sao của bản nháp chưa lưu. Khi bạn đóng, bản nháp vẫn ở đây."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你可以共享未保存的草稿的副本。关闭后，草稿会保留在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你可以分享尚未儲存的草稿副本。關閉後，草稿會保留在這裡。"
           }
         }
       }
@@ -629397,6 +629865,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "當書籍的閱讀器前往下一本或關閉時，將每本已完成的書從列表中移除。開啟此選項之前已完成的書會保留。"
+          }
+        }
+      }
+    },
+    "phoneRow.clearSearchToMove" : {
+      "comment" : "iPhone Library, Move Up or Move Down in search results.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "امسح البحث قبل نقل الكتب لأعلى أو لأسفل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বই উপরে বা নিচে সরানোর আগে অনুসন্ধানটি মুছে ফেলুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Leere das Suchfeld, bevor du Bücher nach oben oder unten verschiebst."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear the search before moving books up or down."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Borra la búsqueda antes de mover libros hacia arriba o hacia abajo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پیش از جابه‌جایی کتاب‌ها به بالا یا پایین، جست‌وجو را پاک کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Effacez la recherche avant de déplacer des livres vers le haut ou vers le bas."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש לנקות את החיפוש לפני העברת ספרים למעלה או למטה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "किताबें ऊपर या नीचे ले जाने से पहले खोज फ़ील्ड खाली करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kosongkan pencarian sebelum memindahkan buku ke atas atau ke bawah."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cancella la ricerca prima di spostare i libri in alto o in basso."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックを上下に移動する前に、検索欄を消去してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책을 위아래로 이동하기 전에 검색어를 지우세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wis de zoekopdracht voordat je boeken omhoog of omlaag verplaatst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przed przeniesieniem książek w górę lub w dół wyczyść pole wyszukiwania."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Limpe a busca antes de mover livros para cima ou para baixo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прежде чем перемещать книги вверх или вниз, очистите поле поиска."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rensa sökningen innan du flyttar böcker uppåt eller nedåt."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ล้างคำค้นหาก่อนย้ายหนังสือขึ้นหรือลง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitapları yukarı veya aşağı taşımadan önce arama alanını temizleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перш ніж переміщати книги вгору або вниз, очистьте поле пошуку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتابیں اوپر یا نیچے منتقل کرنے سے پہلے تلاش کا خانہ خالی کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Xóa nội dung tìm kiếm trước khi di chuyển sách lên hoặc xuống."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "上下移动图书前，请先清空搜索栏。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "上下移動書籍前，請先清空搜尋欄。"
           }
         }
       }
@@ -708697,6 +709321,162 @@
         }
       }
     },
+    "recent.drafts" : {
+      "comment" : "iPhone Recently Deleted section for drafts of erased books.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المسودات غير المحفوظة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সেভ না করা খসড়া"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ungesicherte Entwürfe"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Unsaved Drafts"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Borradores sin guardar"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پیش‌نویس‌های ذخیره‌نشده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Brouillons non enregistrés"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "טיוטות שלא נשמרו"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बिना सहेजे गए ड्राफ़्ट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Draf yang Belum Disimpan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bozze non salvate"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未保存の下書き"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장하지 않은 초안"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Onbewaarde concepten"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niezachowane wersje robocze"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rascunhos não salvos"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Несохранённые черновики"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Osparade utkast"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ฉบับร่างที่ยังไม่ได้บันทึก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kaydedilmemiş Taslaklar"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Незбережені чернетки"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "غیر محفوظ شدہ مسودے"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bản nháp chưa lưu"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未保存的草稿"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未儲存的草稿"
+          }
+        }
+      }
+    },
     "recent.empty" : {
       "comment" : "Empty list after recovery or deletion.",
       "extractionState" : "manual",
@@ -709785,6 +710565,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "你可以在%@內從「最近刪除」復原書籍。書籍檔案仍會佔用空間。"
+          }
+        }
+      }
+    },
+    "recent.manifest" : {
+      "comment" : "Type of draft in Recently Deleted, an audiobook track list.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ملف البيان"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ম্যানিফেস্ট"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Manifest"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manifest"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Manifiesto"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مانیفست"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Manifeste"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מניפסט"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "मैनिफ़ेस्ट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Manifes"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Manifest"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "マニフェスト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "매니페스트"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Manifest"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Manifest"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Manifesto"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Манифест"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Manifest"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แมนิเฟสต์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Manifest"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Маніфест"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مینی فیسٹ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp kê khai"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "清单"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "資訊清單"
           }
         }
       }
