@@ -85,6 +85,8 @@ enum SyncProblem: Error, Equatable, Sendable {
     /// A coordinated read or write of a file in the folder did not begin within its limit: the system's file
     /// coordination, iCloud Drive, or another app held the file. Never a download not come (B54).
     case folderBusy
+    /// TextMouth's own files of the sync, on this device, can't be read or made, as on a full disk (B419).
+    case cannotOpen
 }
 
 /// What started a sync.
