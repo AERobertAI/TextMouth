@@ -209,12 +209,12 @@ final class TranscriptCleanupStoreTests: XCTestCase {
             let shown = try storedTranscript(of: book)
             let copy = try? Data(contentsOf: copyURL(of: book))
             XCTAssertEqual(copy != nil, isCleanedUp)
-            _ = try XCTUnwrap(shown.files[safe: 0]?.sentences[safe: 0], "the transcript has no first sentence")
+            let first = try XCTUnwrap(shown.files.first, "the transcript describes no track")
             var arrived = shown
-            arrived.files[0].sentences[0].rewrite(as: "Gannet wings fold.")
+            arrived.editedAt = TranscriptFixtures.date
             let arrival = try TranscriptStore.encoded(arrived)
             let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
-            let track = book.bookFileURL.appendingPathComponent(shown.files[0].path)
+            let track = book.bookFileURL.appendingPathComponent(first.path)
             try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -86_400)], ofItemAtPath: track.path)
             let hasher = FingerprintHasher(
                 digestOfFile: { file in
