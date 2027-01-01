@@ -27,6 +27,7 @@ Each author, and each name or subject in the other lists, has a field of its own
 - The Library sorts a book by its first author.
 - Save leaves out an empty field, and a name that the list already has.
 - A contributor has a second field, Role, for what they did, such as "illustrator".
+  An EPUB made with calibre lists that program here, with the role "bkp"; Book Settings and exported files leave it out.
 
 In Description, Return starts a new line, and on the Mac Tab goes on to Language.
 A description that a file keeps as a web page reads as plain text, its paragraphs kept.

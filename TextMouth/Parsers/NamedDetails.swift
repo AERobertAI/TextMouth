@@ -70,6 +70,13 @@ package struct NamedDetails: Codable, Equatable, Sendable {
         contributors = other.isEmpty ? nil : other
     }
 
+    /// The contributors that Book Settings and a new file name. calibre
+    /// notes itself as the producer of every EPUB it makes: no one's credit,
+    /// listed in Edit Details alone.
+    package var creditedContributors: [Contributor] {
+        (contributors ?? []).filter { $0.role != "bkp" || !$0.name.hasPrefix("calibre (") }
+    }
+
     /// An absent list names nothing. Editors supply [] for a deliberate
     /// clear so that it can be told from a field never present in a file.
     package static func list(_ entries: [String]) -> [String]? {

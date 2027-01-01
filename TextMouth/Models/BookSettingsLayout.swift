@@ -130,7 +130,7 @@ struct BookSettingsLayout: Equatable, Sendable {
         /// What every book has: who wrote it, the feed it is in, its series,
         /// and its narrator.
         func common(author: BookInfoDetail, _ details: NamedDetails, _ publication: BookPublication) -> [BookInfoDetail] {
-            let contributors = (details.contributors ?? []).map {
+            let contributors = details.creditedContributors.map {
                 $0.role.isEmpty ? $0.name : SentenceWording.labelled($0.name, $0.role)
             }
             return [

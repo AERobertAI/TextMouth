@@ -166,7 +166,7 @@ package struct ExportBookDetails: Equatable, Sendable {
         var result = narrators.map { NamedDetails.Contributor($0, role: "nrt") }
         result += (named.translators ?? []).map { .init($0, role: "trl") }
         result += (named.editors ?? []).map { .init($0, role: "edt") }
-        result += named.contributors ?? []
+        result += named.creditedContributors
         return result
     }
 

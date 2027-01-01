@@ -60,6 +60,16 @@ final class NamedDetailsTests: XCTestCase {
         XCTAssertEqual(several.filling(from: NamedDetails(authors: ["A", "B"])), several)
     }
 
+    /// calibre's note on itself is no credit, but stays in the list for the
+    /// file. A person can have the same role.
+    func testTheProgramThatMadeTheFileIsNoCredit() {
+        let person = NamedDetails.Contributor("P. Lund", role: "bkp")
+        var details = NamedDetails()
+        details.setContributors([.init("calibre (5.36.0) [http://calibre-ebook.com]", role: "bkp"), person])
+        XCTAssertEqual(details.creditedContributors, [person])
+        XCTAssertEqual(details.contributors?.count, 2)
+    }
+
     /// Kindle books and calibre's EPUBs hold their description in HTML. Its
     /// paragraphs are kept, and plain text stays as the file has it.
     func testADescriptionInHTMLReadsAsText() {

@@ -150,7 +150,10 @@ final class BookSettingsLayoutTests: XCTestCase {
     /// keep the role beside the person it belongs to.
     func testFullInformationDoesNotShortenTheNewDetails() {
         var named = NamedDetails()
-        named.setContributors([.init("B. Webb", role: "trl"), .init("S. Cole", role: "edt"), .init("J. Das", role: "ill")])
+        named.setContributors([
+            .init("B. Webb", role: "trl"), .init("S. Cole", role: "edt"), .init("J. Das", role: "ill"),
+            .init("calibre (5.36.0) [http://calibre-ebook.com]", role: "bkp"),
+        ])
         named.subjects = ["Maps, early", "Europe"]
         named.bookDescription = "Part one.\n\nPart two."
         let row = book(.txt) {

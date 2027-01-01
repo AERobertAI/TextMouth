@@ -156,6 +156,7 @@ The metadata reader's version: which reader last read a book's file for its titl
   The names count only while they make exactly that line, so an older version can still edit it.
 - No list leaves room for a later reading of the file; an empty one says that the other names were removed.
 - Translators, editors, and subjects are text with a name to a line, and a contributor is a line with the role after a tab.
+  calibre's own entry (`bkp`) stays in the list for the file, and `NamedDetails.creditedContributors` leaves it out of Book Settings and exports.
 - Publisher, publication date, language, and ISBN stand in the row's `epub…` fields for every kind of book.
 - An older version writes back the keys it doesn't know, within the details too (V04).
 - Sync sends each field as [a shared value](library-sync.md#a-books-data-and-its-shared-values) of its own, the first author apart.
