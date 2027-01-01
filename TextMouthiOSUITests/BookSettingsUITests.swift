@@ -95,7 +95,8 @@ final class BookSettingsUITests: TextMouthUITestCase {
         func auditRows(at place: String) throws {
             try audit(
                 app, screen: "Edit Details, \(place)", informing: .dynamicType,
-                accepting: [.navigationTitle(Self.editDetails), .barItem("Cancel"), .barItem("Save")] + Accepted.editDetailsFields,
+                accepting: [.navigationTitle(Self.editDetails), .barItem("Cancel"), .barItem("Save")]
+                    + Accepted.editDetailsFields + Accepted.editDetailsLastRows,
                 acceptingTextCutByTheScroll: true
             )
         }
