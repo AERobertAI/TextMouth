@@ -63,9 +63,8 @@ final class AudioEditSession: ObservableObject {
     private var processor: (any AudioEditProcessing)?
     /// The session's use of the book.
     private let lease: AudioEditActivity.Lease
-    /// The timelines made so far, by the newest applied edit over the base
-    /// ("" for none), so undo and redo need not apply the list again.
-    private var timelines: [String: AudioEditTimeline] = [:]
+    /// A bounded set of starting points for Undo and Redo (FU163).
+    private var timelines = Checkpoints()
     /// The way from the book's file, as last saved, to the edited audio as
     /// it is now: what a save moves the book's bookmarks and its saved
     /// reading position along (`LibraryViewModel.saveAudioEdits`). Every
@@ -120,7 +119,6 @@ final class AudioEditSession: ObservableObject {
         self.makeProcessor = makeProcessor
         processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
         self.lease = lease
-        timelines[Self.key(of: list)] = timeline
         refreshSectionMarks()
     }
 
@@ -170,7 +168,10 @@ final class AudioEditSession: ObservableObject {
             let makeProcessor = library.audioEditProcessorFactory()
             let processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
             var lengths: [TimeInterval] = []
-            let (timeline, route) = try await Self.timelineAndRoute(of: list, over: base, processor: processor, lengths: &lengths)
+            let checkpoints = Checkpoints()
+            let (timeline, route) = try await Self.timelineAndRoute(
+                of: list, over: base, processor: processor, lengths: &lengths, checkpoints: checkpoints
+            )
             let session = AudioEditSession(
                 bookID: bookID,
                 audioFile: file,
@@ -187,6 +188,7 @@ final class AudioEditSession: ObservableObject {
                 makeProcessor: makeProcessor,
                 lease: lease
             )
+            session.timelines = checkpoints
             session.lengthsBefore = lengths
             // The file holds the edits, but the book's record may not know its
             // length, chapters, and places. Should this fail, the edits show
@@ -262,7 +264,7 @@ final class AudioEditSession: ObservableObject {
         // A filter over a processed stretch reads its sound.
         try await restorePurgedStretches()
         var next = timeline
-        try await next.apply(edit, processor: processor)
+        let rendered = try await next.apply(edit, processor: processor)
         let file = audioFile
         let before = list
         let length = duration
@@ -273,7 +275,7 @@ final class AudioEditSession: ObservableObject {
             history.setList(list)
             return (list, entry)
         }
-        try await follow(list, expecting: next, after: before)
+        try await follow(list, expecting: next, after: before, rendered: rendered)
         noteMade(entry, from: length)
         return entry
     }
@@ -579,7 +581,7 @@ final class AudioEditSession: ObservableObject {
         base = try await Self.loadEditorBase(of: list, place: place)
         baseChecksum = list.original == nil ? list.file.checksum : nil
         processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
-        timelines = [:]
+        timelines = Checkpoints()
         try await adopt(list)
         return outcome
     }
@@ -712,21 +714,97 @@ final class AudioEditSession: ObservableObject {
 
     // MARK: Keeping the Timeline
 
+    /// Keeping every timeline also kept every earlier copy of the marker
+    /// list. Space out at most 16 snapshots as the history grows. A filter
+    /// needs only its resulting stretch, never a copy of the marker list.
+    final class Checkpoints {
+        /// A point belongs to one edit, even after a branch reuses its cursor.
+        struct Point {
+            let id: UUID
+            let next: Int
+            let timeline: AudioEditTimeline
+        }
+
+        /// Reuse a filter's file and the exact silence ranges the section
+        /// clock consumed. The normal splice still moves all the markers.
+        private struct Rendered: AudioEditProcessing {
+            let id: UUID
+            let segment: AudioEditTimeline.Segment
+
+            /// The same edit over the same base has already made this stretch.
+            func process(_ stretch: AudioEditTimeline, chain: String) async throws -> AudioEditTimeline.Segment {
+                segment
+            }
+        }
+
+        private(set) var spaced: [Int: Point] = [:]
+        private var filtered: [Int: Rendered] = [:]
+        private var interval = 1
+
+        /// A cursor counts applied entries, so it is one past the index
+        /// of this edit, also when the base already holds some edits.
+        func keep(
+            _ timeline: AudioEditTimeline, after entry: AudioEditEntry, cursor: Int, rendered: AudioEditTimeline.Segment? = nil
+        ) {
+            if cursor.isMultiple(of: interval) {
+                spaced[cursor] = Point(id: entry.id, next: cursor, timeline: timeline)
+                while spaced.count > 16 {
+                    interval *= 2
+                    spaced = spaced.filter { $0.key.isMultiple(of: interval) }
+                }
+            }
+            if let rendered {
+                filtered[cursor] = Rendered(id: entry.id, segment: rendered)
+            }
+        }
+
+        /// A new branch may reuse a cursor, never an edit's identity.
+        func processor(for entry: AudioEditEntry, cursor: Int) -> (any AudioEditProcessing)? {
+            guard let stored = filtered[cursor], stored.id == entry.id else { return nil }
+            return stored
+        }
+
+        /// An edit after Undo drops the redo branch. Start spacing the
+        /// new points closely again when the surviving history is short.
+        func discard(after cursor: Int) {
+            spaced = spaced.filter { $0.key <= cursor }
+            filtered = filtered.filter { $0.key <= cursor }
+            interval = 1
+        }
+
+        /// The closest starting point in the current branch. Inspect at
+        /// most 16 points, however long the history.
+        func latest(in entries: ArraySlice<AudioEditEntry>) -> Point? {
+            var best: Point?
+            for point in spaced.values {
+                guard point.next > (best?.next ?? entries.startIndex), point.next <= entries.endIndex,
+                      entries[point.next - 1].id == point.id else { continue }
+                best = point
+            }
+            return best
+        }
+    }
+
     /// Takes `newList`, the list as the history now holds it, with the
     /// timeline it leaves the audio as: `expected`, worked out from `before`,
     /// when the list is `before` with one edit more; otherwise from the cache
     /// or by applying the list again.
-    private func adopt(_ newList: AudioEditList, expecting expected: AudioEditTimeline? = nil, after before: AudioEditList? = nil) async throws {
-        let key = Self.key(of: newList)
+    private func adopt(
+        _ newList: AudioEditList, expecting expected: AudioEditTimeline? = nil, after before: AudioEditList? = nil,
+        rendered: AudioEditTimeline.Segment? = nil
+    ) async throws {
         let next: AudioEditTimeline
-        if let expected, let before, Array(newList.entriesOverBase.dropLast()) == Array(before.entriesOverBase) {
+        let entries = newList.entriesOverBase
+        // The history rounds dates on disk. A matching edit and identity
+        // still describe the audio we just rendered.
+        if let expected, let before, let last = entries.last,
+           entries.dropLast().elementsEqual(before.entriesOverBase, by: { $0.id == $1.id && $0.edit == $1.edit }) {
             next = expected
-        } else if let cached = timelines[key] {
-            next = cached
+            if before.canRedo { timelines.discard(after: before.cursor) }
+            timelines.keep(next, after: last, cursor: newList.cursor, rendered: rendered)
         } else {
-            next = try await Self.timeline(of: newList, over: base, processor: processor)
+            next = try await Self.timeline(of: newList, over: base, processor: processor, checkpoints: timelines)
         }
-        timelines[key] = next
         list = newList
         timeline = next
     }
@@ -771,7 +849,9 @@ final class AudioEditSession: ObservableObject {
             }
             if purgedRebuild?.task == rebuild { purgedRebuild = nil }
             guard Self.key(of: list) == key else { continue }
-            timelines[key] = rebuilt
+            if let last = list.entriesOverBase.last {
+                timelines.keep(rebuilt, after: last, cursor: list.cursor)
+            }
             timeline = rebuilt
         }
     }
@@ -790,9 +870,12 @@ final class AudioEditSession: ObservableObject {
     /// Takes `newList`, which the history now holds after an edit, an undo,
     /// or a redo, as `adopt` does. When that fails, the history has changed
     /// in a way the route didn't follow, so the route is no longer known.
-    private func follow(_ newList: AudioEditList, expecting expected: AudioEditTimeline? = nil, after before: AudioEditList? = nil) async throws {
+    private func follow(
+        _ newList: AudioEditList, expecting expected: AudioEditTimeline? = nil, after before: AudioEditList? = nil,
+        rendered: AudioEditTimeline.Segment? = nil
+    ) async throws {
         do {
-            try await adopt(newList, expecting: expected, after: before)
+            try await adopt(newList, expecting: expected, after: before, rendered: rendered)
         } catch {
             savedFileRoute = nil
             throw error
@@ -829,14 +912,18 @@ final class AudioEditSession: ObservableObject {
         of list: AudioEditList,
         over base: AudioEditBase,
         processor: (any AudioEditProcessing)?,
-        lengths: inout [TimeInterval]
+        lengths: inout [TimeInterval],
+        checkpoints: Checkpoints
     ) async throws -> (AudioEditTimeline, AudioEditorTimeMap.Route?) {
         var timeline = base.timeline
         // One crossing for each applied edit over the base, oldest first.
         var crossings: [AudioEditorTimeMap.Crossing] = []
-        for entry in list.entriesOverBase {
+        let entries = list.entriesOverBase
+        for index in entries.indices {
+            let entry = entries[index]
             let before = timeline.duration
-            try await timeline.apply(entry.edit, processor: processor)
+            let result = try await timeline.apply(entry.edit, processor: processor)
+            checkpoints.keep(timeline, after: entry, cursor: index + 1, rendered: result)
             crossings.append(AudioEditorTimeMap.Crossing(entry, before: before, after: timeline.duration))
         }
         lengths = crossings.map(\.before)
@@ -853,10 +940,12 @@ final class AudioEditSession: ObservableObject {
         }
         var ahead = timeline
         var held: [AudioEditorTimeMap.Crossing] = []
-        for entry in list.entries[list.cursor..<saved] {
+        for index in list.cursor..<saved {
+            let entry = list.entries[index]
             let before = ahead.duration
             do {
-                try await ahead.apply(entry.edit, processor: processor)
+                let result = try await ahead.apply(entry.edit, processor: processor)
+                checkpoints.keep(ahead, after: entry, cursor: index + 1, rendered: result)
             } catch {
                 return (timeline, nil)
             }
@@ -872,15 +961,22 @@ final class AudioEditSession: ObservableObject {
 
     // MARK: Helpers
 
-    /// The timeline `list` leaves `base` as.
+    /// Replay from the closest earlier checkpoint. A purged stretch must
+    /// be made again, so that caller deliberately passes no checkpoints.
     private static func timeline(
         of list: AudioEditList,
         over base: AudioEditBase,
-        processor: (any AudioEditProcessing)?
+        processor: (any AudioEditProcessing)?,
+        checkpoints: Checkpoints? = nil
     ) async throws -> AudioEditTimeline {
-        var timeline = base.timeline
-        for entry in list.entriesOverBase {
-            try await timeline.apply(entry.edit, processor: processor)
+        let entries = list.entriesOverBase
+        let point = checkpoints?.latest(in: entries)
+        var timeline = point?.timeline ?? base.timeline
+        for index in (point?.next ?? entries.startIndex)..<entries.endIndex {
+            let entry = entries[index]
+            let cached = checkpoints?.processor(for: entry, cursor: index + 1)
+            let result = try await timeline.apply(entry.edit, processor: cached ?? processor)
+            checkpoints?.keep(timeline, after: entry, cursor: index + 1, rendered: result)
         }
         return timeline
     }

@@ -143,6 +143,71 @@ final class AudioSectionSaveTests: XCTestCase {
         }
     }
 
+    /// Keep a separate small model of the chapter names at each step.
+    /// Revisit both sides of a save and branch after an undo. A refused
+    /// edit must never turn up later as a cached chapter (FU163).
+    func testChapterUndoFollowsTheSavedAndReloadedHistory() async throws {
+        enum Step: CaseIterable { case set, remove, undo, redo, refuse, save, reopen }
+        let (library, book, package) = try sectionBook()
+        let file = "audio/a.wav"
+        var session = try await AudioEditSession.open(bookID: book.id, audioFile: file, in: library)
+        defer { session.close() }
+        try await session.setPolicyOverride(.keep)
+        var random = SeededGenerator(state: 163)
+        var states: [[Int: String]] = [[:]]
+        var cursor = 0
+
+        // The first pass leaves enough edits for the cache to have gaps.
+        // Naming each marker by the step also distinguishes replacements.
+        let acrossSave: [Step] = [.undo, .save, .reopen, .redo, .undo, .undo, .set, .redo, .save, .undo, .redo]
+        let shuffled = (0..<3).flatMap { _ in Step.allCases.shuffled(using: &random) }
+        let steps = Array(repeating: Step.set, count: 40) + acrossSave + shuffled
+        for (number, step) in steps.enumerated() {
+            switch step {
+            case .set, .remove:
+                var next = try XCTUnwrap(states[checked: cursor])
+                if step == .remove, let tick = next.keys.min() {
+                    try await session.perform(.removeChapter(at: Double(tick) / 16))
+                    next[tick] = nil
+                } else {
+                    let tick = Int.random(in: 0..<40, using: &random)
+                    let title = "Entry \(number)"
+                    try await session.perform(.setChapter(at: Double(tick) / 16, title: title))
+                    next[tick] = title
+                }
+                states = Array(states.prefix(cursor + 1)) + [next]
+                cursor += 1
+            case .undo:
+                try await session.undo()
+                cursor = max(0, cursor - 1)
+            case .redo:
+                try await session.redo()
+                cursor = min(states.count - 1, cursor + 1)
+            case .refuse:
+                let lock = try AudioEditHistoryStore.lockPackage(package, bookFile: book.fileInPackage)
+                defer { close(lock) }
+                do {
+                    try await session.perform(.setChapter(at: 0, title: "Refused"))
+                    XCTFail("An edit succeeded through a held lock")
+                } catch {
+                    XCTAssertEqual((error as NSError).code, Int(EWOULDBLOCK))
+                }
+            case .save:
+                if session.hasUnsavedEdits { try await session.save() }
+            case .reopen:
+                session.close()
+                session = try await AudioEditSession.open(bookID: book.id, audioFile: file, in: library)
+            }
+            let expected = try XCTUnwrap(states[checked: cursor])
+            let ordered = expected.sortedStably { $0.key < $1.key }
+            let message = "Step \(number), \(step)"
+            XCTAssertEqual(session.chapters.map(\.title), ordered.map(\.value), message)
+            XCTAssertEqual(session.chapters.map(\.start), ordered.map { Double($0.key) / 16 }, message)
+            XCTAssertEqual(session.canUndo, cursor > 0, message)
+            XCTAssertEqual(session.canRedo, cursor + 1 < states.count, message)
+        }
+    }
+
     /// Use the list the encoder actually receives, including a chapter
     /// added for sound before the first marker. Count only real losses.
     func testLimitedChapterTagsReportExactlyWhatWasLeftOut() async throws {
