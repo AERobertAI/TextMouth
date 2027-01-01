@@ -6,7 +6,8 @@ Neither app ships a table of Apple's any more: the catalog is no resource, and t
 of `swiftscan/classify.py`'s table) would find nothing and show its key. Every interface line is an
 `InterfaceText.line("<ID>", "<English>")` call, which TextMouth's own engine serves. Only the app's actions in Shortcuts and
 Siri (FR128) have lines the system looks up, in tables that the build writes from the same catalog (action_tables.py): in their
-folder a `LocalizedStringResource` given an ID and its English is right, and every other form is refused there too.
+folder a `LocalizedStringResource` given an ID and its English is right, and so is a property of that type that gives a value
+alone, such as the app's sentence for why an action did nothing. Every other form is refused there too.
 
 Two readings find them, and a line is named once:
 - the scanner's: a literal that is the key of a localizing call has the status `apple-lookup` (see `classify.status_of`);
@@ -41,8 +42,9 @@ FORMS: Tuple[Tuple["re.Pattern[str]", str], ...] = (
     (re.compile(r"\b(?:String\s*\.\s*)?LocalizationValue\b"), "String.LocalizationValue"),
 )
 
-# The start of an action's line, the one right form, in the actions' folder alone; interface_calls.py reads the rest of it.
-ACTION_LINE = re.compile(r'LocalizedStringResource\s*\(\s*"[^"\\]*"\s*,\s*defaultValue:')
+# The two right forms, in the actions' folder alone: the start of an action's line, which interface_calls.py reads the rest of,
+# and a property's value alone, `{ "\(words)" }`, which has no text of its own to look up.
+ACTION_FORM = re.compile(r'LocalizedStringResource\s*(?:\(\s*"[^"\\]*"\s*,\s*defaultValue:|\{\s*"\\\(\w+\)"\s*\})')
 
 # What every problem says to do.
 REMEDY = ("no table of Apple's ships, so it would show its key: write InterfaceText.line(\"<ID>\", \"<English>\") with a "
@@ -86,7 +88,7 @@ def from_text(text: str, path: str) -> List[Lookup]:
         for match in pattern.finditer(text):
             if interface_calls.inside_comment_or_string(text, match.start(), literals):
                 continue
-            if holds_actions and ACTION_LINE.match(text, match.start()):
+            if holds_actions and ACTION_FORM.match(text, match.start()):
                 continue
             found.append(Lookup(path, text.count("\n", 0, match.start()) + 1, form))
     return found

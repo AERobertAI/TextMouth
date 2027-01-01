@@ -114,6 +114,11 @@ class LintTests(TreeCase):
         self.assertIn("OpenBookIntent.swift:5: ", out)
         self.assertIn("reads Apple's tables", out)
 
+    def test_a_sentence_of_the_apps_passes_as_a_value_alone_and_with_words_beside_it_does_not(self) -> None:
+        code = 'import AppIntents\nvar text: LocalizedStringResource { "%s" }\n'
+        self.assertEqual(self.lint_of("Intents/Refusal.swift", code % r"\(words)"), "")
+        self.assertIn("reads Apple's tables", self.lint_of("Intents/Refusal.swift", code % r"Sorry: \(words)"))
+
     def test_another_form_of_apples_lookup_is_refused_in_the_folder_too(self) -> None:
         for wrong in ('static let title: LocalizedStringResource = "Open Book"', 'static let title = LocalizedStringResource("Open Book")',
                       'static var a: String { String(localized: "Open Book") }', 'var body: some View { Text("Open Book") }'):
