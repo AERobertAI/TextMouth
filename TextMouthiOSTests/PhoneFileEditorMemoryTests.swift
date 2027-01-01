@@ -94,7 +94,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
     /// read-only froze the app (B75). Exercise all clients of the same field.
     func testEditingEndsOnlyWhenTheDocumentStartsClosing() async throws {
         try TestMachine.skipUnlessGitHubRunner("UIKit editor input")
-        let kinds: [PhoneFileEditorDocument.Kind] = [.bookText(UUID()), .manifest(UUID()), .interfaceText, .cleanupRules]
+        let kinds: [PhoneFileEditorDocument.Kind] = [.bookText(UUID()), .manifest(UUID()), .interfaceText, .interfaceLanguage("es"), .cleanupRules]
         for kind in kinds {
             let view = UITextView(usingTextLayoutManager: true)
             let box = PhoneEditableTextBox()
@@ -240,6 +240,39 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         XCTAssertEqual(refusal.message, BookTextEditWording.openFailed(bookTitle: book.title, reason: sizes))
         XCTAssertFalse(library.textEditSessions.isEditing(book.id))
         XCTAssertEqual(FileFingerprint(of: cache, hasher: .md5), before)
+
+        // The same refusal must still offer an earlier draft, without
+        // opening either file for editing or confusing it with a manifest.
+        let directory = try makeSandboxDirectory("Earlier draft")
+        let drafts = PhoneFileEditorDrafts(folder: { directory })
+        let kind = PhoneFileEditorDocument.Kind.bookText(book.id)
+        let earlier = "An extra berth at the west quay."
+        drafts.keep(earlier, openedDigest: "older", for: kind)
+        drafts.keep("Tracks", openedDigest: "list", for: .manifest(book.id))
+        let shares = KeptCopyShares(temporary: directory)
+        for share in [false, true] {
+            let hub = PhoneFileEditorHub()
+            hub.drafts = drafts
+            hub.announce = { XCTFail($0) }
+            await hub.perform(.editText, on: book, in: library, from: .library)
+            let model = try XCTUnwrap(hub.screen)
+            XCTAssertTrue(model.isRecoveringDraft)
+            XCTAssertTrue(model.openingText.isEmpty)
+            XCTAssertTrue(try XCTUnwrap(model.notice).contains(refusal.message))
+            XCTAssertFalse(library.textEditSessions.isEditing(book.id))
+            if share {
+                let shared = await model.shareDraft(using: shares)
+                let copy = try XCTUnwrap(shared)
+                XCTAssertNotEqual(copy, drafts.textURL(for: kind))
+                XCTAssertEqual(try Data(contentsOf: copy), Data(earlier.utf8))
+                shares.finish(copy)
+            }
+            await model.cancel(text: "")
+            XCTAssertNil(hub.screen)
+            let kept = await drafts.draft(for: kind)
+            XCTAssertEqual(kept, PhoneFileEditorDraft(text: earlier, openedDigest: "older"))
+            XCTAssertEqual(FileFingerprint(of: cache, hasher: .md5), before)
+        }
     }
 
     /// Exercise the actual iPhone opening, including both reading walks,

@@ -9,6 +9,18 @@ enum RecentlyDeletedWording {
         InterfaceText.line("recent.title", "Recently Deleted")
     }
 
+    /// A separate section, outside the deletion deadline and bulk actions.
+    static var drafts: String {
+        // Translators: iPhone Recently Deleted section for drafts of erased books.
+        InterfaceText.line("recent.drafts", "Unsaved Drafts")
+    }
+
+    /// Distinguish the track list from the text of the same audiobook.
+    static var manifest: String {
+        // Translators: Type of draft in Recently Deleted, an audiobook track list.
+        InterfaceText.line("recent.manifest", "Manifest")
+    }
+
     static var keep: String {
         // Translators: Label of a setting followed by a duration, e.g. 30 days.
         InterfaceText.line("recent.keep", "Keep Removed Books For")

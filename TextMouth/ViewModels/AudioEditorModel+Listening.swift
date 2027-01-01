@@ -286,7 +286,7 @@ extension AudioEditorModel {
                 let measured = try await AudioEditorLevels.measure(preview)
                 try Task.checkCancellation()
                 self.levels = measured
-                self.pauses = measured.pauses()
+                self.pauses = measured.pauses
                 self.pauseSearch = .found
             } catch is CancellationError {
                 // A newer measurement replaced this one.

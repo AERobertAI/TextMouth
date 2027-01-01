@@ -426,6 +426,29 @@ class BuildTests(PackCase):
                 self.assertEqual(ids, ["a.one"])
                 self.assertEqual(len(built), len(previous))
 
+    def test_only_the_lines_the_program_holds_go_in(self):
+        """A line whose ID the linked program lacks can never be looked up there (TL127). A later program that holds it
+        brings it back, and a program that can't be the whole app is refused and leaves the pack as it was."""
+        path = self.write_catalog({"a.one": line("One", es="Uno"), "a.three": line("Three"), "a.two": line("Two", es="Dos")})
+        out, program = self.folder / "Strings.pack", self.folder / "TextMouth"
+        options = ["--catalog", path, "--platform", "iphoneos", "--program", program]
+        # `a.one` ends a longer text, as a linker may share one; `a.two` only begins one, and stands once without its NUL.
+        for held, ids in ((b"\xcf\xfaNot.a.one\0a.twofold\0a.two!\0a.three\0", ["a.one", "a.three"]),
+                          (b"a.one\0a.two\0a.three\0", ["a.one", "a.three", "a.two"])):
+            program.write_bytes(held)
+            self.assertEqual(0, self.run_main("build", "--out", out, *options)[0])
+            self.assertEqual(ids, pack.read_pack(out.read_bytes()).ids)
+            self.assertEqual(0, self.run_main("verify", out, *options)[0])
+        before = out.read_bytes()
+        program.write_bytes(b"a.one\0")
+        status, _, error = self.run_main("build", "--out", out, *options)
+        self.assertEqual(1, status)
+        self.assertIn("1 of the 3 IDs", error)
+        self.assertEqual(before, out.read_bytes())
+        # A Debug build and the Mac's name no program: every line goes in.
+        self.assertEqual(0, self.run_main("build", "--out", out, "--catalog", path, "--program", "")[0])
+        self.assertEqual(3, len(pack.read_pack(out.read_bytes()).ids))
+
     def test_the_same_catalog_gives_the_same_bytes(self):
         path = FIXTURES / "plurals.xcstrings"
         self.assertEqual(pack.build_bytes(pack.build_plan(path)), pack.build_bytes(pack.build_plan(path)))

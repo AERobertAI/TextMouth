@@ -372,6 +372,32 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertNil(model.sheet)
     }
 
+    /// A sync can take the name between the folder pick and the export
+    /// task. A refused export must write neither the audio nor its labels.
+    func testAnArrivalAfterPickingTheFolderKeepsItsRecording() async throws {
+        let harness = try await openRamp(seconds: 2)
+        let model = harness.model
+        let folder = try makeSandboxDirectory("editor-arrival")
+        model.addMarker()
+        model.exportsLabels = true
+        await model.session.markersKept()
+        let record = AudioEditPackage.historyURL(in: harness.fixture.package)
+        let before = try Data(contentsOf: record)
+        let chosen = AudioEditorExportDestination.file(named: model.exportFileName(for: .wav), in: folder)
+        let incoming = Data("Arrived from another device".utf8)
+        try incoming.write(to: chosen, options: .withoutOverwriting)
+
+        await model.export(as: .wav, to: chosen)
+
+        XCTAssertEqual(try Data(contentsOf: chosen), incoming)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [chosen.lastPathComponent])
+        XCTAssertEqual(try Data(contentsOf: record), before)
+        XCTAssertEqual(model.markers.count, 1)
+        XCTAssertTrue(model.lastMessage.hasPrefix("The audio couldn't be exported."))
+        XCTAssertEqual(harness.announcements.sentences.last, model.lastMessage)
+        XCTAssertNil(model.sheet)
+    }
+
     // MARK: - The Count-In (Phase E3)
 
     /// The count-in's tone is a WAVE file made in the app: 16-bit mono

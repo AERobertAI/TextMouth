@@ -401,6 +401,12 @@ private enum TidyFeedWalk {
         )
         var attributes: [String: String] = [:]
         for attribute in element.attributes ?? [] {
+            // Match XMLParser's qualified key. A plain "base" attribute
+            // cannot change the scope of links in a repaired Atom feed.
+            if attribute.name == "xml:base" {
+                attributes["xml:base"] = attribute.stringValue ?? ""
+                continue
+            }
             guard let key = attribute.localName ?? attribute.name, attributes[key] == nil else { continue }
             attributes[key] = attribute.stringValue ?? ""
         }
@@ -438,6 +444,9 @@ package final class FeedDocumentReader {
 
     /// Where relative addresses are resolved from.
     private let baseURL: URL?
+    /// Keep the references as written. Keeping a full resolved address
+    /// at each depth would copy a long prefix for every nested element.
+    private var bases: [(depth: Int, reference: String)] = []
     /// The most items read.
     private let itemLimit: Int
 
@@ -506,6 +515,11 @@ package final class FeedDocumentReader {
             stack.append(name)
             return true
         }
+        // The root sets its base before the format has been recorded.
+        // A link's own override must be in force before reading its href.
+        if isAtom || (!sawRoot && name.local == "feed"), let base = attributes["xml:base"] {
+            bases.append((stack.count + 1, base))
+        }
         guard sawRoot else { return startRoot(name) }
         let parent = stack.last
         stack.append(name)
@@ -541,6 +555,10 @@ package final class FeedDocumentReader {
 
     /// An element ends.
     package func end(_ name: Name) {
+        let depth = stack.count
+        // Keep the scope through the closing tag, including captured
+        // text, then restore it for the next sibling.
+        defer { if bases.last?.depth == depth { bases.removeLast() } }
         // Keep just the depth while appending an inline closing tag.
         // Take the whole capture only once, when the field itself ends.
         if let depth = capture?.depth {
@@ -555,7 +573,6 @@ package final class FeedDocumentReader {
         }
         let value = text
         text = ""
-        let depth = stack.count
         stack.removeLast()
 
         // Keep only the depth here so adding a credit can grow the
@@ -756,7 +773,7 @@ package final class FeedDocumentReader {
         let relation = attributes["rel"]?.lowercased() ?? "alternate"
         switch relation {
         case "alternate":
-            guard let page = address(attributes["href"]) else { return }
+            guard let page = webAddress(attributes["href"]) else { return }
             if atFeedLevel {
                 feedFields.siteLink = feedFields.siteLink ?? page
             } else if item?.fields.link == nil {
@@ -817,12 +834,20 @@ package final class FeedDocumentReader {
 
     // MARK: Addresses
 
-    /// The address `text` gives, resolved from the document's own address
-    /// when relative; nil for none.
+    /// Resolve a relative address against the closest XML base or, in
+    /// its absence, the address from which the document was fetched.
     private func address(_ text: String?) -> URL? {
         guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
-        let url = URL(string: trimmed, relativeTo: baseURL)
-            ?? URL(string: trimmed.replacingOccurrences(of: " ", with: "%20"), relativeTo: baseURL)
+        let base = bases.reduce(baseURL) { parent, element in
+            Self.resolve(element.reference.trimmingCharacters(in: .whitespacesAndNewlines), from: parent) ?? parent
+        }
+        return Self.resolve(trimmed, from: base)
+    }
+
+    /// Apply the same space repair to a base and to a link it qualifies.
+    private static func resolve(_ text: String, from base: URL?) -> URL? {
+        let url = URL(string: text, relativeTo: base)
+            ?? URL(string: text.replacingOccurrences(of: " ", with: "%20"), relativeTo: base)
         return url?.absoluteURL
     }
 
@@ -932,7 +957,9 @@ private struct ItemFields {
     var itunesTitle: String?
     var link: URL?
     var guid: String?
-    var guidIsPermaLink = true
+    // Only the RSS guid handler can enable the permalink fallback.
+    // Even an HTTPS Atom ID need not name a page (RFC 4287, 4.2.6).
+    var guidIsPermaLink = false
     var summary: FeedTextSource?
     var itunesSummary: FeedTextSource?
     var content: FeedTextSource?

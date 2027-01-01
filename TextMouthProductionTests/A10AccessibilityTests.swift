@@ -110,11 +110,14 @@ final class ReadOnceTests: XCTestCase {
         try skipUnlessMenusMayOpen()
         // The tab starts with the English voices. They are listed first, since the speech service can be slow to answer.
         let voices = Array(AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }.prefix(3))
+        let catalog = VoiceCatalog(notificationCenter: NotificationCenter(), listVoices: { voices })
         let settings = SettingsViewModel(
             notificationCenter: NotificationCenter(), initializeServices: false,
-            userDefaults: makeSandboxedPreferences("VoiceChoices"),
-            voiceCatalog: VoiceCatalog(notificationCenter: NotificationCenter(), listVoices: { voices })
+            userDefaults: makeSandboxedPreferences("VoiceChoices"), voiceCatalog: catalog
         )
+        // A model without its services takes no list by itself.
+        catalog.listNow()
+        settings.refreshVoices()
         let size = SettingsView.windowSize
         let view = VoiceSettingsView().environmentObject(settings)
             .formStyle(.grouped)
