@@ -5,6 +5,17 @@ Part of [working on TextMouth with coding agents](../../AGENTS.md).
 This page holds the status sections of earlier campaigns, newest first, and then the stories behind the rules of AGENTS.md and CLAUDE.md.
 AGENTS.md keeps only the latest status.
 
+## Where things stood on December 31, 2026
+
+- 0.6.21 was published and 0.6.22 work was on `try/0622-wave1`.
+- Both apps read their own interface text from `Strings.pack` (FR39).
+  The 25 languages had one review each, with native review still open (FR36–FR38).
+- BrailleTables.pack held every shipped liblouis table on the iPhone and four English tables on the Mac (FR40).
+  A BARD book imported as one (FMT56).
+- Installations and GitHub used full builds and development used light builds.
+- The user's hand checks and questions remained open.
+  The iPhone's gaps came first in the issue tracker.
+
 ## Where things stood on November 16, 2026
 
 - Main was version 0.5.0 (tag `v0.5.0`), and the user still ran 0.4.2.

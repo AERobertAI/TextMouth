@@ -93,10 +93,15 @@ The agent:
 
 ## Where things stand
 
-- 0.6.21 is published; 0.6.22 grows on `try/0622-wave1`.
-- Interface text (FR39): both apps look up their own words with their own engine, from `Strings.pack`, and ship no table of Apple's.
-- Braille: BrailleTables.pack holds every shipped liblouis table on the iPhone and four English ones on the Mac (FR40); a BARD book imports as one (FMT56).
-- Size settings (`Scripts/size_settings.py`): full for `make install` and GitHub, light for dev builds.
-- 25 languages (FR36-FR38), machine translated, each reviewed once (`Scripts/l10n/reviews/`); a native speaker's review is open.
-- Waiting for the user: the open questions in `humanQuestions/`, and their hand checks.
-- Open: `issuelib list`, the iPhone's gaps first.
+- 0.6.21 is published.
+  Local `main` includes the reading and audit fixes for 0.6.22 at `f16309a974`.
+  [The GitHub run](https://github.com/AERobertAI/TextMouth/actions/runs/53064603284) checked both apps.
+- `issuelib list` shows the open work, with the iPhone's gaps first.
+  Q97 still needs a trace of a missed shortcut.
+  The device checks and decisions in `humanQuestions/` remain open.
+- Both apps use `Strings.pack` for their own interface text (FR39).
+  The 25 languages have had one review each (`Scripts/l10n/reviews/`).
+  Native review remains open.
+- BrailleTables.pack holds every shipped liblouis table on the iPhone and four English tables on the Mac (FR40).
+  A BARD book imports as one (FMT56).
+- `Scripts/size_settings.py` selects full builds for installation and GitHub, light builds for development.

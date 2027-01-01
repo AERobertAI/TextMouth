@@ -1,6 +1,10 @@
 # Agent notes for TextMouth
 
-## December 31, 2026. Audit fixes under test on `try/0622-wave2`
+## December 31, 2026. Audit fixes merged at `f16309a974`
+
+[GitHub run 53064603284](https://github.com/AERobertAI/TextMouth/actions/runs/53064603284) tested the same tree at `705f30ade2`.
+All 49 new test methods passed.
+The tracker and TODO record the results.
 
 - **Q89, Q90, Q98 and Q99.** Both DAISY worker stacks and the deep page passed on GitHub in run 53058892324 without a restart.
   Keep the tests with no depth limit on GitHub.
@@ -24,10 +28,16 @@
   See `docs/user/editing-audio.md` and `docs/user/reader-on-iphone.md`.
 - **Q94, Q95 and Q100–Q103.** A second conflict report increments the count and only the first signals the wait.
   This is the guard to check when the test lint flags `fulfill()`.
-- **Q97.** Keep open until the cause is known.
+- **B496, B498 and B499.** The outbox is checked again for concurrent changes and the captured sequence is published only after the copies succeed.
+  B495 remains open when an indexed local file is missing and its writer cannot be verified.
+- **B497 and Q106.** Try a timer gesture at the end of a real call.
+  The simulated queue assumes callbacks run in order without nesting.
+  Q106 describes the effect of a nested callback in a test.
+- **Q97.** The full run and five separate repetitions passed.
+  Keep open until the cause is known.
   If the reader misses Option-Command-F again, inspect the app's recorded key deliveries and active shortcut hosts in the failure message.
 
-## December 31, 2026. Reading changes under test on `try/0622-wave1`
+## December 31, 2026. Reading changes included in `f16309a974`
 
 - **B390, B393 and B396.** Describe the first author used to sort and the complete names in search, book settings and exports in `docs/user/library-window.md`. Short rows name up to two and give the remaining count. Cover `tmouth`'s primary author and extra JSON list. An existing library gets a metadata pass for EPUB, DAISY, FictionBook, MOBI, KFX and braille, including BRF and BRL. A converted DAISY recording may need importing from the original. See `docs/user/reads-daisy-and-braille.md` and `docs/architecture/state/package-records.md`.
 - **B394.** In `docs/user/editing-book-details.md`, explain how the first EPUB author is changed, how clearing all credits works and why changing a name shared with a second role may be refused. Cover the fallback rules in `docs/architecture/shared-helpers-parsers.md` and `docs/developer/testing-goldens.md`. The refusal has translations in all 24 other languages. A native speaker has yet to review them.
