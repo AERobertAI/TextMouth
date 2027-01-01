@@ -197,6 +197,8 @@ struct SyncCenterEnvironment {
     private var waitingForRoom = (updates: 0, repairs: 0)
     /// Books whose copy is made and whose upload is awaited, with what they hold.
     private var awaitingUpload: [UUID: AwaitingBook] = [:]
+    /// The bytes of them all, kept as they come and go: a first backup asks before each book (FU149).
+    private var bytesAwaitingUpload: Int64 = 0
     /// Books refused by the backup (a symbolic link, an error), not tried again this launch.
     private var refusedBackups: Set<UUID> = []
     /// Books whose turn in the last backup came to nothing, though the library shows no reason: replaced here before all
@@ -332,6 +334,7 @@ struct SyncCenterEnvironment {
         storeID = nil
         bookmark = nil
         awaitingUpload = [:]
+        bytesAwaitingUpload = 0
         // Deferred work belongs only to this engine. The next one starts
         // with its own launch apply, even when the host object is reused.
         pendingReason = nil
@@ -1310,7 +1313,7 @@ struct SyncCenterEnvironment {
         var filesWereAway = false
         do {
             filesWereAway = try await access.withFolder { root in
-                var queue = scanned, filesWereAway = false
+                var filesWereAway = false
                 let folder = SyncFolder(root: root, access: access)
                 let backup = StoreBackup(folder: folder, storeID: storeID, staging: staging)
                 let fetch = StoreFetch(folder: folder, storeID: storeID, staging: staging)
@@ -1318,10 +1321,9 @@ struct SyncCenterEnvironment {
                 for (bookID, waiting) in await self.awaitingUpload {
                     await self.finishUpload(of: bookID, waiting, backup: backup, engine: engine)
                 }
-                while !Task.isCancelled {
-                    let held = await self.awaitingUpload.values.reduce(Int64(0)) { $0 + $1.bytes }
-                    guard !queue.isEmpty else { break }
-                    let next = queue.removeFirst()
+                for next in scanned {
+                    if Task.isCancelled { break }
+                    let held = await self.bytesAwaitingUpload
                     // A book over what is left of the local budget waits, unless nothing is held: then it goes alone.
                     if held > 0, held + next.bytes > budget { break }
                     // Replaced, moved or in use since the scan: the next run looks at the book as it is then.
@@ -1427,8 +1429,9 @@ struct SyncCenterEnvironment {
         queued.contains(bookID) || awaiting.contains(bookID) || !recordedContent.contains(bookID)
     }
 
-    /// Remembers a copied book while its upload is awaited.
-    private func noteCopied(_ id: UUID, _ waiting: AwaitingBook) {
+    /// Remembers a copied book while its upload is awaited, or forgets it for nil.
+    private func noteCopied(_ id: UUID, _ waiting: AwaitingBook?) {
+        bytesAwaitingUpload += (waiting?.bytes ?? 0) - (awaitingUpload[id]?.bytes ?? 0)
         awaitingUpload[id] = waiting
     }
 
@@ -1651,7 +1654,7 @@ struct SyncCenterEnvironment {
 
     /// Stops awaiting the upload of the book `id`, whose copy is not recorded after all.
     private func forgetAwaiting(_ id: UUID) {
-        awaitingUpload[id] = nil
+        noteCopied(id, nil)
     }
 
     /// Says a backup problem in the status.
@@ -1665,7 +1668,7 @@ struct SyncCenterEnvironment {
     /// for the version (B250).
     private func bookBackedUp(_ id: UUID, isFirstCopy: Bool, with engine: SyncEngine) {
         guard self.engine === engine else { return }
-        awaitingUpload[id] = nil
+        noteCopied(id, nil)
         if isFirstCopy {
             // The row can already be in the folder when its first content entry is written. Send that at quit too.
             needsCopy = true
