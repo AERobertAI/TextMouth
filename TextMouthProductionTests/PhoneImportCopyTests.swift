@@ -69,7 +69,7 @@ final class PhoneImportCopyTests: XCTestCase {
     /// iPhone. The exact spelling wins whichever one was chosen first.
     /// Without it, leave the companion separate for the usual refusal.
     func testTwoSpellingsOfTheSourceDoNotShareACompanion() {
-        for (ending, companion) in [("wv", "wvc"), ("mobi", "apnx")] {
+        for (ending, companion) in [("wv", "wvc"), ("mobi", "apnx"), ("mp3", "VtT"), ("wav", "sRt")] {
             for owners in [["Cue", "CUE"], ["CUE", "Cue"]] {
                 let books = owners.map { $0 + "." + ending }
                 let both = books + owners.reversed().map { $0 + "." + companion }
@@ -81,6 +81,19 @@ final class PhoneImportCopyTests: XCTestCase {
                 }
             }
         }
+    }
+
+    /// Two recordings can each have captions in more than one format.
+    /// A third spelling can't choose one, even with a common parent.
+    func testLooseCaptionsUseTheExactRecordingOrStaySeparate() {
+        let names = ["Track.mp3", "TRACK.mp3", "TRACK.VtT", "Track.srt", "TRACK.Srt", "track.ItT"]
+        let parent = URL(fileURLWithPath: "/Users/reader/Notes", isDirectory: true)
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: names) { index in
+            guard names.indices.contains(index) else { return nil }
+            return parent.appendingPathComponent(names[index], isDirectory: false)
+        }
+        XCTAssertEqual(places.map(\.folder), [0, 1, 1, 0, 1, 5])
+        XCTAssertEqual(places.map(\.name), ["Track.mp3", "TRACK.mp3", "TRACK.vtt", "Track.srt", "TRACK.srt", "track.ItT"])
     }
 
     /// A found correction never accounts for another folder's copy on

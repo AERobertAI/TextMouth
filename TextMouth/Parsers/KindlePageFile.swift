@@ -194,7 +194,7 @@ package struct KindlePageFile: Equatable, Sendable {
     /// without its own neighbor takes a page file from its .sdr folder.
     package static func chosenPageFiles(forItemsNamed names: [String], source: (Int) -> URL?) -> [Int: Int] {
         CompanionFiles.chosenFiles(
-            forItemsNamed: names, withExtension: fileExtension, ownerExtensions: BookFormat.mobi.fileExtensions,
+            forItemsNamed: names, withExtensions: [fileExtension], ownerExtensions: BookFormat.mobi.fileExtensions,
             subsidiaryExtension: "sdr", source: source
         )
     }

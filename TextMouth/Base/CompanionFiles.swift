@@ -24,33 +24,41 @@ package enum CompanionFiles {
     /// the first copy. Distinct spellings in one folder are separate
     /// owners, so only an exact stem can choose between them.
     package static func chosenFiles(
-        forItemsNamed names: [String], withExtension ending: String, ownerExtensions: [String],
-        subsidiaryExtension: String? = nil, source: (Int) -> URL?
+        forItemsNamed names: [String], withExtensions endings: [String], ownerExtensions: [String],
+        subsidiaryExtension: String? = nil, keepingUnmatched: Bool = false, source: (Int) -> URL?
     ) -> [Int: Int] {
-        guard names.contains(where: { ($0 as NSString).pathExtension.lowercased() == ending }) else { return [:] }
+        guard names.contains(where: { endings.contains(($0 as NSString).pathExtension.lowercased()) }) else { return [:] }
         var owners: [SelectionKey: [String: Int]] = [:]
+        var firstOwner: [String: Int] = [:]
         var files: [(key: SelectionKey, stem: String, index: Int)] = []
         for (index, name) in names.enumerated() {
             let item = URL(fileURLWithPath: name, isDirectory: false)
             let ext = item.pathExtension.lowercased()
-            guard ext == ending || ownerExtensions.contains(ext) else { continue }
+            let companion = endings.contains(ext)
+            guard companion || ownerExtensions.contains(ext) else { continue }
             let key = SelectionKey(item, in: source(index)?.deletingLastPathComponent())
             let stem = item.deletingPathExtension().lastPathComponent
-            if ext == ending {
+            if companion {
                 files.append((key, stem, index))
             } else if owners[key]?[stem] == nil {
                 owners[key, default: [:]][stem] = index
+                if keepingUnmatched, let parent = key.parent, firstOwner[parent] == nil { firstOwner[parent] = index }
             }
         }
 
         var matches: [Int: Int] = [:]
-        var taken = Set<Int>()
-        /// Keep at most one companion per owner. The rest keep their
-        /// own names and are reported by the importer as unpaired.
+        var taken: [Int: Set<String>] = [:]
+        /// A folder can take both .vtt and .srt, but only one of each
+        /// name. Keep a differently named caption nearby for the importer
+        /// to explain Attach Transcript. Never guess between spellings.
         func pair(_ index: Int, with key: SelectionKey, spelling: String) {
-            guard let choices = owners[key],
-                  let owner = choices[spelling] ?? (choices.count == 1 ? choices.first?.value : nil),
-                  taken.insert(owner).inserted else { return }
+            let match: Int?
+            if let choices = owners[key] {
+                match = choices[spelling] ?? (choices.count == 1 ? choices.first?.value : nil)
+            } else {
+                match = key.parent.flatMap { firstOwner[$0] }
+            }
+            guard let owner = match, taken[owner, default: []].insert(caseFolded(names[index])).inserted else { return }
             matches[index] = owner
         }
         // A neighbor takes precedence over a file in a subsidiary folder,
