@@ -264,6 +264,14 @@ extension EPUBParser {
     }
 #endif
 
+    /// The package's unique identifier is independent of any additional
+    /// ISBNs. Keep the existing fallback for packages without this link.
+    static func packageIdentifier(in index: XMLElementIndex) -> XMLElement? {
+        guard let id = index.elements(named: "package").first?.attribute(forName: "unique-identifier")?.stringValue,
+              !id.isEmpty else { return nil }
+        return index.elements(named: "identifier").first { $0.attribute(forName: "id")?.stringValue == id }
+    }
+
     /// Read and edit exactly the same credits, including the narrator
     /// elements used by books with recorded speech.
     static func contributors(_ role: String, in index: XMLElementIndex, roles: [String: [String]]) -> [XMLElement] {

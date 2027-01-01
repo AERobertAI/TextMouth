@@ -46,6 +46,30 @@ final class EPUBMetadataWritebackTests: XCTestCase {
         XCTAssertNil(library.errorMessage)
     }
 
+    /// A refusal names the switch that keeps the edit out of the file.
+    /// No part of the edit, even a new title, takes effect on failure.
+    func testISBNConflictLeavesTheDraftAvailableForALibraryOnlyRetry() throws {
+        let book = try makePackagedEPUB()
+        let library = makeLibrary(with: book)
+        let file = try Data(contentsOf: book.bookFileURL)
+        let opened = try openedMetadata(of: book)
+        var revised = opened
+        revised.title = "Maps, revised"
+        revised.isbn = "0-8044-2957-X"
+        let refuses = EPUBMetadataWriter { _, _ in throw EPUBDetailConflict.identifier }
+        let save = library.saveEPUBMetadata(revised, openedAs: opened, for: book, writingToFile: true, writer: refuses)
+        XCTAssertNil(save.savedBook)
+        XCTAssertTrue(save.message.contains("ISBN"))
+        XCTAssertTrue(save.message.contains(EPUBMetadataSaveWording.writeBackToggleTitle))
+        XCTAssertEqual(try agreedMetadata(of: book, in: library), SavedMetadata(book))
+        let retry = library.saveEPUBMetadata(revised, openedAs: opened, for: book, writingToFile: false, writer: refuses)
+        let saved = try XCTUnwrap(retry.savedBook)
+        XCTAssertEqual(saved.epubISBN, revised.isbn)
+        XCTAssertEqual(saved.title, revised.title)
+        XCTAssertEqual(try BookInfo.load(from: saved.tmbDirectory).metadata.isbn, revised.isbn)
+        XCTAssertEqual(try Data(contentsOf: saved.bookFileURL), file)
+    }
+
     /// A file missing from the library is told apart from one that could not
     /// be written: the sentence says it is missing, names the choice that
     /// saves to the library only, and reads out no path. The row, the

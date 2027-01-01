@@ -447,7 +447,7 @@ package enum EPUBParser {
                 publicationDate: date,
                 isbn: isbn,
                 language: language,
-                identifier: mainIdentifier,
+                identifier: packageIdentifier(in: index)?.stringValue ?? mainIdentifier,
                 epubVersion: version,
                 hasMediaOverlays: index.elements(named: "item").contains {
                     $0.attribute(forName: mediaOverlayAttribute)?.stringValue?.isEmpty == false

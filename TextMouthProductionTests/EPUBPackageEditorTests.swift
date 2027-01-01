@@ -463,6 +463,47 @@ final class EPUBPackageEditorTests: XCTestCase {
         }
     }
 
+    /// Adding, changing and clearing a secondary ISBN cannot replace
+    /// the package's unique identifier or change its version.
+    func testSecondaryISBNAndIdentifierStayIndependent() throws {
+        let opened = try metadata(of: Self.epub2)
+        var typed = opened
+        typed.fieldsToWrite = [.isbn]
+        var source = Self.epub2
+        for value in ["0-8044-2957-X", "978-0-306-40615-7", ""] {
+            typed.isbn = value
+            let results = try writing(typed, into: source)
+            for result in results {
+                let read = try metadata(of: result)
+                XCTAssertEqual(read.isbn, value)
+                XCTAssertEqual(read.identifier, opened.identifier)
+                XCTAssertEqual(read.epubVersion, opened.epubVersion)
+                XCTAssertEqual(try PackageMarkup(Array(result.utf8)).elements(named: "identifier").count, value.isEmpty ? 1 : 2)
+                XCTAssertEqual(try edited(result) { $0 = typed }, result)
+            }
+            source = try XCTUnwrap(results.first)
+        }
+    }
+
+    /// A valid ISBN may itself be the unique identifier. Give another
+    /// ISBN its own slot. Removing the required one must fail atomically.
+    func testAnISBNUsedForIdentityCannotBeRemovedOrReplaced() throws {
+        let opened = try metadata(of: Self.epub3)
+        var typed = opened
+        typed.fieldsToWrite = [.isbn]
+        typed.isbn = "9780306406157"
+        for result in try writing(typed, into: Self.epub3) {
+            let read = try metadata(of: result)
+            XCTAssertEqual(read.isbn, typed.isbn)
+            XCTAssertEqual(read.identifier, opened.identifier)
+            XCTAssertTrue(result.contains("urn:isbn:9780000000002"))
+        }
+        typed.isbn = ""
+        XCTAssertThrowsError(try writing(typed, into: Self.epub3)) {
+            XCTAssertEqual($0 as? EPUBDetailConflict, .identifier)
+        }
+    }
+
     /// Refuse a save that would rename the narrator along with the author.
     func testRemovingASharedCreditLeavesTheFileAlone() throws {
         let shared = Self.holding(Self.epub3, ##"<meta refines="#c2" property="role">nrt</meta>"##)

@@ -997,8 +997,8 @@ extension LibraryViewModel {
     /// reports the result where the user is working.
     ///
     /// - Parameters:
-    ///   - metadata: The edited metadata. Its title, author, publisher, and
-    ///     publication date are saved; its other fields are read-only.
+    ///   - metadata: The edited fields. The file's identifier and EPUB
+    ///     version are read-only.
     ///   - opened: The metadata the editor opened with, which tells the
     ///     fields the user changed from the rest.
     ///   - book: The book being edited, as the editor knows it.
@@ -1040,6 +1040,8 @@ extension LibraryViewModel {
                     edited.mergingEditableEPUBMetadata(metadata),
                     URL(fileURLWithPath: row.filePath)
                 )
+            } catch let reason as EPUBDetailConflict {
+                return .failed(message: wording.conflict(reason))
             } catch {
                 // A file that is not there is told apart from one that could
                 // not be written: the way on is different, and its error

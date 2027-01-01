@@ -228493,6 +228493,162 @@
         }
       }
     },
+    "epubMetadataSave.detailConflict" : {
+      "comment" : "EPUB save refusal when two fields share the same data.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ستؤدي كتابة هذا التعديل في ملف EPUB إلى تغيير تفاصيل أخرى للكتاب."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই পরিবর্তনটি EPUB ফাইলে লিখলে বইটির অন্যান্য তথ্যও বদলে যাবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wenn du diese Änderung in die EPUB-Datei schreibst, ändern sich auch andere Buchdetails."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writing this edit into the EPUB would change other book details."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Guardar este cambio en el EPUB modificaría otros datos del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ذخیرهٔ این تغییر در فایل EPUB باعث تغییر سایر مشخصات کتاب می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enregistrer cette modification dans l’EPUB changerait d’autres informations sur le livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שמירת השינוי הזה בקובץ ה־EPUB תשנה פרטים נוספים של הספר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस बदलाव को EPUB में सहेजने से किताब के दूसरे विवरण भी बदल जाएँगे।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menyimpan perubahan ini ke EPUB akan mengubah detail buku lainnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salvare questa modifica nell’EPUB cambierebbe altri dettagli del libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この編集内容をEPUBに書き込むと、本のほかの情報も変更されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 변경 사항을 EPUB에 저장하면 책의 다른 세부 정보도 변경됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als je deze wijziging in het EPUB-bestand opslaat, veranderen ook andere boekgegevens."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zapisanie tej zmiany w pliku EPUB zmieniłoby też inne dane książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salvar esta alteração no EPUB modificaria outros detalhes do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Если сохранить это изменение в EPUB, изменятся и другие сведения о книге."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om du sparar ändringen i EPUB-filen ändras även andra uppgifter om boken."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การบันทึกการแก้ไขนี้ลงในไฟล์ EPUB จะเปลี่ยนรายละเอียดอื่นของหนังสือด้วย"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu değişikliği EPUB dosyasına kaydetmek kitabın diğer bilgilerini de değiştirir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Якщо записати цю зміну у файл EPUB, зміняться й інші відомості про книгу."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ ترمیم EPUB میں محفوظ کرنے سے کتاب کی دیگر تفصیلات بھی بدل جائیں گی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nếu lưu chỉnh sửa này vào tệp EPUB, các thông tin khác của sách cũng sẽ thay đổi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "将此更改写入 EPUB 会改变图书的其他详细信息。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將這項編輯寫入 EPUB 會更改書籍的其他詳細資訊。"
+          }
+        }
+      }
+    },
     "epubMetadataSave.fileMissing.because" : {
       "comment" : "First sentence of missing-EPUB metadata error. %@: EPUB file name.",
       "extractionState" : "manual",
@@ -228801,6 +228957,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "關閉「%@」即可僅將中介資料儲存至書庫。"
+          }
+        }
+      }
+    },
+    "epubMetadataSave.fixedISBN" : {
+      "comment" : "EPUB save refusal. A book identifier must remain unchanged.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحتاج ملف EPUB هذا إلى معرّفه الأصلي. لا يمكن تغيير رقم ISBN إلا في المكتبة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই EPUB-এর মূল শনাক্তকারীটি প্রয়োজন। ISBN কেবল লাইব্রেরিতেই বদলানো যাবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diese EPUB-Datei benötigt ihre ursprüngliche Kennung. Die ISBN kann nur in der Bibliothek geändert werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This EPUB needs its original identifier. The ISBN can only be changed in the library."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este EPUB necesita su identificador original. El ISBN solo se puede cambiar en la biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این فایل EPUB به شناسهٔ اصلی خود نیاز دارد. ISBN را فقط می‌توان در کتابخانه تغییر داد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cet EPUB doit conserver son identifiant d’origine. L’ISBN ne peut être modifié que dans la bibliothèque."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ EPUB זה חייב לשמור על המזהה המקורי שלו. אפשר לשנות את ה־ISBN רק בספרייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस EPUB के लिए इसका मूल पहचानकर्ता ज़रूरी है। ISBN केवल लाइब्रेरी में बदला जा सकता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "EPUB ini harus mempertahankan pengenal aslinya. ISBN hanya dapat diubah di perpustakaan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo EPUB deve conservare l’identificatore originale. L’ISBN si può modificare solo nella libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このEPUBには元の識別子が必要です。ISBNはライブラリ内でのみ変更できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 EPUB에는 원래 식별자가 필요합니다. ISBN은 보관함에서만 변경할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit EPUB-bestand moet de oorspronkelijke identificatiecode behouden. Je kunt het ISBN alleen in de bibliotheek wijzigen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten plik EPUB wymaga oryginalnego identyfikatora. ISBN można zmienić tylko w bibliotece."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este EPUB precisa manter o identificador original. O ISBN só pode ser alterado na biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Этому файлу EPUB нужен исходный идентификатор. ISBN можно изменить только в библиотеке."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här EPUB-filen måste behålla sin ursprungliga identifierare. ISBN kan bara ändras i biblioteket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ EPUB นี้ต้องใช้ตัวระบุเดิม จึงเปลี่ยน ISBN ได้เฉพาะในคลังเท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu EPUB özgün tanımlayıcısını korumalıdır. ISBN yalnızca kitaplıkta değiştirilebilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цей файл EPUB має зберегти початковий ідентифікатор. ISBN можна змінити лише в бібліотеці."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس EPUB کے لیے اس کا اصل شناختی کوڈ ضروری ہے۔ ISBN صرف لائبریری میں تبدیل کیا جا سکتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp EPUB này cần giữ mã định danh ban đầu. Bạn chỉ có thể thay đổi ISBN trong thư viện."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 EPUB 需要保留原始标识符。只能在书库中更改 ISBN。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 EPUB 必須保留原始識別碼。只能在書庫中更改 ISBN。"
           }
         }
       }
