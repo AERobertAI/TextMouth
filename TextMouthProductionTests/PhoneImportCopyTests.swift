@@ -83,6 +83,26 @@ final class PhoneImportCopyTests: XCTestCase {
         }
     }
 
+    /// An iPhone's disk can hold a companion in the book's own capitals and
+    /// another in different ones. The exact name goes with the book wherever
+    /// it stands in the selection, and the other stays by itself.
+    func testTheExactCompanionWinsInEveryOrderOfTheSelection() {
+        let folder = URL(fileURLWithPath: "/Users/reader/Shelf", isDirectory: true)
+        for (owner, exact, other) in [
+            ("Book.azw3", "Book.apnx", "BOOK.apnx"), ("Book.azw3", "Book.sdr/Book.apnx", "BOOK.sdr/Book.apnx"),
+            ("Talk.mp3", "Talk.vtt", "TALK.vtt"), ("Talk.wav", "Talk.srt", "talk.SRT"), ("Cue.wv", "Cue.wvc", "cue.wvc"),
+        ] {
+            for names in [
+                [owner, exact, other], [owner, other, exact], [exact, owner, other],
+                [exact, other, owner], [other, owner, exact], [other, exact, owner],
+            ] {
+                let files = names.map { folder.appendingPathComponent($0, isDirectory: false) }
+                let folders = PhoneImportCopyPlan.folderSharing(forItemsNamed: files.map(\.lastPathComponent)) { files[safe: $0] }
+                XCTAssertEqual(folders, names.map { names.firstIndex(of: $0 == exact ? owner : $0) ?? -1 }, "\(names)")
+            }
+        }
+    }
+
     /// Two recordings can each have captions in more than one format.
     /// A third spelling can't choose one, even with a common parent.
     func testLooseCaptionsUseTheExactRecordingOrStaySeparate() {

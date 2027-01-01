@@ -49,31 +49,34 @@ package enum CompanionFiles {
         var matches: [Int: Int] = [:]
         var taken: [Int: Set<String>] = [:]
         /// A folder can take both .vtt and .srt, but only one of each
-        /// name. Keep a differently named caption nearby for the importer
+        /// name, so exact stems choose first, wherever they stand in the
+        /// selection. Keep a differently named caption nearby for the importer
         /// to explain Attach Transcript. Never guess between spellings.
-        func pair(_ index: Int, with key: SelectionKey, spelling: String) {
-            let match: Int?
-            if let choices = owners[key] {
-                match = choices[spelling] ?? (choices.count == 1 ? choices.first?.value : nil)
-            } else {
-                match = key.parent.flatMap { firstOwner[$0] }
+        func pair(_ picks: [(key: SelectionKey, stem: String, index: Int)]) {
+            for exactly in [true, false] {
+                for pick in picks where (owners[pick.key]?[pick.stem] != nil) == exactly {
+                    let match: Int?
+                    if let choices = owners[pick.key] {
+                        match = choices[pick.stem] ?? (choices.count == 1 ? choices.first?.value : nil)
+                    } else {
+                        match = pick.key.parent.flatMap { firstOwner[$0] }
+                    }
+                    guard let owner = match, taken[owner, default: []].insert(caseFolded(names[pick.index])).inserted else { continue }
+                    matches[pick.index] = owner
+                }
             }
-            guard let owner = match, taken[owner, default: []].insert(caseFolded(names[index])).inserted else { return }
-            matches[index] = owner
         }
         // A neighbor takes precedence over a file in a subsidiary folder,
         // even when that folder's file came first in the selection.
-        for file in files { pair(file.index, with: file.key, spelling: file.stem) }
+        pair(files)
         guard let subsidiaryExtension else { return matches }
-        for file in files where owners[file.key] == nil {
-            guard let parent = file.key.parent else { continue }
+        pair(files.compactMap { file in
+            guard owners[file.key] == nil, let parent = file.key.parent else { return nil }
             let folder = URL(fileURLWithPath: parent, isDirectory: true)
-            guard folder.pathExtension.lowercased() == subsidiaryExtension else { continue }
+            guard folder.pathExtension.lowercased() == subsidiaryExtension else { return nil }
             let outer = SelectionKey(folder, in: folder.deletingLastPathComponent())
-            if outer.stem == file.key.stem {
-                pair(file.index, with: outer, spelling: folder.deletingPathExtension().lastPathComponent)
-            }
-        }
+            return outer.stem == file.key.stem ? (outer, folder.deletingPathExtension().lastPathComponent, file.index) : nil
+        })
         return matches
     }
 
