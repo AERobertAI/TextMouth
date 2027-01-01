@@ -56,6 +56,10 @@ package struct BrailleFilePages: Equatable, Sendable {
     /// The number of each volume in its book, as its place in the package's
     /// spine says (1 for the first), parallel to `volumeStarts`.
     package private(set) var volumeNumbers: [Int] = []
+    /// The pages at which a PEF's sections begin, each on the front of a sheet
+    /// ("A section always starts on a blank sheet of paper", PEF 1.0); empty
+    /// for every other file, whose first page alone surely is a front.
+    package private(set) var sectionStarts: [Int] = []
 
     /// Every cell of the file, a byte each, page after page and row after
     /// row: the cell's dots (dot 1 is 1, dot 8 is 128), so the byte is the
@@ -229,6 +233,9 @@ package struct BrailleFilePages: Equatable, Sendable {
 
     /// Adds a cell, given by its dots, to the row being read.
     package mutating func append(cell: UInt8) { cells.append(cell) }
+
+    /// Begins a section at the next page.
+    package mutating func startSection() { if sectionStarts.last != pageCount { sectionStarts.append(pageCount) } }
 
     /// Ends the row being read.
     /// - Throws: `BrailleFileError.tooManyRows` for a row past `maxRows`.
@@ -899,6 +906,8 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
         let isPEF = namespaceURI == BrailleFileReader.pefNamespace
         if isPEF && elementName == "page" {
             inPage = true
+        } else if isPEF && elementName == "section" {
+            pages.startSection()
         } else if isPEF && elementName == "volume", lineWidth == nil {
             lineWidth = Self.declaredWidth(attributeDict["cols"])
         } else if isPEF && elementName == "row" {
