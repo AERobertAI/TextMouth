@@ -51,8 +51,32 @@ final class BookDetailsFieldsTests: XCTestCase {
             let buttons = controls.filter { $0.role == .button }.map(\.label)
             // The field is where a name is edited, so no button says so again.
             XCTAssertEqual(buttons.filter { $0.hasSuffix(": Author, 3 of 13") }.map { $0.prefix { $0 != ":" } }, ["Move Up", "Move Down", "Remove"])
-            XCTAssertFalse(buttons.contains("Move Up: Author, 1 of 13"))
-            XCTAssertFalse(buttons.contains("Move Down: Author, 13 of 13"))
+            // At the ends a button that can't act is dimmed, and keeps its place.
+            let dimmed = controls.filter { $0.role == .button && !$0.element.isEnabled }.map(\.label)
+            XCTAssertEqual(dimmed.filter { $0.contains("Author") }, ["Move Up: Author, 1 of 13", "Move Down: Author, 13 of 13"])
+        }
+    }
+
+    /// VoiceOver stays on the button it pressed. Move Down has nothing left
+    /// to do for a name that has reached the end, so another press there
+    /// changes nothing. Once that press was Remove's.
+    func testMoveDownPressedAgainAtTheEndKeepsTheName() throws {
+        var names = ["Odile Banerjee", "R. Molina"]
+        let list = BookNameFields(name: "Author", label: "Author", field: .author, typed: [], names: names, showsEmptyRow: true) { names = $0 }
+        try withHostedView(
+            Form { list }.frame(width: 450, height: 600), until: { !accessibleControls(in: $0).isEmpty }
+        ) { content in
+            let label = "Move Down: Author, 1 of 2"
+            let button = try XCTUnwrap(accessibleControls(in: content).first { $0.label == label }?.element, "No button \(label)")
+            let heard = recordingAnnouncements {
+                button.perform(kAXPressAction)
+                XCTAssertTrue(waitUntil { names.first == "R. Molina" }, "\(names)")
+                XCTAssertTrue(waitUntil { button.label == "Move Down: Author, 2 of 2" && !button.isEnabled }, button.summary)
+                button.perform(kAXPressAction)
+                settleHostedView(content)
+            }
+            XCTAssertEqual(names, ["R. Molina", "Odile Banerjee"])
+            XCTAssertEqual(heard.announcements.map(\.message), ["Odile Banerjee, 2 of 2"])
         }
     }
 

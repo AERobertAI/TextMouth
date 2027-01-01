@@ -114,6 +114,16 @@ struct BookNameFields: View {
         var role = ""
     }
 
+    /// What a row's button and its VoiceOver action do. VoiceOver stays on
+    /// a button it pressed, so each keeps its place and its name, dimmed
+    /// where it can't act: when Move Down went away below the last name,
+    /// Remove came under the next press.
+    private struct Command: Identifiable {
+        let action: VoiceOverAction
+        var isAvailable = true
+        var id: String { action.name }
+    }
+
     @State private var rows: [Row]
     private let name: String
     private let label: String
@@ -170,28 +180,29 @@ struct BookNameFields: View {
     var body: some View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
             let place = ImportDecisionWording.counted(rows.count > 1 ? name : label, position: index + 1, total: rows.count)
-            let commands = actions(for: row, at: index, place: place)
+            let commands = self.commands(for: row, at: index, place: place)
             VStack(alignment: .leading) {
                 textField(row, at: index, key: \.text, title: name, place: place)
                     .accessibilityLabel(MetadataEditorWording.fieldLabel(place, for: field, in: typed))
-                    .voiceOverActions(commands + [addAction])
+                    .voiceOverActions(commands.filter(\.isAvailable).map(\.action) + [addAction])
                 if field == .contributors {
                     let role = ImportDecisionWording.counted(BookDetailsWording.role, position: index + 1, total: rows.count)
                     textField(row, at: index, key: \.role, title: BookDetailsWording.role, place: role)
                         .accessibilityLabel(MetadataEditorWording.fieldLabel(role, for: field, in: typed))
                 }
                 HStack {
-                    ForEach(Array(commands.enumerated()), id: \.offset) { _, command in
-                        Button(action: command.perform) {
-                            Label(command.name, systemImage: command.systemImage ?? "pencil")
+                    ForEach(commands) { command in
+                        Button(action: command.action.perform) {
+                            Label(command.action.name, systemImage: command.action.systemImage ?? "")
                                 .labelStyle(.iconOnly)
                                 #if os(iOS)
                                 .frame(minWidth: 44, minHeight: 44)
                                 #endif
                         }
-                        .accessibilityLabel(SentenceWording.labelled(command.name, place))
+                        .disabled(!command.isAvailable)
+                        .accessibilityLabel(SentenceWording.labelled(command.action.name, place))
                         .accessibilityValue(row.text)
-                        .help(command.name)
+                        .help(command.action.name)
                     }
                 }
                 .buttonStyle(.borderless)
@@ -233,23 +244,23 @@ struct BookNameFields: View {
         }
     }
 
-    /// Buttons and VoiceOver actions share operations. None moves the
-    /// keyboard or VoiceOver's cursor: the field itself is where to edit.
-    private func actions(for row: Row, at index: Int, place: String) -> [VoiceOverAction] {
-        var result: [VoiceOverAction] = []
-        if index > 0 {
-            result.append(VoiceOverAction(LibraryViewsSettingsWording.moveUpAction, systemImage: "arrow.up") { move(row, by: -1) })
-        }
-        if index + 1 < rows.count {
-            result.append(VoiceOverAction(LibraryViewsSettingsWording.moveDownAction, systemImage: "arrow.down") { move(row, by: 1) })
-        }
-        result.append(VoiceOverAction(LibraryViewEditorWording.removeTitle, systemImage: "minus.circle") {
+    /// The commands of one row. None moves the keyboard or VoiceOver's
+    /// cursor: the field itself is where to edit. A name that stands alone
+    /// has nowhere to move.
+    private func commands(for row: Row, at index: Int, place: String) -> [Command] {
+        let remove = Command(action: VoiceOverAction(LibraryViewEditorWording.removeTitle, systemImage: "minus.circle") {
             guard let current = rows.firstIndex(where: { $0.id == row.id }) else { return }
             let removed = rows.remove(at: current)
             change(rows)
             VoiceOverAnnouncer.announce(BookDetailsWording.removedName(removed.text.nonBlank ?? place))
         })
-        return result
+        guard rows.count > 1 else { return [remove] }
+        let moves = [
+            (LibraryViewsSettingsWording.moveUpAction, "arrow.up", -1), (LibraryViewsSettingsWording.moveDownAction, "arrow.down", 1),
+        ].map { title, image, step in
+            Command(action: VoiceOverAction(title, systemImage: image) { move(row, by: step) }, isAvailable: rows.indices.contains(index + step))
+        }
+        return moves + [remove]
     }
 
     /// Announce the resulting place even when VoiceOver stays on the button.
