@@ -187,6 +187,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// there never brings it back into the text. The platform's view answers.
     var voiceOverIsElsewhere: () -> Bool = { false }
 
+    /// On the Mac VoiceOver can read a heading without moving the
+    /// keyboard into the page. That holds the page still too (FU146).
+    /// On the iPhone `focusIsInView` already tells where VoiceOver is.
+    var voiceOverIsInView: () -> Bool = { false }
+
     /// Whether the listener is in the text, or on the way into it: a skip or
     /// a jump then takes VoiceOver along (`commandMoved(to:)`).
     var holdsListener: Bool {
@@ -410,10 +415,6 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The ranges last sent to the page; nil when the next must be sent
     /// whatever it is (after a load, and when focus leaves the view).
     private var painted: FormattedTextFollowPolicy.Ranges?
-
-    /// Whether the next paint scrolls whatever has focus: the first paint of
-    /// a page, which loads scrolled to its top.
-    private var scrollsOnNextPaint = false
 
     /// The block speech was in when the page shown was last asked to follow
     /// it; nil when it was in none, or the page is new. VoiceOver is moved
@@ -1025,6 +1026,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         let following = reader.following()
         let marks = marksSpokenBlock(of: reader)
         let focusIsInView = focusIsInView()
+        // Either cursor holds the page still, including during its first
+        // paint. Even with following on, never bring VoiceOver back from
+        // another control or window where the listener has taken it.
+        let holdsPage = focusIsInView || voiceOverIsInView()
+        let followsInView = following.movesVoiceOver && focusIsInView && windowIsActive() && !voiceOverIsElsewhere()
         // The view goes with VoiceOver only as speech itself moves: a
         // refresh that brings the same place again (a paused book's) leaves
         // a person who reads elsewhere, in another part, where they are.
@@ -1034,11 +1040,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         followedPlace = place
         // The iPhone's VoiceOver is outside the text while a question about
         // one of its links is up, and Cancel takes it back to that link.
-        let mayMove = commandMovesView || (landing == nil && linkQuestion == nil && FormattedTextFollowPolicy.mayMove(
-            focusIsInView: focusIsInView,
-            movesVoiceOver: following.movesVoiceOver && speechMoved,
+        let canFollow = landing == nil && linkQuestion == nil && FormattedTextFollowPolicy.mayMove(
+            focusIsInView: holdsPage,
+            movesVoiceOver: followsInView,
             secondsSinceScroll: lastScroll.map { now().timeIntervalSince($0) }
-        ))
+        )
+        let mayMove = commandMovesView || (canFollow && (!holdsPage || speechMoved))
+        // Giving a block focus scrolls it into view too. Respect the same
+        // pause after the listener scrolls or opens a link's question.
+        let mayMoveFocus = canFollow && focusIsInView
         switch FormattedTextFollowPolicy.step(
             for: place, in: chapter.text, shown: shown, mayMove: mayMove, pages: reader.pages()
         ) {
@@ -1055,10 +1065,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 marks: marks,
                 scrolls: scrolls
             )
-            moveVoiceOver(to: spokenBlock, following: following, focusIsInView: focusIsInView)
+            moveVoiceOver(to: spokenBlock, following: following, focusIsInView: mayMoveFocus)
         case .clear:
             paint(.none, following: following, marks: marks, scrolls: false)
-            moveVoiceOver(to: nil, following: following, focusIsInView: focusIsInView)
+            moveVoiceOver(to: nil, following: following, focusIsInView: mayMoveFocus)
         }
     }
 
@@ -1078,8 +1088,6 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         painted = ranges
         paintedFollowing = following
         paintedMark = marks
-        let scrolls = scrolls || scrollsOnNextPaint
-        scrollsOnNextPaint = false
         call("return textmouth.show(s0, s1, w0, w1, scroll, mark, paintsWord)", [ // l10n: no (script)
             "s0": ranges.sentence.lowerBound, "s1": ranges.sentence.upperBound,
             "w0": ranges.word.lowerBound, "w1": ranges.word.upperBound,
@@ -1289,7 +1297,6 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         problem = nil
         painted = nil
         lastSpokenBlock = nil
-        scrollsOnNextPaint = true
         focusedBlock = nil
         endWaitForVoiceOver()
         tellsOfSwipes = false
