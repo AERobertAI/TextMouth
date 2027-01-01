@@ -40,7 +40,8 @@ enum LibrarySearchJumpPlace {
     /// The check never accepts text that is not a match there. It may say
     /// "no" for a match that is there, and the caller then searches the
     /// whole book off the main actor: for a literal query, when an
-    /// overlapping match began a character earlier.
+    /// overlapping match began a character earlier, or when it is longer
+    /// than what a result keeps (`BookTextSearch.keptMatchLength`).
     static func holds(for request: LibrarySearchJumpRequest, in chapterTexts: [String]) -> Bool {
         guard chapterTexts.indices.contains(request.chapterIndex),
               request.characterOffset >= 0,
@@ -52,9 +53,10 @@ enum LibrarySearchJumpPlace {
         guard matchedLength > 0, request.characterOffset + matchedLength <= chapterLength else { return false }
 
         // Whether a range found is the very match: at the place, with the
-        // text that matched.
+        // text that matched, as much of it as a result keeps.
         func isTheMatch(_ range: NSRange) -> Bool {
-            range.location == request.characterOffset && chapterText.substring(with: range) == request.matchedText
+            range.location == request.characterOffset
+                && BookTextSearch.keptText(of: chapterText.substring(with: range)) == request.matchedText
         }
 
         guard matcher.isLiteral else {

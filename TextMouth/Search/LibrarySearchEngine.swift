@@ -698,7 +698,7 @@ fileprivate struct BookScan {
             kept.append(BookSearchResult(
                 chapterIndex: chapter,
                 characterOffset: match.location,
-                matchedText: String(text[matchRange]),
+                matchedText: BookTextSearch.keptText(of: text[matchRange]),
                 contextSnippet: BookTextSearch.contextSnippet(in: text, around: matchRange),
                 globalOffset: chapterStart + match.location
             ))
