@@ -77,13 +77,13 @@ extension MachineLocalPaths {
 
 // MARK: - Reading and Writing Records
 
-/// How feed records are written to and read from disk. Dates are ISO 8601,
-/// and the keys sorted and indented, so a record reads well by hand and two
-/// records of one feed compare line by line.
+/// Feed records use sorted keys and ISO 8601 dates. The same reader
+/// accepts both indented and compact JSON.
 enum FeedRecordCoding {
-    /// Writes records.
-    static func encoder() -> JSONEncoder {
-        StoredJSON.encoder([.prettyPrinted, .sortedKeys], isoDates: true)
+    /// Omit indentation for full records, whose receipt history can
+    /// dwarf the listing. Other files retain their existing layout.
+    static func encoder(compact: Bool = false) -> JSONEncoder {
+        StoredJSON.encoder(compact ? [.sortedKeys] : [.prettyPrinted, .sortedKeys], isoDates: true)
     }
 
     /// Reads records.
@@ -799,7 +799,7 @@ final class FeedStore: ObservableObject {
     nonisolated private static func writeRecord(_ record: FeedRecord, in folder: URL) -> WriteFailure? {
         let file = FeedPaths.recordFile(of: record.feed.id, in: folder)
         do {
-            let data = try FeedRecordCoding.encoder().encode(record)
+            let data = try FeedRecordCoding.encoder(compact: true).encode(record)
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
             } catch CocoaError.fileWriteFileExists {

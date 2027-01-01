@@ -787,6 +787,63 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertFalse(projection.values.keys.contains { $0.feedID != nil })
     }
 
+    /// FU157. An older version can read the smaller JSON and write it
+    /// back with indentation. All receipts must still reach sync even
+    /// though only one of those episodes remains in the list.
+    @MainActor
+    func testCompactFeedRecordsKeepEveryReceiptAcrossRestartAndSync() async throws {
+        /// The keys the version before merge IDs knew, with its date coding.
+        struct PreviousRecord: Codable {
+            let formatVersion: Int
+            let feed: Feed
+            let items: [FeedItem]
+        }
+
+        let directory = try makeSandboxDirectory("ReceiptSizes").appendingPathComponent("Feeds", isDirectory: true)
+        let folder = BookFolder(name: "Show")
+        var show = feed(folderID: folder.id)
+        var item = FeedItem(id: "guid:current", title: "Current", firstSeen: show.subscribedDate)
+        var receipts = Set((0..<9_999).map { String(format: "%064llx", UInt64($0)) })
+        receipts.insert(WebFetcher.digest(ofText: item.id))
+        show.rememberItems(receipts)
+        item.playedDate = show.subscribedDate
+        item.state = .downloaded(bookID: UUID())
+        var record = FeedRecord(feed: show, items: [item])
+        record.mergeID = UUID()
+        let writer = FeedStore(location: .folder(directory), failureCenter: PersistenceFailureCenter())
+        await writer.load()
+        writer.add(record)
+        await writer.flush()
+
+        let file = FeedPaths.recordFile(of: show.id, in: directory)
+        let compact = try Data(contentsOf: file)
+        let indented = try FeedRecordCoding.encoder().encode(record)
+        XCTAssertGreaterThanOrEqual(indented.count - compact.count, 70_000)
+        let previous = try FeedRecordCoding.decoder().decode(PreviousRecord.self, from: compact)
+        XCTAssertEqual(previous.formatVersion, 1)
+        XCTAssertEqual(previous.feed, show)
+        XCTAssertEqual(previous.items, [item])
+        let oldData = try FeedRecordCoding.encoder().encode(previous)
+        let upgraded = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: oldData)
+        XCTAssertNil(upgraded.mergeID)
+        XCTAssertEqual(upgraded.feed, show)
+        XCTAssertEqual(upgraded.items, [item])
+
+        let reader = FeedStore(location: .folder(directory), failureCenter: PersistenceFailureCenter())
+        await reader.load()
+        XCTAssertEqual(reader.record(of: show.id), record)
+        let library = Fixtures.library(folders: [folder])
+        let values = SyncProjection.of(library, contents: [:], feeds: reader.feedsForSync).values
+        let entries = values.compactMap { key, value -> SyncEntry? in
+            guard case .feedSeen = key else { return nil }
+            return Fixtures.entry(key, value, wall: 1)
+        }
+        XCTAssertEqual(entries.count, receipts.count)
+        let other = feed(folderID: folder.id)
+        let application = apply(entries, to: library, feeds: [other])
+        XCTAssertEqual(application.feeds.feedsToChange.first?.seenItemDigests, receipts)
+    }
+
     /// Seen, played and deleted rows travel identically. Independently
     /// subscribed copies share those receipts but unrelated feeds do not.
     func testReceiptsSurviveSeparateSubscriptionsAndNeverReviveAFeed() throws {
