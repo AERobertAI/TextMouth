@@ -328,6 +328,26 @@ final class EPUBPackageEditorTests: XCTestCase {
         XCTAssertEqual(try metadata(of: retitled).details.narrator, "Oskar Lindqvist")
     }
 
+    /// A second space or a line break inside the only author's name can
+    /// be put right, by both writers, and the name keeps its role.
+    func testTheBlanksInTheOnlyAuthorsNameCanBePutRight() throws {
+        for written in ["J. K.  Poole", "J. K.\n    Poole"] {
+            let source = """
+                <package version="2.0" xmlns:opf="http://www.idpf.org/2007/opf"><metadata>
+                <title>One</title><creator opf:role="aut">\(written)</creator>
+                </metadata></package>
+                """
+            var typed = try metadata(of: source)
+            XCTAssertEqual(typed.author, written)
+            typed.author = "J. K. Poole"
+            typed.fieldsToWrite = [.author]
+            for result in try writing(typed, into: source) {
+                XCTAssertEqual(try metadata(of: result).author, typed.author)
+                XCTAssertEqual(count("role=\"aut\"", in: result), 1)
+            }
+        }
+    }
+
     /// Ask both the portable and the Mac writers to make the same list
     /// edit. Each must preserve an unchanged credit and its sort name.
     func testOrderedCreditsKeepTheirOwnRolesAndSortNames() throws {

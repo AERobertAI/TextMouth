@@ -369,7 +369,9 @@ package enum EPUBPackageEditor {
         }
         return try EPUBParser.readingXML(text(document), file: file) { tree in
             let index = XMLElementIndex(tree)
-            let authors = EPUBParser.authorNames(in: index)
+            // The reader gives an only author with the file's own blanks.
+            // The sheet corrects those, and the first author's edit writes it.
+            let authors = NamedDetails.names(EPUBParser.authorNames(in: index))
             let details = EPUBParser.namedDetails(in: index, authors: authors)
             let roles = EPUBParser.refinements("role", in: index)
             let fields = metadata.fieldsToWrite
@@ -457,7 +459,7 @@ package enum EPUBPackageEditor {
                   sameNames(subjects, after.subjects ?? []) else {
                 throw EPUBDetailConflict.otherDetails
             }
-            let byline = read.details.authors ?? (read.author.isEmpty ? [] : [read.author])
+            let byline = NamedDetails.names(read.details.authors ?? [read.author])
             guard sameNames(wanted, byline) else { throw EPUBParserError.sharedAuthorCredit }
             guard sameNames(readers, after.narratorNames), sameNames(translators, after.translators ?? []),
                   sameNames(editors, after.editors ?? []),
