@@ -1711,6 +1711,12 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         if fieldsEditedByHand.contains(.author) || author != extracted.author || hasUnreadableDetails {
             merged.details.authors = details.authors
         }
+        // A primary-only edit from an older app must still leave the
+        // file's other names alone. [] records an explicit list removal.
+        if fieldsEditedByHand.contains(.author), details.authors != nil {
+            merged.fieldsToWrite.insert(.author)
+        }
+        if fieldsEditedByHand.contains(.narrator) { merged.fieldsToWrite.insert(.narrator) }
         // A save writes the series only once the row says something of it: a
         // book whose series nothing has read keeps its file's (FU100).
         if let series = details[.series] ?? (details[.seriesNumber] == nil ? nil : merged.details.series.nonBlank) {

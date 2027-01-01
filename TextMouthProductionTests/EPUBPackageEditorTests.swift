@@ -307,6 +307,98 @@ final class EPUBPackageEditorTests: XCTestCase {
         XCTAssertEqual(try metadata(of: retitled).details.narrator, "Oskar Lindqvist")
     }
 
+    /// Ask both the portable and the Mac writers to make the same list
+    /// edit. Each must preserve an unchanged credit and its sort name.
+    func testOrderedCreditsKeepTheirOwnRolesAndSortNames() throws {
+        for (source, kept, sortName, other) in [
+            (Self.epub2, "Tove Brandt", "Brandt, Tove", "Ngozi Okafor"),
+            (Self.epub3, "Oskar Lindqvist", "Lindqvist, Oskar", "Ines Varga")
+        ] {
+            let authors = ["Álvarez, J.", kept, "D. & G. <Press>"]
+            let narrators = ["Romero, E.", "J. Banks"]
+            var typed = try metadata(of: source)
+            typed.author = try XCTUnwrap(authors.first)
+            typed.details.setAuthors(authors)
+            typed.details.setNarrators(narrators)
+            typed.fieldsToWrite = [.author, .narrator]
+            for result in try writing(typed, into: source) {
+                let read = try metadata(of: result)
+                XCTAssertEqual(read.details.authors, authors)
+                XCTAssertEqual(read.details.narratorNames, narrators)
+                XCTAssertTrue(result.contains(other))
+                XCTAssertEqual(count(sortName, in: result), 1)
+                XCTAssertEqual(try edited(result) { $0 = typed }, result)
+
+                // Removing and renaming both drop the old sort name,
+                // while leaving the other role beside the byline intact.
+                var revised = typed
+                revised.details.setAuthors([typed.author, "New name"])
+                revised.details.setNarrators([])
+                for next in try writing(revised, into: result) {
+                    let reread = try metadata(of: next)
+                    XCTAssertEqual(reread.details.authors, revised.details.authors)
+                    XCTAssertEqual(reread.details.narratorNames, [])
+                    XCTAssertFalse(next.contains(sortName))
+                    XCTAssertFalse(next.contains(kept))
+                    XCTAssertTrue(next.contains(other))
+                }
+            }
+        }
+    }
+
+    /// Alternate sources become creators too. A new role's ID must not
+    /// collide with one already in use, or a stale refinement survive.
+    func testListEditOfFallbackAuthorsAndMediaNarrators() throws {
+        let package = """
+            <package version="3.0"><metadata>
+            <title id="person-1">Sample</title>
+            <meta property="dcterms:creator" id="a">A. Guest</meta>
+            <meta property="file-as" refines="#a">Guest, A.</meta>
+            <meta property="dcterms:creator" id="b">B. Guest</meta>
+            <meta property="file-as" refines="#b" id="s">Guest, B.</meta>
+            <link refines="#s" href="gone"/>
+            <meta property="media:narrator">R. Jones</meta>
+            </metadata></package>
+            """
+        var typed = try metadata(of: package)
+        typed.author = "G. Aguiar"
+        typed.details.setAuthors([typed.author, "A. Guest"])
+        typed.details.setNarrators(["S. Pinto", "R. Jones"])
+        typed.fieldsToWrite = [.author, .narrator]
+        for result in try writing(typed, into: package) {
+            let read = try metadata(of: result)
+            XCTAssertEqual(read.details.authors, typed.details.authors)
+            XCTAssertEqual(read.details.narratorNames, typed.details.narratorNames)
+            XCTAssertTrue(result.contains("Guest, A."))
+            XCTAssertFalse(result.contains("Guest, B."))
+            XCTAssertFalse(result.contains("gone"))
+            XCTAssertEqual(count("person-1", in: result), 1)
+            XCTAssertEqual(try PackageMarkup(Array(result.utf8)).elements(named: "creator").count, 2)
+        }
+    }
+
+    /// Refuse a save that would rename the narrator along with the author.
+    func testRemovingASharedCreditLeavesTheFileAlone() throws {
+        let shared = Self.holding(Self.epub3, ##"<meta refines="#c2" property="role">nrt</meta>"##)
+        var typed = try metadata(of: shared)
+        typed.fieldsToWrite = [.author]
+        typed.author = "New author"
+        typed.details.setAuthors([typed.author, "Second author"])
+        XCTAssertThrowsError(try writing(typed, into: shared)) {
+            XCTAssertEqual(($0 as? EPUBParserError)?.logDescription, EPUBParserError.sharedAuthorCredit.logDescription)
+        }
+    }
+
+    /// Exercise both implementations on the Mac and the portable one
+    /// on the phone, without needing a ZIP file for each permutation.
+    private func writing(_ typed: EPUBMetadata, into source: String) throws -> [String] {
+        var results = [try edited(source) { $0 = typed }]
+#if os(macOS)
+        results.append(try EPUBParser.updateOPFMetadata(opfXML: source, file: "content.opf", metadata: typed))
+#endif
+        return results
+    }
+
     /// Removing a series can move a later author meta to a new ordinal.
     func testEditingAnAuthorMetaWhileRemovingTheSeries() throws {
         let source = """

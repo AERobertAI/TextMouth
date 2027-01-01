@@ -13,6 +13,10 @@ package struct EPUBMetadata {
     /// The series a save writes into the file (FU100); nil leaves the file's
     /// as it is, as when nothing has said which series the book is in.
     package var seriesToWrite: EPUBSeries? = nil
+    /// Only write an extended field once the row has an edit for it. In
+    /// particular, an absent list on a legacy row means nothing was read.
+    package enum Field: Sendable { case author, narrator }
+    package var fieldsToWrite: Set<Field> = []
 
     // Read-only fields
     package var isbn: String

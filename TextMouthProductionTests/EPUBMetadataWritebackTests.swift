@@ -186,6 +186,63 @@ final class EPUBMetadataWritebackTests: XCTestCase {
         XCTAssertEqual(try agreedMetadata(of: book, in: library), .edited(hash: book.md5Hash))
     }
 
+    /// Keep a tiny model of the two destinations. A failed replacement
+    /// changes neither. An editor with an old byline may save just a title.
+    func testListEditsAcrossWritesRefusalsAndRebuilds() throws {
+        let book = try makePackagedEPUB()
+        let library = makeLibrary(with: book)
+        let first = try openedMetadata(of: book)
+        var random = SeededGenerator(state: 133)
+        var authors = [book.author], readers: [String] = []
+        var onDisk = authors, readAloud = readers
+        let writers = [book.author, "Díaz, Ana", "C. Aoki", "F. Ponce"]
+        let narrators = ["Ana, B.", "J. Seo", "D. Peters"]
+        for step in 0..<24 {
+            let current = try XCTUnwrap(library.bookByID(book.id))
+            let stale = step % 5 == 4
+            let opened = stale ? first : try openedMetadata(of: current)
+            var saved = opened
+            saved.title = "Revision \(step)"
+            var nextAuthors = authors, nextReaders = readers
+            if !stale {
+                let count = Int.random(in: 0...writers.count, using: &random)
+                let number = Int.random(in: 0...narrators.count, using: &random)
+                nextAuthors = Array(writers.shuffled(using: &random).prefix(count))
+                nextReaders = Array(narrators.shuffled(using: &random).prefix(number))
+                saved.author = nextAuthors.first ?? ""
+                saved.details.setAuthors(nextAuthors)
+                saved.details.setNarrators(nextReaders)
+            }
+            let mode = Int.random(in: 0...3, using: &random)
+            let write = mode != 0, refuse = mode == 1
+            let result = library.saveEPUBMetadata(
+                saved, openedAs: opened, for: current, writingToFile: write,
+                writer: refuse ? .refusingReplacement : (mode == 2 ? .keepingBytes : .system)
+            )
+            XCTAssertEqual(result.outcome.succeeded, !refuse, "\(step) \(result.message)")
+            if !refuse {
+                authors = nextAuthors
+                readers = nextReaders
+                if write {
+                    onDisk = authors
+                    readAloud = readers
+                }
+            }
+            let row = try XCTUnwrap(library.bookByID(book.id))
+            let info = try BookInfo.load(from: book.tmbDirectory)
+            let rebuilt = Book(record: info, filePath: book.filePath, folderPath: "", tmbDirectoryName: book.tmbDirectoryName, home: book.home)
+            for value in [row, rebuilt] {
+                XCTAssertEqual(value.authorNames, authors, "Step \(step)")
+                XCTAssertEqual(value.namedDetails.narratorNames, readers, "Step \(step)")
+            }
+            let file = try EPUBParser.readMetadata(url: book.bookFileURL)
+            XCTAssertEqual(Book.authorNames(first: file.author, listed: file.details.authors), onDisk, "Step \(step)")
+            XCTAssertEqual(file.details.narratorNames, readAloud, "Step \(step)")
+            XCTAssertEqual(row.md5Hash, try FileImportService.md5Hash(of: book.bookFileURL))
+            if Bool.random(using: &random) { library.library = Library(books: [rebuilt]) }
+        }
+    }
+
     // MARK: - The Reader's Save
 
     /// A write of the library's copy that fails changes nothing: the

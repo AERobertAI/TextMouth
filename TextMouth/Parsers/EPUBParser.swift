@@ -755,7 +755,8 @@ package enum EPUBParser {
     /// Not private, so the tests can compare it with the writer that keeps
     /// the package's bytes on every shape of package.
     static func updateOPFMetadata(opfXML: String, file: String, metadata: EPUBMetadata) throws -> String {
-        try readingXML(opfXML, file: file) { doc in
+        let revised = try EPUBPackageEditor.editingDetails(Data(opfXML.utf8), file: file, taking: metadata, decoded: true)
+        return try readingXML(String(decoding: revised, as: UTF8.self), file: file) { doc in
             // Update title
             if let titleNode = (try? doc.nodes(forXPath: "//*[local-name()='title']"))?.first {
                 titleNode.stringValue = metadata.title
@@ -907,7 +908,7 @@ package enum EPUBParser {
 
     /// The elements the reader and both writers use. The first source
     /// naming anyone wins, unless every source is needed for a clear.
-    private static func authorCredits(
+    static func authorCredits(
         in index: XMLElementIndex, refinedRoles roles: [String: [String]], includingFallbacks: Bool = false
     ) -> [XMLElement] {
         let creators = authorCreators(in: index, refinedRoles: roles, allowOtherRoles: false)
@@ -994,7 +995,7 @@ package enum EPUBParser {
     /// Read the direct role in preference to refinements, as before. For
     /// write safety also check roles that the direct one would hide, such
     /// as an EPUB 3 narrator refinement beside an EPUB 2 author attribute.
-    private static func roles(
+    static func roles(
         of element: XMLElement, refinedRoles: [String: [String]], includingAllRoles: Bool = false
     ) -> [String] {
         let prefixed = element.attribute(forName: "opf:role")?.stringValue
