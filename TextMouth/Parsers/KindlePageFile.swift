@@ -146,10 +146,14 @@ package struct KindlePageFile: Equatable, Sendable {
     /// none, and for a page file, which is not its own.
     package static func companion(of book: URL) -> URL? {
         guard book.pathExtension.lowercased() != fileExtension else { return nil }
-        if let adjacent = CompanionFiles.file(beside: book, withExtension: fileExtension) { return adjacent }
-        guard let folder = KFXSidecar.folder(beside: book), !DatalessFiles.isDataless(folder) else { return nil }
+        let owners = BookFormat.mobi.fileExtensions
+        if let adjacent = CompanionFiles.file(beside: book, withExtension: fileExtension, ownerExtensions: owners) { return adjacent }
+        // A Kindle's subsidiary folder can have been renamed too. Never
+        // follow a link to another folder while looking for its pages.
+        guard let folder = CompanionFiles.file(beside: book, withExtension: "sdr", ownerExtensions: owners,
+                                                isThere: KFXSidecar.isPlainDirectory), !DatalessFiles.isDataless(folder) else { return nil }
         let item = folder.appendingPathComponent(book.lastPathComponent, isDirectory: false)
-        return CompanionFiles.file(beside: item, withExtension: fileExtension)
+        return CompanionFiles.file(beside: item, withExtension: fileExtension, ownerExtensions: owners)
     }
 
     // MARK: Importing

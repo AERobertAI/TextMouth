@@ -112,6 +112,15 @@ final class ZIPImportTests: XCTestCase {
         )
     }
 
+    /// A correction is no book of its own. If the archive's audio
+    /// couldn't use it, it still has to keep the ZIP and be named.
+    @MainActor
+    func testAnUnusedWavPackCorrectionKeepsTheOriginal() throws {
+        let result = try importingATrack(beside: ["Reef Survey/Other.wVc": Data([1])])
+        XCTAssertTrue(result.isKept)
+        XCTAssertTrue(try XCTUnwrap(result.message).contains("Other.wVc"))
+    }
+
     /// What belongs to the audiobook is no reason to keep its archive: its
     /// transcript, also in a second format, its cover, the pictures of a
     /// booklet, a manifest, and what macOS adds.

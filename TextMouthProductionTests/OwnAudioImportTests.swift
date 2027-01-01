@@ -779,6 +779,28 @@ final class OwnAudioImportTests: XCTestCase {
     }
     #endif
 
+    /// The WavPack reader can play a hybrid without the corrections, so
+    /// check the conversion and the samples, not just a successful import.
+    func testAnArchivedCorrectionCanDifferByCase() throws {
+        let sample = "wv/hybrid16.wv"
+        let correction = try XCTUnwrap(ownAudioCompanionPath(of: sample))
+        let archive = try makeTemporaryZip(prefix: "FoldedCorrection", entries: [
+            "Track.wv": Data(contentsOf: requireFile("format-samples/\(sample)")),
+            "track.WvC": Data(contentsOf: requireFile("format-samples/\(correction)"))
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let imported = try FileImportService.importAudioZipWithReport(from: archive)
+        importedPackages.append(imported.book.tmbDirectory)
+        let audio = imported.book.bookFileURL
+        XCTAssertEqual(try AudioBookParser.trackPaths(in: audio), ["Track.m4a"])
+        XCTAssertTrue(imported.holdsAllOfOriginal, imported.notice ?? "")
+        #if os(macOS)
+        let converted = audio.appendingPathComponent("Track.m4a")
+        XCTAssertTrue(try isAppleLossless(converted))
+        XCTAssertTrue(try samplesOfConvertedFile(at: converted) == samplesToBeWritten(of: sample))
+        #endif
+    }
+
     /// A hybrid WavPack file chosen with its correction file beside it
     /// imports as Apple Lossless that holds the source's samples; neither
     /// file is left in the package, and both originals are untouched.

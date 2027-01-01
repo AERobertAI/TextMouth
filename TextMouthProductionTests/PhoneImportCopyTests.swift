@@ -35,6 +35,67 @@ final class PhoneImportCopyTests: XCTestCase {
         }
     }
 
+    /// A disk can hold two names that a case-insensitive lookup would
+    /// take for one. The order the folder lists them in decides nothing.
+    func testAnArchivedCompanionNeedsOneMatchUnlessTheStemIsExact() {
+        let folder = URL(fileURLWithPath: "/Users/reader/Books", isDirectory: true)
+        let cases: [(owner: String, others: [String], wanted: String?)] = [
+            ("Book.mobi", ["book.ApNx"], "book.ApNx"),
+            ("Straße.azw3", ["STRASSE.apnx"], "STRASSE.apnx"),
+            ("Book.mobi", ["book.apnx", "BOOK.azw3"], nil),
+            ("Book.mobi", ["book.apnx", "BOOK.apnx"], nil),
+            ("Book.mobi", ["book.apnx", "Book.ApNx", "BOOK.azw3"], "Book.ApNx"),
+            ("Track.wv", ["TRACK.wVc", "Track.mp3"], "TRACK.wVc"),
+            ("Track.wv", ["track.wvc", "track.wv"], nil),
+            ("Track.wv", ["track.wvc", "TRACK.WvC"], nil),
+            ("Track.wv", ["track.wvc", "Track.WvC"], "Track.WvC"),
+        ]
+        var random = SeededGenerator(state: 449)
+        for example in cases {
+            let audio = example.owner.hasSuffix(".wv")
+            let owners = audio ? OwnAudioFormat.wavPack.fileExtensions : BookFormat.mobi.fileExtensions
+            for _ in 0..<8 {
+                let names = ([example.owner] + example.others).shuffled(using: &random)
+                let found = CompanionFiles.file(
+                    beside: folder.appendingPathComponent(example.owner, isDirectory: false),
+                    withExtension: audio ? "wvc" : "apnx", ownerExtensions: owners, names: names
+                ) { names.contains($0.lastPathComponent) }
+                XCTAssertEqual(found?.lastPathComponent, example.wanted, "\(names)")
+            }
+        }
+    }
+
+    /// A found correction never accounts for another folder's copy on
+    /// a disk that can hold both folders.
+    func testChosenCompanionsKeepDistinctParentFolders() {
+        let folder = URL(fileURLWithPath: "/Users/reader/Audio", isDirectory: true)
+        let book = folder.appendingPathComponent("Disc/Track.wv", isDirectory: false)
+        let companion = folder.appendingPathComponent("Disc/track.wvc", isDirectory: false)
+        let other = folder.appendingPathComponent("disc/track.wvc", isDirectory: false)
+        let remaining = CompanionFiles.droppingCompanionsChosenWithTheirFiles(
+            [book, other, companion], isCompanion: { $0.pathExtension == "wvc" }, companionOf: { _ in companion }
+        )
+        XCTAssertEqual(remaining, [book, other])
+    }
+
+    /// A ZIP preserves the spellings the user chose. The page map
+    /// should reach both the book and the check for unclaimed files.
+    func testAnArchivedKindlePageMapCanDifferByCase() throws {
+        let pages = Data(KindlePageFileTests.pageFile(pageMap: "(1,a,17)", positions: [25]))
+        let archive = try makeTemporaryZip(prefix: "FoldedPages", entries: [
+            "Shelf/Book.mobi": Data(MOBIFixture().data()), "Shelf/book.ApNx": pages
+        ])
+        defer { try? FileManager.default.removeItem(at: archive) }
+        let result = try FileImportService.importZip(from: archive)
+        for book in result.books { addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) } }
+        XCTAssertEqual(result.failures.map(\.fileName), [])
+        XCTAssertFalse(result.lacksSound)
+        let book = try XCTUnwrap(result.books.first)
+        let kept = try XCTUnwrap(KindlePageFile.companion(of: book.bookFileURL))
+        XCTAssertEqual(try Data(contentsOf: kept), pages)
+        XCTAssertEqual(KindlePageFile.beside(book.bookFileURL)?.pages.map(\.label), ["17"])
+    }
+
     /// Each item's scratch folder is its own, under `tmp/PhoneImport`.
     func testScratchFoldersAreUnderPhoneImport() {
         let temporary = URL(fileURLWithPath: "/private/var/mobile/tmp", isDirectory: true)
