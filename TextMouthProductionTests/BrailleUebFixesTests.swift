@@ -77,6 +77,28 @@ final class BrailleUebFixesTests: BrailleReadingTestCase {
         try assertUnchanged([("AT #AJ3#CJ-#AB3#CJ4", "at 10:30-12:30."), ("ID1S\"<#H\">", "ideas(8)"), ("TEA.<#H.>", "tea[8]"), ("HOME4\"9", "home.*")])
     }
 
+    /// No letter begins any other sign either, so a mark before "$", "&", "#", "%" or an ellipsis is a mark (FU146), and so is one
+    /// that a closing quotation mark stands before or after. Two lower contractions may follow each other, "caffeate".
+    func testAMarkBeforeAnySignIsAMark() throws {
+        try assertFixed([
+            ("MIS.N2@S#E", "mission;$5"), ("B1UTY1@L#E", "beauty,£5"), ("YES6@&", "yes!&"), ("*ILD3_?#E", "child:#5"),
+            ("?AT1@AHOME", "that,@home"), ("( E7S2@<B@>", "of eggs;<b>"), ("\"<HOME\">2.0", "(home);%"),
+            (",WELL1444Y\\", "Well,…you"), (",NO6444,YES", "No!…Yes"), ("\"<HE SAID6\">S", "(he said!)s"),
+            ("HOME10.<#BI.>", "home,\"[29]"), ("WE/1,0'!", "west,''the"), ("8HOME02\"9", "\"home\";*"),
+            ("8HOME04.<#C.>", "\"home\".[3]"), ("TRUE.>4,0.<#I.>", "true].'[9]"), (",:AT68\"9", "What!?*"),
+            (",OH18NO0", "Oh,\"no\""), ("SO3,8SO,0", "so:'so'"),
+        ])
+        try assertUnchanged([
+            ("CA61TE", "caffeate"), (",C>I21N", "Caribbean"), ("T1\"T", "teatime"), ("IDEA\"<S\">", "idea(s)"), (":OLE40\"<#BBB\">", "whole.\"(222)"),
+        ])
+    }
+
+    /// The last cells of "+" ⠐⠖ and "%" ⠨⠴ are marks elsewhere, and the letter before such a sign read as a word: "a But+ grade".
+    func testALetterBeforeAPlusOrAPercentSignIsALetter() throws {
+        try assertFixed([("A ,B\"6 GRADE", "a B+ grade"), (",C\"6\"6 &", "C++ and"), ("8,B\"610", "\"B+,\""), ("B.0 (", "b% of")])
+        try assertUnchanged([("A\"6B", "a+b"), ("#EJ.0", "50%"), ("?AT\"6", "that+")])
+    }
+
     /// A letter beside "−" ⠐⠤, "_" ⠨⠤, or a macron ⠈⠤ stands alone for liblouis, as beside
     /// the hyphen that they end with: "y−x" read "you−x", and "cāke" "canāke".
     func testALetterBesideASignIsALetter() throws {

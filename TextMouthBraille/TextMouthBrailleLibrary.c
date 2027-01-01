@@ -4722,6 +4722,13 @@ ueb_opening_at(const widechar *cells, int i, int stop, widechar *before) {
 	return 0;
 }
 
+/* Whether "%" ⠨⠴, "+" ⠐⠖, or "×" ⠐⠦ is at `cells[i]`, before `end`, whose last cell is a mark for liblouis: "B+" read "But+". */
+static int
+is_sign_like_mark(const widechar *cells, int i, int end) {
+	return i >= 0 && i + 1 < end && ((cells[i] == CELL_46 && cells[i + 1] == CELL_356) ||
+			(cells[i] == CELL_5 && (cells[i + 1] == CELL_235 || cells[i + 1] == CELL_236)));
+}
+
 /*
  * The length of the sign that ends right before `cells[i]`, and begins at
  * `cells[first]` or later, that may stand between a word standing alone and a
@@ -4739,7 +4746,7 @@ ueb_closing_before(const widechar *cells, int first, int i) {
 		return 0;
 	if (i - 2 >= first && ueb_bracket_at(cells, i - 2, i, 1) == 2) return 2;
 	if (mark == CELL_2356) return prefix == CELL_6 ? 2 : 0;
-	if (mark == CELL_36 || !is_trailing_mark(mark)) return 0;
+	if (mark == CELL_36 || !is_trailing_mark(mark) || is_sign_like_mark(cells, i - 2, i)) return 0;
 	if (mark == CELL_356 && (prefix == CELL_45 || prefix == CELL_456)) return 2;
 	return (mark == CELL_356 || mark == CELL_3) && prefix == CELL_6 ? 2 : 1;
 }
@@ -4760,19 +4767,64 @@ skip_ueb_number(const widechar *cells, int i, int end) {
 	return i;
 }
 
-/* Whether ⠂ ⠆ ⠒ or ⠖ at `cells[i]`, or ⠲ after a closing bracket, has a sign after it that no
-   letter begins, and so is a mark: "ea", "bb", "cc", and "ff" stand between letters alone
-   (10.6.5). Such a sign is a slash ⠸⠌ or ⠸⠡, "http://" ⠓⠞⠞⠏⠒⠸⠌⠸⠌, an opening bracket, a
-   number ⠼, or a note's sign, which follows a mark, "home,*" ⠓⠕⠍⠑⠂⠐⠔: an asterisk ⠐⠔, a
-   dagger ⠈⠠⠹ or ⠈⠠⠻ (3.3), "§" ⠘⠎, or "¶" ⠘⠏ (3.20). The word begins at `cells[start]`. */
+/* The length of the quotation mark at `cells[i]`, before `cells[end]`: ⠦ or ⠴, alone or after ⠠, ⠘ or ⠸, or ⠠⠶; 0 for none. */
+static int
+ueb_quote_at(const widechar *cells, int i, int end) {
+	int has_prefix = i < end && is_one_of(cells[i], ",^_");
+	widechar mark = i + has_prefix < end ? cells[i + has_prefix] : CELL_BLANK;
+	return mark == CELL_236 || mark == CELL_356 || (mark == CELL_2356 && has_prefix && cells[i] == CELL_6) ? has_prefix + 1 : 0;
+}
+
+/* Where the quotation marks at `cells[i]` end that belong to the mark before them, and the question marks: those that close,
+   and ⠦ with no letter after it. */
+static int
+skip_closing_quotes(const widechar *cells, int i, int end) {
+	int length;
+	while ((length = ueb_quote_at(cells, i, end)) > 0) {
+		int after = i + length;
+		if (cells[after - 1] == CELL_236 && after < end && ueb_quote_at(cells, after, end) == 0 &&
+				(is_letter_cell(cells[after]) || is_upper_sign(cells[after]) || cells[after] == CELL_6))
+			break;
+		i = after;
+	}
+	return i;
+}
+
+/* Whether a sign that is part of no word is at `cells[i]`, before `end`, where a contraction can't be either: a number ⠼, a
+   mark but those that are "ea", "bb", "cc", "ff", and "gg" too, a bracket, or a sign of two cells (sections 3 and 7). */
+static int
+is_ueb_sign_at(const widechar *cells, int i, int end) {
+	static const struct {
+		widechar prefix;
+		const char *next;
+	} signs[] = {
+			{CELL_5, "96-8/7"}, /* * + − × ÷ = */
+			{CELL_4, "a&<>59slecyfn,"}, /* @ & < > ^ ~ $ £ € ¢ ¥ ₣ ₦ † ‡ */
+			{CELL_45, "spcrtj"}, /* § ¶ © ® ™ ° */
+			{CELL_46, "0-"}, /* % _ */
+			{CELL_456, "/*?\\"}, /* / \ # | */
+	};
+	if (i >= end) return 0;
+	if (is_one_of(cells[i], "#4-'") || ueb_quote_at(cells, i, end) > 0 || ueb_bracket_at(cells, i, end, 0) > 0 || ueb_bracket_at(cells, i, end, 1) > 0)
+		return 1;
+	for (size_t k = 0; k < sizeof signs / sizeof signs[0]; k++)
+		if (cells[i] == signs[k].prefix && i + 1 < end && is_one_of(cells[i + 1], signs[k].next)) return 1;
+	return 0;
+}
+
+/* Whether a closing bracket ⠜ or quotation mark ⠴ ends right before `cells[i]`, in the word from `cells[start]` on. liblouis
+   reads ⠆ and ⠲ after one as "be" and "dis". */
+static int
+is_after_closing_sign(const widechar *cells, int start, int i) {
+	return i > start && (cells[i - 1] == CELL_345 || cells[i - 1] == CELL_356);
+}
+
+/* Whether ⠂ ⠆ ⠒ or ⠖ at `cells[i]`, or ⠲ after a closing bracket or quotation mark, has a sign after it that no letter
+   begins, and so is a mark: "ea", "bb", "cc", and "ff" stand between letters and contractions alone (10.6.5). "home,*" is
+   ⠓⠕⠍⠑⠂⠐⠔, and "http://" ⠓⠞⠞⠏⠒⠸⠌⠸⠌. The word begins at `cells[start]`. */
 static int
 is_mark_before_sign(const widechar *cells, int start, int i, int end) {
-	const widechar *next = cells + i + 1;
-	if (!is_one_of(cells[i], "1236") && !(cells[i] == CELL_256 && i > start && cells[i - 1] == CELL_345)) return 0;
-	if (i + 1 < end && next[0] == CELL_3456) return 1;
-	return i + 2 < end && (ueb_bracket_at(cells, i + 1, end, 0) > 0 || (next[0] == CELL_456 && is_one_of(next[1], "/*")) ||
-			(next[0] == CELL_5 && next[1] == CELL_35) || (next[0] == CELL_4 && next[1] == CELL_6) ||
-			(next[0] == CELL_45 && is_one_of(next[1], "sp")));
+	return (is_one_of(cells[i], "1236") || (cells[i] == CELL_256 && is_after_closing_sign(cells, start, i))) && is_ueb_sign_at(cells, i + 1, end);
 }
 
 /* The end of the letters at `cells[i]`, capital signs before them aside; 0 when there are
@@ -4889,10 +4941,10 @@ put_ueb_letters(const char *table, const widechar *cells, int part, int core, in
 	int has_number = 0;
 	int may_have_gap = cells[core] != CELL_3456;
 	int is_capitals = core - 2 >= part && cells[core - 1] == CELL_6 && cells[core - 2] == CELL_6;
-	/* The letters before "−", "_", a macron, and a gap stand alone for liblouis: "y−x". */
+	/* The letters before "−", "_", "+", "%", a macron, and a gap stand alone for liblouis: "y−x". */
 	int first_end = ueb_letters_end(cells, core, closing);
 	int is_beside_sign = first_end > 0 && ((first_end + 1 < closing && cells[first_end + 1] == CELL_36) ||
-			is_mark_before_sign(cells, core, first_end, closing));
+			is_sign_like_mark(cells, first_end, closing) || is_mark_before_sign(cells, core, first_end, closing));
 	int i = is_capitals ? put_capitals_before_apostrophe(table, cells, core, closing, out) : core;
 	const char *word;
 	while (i < closing) {
@@ -4931,9 +4983,10 @@ put_ueb_letters(const char *table, const widechar *cells, int part, int core, in
 			i = stop;
 			continue;
 		} else if (is_mark_before_sign(cells, core, i, closing)) {
-			/* ⠆ after a bracket is "be" (10.5.1). */
 			out->at = i;
-			if (cells[i] == CELL_23 && i > core && cells[i - 1] == CELL_345) put_cell(out, CELL_56);
+			if (cells[i] == CELL_23 && is_after_closing_sign(cells, core, i)) put_cell(out, CELL_56);
+			/* A quotation mark that closes after it would be "was" after a gap. */
+			stop = skip_closing_quotes(cells, stop, closing);
 			put_cells(out, cells, i, stop);
 			put_gap(out);
 			after_mark = 1;
@@ -5025,7 +5078,7 @@ fix_ueb_part(const char *table, const widechar *cells, int part, int stop, int i
 		widechar mark = i > core ? cells[i - 1] : CELL_BLANK;
 		/* "ea", "bb", "cc", "ff", and between two brackets "dis" (10.5 to 10.6). */
 		int is_misread = mark == CELL_2 || mark == CELL_23 || mark == CELL_25 || mark == CELL_235 ||
-				(mark == CELL_256 && i - 2 >= core && cells[i - 2] == CELL_345);
+				(mark == CELL_256 && is_after_closing_sign(cells, core, i - 1));
 		/* Transcribers write no ⠰ before a letter between a hyphen and the end of
 		   their note, "ge-r" (BANA's Braille Formats): it stays a letter. */
 		int is_part_of_word = bracket == 3 && !is_first;
@@ -5055,14 +5108,6 @@ typedef struct {
 	int closes;
 	int around;
 } quoted_bracket;
-
-/* The length of the quotation mark at `cells[i]`, before `cells[end]`, ⠦ or ⠴, or ⠠ and ⠦, ⠴, or ⠶; 0 for none. */
-static int
-ueb_quote_at(const widechar *cells, int i, int end) {
-	int has_prefix = i < end && cells[i] == CELL_6;
-	widechar mark = i + has_prefix < end ? cells[i + has_prefix] : CELL_BLANK;
-	return mark == CELL_236 || mark == CELL_356 || (has_prefix && mark == CELL_2356) ? has_prefix + 1 : 0;
-}
 
 /*
  * Whether the word `cells[start..end)` may be a bracket alone in quotation marks, with or
