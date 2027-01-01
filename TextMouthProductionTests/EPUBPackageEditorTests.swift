@@ -504,6 +504,52 @@ final class EPUBPackageEditorTests: XCTestCase {
         }
     }
 
+    /// A single author has no stored array. A changed name still gets
+    /// its own element, and clearing removes even the old sorting credit.
+    func testReplacingOrClearingASingleAuthorRetiresTheOldSortName() throws {
+        for (source, previous, other) in [(Self.epub2, "Brandt", "Ngozi Okafor"), (Self.epub3, "Lindqvist", "Ines Varga")] {
+            let original = try metadata(of: source)
+            for name in ["G. Silva", ""] {
+                var typed = original
+                typed.author = name
+                typed.fieldsToWrite = [.author]
+                for result in try writing(typed, into: source) {
+                    XCTAssertEqual(try metadata(of: result).author, name)
+                    XCTAssertFalse(result.contains(previous))
+                    XCTAssertTrue(result.contains(other))
+                    // A second edit replaces the clearing placeholder,
+                    // leaving just this author and the other creator.
+                    var second = typed
+                    second.author = "J. Paredes"
+                    for again in try writing(second, into: result) {
+                        XCTAssertEqual(try metadata(of: again).author, second.author)
+                        XCTAssertEqual(try PackageMarkup(Array(again.utf8)).elements(named: "creator").count, 2)
+                    }
+                }
+            }
+        }
+    }
+
+    /// An older editor knew just the first name. Only a deliberate list
+    /// change can drop the additional author still present in the file.
+    func testMissingAndClearedListsMeanDifferentThingsToBothWriters() throws {
+        let source = Self.holding(Self.epub3, "<dc:creator>J. Paredes</dc:creator>")
+        var typed = try metadata(of: source)
+        typed.author = "G. Silva"
+        typed.fieldsToWrite = [.author]
+        typed.details.authors = nil
+        for result in try writing(typed, into: source) {
+            XCTAssertEqual(try metadata(of: result).details.authors, [typed.author, "J. Paredes"])
+        }
+        typed.details.authors = []
+        for result in try writing(typed, into: source) {
+            let read = try metadata(of: result)
+            XCTAssertEqual(read.author, typed.author)
+            XCTAssertNil(read.details.authors)
+            XCTAssertFalse(result.contains("J. Paredes"))
+        }
+    }
+
     /// Adding an author leaves a returning author's two roles and sort
     /// name exactly where a reader of the package can still find them.
     func testMovingAnUnchangedAuthorWhoAlsoNarrates() throws {

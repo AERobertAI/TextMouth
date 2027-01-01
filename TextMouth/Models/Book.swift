@@ -1719,10 +1719,9 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         if fieldsEditedByHand.contains(.author) || author != extracted.author || hasUnreadableDetails {
             merged.details.authors = details.authors
         }
-        // A primary-only edit from an older app must still leave the
-        // file's other names alone. [] records an explicit list removal.
+        // Even a single changed author can have a sort name in the file.
+        // The writer distinguishes a missing list from an explicit clear.
         merged.fieldsToWrite = Set(fieldsEditedByHand.compactMap { EPUBMetadata.Field(rawValue: $0.rawValue) })
-        if details.authors == nil { merged.fieldsToWrite.remove(.author) }
         // A save writes the series only once the row says something of it: a
         // book whose series nothing has read keeps its file's (FU100).
         if let series = details[.series] ?? (details[.seriesNumber] == nil ? nil : merged.details.series.nonBlank) {

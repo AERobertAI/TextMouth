@@ -375,14 +375,15 @@ package enum EPUBPackageEditor {
             let fields = metadata.fieldsToWrite
             let typed = metadata.details
             var groups: [CreditGroup] = []
-            // The original writer clears every fallback source together,
-            // so that no illustrator becomes the author (B394).
             var wanted = authors
-            if fields.contains(.author), !AuthorPlaceholder.isUnknownAuthor(metadata.author) {
-                wanted = NamedDetails.names([metadata.author] + (metadata.details.authors ?? []).dropFirst())
+            if fields.contains(.author) {
+                // A missing list on a primary-only edit from an older app
+                // must leave the file's other names alone. [] clears them.
+                let listed = typed.authors ?? authors
+                wanted = AuthorPlaceholder.isUnknownAuthor(metadata.author) ? []
+                    : NamedDetails.names([metadata.author] + listed.dropFirst())
                 if !sameNames(wanted, authors) {
-                    let old = EPUBParser.authorCredits(in: index, refinedRoles: roles)
-                    groups.append(CreditGroup("creator", role: "aut", old: old, names: wanted))
+                    groups.append(authorGroup(wanted, in: index, roles: roles))
                 }
             }
             let readers = fields.contains(.narrator) ? typed.narratorNames : details.narratorNames
@@ -465,6 +466,22 @@ package enum EPUBPackageEditor {
             }
             return result
         }
+    }
+
+    /// Remove sort names with their authors, even the only author. On
+    /// clearing, retire the fallback sources too. A single Unknown slot
+    /// prevents an illustrator left behind from becoming the author (B394).
+    /// The next real byline replaces that slot.
+    private static func authorGroup(_ names: [String], in index: XMLElementIndex, roles: [String: [String]]) -> CreditGroup {
+        let creators = index.elements(named: "creator")
+        var old = EPUBParser.authorCredits(in: index, refinedRoles: roles, includingFallbacks: names.isEmpty)
+        old += creators.filter { node in
+            trimmed(node.stringValue ?? "") == AuthorPlaceholder.unknownAuthor &&
+                EPUBParser.roles(of: node, refinedRoles: roles, includingAllRoles: true).allSatisfy { $0 == "aut" }
+        }
+        let retiring = Set(old.map(ObjectIdentifier.init))
+        let needsBlank = names.isEmpty && creators.contains { !retiring.contains(ObjectIdentifier($0)) }
+        return CreditGroup("creator", role: "aut", old: old, names: needsBlank ? [AuthorPlaceholder.unknownAuthor] : names)
     }
 
     /// Only a secondary ISBN is editable in place. If the publication

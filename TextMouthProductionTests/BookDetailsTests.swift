@@ -67,6 +67,19 @@ final class BookDetailsTests: XCTestCase {
         XCTAssertTrue(LibraryViewModel.refreshedValues(of: book, from: MetadataReading(bookID: book.id, named: named.values)).isEmpty)
     }
 
+    /// The one name has no coauthor register. The EPUB writer must still
+    /// retire the old sort name when that author changes.
+    func testChangingASingleAuthorAsksToUpdateTheBylineInTheFile() {
+        var book = Self.book()
+        book.author = "A. Bello"
+        let opened = book.storedEPUBMetadata
+        var saved = opened
+        saved.author = "I. Montero"
+        book.applyMetadataEdit(.init(opened: opened, saved: saved))
+        XCTAssertNil(book.details.authors)
+        XCTAssertTrue(book.mergingEditableEPUBMetadata(opened).fieldsToWrite.contains(.author))
+    }
+
     /// Neither the first author nor the comma-joined narrator text changes.
     /// The new boundaries alone still count as hand edits, in every editor.
     func testListOnlyEditsSaveTheBylinesAndMarkThem() throws {
