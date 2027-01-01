@@ -583,8 +583,10 @@ struct FormattedDocumentMapCache: Sendable {
     /// The app's maps, in this device's Caches folder.
     static let shared = FormattedDocumentMapCache(folder: MachineLocalPaths.formattedDocumentMaps)
 
-    /// The layout of the file this version writes.
-    static let formatVersion = 1
+    /// The layout and the reading order used to build the map. A version 1 map can
+    /// lack text alternatives added to the reading order (B442), even when the
+    /// original EPUB has the same size and date after Redo Text Extraction (B483).
+    static let formatVersion = 2
 
     /// How long a map is kept after it was last used: thirty days (an
     /// estimate: long enough for a book being read, short enough that a
