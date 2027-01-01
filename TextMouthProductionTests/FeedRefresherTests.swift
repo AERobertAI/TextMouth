@@ -1090,15 +1090,17 @@ final class FeedRefresherTests: XCTestCase {
 
             var moved = feed
             moved.feedURL = world.server.url("/new.xml")
+            world.server.serve("/new.xml", .feed(FeedXML.rss(title: "Current", items: []), headers: ["ETag": "\"new\""]))
             let failed = await world.center.applySync(SyncFeedApplication(feedsToChange: [moved]))
             XCTAssertEqual(failed, SyncFeedRefusals())
-            world.server.serve("/new.xml", .feed(FeedXML.rss(title: "Current", items: []), headers: ["ETag": "\"new\""]))
             async let current = world.center.refresh(feed.id)
             await waitFor("a separate request for the replacement") { !world.server.requests(to: "/new.xml").isEmpty }
             gate.release()
-            let reports = await (old, current)
-            XCTAssertNil(reports.0)
-            XCTAssertEqual(reports.1?.outcome, .updated(newItemIDs: []))
+            // Both get the check of the new address, or one of them a check
+            // after it, which finds the same bytes.
+            let outcomes = await [old, current].map { $0?.outcome }
+            XCTAssertTrue(outcomes.contains(.updated(newItemIDs: [])), "\(outcomes)")
+            XCTAssertTrue(outcomes.allSatisfy { $0 == .updated(newItemIDs: []) || $0 == .unchanged }, "\(outcomes)")
             let request = try XCTUnwrap(world.server.requests(to: "/new.xml").first)
             XCTAssertNil(request.value(forHTTPHeaderField: "If-None-Match"))
             XCTAssertEqual(world.center.store.record(of: feed.id)?.feed.feedURL, moved.feedURL)
@@ -1106,6 +1108,41 @@ final class FeedRefresherTests: XCTestCase {
             XCTAssertNil(world.center.store.record(of: feed.id)?.item("guid:b"))
             XCTAssertEqual(world.center.fetchState(of: feed.id).etag, "\"new\"")
             XCTAssertFalse(world.center.fetchState(of: feed.id).isGone)
+        }
+    }
+
+    /// Nobody asks again after sync has moved a feed that is being checked.
+    /// The listener still hears how Check Feed ended, and the check at
+    /// launch doesn't leave the feed until the next one.
+    func testACheckThatASyncedAddressOvertakesIsMadeThere() async throws {
+        for origin in [FeedRefreshOrigin.listener, .launch] {
+            let world = try FeedTestWorld(self, label: "FeedOvertaken\(origin)")
+            let gate = WorkGate()
+            gate.arm()
+            addTeardownBlock { gate.release() }
+            var held = StubResponse(status: 410)
+            held.answerGate = gate
+            world.server.serve("/old.xml", .feed(FeedXML.rss(items: [])), held)
+            world.server.serve("/new.xml", .feed(FeedXML.rss(title: "Moved", items: [])))
+            let feed = try await world.subscribe("/old.xml")
+            async let report = world.center.refresher.refresh(feed.id, origin: origin)
+            await waitFor("the original request") { gate.wasReached }
+            // Someone else who asked meanwhile waits for the same check.
+            let joined = Task { @MainActor in await world.center.refresher.refresh(feed.id, origin: origin) }
+            await Task.yield()
+
+            var moved = feed
+            moved.feedURL = world.server.url("/new.xml")
+            let failed = await world.center.applySync(SyncFeedApplication(feedsToChange: [moved]))
+            XCTAssertEqual(failed, SyncFeedRefusals())
+            let (ended, other) = await (report, joined.value)
+            gate.release()
+
+            XCTAssertEqual(ended?.outcome, .updated(newItemIDs: []), "\(origin)")
+            XCTAssertEqual(ended?.feedTitle, "Moved", "\(origin)")
+            XCTAssertEqual(other, ended, "\(origin): the other who waited")
+            XCTAssertEqual(world.server.requests(to: "/new.xml").count, 1, "\(origin)")
+            XCTAssertEqual(world.center.refreshingFeedIDs, [], "\(origin)")
         }
     }
 

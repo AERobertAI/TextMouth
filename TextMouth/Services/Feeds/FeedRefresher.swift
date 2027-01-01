@@ -233,15 +233,17 @@ final class FeedRefresher {
     @discardableResult
     func refresh(_ feedID: UUID, origin: FeedRefreshOrigin) async -> FeedRefreshReport? {
         if let underWay = running[feedID] {
-            return await underWay.value
+            let report = await underWay.value
+            // It ended without one when a synced address overtook it, as below.
+            return report == nil && running[feedID] != underWay ? await self.refresh(feedID, origin: origin) : report
         }
         guard isChecked(feedID) else { return nil }
         let refresh = Task { await perform(feedID, origin: origin) }
         running[feedID] = refresh
         let report = await refresh.value
-        // A synced address change may already have started another
-        // request. Its progress and result belong to that request alone.
-        guard running[feedID] == refresh else { return nil }
+        // A synced address ended this check. Whoever asked gets the check
+        // of that address, under way already or made now.
+        guard running[feedID] == refresh else { return await self.refresh(feedID, origin: origin) }
         running[feedID] = nil
         if let report {
             reportRefresh(report)
