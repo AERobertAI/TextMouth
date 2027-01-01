@@ -425,10 +425,9 @@ package enum EPUBParser {
             // or without a scheme or prefix (B179), and kept as the publisher
             // wrote it without the prefix.
             var isbn = ""
-            var mainIdentifier = ""
-            for elem in index.elements(named: "identifier") {
+            let identifiers = index.elements(named: "identifier")
+            for elem in identifiers {
                 let val = elem.stringValue ?? ""
-                mainIdentifier = val
                 if let display = ISBN.displayValue(of: val) {
                     isbn = display
                     continue
@@ -444,8 +443,14 @@ package enum EPUBParser {
                 }
             }
 
-            // EPUB version from package element
-            let version = index.elements(named: "package").first?.attribute(forName: "version")?.stringValue ?? ""
+            // EPUB version from package element, which also says by its ID
+            // which identifier is the book's own (B441). The last one stands
+            // for a package that names none, or an empty one.
+            let package = index.elements(named: "package").first
+            let version = package?.attribute(forName: "version")?.stringValue ?? ""
+            let ownID = package?.attribute(forName: "unique-identifier")?.stringValue
+            let own = identifiers.first { ownID != nil && $0.attribute(forName: "id")?.stringValue == ownID }
+            let mainIdentifier = own?.stringValue?.nonBlank ?? identifiers.last?.stringValue ?? ""
 
             return EPUBMetadata(
                 title: title,
