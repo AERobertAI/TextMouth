@@ -19,6 +19,7 @@ import io
 import json
 import lzma
 import os
+import random
 import struct
 import subprocess
 import sys
@@ -715,6 +716,54 @@ class InfoPlistStringsTests(PackCase):
         self.write_catalog({"a.one": line("One", es="Uno", fr="Un")})
         self.run_main("build", "--catalog", catalog_path, "--out", out)
         self.assertTrue(self.table("fr").is_file())
+
+    def test_a_language_that_left_the_catalog_leaves_the_folder_too(self):
+        """Its .lproj folder would keep the language in the app's list after the pack has lost it (TL129)."""
+        out, catalog_path = self.build()
+        self.write_catalog({"a.one": line("One")})
+        said = [self.run_main("build", "--catalog", catalog_path, "--out", out, "--remove-apple-tables")[1] for _ in range(2)]
+        self.assertEqual(["en.lproj"], [path.name for path in self.folder.glob("*.lproj")])
+        self.assertIn("no longer in the catalog", said[0])
+        self.assertIn("up to date", said[1])
+
+    def test_a_left_over_table_is_noticed_when_nothing_else_changed(self):
+        """A folder that came back (a product copied over this one) isn't called up to date, and goes again."""
+        out, catalog_path = self.build({"a.one": line("One")})
+        self.table("es").parent.mkdir()
+        self.table("es").write_bytes(self.table("en").read_bytes())
+        _, said, _ = self.run_main("build", "--catalog", catalog_path, "--out", out)
+        self.assertIn("wrote", said)
+        self.assertFalse(self.table("es").parent.exists())
+
+    def test_what_the_tool_did_not_write_stays_in_a_gone_languages_folder(self):
+        """A table without the tool's own first line, and any other file, belong to somebody else."""
+        out, catalog_path = self.build(None)
+        self.table("fr").parent.mkdir()
+        self.table("fr").write_text('"CFBundleName" = "Texte";\n', encoding="utf-8")
+        (self.folder / "es.lproj" / "Credits.rtf").write_text("{\\rtf1 Gracias}", encoding="utf-8")
+        self.write_catalog({"a.one": line("One")})
+        self.run_main("build", "--catalog", catalog_path, "--out", out)
+        self.assertEqual(["en.lproj/InfoPlist.strings", "es.lproj/Credits.rtf", "fr.lproj/InfoPlist.strings"],
+                         sorted(str(path.relative_to(self.folder)) for path in self.folder.glob("*.lproj/*")))
+        _, said, _ = self.run_main("build", "--catalog", catalog_path, "--out", out)
+        self.assertIn("up to date", said)
+
+    def test_languages_that_come_and_go_leave_what_a_clean_build_writes(self):
+        """Twenty builds into one folder, each with its own choice of languages: each leaves a clean build's folders."""
+        chance = random.Random(129)
+        texts = {"de": "Eins", "es": "Uno", "fr": "Un", "pt_BR": "Um", "zh_Hans": "Yi"}
+
+        def tables(folder):
+            """{path under `folder`: bytes} of every file in its languages' folders."""
+            return {str(path.relative_to(folder)): path.read_bytes() for path in folder.glob("*.lproj/*")}
+
+        for turn in range(20):
+            chosen = {code: text for code, text in texts.items() if chance.random() < 0.5}
+            _, catalog_path = self.build({"a.one": line("One", **chosen)})
+            clean = self.folder / f"clean-{turn}"
+            self.run_main("build", "--catalog", catalog_path, "--out", clean / "Strings.pack")
+            self.assertEqual(tables(clean), tables(self.folder), chosen)
+            self.assertEqual(len(chosen) + 1, len(list(self.folder.glob("*.lproj"))), chosen)
 
 
 class RefusalTests(PackCase):
