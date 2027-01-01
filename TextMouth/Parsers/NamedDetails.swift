@@ -180,6 +180,7 @@ package struct DublinCoreDetails {
     package var publisher = ""
     package var date = ""
     package var language = ""
+    package var isbn = ""
     var description = ""
     var subjects: [String] = []
     var credits: [NamedDetails.Contributor] = []
@@ -203,6 +204,8 @@ package struct DublinCoreDetails {
         case "dc:publisher" where publisher.isEmpty: publisher = text
         case "dc:date" where date.isEmpty: date = text
         case "dc:language" where language.isEmpty: language = text
+        case "dc:source" where isbn.isEmpty && text.lowercased().hasPrefix("urn:isbn:"):
+            isbn = ISBN.displayValue(of: text) ?? ""
         case "dc:description" where description.isEmpty: description = text
         case "dc:subject": subjects.append(text)
         case "dc:contributor": credits.append(Self.credit(text, role: role))

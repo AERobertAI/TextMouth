@@ -158,6 +158,7 @@ struct PEFExportWriter: TextExportWriter {
         metadata.contributors = book.contributorNames
         metadata.subjects = book.named.subjects ?? []
         metadata.bookDescription = book.bookDescription
+        metadata.sourceISBN = book.sourceISBN
         return metadata
     }
 

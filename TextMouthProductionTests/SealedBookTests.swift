@@ -4,6 +4,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
 @testable import TextMouthBase
+import TextMouthExport
 @testable import TextMouthParsers
 @testable import TextMouthSearch
 
@@ -140,10 +141,19 @@ final class SealedBookTests: XCTestCase {
         XCTAssertNil(moved.epubPublisher)
         XCTAssertNil(moved.epubLanguage)
         XCTAssertNil(moved.epubISBN)
+        // Even a stale in-memory row must not contribute the restored
+        // details to an export of the password-protected library entry.
+        var stale = moved
+        stale.epubISBN = book.epubISBN
+        stale.details = book.details
+        let publicDetails = ExportBookDetails(stale)
+        XCTAssertNil(publicDetails.sourceISBN)
+        XCTAssertTrue(publicDetails.credits.isEmpty)
+        XCTAssertNil(publicDetails.bookDescription)
         XCTAssertNil(moved.skippedHeadings)
         let bytes = try LibraryPersistenceService.encodedIndex(received.library)
         for word in ["Adjacent88", "PrivatePublisher92", "Skipped93", "PrivateCoauthor94", "PrivateReader95",
-                     "hidden96", "PrivateDescription97", "PrivateTranslator98", "PrivateContributor99"] {
+                     "hidden96", "PrivateDescription97", "PrivateTranslator98", "PrivateContributor99", "9780306406157"] {
             XCTAssertNil(bytes.range(of: Data(word.utf8)), word)
         }
 

@@ -8,6 +8,7 @@ extension ExportBookDetails {
         var lines: [String] = []
         if let publisher { lines.append("<dc:publisher>\(XMLEscaping.text(publisher))</dc:publisher>") }
         if let publicationDate { lines.append("<dc:date>\(XMLEscaping.text(publicationDate))</dc:date>") }
+        if let sourceISBN { lines.append("<dc:identifier>\(XMLEscaping.text(sourceISBN))</dc:identifier>") }
         if let text = bookDescription { lines.append("<dc:description>\(XMLEscaping.text(text))</dc:description>") }
         for subject in named.subjects ?? [] { lines.append("<dc:subject>\(XMLEscaping.text(subject))</dc:subject>") }
         for (index, credit) in credits.enumerated() {

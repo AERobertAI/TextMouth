@@ -418,7 +418,7 @@ struct ImportedFileMetadata {
         // Keep a producer's spelling when it is a name in words. Turn a
         // tag into the form the editor and exports use, including absent "und".
         publication = BookPublication(publisher: fields.publisher, publicationDate: fields.date,
-                                      language: BookPublication.tag(fields.language) ?? fields.language)
+                                      language: BookPublication.tag(fields.language) ?? fields.language, isbn: fields.isbn)
     }
 
     /// Audio tags, for an audio file.

@@ -132,6 +132,7 @@ enum PDFDocumentMetadata {
         list("subject", book.named.subjects ?? [])
         if let language = book.knownLanguage { list("language", [language]) }
         if let publisher = book.publisher { list("publisher", [publisher]) }
+        if let source = book.sourceISBN { properties += "<dc:source>\(XMLEscaping.text(source))</dc:source>\n" }
         // A catalog can say "circa 1900". Only dates that fit the XMP
         // date type belong here. Keep the catalog's own words in the row.
         if let date = book.publicationDate, isDate(date) {

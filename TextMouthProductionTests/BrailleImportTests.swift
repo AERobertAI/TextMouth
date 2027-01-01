@@ -288,6 +288,7 @@ final class BrailleImportTests: XCTestCase {
             <dc:publisher>Guide Press</dc:publisher>
             <dc:subject>Fiction</dc:subject><dc:subject>English</dc:subject>
             <dc:description>The opening chapter.</dc:description>
+            <dc:source>urn:isbn:9780306406157</dc:source>
             <dc:contributor>F. Hassan</dc:contributor>
             """
         let changed = sample.replacingOccurrences(of: "<dc:creator>Jane Austen</dc:creator>", with: creators)
@@ -305,6 +306,7 @@ final class BrailleImportTests: XCTestCase {
         XCTAssertEqual(book.epubPublicationDate, "2026-10-17")
         XCTAssertEqual(book.namedDetails.subjects, ["Fiction", "English"])
         XCTAssertEqual(book.namedDetails.bookDescription, "The opening chapter.")
+        XCTAssertEqual(book.epubISBN, "9780306406157")
         XCTAssertEqual(book.namedDetails.contributors, [.init("F. Hassan")])
 
         // A joined string in the PEF would turn both creators, including
@@ -319,6 +321,7 @@ final class BrailleImportTests: XCTestCase {
         XCTAssertEqual(reimported.author, names.first)
         XCTAssertEqual(reimported.details.authors, names)
         XCTAssertEqual(reimported.details.subjects, book.namedDetails.subjects)
+        XCTAssertEqual(reimported.isbn, book.epubISBN)
     }
 
     /// The language belongs to the source book, independently of the

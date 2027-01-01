@@ -25,6 +25,7 @@ extension ExportBookDetails {
         authors = book.authorNames
         publisher = book.epubPublisher?.nonBlank
         publicationDate = book.epubPublicationDate?.nonBlank
+        isbn = book.epubISBN?.nonBlank
         named = book.namedDetails
         isMadeFromBraille = book.format == .braille
     }

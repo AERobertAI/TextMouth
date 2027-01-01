@@ -147,6 +147,9 @@ package struct ExportBookDetails: Equatable, Sendable {
     /// day and program that made the export file.
     package var publisher: String?
     package var publicationDate: String?
+    /// Keep a valid source ISBN apart from the generated file's own ID.
+    package var isbn: String?
+    package var sourceISBN: String? { isbn.flatMap(ISBN.displayValue).map { "urn:isbn:" + $0 } }
     /// Keep the library's boundaries for people, roles and subjects.
     package var named = NamedDetails()
     /// Omit a description the listener has cleared.

@@ -37,6 +37,8 @@ struct PEFMetadata: Equatable, Sendable {
     var contributors: [String] = []
     var subjects: [String] = []
     var bookDescription: String?
+    /// The print edition from which this braille file was made.
+    var sourceISBN: String?
     /// A BCP 47 language tag, such as "en".
     var language: String
     /// A unique identifier, such as "urn:uuid:" and a UUID.
@@ -223,6 +225,9 @@ enum BrailleFileWriter {
             lines.append("\t\t\t<dc:description>\(escaped(text))</dc:description>")
         }
         lines.append("\t\t\t<dc:date>\(escaped(metadata.date))</dc:date>")
+        if let source = metadata.sourceISBN {
+            lines.append("\t\t\t<dc:source>\(escaped(source))</dc:source>")
+        }
         // The PEF head allows no language. An invented default would
         // pick the wrong voice on importing the file again (B427).
         if !metadata.language.isEmpty {

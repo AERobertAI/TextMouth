@@ -93,6 +93,7 @@ final class HTMLExportWriterTests: XCTestCase {
         book.authors = ["H. Klein", "Ross, D."]
         book.publisher = "Author's \"Cut\""
         book.publicationDate = "2024"
+        book.isbn = "9780306406157"
         book.narrators = ["A & B"]
         book.named.translators = ["C. Bernard"]
         book.named.bookDescription = "A <guide>."
@@ -102,6 +103,7 @@ final class HTMLExportWriterTests: XCTestCase {
         XCTAssertTrue(html.contains("name=\"author\" content=\"Ross, D.\""))
         XCTAssertTrue(html.contains("name=\"DCTERMS.publisher\" content=\"Author's &quot;Cut&quot;\""))
         XCTAssertTrue(html.contains("name=\"DCTERMS.issued\" content=\"2024\""))
+        XCTAssertTrue(html.contains("name=\"DCTERMS.source\" content=\"urn:isbn:9780306406157\""))
         XCTAssertTrue(html.contains("name=\"DCTERMS.contributor\" content=\"A &amp; B\""))
         XCTAssertTrue(html.contains("name=\"DCTERMS.contributor\" content=\"C. Bernard\""))
         XCTAssertTrue(html.contains("name=\"description\" content=\"A &lt;guide&gt;.\""))
