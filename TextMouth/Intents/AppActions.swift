@@ -160,7 +160,7 @@ enum AppActions {
     /// to import, returns what the iPhone says as an import begins.
     static func pressAdd(in sheet: AddFromURLModel) async throws -> String {
         await sheet.add()?.value
-        guard sheet.isAdded, let url = sheet.url, let words = PhoneImportWording.importing([FeedHost.of(url)]) else {
+        guard sheet.isAdded, let url = sheet.url, let words = ImportProgressWording.importing([FeedHost.of(url)]) else {
             throw sheet.failureMessage.map(ActionRefusal.init(words:)) ?? CancellationError()
         }
         return words
@@ -177,7 +177,7 @@ enum AppActions {
         do {
             let copies = try await Task.detached { try copy(files, into: folder) }.value
             app.importCopies(copies)
-            return PhoneImportWording.starting(copies) ?? ""
+            return ImportProgressWording.starting(copies) ?? ""
         } catch {
             throw ActionRefusal(words: error.localizedDescription)
         }

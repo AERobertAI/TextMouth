@@ -316,7 +316,7 @@ final class PhoneImportCopier: ObservableObject {
     static func afterPicking(_ urls: [URL], batch: ImportCancellation, start: @escaping @MainActor () -> Void) {
         VoiceOverAnnouncer.afterSheetCloses {
             guard !batch.isCancelled else { return }
-            if let sentence = PhoneImportWording.starting(urls) {
+            if let sentence = ImportProgressWording.starting(urls) {
                 VoiceOverAnnouncer.announce(sentence, priority: .low)
             }
             start()
@@ -336,7 +336,7 @@ final class PhoneImportCopier: ObservableObject {
         }
         let route = PhoneImportHolding.route(isBookPlaying: model.session.isAnyBookPlaying)
         if sayingSo, route == .importAndOpen,
-           let sentence = PhoneImportWording.starting(urls) {
+           let sentence = ImportProgressWording.starting(urls) {
             PhoneAnnouncer.say(sentence)
         }
         // The volumes of an archive sent one by one join what the Inbox already holds of it (B281).

@@ -70,8 +70,8 @@ final class PhoneImportCopyTests: XCTestCase {
         let book = root.appendingPathComponent("Quay.mobi")
         let file = root.appendingPathComponent("quay.APNX")
         let other = root.appendingPathComponent("Other.epub")
-        XCTAssertEqual(PhoneImportWording.starting([file, book]), "Importing Quay")
-        XCTAssertEqual(PhoneImportWording.starting([book, other, file]), "Importing 2 books")
+        XCTAssertEqual(ImportProgressWording.starting([file, book]), "Importing Quay")
+        XCTAssertEqual(ImportProgressWording.starting([book, other, file]), "Importing 2 books")
         XCTAssertEqual(LibraryViewModel.bookSources([file, book]).books, [book])
         XCTAssertEqual(LibraryViewModel.bookSources([file, other]).books, [file, other])
     }
@@ -1103,7 +1103,7 @@ extension PhoneImportCopyTests {
         try Data("one.mp3\none.mp3\ntwo.mp3\nthree.mp3".utf8).write(to: list)
         try Data([1]).write(to: track)
         try Data("FILE two.mp3 MP3\n TRACK 01 AUDIO\n INDEX 01 00:00:00".utf8).write(to: cue)
-        XCTAssertEqual(PhoneImportWording.starting([list, track]), "Importing 2 files")
+        XCTAssertEqual(ImportProgressWording.starting([list, track]), "Importing 2 files")
         let copies = try scratchCopies([list, track, cue], in: sandbox)
         let copied = try XCTUnwrap(copies.first)
         let sheet = try XCTUnwrap(copies.last)
@@ -1148,7 +1148,7 @@ extension PhoneImportCopyTests {
         XCTAssertEqual(companion.lastPathComponent, "Interview.wvc")
         XCTAssertFalse(copies.contains(companion))
         let alone = try XCTUnwrap(copies.first { $0.pathExtension == "wvc" })
-        XCTAssertEqual(PhoneImportWording.starting([wv, correction]), "Importing 2 files")
+        XCTAssertEqual(ImportProgressWording.starting([wv, correction]), "Importing 2 files")
         XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.wvc", "X.wv", "X.WVC"]), [1, 1, 2])
         XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: ["X.mp3", "X.wvc"]), [0, 1])
         // The same selection reaches the Mac without a phone scratch copy.
