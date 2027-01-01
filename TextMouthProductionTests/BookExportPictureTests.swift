@@ -442,7 +442,7 @@ final class BookExportPictureTests: XCTestCase {
         try StoreFetch.write(StorePointer(
             formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: source.book.id, manifest: "manifest",
             uploaded: nil, files: []
-        ), in: source.package)
+        ), in: XCTUnwrap(source.package))
         let freed = try finder(of: source)
         XCTAssertNil(freed.picture(at: place("tide.png")))
         XCTAssertEqual(freed.missing, .allInCloud)
@@ -524,7 +524,7 @@ final class BookExportPictureTests: XCTestCase {
                 language: "en", tier: .facts, engine: "Vision", system: "macOS", createdAt: Date(timeIntervalSince1970: 0)
             )
         }
-        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: records), into: source.package)
+        try PictureDescriptionStore.write(PictureDescriptionRecord(pictures: records), into: XCTUnwrap(source.package))
         let pictures = try finder(of: source)
 
         XCTAssertEqual(pictures.picture(at: place("tide.png"))?.isUndescribed, true)

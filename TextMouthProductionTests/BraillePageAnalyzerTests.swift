@@ -1502,7 +1502,7 @@ final class BraillePageAnalyzerTests: XCTestCase {
     /// What a book itself sets in is no margin of its paper: the lines of verse that fills it, or one long quotation on the
     /// back of a sheet.
     func testWhatIsSetInIsNoMargin() throws {
-        let lines = [",! TIDE WAS \", "& E/Y BOAT LAY /ILL", "UPON ! YELL[ S&", "A BELL RANG TWICE BEY ! HILL"]
+        let lines = [",! TIDE WAS \\", "& E/Y BOAT LAY /ILL", "UPON ! YELL[ S&", "A BELL RANG TWICE BEY ! HILL"]
         let verse = Array(repeating: lines.map { row(2, $0) } + [""] + lines.map { row(2, $0) }, count: 4)
         XCTAssertEqual(try read([verse]).blocks, Array(repeating: lines.map(paragraph), count: 8).flatMap { $0 })
 
