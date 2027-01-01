@@ -248,6 +248,16 @@ final class PhoneNewFromTextTests: XCTestCase {
         }
         XCTAssertEqual(screen.text, "A line to keep.")
     }
+
+    /// The Mac's row that names the book's folder is one stop for VoiceOver and braille, its name and value in one text (B502).
+    func testTheMacsFolderRowIsReadOnce() throws {
+        try TestMachine.skipUnlessGitHubRunner("A label on a whole row can fill the stack (B500)")
+        let screen = NewFromTextModel(folderPath: "Notes/Receipts")
+        let folder = RecordingWording.folderName(screen.folderPath)
+        withHostedView(VStack { TextDraftDestination(model: screen) }, until: { !clientWords(saying: [folder], in: $0).isEmpty }) { host in
+            XCTAssertEqual(clientWords(saying: [RecordingWording.folderLabel, folder], in: host), ["Save in, " + folder])
+        }
+    }
     #endif
 
     /// Add to Library with no text does nothing: the screen stays, and its

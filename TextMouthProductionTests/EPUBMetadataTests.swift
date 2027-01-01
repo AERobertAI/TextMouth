@@ -420,7 +420,8 @@ final class EPUBMetadataTests: XCTestCase {
             """)
         let metadata = try EPUBParser.parseMetadata(opf, file: "package.opf")
         XCTAssertEqual(metadata.isbn, "978-0-306-40615-7")
-        XCTAssertEqual(metadata.identifier, "urn:isbn:978-0-306-40615-7")
+        // The fixture's package names its UUID as the book's own, so the ISBN after it no longer takes that place (B441).
+        XCTAssertEqual(metadata.identifier, "urn:uuid:5d1c0e7a-2b4f-4c8e-9a6d-3f2e1b0c9d8e")
 
         let isbn10OPF = TextPipelineFixtures.packageDocument(metadata: """
             <dc:title>Signals</dc:title>
