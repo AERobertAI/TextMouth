@@ -932,7 +932,9 @@ private struct ItemFields {
     var itunesTitle: String?
     var link: URL?
     var guid: String?
-    var guidIsPermaLink = true
+    // Only the RSS guid handler can enable the permalink fallback.
+    // Even an HTTPS Atom ID need not name a page (RFC 4287, 4.2.6).
+    var guidIsPermaLink = false
     var summary: FeedTextSource?
     var itunesSummary: FeedTextSource?
     var content: FeedTextSource?

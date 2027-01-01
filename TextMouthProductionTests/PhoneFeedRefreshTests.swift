@@ -3,6 +3,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
 @testable import TextMouthFeeds
+@testable import TextMouthParsers
 
 /// The iPhone's refresh of every feed in the background (FR53, phase F2), as
 /// plain logic: what is asked of the system's scheduler and when, and one run
@@ -126,6 +127,34 @@ final class PhoneFeedRefreshTests: XCTestCase {
             XCTAssertEqual(savedCache.lastBodyIsMerged(into: savedRecord), savedRecord.feed.title == cachedTitle, "step \(step)")
             if Bool.random(using: &random) { record = savedRecord }
         }
+    }
+
+    /// B431. An ID is just a name in both Atom formats. RSS retains
+    /// its own permalink default and its explicit opt-out.
+    func testOnlyAnRSSGuidDefaultsToAPermalink() throws {
+        let url = try XCTUnwrap(URL(string: "https://show.example/feed.xml"))
+        let identifier = "https://id.example/7"
+        for namespace in [FeedNamespace.atom, FeedNamespace.atom03] {
+            let xml = """
+                <feed xmlns="\(namespace)"><title>Routes</title><entry>
+                <id>\(identifier)</id><title>Arrivals</title><content>Platform seven.</content></entry></feed>
+                """
+            let feed = try FeedParser.parse(Data(xml.utf8), baseURL: url)
+            let item = try XCTUnwrap(feed.items.first)
+            XCTAssertEqual(item.identity, "guid:" + identifier)
+            XCTAssertNil(item.link)
+            XCTAssertEqual(item.content?.text, "Platform seven.")
+        }
+        let rss = """
+            <rss version="2.0"><channel><title>Routes</title>
+            <item><guid>\(identifier)</guid><title>Arrivals</title></item>
+            <item><guid isPermaLink="false">https://id.example/8</guid><title>Departures</title></item>
+            </channel></rss>
+            """
+        let parsed = try FeedParser.parse(Data(rss.utf8), baseURL: url)
+        XCTAssertEqual(parsed.items.count, 2)
+        XCTAssertEqual(parsed.items.first?.link?.absoluteString, identifier)
+        XCTAssertNil(parsed.items.last?.link)
     }
 
     /// The next download can use separate names after a feed refresh,
