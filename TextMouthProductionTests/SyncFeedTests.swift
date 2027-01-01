@@ -74,6 +74,65 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertEqual(SyncMerge.changes(from: before, to: after, atLaunch: false)[.feed(id, .presence)], .null)
     }
 
+    /// B423. An older success on the main queue cannot stand in for
+    /// an edit made while the directory was away. Only a retry saves it.
+    @MainActor
+    func testDirectoryReturnSavesTheLatestEpisodeEditAfterAnOlderWriteEnds() async throws {
+        let root = try makeSandboxDirectory("feed-retry")
+        let folder = root.appendingPathComponent("Feeds", isDirectory: true)
+        let missingParent = root.appendingPathComponent("missing/Feeds", isDirectory: true)
+        let failWrite = LockedValue(false)
+        let unavailable = LockedValue(false)
+        let location = FeedStore.Location(
+            currentFolder: { folder }, folder: { _ in failWrite.value ? missingParent : folder },
+            boundary: StorageBoundary(root: root), isUnavailable: { unavailable.value }
+        )
+        let store = FeedStore(location: location, failureCenter: PersistenceFailureCenter())
+        let show = feed(folderID: UUID())
+        let item = FeedItem(id: "guid:a", title: "A", firstSeen: show.subscribedDate)
+        let file = FeedPaths.recordFile(of: show.id, in: folder)
+        store.add(FeedRecord(feed: show, items: [item]))
+        // No suspension until both edits have happened. The write of the
+        // subscription is guaranteed to report after the played mark.
+        unavailable.value = true
+        var played: Date? = show.subscribedDate
+        store.updateItem(item.id, of: show.id) { $0.playedDate = played }
+        await store.flush()
+        XCTAssertEqual(store.unsavedFeedIDs, [show.id])
+
+        /// A restart knows only what the record file says.
+        @MainActor
+        func recover(_ step: Int) async throws {
+            await store.flush()
+            unavailable.value = false
+            failWrite.value = false
+            store.saveUnsavedRecords()
+            await store.flush()
+            XCTAssertTrue(store.unsavedFeedIDs.isEmpty, "step \(step)")
+            let disk = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: Data(contentsOf: file))
+            let loaded = try XCTUnwrap(disk.item(item.id))
+            XCTAssertEqual(loaded.playedDate, played, "step \(step)")
+        }
+
+        try await recover(0)
+        // Compare with the last listener choice through queued, deferred,
+        // failed and retried saves, sometimes draining only between batches.
+        var random = SyncSeededGenerator(seed: 423)
+        for step in 1...48 {
+            unavailable.value = Bool.random(using: &random)
+            if Bool.random(using: &random) { store.saveUnsavedRecords() }
+            played = Bool.random(using: &random) ? show.subscribedDate.addingTimeInterval(Double(step)) : nil
+            var edited = item
+            edited.playedDate = played
+            store.update(show.id, onceSettled: Bool.random(using: &random)) { $0.items = [edited] }
+            if Bool.random(using: &random) {
+                await store.flush()
+                failWrite.value = Bool.random(using: &random)
+            }
+            if step.isMultiple(of: 6) { try await recover(step) }
+        }
+    }
+
     // MARK: Keys
 
     /// A feed's key reads back from its text, and a field this TextMouth doesn't know names no key.

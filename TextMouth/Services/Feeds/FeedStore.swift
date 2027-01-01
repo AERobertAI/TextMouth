@@ -656,6 +656,9 @@ final class FeedStore: ObservableObject {
         settlingWrites.removeValue(forKey: feedID)?.cancel()
         guard let change = change(for: feedID) else { return }
         guard !location.isUnavailable() else {
+            // A callback already on its way can only describe the
+            // record before this edit. Keep the edit for Retry (B423).
+            changesUnderWay[feedID]?.superseded = true
             unsavedFeedIDs.insert(feedID)
             return
         }
@@ -668,8 +671,9 @@ final class FeedStore: ObservableObject {
                 change.perform(in: location.folder(generation))
             }
             DispatchQueue.main.async {
-                self.noteChangeEnded(of: feedID)
-                self.noteWrite(change, failure: failure)
+                if self.noteChangeEnded(of: feedID) {
+                    self.noteWrite(change, failure: failure)
+                }
             }
         }
     }
@@ -696,9 +700,7 @@ final class FeedStore: ObservableObject {
     /// the storage work, and no other feed's retry still waits, tells
     /// VoiceOver how the retry went, as a retry that writes at once is told:
     /// "Feed subscriptions saved.", or "Retry did not succeed." and the
-    /// banner's row. The first write to end after the wait answers for it:
-    /// it holds the record as it was when it was asked for, and any later
-    /// change is written right after it.
+    /// banner's row. The write of the latest change answers for the retry.
     private func noteEndOfWaitingRetry(of feedID: UUID) {
         guard retriesWaiting.remove(feedID) != nil, retriesWaiting.isEmpty else { return }
         failureCenter.announceOutcomeOfWaitingRetry(of: .feedRecords)
@@ -784,6 +786,9 @@ final class FeedStore: ObservableObject {
             return (true, failure)
         }
         if attempt.wrote {
+            // This synchronous retry followed every queued write, but
+            // their main-queue callbacks may not have run yet.
+            changesUnderWay[feedID]?.superseded = true
             noteWrite(change, failure: attempt.failure)
         }
     }
@@ -842,6 +847,9 @@ final class FeedStore: ObservableObject {
     private struct ChangeUnderWay {
         var count: Int
         var title: String
+        /// A later edit waited for storage, or a retry wrote it directly.
+        /// Queuing a fresh snapshot starts with a clear flag.
+        var superseded = false
     }
 
     /// Notes that a write or removal of the feed `feedID`'s record, titled
@@ -851,12 +859,13 @@ final class FeedStore: ObservableObject {
         changesUnderWay[feedID] = ChangeUnderWay(count: count + 1, title: title)
     }
 
-    /// Notes that a write or removal of the feed `feedID`'s record has
-    /// reported back.
-    private func noteChangeEnded(of feedID: UUID) {
-        guard var change = changesUnderWay[feedID] else { return }
+    /// Drain every callback for Quit. The serial queue reports in order,
+    /// so only its last callback can settle the latest outstanding change.
+    private func noteChangeEnded(of feedID: UUID) -> Bool {
+        guard var change = changesUnderWay[feedID] else { return false }
         change.count -= 1
         changesUnderWay[feedID] = change.count > 0 ? change : nil
+        return change.count == 0 && !change.superseded
     }
 
     /// Whether a write or removal of a record is on the write queue, or a
