@@ -717781,6 +717781,162 @@
         }
       }
     },
+    "recording.missingMarkers" : {
+      "comment" : "Warning after saving without all markers. %@: heading of recovered recordings.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هناك علامات مفقودة في الكتاب الصوتي. يمكنك العثور على التسجيل مع علاماته ضمن «%@»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অডিওবুকে কিছু মার্কার নেই। মার্কারসহ রেকর্ডিংটি “%@” শিরোনামের নিচে পাবেন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Im Hörbuch fehlen Marker. Die Aufnahme mit den Markern findest du unter „%@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The audiobook is missing markers. You can find the recording with its markers under %@."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Faltan marcas en el audiolibro. Puedes encontrar la grabación con sus marcas en «%@»."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بعضی از علامت‌ها در کتاب صوتی نیستند. ضبط را همراه با علامت‌هایش در بخش «%@» پیدا می‌کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il manque des marqueurs dans le livre audio. Vous trouverez l’enregistrement avec ses marqueurs dans « %@ »."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "חסרות נקודות ציון בספר השמע. אפשר למצוא את ההקלטה עם נקודות הציון שלה תחת ״%@״."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ऑडियोबुक में कुछ मार्कर नहीं हैं। आपको मार्कर वाली रिकॉर्डिंग “%@” में मिल सकती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ada penanda yang hilang dari buku audio. Anda dapat menemukan rekaman beserta penandanya di bagian “%@”."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nell’audiolibro mancano dei marcatori. Puoi trovare la registrazione con i suoi marcatori in “%@”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "オーディオブックに一部のマーカーがありません。マーカー付きの録音は「%@」にあります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "오디오북에 누락된 마커가 있습니다. ‘%@’에서 마커가 포함된 녹음을 찾을 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Er ontbreken markeringen in het luisterboek. Je vindt de opname met de markeringen onder ‘%@’."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "W audiobooku brakuje znaczników. Nagranie ze znacznikami znajdziesz w sekcji „%@”."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Faltam marcas no audiolivro. Você pode encontrar a gravação com as marcas em “%@”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В аудиокниге не хватает меток. Запись со всеми метками можно найти в разделе «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det saknas ljudmärken i ljudboken. Du hittar inspelningen med ljudmärkena under ”%@”."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสือเสียงมีเครื่องหมายไม่ครบ คุณสามารถค้นหาเสียงบันทึกพร้อมเครื่องหมายได้ในหัวข้อ “%@”"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sesli kitapta eksik işaretler var. Kaydı işaretleriyle birlikte “%@” başlığı altında bulabilirsiniz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В аудіокнизі бракує міток. Запис з усіма мітками можна знайти в розділі «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آڈیو بک میں کچھ مارکر موجود نہیں ہیں۔ آپ کو مارکروں سمیت ریکارڈنگ ”%@“ کے تحت مل جائے گی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sách nói bị thiếu điểm đánh dấu. Bạn có thể tìm thấy bản ghi âm có các điểm đánh dấu trong mục “%@”."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "有声书缺少标记。你可以在“%@”下找到带有标记的录音。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "有聲書缺少標記。你可以在「%@」下找到含有標記的錄音。"
+          }
+        }
+      }
+    },
     "recording.noMicrophone" : {
       "comment" : "Microphone pop-up text when no microphone is connected.",
       "extractionState" : "manual",

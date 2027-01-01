@@ -367,7 +367,8 @@ struct RecordingWindowHarness {
     /// of another test is ever touched; keeping its preferences in `store`,
     /// a new sandboxed store unless given, as a window opened again finds
     /// the last one's; opening on `recovered`, as launch opens it; and
-    /// with an independent level announcer when the output matters.
+    /// with an independent level announcer when the output matters. Tests
+    /// of the import itself can give the window its library save.
     init(
         test: XCTestCase,
         devices: [AudioInputDevice] = [TestMicrophones.builtIn, TestMicrophones.airPods, TestMicrophones.usb],
@@ -378,6 +379,7 @@ struct RecordingWindowHarness {
         readers: NowPlayingService? = nil,
         store: UserDefaults? = nil,
         recovered: [RecoveredTake] = [],
+        savingWith save: RecordingWindowModel.Saver? = nil,
         announceLevel: (@MainActor (String) -> Bool)? = nil
     ) throws {
         let backend = FakeCaptureBackend()
@@ -399,7 +401,7 @@ struct RecordingWindowHarness {
             service: service,
             catalog: catalog,
             store: store,
-            saver: saver.saver,
+            saver: save ?? saver.saver,
             folderPaths: { ["Fiction/Sci-Fi", "Fiction"] },
             announce: { announcements.sentences.append($0) },
             openBook: { opened.ids.append($0) },

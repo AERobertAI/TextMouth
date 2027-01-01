@@ -181,10 +181,26 @@ enum RecordingTakeFiles {
     /// half a list. A failure is a log line: the take itself is unharmed.
     static func writeMarkers(_ markers: [TimeInterval], for take: URL) {
         do {
-            try SavedFile.write(JSONEncoder().encode(markers), to: markersURL(for: take))
+            try replaceMarkers(markers, for: take)
         } catch {
             DiagnosticLog.event(.playback, "RECORDING_MARKERS_NOT_KEPT: \(error.logSummary)")
         }
+    }
+
+    /// Before releasing a take to recovery, repair a missed marker write.
+    /// A cut-off take may still have more markers on disk than the audio
+    /// allows. Never shorten that list just because a save skipped its end.
+    static func ensureMarkers(for take: RecordedTake) async throws {
+        try await Task.detached(priority: .utility) {
+            guard !markers(for: take.url).starts(with: take.markers) else { return }
+            try replaceMarkers(take.markers, for: take.url)
+        }.value
+    }
+
+    /// Replace the list atomically. A caller relying on it for the only
+    /// copy of the markers needs to know when this fails.
+    private static func replaceMarkers(_ markers: [TimeInterval], for take: URL) throws {
+        try SavedFile.write(JSONEncoder().encode(markers), to: markersURL(for: take))
     }
 
     /// The markers kept beside the take at `take`, in order: none when the

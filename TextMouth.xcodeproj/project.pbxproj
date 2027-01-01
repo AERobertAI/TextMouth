@@ -466,6 +466,7 @@
 		15E3F2B44C6597DE197F43C0 /* PlainTextLinesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 441E8D277DFA548D5CAF82C4 /* PlainTextLinesTests.swift */; };
 		15F836ACB3003A25C454A696 /* PhoneSpeakInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DAF61A525D5AF914DEF0E47 /* PhoneSpeakInfo.swift */; };
 		15F9DFB03DF10CE137E38D41 /* BookPictureCountTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74F32A102012F11C509F9FA2 /* BookPictureCountTests.swift */; };
+		15FF38E2CE756CA534FAD3EC /* RecordingMarkerFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C38B4D8C019AA72FD242249A /* RecordingMarkerFileTests.swift */; };
 		160C65B6DD4B03BB2FE82EAE /* FileChapterReaders.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00837E951F8F6448F464A51B /* FileChapterReaders.swift */; };
 		160DF15CFE01CB5F5D9DD6E4 /* SpeechRefusalReaderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6414D9D27C5C5CF49EB7EC46 /* SpeechRefusalReaderTests.swift */; };
 		1621D1C4B1D50C3C45CC12EF /* WordDocumentFonts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B3F4EE292C3751ED84B5CA6 /* WordDocumentFonts.swift */; };
@@ -5119,6 +5120,7 @@
 		FB97CF4F17D9A6B75191FE05 /* ImportFuzzMutatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 393D528AE45D0D5807334AE5 /* ImportFuzzMutatorTests.swift */; };
 		FBAEBB01DA2EAB8039BEE17C /* PictureDescriptionRecordTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45470DBC594318A44F861DA7 /* PictureDescriptionRecordTests.swift */; };
 		FBCBA65074C230FDD9062853 /* StorageDestinationAssessmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D20EFA6E5B739340D8BE694 /* StorageDestinationAssessmentTests.swift */; };
+		FBD3812B055DF3A7C376BA82 /* RecordingMarkerFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C38B4D8C019AA72FD242249A /* RecordingMarkerFileTests.swift */; };
 		FBD711D535A2A4A155C94B5B /* PDFRecognitionPlan.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D06B0F05684D032926AAF17 /* PDFRecognitionPlan.swift */; };
 		FBE5337D4DDE25A2349EB349 /* LibraryViewModel+FolderManagement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 969830FA3CFFC902338D9B57 /* LibraryViewModel+FolderManagement.swift */; };
 		FBE81941AC18BD6F90C26CBE /* RunningClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FA92F06ADE492E9894B055C /* RunningClock.swift */; };
@@ -8510,6 +8512,7 @@
 		C343C04D3AFF13292D9B3519 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C37B39F2A2351610BACE0E53 /* TranscriptionOffers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TranscriptionOffers.swift; sourceTree = "<group>"; };
 		C380C1A45410A4B5011DD832 /* PhoneListFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneListFocus.swift; sourceTree = "<group>"; };
+		C38B4D8C019AA72FD242249A /* RecordingMarkerFileTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingMarkerFileTests.swift; sourceTree = "<group>"; };
 		C392AACD6F42462EA8A2177F /* UnmarkedUnicode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnmarkedUnicode.swift; sourceTree = "<group>"; };
 		C3A206F5A0050C07C1698260 /* PhoneRecentlyDeleted.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneRecentlyDeleted.swift; sourceTree = "<group>"; };
 		C3AE47363266B15A9D0558E8 /* ViewsAndWindowsLibraryListTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewsAndWindowsLibraryListTests.swift; sourceTree = "<group>"; };
@@ -12666,6 +12669,7 @@
 				286CA80D06138D52B752BFD9 /* RealSpeechTestSupport.swift */,
 				DF123AAC09BC18C47D4CEA08 /* RecordingEndToEndTests.swift */,
 				74FB535DD6F17BC188CA7EE4 /* RecordingInputTests.swift */,
+				C38B4D8C019AA72FD242249A /* RecordingMarkerFileTests.swift */,
 				8A8DAB85B2631EBBCB1E474F /* RecordingMarkerTests.swift */,
 				BB9CBA46ED16A27265074E40 /* RecordingPermissionTests.swift */,
 				C275F94FC931C01F40816F62 /* RecordingQuitTests.swift */,
@@ -15231,6 +15235,7 @@
 				D688102D4A5FBE3CFFFF6773 /* ReadingStatsDayAttributionTests.swift in Sources */,
 				4D7160D4D467F78D32C83AB6 /* ReadingTextCacheTests.swift in Sources */,
 				7BA38C2224417485F83FA87E /* RealSpeechTestSupport.swift in Sources */,
+				15FF38E2CE756CA534FAD3EC /* RecordingMarkerFileTests.swift in Sources */,
 				D857218F3B53F60BAFC4CFAD /* ReflectionPrintResolver.swift in Sources */,
 				C00BB58DE8360AAB24CFD187 /* RefusedRereadTests.swift in Sources */,
 				7F6960ABE820B64A39CAF811 /* RemovalWordingTests.swift in Sources */,
@@ -16255,6 +16260,7 @@
 				CC0E88F3AA9091ABD680D759 /* RealSpeechTestSupport.swift in Sources */,
 				5BE8569B1CDD956042A1EB76 /* RecordingEndToEndTests.swift in Sources */,
 				8CA1FFD2D738CA09E4F16674 /* RecordingInputTests.swift in Sources */,
+				FBD3812B055DF3A7C376BA82 /* RecordingMarkerFileTests.swift in Sources */,
 				66AE740DB60095974DACF68C /* RecordingMarkerTests.swift in Sources */,
 				CB1493D23CA915EBECCB32E5 /* RecordingPermissionTests.swift in Sources */,
 				E7027F7BD5FAFAFB501ACF3A /* RecordingQuitTests.swift in Sources */,

@@ -104,6 +104,14 @@ enum RecordingEncoder {
 
     // MARK: Chapters
 
+    /// The chapter pass alone, so tests can fail it after a good encode.
+    typealias ChapterWriter = @Sendable ([NeroChapterReader.Chapter], URL, URL, TimeInterval, String) async throws -> Bool
+
+    /// Copy the encoded audio with the same chapter track an import writes.
+    static let writeChapterTrack: ChapterWriter = { chapters, source, copy, duration, title in
+        try await ChapterTrackWriter.write(chapters, from: source, to: copy, lasting: duration, titled: title)
+    }
+
     /// The chapters a take's `markers` make, each titled "Marker 1", "Marker
     /// 2", as the audio editor names a marker without a name: only the
     /// moments inside a take lasting `duration` seconds, in order, and none
@@ -124,27 +132,35 @@ enum RecordingEncoder {
     /// samples are copied, never encoded again, into the file at `scratch`,
     /// which then takes the encoding's place. The sound before the first
     /// marker is a chapter named for the book, `title`, so each marker begins
-    /// a heading where it was dropped. Nothing for no markers. A failure is a
-    /// log line and leaves the encoding as it was: a recording is never lost
-    /// to its chapter list.
+    /// a heading where it was dropped. A failed copy leaves the encoding
+    /// alone so the book can still be saved.
+    /// - Returns: whether every marker inside the audio was written. On
+    ///   failure the caller keeps the original and its markers (B479).
     static func addChapters(
         for markers: [TimeInterval],
         to encoded: URL,
         through scratch: URL,
         lasting duration: TimeInterval,
-        title: String
-    ) async {
+        title: String,
+        writingWith write: ChapterWriter = writeChapterTrack
+    ) async -> Bool {
         let chapters = chapters(for: markers, lasting: duration)
-        guard !chapters.isEmpty else { return }
+        guard !chapters.isEmpty else { return true }
         try? FileManager.default.removeItem(at: scratch)
         defer { try? FileManager.default.removeItem(at: scratch) }
         do {
-            guard try await ChapterTrackWriter.write(chapters, from: encoded, to: scratch, lasting: duration, titled: title) else {
-                return
-            }
+            guard try await write(chapters, encoded, scratch, duration, title) else { return false }
+            // Read back what the listener will hear before replacing a
+            // good encoding. The first chapter is the title, at zero.
+            let written = await AudioPlaybackService.extractChapters(from: scratch)
+            guard written.count == chapters.count + 1,
+                  zip(written.dropFirst(), chapters).allSatisfy({ $0.title == $1.title && abs($0.startTime - $1.start) < 0.01 })
+            else { return false }
             _ = try FileManager.default.replaceItemAt(encoded, withItemAt: scratch)
+            return true
         } catch {
             DiagnosticLog.event(.import, "RECORDING_CHAPTERS_NOT_WRITTEN: \(chapters.count) marker(s), \(error.logSummary)")
+            return false
         }
     }
 

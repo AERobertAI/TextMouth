@@ -221,7 +221,8 @@ final class RecordingMarkerTests: XCTestCase {
         let scratch = RecordingTakeFiles.chapteredEncodingURL(for: take)
         try await RecordingEncoder.encode(take: take, to: encoded, title: "Trail Notes")
 
-        await RecordingEncoder.addChapters(for: [1, 2], to: encoded, through: scratch, lasting: 3, title: "Trail Notes")
+        let kept = await RecordingEncoder.addChapters(for: [1, 2], to: encoded, through: scratch, lasting: 3, title: "Trail Notes")
+        XCTAssertTrue(kept)
 
         let chapters = await AudioPlaybackService.extractChapters(from: encoded)
         XCTAssertEqual(chapters.map(\.title), ["Trail Notes", "Marker 1", "Marker 2"])
@@ -244,7 +245,7 @@ final class RecordingMarkerTests: XCTestCase {
         try await RecordingEncoder.encode(take: take, to: encoded, title: "Trail Notes")
         let before = try Data(contentsOf: encoded)
 
-        await RecordingEncoder.addChapters(
+        let kept = await RecordingEncoder.addChapters(
             for: [],
             to: encoded,
             through: RecordingTakeFiles.chapteredEncodingURL(for: take),
@@ -252,6 +253,7 @@ final class RecordingMarkerTests: XCTestCase {
             title: "Trail Notes"
         )
 
+        XCTAssertTrue(kept, "a take with no markers needs no warning")
         XCTAssertEqual(try Data(contentsOf: encoded), before)
         let chapters = await AudioPlaybackService.extractChapters(from: encoded)
         XCTAssertEqual(chapters.count, 0)
@@ -264,7 +266,7 @@ final class RecordingMarkerTests: XCTestCase {
         let notAudio = folder.appendingPathComponent("Take.m4a")
         try Data("not audio at all".utf8).write(to: notAudio)
 
-        await RecordingEncoder.addChapters(
+        let kept = await RecordingEncoder.addChapters(
             for: [1],
             to: notAudio,
             through: folder.appendingPathComponent("Take.chapters.m4a"),
@@ -272,7 +274,31 @@ final class RecordingMarkerTests: XCTestCase {
             title: "Trail Notes"
         )
 
+        XCTAssertFalse(kept, "the caller needs to keep the take and its markers")
         XCTAssertEqual(try Data(contentsOf: notAudio), Data("not audio at all".utf8))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), ["Take.m4a"])
+    }
+
+    /// Both a refusal and a copy that reports success without any chapters
+    /// leave the original encoding untouched and report the missing markers.
+    func testNoChapterTrackIsNeverMistakenForSuccess() async throws {
+        let folder = try RecordingAudioFixtures.makeTakesFolder(for: self)
+        let take = folder.appendingPathComponent("Notes.caf")
+        let encoded = RecordingTakeFiles.encodingURL(for: take)
+        let scratch = RecordingTakeFiles.chapteredEncodingURL(for: take)
+        try RecordingAudioFixtures.writeTake(to: take, duration: 2)
+        try await RecordingEncoder.encode(take: take, to: encoded, title: "Notes")
+        let before = try Data(contentsOf: encoded)
+        for claimedSuccess in [false, true] {
+            let kept = await RecordingEncoder.addChapters(
+                for: [1], to: encoded, through: scratch, lasting: 2, title: "Notes"
+            ) { _, source, destination, _, _ in
+                if claimedSuccess { try FileManager.default.copyItem(at: source, to: destination) }
+                return claimedSuccess
+            }
+            XCTAssertFalse(kept, "writer reported \(claimedSuccess)")
+            XCTAssertEqual(try Data(contentsOf: encoded), before)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: scratch.path))
+        }
     }
 }

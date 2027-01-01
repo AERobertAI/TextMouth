@@ -42,6 +42,9 @@ final class RecordingWindowModel: ObservableObject {
         /// Whether some of the recording is missing from it (B270). Its take
         /// then stays with it, whatever Settings says of originals.
         var lacksSound = false
+        /// A book missing markers leaves the marked take in Recordings
+        /// for another save, including when no original goes in the book.
+        var lacksMarkers = false
     }
 
     /// Saves a take as an audiobook titled `title` in the library folder
@@ -901,13 +904,21 @@ final class RecordingWindowModel: ObservableObject {
             recoveredTitles[take.url] = nil
             phase = .saved(book)
             let savedTitle = book.title
-            if saved.lacksSound {
-                setStatus { RecordingWording.savedInPart(title: savedTitle) }
-                announceResult(status)
-            } else {
-                setStatus { RecordingWording.saved(title: savedTitle) }
-                announceResult(RecordingWording.savedAnnouncement(title: book.title))
+            let lacksSound = saved.lacksSound
+            let lacksMarkers = saved.lacksMarkers
+            if lacksMarkers {
+                // Offer the take immediately, including on a second failure
+                // of Save as Audiobook. The result below announces it once.
+                recoveredTakes.append(RecoveredTake(
+                    url: take.url, startedAt: take.startedAt, duration: take.duration, markers: take.markers
+                ))
+                recoveredTakes.sort { $0.startedAt < $1.startedAt }
+                hasAnnouncedRecoveredTakes = true
             }
+            setStatus {
+                RecordingWording.saved(title: savedTitle, lacksSound: lacksSound, lacksMarkers: lacksMarkers)
+            }
+            announceResult(lacksSound || lacksMarkers ? status : RecordingWording.savedAnnouncement(title: savedTitle))
             service.reset()
             elapsed = 0
             levels = nil
@@ -1151,15 +1162,16 @@ final class RecordingWindowModel: ObservableObject {
     /// The library's save: encodes the take as an M4A beside it, saves both
     /// through the library's import (`LibraryViewModel.saveRecording`), and
     /// removes the take and its encoding from the Recordings folder once
-    /// the book is in the library. A failure keeps the take. An encoding
-    /// shorter than the take never replaces it (B270): the take goes into the
-    /// book's package to stay, until a save in the audio editor has made the
-    /// book's file from it.
+    /// the book and its markers are in the library. A failure keeps the
+    /// take. An encoding shorter than the take never replaces it (B270):
+    /// the take goes into the book's package to stay, until a save in the
+    /// audio editor has made the book's file from it.
     /// - Parameter encode: Encodes a take into a file, tagged with a title; a
     ///   test passes one that loses some of the sound.
     static func librarySaver(
         _ library: LibraryViewModel,
         waitingForAnswer: @escaping @MainActor @Sendable () -> Void = {},
+        writingChaptersWith write: @escaping RecordingEncoder.ChapterWriter = RecordingEncoder.writeChapterTrack,
         encodingWith encode: @escaping @Sendable (_ take: URL, _ file: URL, _ title: String) async throws -> Void
             = { try await RecordingEncoder.encode(take: $0, to: $1, title: $2) }
     ) -> Saver {
@@ -1169,13 +1181,18 @@ final class RecordingWindowModel: ObservableObject {
             try await encode(take.url, encoded, title)
             let (lasts, lacksSound) = try await RecordingEncoder.measure(encoded, of: take.url)
             // The take's markers become the audiobook's chapters (Add Marker).
-            await RecordingEncoder.addChapters(
+            let written = await RecordingEncoder.addChapters(
                 for: take.markers,
                 to: encoded,
                 through: RecordingTakeFiles.chapteredEncodingURL(for: take.url),
                 lasting: lacksSound ? lasts : take.duration,
-                title: title
+                title: title,
+                writingWith: write
             )
+            // A short encoding can also lose just the later markers. The
+            // original in the book has no sidecar, so keep both files here.
+            let lacksMarkers = !written || (lacksSound && take.markers.contains { $0 >= lasts && $0 < take.duration })
+            if lacksMarkers { try await RecordingTakeFiles.ensureMarkers(for: take) }
             let book = try await library.saveRecording(
                 take,
                 encodedAudio: encoded,
@@ -1187,8 +1204,8 @@ final class RecordingWindowModel: ObservableObject {
                     waitingForAnswer()
                 }
             )
-            RecordingTakeFiles.remove(take.url)
-            return SavedRecording(book: book, lacksSound: lacksSound)
+            if !lacksMarkers { RecordingTakeFiles.remove(take.url) }
+            return SavedRecording(book: book, lacksSound: lacksSound, lacksMarkers: lacksMarkers)
         }
     }
 
