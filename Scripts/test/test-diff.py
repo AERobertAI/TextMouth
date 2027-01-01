@@ -699,6 +699,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0 if selftest() else 1
     try:
         root = difflint.repo_root()
+        # A path given by hand may be one that the branch deleted.
+        difflint.require_paths(root, [path for path in args.paths if path in DEFAULT_PATHS])
         merge_base, diffs = difflint.diff_files(args.base, args.paths, root)
     except GitError as error:
         print(f"error: {error}", file=sys.stderr)
