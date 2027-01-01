@@ -795,6 +795,43 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(ToneMeasurement.toneFrequency(samples.suffix(8_000), sampleRate: Self.rate), 440, accuracy: 2)
     }
 
+    /// Five-frame windows at 48 kHz. Sound passes the six-frame start
+    /// threshold at frame 65,536, in a quiet window split across reads.
+    /// Its loud predecessor must still count in the second scan (FU167).
+    func testShortestSilenceWindowKeepsItsGridAndFinalPartialLevel() async throws {
+        let (_, book, package) = try sectionBook(singleRecording: true)
+        let input = book.bookFileURL, rate = 48_000.0
+        let gap = ToneWriting.Tone.silence(15 / rate)
+        try ToneWriting.writeWAVE([
+            .silence(65_530 / rate), .init(seconds: 5 / rate, frequency: 0, amplitude: 0.5), gap,
+            .init(seconds: 4_800 / rate, frequency: 0, amplitude: 0.5), gap,
+            .init(seconds: 3 / rate, frequency: 12_000, amplitude: 0.5)
+        ], to: input, sampleRate: rate, channels: 2)
+        // The last three samples are 0, 0.5, 0. Their RMS is 0.289.
+        // Padding the window with zeros would reduce it to 0.224.
+        let chain = "silenceremove=window=0.0001:start_periods=1:start_duration=0.000125:start_threshold=0.25:"
+        let cases: [(String, [Range<Int64>])] = [
+            ("stop_periods=-1:stop_threshold=0.25", [0..<65_536, 65_540..<65_550, 70_355..<70_365]),
+            ("stop_periods=-1:stop_threshold=0.3", [0..<65_536, 65_540..<65_550, 70_355..<70_368]),
+            ("start_silence=0.00025:stop_periods=-1:stop_threshold=0.3:detection=peak",
+             [0..<65_524, 65_540..<65_550, 70_355..<70_365]),
+            ("stop_periods=1:stop_threshold=0.25:stop_silence=0.1", [0..<65_536, 65_540..<65_541, 70_341..<70_368])
+        ]
+        for (number, example) in cases.enumerated() {
+            let (options, expected) = example
+            let output = package.appendingPathComponent("short-\(number).caf")
+            let filters = try AudioFilterChain.parse(chain + options).builtInFilters()
+            let removed = try await OffMainWork.runThrowing {
+                var ranges: [Range<Int64>] = []
+                try AudioFilterRunner.run(filters, input: input, output: output, scratch: package) { ranges = $0 }
+                return ranges
+            }
+            XCTAssertEqual(removed, expected, options)
+            let rendered = try await AudioEditBase.load(output, name: output.lastPathComponent, readingChapters: false)
+            XCTAssertEqual(rendered.frames, 70_368 - Int64(expected.reduce(0) { $0 + $1.count }), options)
+        }
+    }
+
     /// Trim Silence at Both Ends uses reversal, so give the editor a
     /// single recording without a section clock. Undo must read the
     /// recording, redo the finished trim, never a discarded pass (FU166).
