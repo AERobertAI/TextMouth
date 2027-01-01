@@ -257,23 +257,32 @@ final class TableCellPictureRereadTests: XCTestCase {
     /// though its package names a text for each (B442). Only a book that has
     /// such a text is read again, and once (B482). The place, the bookmark, and
     /// the skipped heading are on their words, with pages added before, between,
-    /// and after them. A text changed by hand stays as it is.
+    /// and after them, in books of chosen pages and of random ones. A text
+    /// changed by hand stays as it is.
     @MainActor
     func testTheNextLaunchAddsTheTextsOfPicturesAndPlacesStay() async throws {
-        for (pictures, edited) in [([2], false), ([0, 1, 4], false), ([3, 5], false), ([2, 4], true), ([], false)] as [(Set<Int>, Bool)] {
-            let context = "pictures \(pictures.sorted()), edited \(edited)", log = Self.watchLog
+        let log = Self.watchLog
+        var generator = SeededGenerator(state: 482)
+        var books: [(pictures: Set<Int>, edited: Bool)] = [([2], false), ([0, 1, 4], false), ([3, 5], false), ([2, 4], true), ([], false)]
+        for _ in 1...12 {
+            let count = Int.random(in: 0..<log.count, using: &generator)
+            books.append((Set(log.indices.shuffled(using: &generator).prefix(count)), Bool.random(using: &generator)))
+        }
+        for (pictures, edited) in books {
             let empty = try makeEmptyBook(format: .epub, file: "source.epub", tables: nil)
             try watchBook(pictures: pictures, namingTexts: false).write(to: empty.bookFileURL)
             let old = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
             try watchBook(pictures: pictures, namingTexts: true).write(to: empty.bookFileURL)
             let new = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: empty, includesPages: true))
+            let context = "pictures \(pictures.sorted()), edited \(edited)"
             XCTAssertEqual(log.indices.filter { !old.contains(log[$0]) }, pictures.sorted(), context)
             XCTAssertEqual(log.filter { new.components(separatedBy: $0).count != 2 }, [], context)
 
             let read = log.indices.filter { !pictures.contains($0) }
-            let first = try XCTUnwrap(read.first), last = try XCTUnwrap(read.last)
+            let place = try XCTUnwrap(read.randomElement(using: &generator)), marked = try XCTUnwrap(read.randomElement(using: &generator))
+            let skipped = "Watch \(try XCTUnwrap(read.randomElement(using: &generator)))"
             let book = try reading(
-                empty, as: old, byReader: "1.0.7", position: log[last], bookmark: log[first], skipping: "Watch \(last)", recordingEdit: edited
+                empty, as: old, byReader: "1.0.7", position: log[place], bookmark: log[marked], skipping: skipped, recordingEdit: edited
             )
             if !edited {
                 XCTAssertEqual(
@@ -284,7 +293,7 @@ final class TableCellPictureRereadTests: XCTestCase {
             let row = try await launched(book)
 
             XCTAssertEqual(try String(contentsOf: MarkdownCacheService.cacheURL(for: row), encoding: .utf8), edited ? old : new, context)
-            try assertPlaces(of: row, position: log[last], bookmark: log[first], skipped: "Watch \(last)")
+            try assertPlaces(of: row, position: log[place], bookmark: log[marked], skipped: skipped)
             XCTAssertEqual(row.editedText != nil, edited, context)
             XCTAssertEqual(row.pageReaderVersion, PageReaderVersions.current(for: .epub), context)
             XCTAssertEqual(LibraryViewModel.booksNeedingCacheUpdate([row], access: .live), [], context)
