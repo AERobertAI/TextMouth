@@ -346,6 +346,13 @@ package enum EPUBParser {
         return (archive, opfPath, opfData)
     }
 
+    /// The document that the EPUB at `url` is read from in place of each
+    /// picture or other file with a text alternative, by archive paths.
+    /// - Throws: what `openPackage(at:)` throws.
+    package static func textAlternatives(ofBookAt url: URL) throws -> [String: String] {
+        try openPackage(at: url).opfData.fallbackPaths
+    }
+
     /// Resolve EPUB alternatives once, so the text, pictures, equations and
     /// narration all use the same documents. Other users of the package
     /// format, such as eBraille, still read the spine exactly as written.
@@ -418,10 +425,9 @@ package enum EPUBParser {
             // or without a scheme or prefix (B179), and kept as the publisher
             // wrote it without the prefix.
             var isbn = ""
-            var mainIdentifier = ""
-            for elem in index.elements(named: "identifier") {
+            let identifiers = index.elements(named: "identifier")
+            for elem in identifiers {
                 let val = elem.stringValue ?? ""
-                mainIdentifier = val
                 if let display = ISBN.displayValue(of: val) {
                     isbn = display
                     continue
@@ -437,8 +443,14 @@ package enum EPUBParser {
                 }
             }
 
-            // EPUB version from package element
-            let version = index.elements(named: "package").first?.attribute(forName: "version")?.stringValue ?? ""
+            // EPUB version from package element, which also says by its ID
+            // which identifier is the book's own (B441). The last one stands
+            // for a package that names none, or an empty one.
+            let package = index.elements(named: "package").first
+            let version = package?.attribute(forName: "version")?.stringValue ?? ""
+            let ownID = package?.attribute(forName: "unique-identifier")?.stringValue
+            let own = identifiers.first { ownID != nil && $0.attribute(forName: "id")?.stringValue == ownID }
+            let mainIdentifier = own?.stringValue?.nonBlank ?? identifiers.last?.stringValue ?? ""
 
             return EPUBMetadata(
                 title: title,
@@ -1135,6 +1147,9 @@ package enum EPUBParser {
         /// The overlay IDs of replaced spine entries. Two entries may
         /// share a text alternative but have different recordings (B492).
         var originalOverlays: [Int: String] = [:]
+        /// Positions of entries whose alternative is read elsewhere: at
+        /// its own place in the spine, or for an earlier entry (B442).
+        var repeatedAlternatives = IndexSet()
         /// Positions marked linear="no". The same document may occur more
         /// than once, with a different place in the reading order each time.
         package var supplementaryItems = IndexSet()
@@ -1176,11 +1191,13 @@ package enum EPUBParser {
                       let mediaType = element.attribute(forName: "media-type")?.stringValue else {
                     continue
                 }
+                // An empty attribute names no alternative to look for.
+                let fallback = element.attribute(forName: "fallback")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
                 manifest[id] = ManifestItem(
                     href: href, mediaType: mediaType,
                     properties: element.attribute(forName: "properties")?.stringValue ?? "",
                     mediaOverlay: element.attribute(forName: mediaOverlayAttribute)?.stringValue ?? "",
-                    fallback: element.attribute(forName: "fallback")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    fallback: fallback?.isEmpty == true ? nil : fallback
                 )
             }
 

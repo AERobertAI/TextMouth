@@ -176,7 +176,8 @@ struct EPUBNarratedDocument {
                 }
                 guard let element = node as? Element else { continue }
                 let tag = element.tagName().lowercased()
-                guard !readingFlow.excludes(element, tag: tag) else { continue }
+                let isMedia = readingFlow.isMedia(element, tag: tag)
+                guard isMedia || !readingFlow.excludes(element, tag: tag) else { continue }
 
                 elementsRead += 1
                 isInHeading = isInHeading || HTMLReadingText.headingLevel(of: tag) != nil
@@ -187,6 +188,7 @@ struct EPUBNarratedDocument {
                 where placed.contains(name) && positions[name] == nil {
                     positions[name] = Position(element: reader?.place ?? elementsRead, wordsBefore: runsOfWords)
                 }
+                guard !isMedia else { continue }
 
                 let boundary = HTMLReadingBoundary.of(element, tag: tag, daisy: source.daisyVersion)
                 separate(at: boundary)

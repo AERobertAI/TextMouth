@@ -22,6 +22,28 @@ final class EPUBMetadataTests: XCTestCase {
         XCTAssertEqual(metadata.publicationDate, "2008-06-27")
     }
 
+    /// The identifier a package names as its own is the main one, wherever
+    /// it stands beside the ISBN. A package that names none, one it doesn't
+    /// have, or an empty one gives its last (B441).
+    func testTheMainIdentifierIsTheOneThePackageNames() throws {
+        let uuid = "urn:uuid:8e3b2a71-4c5d-4f6e-9a0b-1c2d3e4f5a6b", isbn = "urn:isbn:978-0-306-40615-7"
+        let own = "<dc:identifier id=\"uid\">\(uuid)</dc:identifier>", other = "<dc:identifier id=\"isbn\">\(isbn)</dc:identifier>"
+        for (attribute, identifiers, expected) in [
+            ("unique-identifier=\"uid\"", own + other, uuid), ("unique-identifier=\"uid\"", other + own, uuid),
+            ("unique-identifier=\"isbn\"", other + own, isbn),
+            ("", own + other, isbn), ("unique-identifier=\"lost\"", own + other, isbn),
+            ("unique-identifier=\"uid\"", "<dc:identifier id=\"uid\"> </dc:identifier>" + other, isbn),
+        ] {
+            let package = """
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0" \(attribute)>
+                <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\(identifiers)</metadata></package>
+                """
+            let metadata = try EPUBParser.parseMetadata(package, file: "package.opf")
+            XCTAssertEqual(metadata.identifier, expected, package)
+            XCTAssertEqual(metadata.isbn, "978-0-306-40615-7", package)
+        }
+    }
+
     func testReplacementFailureLeavesOriginalEPUBUnchanged() throws {
         let workingCopy = try makeWorkingCopy()
         defer { try? FileManager.default.removeItem(at: workingCopy) }
