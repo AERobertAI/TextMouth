@@ -1135,6 +1135,9 @@ package enum EPUBParser {
         /// The overlay IDs of replaced spine entries. Two entries may
         /// share a text alternative but have different recordings (B492).
         var originalOverlays: [Int: String] = [:]
+        /// Positions of entries whose alternative is read elsewhere: at
+        /// its own place in the spine, or for an earlier entry (B442).
+        var repeatedAlternatives = IndexSet()
         /// Positions marked linear="no". The same document may occur more
         /// than once, with a different place in the reading order each time.
         package var supplementaryItems = IndexSet()

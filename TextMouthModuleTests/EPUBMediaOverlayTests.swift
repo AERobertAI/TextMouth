@@ -366,6 +366,32 @@ final class EPUBMediaOverlayTests: XCTestCase {
         XCTAssertEqual(lines(of: try narration(of: fixture)), ["0.0-1.0: First.", "1.0-2.0: Second."])
     }
 
+    /// Two pictures lead to a text that the spine lists after them. Each
+    /// keeps the place of its own recording, and the text that of its own.
+    func testPicturesKeepTheirRecordingsBesideAListedAlternative() throws {
+        var fixture = NarratedEPUBFixture(documents: [
+            Document("alt", #"<p id="a">First.</p><p id="b">Second.</p><p id="c">Both.</p>"#, pars: [Par("alt.xhtml#c", 2, 3)])
+        ])
+        fixture.files["OEBPS/content.opf"] = Data("""
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+            <metadata/><manifest>
+            <item id="one" href="one.jpg" media-type="image/jpeg" media-overlay="first" fallback="alt"/>
+            <item id="two" href="two.jpg" media-type="image/jpeg" media-overlay="second" fallback="alt"/>
+            <item id="alt" href="alt.xhtml" media-type="application/xhtml+xml" media-overlay="own"/>
+            <item id="first" href="first.smil" media-type="application/smil+xml"/>
+            <item id="second" href="second.smil" media-type="application/smil+xml"/>
+            <item id="own" href="alt.smil" media-type="application/smil+xml"/>
+            </manifest><spine><itemref idref="one"/><itemref idref="two"/><itemref idref="alt"/></spine></package>
+            """.utf8)
+        for (name, target, start) in [("first", "one.jpg#a", 0), ("second", "two.jpg#b", 1)] {
+            let overlay = NarratedEPUBFixture.smil(
+                #"<par><text src="\#(target)"/><audio src="audio/voice.wav" clipBegin="\#(start)s" clipEnd="\#(start + 1)s"/></par>"#
+            )
+            fixture.files["OEBPS/\(name).smil"] = Data(overlay.utf8)
+        }
+        XCTAssertEqual(lines(of: try narration(of: fixture)), ["0.0-1.0: First.", "1.0-2.0: Second.", "2.0-3.0: Both."])
+    }
+
     /// The overlays play in the order of the documents that name them, one
     /// shared by two documents once, whatever the order of the text in them.
     func testOverlaysPlayInReadingOrderEachOnce() throws {
