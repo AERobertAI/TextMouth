@@ -266,8 +266,8 @@ final class AudioEditSession: ObservableObject {
         try await restorePurgedStretches()
         var next = timeline
         let stretch = try await next.apply(edit, processor: processor)
-        let baseChecksum = baseChecksum
-        guard let (list, entry) = try await changeList({ $0.record(edit, at: Date(), madeOn: baseChecksum) }) else {
+        let baseChecksum = baseChecksum, route = savedFileRoute
+        guard let (list, entry) = try await changeList({ $0.record(edit, at: Date(), madeOn: baseChecksum, along: route) }) else {
             return try await perform(edit)
         }
         filtered.stretches[entry.id] = stretch
@@ -315,10 +315,10 @@ final class AudioEditSession: ObservableObject {
         var check = timeline
         try check.applyRearranging(makeEdit(AudioEditTake(file: "take", range: used)))
         let package = place.package
-        let baseChecksum = baseChecksum
+        let baseChecksum = baseChecksum, route = savedFileRoute
         let changed = try await changeList { list in
             let take = AudioEditTake(file: try AudioEditPackage.keepTake(from: url, inPackage: package), range: used)
-            return list.record(makeEdit(take), at: Date(), madeOn: baseChecksum)
+            return list.record(makeEdit(take), at: Date(), madeOn: baseChecksum, along: route)
         }
         guard let (list, entry) = changed else { return try await record(takeAt: url, using: takeRange, makeEdit) }
         var next = timeline
@@ -748,8 +748,9 @@ final class AudioEditSession: ObservableObject {
     /// Takes over `stored`, the file's list as another device left it. Where
     /// that device saved, the way begins at the file that is there now, as in
     /// a session opened now. Otherwise it goes on from here, undoing the edits
-    /// that are gone and making the new ones: the history alone can't tell it
-    /// once an edit that the file holds was undone and then discarded.
+    /// that are gone and making the new ones: after an earlier TextMouth, the
+    /// history alone can't tell it once an edit that the file holds was undone
+    /// and then discarded.
     private func takeOver(_ stored: AudioEditList) async throws {
         guard stored.hasSameAudio(as: list) else {
             let checksum = try await Self.checksumOfBase(of: stored, place: place)
@@ -840,10 +841,11 @@ final class AudioEditSession: ObservableObject {
     /// are applied; the edits the file holds that are undone now are applied
     /// again past the end, only to learn the lengths around them, and then
     /// crossed as undone. The route begins with `start`, the way the sound
-    /// went into the file (`AudioEditList.wayIntoFile`). It is nil when that
-    /// isn't known, when the file holds edits the
-    /// list no longer has, or when an undone edit can't be applied again;
-    /// the timeline is made all the same.
+    /// went into the file (`AudioEditList.wayIntoFile`), or, when the file
+    /// holds edits the list no longer has, with the way back from those
+    /// (`AudioEditedFile.wayBack`). It is nil when that isn't known, or when
+    /// an undone edit can't be applied again; the timeline is made all the
+    /// same.
     private static func timelineAndRoute(
         of list: AudioEditList,
         from start: AudioEditorTimeMap.Route?,
@@ -856,7 +858,8 @@ final class AudioEditSession: ObservableObject {
         // The file holds the list's first `saved` entries, and the base
         // those before the first crossing, which the file therefore holds.
         let first = min(list.baseCursor, list.cursor)
-        guard var route = start, let saved = list.renderedCursor, saved >= first else { return (timeline, nil) }
+        let back = list.file.wayBack
+        guard var route = back?.route ?? start, let saved = list.renderedCursor ?? back?.count, saved >= first else { return (timeline, nil) }
         if saved <= list.cursor {
             for crossing in crossings[(saved - first)...] {
                 route.make(crossing)

@@ -78,6 +78,32 @@ final class AudioEditTwoDevicesTests: XCTestCase {
         XCTAssertEqual(devices.offsets(on: 1), [70, 70])
     }
 
+    /// Saved edits are undone and others made in their place, which drops them from the history while the file still holds
+    /// them. The places come back from them all the same, in an editor opened since, here and on the other device.
+    func testASaveComesBackFromEditsThatTheHistoryNoLongerHas() async throws {
+        for saving in 0...1 {
+            let devices = try await makeDevices(bookmarksAt: [80, 80])
+            try await devices.on(0) {
+                try await $0.setPolicyOverride(.keep)
+                try await $0.perform(.cut(.init(start: 0, end: 1)))
+                try await $0.perform(.cut(.init(start: 4, end: 5)))
+                try await $0.save()
+                try await $0.undo()
+                try await $0.perform(.insertSilence(at: 0, duration: 1))
+            }
+            try await devices.reopen(0)
+            try await devices.on(0) {
+                try await $0.undo()
+                try await $0.undo()
+                try await $0.perform(.cut(.init(start: 4, end: 7)))
+            }
+            try await devices.reopen(saving)
+            try await devices.on(saving) { try await $0.save() }
+            XCTAssertEqual(devices.offsets(on: saving), [50, 50], "saved by \(saving)")
+            XCTAssertEqual(devices.offsets(on: 1 - saving, inTheFileOf: saving), [50, 50], "saved by \(saving)")
+        }
+    }
+
     /// An edit that no longer fits, as the other device has trimmed the recording, is refused and recorded nowhere, and
     /// one that fits is made as ever.
     func testAnEditThatNoLongerFitsIsRecordedNowhere() async throws {
@@ -124,7 +150,7 @@ final class AudioEditTwoDevicesTests: XCTestCase {
     /// Random histories of the two: cuts, moves, silence, trims, Undo, Redo, Save, and editors closed and opened again, with
     /// the original kept and without one.
     func testRandomHistories() async throws {
-        for seed in [1, 2, 3, 4, 6, 7, 8] as [UInt64] { try await follow(seed: seed) }
+        for seed in [1, 2, 3, 4, 5, 6, 7, 8, 202] as [UInt64] { try await follow(seed: seed) }
     }
 
     // MARK: A history
