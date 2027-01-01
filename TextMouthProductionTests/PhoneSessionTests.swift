@@ -211,6 +211,20 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertFalse(pair.first.hasClosed)
     }
 
+    /// A command from outside the screens, such as an action in Shortcuts
+    /// (FR128), reaches the book listened to behind the screen, and the one
+    /// on screen once nothing is behind it.
+    func testACommandFromOutsideReachesTheBookListenedTo() throws {
+        let pair = try makePlayingPair("PhonePairReach")
+        XCTAssertTrue(pair.session.readerInReach === pair.first)
+
+        pair.session.closeBook(id: pair.firstBook.id)
+        XCTAssertTrue(pair.session.readerInReach === pair.second)
+
+        pair.session.closeBook(id: pair.secondBook.id)
+        XCTAssertNil(pair.session.readerInReach)
+    }
+
     // MARK: - Closing One Book
 
     /// Removing the book that plays on behind the screen closes it alone: the
