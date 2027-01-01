@@ -55,11 +55,58 @@ def mentions_below(lines, index, window, pattern):
     return re.search(pattern, "\n".join(lines[index:index + window + 1])) is not None
 
 
+# What leaves a block, a check that throws (an assertion around it would catch the error), and the spaces a line begins with.
+_EXIT = re.compile(r"\b(?:return|throw|continue|break)\b")
+_THROWING_CHECK = re.compile(r"^(?!.*XCTAssert).*\btry\s+(?:await\s+)?(?:XCTUnwrap|assert\w+|require\w+)\s*\(")
+_INDENT = re.compile(r" *")
+# The collection before a subscript or a call, at the end of a text: a name or a path of them (`self.book.chapters`, `rows[1].cells`).
+_COLLECTION = re.compile(r"(?<![\w.)\]])(?:\w+(?:\[\d+\])*[?!]?\.)*\w+(?:\[\d+\])*(?=[?!]?$)")
+
+
+def stops_when_short(lines, index, end, position):
+    """Whether the collection that ends at column `end` of the line at `index` is known to hold an element at `position`:
+    the line itself, or one of the 8 above, looks at its size in a way that goes no further when it is too short. That is a
+    `guard`, a call that throws (`try XCTUnwrap(rows[safe: 1])`; the old scenarios' `try assertEqual(rows.count, 2)`), or an
+    `if` or `while` whose block is left again or holds the line. XCTAssertEqual(rows.count, 2) is none: the test goes on."""
+    found = _COLLECTION.search(lines[index][:end])
+    if not found:
+        return False
+    name = re.escape(re.sub(r"^self\.|[?!]", "", found[0])).replace(r"\.", r"[?!]?\.")
+    sizes = "count|indices|isEmpty|first|last" if position == 0 else "count|indices"
+    looks = re.compile(rf"(?<![\w.])(?:self\.)?{name}[?!]?(?:\.(?:{sizes})\b|\[safe:\s*(\d+)\])")
+
+    def look(text):
+        """Where `text` first asks whether the collection reaches `position`, or None."""
+        return next((asked for asked in looks.finditer(text) if asked[1] is None or int(asked[1]) >= position), None)
+
+    before = lines[index][:found.start()]
+    if look(before) and re.search(r"&&|\|\||\?|\b(?:guard|if|while)\b", before):
+        return True
+    for at in range(max(0, index - 8), index):
+        line = lines[at]
+        if re.search(r"\bguard\b", line):
+            # Its condition may take several lines, up to the `else`.
+            line = re.split(r"\belse\b", "\n".join(lines[at:index]), maxsplit=1)[0]
+        check = look(line)
+        if not check:
+            continue
+        before = line[:check.start()]
+        if re.search(r"\bguard\b", before) or _THROWING_CHECK.search(before):
+            return True
+        if re.search(r"\b(?:if|while)\b", before):
+            # The lines of its block are indented deeper.
+            deep = len(_INDENT.match(line)[0])
+            closed = next((n for n in range(at + 1, index) if lines[n].strip() and len(_INDENT.match(lines[n])[0]) <= deep), index)
+            inside = closed == index and len(_INDENT.match(lines[index])[0]) > deep
+            if inside or _EXIT.search("\n".join([line[check.end():], *lines[at + 1:closed]])):
+                return True
+    return False
+
+
 def guarded_subscript(lines, index):
-    """A literal subscript is excused when the 8 lines above show the
-    collection's size or emptiness being checked or safely unwrapped."""
-    return mentions_above(
-        lines, index, 8, r"isEmpty|\.count|XCTUnwrap|\bguard\b|indices")
+    """Literal subscripts are excused when each of their collections is known to be long enough (stops_when_short)."""
+    return all(stops_when_short(lines, index, found.start(1), int(found[2]))
+               for found in re.finditer(r"(?<=[\w)\]])[?!]?(\[)(\d+)\]", lines[index]))
 
 
 # A numeric array literal, excluding subscripts such as bytes[0].
@@ -94,9 +141,9 @@ def short_byte_chain(lines, index):
 
 
 def guarded_removal(lines, index):
-    """removeFirst/removeLast is excused when the 8 lines above look at the
-    collection's size or emptiness."""
-    return mentions_above(lines, index, 8, r"isEmpty|\.count")
+    """removeFirst/removeLast is excused when its collection is known not to be empty (stops_when_short)."""
+    return all(stops_when_short(lines, index, found.start(), 0)
+               for found in re.finditer(r"\.(?:removeFirst|removeLast|popLast)\s*\(", lines[index]))
 
 
 def guarded_fulfill(lines, index):
@@ -701,15 +748,15 @@ RULES = [
          "Use joinedBytes for byte fixtures or append each part with +=",
          unless=short_byte_chain),
     Rule("literal-subscript", REVIEW, r"[\w\)\]]\[\d+\]",
-         "a literal subscript traps when out of range; check the count first "
-         "(XCTAssertEqual(x.count, n), XCTUnwrap, or .first/.last)",
+         "a literal subscript traps when out of range; leave first when the collection is too short (guard, try XCTUnwrap(x[safe: 1])), "
+         "or read .first/.last: after a failed XCTAssertEqual(x.count, n) the test goes on",
          unless=guarded_subscript),
     Rule("iuo-declaration", REVIEW, _IUO_DECLARATION,
          "an implicitly unwrapped optional traps when read while nil; "
          "prefer a plain optional or initialize it in setUp"),
     Rule("remove-first-last", REVIEW,
          r"\.(?:removeFirst|removeLast)\s*\(\s*\)|\.popLast\s*\(\s*\)\s*!",
-         "removing from an empty collection traps; check isEmpty or count first",
+         "removing from an empty collection traps; leave first when it is empty",
          unless=guarded_removal),
     Rule("fulfill-without-guard", REVIEW, r"\.fulfill\s*\(\s*\)",
          "an expectation fulfilled twice aborts the host; set assertForOverFulfill = false "
@@ -959,13 +1006,36 @@ SELFTEST_CASES = [
      "final class HelperPanel: SilentTestWindow {}"),
     ("literal-subscript", "let a = items[0]", "let a = items.first"),
     ("literal-subscript", "let a = f(x)[1]", "let r: [Int] = [0]"),
-    ("literal-subscript", "let a = rows[1]", "XCTAssertEqual(rows.count, 2)\n\nlet a = rows[1]"),
-    ("literal-subscript", "let a = rows[1]", "guard !rows.isEmpty else { return }\nlet a = rows[0]"),
+    # An assertion that fails doesn't end the test (TL141); a guard does.
+    ("literal-subscript", "XCTAssertEqual(rows.count, 2)\n\nlet a = rows[1]", "guard rows.count == 2 else { return XCTFail() }\nlet a = rows[1]"),
+    # The check is of the collection that is read, and says enough for the place that is read.
+    ("literal-subscript", "guard !names.isEmpty else { return }\nlet a = rows[0]", "guard !rows.isEmpty else { return }\nlet a = rows[0]"),
+    ("literal-subscript", "guard isOpen else { return rows.count }\nlet a = rows[1]",
+     "guard isOpen,\n      rows.count == 2\nelse {\n    return\n}\nlet a = rows[1]"),
+    ("literal-subscript", "guard !rows.isEmpty else { return }\nlet a = rows[1]",
+     "guard let first = rows.first,\n      first.isOpen else { return }\nlet a = self.rows[0]"),
+    ("literal-subscript", "guard book.rows.count == 1 else { return }\nlet a = rows[0]",
+     "guard book.rows.count == 1 else { return }\nlet a = book.rows[0]"),
+    ("literal-subscript", "guard page?.rows.count == 1 else { return }\nlet a = page?.rows[1].cells[0]",
+     "guard page?.rows.count == 1 else { return }\nlet a = page!.rows[0]"),
+    ("literal-subscript", "guard rows.count == 2 else { return }\nlet a = rows[1].cells[0]",
+     "guard rows.count == 2, !rows[1].cells.isEmpty else { return }\nlet a = rows[1].cells[0]"),
+    # An unwrap that throws ends the test. It has to look into the collection, and an assertion around it catches the error.
+    ("literal-subscript", "let rows = try XCTUnwrap(load())\nlet a = rows[0]", "_ = try XCTUnwrap(rows.first)\nlet a = rows[0]"),
+    ("literal-subscript", "_ = try XCTUnwrap(rows[safe: 0])\nlet a = rows[1]", "_ = try XCTUnwrap(rows[safe: 1])\nlet a = rows[1], b = rows[0]"),
+    ("literal-subscript", "XCTAssertNoThrow(try assertEqual(rows.count, 2))\nlet a = rows[1]", "try assertEqual(rows.count, 2)\nlet a = rows[1]"),
+    # A block that is left again, one that is not, and a line inside of one.
+    ("literal-subscript", "if rows.isEmpty {\n    XCTFail()\n}\nlet a = rows[0]",
+     "if rows.isEmpty {\n    XCTFail()\n    return\n}\nlet a = rows[0]"),
+    ("literal-subscript", "if rows.isEmpty { XCTFail() }\nlet a = rows[0]", "if rows.isEmpty { return XCTFail() }\nlet a = rows[0]"),
+    ("literal-subscript", "if rows.count > 1 {\n    use(rows)\n}\nlet a = rows[1]", "if rows.count > 1 {\n    let a = rows[1]\n}"),
+    ("literal-subscript", "check(rows.count, rows[0])", "let a = rows.isEmpty ? nil : rows[0]"),
     ("iuo-declaration", "var window: NSWindow!", "var window: NSWindow?"),
     ("iuo-declaration", "private var items: [Item]!", 'let s = "var x: Foo!"'),
     ("iuo-declaration", "var handler: (() -> Void)!", "let x: Foo = make()"),
     ("remove-first-last", "let x = queue.removeFirst()", "let x = queue.dropFirst()"),
     ("remove-first-last", "stack.removeLast()", "guard !stack.isEmpty else { return }\nstack.removeLast()"),
+    ("remove-first-last", "XCTAssertFalse(stack.isEmpty)\nstack.removeLast()", "while !stack.isEmpty {\n    stack.removeLast()\n}"),
     ("fulfill-without-guard", "done.fulfill()", "done.assertForOverFulfill = false\ndone.fulfill()"),
     ("fulfill-without-guard", "ready.fulfill()", "let e = expectation(description: \"x\")\ne.expectedFulfillmentCount = 2\ne.fulfill()"),
     ("main-sync", "DispatchQueue.main.sync { work() }", "DispatchQueue.main.async { work() }"),
