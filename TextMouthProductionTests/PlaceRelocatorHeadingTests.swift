@@ -187,6 +187,23 @@ final class PlaceRelocatorHeadingTests: XCTestCase {
         }
     }
 
+    /// The notes beside Japanese words are gone, and most of the labels with
+    /// them (FU148). A skip stays on its section, the book's first one too,
+    /// before which nothing can line up. With that section left out and another
+    /// put in after the last, its number names the next one, and the skip waits.
+    func testAHeadingWhoseLabelWasMostlyANoteKeepsItsSkip() throws {
+        let old = ["当直とうちょく\n\n羅針盤らしんばんを見て、舵かじを取る。\n\n目次もくじ\n\n潮しおの表と港みなとの地図ちず。"]
+        let contents = "目次\n\n潮の表と港の地図。"
+        let new = ["当直\n\n羅針盤を見て、舵を取る。\n\n" + contents], shifted = [contents + "\n\n奥付\n\n神戸の印刷所。"]
+        let oldHeadings = try ["当直とうちょく", "目次もくじ"].map { try section($0, at: $0, of: old) }
+        let newHeadings = try ["当直", "目次"].map { try section($0, at: $0, of: new) }
+        for (heading, moved) in zip(oldHeadings, newHeadings) {
+            XCTAssertEqual(try relocate(heading, from: old, oldHeadings: oldHeadings, to: new, newHeadings: newHeadings)?.heading, moved)
+        }
+        let others = try ["目次", "奥付"].map { try section($0, at: $0, of: shifted) }
+        XCTAssertNil(try relocate(try item(oldHeadings, 0), from: old, oldHeadings: oldHeadings, to: shifted, newHeadings: others))
+    }
+
     // MARK: - Found in the Old Text
 
     /// A skip saved without words (as every skip saved before T06 is,

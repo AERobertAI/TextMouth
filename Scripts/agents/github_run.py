@@ -1226,14 +1226,16 @@ def has_sender(destination):
 
 
 # Old briefs and reviews of translations: more than half of Scripts, and nothing that a script reads to judge a part.
-UNREAD = (":(exclude)Scripts/agents/briefs", ":(exclude)Scripts/l10n/reviews")
+UNREAD = ("Scripts/agents/briefs", "Scripts/l10n/reviews")
 
 
 def export(cwd, source, names, folder):
     """Copies the files `names` of `source`, a commit or tree, into the empty `folder`, all but UNREAD's. They go from git to tar
     through a pipe, so that no archive lies beside them (TL140)."""
+    # Git refuses to leave out a path that `source` doesn't have.
+    left_out = [f":(exclude){path}" for path in UNREAD if call(["git", "cat-file", "-e", f"{source}:{path}"], cwd=cwd).returncode == 0]
     copied = call(["bash", "-o", "pipefail", "-c", 'git archive --format=tar "${@:2}" | tar -xf - -C "$1"', "export", str(folder),
-                   source, "--", *names, *UNREAD], cwd=cwd)
+                   source, "--", *names, *left_out], cwd=cwd)
     if copied.returncode:
         raise RemoteFailure(f"the files of {source[:9]} can't be copied: {copied.stderr.strip()[:300]}")
 

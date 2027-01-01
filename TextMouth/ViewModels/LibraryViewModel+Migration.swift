@@ -1768,7 +1768,8 @@ extension LibraryViewModel {
     ///   it would differ (`PageReaderVersions.changeToldByText(of:)`), it is
     ///   read again only then, and only stamped otherwise. A Word or DAISY book's text
     ///   only tells that it may, so it is compared with its file first: one
-    ///   that stays is not written again.
+    ///   that stays is not written again. Nor is one that would lose more
+    ///   than the words no longer read (`PageReaderVersions.lettersToLose(of:from:)`).
     /// - A content.md that is exactly the file's text with its pages is
     ///   TextMouth's own too (`writtenWithPages`): a batch wrote it, then
     ///   stopped before it committed the book's record, since a quit does
@@ -1842,9 +1843,19 @@ extension LibraryViewModel {
         // give it other words, or, in a Word or DAISY book, whether its file must say.
         if contentAsRecorded, let isChanged = PageReaderVersions.changeToldByText(of: book) {
             let kept = try access.read(cacheURL) { try Data(contentsOf: cacheURL) }
-            guard isChanged(String(decoding: kept, as: UTF8.self)) else { return .writtenWithPages }
-            guard book.format == .docx || book.format == .daisy,
+            let text = String(decoding: kept, as: UTF8.self)
+            guard isChanged(text) else { return .writtenWithPages }
+            let lettersToLose = PageReaderVersions.lettersToLose(of: book, from: text)
+            guard book.format == .docx || book.format == .daisy || lettersToLose != nil,
                   let new = try MarkdownCacheService.extractedText(for: book, includesPages: true) else { return .readAgain }
+            // A text that loses more than the words no longer read stays (FU148).
+            if let lettersToLose {
+                let lost = EquationSource.letters(ofStoredText: text) - EquationSource.letters(ofStoredText: new.markdown)
+                if lost > lettersToLose {
+                    DiagnosticLog.event(.storage, "PAGES_LONGER_TEXT_KEPT: \(book.title); \(lost) letters fewer, expected \(lettersToLose)")
+                    return .writtenWithPages
+                }
+            }
             // A link that the earlier reader didn't follow can lead to a
             // damaged part. That is no reason to take words away (B459).
             let losesWords = !new.isComplete && new.bytes.count < kept.count
