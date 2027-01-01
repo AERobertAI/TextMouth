@@ -353,8 +353,8 @@ final class SyncFeedTests: XCTestCase {
     }
 
     /// A publisher can add a guid to a previously unnumbered listing.
-    private func entry(_ title: String, _ url: String, guid: String? = nil) -> String {
-        let tag = guid.map { "<guid>\($0)</guid>" } ?? ""
+    private func entry(_ title: String, _ url: String, guid: String? = nil, on date: Date? = nil) -> String {
+        let tag = (guid.map { "<guid>\($0)</guid>" } ?? "") + (date.map { "<pubDate>\($0.ISO8601Format())</pubDate>" } ?? "")
         return """
             <item><title>\(title)</title>\(tag)
             <enclosure url="\(url)" type="audio/mpeg" length="40"/></item>
@@ -513,6 +513,67 @@ final class SyncFeedTests: XCTestCase {
         }
     }
 
+    /// A daily show can put each episode in one file and drop the one before.
+    /// The newcomer is new, even after the first was deleted, and the first
+    /// keeps what the listener did. A guid that comes late or changes finds
+    /// the same episode while its title or its date is still the same.
+    func testEachEpisodePutInOneFileGetsARowOfItsOwn() throws {
+        let show = feed(folderID: UUID())
+        let file = "https://show.example/latest.mp3"
+        let editions: [(title: String, day: Double, guid: String?, isNew: Bool)] = [
+            ("Two", 2, "2", true), ("Three", 3, nil, true), ("Three", 3, "3", false), ("Three", 3, "three", false),
+            ("Three again", 3, "3a", false), ("Three again", 3.5, "3b", false), ("Four", 4, "4", true)
+        ]
+        for deleted in [false, true] {
+            var record = FeedRecord(feed: show)
+            var texts = FeedTextCache()
+            /// Merges the edition that lists one episode, and returns how many are new.
+            func read(_ title: String, _ day: Double, _ guid: String?) throws -> Int {
+                let date = show.subscribedDate.addingTimeInterval(day * 86_400)
+                let listing = try parsed([entry(title, file, guid: guid, on: date)])
+                return FeedReconciler.merge(listing, into: &record, keepEntries: -1, now: date, texts: &texts).newItemIDs.count
+            }
+            XCTAssertEqual(try read("One", 1, "1"), 1)
+            let slot = try XCTUnwrap(record.index(of: "guid:1"))
+            record.items[slot].playedDate = show.subscribedDate
+            if deleted { record.items[slot].deletedDate = show.subscribedDate } else { record.items[slot].state = .downloaded(bookID: UUID()) }
+            let first = record.items[slot]
+            for edition in editions {
+                let context = "\(edition), deleted \(deleted)"
+                XCTAssertEqual(try read(edition.title, edition.day, edition.guid), edition.isNew ? 1 : 0, context)
+                XCTAssertEqual(record.item("guid:1"), first, context)
+                XCTAssertEqual(record.items.first?.title, edition.title, context)
+                XCTAssertNil(record.items.first?.playedDate, context)
+            }
+            XCTAssertEqual(record.items.map(\.title), ["Four", "Three again", "Two", "One"])
+        }
+    }
+
+    /// Two devices can miss different editions. Episodes that find the first
+    /// one's key taken must not share theirs, or a mark made for B on one
+    /// device would reach C on the other.
+    func testDevicesThatMissedEditionsGiveEachEpisodeItsOwnKey() throws {
+        let show = feed(folderID: UUID())
+        let file = "https://show.example/latest.mp3"
+        /// The IDs by title after `names`, each listed alone, first without its guid and then with it.
+        func ids(_ names: [String]) throws -> [String: FeedItem.ID] {
+            var record = FeedRecord(feed: show)
+            var texts = FeedTextCache()
+            for name in names {
+                let date = show.subscribedDate.addingTimeInterval(Double(name.unicodeScalars.first?.value ?? 0) * 86_400)
+                for guid in [nil, name] {
+                    let listing = try parsed([entry(name, file, guid: guid, on: date)])
+                    FeedReconciler.merge(listing, into: &record, keepEntries: -1, now: date, texts: &texts)
+                }
+            }
+            return Dictionary(uniqueKeysWithValues: record.items.map { ($0.title, $0.id) })
+        }
+        let whole = try ids(["A", "B", "C"]), missed = try ids(["A", "C"])
+        XCTAssertEqual(whole["A"], "enclosure:" + file)
+        XCTAssertEqual(Set(whole.values).count, 3)
+        XCTAssertEqual(missed, whole.filter { $0.key != "B" })
+    }
+
     /// B430. An older reader forgot the guid when one edition omitted
     /// it. Its original sync ID can still identify it after the move.
     func testAnOlderRecordCanRecoverTheGuidMissingFromOneEdition() throws {
@@ -535,8 +596,7 @@ final class SyncFeedTests: XCTestCase {
             FeedReconciler.merge(try parsed(entries), into: &record, keepEntries: -1, now: show.subscribedDate, texts: &texts)
             XCTAssertEqual(record.item(original)?.title, "Original")
             XCTAssertEqual(record.item(downloadedAs: book.id)?.guid, "original")
-            XCTAssertEqual(record.item("enclosure:" + file)?.title, "New")
-            XCTAssertEqual(record.item("enclosure:" + file)?.state, .notDownloaded)
+            XCTAssertEqual(record.items.first { $0.title == "New" }?.state, .notDownloaded)
         }
     }
 
