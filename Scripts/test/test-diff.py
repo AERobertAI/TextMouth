@@ -54,9 +54,9 @@ import difflint  # noqa: E402
 from difflint import FileDiff, GitError  # noqa: E402
 import testkit  # noqa: E402
 
-# Every Mac test bundle's folder, the host-free one's too (TL43), so a test file moved from one bundle to the other
-# reads as renamed, not deleted; a folder not in the tree yet adds nothing.
-DEFAULT_PATHS = list(testkit.MAC_TEST_FOLDERS)
+# All that the Mac's test bundles compile: the host-free one's folder too (TL43), so a test file moved from one bundle
+# to the other reads as renamed, not deleted, and the old scenarios (TL145).
+DEFAULT_PATHS = list(testkit.MAC_TEST_SOURCES)
 
 # How findings are counted in the last line. A kind that is missing here
 # (MOVED-TEST) is informational and is not counted.
@@ -76,8 +76,13 @@ ANY_FUNC = re.compile(r"\bfunc\s+(\w+)\s*[(<]")
 # A name a person gives a test to switch it off (XCTest only runs test*).
 DISABLED_NAME = re.compile(r"^(?:disabled_|xtest|x_test)")
 
+# What the old scenarios assert with (LegacyScenarioHarness.swift), and the XCTest call each stands for.
+SCENARIO_CALLS = {"assertEqual": "XCTAssertEqual", "assertTrue": "XCTAssertTrue",
+                  "assertGreater": "XCTAssertGreaterThan", "requireScenarioValue": "XCTUnwrap"}
+_SCENARIO_CALL = "|".join(SCENARIO_CALLS)
 # A line that asserts, waits for, or sets up the expectation of something.
-ASSERTION = re.compile(r"XCTAssert|XCTFail|XCTUnwrap|XCTExpect|\bfulfill\(|\bexpectation\(|\bfulfillment\b")
+ASSERTION = re.compile(r"XCTAssert|XCTFail|XCTUnwrap|XCTExpect|\bfulfill\(|\bexpectation\(|\bfulfillment\b"
+                       rf"|\b(?:{_SCENARIO_CALL})\(")
 
 # Added lines that skip, soften or conditionally compile a test.
 SKIP = re.compile(
@@ -358,12 +363,12 @@ def check_test_functions(fd, ctx, old, new):
 # ---------------------------------------------------------------------------
 
 def call_args(line: str) -> Optional[Tuple[str, List[str]]]:
-    """The first XCT call on a line as (name, top-level arguments), or None.
+    """The first XCT call on a line (or a scenario's, under its XCT name) as (name, top-level arguments), or None.
 
     Tolerates a call that continues on the next line (the arguments seen so
     far are returned). Commas inside brackets or strings do not split.
     """
-    m = re.search(r"\b(XCT\w+)\s*\(", line)
+    m = re.search(rf"\b(XCT\w+|{_SCENARIO_CALL})\s*\(", line)
     if not m:
         return None
     args: List[str] = []
@@ -398,7 +403,7 @@ def call_args(line: str) -> Optional[Tuple[str, List[str]]]:
     tail = "".join(current).strip()
     if tail or args:
         args.append(tail)
-    return m.group(1), args
+    return SCENARIO_CALLS.get(m.group(1), m.group(1)), args
 
 
 def _value_and_message_args(call):
@@ -850,6 +855,17 @@ def _run_case(files) -> List[str]:
     return lines
 
 
+# Two of the old scenarios, which have no class and assert in words of their own.
+SCENARIO = """func runPartTests() {
+    test("Parts are counted") {
+        try assertEqual(parts.count, 3)
+    }
+    test("The first part is open") {
+        try assertTrue(parts[0].isOpen, "open")
+    }
+}
+"""
+
 T = "Tests/FooTests.swift"
 
 # (name, files, expected output lines)
@@ -1030,6 +1046,18 @@ CASES = [
         "    - cleanup()",
         "    + other()",
         "2 files changed, 2 findings: 0 removed, 2 changed, 0 skips, 0 timeouts, 0 commented out"]),
+
+    ("the old scenarios' assertions count too", [
+        ("Tests/Parts.swift", SCENARIO, _edit(_edit(SCENARIO, "assertEqual(parts.count, 3)", "assertTrue(parts.count > 0)"),
+                                              '        try assertTrue(parts[0].isOpen, "open")\n', ""))], [
+        "modified Tests/Parts.swift: 1 added, 2 removed",
+        "Tests/Parts.swift:3: CHANGED-ASSERTION: WEAKER? XCTAssertEqual replaced by XCTAssertTrue on the same expression; "
+        "a literal expected value was removed",
+        "    before: try assertEqual(parts.count, 3)",
+        "    after: try assertTrue(parts.count > 0)",
+        "Tests/Parts.swift:6: REMOVED-ASSERTION: assertion removed",
+        '    before: try assertTrue(parts[0].isOpen, "open")',
+        "1 files changed, 2 findings: 1 removed, 1 changed, 0 skips, 0 timeouts, 0 commented out"]),
 
     ("a renamed file: edits count against the new name, a pure rename says nothing", [
         ("Tests/New.swift", BASE, _edit(BASE, "        XCTAssertNotNil(thing)\n", ""), "Tests/Old.swift"),

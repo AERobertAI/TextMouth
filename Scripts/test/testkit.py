@@ -44,6 +44,10 @@ MODULE_TESTS_FOLDER = "TextMouthModuleTests"
 # The Mac's test bundles, each a folder at the root named for its target, the hosted one first. A class's bundle is
 # the folder its file is in (HostedClass.bundle), so areas.conf and the requests keep naming classes alone.
 MAC_TEST_FOLDERS = (TESTS_FOLDER, MODULE_TESTS_FOLDER)
+# The old scenarios, functions without a class: LegacyScenarioHarness.swift runs them, and project.yml lists their files.
+SCENARIOS_FOLDER = "TextMouthTests/Sources/Tests"
+# Every folder whose Swift files the Mac's test bundles compile, for the tools that read all their code (TL145).
+MAC_TEST_SOURCES = (*MAC_TEST_FOLDERS, SCENARIOS_FOLDER)
 # The iPhone unit bundle's folder: `hosted_test_classes` reads it too, with `folder_name`.
 IOS_TESTS_FOLDER = "TextMouthiOSTests"
 TEST_TARGET = "TextMouthProductionTests"

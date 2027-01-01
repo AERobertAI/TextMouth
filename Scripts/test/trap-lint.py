@@ -34,8 +34,8 @@ import difflint  # noqa: E402
 from difflint import ERROR, REVIEW, Rule  # noqa: E402
 import testkit  # noqa: E402
 
-# Every Mac test bundle's folder, the host-free one's too (TL43); a folder not in the tree yet adds nothing.
-DEFAULT_PATHS = list(testkit.MAC_TEST_FOLDERS)
+# All that the Mac's test bundles compile: the host-free one's folder too (TL43), and the old scenarios (TL145).
+DEFAULT_PATHS = list(testkit.MAC_TEST_SOURCES)
 
 
 # ---------------------------------------------------------------------------

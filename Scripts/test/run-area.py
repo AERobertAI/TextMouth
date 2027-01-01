@@ -298,17 +298,17 @@ def print_lines(lines):
 # ---------------------------------------------------------------------------
 
 # The folders whose changes count, and the default comparison point. CHANGED_TESTS is the hosted bundle's (the l10n
-# reach tool reads it); CHANGED_TEST_FOLDERS holds every Mac test bundle's, the host-free one's too (TL43).
+# reach tool reads it); CHANGED_TEST_FOLDERS holds all that the Mac's test bundles compile (TL43, TL145).
 CHANGED_APP = "TextMouth/"
 CHANGED_TESTS = "TextMouthProductionTests/"
-CHANGED_TEST_FOLDERS = tuple(f"{folder}/" for folder in testkit.MAC_TEST_FOLDERS)
+CHANGED_TEST_FOLDERS = tuple(f"{folder}/" for folder in testkit.MAC_TEST_SOURCES)
 CHANGED_DATA = "TestData/"
 DEFAULT_BASE = "main"
 
 
 def changed_test_folders(root: Path):
-    """The Mac test bundles' folders whose changes count, each with its slash: the hosted bundle's, and the host-free
-    one's once it is in the tree, so that a tree of one bundle is read, and named in messages, as before."""
+    """The Mac test bundles' folders whose changes count, each with its slash: the hosted bundle's, and each other once it
+    is in the tree, so that a tree of one bundle is read, and named in messages, as before."""
     return [folder for folder in CHANGED_TEST_FOLDERS
             if folder == CHANGED_TESTS or (root / folder.rstrip("/")).is_dir()]
 
@@ -354,6 +354,8 @@ _TYPE_DECLARATION = re.compile(
     r"(?:(?:private|fileprivate|internal|public|open|final|indirect|nonisolated)\s+)*"
     r"(class|struct|enum|protocol|actor|extension)\s+([A-Za-z_][\w.]*)")
 _WORD = re.compile(r"\w+")
+# The function by which a class of the hosted bundle runs the old scenarios of a file (testkit.SCENARIOS_FOLDER).
+_SCENARIO_RUNNER = re.compile(r"^func (run\w+)\(\)", re.MULTILINE)
 
 
 def declared_type_names(source: str, file_name: str):
@@ -455,11 +457,14 @@ def names_of_changes(changes):
 
     An app file contributes its declared type names. A TestData file
     contributes its base name (`Sample.epub` gives `Sample`), which a test that
-    loads it usually spells out.
+    loads it usually spells out. A file of old scenarios holds no class, and
+    contributes the functions by which one runs them.
     """
     names, test_paths = set(), set()
     for path, text in changes.items():
-        if path.startswith(CHANGED_TEST_FOLDERS) and path.endswith(".swift"):
+        if path.startswith(testkit.SCENARIOS_FOLDER + "/"):
+            names.update(_SCENARIO_RUNNER.findall(text or ""))
+        elif path.startswith(CHANGED_TEST_FOLDERS) and path.endswith(".swift"):
             test_paths.add(path)
         elif path.startswith(CHANGED_APP) and path.endswith(".swift") and text is not None:
             names.update(declared_type_names(text, path))
@@ -1190,6 +1195,9 @@ public indirect enum Epsilon {}
               sorted(changes) == ["TestData/Sample.epub", "TextMouth/Models/Fresh.swift", "TextMouth/Models/Gone.swift",
                                   "TextMouth/Models/Kept.swift"] and changes["TextMouth/Models/Gone.swift"] == "struct Gone {}\n",
               sorted(changes))
+        scenarios = names_of_changes({f"{testkit.SCENARIOS_FOLDER}/PartTests.swift": "@MainActor\nfunc runPartTests() {\n}\n"})
+        check("changed names: a file of scenarios gives the function that a class runs them by",
+              scenarios == ({"runPartTests"}, set()), scenarios)
         names, test_paths = names_of_changes(changes)
         check("changed names: types of every app file plus a TestData base name",
               {"Kept", "Added", "Gone", "Fresh", "Sample"} <= names and not test_paths, names)
