@@ -927,6 +927,10 @@ final class PhoneSession: ObservableObject {
     /// Whether any open book plays (`playingBookID`).
     var isAnyBookPlaying: Bool { playingBookID != nil }
 
+    /// The reader that a command from outside the app's screens reaches, such
+    /// as an action in Shortcuts: the one listened to, else the one on screen.
+    var readerInReach: ReaderViewModel? { (listening ?? current)?.reader }
+
     /// The book a press reaches with no reader to press: the open reader's
     /// book, else the book last opened, else the row opened most recently, else
     /// none.

@@ -22,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         router.openLibraryWindow = Self.openLibraryWindowThroughSwiftUI
         router.expectLibraryWindow()
         router.listen(to: .default)
+        AppActions.install { BookWindows.shared.readerInReach() }
     }
 
     /// Opens a new Library window the way AppKit asks SwiftUI for one when

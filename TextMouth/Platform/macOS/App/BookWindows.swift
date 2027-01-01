@@ -36,9 +36,21 @@ final class BookWindows {
         readers.add(reader)
     }
 
+    /// The readers whose windows are open.
+    private var openReaders: [ReaderViewModel] { readers.allObjects.filter { !$0.hasClosed } }
+
+    /// The reader that a window plays now, or nil.
+    private var heardReader: ReaderViewModel? { openReaders.first(where: \.isHeard) }
+
     /// The book that a window plays now, or nil.
-    private var playingBookID: UUID? {
-        readers.allObjects.first { !$0.hasClosed && $0.isHeard }?.book.id
+    private var playingBookID: UUID? { heardReader?.book.id }
+
+    /// The reader that a command from outside TextMouth's windows reaches,
+    /// such as an action in Shortcuts: the one heard, or else the one whose
+    /// window is in front of the others.
+    func readerInReach(frontToBack windows: [NSWindow] = NSApp.orderedWindows) -> ReaderViewModel? {
+        let open = openReaders
+        return heardReader ?? windows.firstResult { window in open.first { $0.hostWindow === window } }
     }
 
     /// Closes the windows of the book `bookID`. Each reader stops and saves

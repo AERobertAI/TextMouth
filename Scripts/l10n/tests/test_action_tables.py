@@ -1,15 +1,18 @@
 """Tests of the lines of the app's actions in Shortcuts and Siri (FR128): how interface_calls.py reads the forms App Intents
 takes, which forms the lint allows and where, and the tables that action_tables.py writes for the system.
 
-Every test builds a tree of its own."""
+Every test but the last class's builds a tree of its own; that one reads the app's own actions and catalog."""
 
 from __future__ import annotations
 
 import json
+import subprocess
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Dict, List
 
-from scan_case import TreeCase
+from scan_case import REPO, TreeCase
 
 import action_tables  # noqa: E402
 import catalog  # noqa: E402
@@ -184,6 +187,23 @@ class TableTests(TreeCase):
         self.assertEqual(action_tables.write_tables(self.root, out), (4, 0))
         (out / "de.lproj" / "Intents.strings").write_text("changed by hand", encoding="utf-8")
         self.assertEqual(action_tables.write_tables(self.root, out), (4, 1))
+
+
+class RepositoryTests(unittest.TestCase):
+    """The app's own actions."""
+
+    def test_every_line_is_in_every_languages_table_and_foundation_reads_them(self) -> None:
+        lines = action_tables.action_lines(REPO)
+        languages = ["en", *catalog.Catalog.load(REPO / action_tables.CATALOG).languages()]
+        keys = {table: {line.key() for line in lines if line.table == table} for table in ("Intents", "AppShortcuts")}
+        self.assertTrue(all(keys.values()), keys)
+        with tempfile.TemporaryDirectory() as folder:
+            self.assertEqual(action_tables.write_tables(REPO, Path(folder)), (2 * len(languages), 2 * len(languages)))
+            for language in languages:
+                for table, expected in keys.items():
+                    path = Path(folder) / f"{language}.lproj" / f"{table}.strings"
+                    read = subprocess.run(["plutil", "-convert", "json", "-o", "-", str(path)], capture_output=True, check=True)
+                    self.assertEqual(set(json.loads(read.stdout)), expected, path)
 
 
 if __name__ == "__main__":

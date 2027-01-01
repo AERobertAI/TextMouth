@@ -13,6 +13,29 @@ import XCTest
 /// audiobooks are silent, and the editors play through a player without sound.
 @MainActor
 final class BookWindowsTests: XCTestCase {
+    // MARK: - The Reader in Reach (FR128)
+
+    /// A command from outside the windows reaches the book that is heard,
+    /// wherever its window is, and with none heard the one in front. A closed
+    /// book is out of reach.
+    func testACommandFromOutsideReachesTheHeardBookAndElseTheOneInFront() async throws {
+        let world = try makeWorld("Book Windows Reach")
+        let behind = try await openBook("Slipway", in: world)
+        let front = try await openBook("Towpath", in: world)
+        let reached = { BookWindows.shared.readerInReach(frontToBack: [front.window, behind.window])?.book.title }
+        XCTAssertEqual(reached(), "Towpath")
+
+        behind.reader.play()
+        let plays = await eventually(timeout: 30) { behind.reader.isHeard }
+        XCTAssertTrue(plays, "The book behind never played")
+        XCTAssertEqual(reached(), "Slipway")
+
+        behind.reader.pause()
+        XCTAssertEqual(reached(), "Towpath")
+        front.reader.close()
+        XCTAssertEqual(reached(), "Slipway")
+    }
+
     // MARK: - Readers
 
     /// The removed book's window closes, and its reader has stopped and saved
