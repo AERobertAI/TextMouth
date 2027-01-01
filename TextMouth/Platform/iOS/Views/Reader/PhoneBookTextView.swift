@@ -70,10 +70,11 @@ final class PhoneBookTextView: UITextView {
     private struct Shown: Equatable {
         /// The book shown.
         let bookID: UUID
-        /// The chapter the passage is from, or nil for a stand-in.
-        let chapter: Int?
-        /// The passage's place in the chapter, as UTF-16 offsets.
-        let range: Range<Int>
+        /// Both edges for the next turn, or nil for a stand-in.
+        let page: PhonePassagePolicy.Page?
+        /// The first displayed character in the chapter, past any padding
+        /// longer than a page. Selection and highlighting count from here.
+        let start: Int
         /// The words shown.
         let text: String
     }
@@ -86,7 +87,7 @@ final class PhoneBookTextView: UITextView {
     /// Snapshot only the selected part of this reader's displayed passage.
     /// A cursor, a loading message or another reader's view cannot supply it.
     func selectionForExport(of reader: ReaderViewModel) -> String? {
-        guard model?.reader === reader, let shown, shown.bookID == reader.book.id, shown.chapter != nil else { return nil }
+        guard model?.reader === reader, let shown, shown.bookID == reader.book.id, shown.page != nil else { return nil }
         return ReaderViewModel.selectedPassage(selectedRange, in: text, showing: shown.text)
     }
 
@@ -209,7 +210,7 @@ final class PhoneBookTextView: UITextView {
             passageEvent(.loaded)
         } else if previous?.textDigest != snapshot.textDigest {
             // Nobody is in the middle of a stand-in, which the text follows at once.
-            passageEvent(shown?.chapter == nil ? .loaded : .replaced)
+            passageEvent(shown?.page == nil ? .loaded : .replaced)
         } else if previous?.isPlaying == true, !snapshot.isPlaying {
             passageEvent(.paused)
         }
@@ -241,7 +242,7 @@ final class PhoneBookTextView: UITextView {
         let content = reader.content
         let next: Shown
         if let state = model?.state, let standIn = PhoneReaderControls.bookContentStandIn(in: state) {
-            next = Shown(bookID: reader.book.id, chapter: nil, range: 0..<0, text: standIn)
+            next = Shown(bookID: reader.book.id, page: nil, start: 0, text: standIn)
         } else if let content,
                   // A place in a chapter with no text (a cover that is only an
                   // image) shows the next chapter's first passage, as Play
@@ -256,7 +257,7 @@ final class PhoneBookTextView: UITextView {
             let range = PhonePassagePolicy.passage(in: text, at: place.offset, maximumLength: ReaderViewModel.maxDisplayChars) {
                 ReaderViewModel.transcriptSentenceStart(in: content, chapterIndex: place.chapter, textOffset: $0)
             }
-            next = Shown(bookID: reader.book.id, chapter: place.chapter, range: range, text: Self.substring(of: text, range))
+            next = Self.showing(.init(chapter: place.chapter, range: range), in: text, bookID: reader.book.id)
         } else {
             return
         }
@@ -287,7 +288,7 @@ final class PhoneBookTextView: UITextView {
     /// `scrolls`, brings it into view. Only the text's background changes,
     /// never its characters, and nothing is posted to VoiceOver.
     private func moveHighlight(of reader: ReaderViewModel, scrolls: Bool) {
-        guard let shown, let content = shownContent, let chapter = shown.chapter else { return }
+        guard let shown, let content = shownContent, let chapter = shown.page?.chapter else { return }
         highlightedPlace = reader.cursorPlace
         // The words that the cursor names (FR113) are counted in the
         // reader's own text; a text from before it has only their time.
@@ -295,7 +296,7 @@ final class PhoneBookTextView: UITextView {
         let sentence = reader.currentChapterIndex == chapter
             ? SpokenSentencePolicy.spokenSentence(
                 inPassage: shown.text,
-                passageStart: shown.range.lowerBound,
+                passageStart: shown.start,
                 place: ReaderViewModel.shownText(
                     of: content, chapterIndex: chapter, cursorOffset: reader.currentCharacterOffset, passage: passage
                 ).offset
@@ -329,11 +330,10 @@ final class PhoneBookTextView: UITextView {
         setContentOffset(CGPoint(x: 0, y: top), animated: true)
     }
 
-    /// The UTF-16 range `range` of `text`.
-    private static func substring(of text: String, _ range: Range<Int>) -> String {
-        let start = text.index(atUTF16Offset: range.lowerBound)
-        let end = text.index(atUTF16Offset: range.upperBound)
-        return String(text[start..<end])
+    /// The text view and the reading place use the very same slice.
+    private static func showing(_ page: PhonePassagePolicy.Page, in text: String, bookID: UUID) -> Shown {
+        let words = page.visibleText(in: text, maximumLength: ReaderViewModel.maxDisplayChars)
+        return Shown(bookID: bookID, page: page, start: text.utf16Offset(of: words.startIndex), text: String(words))
     }
 
     // MARK: - The Tick
@@ -449,13 +449,13 @@ final class PhoneBookTextView: UITextView {
             showPlace(of: reader)
             return true
         }
-        guard let current = reader.content, let content = shownContent, let shown, let chapter = shown.chapter else { return true }
+        guard let current = reader.content, let content = shownContent, let shown, let chapter = shown.page?.chapter else { return true }
         let moved = selectedRange.location > 0 ? selectedRange.location : nil
         let offset = PhonePassagePolicy.listeningPlace(
-            passageStart: shown.range.lowerBound,
+            passageStart: shown.start,
             movedSelection: moved,
             rotorSentence: rotorSentence,
-            passageLength: shown.range.count
+            passageLength: shown.text.utf16.count
         )
         let place = ReaderViewModel.cursor(atTextOffset: offset, chapterIndex: chapter, of: content, in: current)
         model.listen(fromChapter: place.chapter, offset: place.offset, passage: place.passage)
@@ -481,9 +481,9 @@ final class PhoneBookTextView: UITextView {
         default: return false
         }
         guard let model, let reader = model.reader, let current = reader.content,
-              let content = shownContent, let shown, let chapter = shown.chapter,
+              let content = shownContent, let page = shown?.page,
               let target = paging.turn(
-                  from: .init(chapter: chapter, range: shown.range), forward: forward,
+                  from: page, forward: forward,
                   chapters: content.chapters.indices.lazy.map { Self.text(of: content, chapter: $0) },
                   maximumLength: ReaderViewModel.maxDisplayChars,
                   transcriptStart: {
@@ -491,13 +491,13 @@ final class PhoneBookTextView: UITextView {
                   }
               ) else { return false }
         // The new page's place, as the reader counts places.
-        let place = ReaderViewModel.cursor(atTextOffset: target.range.lowerBound, chapterIndex: target.chapter, of: content, in: current)
+        let next = Self.showing(target, in: Self.text(of: content, chapter: target.chapter), bookID: reader.book.id)
+        let place = ReaderViewModel.cursor(atTextOffset: next.start, chapterIndex: target.chapter, of: content, in: current)
         // What the turn does is the policy's: paused, it moves the place too.
         if PhonePassagePolicy.turnEffect(isPlaying: reader.isPlaybackUnderWay) == .movesPlaceAndText {
             model.turnPage(toChapter: place.chapter, offset: place.offset, passage: place.passage)
         }
-        let words = Self.substring(of: Self.text(of: content, chapter: target.chapter), target.range)
-        show(Shown(bookID: reader.book.id, chapter: target.chapter, range: target.range, text: words), in: content, of: reader)
+        show(next, in: content, of: reader)
         UIAccessibility.post(
             notification: .pageScrolled, argument: pageStatus(of: reader, chapter: place.chapter, offset: place.offset)
         )

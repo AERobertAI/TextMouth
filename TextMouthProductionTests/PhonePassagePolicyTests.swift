@@ -199,6 +199,34 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertEqual(last?.range, whole)
     }
 
+    /// Nine breaks followed by an eight-unit emoji cannot fit in
+    /// fourteen units. A word from the earlier page lets us split
+    /// the breaks and keep the ordinary limit in both directions.
+    func testBreaksBeforeAComposedCharacterCanShareAWord() throws {
+        let beforeEmoji = "سَلامٌ سَلامٌ " + String(repeating: "\n", count: 9) + "👨‍👧‍👦سَلامٌ "
+        _ = try checkTurns(in: beforeEmoji, limit: 14)
+        try checkFromEnd(of: beforeEmoji, limit: 14)
+    }
+
+    /// There is only one word between two runs of breaks, each longer
+    /// than a page. Every unit still belongs to the page from either end.
+    /// Only the word needs to be put into the text view.
+    func testPaddingCannotFillAPageByItself() throws {
+        let breaks = String(repeating: "\n", count: 40_000)
+        let text = breaks + "👨‍👧‍👦" + breaks
+        let limit = 20_000
+        let first = PhonePassagePolicy.passage(in: text, at: 0, maximumLength: limit)
+        XCTAssertEqual(first, 0..<text.utf16Length)
+        var turns = PhonePassagePolicy.Paging()
+        let last = try XCTUnwrap(turns.turn(
+            from: .init(chapter: 1, range: 0..<1), forward: false, chapters: [text, "Z"], maximumLength: limit
+        ))
+        XCTAssertEqual(last.range, first)
+        let words = last.visibleText(in: text, maximumLength: limit)
+        XCTAssertEqual(words, "👨‍👧‍👦")
+        XCTAssertEqual(text.utf16Offset(of: words.startIndex), breaks.utf16Length)
+    }
+
     /// A jump to 100 percent can land on the space after a sentence too
     /// long for a single passage. There must still be a word to read.
     func testTheLastSpaceOfALongSentenceShowsItsEnding() {

@@ -204,6 +204,24 @@ final class PhoneBookTextViewTests: XCTestCase {
         XCTAssertFalse(view.accessibilityScroll(.previous))
     }
 
+    /// The displayed words and Listen from Here both start after the
+    /// surplus spaces, while Previous still returns the exact page.
+    func testReadAllCrossesMoreThanAPageOfSpaces() {
+        let lead = "First." + String(repeating: " ", count: 3 * ReaderViewModel.maxDisplayChars)
+        let (view, reader) = makeView(plain: lead + "Next.")
+        let first = view.text
+        assertBegins(view, with: "First.")
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        XCTAssertEqual(view.text, "Next.")
+        XCTAssertEqual(reader.currentCharacterOffset, lead.utf16.count)
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, first)
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        XCTAssertTrue(view.accessibilityActivate())
+        XCTAssertEqual(reader.currentCharacterOffset, lead.utf16.count)
+        XCTAssertEqual(plays, 1)
+    }
+
     /// A page turned while the book is paused, as VoiceOver's Read All turns it, takes the book to the time the page's
     /// first sentence was heard.
     func testATurnedPageTakesTheBookToTheTimeOfItsFirstSentence() {
