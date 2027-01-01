@@ -60,19 +60,19 @@ enum RecordingEncoder {
     /// tagged with `title`. A file already at `destination` is replaced.
     /// Should the encoder still refuse the bit rate chosen, the take is
     /// encoded once more at the encoder's own.
-    /// - Throws: `RecordingEncodingError`; nothing is left at `destination`
-    ///   after a failure.
+    /// - Throws: `RecordingEncodingError`. A failed attempt removes its
+    ///   partial file and leaves any folder blocking the save alone.
     static func encode(take: URL, to destination: URL, title: String) async throws {
-        try? FileManager.default.removeItem(at: destination)
+        RecordingTakeFiles.remove(destination)
         do {
             do {
                 try await write(take: take, to: destination, title: title, choosingBitRate: true)
             } catch RecordingEncodingError.encodingFailed {
-                try? FileManager.default.removeItem(at: destination)
+                RecordingTakeFiles.remove(destination)
                 try await write(take: take, to: destination, title: title, choosingBitRate: false)
             }
         } catch {
-            try? FileManager.default.removeItem(at: destination)
+            RecordingTakeFiles.remove(destination)
             throw error
         }
     }
@@ -146,8 +146,8 @@ enum RecordingEncoder {
     ) async -> Bool {
         let chapters = chapters(for: markers, lasting: duration)
         guard !chapters.isEmpty else { return true }
-        try? FileManager.default.removeItem(at: scratch)
-        defer { try? FileManager.default.removeItem(at: scratch) }
+        RecordingTakeFiles.remove(scratch)
+        defer { RecordingTakeFiles.remove(scratch) }
         do {
             guard try await write(chapters, encoded, scratch, duration, title) else { return false }
             // Read back what the listener will hear before replacing a

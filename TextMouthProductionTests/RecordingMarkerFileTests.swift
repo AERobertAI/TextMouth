@@ -43,6 +43,42 @@ final class RecordingMarkerFileTests: XCTestCase {
         }
     }
 
+    /// Cleanup may remove a take and its own files. A folder at any of
+    /// their names, for example after a failed repair, is never ours.
+    func testCleanupLeavesFoldersAndAnUndeletedTakesMarkersAlone() async throws {
+        let files = FileManager.default
+        let take = try take(markers: [1, 2])
+        let markers = RecordingTakeFiles.markersURL(for: take.url)
+        let encoded = RecordingTakeFiles.encodingURL(for: take.url)
+        let scratch = RecordingTakeFiles.chapteredEncodingURL(for: take.url)
+        var random = SeededGenerator(state: 479)
+        for name in [take.url, markers, encoded, scratch].shuffled(using: &random) {
+            try files.createDirectory(at: name, withIntermediateDirectories: false)
+            let other = name.appendingPathComponent("Unrelated notes")
+            try Data([1]).write(to: other)
+
+            if name == take.url {
+                _ = try XCTUnwrap(RecordingTakeFiles.writeMarkers(take.markers, for: take.url))
+                RecordingTakeFiles.remove(take.url)
+                XCTAssertEqual(RecordingTakeFiles.markers(for: take.url), take.markers)
+                try files.removeItem(at: markers)
+            } else if name == markers {
+                try Data([2]).write(to: take.url)
+                RecordingTakeFiles.remove(take.url)
+                XCTAssertFalse(files.fileExists(atPath: take.url.path))
+            } else if name == scratch {
+                let written = await RecordingEncoder.addChapters(
+                    for: take.markers, to: encoded, through: scratch, lasting: take.duration, title: "Lessons"
+                ) { _, _, _, _, _ in false }
+                XCTAssertFalse(written)
+            } else {
+                RecordingTakeFiles.remove(name)
+            }
+            XCTAssertEqual(try Data(contentsOf: other), Data([1]))
+            try files.removeItem(at: name)
+        }
+    }
+
     /// FU168. A thousand markers used to replace the file a thousand
     /// times, serializing 500,500 numbers. Every append now extends the
     /// same file by the length of one line. Both apps read all of them.

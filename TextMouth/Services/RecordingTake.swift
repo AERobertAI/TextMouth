@@ -160,9 +160,12 @@ enum RecordingTakeFiles {
     /// encoding's removal leaves them, since its take may be kept for Save
     /// Again.
     static func remove(_ url: URL) {
-        try? FileManager.default.removeItem(at: url)
+        // A folder can occupy any of these names and block a save. Never
+        // remove its contents, or orphan a take by deleting its markers
+        // when the take itself could not be removed.
+        guard unlink(url.path) == 0 || errno == ENOENT else { return }
         if url.pathExtension.lowercased() == fileExtension {
-            try? FileManager.default.removeItem(at: markersURL(for: url))
+            unlink(markersURL(for: url).path)
         }
     }
 
