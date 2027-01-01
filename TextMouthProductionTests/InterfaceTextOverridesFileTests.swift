@@ -71,6 +71,22 @@ private func reason(
 // MARK: - The base rule
 
 final class InterfaceTextOverridesFileTests: XCTestCase {
+    /// A compact file made by hand fits exactly. Saving another language
+    /// may indent it on disk, but must leave its first language editable.
+    func testCompactLanguageStillFitsAfterAddingAnotherLanguage() throws {
+        let spanish = Data(#"{"languages":{"es":{"lines":{"common.sleepTimer":{"text":"Alarma","base":"Antes"}}}}}"#.utf8)
+        let english = try fileData(["common.sleepTimer": ["text": "Clock"]], language: "en", version: nil)
+        let limit = spanish.count
+        let both = try XCTUnwrap(InterfaceTextOverridesWriter.replacingLanguage("en", in: spanish, with: english, limit: limit))
+        let reference = try makeReference(language: "es")
+        let page = try XCTUnwrap(InterfaceTextOverridesWriter.languageOnly(in: both, reference: reference, limit: limit))
+        XCTAssertEqual(page, spanish, "Keep text before base even without indentation")
+        let edited = try XCTUnwrap(InterfaceTextOverridesWriter.replacingLanguage("es", in: both, with: page, limit: limit))
+        XCTAssertEqual(InterfaceTextOverridesFile.read(edited, reference: reference).lines, [
+            "es": ["common.sleepTimer": .plain("Alarma")], "en": ["common.sleepTimer": .plain("Clock")],
+        ])
+    }
+
     /// Compare a sequence of one-language saves, clears, rejected pastes
     /// and reopens against the last successful edit of each language.
     /// Region aliases must travel with the language shown in the editor.

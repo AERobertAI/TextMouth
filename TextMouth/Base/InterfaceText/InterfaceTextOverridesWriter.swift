@@ -33,7 +33,7 @@ package enum InterfaceTextOverridesWriter {
     package static func filled(existing: Data?, reference: InterfaceTextReference) -> Data? {
         let added = Node.object([("lines", lines(of: reference, own: [:], forExport: false))])
         guard let existing, !InterfaceTextOverridesFile.isBlank(existing) else {
-            return root(languages: [(reference.language, added)]).rendered
+            return root(languages: [(reference.language, added)]).rendered()
         }
         guard let parsed = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
               !hasUnknownVersion(parsed),
@@ -46,12 +46,12 @@ package enum InterfaceTextOverridesWriter {
     /// A bounded editor can show the current language on its own. Include
     /// all spellings the reader resolves to it, so an alias such as es-MX
     /// cannot shadow a line outside the part being edited.
-    package static func languageOnly(in existing: Data, reference: InterfaceTextReference) -> Data? {
+    package static func languageOnly(in existing: Data, reference: InterfaceTextReference, limit: Int? = nil) -> Data? {
         guard let parsed = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
               !hasUnknownVersion(parsed), let languages = parsed["languages"] as? [String: Any] else { return nil }
         let visible = languages.filter { InterfaceLanguage.carriedLanguage($0.key) == reference.language }
         if visible.isEmpty { return filled(existing: nil, reference: reference) }
-        return combined([:], languages: visible)
+        return combined([:], languages: visible, fitting: limit)
     }
 
     /// Replace only what a one-language editor showed, in the file as it
@@ -66,7 +66,7 @@ package enum InterfaceTextOverridesWriter {
                   !hasUnknownVersion(page), page.keys.allSatisfy({ $0 == "version" || $0 == "languages" }),
                   let changed = page["languages"] as? [String: Any],
                   changed.keys.allSatisfy({ InterfaceLanguage.carriedLanguage($0) == language }),
-                  combined([:], languages: changed).count <= limit else { return nil }
+                  combined([:], languages: changed, fitting: limit).count <= limit else { return nil }
             merged.merge(changed) { _, latest in latest }
         }
         return combined(parsed, languages: merged)
@@ -74,14 +74,22 @@ package enum InterfaceTextOverridesWriter {
 
     /// Retain the file's other top-level keys and the reader-friendly
     /// field order of every existing language, on both fill and Save.
-    private static func combined(_ parsed: [String: Any], languages: [String: Any], adding: (String, Node)? = nil) -> Data {
+    private static func combined(
+        _ parsed: [String: Any], languages: [String: Any], adding: (String, Node)? = nil, fitting limit: Int? = nil
+    ) -> Data {
         var kept = parsed
         kept["languages"] = nil
         kept["version"] = nil
         let others = kept.keys.sorted().map { ($0, Node(any: kept[$0] ?? NSNull())) }
         var all = languages.map { ($0.key, Node.existingLanguage($0.value, code: $0.key)) }
         if let adding { all.append(adding) }
-        return root(languages: all.sortedStably { $0.0 < $1.0 }, others: others).rendered
+        let sorted = all.sortedStably { $0.0 < $1.0 }
+        let ordered = root(languages: sorted, others: others).rendered()
+        guard let limit, ordered.count > limit else { return ordered }
+        // Only a one-language page has a limit. A hand-written file
+        // may fit without indentation and the optional version field.
+        // Keep the order a braille reader knows even in that case.
+        return Node.object([("languages", .object(sorted))]).rendered(compact: true)
     }
 
     /// Whether the file's `version` is one this TextMouth does not read: Edit leaves such a file as it is, and says so.
@@ -101,7 +109,7 @@ package enum InterfaceTextOverridesWriter {
     /// note, the person's own lines (`own`, by ID) in place of the pack's and marked `"changed": true`, and no `base`.
     package static func export(reference: InterfaceTextReference, own: [String: InterfaceTextEntry]) -> Data {
         let language = Node.object([("lines", lines(of: reference, own: own, forExport: true))])
-        return root(languages: [(reference.language, language)]).rendered
+        return root(languages: [(reference.language, language)]).rendered()
     }
 
     // MARK: - The lines
@@ -216,17 +224,20 @@ private indirect enum Node {
         })
     }
 
-    /// The UTF-8 bytes, with a line feed at the end.
-    var rendered: Data {
+    /// The UTF-8 bytes, normally with indentation and a final line feed.
+    func rendered(compact: Bool = false) -> Data {
         var out = ""
-        write(into: &out, depth: 0)
-        out += "\n"
+        write(into: &out, depth: 0, compact: compact)
+        if !compact { out += "\n" }
         return Data(out.utf8)
     }
 
-    private func write(into out: inout String, depth: Int) {
-        let inner = String(repeating: "  ", count: depth + 1)
-        let outer = String(repeating: "  ", count: depth)
+    /// Compact JSON changes only whitespace outside strings.
+    private func write(into out: inout String, depth: Int, compact: Bool) {
+        let inner = compact ? "" : String(repeating: "  ", count: depth + 1)
+        let outer = compact ? "" : String(repeating: "  ", count: depth)
+        let newline = compact ? "" : "\n"
+        let comma = compact ? "," : ",\n"
         switch self {
         case .string(let text): out += Self.quoted(text)
         case .int(let number): out += String(number)
@@ -235,20 +246,20 @@ private indirect enum Node {
         case .null: out += "null"
         case .array(let items):
             guard !items.isEmpty else { out += "[]"; return }
-            out += "[\n"
+            out += compact ? "[" : "[\n"
             for (index, item) in items.enumerated() {
                 out += inner
-                item.write(into: &out, depth: depth + 1)
-                out += index == items.count - 1 ? "\n" : ",\n"
+                item.write(into: &out, depth: depth + 1, compact: compact)
+                out += index == items.count - 1 ? newline : comma
             }
             out += outer + "]"
         case .object(let members):
             guard !members.isEmpty else { out += "{}"; return }
-            out += "{\n"
+            out += compact ? "{" : "{\n"
             for (index, member) in members.enumerated() {
-                out += inner + Self.quoted(member.0) + ": "
-                member.1.write(into: &out, depth: depth + 1)
-                out += index == members.count - 1 ? "\n" : ",\n"
+                out += inner + Self.quoted(member.0) + (compact ? ":" : ": ")
+                member.1.write(into: &out, depth: depth + 1, compact: compact)
+                out += index == members.count - 1 ? newline : comma
             }
             out += outer + "}"
         }

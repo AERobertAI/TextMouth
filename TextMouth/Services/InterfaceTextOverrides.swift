@@ -359,18 +359,19 @@ final class InterfaceTextOverrides: ObservableObject {
             if DatalessFiles.isDownloadRefusal(error) { return .leftAsItIs }
             guard isMissingFile(error) else { return .failed(error.logSummary) }
         }
-        // A whole-file draft already contains the lines it was edited
-        // against. Adding another language now would change its baseline.
-        if scope == .whole, let existing {
-            return InterfaceTextOverridesWriter.hasUnknownVersion(existing) ? .unknownVersion : .leftAsItIs
+        let oneLanguage = scope == .languageOnly || (scope == .automatic && (existing?.count ?? 0) > (limit ?? .max))
+        if !oneLanguage, let existing {
+            if InterfaceTextOverridesWriter.hasUnknownVersion(existing) { return .unknownVersion }
+            // A whole-file draft already contains the lines it was edited
+            // against. Adding another language now would change its baseline.
+            if scope == .whole { return .leftAsItIs }
         }
         guard let reference = engine.reference(language: language) else { return .leftAsItIs }
-        if scope == .languageOnly || (existing?.count ?? 0) > (limit ?? .max) {
-            guard let existing, let page = InterfaceTextOverridesWriter.languageOnly(in: existing, reference: reference)
+        if oneLanguage {
+            guard let existing, let page = InterfaceTextOverridesWriter.languageOnly(in: existing, reference: reference, limit: limit)
             else { return .failed("the language could not be read for the editor") } // l10n: no (debug log text)
             return .languageOnly(page)
         }
-        if let existing, InterfaceTextOverridesWriter.hasUnknownVersion(existing) { return .unknownVersion }
         guard let data = InterfaceTextOverridesWriter.filled(existing: existing, reference: reference) else { return .leftAsItIs }
         // Check before writing. Even opening a new language for the first
         // time must leave all previously editable languages reachable.
@@ -378,7 +379,7 @@ final class InterfaceTextOverrides: ObservableObject {
             // Project the original where possible, retaining the person's
             // regional spelling of the language without adding a duplicate.
             guard let existing, !InterfaceTextOverridesFile.isBlank(existing) else { return .languageOnly(data) }
-            guard let page = InterfaceTextOverridesWriter.languageOnly(in: existing, reference: reference)
+            guard let page = InterfaceTextOverridesWriter.languageOnly(in: existing, reference: reference, limit: limit)
             else { return .leftAsItIs }
             return .languageOnly(page)
         }

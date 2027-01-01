@@ -94,7 +94,7 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
     /// read-only froze the app (B75). Exercise all clients of the same field.
     func testEditingEndsOnlyWhenTheDocumentStartsClosing() async throws {
         try TestMachine.skipUnlessGitHubRunner("UIKit editor input")
-        let kinds: [PhoneFileEditorDocument.Kind] = [.bookText(UUID()), .manifest(UUID()), .interfaceText, .cleanupRules]
+        let kinds: [PhoneFileEditorDocument.Kind] = [.bookText(UUID()), .manifest(UUID()), .interfaceText, .interfaceLanguage("es"), .cleanupRules]
         for kind in kinds {
             let view = UITextView(usingTextLayoutManager: true)
             let box = PhoneEditableTextBox()
