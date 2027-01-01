@@ -236,12 +236,18 @@ final class RecordingMarkerTests: XCTestCase {
         let held = folder.appendingPathComponent("Take 2026-10-04 06.31.12 BBBBBBBB.caf")
         try RecordingAudioFixtures.writeTake(to: left, duration: 1)
         try RecordingAudioFixtures.writeTake(to: held, duration: 1)
+        // A second name for the live punch-in must not get a Save or
+        // Discard button. A folder with a take's extension is no take.
+        let link = folder.appendingPathComponent("Linked recording.caf")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: held)
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("Notes.caf"), withIntermediateDirectories: false)
 
         let offered = await RecordingTakeFiles.readLeftBehind(in: folder, inUse: { [held.standardizedFileURL] })
 
         XCTAssertEqual(offered.map(\.url.lastPathComponent), [left.lastPathComponent])
         let nothingHeld = await RecordingTakeFiles.readLeftBehind(in: folder, inUse: { [] })
         XCTAssertEqual(nothingHeld.count, 2)
+        XCTAssertEqual(nothingHeld.map(\.url.lastPathComponent), [left.lastPathComponent, held.lastPathComponent])
     }
 
     // MARK: - The Record Screen

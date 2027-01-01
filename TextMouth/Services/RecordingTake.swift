@@ -273,6 +273,9 @@ enum RecordingTakeFiles {
             .filter { !$0.hasPrefix(".") && ($0 as NSString).pathExtension.lowercased() == fileExtension }
             .sortedStably()
             .map { folder.appendingPathComponent($0) }
+            // A link may name a live punch-in, and a directory or pipe
+            // is never a take. Check the entry before opening it as audio.
+            .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true }
             .filter { !ownedPaths.contains(path(of: $0)) }
             .map { RecoveredTake(url: $0, startedAt: startDate(of: $0), duration: duration(of: $0), markers: markers(for: $0)) }
             .sortedStably { $0.startedAt < $1.startedAt }
