@@ -115,10 +115,8 @@ enum AudioEditBookRender {
         let appliedEditCount: Int
         /// Names this render of one track even when the folder's checksum stays the same.
         var checksum: String?
-        /// Whether the file was written without the chapter markers the
-        /// render had for it (`AudioEditRenderer.Outcome`), which the save
-        /// then says.
-        var chapterMarkersLeftOut = false
+        /// The marker loss to report once the new audio is in place.
+        var chapterLoss: AudioEditRenderer.ChapterLoss?
         /// The clock that actually rendered the file, before publishing.
         var sectionClock: AudioSectionClock?
         /// The exact route, also kept with the unfinished-save note.
@@ -301,7 +299,7 @@ enum AudioEditBookRender {
             rendered: true,
             appliedEditCount: renderedIDs.count,
             checksum: rendered.checksum,
-            chapterMarkersLeftOut: outcome.chapterMarkersLeftOut, sectionClock: timeline.sectionClock
+            chapterLoss: outcome.chapterLoss, sectionClock: timeline.sectionClock
         )
     }
 

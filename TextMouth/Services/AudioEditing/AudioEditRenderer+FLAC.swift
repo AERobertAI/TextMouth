@@ -20,17 +20,18 @@ extension AudioEditRenderer {
         let settings = AudioRenderSettings.make(.flac, for: sources.base)
         let pieces = try await RenderInput(timeline, sources: sources, to: destination, bookLimit: shortfall)
         try? FileManager.default.removeItem(at: destination)
-        try await writeFLAC(
-            to: destination, settings: settings, metadata: metadata,
-            chapters: chapterList(of: timeline, leadingTitle: metadata.title)
-        ) { consume in
+        let chapters = chapterList(of: timeline, leadingTitle: metadata.title)
+        try await writeFLAC(to: destination, settings: settings, metadata: metadata, chapters: chapters) { consume in
             try await readStretches(
                 pieces, timelineRate: timeline.sampleRate, settings: settings,
                 fillingUpTo: shortfall, progress: progress, consume: consume
             )
             return nil
         }
-        return Outcome(frames: timeline.length, copiedSamples: false)
+        return Outcome(
+            frames: timeline.length, copiedSamples: false,
+            chapterLoss: ChapterLoss(keeping: FLACTag.maximumChapters, of: chapters.count)
+        )
     }
 
     /// Feed the same integer samples to the same FLAC writer for an edit,

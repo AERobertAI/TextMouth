@@ -124,7 +124,7 @@ extension AudioEditorModel {
         let detail = AudioEditorWording.savingDetail(duration, format: format.map(AudioEditorWording.formatName))
             + chapterWarning(for: format)
         let fileBefore = session.audioFile
-        let markerCount = chapters.count
+        let markerCount = session.timeline.chapters.count
         let cancellation = ImportCancellation()
         if session.timeline.sectionClock != nil { sectionSave = cancellation }
         defer { sectionSave = nil }
@@ -139,8 +139,8 @@ extension AudioEditorModel {
             await loadPreview()
             // A file written in a format of another extension has a new name.
             let renamed = outcome.audioFile == fileBefore ? nil : (outcome.audioFile as NSString).lastPathComponent
-            announce(AudioEditorWording.saved(outcome.duration, renamedTo: renamed)
-                + markersLeftOut(outcome.chapterMarkersLeftOut, count: markerCount))
+            let saved = AudioEditorWording.saved(outcome.duration, renamedTo: renamed)
+            announce(AudioEditorWording.reporting(outcome.chapterLoss, markers: markerCount, result: saved))
             return true
         } catch is CancellationError {
             endProgress(success: false)
@@ -177,15 +177,9 @@ extension AudioEditorModel {
     /// of a file in `format`, which has no place for them; empty when there
     /// are none, or the file keeps them, or the format isn't known.
     func chapterWarning(for format: AudioRenderFormat?) -> String {
-        guard let format, !chapters.isEmpty, !format.holdsChapterMarkers else { return "" }
-        return " " + AudioEditorWording.chaptersLeftOut(chapters.count, format: AudioEditorWording.formatName(format))
-    }
-
-    /// The sentence, after a space, saying a file was written without its
-    /// `count` chapter markers, when `leftOut` (FMT11); empty otherwise.
-    func markersLeftOut(_ leftOut: Bool, count: Int) -> String {
-        guard leftOut, count > 0 else { return "" }
-        return " " + AudioEditorWording.chapterMarkersNotWritten(count)
+        let count = session.timeline.chapters.count
+        guard let format, count > 0, !format.holdsChapterMarkers else { return "" }
+        return " " + AudioEditorWording.chaptersLeftOut(count, format: AudioEditorWording.formatName(format))
     }
 
     // MARK: Exporting
@@ -209,7 +203,8 @@ extension AudioEditorModel {
         do {
             let outcome = try await session.export(to: url, as: format, replacing: approved, progress: progressReporter())
             endProgress(success: true)
-            announce(exportLabelsIfAsked(beside: url) + markersLeftOut(outcome.chapterMarkersLeftOut, count: chapters.count))
+            let exported = exportLabelsIfAsked(beside: url)
+            announce(AudioEditorWording.reporting(outcome.chapterLoss, markers: session.timeline.chapters.count, result: exported))
         } catch {
             DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the audio couldn't be exported (\(AudioEditorLauncher.describe(error)))")
             endProgress(success: false)

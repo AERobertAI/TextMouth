@@ -614,8 +614,8 @@ final class AudioEditSession: ObservableObject {
     /// Render under a private name, even for a new file. Only a Mac save
     /// panel can authorize replacement. Nothing found later at the chosen
     /// name grants permission (B253, B469).
-    /// - Returns: what the render wrote, which says whether a WAVE, AIFF, or
-    ///   CAF file was left without its chapter markers.
+    /// - Returns: what the render wrote, including any chapter markers it
+    ///   had to leave out.
     /// - Throws: `AudioEditError.mp3NeedsFFmpeg` for MP3 with neither
     ///   encoder, or the render's errors.
     @discardableResult

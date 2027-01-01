@@ -143,6 +143,44 @@ final class AudioSectionSaveTests: XCTestCase {
         }
     }
 
+    /// Use the list the encoder actually receives, including a chapter
+    /// added for sound before the first marker. Count only real losses.
+    func testLimitedChapterTagsReportExactlyWhatWasLeftOut() async throws {
+        let (_, book, package) = try sectionBook()
+        let original = book.bookFileURL.appendingPathComponent("a.wav")
+        let base = try await AudioEditBase.load(original, name: "a.wav")
+        let sources = AudioEditComposition.Sources(base: base, package: package, scratch: package)
+        for format in [AudioExportFormat.mp3, .flac] {
+            let limit = try XCTUnwrap(format.mostChapters)
+            for (count, offset) in [(limit, 0), (limit + 1, 0), (limit, 1), (limit + 2, 1)] {
+                let chapters = (0..<count).map { index in
+                    AudioEditTimeline.Chapter(frame: Int64((index + offset) * 16), title: "Entry \(index)")
+                }
+                let timeline = AudioEditTimeline(sampleRate: base.sampleRate, baseFrames: base.frames, chapters: chapters)
+                let output = package.appendingPathComponent("Copy-\(count)-\(offset).\(format.fileExtension)")
+                let outcome = try await AudioEditRenderer.render(
+                    timeline, sources: sources, to: output, format: format.renderFormat,
+                    metadata: AudioRenderMetadata(title: "Opening", author: nil)
+                )
+                let total = count + offset
+                let written = try await AudioEditBase.load(output, name: output.lastPathComponent)
+                XCTAssertEqual(written.chapters.count, limit, output.lastPathComponent)
+                XCTAssertEqual(written.chapters.first?.title, offset == 0 ? "Entry 0" : "Opening")
+                XCTAssertEqual(written.chapters.last?.title, "Entry \(limit - 1 - offset)")
+                if total == limit {
+                    XCTAssertNil(outcome.chapterLoss)
+                } else {
+                    XCTAssertEqual(outcome.chapterLoss?.kept, limit)
+                    XCTAssertEqual(outcome.chapterLoss?.total, total)
+                    let result = AudioEditorWording.reporting(outcome.chapterLoss, markers: count, result: "Done.")
+                    let omitted = total - limit
+                    let phrase = omitted == 1 ? "1 chapter marker was" : "\(omitted) chapter markers were"
+                    XCTAssertEqual(result, "\(phrase) left out because the file reached its chapter limit. Done.")
+                }
+            }
+        }
+    }
+
     /// Simulate a provider taking the name at every boundary, including
     /// inside the final delivery. Nothing in the source book is a receipt
     /// for an export. Even after a refusal it must still be editable (B469).

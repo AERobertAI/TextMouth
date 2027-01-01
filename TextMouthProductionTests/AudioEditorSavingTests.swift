@@ -205,6 +205,38 @@ final class AudioEditorSavingTests: XCTestCase {
         XCTAssertEqual(saved.map(\.title), [], "the saved WAVE file's one marker makes no chapters of its own")
     }
 
+    /// Save and Export lead with the actual loss, even when the file is
+    /// reloaded with only its first 255 chapters (B470).
+    func testChapterLimitLeadsTheSaveAndExportAnnouncements() async throws {
+        let fixture = try AudioEditorTestBook.make(named: "Index.mp3", for: self) { url in
+            try AudioTestFixtures.writeToneMP3(to: url)
+        }
+        try fixture.changeEdits { list in
+            for index in 0...MP3Tag.maximumChapters {
+                list.record(.setChapter(at: Double(index) / 100, title: "Entry \(index)"), at: Date())
+            }
+        }
+        let harness = try await EditorHarness.open(fixture, for: self)
+        let model = harness.model
+        let folder = try makeSandboxDirectory("chapter-limit")
+        let target = folder.appendingPathComponent("Copy.mp3")
+        let warning = "1 chapter marker was left out because the file reached its chapter limit."
+        XCTAssertEqual(model.chapters.count, 256)
+        await model.export(as: .mp3, to: target)
+        XCTAssertEqual(harness.announcements.sentences.last, warning + " Exported “Copy.mp3”.")
+        XCTAssertEqual(model.chapters.count, 256)
+        let copy = try await AudioEditBase.load(target, name: target.lastPathComponent)
+        XCTAssertEqual(copy.chapters.count, 255)
+        XCTAssertEqual(copy.chapters.last?.title, "Entry 254")
+
+        let saved = await model.save()
+        XCTAssertTrue(saved, model.lastMessage)
+        XCTAssertTrue(model.lastMessage.hasPrefix(warning + " Saved."), model.lastMessage)
+        XCTAssertEqual(harness.announcements.sentences.last, model.lastMessage)
+        let book = try await AudioEditBase.load(fixture.book.bookFileURL, name: "Index.mp3")
+        XCTAssertEqual(book.chapters, copy.chapters)
+    }
+
     /// A file written without the chapter markers it should hold says so,
     /// rather than "Exported" alone (FMT11): here a WAVE file exported under
     /// a name the marker list never opens, so its markers are refused. A
@@ -223,7 +255,7 @@ final class AudioEditorSavingTests: XCTestCase {
             "Exported “Quay.bin”. Its chapter marker couldn't be written into the file, so it has none."
         )
         XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path), "the audio is written all the same")
-        XCTAssertEqual(model.markersLeftOut(false, count: 1), "")
+        XCTAssertEqual(AudioEditorWording.reporting(nil, markers: 1, result: "Done."), "Done.")
         XCTAssertEqual(model.chapterWarning(for: .pcmCAF), "")
         XCTAssertEqual(model.chapterWarning(for: .pcmWAV), "")
         XCTAssertEqual(
