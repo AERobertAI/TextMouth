@@ -467,21 +467,22 @@ final class LibrarySearchEngineTests: XCTestCase {
     func testALongMatchIsKeptByItsBeginning() throws {
         let chapter = "It began " + String(repeating: "é and so on ", count: 5_000) + "until the end."
         let library = try makeLibrary([("Long", chapter)])
+        let long = try library.book(0)
         let options = TextSearchOptions(matchCase: false, isRegularExpression: true)
         let query = "(?s)began.*end"
-        let match = try XCTUnwrap(search(query, options, in: library).results[library.books[0].id]?.matches.first)
+        let match = try XCTUnwrap(search(query, options, in: library).results[long.id]?.matches.first)
         XCTAssertEqual(match.matchedText, String(chapter.dropFirst(3).prefix(200)))
         XCTAssertEqual(match.contextSnippet, String(chapter.prefix(203)) + "...")
         XCTAssertEqual([match], oracle(query, options, markdown: chapter, title: "Long"))
 
         let request = LibrarySearchJumpRequest(
-            bookID: library.books[0].id, createdAt: Date(), query: query, options: options, chapterIndex: match.chapterIndex,
+            bookID: long.id, createdAt: Date(), query: query, options: options, chapterIndex: match.chapterIndex,
             characterOffset: match.characterOffset, globalOffset: match.globalOffset, matchedText: match.matchedText
         )
         XCTAssertTrue(LibrarySearchJumpPlace.holds(for: request, in: [chapter]))
         XCTAssertFalse(LibrarySearchJumpPlace.holds(for: request, in: [chapter.replacingOccurrences(of: "so on", with: "on")]))
 
-        let whole = try XCTUnwrap(search("(?s)began.{195}", options, in: library).results[library.books[0].id]?.matches.first)
+        let whole = try XCTUnwrap(search("(?s)began.{195}", options, in: library).results[long.id]?.matches.first)
         XCTAssertEqual(whole.matchedText.count, 200)
         XCTAssertEqual(whole.contextSnippet, String(chapter.prefix(233)) + "...")
     }

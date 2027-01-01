@@ -741,21 +741,21 @@ final class SyncSpaceCommandsTests: XCTestCase {
     /// second stays in the cloud (B444). What the listener asked for goes on, whatever the path costs.
     func testAKeptBookInTheQueueAsksForThePathAndTheChoiceAgain() async {
         for change in ["path", "choice", "asked for"] {
-            let books = [cloudTestBook("One"), cloudTestBook("Two")]
+            let first = cloudTestBook("One"), second = cloudTestBook("Two"), books = [first, second]
             let fixture = SpaceFixture(books: books, recorded: .inCloud)
             fixture.kept.setSyncedBooks(Set(books.map(\.id)))
-            fixture.fake.scriptDownload(of: books[0].id, steps: [], holdsOpen: true)
+            fixture.fake.scriptDownload(of: first.id, steps: [], holdsOpen: true)
             let task = change == "asked for" ? fixture.commands.download(books, in: fixture.model, from: nil)
                 : fixture.commands.downloadEvictedKeptBooks(in: fixture.model, afterSync: true)
-            let began = await eventually(timeout: 10) { fixture.fake.downloadsStarted == [books[0].id] }
+            let began = await eventually(timeout: 10) { fixture.fake.downloadsStarted == [first.id] }
             XCTAssertTrue(began, change)
 
-            if change == "choice" { fixture.kept.setSyncedBooks([books[0].id]) } else { fixture.costly.value = true }
-            fixture.fake.finishHeldDownload(of: books[0].id)
+            if change == "choice" { fixture.kept.setSyncedBooks([first.id]) } else { fixture.costly.value = true }
+            fixture.fake.finishHeldDownload(of: first.id)
             await task?.value
 
-            XCTAssertEqual(fixture.states.state(of: books[0].id), .downloaded, change)
-            XCTAssertEqual(fixture.states.state(of: books[1].id), change == "asked for" ? .downloaded : .inCloud, change)
+            XCTAssertEqual(fixture.states.state(of: first.id), .downloaded, change)
+            XCTAssertEqual(fixture.states.state(of: second.id), change == "asked for" ? .downloaded : .inCloud, change)
             XCTAssertEqual(fixture.fake.downloadsStarted.count, change == "asked for" ? 2 : 1, change)
         }
     }
