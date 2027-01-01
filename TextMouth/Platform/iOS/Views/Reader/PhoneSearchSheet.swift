@@ -73,6 +73,8 @@ struct PhoneSearchSheet: View {
             .voiceOverLands(on: $fieldHasVoiceOver)
             .phoneSheetEscape { dismiss() }
             .navigationTitle(PhoneBookSearchVocabulary.title)
+            // Book Actions may have brought this book back over another.
+            .navigationSubtitle(reader.book.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 PhoneSheetButton(title: PhoneBookSearchVocabulary.backToBook, hint: BookSearchWording.backToBookHint) {

@@ -17,6 +17,8 @@ struct TranscriptDeletionRequest: Identifiable, Equatable {
     let book: Book
     /// Whether the user edited the transcript.
     let isEdited: Bool
+    /// Which files this answer can remove. A preview has no files.
+    var reviewed: TranscriptDeletion.Review?
 }
 
 /// Asking to replace an audiobook's transcript with one from a transcript
@@ -37,6 +39,8 @@ struct TranscriptAttachRequest: Identifiable, Equatable {
     let isEdited: Bool
     /// Whether the transcript the book has was cleaned up.
     let isCleanedUp: Bool
+    /// The transcript this question described, even if another arrives.
+    var reviewed: TranscriptStore.Revision = .missing
 
     /// The file's name, as the confirmation and VoiceOver say it: never a
     /// path.
@@ -66,6 +70,9 @@ struct TranscriptionNotice: Identifiable, Equatable {
 final class TranscriptionPresenter: ObservableObject {
     /// The Transcribe Audio sheet showing, or nil.
     @Published var sheet: TranscriptionSheetModel?
+    /// The listener can accept several offers in one import sheet. Keep
+    /// each for this window until its own Transcribe Audio sheet can open.
+    private var acceptedOfferBookIDs: ArraySlice<UUID> = []
     /// The Clean Up sheet showing, or nil.
     @Published var cleanup: TranscriptCleanupSheetModel?
     /// The confirmation before deleting a transcript, while it shows.
@@ -144,6 +151,31 @@ final class TranscriptionPresenter: ObservableObject {
         guard let bookID = askedBookID.withLock({ $0 }) else { return }
         Task { @MainActor in
             TranscriptAttachments.shared.end(bookID)
+        }
+    }
+
+    /// Take an answer even while another question or sheet is on screen.
+    func acceptOffer(_ acceptance: TranscriptionOfferAcceptance) {
+        acceptedOfferBookIDs.append(acceptance.bookID)
+    }
+
+    /// Let the closing sheet go first. Check again on the presentation
+    /// turn, so two dismissals cannot spend two answers on one sheet.
+    /// Skip books removed in the meantime, looking each up where it is now.
+    func showAcceptedOffer(
+        in library: LibraryViewModel, window: PlatformWindow?,
+        presenting: @escaping @MainActor (UUID) -> Void = { _ in }
+    ) {
+        guard !acceptedOfferBookIDs.isEmpty else { return }
+        DispatchQueue.main.async { [weak self, weak library, weak window] in
+            guard let self, let library, library.importDecisions.isEmpty, !isShowingAny else { return }
+            while let bookID = acceptedOfferBookIDs.popFirst() {
+                if acceptedOfferBookIDs.isEmpty { acceptedOfferBookIDs = [] }
+                guard let book = library.bookByID(bookID) else { continue }
+                presenting(bookID)
+                transcribe([book], library: library, window: window, startsAtOnce: true)
+                return
+            }
         }
     }
 
@@ -246,16 +278,26 @@ final class TranscriptionPresenter: ObservableObject {
             )
             return
         }
-        var isEdited = false
-        if case .found(let transcript) = await services.readTranscript(book) {
-            isEdited = transcript.editedAt != nil
+        // Take an edit saved before the command so the question can say
+        // that it goes too, and so does one that can't be taken: it must not
+        // keep a transcript that the listener wants gone. A save after this
+        // look needs a new question.
+        let sessions = library.textEditSessions
+        let (holdsEdit, reviewed) = await OffMainWork.run { () -> (Bool, TranscriptDeletion.Review) in
+            var holdsEdit = false
+            if case .hold = sessions.settlePendingEdit(of: book) { holdsEdit = true }
+            return (holdsEdit, TranscriptDeletion.Review(in: book.tmbDirectory))
+        }
+        var isEdited = holdsEdit
+        if case .found(let transcript) = await services.readTranscript(book).lookup, transcript.editedAt != nil {
+            isEdited = true
         }
         // Asked once, even when the command came twice while the
         // transcript was read.
         guard deletion == nil else { return }
         deletionLibrary = library
         deletionWindow = window
-        deletion = TranscriptDeletionRequest(book: book, isEdited: isEdited)
+        deletion = TranscriptDeletionRequest(book: book, isEdited: isEdited, reviewed: reviewed)
     }
 
     /// Deletes the transcript the confirmation named, once the user has
@@ -263,7 +305,7 @@ final class TranscriptionPresenter: ObservableObject {
     /// The row stops saying "Transcribed", an open reader of the book stops
     /// showing the text, and VoiceOver hears it; a failure says why.
     func deleteConfirmed(_ request: TranscriptDeletionRequest) async {
-        guard let library = deletionLibrary else { return }
+        guard let library = deletionLibrary, let reviewed = request.reviewed else { return }
         let window = deletionWindow
         let services = services()
         if deletion?.id == request.id {
@@ -275,11 +317,17 @@ final class TranscriptionPresenter: ObservableObject {
         defer { TranscriptStore.rewriting.release([book.id]) }
         // The transcript's text goes with it: an edit of it is no longer
         // taken. An edit saved but not yet checked is taken first, and the
-        // session ends; if the deletion fails, the session begins again, so
-        // the user's later saves are still taken.
+        // session ends. Resume only if the primary transcript stayed.
         let wasEditing = await services.pauseTextEdit(book)
+        let remove = services.removeTranscriptFile
+        let deleted = TranscriptionWording.deleted(bookTitle: book.title)
+        var incomplete: Error?
         do {
-            _ = try await OffMainWork.runThrowing { try TranscriptStore.delete(for: book) }
+            _ = try await OffMainWork.runThrowing {
+                try TranscriptStore.delete(for: book, reviewed: reviewed, remove: remove)
+            }
+        } catch let error as TranscriptDeletion.Incomplete {
+            incomplete = error.cause
         } catch {
             if wasEditing { await services.resumeTextEdit(book) }
             notice = TranscriptionNotice(
@@ -290,7 +338,14 @@ final class TranscriptionPresenter: ObservableObject {
         }
         services.transcribedBooks.record(book.id, isTranscribed: false)
         library.bookUpdates.transcriptReplaced(bookID: book.id, with: nil)
-        services.announce(TranscriptionWording.deleted(bookTitle: book.title), window)
+        if let incomplete {
+            notice = TranscriptionNotice(
+                title: TranscriptionWording.deleteNoticeTitle,
+                message: SentenceWording.joined([deleted, incomplete.localizedDescription])
+            )
+        } else {
+            services.announce(deleted, window)
+        }
     }
 
     // MARK: Attach Transcript
@@ -414,10 +469,10 @@ final class TranscriptionPresenter: ObservableObject {
         // What the book has: a transcript only in iCloud is neither read nor
         // replaced unseen, and a text only there is never written over
         // (`TranscriptStore.install`), so each waits for the book's download.
-        let lookup = await services.readTranscript(book)
+        let review = await services.readTranscript(book)
         let found: Transcript?
         let asksFirst: Bool
-        switch lookup {
+        switch review.lookup {
         case .inCloud:
             showAttachFailure(TranscriptionWording.transcriptInCloud, fileAt: url, to: book)
             return
@@ -440,7 +495,7 @@ final class TranscriptionPresenter: ObservableObject {
             return
         }
         guard asksFirst else {
-            await saveAttachment(document, from: url, to: book, library: library, window: window)
+            await saveAttachment(document, from: url, to: book, reviewed: review.revision, library: library, window: window)
             return
         }
         attachLibrary = library
@@ -450,7 +505,8 @@ final class TranscriptionPresenter: ObservableObject {
             fileURL: url,
             document: document,
             isEdited: found?.editedAt != nil,
-            isCleanedUp: found?.cleanedUp != nil
+            isCleanedUp: found?.cleanedUp != nil,
+            reviewed: review.revision
         )
         isAsking = true
     }
@@ -471,7 +527,10 @@ final class TranscriptionPresenter: ObservableObject {
         attachments.begin(request.book.id)
         defer { attachments.end(request.book.id) }
         guard let library = attachLibrary else { return }
-        await saveAttachment(request.document, from: request.fileURL, to: request.book, library: library, window: attachWindow)
+        await saveAttachment(
+            request.document, from: request.fileURL, to: request.book, reviewed: request.reviewed,
+            library: library, window: attachWindow
+        )
     }
 
     /// Saves `document`, read from the file at `url`, as the transcript of
@@ -492,6 +551,7 @@ final class TranscriptionPresenter: ObservableObject {
         _ document: TimedTextDocument,
         from url: URL,
         to requested: Book,
+        reviewed: TranscriptStore.Revision,
         library: LibraryViewModel,
         window: PlatformWindow?
     ) async {
@@ -530,7 +590,9 @@ final class TranscriptionPresenter: ObservableObject {
         let wasEditing = await services.pauseTextEdit(book)
         let installation: TranscriptInstallation
         do {
-            installation = try await OffMainWork.runThrowing { try TranscriptStore.install(transcript, for: book) }
+            installation = try await OffMainWork.runThrowing {
+                try TranscriptStore.install(transcript, for: book, reviewed: reviewed)
+            }
         } catch {
             if wasEditing { await services.resumeTextEdit(book) }
             showAttachFailure(error.localizedDescription, fileAt: url, to: book)
@@ -679,11 +741,17 @@ struct LibraryTranscriptionSupport: ViewModifier {
         content
             .modifier(TranscriptionPresentation(presenter: presenter))
             .onReceive(library.acceptedTranscriptionOffers) { acceptance in
-                // The offer's own sheet, pressing Transcribe for the user
-                // once it can: the same process as the command's.
-                guard LibraryWindowRouter.shared.asks(hostWindow, for: acceptance.origin),
-                      let book = library.bookByID(acceptance.bookID) else { return }
-                presenter.transcribe([book], library: library, window: hostWindow, startsAtOnce: true)
+                guard LibraryWindowRouter.shared.asks(hostWindow, for: acceptance.origin) else { return }
+                presenter.acceptOffer(acceptance)
+                presenter.showAcceptedOffer(in: library, window: hostWindow)
+            }
+            // The final answer can be Not Now. Let earlier yeses through
+            // once the questions end, then one after each dialog closes.
+            .onReceive(library.$importDecisions) { questions in
+                if questions.isEmpty { presenter.showAcceptedOffer(in: library, window: hostWindow) }
+            }
+            .onChange(of: presenter.isShowingAny) { _, showing in
+                if !showing { presenter.showAcceptedOffer(in: library, window: hostWindow) }
             }
             // The rows' facts their packages hold: which audiobooks have a
             // transcript (FR05), and which play a folder of tracks, whose

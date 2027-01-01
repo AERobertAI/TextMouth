@@ -83,7 +83,7 @@ extension AudioEditorModel {
             .dropFirst()
             .sink { [weak self] state in
                 // Published before the change: let it land, then respond.
-                Task { @MainActor in self?.recorderChanged(to: state) }
+                Task { @MainActor in await self?.recorderChanged(to: state) }
             }
             .store(in: &recorderSubscriptions)
         // The time and level the status line shows while recording.
@@ -153,22 +153,12 @@ extension AudioEditorModel {
             try? await Task.sleep(for: lead)
             await countIn()
         }
-        switch recorder.service.state {
-        case .recording:
-            if punchIn == punch {
-                punchIn?.isRecording = true
-            } else {
-                // Cancelled during the count-in, or the window closed: the
-                // take that began is discarded at once.
-                await recorder.service.stop()
-                recorder.service.discard()
-            }
-        case .failed(let failure, _):
-            punchIn = nil
-            recorder.service.reset()
-            announce(failure.errorDescription ?? "")
-        default:
-            break
+        if punchIn == punch, recorder.service.isRecording {
+            punchIn?.isRecording = true
+        } else {
+            // A capture event may have started closing the file before
+            // start returned (B462). The editor still owns its result.
+            await finishPunchIn(punch)
         }
     }
 
@@ -178,7 +168,17 @@ extension AudioEditorModel {
         guard var punch = punchIn, punch.isRecording else { return }
         punch.isRecording = false
         punchIn = punch
+        await finishPunchIn(punch)
+    }
+
+    /// One owner finishes each punch, whether Stop or capture ended it.
+    /// Clear Selection or closing while starting or stopping cancels it.
+    private func finishPunchIn(_ punch: AudioEditorPunchIn) async {
         await recorder.service.stop()
+        guard punchIn == punch else {
+            recorder.service.discard()
+            return
+        }
         switch recorder.service.state {
         case .finished(let take):
             await keep(take, for: punch)
@@ -195,25 +195,22 @@ extension AudioEditorModel {
     /// Discards the take under way, saying so.
     func cancelPunchIn() async {
         guard let punch = punchIn else { return }
-        punchIn = AudioEditorPunchIn(range: punch.range, place: punch.place, microphone: punch.microphone, isRecording: false)
-        if recorder.service.isRecording {
+        // A start or stop already under way will see the cancellation.
+        // Otherwise keep the editor busy until the microphone is free.
+        if punch.isRecording {
+            punchIn?.isRecording = false
             await recorder.service.stop()
+            recorder.service.discard()
         }
-        recorder.service.discard()
-        endPunchIn(saying: AudioEditorWording.punchInDiscarded)
+        clearPunchIn()
+        announce(AudioEditorWording.punchInDiscarded)
     }
 
     /// Discards a take under way as the window closes, without waiting.
     func abandonPunchIn() {
-        guard punchIn != nil else { return }
+        guard let punch = punchIn else { return }
         punchIn = nil
-        let service = recorder.service
-        Task { @MainActor in
-            if service.isRecording {
-                await service.stop()
-            }
-            service.discard()
-        }
+        if punch.isRecording { Task { await finishPunchIn(punch) } }
     }
 
     /// What Where Am I says while recording: the time recorded and the
@@ -231,29 +228,21 @@ extension AudioEditorModel {
 
     /// Responds to the recorder: a take that ended on its own while
     /// recording, as a lost microphone ends one, is said and kept.
-    private func recorderChanged(to state: RecordingService.State) {
+    private func recorderChanged(to state: RecordingService.State) async {
         // A state already left, or a take this model is stopping itself,
         // needs nothing more.
-        guard recorder.service.state == state, let punch = punchIn, punch.isRecording else { return }
-        guard case .failed(let failure, let take) = state else { return }
-        var stopped = punch
-        stopped.isRecording = false
-        punchIn = stopped
-        announce(failure.errorDescription ?? "")
-        if let take {
-            Task { await keep(take, for: stopped) }
-        } else {
-            endPunchIn(saying: nil)
-        }
+        guard case .failed = state, recorder.service.state == state else { return }
+        await stopPunchIn()
     }
 
     /// Puts `take` in the audio as `punch` asked, through the edit session,
     /// which keeps it in the book's package; the new audio is selected. The
     /// take's own file goes once the edit holds it.
     private func keep(_ take: RecordedTake, for punch: AudioEditorPunchIn) async {
-        // The take is the editor's now; the recorder can start another.
-        recorder.service.reset()
-        punchIn = nil
+        // Keep recovery from offering the file for discard while the edit
+        // copies it. A failed edit releases the original to recovery.
+        defer { recorder.service.reset() }
+        clearPunchIn()
         let place = punch.place
         let outcome: AudioEditorEditOutcome?
         if let range = punch.range {
@@ -276,9 +265,16 @@ extension AudioEditorModel {
         }
     }
 
+    /// Reconcile the picker with any microphone change that came while
+    /// the editor still had to show the input the punch-in started on.
+    private func clearPunchIn() {
+        punchIn = nil
+        refreshMicrophones()
+    }
+
     /// Ends the punch-in with nothing kept, saying `sentence` when given.
     private func endPunchIn(saying sentence: String?) {
-        punchIn = nil
+        clearPunchIn()
         recorder.service.reset()
         if let sentence, !sentence.isEmpty {
             announce(sentence)

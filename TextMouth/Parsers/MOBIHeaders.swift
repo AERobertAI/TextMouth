@@ -76,7 +76,11 @@ package struct MOBIHeaders {
     package enum EXTHType {
         package static let author = 100
         package static let publisher = 101
+        package static let description = 103
         package static let isbn = 104
+        package static let subject = 105
+        package static let publicationDate = 106
+        package static let contributor = 108
         package static let kf8Boundary = 121
         package static let title = 503
         package static let language = 524

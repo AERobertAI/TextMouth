@@ -29,13 +29,16 @@ struct SyncDeviceState: Codable, Equatable, Sendable {
     var recordedRuleLists: [String]?
 }
 
-/// Each other device's last `seq` this device has merged (`cursors.json`).
+/// Each other device's last `seq` this device has merged: in `registers.json`, and in `cursors.json` for TextMouth 0.6.21 and
+/// earlier.
 struct SyncCursors: Codable, Equatable, Sendable {
     /// Device ID to the last `seq` merged from it.
     var merged: [String: Int] = [:]
     /// The devices whose files were read with what belongs to an episode (FR56). TextMouth 0.6.19 and earlier left those
     /// entries out, and wrote no such list (`SyncReader.readAgain`).
     var withEpisodes: Set<String>?
+    /// Whether `registers.json` was saved with these. A file there without any is then older, and they don't count (B485).
+    var areInRegisters: Bool?
 }
 
 /// The files a device keeps for itself in `Sync/<store id>/` of its data
@@ -196,8 +199,8 @@ struct SyncLocalFiles: Sendable {
     /// Saves the device's state.
     func saveDevice(_ state: SyncDeviceState) throws { try write(state, to: deviceURL) }
 
-    /// The clock, or a new one for `device`.
-    func loadClock(device: String) -> SyncClock { read(SyncClock.self, at: clockURL) ?? SyncClock(device: device) }
+    /// The clock of `device`. An older file put back can be of the ID this device had before: only its time counts.
+    func loadClock(device: String) -> SyncClock { SyncClock(device: device, after: read(SyncClock.self, at: clockURL)) }
     /// Saves the clock.
     func saveClock(_ clock: SyncClock) throws { try write(clock, to: clockURL) }
 

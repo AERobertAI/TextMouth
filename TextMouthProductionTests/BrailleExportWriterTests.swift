@@ -216,35 +216,29 @@ final class BrailleExportWriterTests: XCTestCase {
         XCTAssertEqual(BrailleExportBlocks.printBlocks(of: document), expected)
     }
 
-    /// The PEF has the book's title, author, and language, a `urn:uuid:`
-    /// identifier, and today's date, and holds the pages the BRF's blocks
-    /// make.
+    /// The PEF has the book's title, author, and language and a `urn:uuid:`
+    /// identifier, and holds the pages the BRF's blocks make. It has no date
+    /// for a book without one: the day of the export would come back as the
+    /// day the book was published.
     func testThePEFWriterWritesTheBooksMetadataAndPages() throws {
         let document = try prideDocument(language: "en-GB")
         let options = BrailleExportOptions(table: "en-ueb-g1.ctb")
         let folder = try makeSandboxDirectory("BrailleExportPEF")
         let url = folder.appendingPathComponent("book.pef")
-        // The day the file was made lies between these two, so a write at
-        // midnight cannot fail the test.
-        let before = PEFExportWriter.dayString(of: Date())
         try PEFExportWriter().write(document, options: options, to: url, cancellation: BookExportCancellation())
-        let after = PEFExportWriter.dayString(of: Date())
 
         let text = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(text.contains("<dc:title>Pride and Prejudice</dc:title>"))
         XCTAssertTrue(text.contains("<dc:creator>Jane Austen</dc:creator>"))
         XCTAssertTrue(text.contains("<dc:language>en-GB</dc:language>"))
-        XCTAssertTrue(
-            text.contains("<dc:date>\(before)</dc:date>") || text.contains("<dc:date>\(after)</dc:date>"),
-            "no date of \(before) in the file"
-        )
+        XCTAssertFalse(text.contains("dc:date"))
         let identifierPattern = #"<dc:identifier>urn:uuid:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}</dc:identifier>"#
         XCTAssertNotNil(text.range(of: identifierPattern, options: .regularExpression))
         let pages = try BrailleDocumentWriter.pef(
             of: BrailleExportBlocks.printBlocks(of: document),
             metadata: PEFExportWriter.metadata(of: document.book), options: options, workingIn: folder
         )
-        // The same pages, whatever the identifier and date.
+        // The same pages, whatever the identifier.
         XCTAssertEqual(
             text.components(separatedBy: "<page>").count, String(decoding: pages, as: UTF8.self).components(separatedBy: "<page>").count
         )
@@ -313,25 +307,54 @@ final class BrailleExportWriterTests: XCTestCase {
         XCTAssertEqual(read.pages.compactMap(\.braillePageLabel), ["1", "2", "3"])
     }
 
-    /// The metadata names an unknown author as nothing and an unknown
-    /// language as English, makes a new identifier each time, and writes the
-    /// date as yyyy-MM-dd in the Gregorian calendar.
-    func testThePEFMetadataDefaultsAndDate() throws {
+    /// The metadata leaves out what the library doesn't know, and makes a
+    /// new identifier each time.
+    func testThePEFMetadataOfABookWithATitleAlone() throws {
         let book = ExportBookDetails(title: "Harbour Pilots")
         let first = PEFExportWriter.metadata(of: book)
         let second = PEFExportWriter.metadata(of: book)
-        XCTAssertEqual(first.title, "Harbour Pilots")
-        XCTAssertEqual(first.author, "")
-        XCTAssertEqual(first.language, "en")
+        XCTAssertEqual(first, PEFMetadata(title: "Harbour Pilots", identifier: first.identifier))
+        for language in [nil, "und", "not a tag"] as [String?] {
+            let details = ExportBookDetails(title: "Travel", language: language)
+            let bytes = try BrailleFileWriter.pef(
+                pages: [[""]], metadata: PEFExportWriter.metadata(of: details),
+                format: BraillePageFormat(cellsPerLine: 30, linesPerPage: 25)
+            )
+            XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("dc:language"))
+        }
         XCTAssertTrue(first.identifier.hasPrefix("urn:uuid:"))
         XCTAssertNotEqual(first.identifier, second.identifier)
         XCTAssertNotNil(UUID(uuidString: String(first.identifier.dropFirst("urn:uuid:".count))))
+    }
 
-        // A fixed day, made in the Mac's own time zone so it reads the same.
-        let gregorian = Calendar(identifier: .gregorian)
-        let day = try XCTUnwrap(gregorian.date(from: DateComponents(year: 2026, month: 3, day: 9, hour: 12)))
-        XCTAssertEqual(PEFExportWriter.dayString(of: day), "2026-03-09")
-        XCTAssertEqual(first.date.count, 10)
+    /// The PEF head names the publication and the individuals, including
+    /// when a name contains the punctuation that joins a display credit.
+    func testSeparatePEFCreditsAndPublication() throws {
+        var book = ExportBookDetails(title: "Notes", language: "es")
+        book.authors = ["Díaz, Ana", "C. Aoki"]
+        book.narrators = ["N. Ruiz", "C. Aoki"]
+        book.named.translators = ["S. Pardo"]
+        book.named.subjects = ["Maps, early", "Travel"]
+        book.named.bookDescription = "A & B"
+        book.publisher = "C & R"
+        book.publicationDate = "1991-04-02"
+        let bytes = try BrailleFileWriter.pef(
+            pages: [[""]], metadata: PEFExportWriter.metadata(of: book),
+            format: BraillePageFormat(cellsPerLine: 30, linesPerPage: 25)
+        )
+        let head = String(decoding: bytes, as: UTF8.self)
+        XCTAssertTrue(head.contains("<dc:creator>Díaz, Ana</dc:creator>"))
+        XCTAssertTrue(head.contains("<dc:creator>C. Aoki</dc:creator>"))
+        // An author who reads the book is no second person.
+        XCTAssertEqual(head.components(separatedBy: "C. Aoki").count, 2)
+        XCTAssertTrue(head.contains("<dc:contributor>N. Ruiz</dc:contributor>"))
+        XCTAssertTrue(head.contains("<dc:contributor>S. Pardo</dc:contributor>"))
+        XCTAssertTrue(head.contains("<dc:subject>Maps, early</dc:subject>"))
+        XCTAssertTrue(head.contains("<dc:subject>Travel</dc:subject>"))
+        XCTAssertTrue(head.contains("<dc:description>A &amp; B</dc:description>"))
+        XCTAssertTrue(head.contains("<dc:publisher>C &amp; R</dc:publisher>"))
+        XCTAssertTrue(head.contains("<dc:date>1991-04-02</dc:date>"))
+        XCTAssertTrue(head.contains("<dc:language>es</dc:language>"))
     }
 
     /// An unknown table fails with the translator's sentence as a

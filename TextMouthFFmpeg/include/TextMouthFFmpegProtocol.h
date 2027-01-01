@@ -36,7 +36,8 @@
  *   when the file says them, duration (seconds, the stream's own), start_time (the
  *   stream's first timestamp in seconds), format_duration (the file's), picture_duration (the
  *   longest moving picture track's declared length in seconds), bit_rate (the stream's, in bits a
- *   second), and format_bit_rate (the file's). In a decode the record comes after the first
+ *   second), format_bit_rate (the file's), and chapters (how many the file has, only when they
+ *   are more than TMFF_MAX_CHAPTERS). In a decode the record comes after the first
  *   samples are decoded and describes them, which may differ from what the header says (an
  *   HE-AAC stream decodes at twice its header's rate, and one of one channel to two: they are
  *   the same twice, unless the stream holds parametric stereo, which only its samples show).

@@ -140,7 +140,7 @@ With sync on, removing a book removes it from your other libraries too, and Reco
 For a book only in the cloud, you still need access to its files in the original sync folder.
 
 ## What isn't synced yet on the iPhone
-<!-- id: iphone-not-yet; keys: settings, feeds, text edits, Remove Download; src: TextMouth/Models/Sync/SyncProjection.swift; status: incomplete; issues: FR43 -->
+<!-- id: iphone-not-yet; keys: settings, feeds, text edits, Remove Download; src: TextMouth/Models/Sync/SyncProjection.swift; status: incomplete; issues: FR134 -->
 
 What the Mac's page lists as not synced is not synced here either.
 The iPhone's own settings are separate from the Mac's.

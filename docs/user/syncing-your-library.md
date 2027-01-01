@@ -18,7 +18,7 @@ Nothing exists until you choose a folder: with sync off, TextMouth makes no file
 Both ways, each device keeping the latest change of each thing:
 - the books you add, [protected ones](book-passwords.md) too, and those you remove;
 - each book's place, bookmarks, and skipped headings;
-- the title, authors, series, narrator, voice and speed for each book.
+- each book's voice, speed and [details](editing-book-details.md#the-fields), its ISBN only once you have typed it.
   If a voice is missing, the device uses its usual voice and leaves your choice on the original device.
 - how each book is read: its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names before the cells of its tables (0.6.17 or older: only in a spreadsheet);
 - whether you hear a document's headers, footers, and comments, and a presentation's slide numbers;
@@ -194,6 +194,9 @@ The status line says the first of these that is true, in this order:
 11. "Up to date.
     Last synced at 9:41 AM."
 
+If TextMouth can't open its own sync data, the line says "TextMouth can't open its sync data on this Mac, so nothing is synced now."
+It tries again at the next sync, or at once with Sync Now.
+
 The sentences for a folder that isn't a sync folder, another library's sync, a folder outside iCloud Drive, and a library in a cloud folder (the refusals above) are spoken in the same place when they come up while syncing.
 After the status line, in the same element for VoiceOver, come lines that apply: "Last heard from iPhone at 9:40 AM." for each other device, and "Backing up books: 612 of 750." while books are copied into the folder.
 Three lines name books that have something yet to go up.
@@ -214,7 +217,7 @@ See [Sync Now on the iPhone](syncing-on-iphone.md#sync-now) for the Library summ
 
 VoiceOver hears "Syncing.", and when the sync ends one of:
 - "Synced.
-  4 changes from iPhone.", naming the device the changes came from as it names itself;
+  4 changes from iPhone.", naming each device whose changes came, as it names itself;
 - "Synced.
   Nothing new.";
 - "There isn't room on this Mac to download 3 books.
@@ -355,6 +358,7 @@ While sync is on it replaces Keep on This Mac, in
 VoiceOver hears "Keeping Moby-Dick on all devices." or "No longer keeping Moby-Dick on all devices."
 Its row says "Kept on this Mac", as any kept book's does.
 Stopping removes nothing.
+A choice that can't be saved is said and taken back.
 
 The reading list's books are kept as well, on a device that keeps them: the Reading List's checkbox "Keep these books on this Mac" shows while sync is on, and each device chooses for itself.
 A book that leaves the list returns to its own choice.
@@ -423,31 +427,7 @@ Stopping forgets the folder, cancels [book removals still held](#a-large-removal
 It leaves your books and the TextMouth Sync folder where they are.
 To use the folder again, choose Join Sync Folder….
 
-## Older versions
-<!-- id: sync-older-versions; keys: version 0.6.0, later TextMouth, placeholder, episodes; src: TextMouthProductionTests/SyncOlderVersionsTests.swift, TextMouthProductionTests/SyncFeedTests.swift, TextMouth/Parsers/BookFormat.swift -->
+## Older versions and limits
+<!-- id: sync-older-and-limits; keys: older version, not synced, Dropbox, settings; src: TextMouth/Models/Sync/SyncProjection.swift -->
 
-A TextMouth before version 0.6.0 reads the library as before and ignores the sync files, but it can't open a book that is only in the cloud.
-Update every device before you set up sync.
-A TextMouth that finds a folder made by a later one leaves it alone and says "A later TextMouth made this sync folder.
-Update TextMouth to use it."
-
-A caption book (a .vtt or .srt file added as a book, see [Caption files as books](reads-text-files.md#caption-files-as-books)) needs 0.6.10 on every device.
-An LRC or TTML one, and a FictionBook, need 0.6.11.
-A [saved email or mailbox](formats-list.md#text-files) needs 0.6.14.
-An older TextMouth hides such a book and syncs without it.
-After you go back to an older version, sync can drop the book from the Reading List.
-
-For an episode's or article's place, bookmarks, played mark and deletion to travel, use TextMouth 0.6.20 or later on both devices.
-TextMouth 0.6.19 still syncs subscriptions and ignores those changes to individual episodes.
-Once you update it, the next sync brings them.
-
-## What isn't synced yet
-<!-- id: sync-not-yet; keys: settings, feeds, statistics, sorts, views, Dropbox, text edits, books imported on both; src: TextMouth/Models/Sync/SyncFolderPlan.swift, TextMouth/Models/Sync/SyncProjection.swift, TextMouth/Models/Sync/SyncApplier.swift; status: incomplete; issues: FR43 -->
-
-- Settings, the feeds' global settings, statistics, sorts, views, folders' sort and listening options, and the manual order stay on each device.
-  A folder's sort order follows it when a rename or move arrives from another device.
-  If sync combines two folders, each device keeps its own listening choices for that folder.
-- Only iCloud Drive is used; Dropbox and Google Drive aren't.
-- Nothing is deleted from the TextMouth Sync folder, and books that are the same on two devices aren't folded together there.
-- A book imported on both devices before they synced stays one book on each, but its place and bookmarks don't pass between them.
-  If you edit the sound in one copy and save it, both devices can then have the original and the edited copy.
+See [Sync: older versions and limits](sync-versions-and-limits.md).

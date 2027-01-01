@@ -36,7 +36,8 @@ struct ReaderView: View {
                 exportModel: $panels.export,
                 moveToLibrary: $panels.moveToLibrary,
                 transcription: transcription,
-                makesRoom: { !transcription.isShowingAny && panels.makeRoomForDialog() }
+                makesRoom: { !transcription.isShowingAny && panels.makeRoomForDialog() },
+                isCovered: { transcription.isShowingAny || panels.isShowingAny }
             ))
             .modifier(ReaderErrorAlert(viewModel: viewModel))
             .modifier(ReaderScanQuestionAlert(viewModel: viewModel))

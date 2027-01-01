@@ -13,7 +13,8 @@ The kinds are
 - Audio, an audiobook's file or its tracks, as they are or in [another format](exporting-audio.md);
 - Headings, an audiobook's headings as one file, with a Convert headings to pop-up that chooses CUE sheet (the first choice) or Audacity labels; listed only for a book of more than one heading;
 - Bookmarks, an audiobook's bookmarks as one Audacity label file; listed only for a book with bookmarks;
-- Original file, a text book's own file (an .rtfd, which is a folder, is copied whole, and its size is that of the files inside it) or,
+- Original file, a text book's own file (an .rtfd folder is copied whole, and its size is that of the files inside it) or,
+  - for a Kindle book with its .apnx file, both in a folder named after the book;
   - for an audiobook whose import kept the originals of the audio it converted (Keep originals of converted audio, in [Settings: the Storage tab](settings-storage.md)), those files as they were before:
     - one file under its own name, or, for a book of tracks, a folder named like "Moby-Dick - Original Files", each original under its path inside the book's folder of tracks;
 - Text as Markdown, the book's text with its headings, lists, and emphasis (the Convert to menu, below, can make it a web page, a word processor's document, an e-book, a PDF, or braille instead);
@@ -239,8 +240,8 @@ The book's title becomes a level-1 heading, written first, only when the text ha
 ### Titles, authors, and links
 <!-- id: titles-authors-links; keys: http https mailto, percent-encoded, EPUB checker, metadata; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBLinkAddress.swift, TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/ExportDocument.swift -->
 
-Except for BRF and Markdown, each file carries the title and all known authors.
-EPUB lists each author separately.
+Except for BRF and Markdown, each file carries the title, all known authors, and the other [details](editing-book-details.md#the-fields) its format has a place for.
+EPUB keeps every name apart, with its role.
 A single author field holds all the names separated by commas.
 In Markdown, HTML, RTF, Word (.docx), OpenDocument, EPUB, and PDF, only http, https, and mailto addresses become links; any other link is plain text.
 EPUB, Word, OpenDocument and PDF use percent encoding for characters outside ASCII.
@@ -266,7 +267,7 @@ The Transcript's Markdown is written the same way.
 ### HTML
 <!-- id: export-html; keys: XHTML, contents list, navigation landmark, lang attribute, doc-pagebreak, page numbers; src: TextMouth/Export/HTMLExportWriter.swift, TextMouth/Export/XHTMLMarkup.swift -->
 
-HTML is a web page (XHTML), and it carries the book's language when the book has one.
+HTML is a web page (XHTML).
 When the text has headings, the page has a contents list, a navigation landmark named "Contents", that links each heading; the list leaves out the book's own title heading.
 A book that skips heading levels (a level 1, then 3, then 2) has one nested list for them, the 3 and the 2 beside each other under the 1.
 The page carries the book's language only when it is a well-formed language tag, and so do the PEF, EPUB, Word (.docx and .doc), and OpenDocument files.
@@ -285,7 +286,7 @@ A table of more than 63 columns becomes a paragraph for each row, its cells apar
 
 TextMouth writes both itself, on the Mac and on the iPhone.
 A heading is a real one, in the style "Heading 1" to "Heading 6" at its outline level, which is what a word processor's list of headings and a screen reader's heading commands go by.
-The document's properties hold the book's title, its author when the library has one, its language, and the date of the export, and the text is marked with the language too.
+The document's properties hold the book's title, authors, subjects, description, and language, and the date of the export, and the text is marked with the language too.
 
 - A list is the word processor's own, with the book's numbers, and a list inside another is one level deeper.
   TextEdit shows its own marks instead: a bullet for each item of a Word document, even one that Word made, and in an OpenDocument one a count from 1.
@@ -404,25 +405,26 @@ An empty book is one empty chapter, which is valid, though TextMouth's own reade
 <!-- id: epub-package-document; keys: content.opf, identifier, accessibility metadata, right-to-left, dc:language; src: TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/XHTMLMarkup.swift -->
 
 The package document names
-- the book's identifier (its library identity, so exporting a book twice gives one identifier), title, author, and series (with its number when written as digits with points between them),
+- the book's identifier (its library identity, so exporting a book twice gives one identifier), title, details, and series (numbered if written as digits with points),
 - its language where the book has one ("und", undetermined, where it does not, and then the chapters carry no language and each block takes its direction from its words),
-- and the date of the export.
+- and the export date.
+TextMouth's own words are marked with the interface language chosen in Settings.
 
-A book in a right-to-left language or script, such as Hebrew, Arabic, Persian, Urdu, or a language written in Arabic letters, gets right-to-left text and page progression.
+A book in a right-to-left language or script, such as Hebrew, Urdu, or one in Arabic letters, gets right-to-left text and page progression.
 The accessibility metadata says
 - textual, and visual too for a book that keeps pictures,
 - sufficient as text, unless a picture has no words that say what it shows, and alternative text only when every picture has them,
-- no hazards, or, when a picture may move (a GIF, a WebP, or an animated PNG), that they are unknown,
+- no hazards, or, if a picture may move (a GIF, a WebP, or an animated PNG), that they are unknown,
 - a table of contents and a reading order always,
 - structural navigation only when the book has headings of its own,
 - and page navigation and page break markers only when it has pages,
-- with a summary in plain words, as in "This book was exported from TextMouth as text only.
+- with a plain summary, such as "This book was exported from TextMouth as text only.
   Its headings are real headings, and the contents list links them.
   It has a page list, and the start of each page is marked in the text.
   It has no pictures, sound, or video, and the text of a picture's description is kept as text."
   With pictures it says "text and pictures", and whether every picture has alternative text.
 
-It claims conformance to no standard.
+It claims no conformance.
 
 ### What an EPUB leaves out
 <!-- id: epub-leaves-out; keys: cover, styles, table cell pages; src: TextMouth/Export/EPUBExportWriter.swift, TextMouth/Export/EPUBPackageBuilder.swift -->

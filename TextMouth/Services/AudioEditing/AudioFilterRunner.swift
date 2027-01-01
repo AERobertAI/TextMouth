@@ -316,19 +316,36 @@ enum AudioFilterRunner {
         let destination = try makeOutput(output, format: engine.manualRenderingFormat)
         let piece = try buffer(engine.manualRenderingFormat, frames: engine.manualRenderingMaximumFrameCount)
         let target = AVAudioFramePosition((Double(source.length) / factor).rounded())
-        while engine.manualRenderingSampleTime < target {
+        try renderTempo(to: target, position: { engine.manualRenderingSampleTime }) { left in
+            let status = try engine.renderOffline(min(piece.frameCapacity, AVAudioFrameCount(clamping: left)), to: piece)
+            if status == .success { try destination.write(from: piece) }
+            return status
+        }
+    }
+
+    /// Calls `render`, with the frames still to come, until `position` is at
+    /// `target`. A render that stands still is asked again after a moment;
+    /// after `tries` in a row it has stopped for good, and the edit fails
+    /// rather than hold up every other one (B478). The limit, about ten
+    /// seconds, is a guess: no render is known to stand still and go on.
+    static func renderTempo(
+        to target: AVAudioFramePosition,
+        tries: Int = 1_000,
+        position: () -> AVAudioFramePosition,
+        render: (AVAudioFramePosition) throws -> AVAudioEngineManualRenderingStatus
+    ) throws {
+        var still = 0
+        var reached = position()
+        while reached < target {
             try Task.checkCancellation()
-            let frames = AVAudioFrameCount(min(Int64(piece.frameCapacity), target - engine.manualRenderingSampleTime))
-            switch try engine.renderOffline(frames, to: piece) {
-            case .success:
-                try destination.write(from: piece)
-            case .insufficientDataFromInputNode, .cannotDoInCurrentContext:
-                continue
-            case .error:
-                throw AudioEditError.renderFailed("the tempo change stopped") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed))
-            @unknown default:
+            let status = try render(target - reached)
+            let now = position()
+            still = now > reached ? 0 : still + 1
+            reached = now
+            guard status != .error, still < tries else {
                 throw AudioEditError.renderFailed("the tempo change stopped") // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed))
             }
+            if still > 0 { Thread.sleep(forTimeInterval: 0.01) }
         }
     }
 

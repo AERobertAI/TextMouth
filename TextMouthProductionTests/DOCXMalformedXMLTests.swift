@@ -605,10 +605,14 @@ final class DOCXMalformedXMLTests: XCTestCase {
     func testImportKeepsTheTextOfADocumentThatBreaksOff() throws {
         let docx = try makeDOCX(truncating: DOCXParser.Part.document, before: "wider than the spine.")
 
-        let book = try FileImportService.importFile(from: docx)
+        let imported = try FileImportService.importFileWithReport(from: docx)
+        let book = imported.book
         let package = book.tmbDirectory
         addTeardownBlock { try? FileManager.default.removeItem(at: package) }
 
+        XCTAssertTrue(imported.keepsOriginal, "a recovered paragraph cannot stand for a complete document")
+        XCTAssertTrue(imported.report.message.contains("word/document.xml"), imported.report.message)
+        XCTAssertTrue(imported.report.logMessage.contains("its markup breaks off early"), imported.report.logMessage)
         let cached = try String(contentsOf: TextMouthPaths.contentMarkdownPath(in: package), encoding: .utf8)
         XCTAssertEqual(cached, try DOCXParser.extractMarkdown(from: docx) { _ in })
         XCTAssertTrue(cached.hasSuffix("\n1. Cut new cloth two centimetres"), cached)

@@ -111,6 +111,22 @@ class RegenerateProjectTests(unittest.TestCase):
         self.assertEqual(self.project.read_text(), fresh, "part of the old project was put back over a real change")
         self.assertIn("changed in meaning", output)
 
+    def test_a_change_of_any_one_line_of_a_phase_is_no_reordering(self):
+        """The folder that the destination counts from, and the items of a phase with a name of its own, were not compared:
+        the old phase came back, with an entry for a file that the project no longer had (TL134)."""
+        embedded = phase(ID_C, '""', ["Braille", "FFmpeg"], spec=6, name="Embed Dependencies")
+        committed, order = [LICENSES, TABLES, embedded], [ID_A, ID_B]
+        for change, old, new in (("the destination's base", "dstSubfolderSpec = 6;", "dstSubfolderSpec = 10;"),
+                                 ("an embedded item", "FFmpeg", "Vorbis"),
+                                 ("the phase's name", "Embed Dependencies", "Embed Helpers"),
+                                 ("when it runs", "runOnlyForDeploymentPostprocessing = 0;", "runOnlyForDeploymentPostprocessing = 1;")):
+            with self.subTest(change=change):
+                self.assertIn(old, embedded)
+                self.make_repository(text_of(committed, order))
+                fresh = text_of([TABLES_AGAIN, LICENSES_AGAIN, embedded.replace(old, new)], order[::-1])
+                self.assertIn("changed in meaning", self.regenerate(self.make_xcodegen(fresh)))
+                self.assertEqual(self.project.read_text(), fresh)
+
     def test_without_an_index_copy_xcodegens_whole_project_is_kept_and_the_console_says_so(self):
         # A source archive: no repository at all. The checkout is inside the temporary
         # folder, which is not inside any repository.

@@ -60,6 +60,28 @@ final class MediaOverlayImportTests: XCTestCase {
     /// Four seconds of silence, as a sound file.
     private static let silence = ToneWriting.wave([.silence(4)], sampleRate: 8_000)
 
+    /// The narrated import publishes an audio folder, with no package
+    /// document left to supply these values on the next launch.
+    @MainActor
+    func testNarrationKeepsPublicationDetailsInTheRecord() throws {
+        let epub = try copyOfFormatSample(Self.sample)
+        var metadata = try EPUBParser.readMetadata(url: epub)
+        metadata.publisher = "Guide Press"
+        metadata.publicationDate = "1998"
+        metadata.details.translators = ["H. Alonso"]
+        metadata.details.bookDescription = "Three short examples."
+        metadata.fieldsToWrite = [.translators, .bookDescription]
+        _ = try EPUBParser.writeMetadata(metadata, to: epub)
+        let book = try importBook(epub).book
+        XCTAssertEqual(book.format, .audio)
+        XCTAssertEqual(book.epubPublisher, metadata.publisher)
+        XCTAssertEqual(book.epubPublicationDate, metadata.publicationDate)
+        let stored = try BookInfo.load(from: book.tmbDirectory).metadata
+        XCTAssertEqual(stored.publisher, metadata.publisher)
+        XCTAssertEqual(stored.publicationDate, metadata.publicationDate)
+        XCTAssertEqual(stored.details?.over(NamedDetails()), metadata.details)
+    }
+
     /// The sentences of the transcript in `book`'s package, each as
     /// "file start-end text", its times in milliseconds; none when the
     /// package holds no transcript.

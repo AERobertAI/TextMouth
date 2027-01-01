@@ -9,20 +9,21 @@ prints what is in only one of them, then "same by meaning" (exit 0) or
 """
 import re
 import sys
+from collections import Counter
 
 # Importing nothing from the repository, so there is nothing to leave behind.
 sys.dont_write_bytecode = True
 
 
 def phases(text):
-    """Returns the set of (dstSubfolderSpec, dstPath, name, files) of a project."""
-    found = set()
+    """Counts the phases of a project by (dstSubfolderSpec, dstPath, name, files): each target has its own, which may be alike."""
+    found = Counter()
     for match in re.finditer(r"/\* ([^\n]*?) \*/ = \{\s*isa = PBXCopyFilesBuildPhase;(.*?)\n\t\t\};", text, re.S):
         name, body = match.groups()
         destination = re.search(r"dstPath = (.*?);", body)
         spec = re.search(r"dstSubfolderSpec = (.*?);", body)
         files = sorted(re.findall(r"/\* (.*?) in ", body))
-        found.add((spec.group(1) if spec else "", (destination.group(1) if destination else "").strip('"'), name, tuple(files)))
+        found[spec.group(1) if spec else "", (destination.group(1) if destination else "").strip('"'), name, tuple(files)] += 1
     return found
 
 
@@ -33,13 +34,13 @@ def main():
         return 2
     first = phases(open(sys.argv[1], encoding="utf-8").read())
     if len(sys.argv) == 2:
-        for phase in sorted(first):
+        for phase in sorted(first.elements()):
             print(phase)
         return 0
     second = phases(open(sys.argv[2], encoding="utf-8").read())
-    for phase in sorted(first - second):
+    for phase in sorted((first - second).elements()):
         print("only in first: ", phase)
-    for phase in sorted(second - first):
+    for phase in sorted((second - first).elements()):
         print("only in second:", phase)
     print("same by meaning" if first == second else "DIFFERENT")
     return 0 if first == second else 1

@@ -13,6 +13,29 @@ final class PackageDetailsTests: XCTestCase {
             """, file: "package.opf")
     }
 
+    /// One package may mix old attributes with new refinements. A
+    /// contributor can have several roles, and some have no code at all.
+    func testDescriptionSubjectsAndPeopleWithTheirRoles() throws {
+        let book = try read("""
+            <dc:creator>J. Salas</dc:creator>
+            <dc:creator opf:role="TRL">Díaz, Ana</dc:creator>
+            <dc:contributor id="b">B. Meyers</dc:contributor>
+            <meta refines="#b" property="role">edt</meta>
+            <meta refines="#b" property="role">ill</meta>
+            <dc:contributor>J. Apte</dc:contributor>
+            <dc:subject>Maps, early</dc:subject><dc:subject> Travel </dc:subject>
+            <dc:description>One &amp; two.
+
+            Another paragraph.</dc:description>
+            """)
+        XCTAssertEqual(book.author, "J. Salas")
+        XCTAssertEqual(book.details.translators, ["Díaz, Ana"])
+        XCTAssertEqual(book.details.editors, ["B. Meyers"])
+        XCTAssertEqual(book.details.subjects, ["Maps, early", "Travel"])
+        XCTAssertEqual(book.details.contributors, [.init("B. Meyers", role: "ill"), .init("J. Apte")])
+        XCTAssertEqual(book.details.bookDescription, "One & two.\n\nAnother paragraph.")
+    }
+
     /// EPUB 3 names a series as a collection, whose type and the book's
     /// place refine it: one said to be a series comes before a set, and a
     /// larger collection that the series itself belongs to is not the book's.
@@ -65,6 +88,31 @@ final class PackageDetailsTests: XCTestCase {
         let spoken = try read(#"<meta property="media:narrator">Ute Halvorsen</meta><meta property="media:narrator">Benedikt Vandersloot</meta>"#)
         XCTAssertEqual(spoken.details.narrator, "Ute Halvorsen, Benedikt Vandersloot")
         XCTAssertEqual(try read(#"<dc:creator opf:role="nrt">Ute Halvorsen</dc:creator>"#).author, "Ute Halvorsen", "the only name there is")
+    }
+
+    /// A loose DTBook and a DAISY 2.02 navigation file can name the same
+    /// fields through their heads, including repeated subjects.
+    func testDTBookAndNCCPublicationDetails() throws {
+        let tags = """
+            <meta name="dc:Publisher" content="Guide Press"/><meta name="DC:date" content="2012"/>
+            <meta name="dc:subject" content="Ships"/><meta name="dc:subject" content="Ports"/>
+            <meta name="dc:description" content="Passenger services."/>
+            <meta name="dc:contributor" content="P. Jones" role="trl"/>
+            <meta name="dc:contributor" content="College of Navigation"/>
+            """
+        let xml = "<dtbook><head>\(tags)</head><book/></dtbook>"
+        let loose = try DAISYDTBookHeadParser(data: Data(xml.utf8), file: "book.xml").parse()
+        let html = "<html><head>\(tags)</head><body><h1>One</h1></body></html>"
+        let ncc = try DAISY202NCCParser(html: html, file: "ncc.html").parse()
+        for value in [ncc.publication, loose.publication] {
+            XCTAssertEqual(value.publisher, "Guide Press")
+            XCTAssertEqual(value.date, "2012")
+            let details = value.details(authors: [])
+            XCTAssertEqual(details.translators, ["P. Jones"])
+            XCTAssertEqual(details.contributors, [.init("College of Navigation")])
+            XCTAssertEqual(details.subjects, ["Ships", "Ports"])
+            XCTAssertEqual(details.bookDescription, "Passenger services.")
+        }
     }
 
     /// A DAISY book names its narrators, as often as it has some: in its

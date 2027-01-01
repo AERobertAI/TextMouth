@@ -26,8 +26,6 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import testkit  # noqa: E402  (the path above must be set first)
 
-# The folders whose Swift files the Mac's test bundles compile; the last holds the old scenarios that project.yml lists one by one.
-TEST_FOLDERS = (*testkit.MAC_TEST_FOLDERS, "TextMouthTests/Sources/Tests")
 # The class that each bundle starts with (NSPrincipalClass). Nothing names them, and a bundle can't do without its own.
 PRINCIPAL_CLASSES = ("TextMouthTestBundle", "ModuleTestBundle")
 # What Swift itself calls, so that no file which uses it names it: a file that adds one of these belongs to every run.
@@ -95,7 +93,7 @@ def needed_files(root: Path, classes: Iterable[str]) -> Need:
     for every target. So a test file is compiled, and needs what it mentions, as soon as another file of its name is compiled: one
     of the app, of a vendored library, of the iPhone's tests, or of the other bundle."""
     texts = {str(path.relative_to(root)): _COMMENT_LINE.sub("", path.read_text(encoding="utf-8", errors="replace"))
-             for folder in TEST_FOLDERS for path in sorted((root / folder).rglob("*.swift"))}
+             for folder in testkit.MAC_TEST_SOURCES for path in sorted((root / folder).rglob("*.swift"))}
     words = {path: set(_WORD.findall(text)) for path, text in texts.items()}
     homes: Dict[str, List[str]] = defaultdict(list)
     for path, text in texts.items():

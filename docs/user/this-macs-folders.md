@@ -51,11 +51,12 @@ It holds no password or book text.
 Archive Extraction: the working folders of ZIP imports, under the same condition.
 
 ### Recordings
-<!-- id: this-mac-recordings; keys: New Recording, Recovered recordings, Discard Recording, CAF, crash; src: TextMouth/Services/RecordingTake.swift -->
+<!-- id: this-mac-recordings; keys: New Recording, Recovered recordings, Discard Recording, CAF, crash; src: TextMouth/Services/RecordingTake.swift, TextMouth/ViewModels/RecordingWindowModel.swift -->
 
 Recordings: the takes being recorded, and any not yet saved as a book, each a CAF file named for when it started, in the form "Take yyyy-MM-dd HH.mm.ss 1A2B3C4D.caf".
 A take's markers are beside it, in a file of the same name that ends in .markers.
-A take leaves when its book is saved or you discard the recording.
+A take leaves when its book is saved with its markers or you discard the recording.
+If the [audiobook is missing markers](recording.md#what-stop-saves), both files stay here.
 If the library already has that recording, Cancel keeps the take here.
 Keep Both or Replace Existing finishes the save.
 A take cut off by a crash or a forced quit, or whose save failed after its window closed, stays here, still readable, and the New Recording window lists it under Recovered recordings until it is saved or discarded (see [Recording from a microphone](recording.md)).

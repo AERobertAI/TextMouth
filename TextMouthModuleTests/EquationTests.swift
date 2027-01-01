@@ -308,6 +308,41 @@ final class EquationTests: XCTestCase {
         XCTAssertTrue(EquationSource.contains(in: url, format: .html))
     }
 
+    /// The letters of words that TextMouth has stopped reading (FU148). Words
+    /// that it never read don't count: in a comment, a script, the head or a
+    /// hidden element. A picture counts as found, though it has no letters.
+    func testLettersInElementsNoLongerRead() throws {
+        let page = try makeSandboxDirectory("SilencedLetters").appendingPathComponent("page.html")
+        for (body, letters) in [
+            ("<p><ruby>海<rp>(</rp><rt>うみ</rt><rp>)</rp></ruby></p>", 2),
+            ("<RUBY>海<RTC><RT>sea 7</RT></RTC></RUBY>", 4),
+            ("<video src=\"a.mp4\"><p>No film.</p><noscript>No script.</noscript></video><audio>Bell</audio>", 18),
+            ("<noscript><img src=\"bay.png\"/></noscript>", 0),
+            ("<p><ruby>海<rt> </rt></ruby></p><video src=\"a.mp4\"></video>", nil),
+            ("<!-- <rt>うみ</rt> --><script>'<rt>うみ</rt>'</script><p title=\"<rt>\">&lt;rt&gt;</p>", nil),
+            ("<p hidden><ruby>海<rt>うみ</rt></ruby></p><noscript hidden>No script</noscript>", nil),
+        ] as [(String, Int?)] {
+            try Data("<html><head><noscript>Head</noscript></head><body>\(body)</body></html>".utf8).write(to: page)
+            XCTAssertEqual(EquationSource.silencedLetters(in: page, format: .html), letters, body)
+        }
+        XCTAssertNil(EquationSource.silencedLetters(in: page.appendingPathExtension("gone"), format: .html))
+    }
+
+    /// Two readings of a book are compared by the letters of their words:
+    /// without pictures, the addresses of links and markers, but with those of
+    /// a text that only looks like one.
+    func testLettersOfAStoredText() {
+        for (markdown, letters) in [
+            ("# Sea 7\n\n*Words*\\. 海", 10),
+            ("![A chart \\[of\\] the bay](<bay (2).png> \"Chart\") after", 5),
+            ("See [the bell](<https://example.org/bell_(2).mp3>)\\.", 10),
+            ("<!-- page: 12 -->One<!-- math 1: PG1hdGg -->", 3),
+            ("A \\[note\\]\\(2\\) \\!\\[plain\\]\\(x\\) \\<\\!\\-\\- here \\-\\-\\>", 16),
+        ] {
+            XCTAssertEqual(EquationSource.letters(ofStoredText: markdown), letters, markdown)
+        }
+    }
+
     /// Office stores the element in the document or in a slide. DAISY
     /// can be one DTBook XML file. A markup example must not qualify.
     func testEquationSearchInTheActualTextParts() throws {

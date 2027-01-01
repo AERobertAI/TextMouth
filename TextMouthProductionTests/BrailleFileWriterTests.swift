@@ -16,7 +16,7 @@ final class BrailleFileWriterTests: XCTestCase {
     /// The metadata the PEF sample was made with.
     private let sampleMetadata = PEFMetadata(
         title: "Pride and Prejudice, Chapter I (Grade 1 UEB sample)",
-        author: "Jane Austen",
+        authors: ["Jane Austen"],
         language: "en",
         identifier: "urn:uuid:5b0a3f6e-6c1d-4a35-9d57-0e2f6a1b7c10",
         date: "2026-10-17"
@@ -303,7 +303,7 @@ final class BrailleFileWriterTests: XCTestCase {
     func testMetadataIsXMLEscaped() throws {
         var metadata = sampleMetadata
         metadata.title = "Tom & Jerry <1> \"Quoted\"\u{1}"
-        metadata.author = "A > B"
+        metadata.authors = ["A > B"]
         metadata.identifier = "urn:x&y"
         let text = try pefText([["\u{2801}"]], metadata: metadata)
         XCTAssertTrue(text.contains("<dc:title>Tom &amp; Jerry &lt;1&gt; \"Quoted\"</dc:title>"))
@@ -316,12 +316,12 @@ final class BrailleFileWriterTests: XCTestCase {
     /// An empty author leaves out `dc:creator`; the file stays valid.
     func testAnEmptyAuthorLeavesOutTheCreator() throws {
         var metadata = sampleMetadata
-        metadata.author = ""
+        metadata.authors = []
         let text = try pefText([["\u{2801}"]], metadata: metadata)
         XCTAssertFalse(text.contains("dc:creator"))
         XCTAssertTrue(text.contains("<dc:title>"))
         XCTAssertTrue(XMLParser(data: Data(text.utf8)).parse())
-        metadata.author = "  \n"
+        metadata.authors = ["  \n"]
         XCTAssertFalse(try pefText([["\u{2801}"]], metadata: metadata).contains("dc:creator"))
     }
 

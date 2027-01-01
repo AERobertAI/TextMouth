@@ -963,13 +963,15 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// node's report that it needs another can come late with time to spare.
     static let defaultSlicesAhead = 6
 
-    /// The render in progress, or nil, read and written under `renderLock`.
+    /// The render asked for and not ended, or nil, read and written under
+    /// `renderLock`, from its request on, so that a cancel also reaches one
+    /// whose job has yet to begin and has no synthesizer (B468).
     /// Its synthesizer is kept so we can cancel stale renders: without
     /// cancellation, old write() calls keep synthesizing in the background,
     /// competing with the direct-mode synthesizer for system TTS resources
     /// and causing delays. Its ticket identifies the render to its own
     /// completion (`claimRenderCompletion(for:)`).
-    private var currentRender: (writer: any SpeechBufferWriting, ticket: RenderTicket)?
+    private var currentRender: (writer: (any SpeechBufferWriting)?, ticket: RenderTicket)?
     private let renderLock = NSLock()
 
     /// Makes the synthesizer one write of a render uses, a fresh one each
@@ -1132,6 +1134,12 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     func render(_ request: SpeechRenderRequest, completion: @escaping @Sendable (Bool) -> Void) {
         // Cancel any in-progress render first to free TTS resources
         cancelRender()
+        // Identifies this render to its completion on the main queue,
+        // where the synthesizer, which is not Sendable, cannot go.
+        let ticket = RenderTicket()
+        renderLock.lock()
+        currentRender = (nil, ticket)
+        renderLock.unlock()
 
         let text = request.text
         // What the synthesizer is handed for the text at each guard, unless a
@@ -1162,11 +1170,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
                 return
             }
 
-            // Identifies this render to its completion on the main queue,
-            // where the synthesizer, which is not Sendable, cannot go.
-            let ticket = RenderTicket()
-
-            var written = self.write(request, guarded: { spokenText($0, .markup) }, for: ticket, asRetry: false)
+            var written = self.write(request, guarded: { spokenText($0, .markup) }, for: ticket)
             reportWrite?(written.report)
             // A cancel that was not this engine's own is the speech engine's
             // refusal of the text: once more with every bracket silent.
@@ -1177,7 +1181,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
                         + "of \(text.utf16Length) UTF-16 units; rendering it again strictly guarded",
                     in: .speechTransitions
                 )
-                written = self.write(request, guarded: { spokenText($0, .everyBracket) }, for: ticket, asRetry: true)
+                written = self.write(request, guarded: { spokenText($0, .everyBracket) }, for: ticket)
                 reportWrite?(written.report)
                 if written.wasRefused {
                     // Nothing is installed, and speech, which began
@@ -1307,7 +1311,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         /// rather than a cancel, the quiet fallback, a let-go, or the limit.
         var endedAtFinish: Bool { waitEnd == .signalled && !synthesizerCancelled }
 
-        /// The report of a retry not written (`RenderWrite.notWritten`).
+        /// The report of a chunk not written (`RenderWrite.notWritten`).
         static let notWritten = RenderWriteReport(
             waitEnd: .letGo,
             synthesizerCancelled: false,
@@ -1346,7 +1350,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         /// nothing cancelled, the render still the engine's.
         var isComplete: Bool { deliveredItsLastPiece && !wasLetGo && !synthesizerCancelled }
 
-        /// A retry not written because the engine had let go of its render
+        /// A chunk not written because the engine had let go of its render
         /// already.
         static var notWritten: RenderWrite {
             RenderWrite(builder: RenderedSpeechAudio.Builder(), report: .notWritten, wasLetGo: true)
@@ -1361,8 +1365,7 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     private func write(
         _ request: SpeechRenderRequest,
         guarded: (String) -> String,
-        for ticket: RenderTicket,
-        asRetry: Bool
+        for ticket: RenderTicket
     ) -> RenderWrite {
         let builder = RenderedSpeechAudio.Builder()
         let mixer = request.signature.pictureNote.map { PictureNoteMixer($0) }
@@ -1371,14 +1374,13 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         var seconds: TimeInterval = 0
         var written = RenderWrite.notWritten
         for chunk in DirectSpeechChunk.all(of: request.text, maximumLength: .max) {
-            let isFirst = starts.isEmpty
             let start = builder.frameCount
             let words = chunk.words(of: request.text)
             starts.append((charOffset: chunk.start, frame: start))
             if chunk.startsDescription { mixer?.begin() }
             written = write(
                 guarded(words), voice: request.voice,
-                into: builder, mixer: mixer, for: ticket, asRetry: asRetry || !isFirst
+                into: builder, mixer: mixer, for: ticket
             )
             // The mark stands for the sound heard before the words.
             if let lead = mixer?.leadFrameCount, lead > 0, chunk.startsDescription, let mark = PictureNoteMark.end(in: words) {
@@ -1407,21 +1409,19 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
     /// synthesizer, required for write()'s reliability, and wait for its
     /// finish, its cancel, or two minutes (`waitForWrite`). The synthesizer is held as
     /// the engine's current render under `ticket`, so that `cancelRender()`
-    /// can stop it. A retry (`asRetry`), as every chunk after a render's
-    /// first is, writes nothing once the engine has
-    /// let go of the render (`RenderWrite.notWritten`), which it checks as
-    /// it takes the render over, under the same lock.
+    /// can stop it. Nothing is written once the engine has let go of the
+    /// render (`RenderWrite.notWritten`), which is checked as the synthesizer
+    /// is put there, under the same lock.
     private func write(
         _ spokenText: String,
         voice: AVSpeechSynthesisVoice?,
         into builder: RenderedSpeechAudio.Builder,
         mixer: PictureNoteMixer?,
-        for ticket: RenderTicket,
-        asRetry: Bool
+        for ticket: RenderTicket
     ) -> RenderWrite {
         let writer = makeWriter()
         renderLock.lock()
-        let letGoAlready = asRetry && currentRender?.ticket !== ticket
+        let letGoAlready = currentRender?.ticket !== ticket
         if !letGoAlready {
             currentRender = (writer, ticket)
         }

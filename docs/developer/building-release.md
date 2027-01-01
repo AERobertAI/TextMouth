@@ -172,6 +172,7 @@ It takes the `auto` profile through `Scripts/size_settings.py --testable`, light
   The shipped configuration, Release with `-Osize` for the app and the packages and the profile's size settings, with only what a test host needs changed:
   - the size settings but `-internalize-at-link`, which the test bundle cannot link against, since it links against the app's symbols (nothing tests that flag but the app itself);
   - `ENABLE_TESTABILITY=YES`;
+  - `INTERFACE_TEXT_PROGRAM=` (empty);
   - `LD_EXPORT_SYMBOLS=YES` (the shipped app has no export trie, and the test bundle links against the app's exports);
   - and `DEAD_CODE_STRIPPING=NO`, `DEPLOYMENT_POSTPROCESSING=NO`, and `STRIP_INSTALLED_PRODUCT=NO` (so the symbols the tests call stay).
 

@@ -823,20 +823,20 @@ package enum BrailleFileReader {
 
     /// Read the same bounded prefix once for the Library, which also
     /// needs every author beyond the first (B390).
-    package static func pefCredits(of url: URL) -> (title: String?, authors: [String], language: String?) {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return (nil, [], nil) }
+    package static func pefCredits(of url: URL) -> (title: String?, authors: [String], language: String?, publication: DublinCoreDetails) {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return (nil, [], nil, .init()) }
         defer { try? handle.close() }
         guard let prefix = try? handle.read(upToCount: metadataByteCount), !prefix.isEmpty else {
-            return (nil, [], nil)
+            return (nil, [], nil, .init())
         }
-        guard XMLInputGuard.problem(with: prefix) == nil else { return (nil, [], nil) }
+        guard XMLInputGuard.problem(with: prefix) == nil else { return (nil, [], nil, .init()) }
         let collector = PEFCollector(stopsAfterHead: true)
         let parser = XMLParser.untrusted(prefix, delegate: collector, namespaces: true)
         // The parse ends in an error, either the abort at the end of the
         // head or the cut that ends the prefix: once the head is read, the
         // error is moot.
         _ = parser.parse()
-        return (collector.title, collector.creators.names, collector.language)
+        return (collector.title, collector.creators.names, collector.language, collector.publication)
     }
 
     /// The namespace of PEF 2008-1 elements.
@@ -857,6 +857,7 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
     private(set) var pages = BrailleFilePages(kind: .pef)
     private(set) var title: String?
     private(set) var creators = DublinCoreAuthors()
+    private(set) var publication = DublinCoreDetails()
     private(set) var language: String?
     /// The first valid `cols` of a volume (see `BrailleFilePages.lineWidth`).
     private(set) var lineWidth: Int?
@@ -915,7 +916,7 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
             guard inPage else { return refuse(.damagedPEF, parser) }
             inRow = true
         } else if namespaceURI == BrailleFileReader.dublinCoreNamespace, path == ["pef", "head", "meta"],
-                  ["title", "creator", "language"].contains(elementName) {
+                  stopsAfterHead || ["title", "creator", "language"].contains(elementName) {
             metadataText = ""
         }
         path.append(entry(elementName, namespaceURI))
@@ -947,6 +948,7 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             metadataText = nil
             if !trimmed.isEmpty {
+                if stopsAfterHead { publication.record("dc:" + elementName, trimmed) }
                 switch elementName {
                 case "title": title = title ?? trimmed
                 case "creator": creators.append(trimmed)

@@ -32,7 +32,8 @@ package enum TableHeaderSearch {
             case .docx, .odt:
                 if DocumentSourceCheck.beginsAsMarkup(file) { return try hasHeaderWord(DocumentByteLimit.contents(of: file)) }
                 let package = try ODTDocumentReader.Package(at: file, mediaType: nil)
-                return try documentParts.contains { try package.part($0).map(hasHeaderWord) ?? false }
+                let parts = format == .docx ? try DOCXParser.Parts(in: package).stories : [ODTDocumentReader.Package.contentPath]
+                return try parts.contains { try package.part($0).map(hasHeaderWord) ?? false }
             case .slides:
                 if DocumentSourceCheck.beginsAsMarkup(file) { return try hasHeaderWord(DocumentByteLimit.contents(of: file)) }
                 let package = try DAISYParser.makeFileProvider(from: file)
@@ -58,12 +59,6 @@ package enum TableHeaderSearch {
         BookFormat.audio.fileExtensions + BookFormat.picture.fileExtensions
             + ["gif", "webp", "bmp", "svg", "mp4", "m4v", "mov", "webm", "ttf", "otf", "woff", "woff2", "css", "js"]
     )
-
-    /// The parts of a Word or an OpenDocument package that have a text's tables.
-    private static let documentParts = [
-        DOCXParser.Part.document, DOCXParser.Part.footnotes, DOCXParser.Part.endnotes, DOCXParser.Part.comments,
-        ODTDocumentReader.Package.contentPath,
-    ]
 
     /// What says in a Word (`w:tblHeader`, `w:tblLook`), an OpenDocument and a
     /// rich text document that a table has a header, and in a PowerPoint and an

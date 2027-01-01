@@ -18,7 +18,8 @@ import TextMouthBase
 ///   number, percentage, currency, or time by the text the
 ///   spreadsheet shows for it, or by its stored value when the file gives
 ///   no text. A formula is read by that same cached value, never computed;
-/// - without the hidden and filtered rows and columns, and with a merged
+/// - without the hidden and filtered rows and columns, including those
+///   inside a group hidden as a whole, and with a merged
 ///   range's words once: the cells a range covers
 ///   (`table:covered-table-cell`) are not read.
 ///
@@ -36,6 +37,25 @@ import TextMouthBase
 /// The specification is OpenDocument 1.3 (OASIS, 2021), part 3, chapter 9.
 /// The reader is written from it; no other reader's code is used.
 package enum ODSReader {
+    /// Groups are displayed by default (OpenDocument 1.3, part 3, §19.621).
+    fileprivate static func hidesGroup(_ name: String, _ attributes: [String: String]) -> Bool {
+        (name == "table:table-row-group" || name == "table:table-column-group") && attributes["table:display"] == "false"
+    }
+
+    /// An older cache cannot say which rows or columns came from a group.
+    /// Check just the tags, stopping at the first one that could change it.
+    final class GroupSearch: ODTXMLReader {
+        private(set) var found = false
+
+        /// Match the same namespace and attribute as the full reader.
+        override func startElement(_ name: String, attributes: [String: String]) {
+            if ODSReader.hidesGroup(name, attributes) {
+                found = true
+                finishEarly()
+            }
+        }
+    }
+
     /// Writes the visible sheets of the spreadsheet in `package` into `writer`.
     /// - Throws: `SheetReadError` for a spreadsheet that cannot be read,
     ///   `DocumentTooLargeError` for a part or a text past the byte limit,
@@ -127,6 +147,9 @@ package final class ODSContentReader: ODTXMLReader {
     /// How deep in tables the reading is: 1 inside a sheet. A table inside
     /// a cell is not read.
     private var tableDepth = 0
+    /// The outermost hidden group. Count all its rows and columns so
+    /// visible cells after it keep their positions, even across nested groups.
+    private var hiddenGroupDepth: Int?
     /// The columns of the open table that are hidden, counted from 0.
     private var hiddenColumns = IndexSet()
     /// The column the next `table:table-column` describes.
@@ -181,6 +204,9 @@ package final class ODSContentReader: ODTXMLReader {
             // A table in a master page is no worksheet.
             if printStyles.isInMasterPage { return }
         }
+        if tableDepth == 1, hiddenGroupDepth == nil, ODSReader.hidesGroup(name, attributes) {
+            hiddenGroupDepth = depth
+        }
         switch name {
         case "office:document":
             // A flat document says what it is: a text document or a
@@ -209,7 +235,7 @@ package final class ODSContentReader: ODTXMLReader {
             beginTable(attributes)
         case "table:table-column" where tableDepth == 1:
             let count = Self.repeatCount(attributes["table:number-columns-repeated"])
-            if Self.isHidden(attributes["table:visibility"]) {
+            if hiddenGroupDepth != nil || Self.isHidden(attributes["table:visibility"]) {
                 hiddenColumns.insert(integersIn: describedColumn..<(describedColumn + count))
             }
             if isWorded(cellStyle: attributes["table:default-cell-style-name"]) == true {
@@ -257,6 +283,7 @@ package final class ODSContentReader: ODTXMLReader {
             if inMaster { return }
         }
         if writer == nil { names.endElement(name) }
+        if depth == hiddenGroupDepth { hiddenGroupDepth = nil }
         switch name {
         case "style:style":
             tableStyle = nil
@@ -328,7 +355,7 @@ package final class ODSContentReader: ODTXMLReader {
         rowIsWorded = isWorded(cellStyle: attributes["table:default-cell-style-name"])
         columnIndex = 0
         cells.removeAll(keepingCapacity: true)
-        if Self.isHidden(attributes["table:visibility"]) || writer?.wantsMoreRows != true {
+        if hiddenGroupDepth != nil || Self.isHidden(attributes["table:visibility"]) || writer?.wantsMoreRows != true {
             rowIndex += rowRepeat
             skipSubtree()
         }

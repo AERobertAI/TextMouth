@@ -202,8 +202,8 @@ extension Book {
         // and date to sync, but never pass off another edition's details as
         // this file's, including its ISBN in Find Duplicate Books.
         if format != content.format || content.md5Hash.isEmpty || md5Hash != content.md5Hash {
-            epubISBN = nil
-            epubLanguage = nil
+            if !fieldsEditedByHand.contains(.isbn) { epubISBN = nil }
+            if !fieldsEditedByHand.contains(.language) { epubLanguage = nil }
             epubIdentifier = nil
             epubVersion = nil
         }

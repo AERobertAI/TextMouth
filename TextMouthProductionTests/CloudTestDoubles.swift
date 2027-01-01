@@ -164,6 +164,8 @@ final class FakeBookCloudStorage: BookCloudStorage, @unchecked Sendable {
     /// How many bytes each book still needs, when a test says; nil (unknown)
     /// when absent.
     private var bytesNeeded: [UUID: Int64] = [:]
+    /// The books whose sizes were asked for.
+    private var askedSizes: [UUID] = []
 
     /// Storage for a library at `location`: a cloud location unless the test
     /// says otherwise.
@@ -184,8 +186,14 @@ final class FakeBookCloudStorage: BookCloudStorage, @unchecked Sendable {
 
     /// The bytes a test scripted for the book, or nil (unknown).
     func bytesToDownload(of package: BookPackage) -> Int64? {
-        lock.withLock { bytesNeeded[package.bookID] }
+        lock.withLock {
+            askedSizes.append(package.bookID)
+            return bytesNeeded[package.bookID]
+        }
     }
+
+    /// The books whose sizes were asked for, in order.
+    var sizesAsked: [UUID] { lock.withLock { askedSizes } }
 
     /// Sets the state of the book `bookID`.
     func setState(_ state: BookCloudState, of bookID: UUID) {

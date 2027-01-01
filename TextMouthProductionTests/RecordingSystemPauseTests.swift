@@ -15,10 +15,13 @@ final class RecordingSystemPauseTests: XCTestCase {
     private let interrupted = "A call or another app interrupted the recording. It's paused with 2 seconds kept."
 
     /// A recorder over `backend`, recording into a folder of the test's own.
-    private func makeService(backend: any RecordingCaptureBackend) throws -> RecordingService {
+    private func makeService(
+        backend: any RecordingCaptureBackend,
+        permission: AudioInputPermission = FakeMicrophonePermission(.authorized).permission
+    ) throws -> RecordingService {
         RecordingService(
             backend: backend,
-            permission: FakeMicrophonePermission(.authorized).permission,
+            permission: permission,
             takesFolder: try RecordingAudioFixtures.makeTakesFolder(for: self),
             pollInterval: nil
         )
@@ -359,7 +362,7 @@ final class RecordingSystemPauseTests: XCTestCase {
         await harness.backend.record(seconds: 2)
         XCTAssertTrue(harness.model.chosenMicrophoneIsConnected)
 
-        // The AirPods go into their case: the list is not read again while a take is under way.
+        // The AirPods go into their case before the catalog reports the change.
         harness.catalog.connected = [TestMicrophones.builtIn]
         harness.catalog.systemDefault = TestMicrophones.builtIn.id
         XCTAssertFalse(harness.model.chosenMicrophoneIsConnected)
@@ -543,6 +546,56 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertFalse(said.sentences.contains { $0.contains("interrupted") || $0.contains("was disconnected") })
     }
 
+    /// Q96. The permission prompt can stay up longer than the old ten
+    /// seconds. One call is still in progress at permission, another has
+    /// ended, and a third input has stopped in a media reset. Share the
+    /// delay and bound the whole wait in case a notice never gets through.
+    func testInterruptionAndRecoverySurviveASlowPermissionAnswer() async throws {
+        let permission = AudioInputPermission(status: { .notDetermined }, request: {
+            try? await Task.sleep(for: .seconds(11))
+            return true
+        })
+        let ongoing = FakeCaptureBackend()
+        let ended = FakeCaptureBackend()
+        let reset = FakeCaptureBackend()
+        let call = try makeModel(backend: ongoing, announcements: SentenceLog(), permission: permission)
+        let over = try makeModel(backend: ended, announcements: SentenceLog(), permission: permission)
+        let lost = try makeModel(backend: reset, announcements: SentenceLog(), permission: permission)
+        let models = [call, over, lost]
+        let starts = models.map { model in Task { await model.record() } }
+        defer { starts.forEach { $0.cancel() } }
+        let asking = await eventually { models.allSatisfy { $0.service.state == .starting } }
+        guard asking else { return XCTFail("the permission questions never arrived") }
+
+        await ended.stopCapturing()
+        await reset.stopCapturing()
+        let work = [
+            call.interruptionBeganWhileStarting(),
+            over.interruptionBeganWhileStarting(),
+            over.interruptionEndedUnderATake(),
+            Task { await lost.mediaServicesResetWhileStarting() }
+        ]
+        let settled = expectation(description: "permission answered and each event handled")
+        settled.assertForOverFulfill = false
+        Task {
+            for task in starts + work { await task.value }
+            settled.fulfill()
+        }
+        await fulfillment(of: [settled], timeout: 25)
+        let ongoingCalls = await ongoing.calls
+        let endedCalls = await ended.calls
+        let resetCalls = await reset.calls
+        let start = "start \(TestMicrophones.builtIn.id)"
+        XCTAssertEqual(ongoingCalls, [start, "pause"])
+        XCTAssertEqual(call.service.state, .paused)
+        XCTAssertEqual(endedCalls, [start, "resume"])
+        XCTAssertEqual(over.service.state, .recording)
+        let capturing = await over.service.isCapturing
+        XCTAssertTrue(capturing)
+        XCTAssertEqual(resetCalls, [start, "pause"])
+        XCTAssertEqual(lost.service.state, .paused)
+    }
+
     /// A reset of the media services while a take is starting pauses it
     /// once started, and says so at once, when its capture stopped with
     /// them; a take whose capture runs, built after the reset, goes on.
@@ -573,9 +626,13 @@ final class RecordingSystemPauseTests: XCTestCase {
 
     /// A model over `backend` with one microphone, saying what it announces
     /// into `announcements`.
-    private func makeModel(backend: any RecordingCaptureBackend, announcements: SentenceLog) throws -> RecordingWindowModel {
+    private func makeModel(
+        backend: any RecordingCaptureBackend,
+        announcements: SentenceLog,
+        permission: AudioInputPermission = FakeMicrophonePermission(.authorized).permission
+    ) throws -> RecordingWindowModel {
         RecordingWindowModel(
-            service: try makeService(backend: backend),
+            service: try makeService(backend: backend, permission: permission),
             catalog: FakeRecordingInputCatalog([TestMicrophones.builtIn]),
             store: makeSandboxedPreferences("recording-held-resume"),
             saver: FakeRecordingSaver.savesNothing,
@@ -643,6 +700,47 @@ final class RecordingSystemPauseTests: XCTestCase {
         XCTAssertEqual(model.service.state, .recording)
         let resumes = await backend.resumes
         XCTAssertEqual(resumes, 2, "the second change of hardware was dropped")
+    }
+
+    /// Q96. A recovery that took longer than the take belongs to that
+    /// take alone. Its failure must not pause the following recording.
+    func testFailedRecoveryOfDiscardedTakeLeavesNextTakeRecording() async throws {
+        let backend = HeldResumeBackend()
+        let announcements = SentenceLog()
+        let model = try makeModel(backend: backend, announcements: announcements)
+        await model.record()
+        await backend.holdResumes(failing: true)
+        let recovery = Task { await model.recoverCapture() }
+        let held = await waitForAHeldResume(backend)
+        XCTAssertTrue(held)
+        await model.discard()
+        await model.record()
+        await backend.releaseResumes()
+        await recovery.value
+
+        XCTAssertEqual(model.service.state, .recording)
+        XCTAssertFalse(announcements.sentences.contains { $0.contains("was disconnected") })
+        await model.discard()
+    }
+
+    /// A late successful Resume likewise cannot unpause a newer take.
+    func testResumeOfDiscardedTakeLeavesNextTakePaused() async throws {
+        let backend = HeldResumeBackend()
+        let model = try makeModel(backend: backend, announcements: SentenceLog())
+        await model.record()
+        await model.togglePause()
+        await backend.holdResumes(failing: false)
+        let resume = Task { await model.togglePause() }
+        let held = await waitForAHeldResume(backend)
+        XCTAssertTrue(held)
+        await model.discard()
+        await model.record()
+        await model.togglePause()
+        await backend.releaseResumes()
+        await resume.value
+
+        XCTAssertEqual(model.service.state, .paused)
+        await model.discard()
     }
 
     /// A take the listener pauses while capture is being started again

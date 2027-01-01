@@ -234,7 +234,7 @@ Every other shortcut with Command or Control works from a field, such as Command
 Leave the field, with Tab, to use those keys as shortcuts.
 
 ## On the iPhone
-<!-- id: shortcuts-iphone; keys: hardware keyboard, Command-Slash, help sheet, Try a Double Press, reserved keys, Quick Nav, Full Keyboard Access, FR92; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Models/KeyboardShortcut.swift -->
+<!-- id: shortcuts-iphone; keys: hardware keyboard, Command-Slash, help sheet, loading, Play, Go To, FR92; src: TextMouth/Platform/iOS/App/PhoneShortcuts.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Models/KeyboardShortcut.swift -->
 
 - With a hardware keyboard, the shortcuts of the Mac work on the iPhone's screens that have the command: the reader, the Library, a recording, and the audio editor.
   A key that does what a button on the screen does works only while that button is there and not dimmed; a command that can't act now says why, such as Sync Now with sync off.
@@ -242,6 +242,10 @@ Leave the field, with Tab, to use those keys as shortcuts.
   In Headings, Control-C is Current Heading.
   Go Back, Command-Left Bracket, does what "Return to previous reading position" does in the reader, and leaves a folder in the Library.
   A command pressed twice, for the double-press shortcuts, uses the same wait as the Mac.
+- While the reader loads an unlocked book already on the iPhone, the keys for Play / Pause, Go to Page…, Speak Import Progress, Speak Download Progress and Sync Now work.
+  Go to Page… opens [Go To](reader-on-iphone.md#go-tos-value).
+  Play / Pause asks the book to play when it is ready.
+  Press it again while the book loads to take that back.
 - These keys can't be changed.
   - Command-Comma opens Settings from the Library.
   - Command-V in the Library list, outside Edit Mode, [pastes a web address](library-window.md#pasting-a-web-address-in-the-library).
@@ -263,6 +267,10 @@ Leave the field, with Tab, to use those keys as shortcuts.
   In Record and the audio editor they press Close, keeping your take or edits until you answer.
   In Export they stop a running export, even when Close would leave it running.
   An import question waits for you to choose an answer.
+
+### Choosing keys on the iPhone
+<!-- id: choosing-iphone-keys; keys: reserved keys, Quick Nav, Full Keyboard Access, Try a Double Press; src: TextMouth/Platform/iOS/Views/Settings/PhoneShortcutSettings.swift, TextMouth/Models/KeyboardShortcut.swift -->
+
 - In Settings, under Navigation, "Shortcuts" opens the list, grouped as on the Mac, where each action is a row that opens its own form to record or reset keys.
   At the top are the notes on keys that are not free, the double-press time, and "Try a Double Press"; "Reset to Defaults" is last.
 - TextMouth reserves Command-Slash for help and refuses Control-Option, Command-Space and Command-Tab.

@@ -13,6 +13,7 @@ An export (FR05): what the Export dialog offers, what is checked, where it goes,
 - Who may write it: the dialog's controls, and BookExportService, which never downloads (MaintenanceFileAccess).
   BookExportService.offer(for:access:) lists, off the main thread, what a book's package holds, from what the file system says.
   For a folder of tracks it also reads the saved content index (audioFileOrder(listed:index:): the files in the order the chapters and their clips play them, then any others in Finder's order), and for a DAISY book kept as loose files its inventory (DAISYPackageInventory).
+  A Kindle book's original goes with its page file, in one folder named for the book, or waits while that file is only in the cloud (`ownFileItem`, B467).
   It lists, too, the originals the audio editor keeps in the package's audioEdits/originals folder (AudioEditPackage.folder, originalsFolderName) as BookExportKind.originalAudio: one file as "TITLE - Original Audio" with its own extension.
   Or it lists a book's tracks' originals in a folder of that name, each under its path in the book's audio folder.
   Both are copied as they are.

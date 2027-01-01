@@ -23,7 +23,7 @@ Part of [TextMouth's documentation](../../README.md).
 Run these from the repository root:
 
 ### Building, installing, and signing
-<!-- id: building-installing-signing; keys: make build, make install, make uninstall, SMALL_CODE, Release, dSYM, atos, codesign; src: Makefile, project.yml, Scripts/keep-installed-dsym.sh, Scripts/make-signing-identity.sh, TextMouthBraille/main.c -->
+<!-- id: building-installing-signing; keys: make build, make install, make uninstall, SMALL_CODE, Release, dSYM, atos, codesign; src: Makefile, project.yml, Scripts/keep-installed-dsym.sh, Scripts/make-signing-identity.sh, TextMouthBraille/main.c, Scripts/install-app.py -->
 
 - `make build` regenerates the project and builds the Release app as build/TextMouth.app, 25.7 MB with the light settings, 25.0 with the full ones of `make install` (see [The Release size settings](building-release.md#the-release-size-settings)):
   - without the code coverage Xcode's scheme gathers for tests;
@@ -49,10 +49,10 @@ Run these from the repository root:
   It then signs build/TextMouth.app with this Mac's TextMouth Developer identity, when it has one, so that macOS keeps the app's microphone permission from one build to the next, and prints the app's designated requirement.
   Without one, the app keeps the ad hoc signature Xcode gave it, and a note says so.
   The build products in build/DerivedData stay as Xcode made them.
-- `make debug` builds the Debug configuration instead.
-- `make run` and `make open` build the app and open it.
+- `make debug` builds the Debug configuration instead, and `make run` and `make open` build the app and open it.
 - `make release` builds the app as it ships, with every size setting, into build/TextMouth.app without installing it; its link takes several GB of memory, so on a Mac with 8 GB quit other heavy apps first, as it says before it starts.
 - `make install` builds the app as `make release` does, copies it to /Applications, registers it so it appears in Open With menus, and keeps the build's dSYM in build/installed-dSYMs as `TextMouth-<build number>-<UUID>.app.dSYM`, keeping those of the last five installs only.
+  The installed app stays until the new one is whole: the two change places in one step.
   `make uninstall` removes the app and leaves the dSYMs; `make clean` removes them with the rest of build/.
 - A crash report from the installed app gives TextMouth's own frames as offsets, such as TextMouth + 0x372e00, because the Release app's symbols are stripped.
   The build number (CFBundleVersion) and TextMouth's UUID in the report name the dSYM `make install` kept for that build in build/installed-dSYMs, which turns the offsets back into functions, files, and lines.
@@ -84,7 +84,7 @@ Run these from the repository root:
   XcodeGen writes the app target's five copy-files phases (liblouis's tables and the licence folders of liblouis, LAME, foliate-js, and SwiftSoup) in a different order on each run, though the order changes nothing in the build.
   So `make generate` runs `Scripts/agents/regenerate-project.py`, which runs xcodegen and then puts the phases back in the order the git index has, when they mean the same thing.
   Only real changes stay: files added, moved, or removed.
-  If the phases changed in meaning, or git has no copy of the project to compare with (as in a source archive), it keeps xcodegen's whole project and says so on the console.
+  If anything but the order of these phases changed, or git has no copy of the project to compare with (as in a source archive), it keeps xcodegen's whole project and says so on the console.
   `make build`, `make install`, `make set-version`, and the two bumps all regenerate this way.
   A rebase conflict in `project.pbxproj` is settled by running `make generate` again and committing its result.
 - `make bump-patch` raises the app's PATCH version by one (0.2.0 to 0.2.1), and `make bump-minor` raises its MINOR version by one and sets PATCH to 0 (0.2.3 to 0.3.0); each changes the version in project.yml, regenerates the project, and commits nothing (see Versions, below).
@@ -254,6 +254,7 @@ The script, Scripts/set-version.sh:
 <!-- id: make-check-gate; keys: check.sh, reproducible build, APP_SIZE_LIMIT_MB, APP_SIZE_WARNING_MB, SIGN_APP, check-selftest, --without-tests, dry run; src: Scripts/check.sh, Scripts/check-selftest.sh, Scripts/make-signing-identity.sh, Scripts/agents/run-on-runner.py, Scripts/agents/swift_warnings.py, Scripts/test/testkit.py, .github/workflows/check.yml, .github/workflows/tests.yml, project.yml, Makefile, Scripts/ios/app-size.py -->
 
 **Reproducible builds and `make check`.**
+It generates the project once, in its first step; a target run by itself generates it each time.
 TextMouth locks its Swift package deliberately: `project.yml` requires an exact version of ZIPFoundation, the one package, and the committed `TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` pins its exact revision.
 SwiftSoup and cmark-gfm are vendored and have no pin (see Make targets, above).
 Run `make check` before merging.

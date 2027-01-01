@@ -645,9 +645,19 @@ class TextMouthUITestCase: XCTestCase {
         }
     }
 
-    /// The text of the "Book content" element, or empty when it holds none.
+    /// The text of the "Book content" element, or empty when it holds none. Play says from the book itself that it has loaded, and
+    /// the screen draws the text a moment later: until then this waits while the element says "Loading" and the title.
     func bookContent(in app: XCUIApplication) throws -> String {
-        try elementsInOrder(of: app).first { $0.label == "Book content" }?.value ?? ""
+        /// What the element says now.
+        func read() throws -> String {
+            try elementsInOrder(of: app).first { $0.label == "Book content" }?.value ?? ""
+        }
+        var text = try read()
+        try Self.repeatUntil(!text.hasPrefix("Loading "), atMost: 40) {
+            Thread.sleep(forTimeInterval: 0.5)
+            text = try read()
+        }
+        return text
     }
 
     /// The frames of every labeled element of `app`, read from one snapshot, as one list of lines to compare.
@@ -1285,6 +1295,14 @@ class TextMouthUITestCase: XCTestCase {
         /// is matched by its start).
         static let editDetailsFields = ["Book title", "Author", "Series", "Number in Series", "Publisher", "Publication date"]
             .map { swiftUITextField($0, labelIsPrefix: true) }
+
+        /// The Add buttons of Edit Details and the label of its switch for the EPUB file. At the sheet's end the audit called
+        /// the four lowest rows clipped, though the sheet stood still before it. They moved down a line between two of its
+        /// checks, so the audit itself lays the sheet out again. Why it names these rows isn't known. They are not cut:
+        /// `PhoneWholeWordsTests` measures them at the largest size, at least as tall as their wrapped words.
+        static let editDetailsLastRows = (["Author", "Narrator", "Translator", "Subject", "Editor", "Contributor"].map { "Add \($0)" }
+            + ["Also write to the library's copy of the EPUB file"])
+            .map { Accepted(type: .textClipped, label: $0, why: "measured whole at the largest size by PhoneWholeWordsTests") }
 
         /// The Search in Book sheet's field.
         static let searchTextField = swiftUITextField(TextMouthUITestCase.searchFieldLabel)

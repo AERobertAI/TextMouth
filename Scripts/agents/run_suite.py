@@ -36,6 +36,8 @@ import test_bundles  # noqa: E402
 import test_command  # noqa: E402
 import test_results  # noqa: E402
 import test_tries  # noqa: E402
+sys.path.insert(0, str(AGENTS.parent / "test"))
+import testkit  # noqa: E402
 
 # How long a local suite can wait for the heavy lock.
 WAIT_SECONDS = 3 * 60 * 60
@@ -46,6 +48,9 @@ WATCH_SECONDS = 30
 # The runner and the local suite use the same command.
 COMMAND = test_command.full_suite_command("build/DerivedData")
 
+# The test bundles the scheme's whole test action goes through, each to its end, before the suite is over (TL146).
+BUNDLES = testkit.MAC_TEST_FOLDERS
+
 # The option that leaves the iPhone app's size out of a remote suite (run_remote's `ios_size`).
 NO_IOS_SIZE = "--no-ios-size"
 
@@ -55,7 +60,7 @@ def stop_if_it_outlives_its_tests(process, log, finished):
     while not finished.wait(WATCH_SECONDS):
         try:
             idle = time.time() - os.stat(log).st_mtime
-            ended = test_results.tests_have_ended(log)
+            ended = test_results.tests_have_ended(log, BUNDLES)
         except OSError:
             continue  # The run has not written its log yet.
         if ended and idle >= test_results.HUNG_AFTER_TESTS_MINUTES * 60:
@@ -111,10 +116,16 @@ def judge_log(log):
     # xcodebuild's own verdict is the last word when it printed one; the log's
     # reading (no host restarted, the last suite passed) must also hold, and
     # stands alone only when xcodebuild had to be stopped before its verdict.
+    # Then each of the suite's bundles must be in the log as well.
     if "** TEST FAILED **" in tail:
         print("run_suite: xcodebuild says TEST FAILED", flush=True)
         return 1
-    return 0 if test_results.tests_all_passed(log) else 1
+    if test_results.tests_all_passed(log, BUNDLES):
+        return 0
+    missing = test_bundles.never_ended(lines, BUNDLES)
+    if line and missing:
+        print(f"run_suite: the log ends before {' and '.join(missing)} did", flush=True)
+    return 1
 
 
 def report_retried(log):

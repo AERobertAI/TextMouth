@@ -264,7 +264,7 @@ Files several Macs write: reading_stats.json and substitutions.json, which TextM
   - MigrationStagingLeftovers, Move Leftovers.json (the leftovers of moves, above);
   - ReadingTextCache (see [Kept reading text](text-caches-rereads-edits.md));
   - FormattedDocumentMapCache, each EPUB's chapter map for the formatted text (see [A book's own document](../formatted-text-own.md#each-chapters-document));
-  - RecordingService, whose takes stay in Recordings until they are saved as books, or until a punch-in's edit holds them (see [A take being recorded](recordings.md)), and the Record window, which saves or discards a take left there (see [Takes left behind](recordings.md));
+  - RecordingService, whose takes stay in Recordings until [saved with their markers](recordings.md#a-saved-recording) or held by a punch-in's edit, and the Record window, which saves or discards [takes left behind](recordings.md#takes-left-behind),
   - the feed engine, whose finished downloads wait in Feed Downloads and whose fetch details, resume data, and list of the downloads TextMouth quit during are in its Caches folder (see [Feeds](feeds.md));
   - audio editing, whose filtered stretches and silence wait in Audio Edits, a folder for each book, until the book's edits are saved or its editing session ends (AudioEditScratch, in [Rendering the edited audio](audio-edits.md));
   - the audio editor window, whose audio kept for Paste waits in Audio Editor Clips, a folder for each window, removed as the window closes (see [The editor window](audio-edits.md)).

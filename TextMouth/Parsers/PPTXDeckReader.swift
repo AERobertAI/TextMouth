@@ -92,12 +92,20 @@ package enum PPTXDeckReader {
             try ImportCancellation.throwIfCancelled()
             // A slide the list names but the package does not hold keeps
             // its number, so the slides after it keep theirs.
-            guard let path = relationships.part(for: relationshipID), let data = try package.part(path) else { continue }
+            guard let path = relationships.part(for: relationshipID) else {
+                deck.report.noteBrokenReference(from: relationships.source)
+                continue
+            }
+            guard let data = try package.part(path) else {
+                deck.report.noteUnreadPart(path)
+                continue
+            }
             try budget.spend(part: data)
-            deck.slides.append(try slide(
+            let read = try slide(
                 number: index + presentation.firstSlideNumber, at: path, data: data, in: package, budget: budget,
-                styles: &styles
-            ))
+                styles: &styles, report: &deck.report
+            )
+            deck.slides.append(read)
         }
         if let names = try self.names(in: package) {
             deck.title = names.title
@@ -119,7 +127,7 @@ package enum PPTXDeckReader {
     /// its charts' titles, and its notes.
     private static func slide(
         number: Int, at path: String, data: Data, in package: ODTDocumentReader.Package, budget: SlideReadingBudget,
-        styles: inout StyleParts
+        styles: inout StyleParts, report: inout ExtractionReport
     ) throws -> Slide {
         // A damaged list of a slide's relationships refuses the deck: it
         // names the layout, the linked parts, and the notes.
@@ -127,6 +135,11 @@ package enum PPTXDeckReader {
         let inheritance = try styles.inheritance(ofLayoutAt: relationships.firstPart(ofKind: RelationshipKind.slideLayout))
         let reader = PPTXSlideReader(data: data, file: path, mode: .slide, budget: budget, inheritance: inheritance)
         try reader.read()
+        // A relationship can lead to well-formed XML that is not a slide.
+        // A genuine empty slide, on the other hand, has lost no words.
+        if !reader.isSlide {
+            report.noteUnreadPart(path, reason: "it holds other data in place of a slide") // l10n: no (a parser's damage reason)
+        }
         var slide = Slide(number: number, isHidden: reader.isHidden, title: reader.title)
 
         // A hidden slide is not read aloud, so its other parts are not opened.
@@ -152,10 +165,13 @@ package enum PPTXDeckReader {
                 linked = (relationshipID, .chart)
                 isDecorative = isDecorativeChart
             }
-            guard linkedPartsRead < SlideDeckLimits.maximumLinkedPartsPerSlide,
-                  let linkedPath = relationships.part(for: linked.relationshipID) else { continue }
+            guard linkedPartsRead < SlideDeckLimits.maximumLinkedPartsPerSlide else { continue }
+            guard let linkedPath = relationships.part(for: linked.relationshipID) else {
+                report.noteBrokenReference(from: path)
+                continue
+            }
             linkedPartsRead += 1
-            let read = try optionalBlocks(at: linkedPath, mode: linked.mode, in: package, budget: budget)
+            let read = try optionalBlocks(at: linkedPath, mode: linked.mode, in: package, budget: budget, report: &report)
             // A chart that shows no title is a picture without a description (FR62).
             let isUntitledChart = linked.mode == .chart && read.isEmpty && !isDecorative
             slide.blocks += isUntitledChart ? [.undescribedPicture(in: linkedPath)] : read
@@ -163,7 +179,7 @@ package enum PPTXDeckReader {
         if let notesPath = relationships.firstPart(ofKind: RelationshipKind.notesSlide) {
             let master = try styles.notesMaster(ofNotesAt: notesPath)
             slide.notes = try optionalBlocks(
-                at: notesPath, mode: .notes, in: package, budget: budget,
+                at: notesPath, mode: .notes, in: package, budget: budget, report: &report,
                 inheritance: PPTXTextInheritance(master: master)
             )
         }
@@ -177,9 +193,9 @@ package enum PPTXDeckReader {
     ///   past the deck's budget, and `ImportCancelled`.
     private static func optionalBlocks(
         at path: String, mode: PPTXSlideReader.Mode, in package: ODTDocumentReader.Package, budget: SlideReadingBudget,
-        inheritance: PPTXTextInheritance = PPTXTextInheritance()
+        report: inout ExtractionReport, inheritance: PPTXTextInheritance = PPTXTextInheritance()
     ) throws -> [SlideBlock] {
-        try optionalPart(path) {
+        let blocks: [SlideBlock]? = try optionalPart(path) {
             guard let data = try package.part(path) else { return nil }
             try budget.spend(part: data)
             let reader = PPTXSlideReader(data: data, file: path, mode: mode, budget: budget, inheritance: inheritance)
@@ -188,7 +204,12 @@ package enum PPTXDeckReader {
                 if case .block(let block) = item { return block }
                 return nil
             }
-        } ?? []
+        }
+        // An empty but readable part has no words to lose.
+        if let blocks { return blocks }
+        let reason = package.contains(path) ? "its data could not be read" : PackageDamage.missingFile // l10n: no (a parser's damage reason)
+        report.noteUnreadPart(path, reason: reason)
+        return []
     }
 
     /// What `read` makes of the part at `path`, which the deck can be read
@@ -476,6 +497,8 @@ package final class PPTXSlideReader: PPTXXMLReader {
         case chart(relationshipID: String, isDecorative: Bool)
     }
 
+    /// The part's root identifies it as a slide even without any shapes.
+    private(set) var isSlide = false
     /// Whether the slide is hidden from the show.
     package private(set) var isHidden = false
     /// The words of the slide's title placeholder, empty when it has none.
@@ -614,6 +637,7 @@ package final class PPTXSlideReader: PPTXXMLReader {
         case "a:lstStyle" where !shapes.isEmpty:
             listStyle = PPTXListStyleCollector()
         case "p:sld" where depth == 1:
+            isSlide = true
             isHidden = Self.isOff(attributes["show"])
         case "mc:Fallback":
             // The choice beside it was read; the fallback would say it again.

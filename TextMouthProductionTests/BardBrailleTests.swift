@@ -701,6 +701,8 @@ final class BardBrailleTests: XCTestCase {
         XCTAssertEqual(book.package.date, "2026")
         XCTAssertEqual(book.package.language, "en")
         XCTAssertEqual(book.package.subjects, ["Fiction", "Tests"])
+        XCTAssertEqual(book.metadata.epub.details.subjects, book.package.subjects)
+        XCTAssertEqual(book.metadata.epub.details.bookDescription, book.package.description)
         XCTAssertEqual(book.package.identifier, "example-salt-ledger-1")
         XCTAssertEqual(book.brailleCode, "EBAE")
         XCTAssertEqual(book.contractionLevel, 2)

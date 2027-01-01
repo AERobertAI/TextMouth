@@ -86,6 +86,32 @@ final class HTMLExportWriterTests: XCTestCase {
 
     // MARK: - The Whole Page
 
+    /// The Dublin Core names in the head keep a publication date
+    /// independent of the export date. User text must stay in attributes.
+    func testSeparateNamesAndPublicationInHTML() throws {
+        var book = ExportBookDetails(title: "Notes")
+        book.authors = ["H. Klein", "Ross, D."]
+        book.publisher = "Author's \"Cut\""
+        book.publicationDate = "2024"
+        book.isbn = "9780306406157"
+        book.narrators = ["A & B"]
+        book.named.translators = ["C. Bernard", "H. Klein"]
+        book.named.bookDescription = "A <guide>."
+        book.named.subjects = ["Docks, old", "Wharves"]
+        let html = try page(of: ExportDocument(book: book, blocks: []))
+        XCTAssertTrue(html.contains("name=\"author\" content=\"H. Klein\""))
+        XCTAssertTrue(html.contains("name=\"author\" content=\"Ross, D.\""))
+        XCTAssertTrue(html.contains("name=\"DCTERMS.publisher\" content=\"Author's &quot;Cut&quot;\""))
+        XCTAssertTrue(html.contains("name=\"DCTERMS.issued\" content=\"2024\""))
+        XCTAssertTrue(html.contains("name=\"DCTERMS.source\" content=\"urn:isbn:9780306406157\""))
+        XCTAssertTrue(html.contains("name=\"DCTERMS.contributor\" content=\"A &amp; B\""))
+        XCTAssertTrue(html.contains("name=\"DCTERMS.contributor\" content=\"C. Bernard\""))
+        XCTAssertEqual(html.components(separatedBy: "H. Klein").count, 2, "An author who translated is no second person")
+        XCTAssertTrue(html.contains("name=\"description\" content=\"A &lt;guide&gt;.\""))
+        XCTAssertTrue(html.contains("name=\"DCTERMS.subject\" content=\"Docks, old\""))
+        XCTAssertTrue(html.contains("name=\"DCTERMS.subject\" content=\"Wharves\""))
+    }
+
     /// A fixture with every kind of block and every style, pinned whole.
     func testTheWholePageOfAFullDocument() throws {
         let address = "https://example.com/a"

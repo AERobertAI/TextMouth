@@ -28,6 +28,9 @@ struct SpeechExportRequest: Equatable, Sendable {
     var titleTag: String
     /// The exported file's artist tag, or nil for none.
     var author: String?
+    /// The original publication for the file's tags, independent of the
+    /// voice and the text used to reuse a spoken chapter.
+    var publication: ExportBookDetails? = nil
     /// The format the file is written in.
     var format: SpeechExportFormat
     /// The part of the book spoken, including a possible reader selection.
@@ -545,7 +548,7 @@ extension SpeechExportJob {
                 },
                 in: store.folder,
                 format: request.format,
-                metadata: AudioRenderMetadata(title: request.titleTag, author: request.author),
+                metadata: AudioRenderMetadata(title: request.titleTag, author: request.author, publication: request.publication),
                 to: destination,
                 cancellation: cancellation,
                 progress: { fraction in

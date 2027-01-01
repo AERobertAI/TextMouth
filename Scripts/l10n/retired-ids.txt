@@ -122,3 +122,4 @@ passwordProtectedDocument.error.newer
 passwordProtectedDocument.error.newerWithout
 audioEditor.sectionsNotEditable
 phoneSync.status.notDownloaded
+epubMetadataSave.writeBackToggleHint.publisher
