@@ -181,6 +181,68 @@ final class FormattedTextTreeMacUITests: XCTestCase {
         }
     }
 
+    /// The tabs of Settings in their order, each with a control or a text that it alone shows, by its label or its identifier.
+    private static let settingsTabs: [(name: String, own: String)] = [
+        ("Voice", "Preview selected voice"), ("Playback", "Skip forward unit"), ("Shortcuts", "Try a Double Press"),
+        ("Text", "Add a new substitution rule"), ("Braille", "Braille file characters"),
+        ("Sounds", "Reset all sound effects to defaults"), ("Stats", "readingStats.today"), ("Library", "New View…"),
+        ("Feeds", "Refresh All Feeds Now"), ("Storage", "Rebuild TextMouth directory"), ("Miscellaneous", "Edit Interface Text…"),
+    ]
+
+    /// Every tab of Settings can be read whole from another process, as VoiceOver reads it: the label, value and identifier
+    /// of each element. Reading Stats ended TextMouth once (B500), by a label that SwiftUI and AppKit asked each other for
+    /// without end, and no test read the other tabs (B502). Each tab leaves its line in the log.
+    func testEveryTabOfSettingsCanBeReadWhole() throws {
+        let app = try launch()
+        continueAfterFailure = false
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: Self.patience), "No Library window")
+        app.typeKey(",", modifierFlags: .command)
+        let settings = app.windows["com_apple_SwiftUI_Settings_window"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 20), "No Settings:\n\(app.debugDescription)")
+
+        // From here on each failure names its tab, and the tabs after it are read all the same.
+        continueAfterFailure = true
+        // The window's own toolbar says which tabs there are, so a tab that is added later can't be passed over in silence.
+        let toolbar = settings.toolbars.buttons.allElementsBoundByIndex.map { $0.label.isEmpty ? $0.title : $0.label }
+        XCTAssertEqual(
+            Set(toolbar), Set(Self.settingsTabs.map(\.name)),
+            "The tabs are not the ones this test reads: give settingsTabs the new one.\n\(settings.debugDescription)"
+        )
+        for (name, own) in Self.settingsTabs {
+            settings.buttons[name].firstMatch.click()
+            let words = NSPredicate(format: "label == %@ OR title == %@ OR identifier == %@", own, own, own)
+            let came = settings.descendants(matching: .any).matching(words).firstMatch.waitForExistence(timeout: 20)
+            guard came, let elements = try? FormattedTreeSample.elements(below: settings) else {
+                // A program that crashed counts as running until its crash report is written.
+                let ended = app.wait(for: .notRunning, timeout: 30)
+                print("SETTINGS_TAB \(name): \(ended ? "TEXTMOUTH ENDED" : "NOT SHOWN")")
+                XCTFail(ended ? "TextMouth ended while \(name) was read" : "\(name) doesn't show \(own):\n\(app.debugDescription)")
+                if ended { return }
+                continue
+            }
+            print("SETTINGS_TAB \(name): \(elements.count) elements read")
+            XCTAssertTrue(settings.exists, "TextMouth doesn't answer any more after \(name) was read")
+            if name == "Storage" { checkLocationRow(among: elements) }
+        }
+    }
+
+    /// The Location row of Settings, Storage, says the library's path and whether that is the default place, each once.
+    private func checkLocationRow(among elements: [any XCUIElementSnapshot]) {
+        // The tests of a run share the library in its default place, and no test moves it. The Logs section's line names a
+        // folder inside it, which is no second reading.
+        for parts in [["/.TextMouth"], ["Default location", "Custom location"]] {
+            let saying = elements.filter { element in
+                FormattedTreeSample.words(of: element).contains { words in
+                    !words.contains("/.TextMouth/") && parts.contains { words.contains($0) }
+                }
+            }
+            XCTAssertEqual(
+                saying.count, 1,
+                "Storage says \(parts.joined(separator: " or ")) \(saying.count) times:\n\(FormattedTreeSample.described(elements))"
+            )
+        }
+    }
+
     /// Makes the choice of Formatted Text with `choice`, called `way` in the log, checks that the page comes, and leaves the
     /// reader in Plain Text for the next.
     private func choose(_ way: String, in app: XCUIApplication, by choice: () -> Void) {
