@@ -493,6 +493,25 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(places, ["true,2,Two", "true,3,The end."])
     }
 
+    /// A saved web page's `<base href>` gives the page's own links another address: a footnote's asked to open the web, or went
+    /// nowhere. They stay in the page, and a link that leaves it keeps its address (FU146).
+    @MainActor
+    func testALinkWithinAPageThatNamesABaseStaysInIt() async throws {
+        for base in ["https://example.com/a/page.html", "parts/"] {
+            let page = FormattedTextPage(rules: nil)
+            defer { page.takeDown() }
+            _ = try await prepare("""
+                <html><head><base href="\(base)"></head><body><p>Words<a id="ref" href="#note">1</a>, <a id="far" href="b.html#x">more</a>.</p>
+                <p id="note">A note.</p></body></html>
+                """, in: page)
+            let addresses = await page.script("""
+                const own = location.href.split('#')[0];
+                return [document.getElementById('ref').href === own + '#note', document.getElementById('far').href.startsWith(own)];
+                """) as? [Bool]
+            XCTAssertEqual(addresses, [true, false], base)
+        }
+    }
+
     /// "Back to top" in a web page goes to `#top`, which is its beginning though no element has that name.
     @MainActor
     func testALinkToTheTopGoesToThePagesBeginning() async throws {

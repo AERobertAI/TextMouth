@@ -595,6 +595,15 @@ enum FormattedTextScript {
             nameInOurWords(link, 'aria-label', options.footnote.replace('%@', () => text));
           }
         });
+        // `<base href>` would send a link within the page to the web, or to
+        // a file the book doesn't have: it goes to its place here (FU146).
+        if (document.querySelector('base[href]')) {
+          const here = location.href.split('#')[0];
+          links.forEach((link) => {
+            const href = link.getAttribute('href').trim();
+            if (href.startsWith('#')) { link.setAttribute('href', here + href); }
+          });
+        }
 
         // The text nodes with a letter or a digit, each with its block:
         // the nearest element around it that is not set inside a line. The
