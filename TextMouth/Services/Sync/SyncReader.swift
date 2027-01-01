@@ -49,6 +49,8 @@ struct SyncReader: Sendable {
     var limits = SyncReadLimits()
     /// Whether there are feeds, so that what an earlier TextMouth left out of its reading matters (`readAgain`).
     var looksForEpisodes = false
+    /// Whether there are folders, whose listening options an earlier TextMouth left out in the same way (FU140).
+    var looksForFolderOptions = false
     /// Reads the clock, so a test makes time pass; the real one by default.
     var now: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
 
@@ -97,12 +99,15 @@ struct SyncReader: Sendable {
             if let parsed = SyncNames.parseChangeFile(item.name) { listed[parsed.seq] = Listed(kind: parsed.kind, name: item.name) }
         }
         var cursor = result.cursors.merged[deviceID] ?? 0
-        // A device not read before is read by this TextMouth from the start, episodes and all.
+        // A device not read before is read by this TextMouth from the start, episodes, folder options and all.
         var hasEpisodes = cursor == 0 || result.cursors.withEpisodes?.contains(deviceID) == true
-        if !hasEpisodes, looksForEpisodes {
-            hasEpisodes = await readAgain(directory, listed, upTo: cursor, started: started, into: &result)
+        var hasFolderOptions = cursor == 0 || result.cursors.withFolderOptions?.contains(deviceID) == true
+        if (looksForEpisodes && !hasEpisodes) || (looksForFolderOptions && !hasFolderOptions),
+           await readAgain(directory, listed, upTo: cursor, started: started, into: &result) {
+            (hasEpisodes, hasFolderOptions) = (true, true)
         }
         if hasEpisodes { result.cursors.withEpisodes = (result.cursors.withEpisodes ?? []).union([deviceID]) }
+        if hasFolderOptions { result.cursors.withFolderOptions = (result.cursors.withFolderOptions ?? []).union([deviceID]) }
         // Every seq up to this one is expected: the listing may lack files that are on their way.
         let expectedLast = max(listed.keys.max() ?? 0, published?.lastSeq ?? 0)
         guard expectedLast > cursor else { return }
@@ -161,9 +166,10 @@ struct SyncReader: Sendable {
         result.cursors.merged[deviceID] = cursor
     }
 
-    /// Reads the newest snapshot up to `cursor` once more, and what was read after it, for the entries of episodes that
-    /// TextMouth 0.6.19 and earlier left out (FR56): without them, a place saved here would win over a later one there.
-    /// The cursor stays where it is, so a file that is gone since holds back nothing new.
+    /// Reads the newest snapshot up to `cursor` once more, and what was read after it, for the entries that an earlier
+    /// TextMouth left out: those of episodes before 0.6.20 (FR56), without which a place saved here would win over a later
+    /// one there, and the folders' listening options before 0.6.22 (FU140). The cursor stays where it is, so a file that
+    /// is gone since holds back nothing new.
     /// - Returns: Whether all of it was read; what wasn't is tried again at the next sync.
     private func readAgain(
         _ directory: URL, _ listed: [Int: Listed], upTo cursor: Int, started: ContinuousClock.Instant, into result: inout SyncReadResult

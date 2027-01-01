@@ -756,8 +756,8 @@ final class SyncApplyTests: XCTestCase {
         XCTAssertEqual(landed.library.books.first?.folderPath, "TALKS/Interviews")
     }
 
-    /// This device's folder that gives way to another device's folder of its name keeps what no device sends: its
-    /// listening options, its sort setting, and when it was made. So it does when another device recorded the fold.
+    /// This device's folder that gives way to another device's folder of its name keeps what that device didn't send: its
+    /// listening options (FU140), its sort setting, and when it was made. So it does when another device recorded the fold.
     func testAFoldedFolderKeepsItsOwnSettings() {
         var mine = BookFolder(name: "podcasts", dateCreated: Date(timeIntervalSince1970: 50_000))
         mine.listeningOptions = ListeningOptions(continuation: .stop)

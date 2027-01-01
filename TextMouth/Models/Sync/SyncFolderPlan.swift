@@ -364,8 +364,8 @@ struct SyncFolderPlan {
     /// Works out the paths and the folders of the library from the rules' result.
     ///
     /// A folder of the library that folded into one new to it becomes that one, and its row goes on under the new
-    /// ID: it holds what no entry does, the folder's listening options and when it was made here, and the folder's
-    /// sort setting is named by its path.
+    /// ID: it holds what no entry may, when the folder was made here and the listening options that the other has none
+    /// of (FU140), and the folder's sort setting is named by its path.
     private mutating func build(library: Library) {
         for id in sortedLiveIDs() { pathByID[id] = fullPath(of: id) }
 

@@ -59,16 +59,21 @@ private final class SyncFolderHistory {
     private var devices: [Device] = []
     private var edits: [Edit] = []
     private let books: [UUID]
+    /// The folder whose listening options are chosen too (FU140), or nil in a history without one.
+    private let shelf: UUID?
     /// What happened, for a failure's report.
     private(set) var log: [String] = []
 
-    /// Devices that held the same three books before they joined.
-    init(seed: UInt64, root: URL) throws {
+    /// Devices that held the same three books before they joined, and the same folder in a history `withFolder`.
+    init(seed: UInt64, root: URL, withFolder: Bool) throws {
         random = SyncSeededGenerator(seed: seed)
         drive = SyncTestDrive(root: root.appendingPathComponent("cloud", isDirectory: true))
         folder = SyncFolder(root: drive.root, access: drive)
         books = (1...3).map(F.id)
-        let library = F.library(books: books.map { F.book(id: $0, title: "First") })
+        shelf = withFolder ? F.id(9) : nil
+        let library = F.library(
+            books: books.map { F.book(id: $0, title: "First") }, folders: shelf.map { [BookFolder(id: $0, name: "Talks")] } ?? []
+        )
         for number in 0..<Int.random(in: 2...3, using: &random) {
             devices.append(device(number, root: root, library: library))
             openInPlace(number)
@@ -115,7 +120,7 @@ private final class SyncFolderHistory {
 
     /// Records the library as it is now. What the person chose before this is then surely in the outbox.
     private func record(_ at: Int, with engine: SyncEngine) async throws {
-        let made = edits.indices.filter { edits[$0].device == at && edits[$0].noted == .infinity && edits[$0].key.bookID != nil }
+        let made = edits.indices.filter { edits[$0].device == at && edits[$0].noted == .infinity }
         try await engine.record(library: devices[at].library)
         for index in made { edits[index].noted = now }
         devices[at].isJoining = false
@@ -123,6 +128,7 @@ private final class SyncFolderHistory {
 
     /// A person types a title or an author, or changes Keep on All Devices, and the recorder writes it down.
     private func edit(_ at: Int, _ trouble: Trouble = .none) async {
+        if let shelf, Bool.random(using: &random) { return await chooseOption(of: shelf, at, trouble) }
         let book = books.randomElement(using: &random) ?? books[0]
         if Int.random(in: 0..<4, using: &random) == 0 {
             if devices[at].engine == nil { open(at) }
@@ -153,6 +159,24 @@ private final class SyncFolderHistory {
             key: .book(book, isTitle ? .title : .author), value: .string(name), device: at, made: now, mayBeGone: devices[at].isJoining
         ))
         await noteLibrary(at, trouble)
+    }
+
+    /// A person chooses another listening option for the folder `shelf`, or the one in Settings again (FU140).
+    private func chooseOption(of shelf: UUID, _ at: Int, _ trouble: Trouble) async {
+        let field: SyncFolderField = Bool.random(using: &random) ? .continuation : .skipsFinished
+        let all: [JSONValue] = field == .skipsFinished ? [.bool(false)] : ReadingList.Continuation.allCases.map { .string($0.rawValue) }
+        let held = option(field, of: shelf, in: devices[at].library)
+        guard let value = (all + [.null]).filter({ $0 != held }).randomElement(using: &random),
+              let row = devices[at].library.folders.firstIndex(where: { $0.id == shelf }) else { return }
+        log.append("\(at) chooses \(field): \(value)")
+        SyncFolderOptions.set(field, to: value, in: &devices[at].library.folders[row].listeningOptions)
+        edits.append(Edit(key: .folder(shelf, field), value: value, device: at, made: now, mayBeGone: devices[at].isJoining))
+        await noteLibrary(at, trouble)
+    }
+
+    /// The option `field` of the folder `id` in `library`: null where it is as in Settings, and nil without the folder.
+    private func option(_ field: SyncFolderField, of id: UUID, in library: Library) -> JSONValue? {
+        library.folders.first { $0.id == id }.map { SyncFolderOptions.value(of: field, in: $0.listeningOptions) }
     }
 
     /// The device `at`, updated to a TextMouth that reads every author, finds more of them in the books' files, as
@@ -368,7 +392,7 @@ private final class SyncFolderHistory {
         var rounds = 0, isQuiet = false
         while !isQuiet {
             rounds += 1
-            let sent = drive.copiedPaths.count, rows = devices.map(\.library.books)
+            let sent = drive.copiedPaths.count, rows = devices.map(\.library.books), folders = devices.map(\.library.folders)
             var failure: String?
             for at in devices.indices {
                 time.withLock { $0 += 1 }
@@ -376,6 +400,7 @@ private final class SyncFolderHistory {
                 if let problem = try await findNewID(at) { return problem }
             }
             isQuiet = failure == nil && drive.copiedPaths.count == sent && devices.map(\.library.books) == rows
+                && devices.map(\.library.folders) == folders
             if !isQuiet, rounds == 6 { return failure ?? "still sends \(drive.copiedPaths.suffix(3))" }
         }
 
@@ -400,6 +425,9 @@ private final class SyncFolderHistory {
         entry.map { "\($0.value) of \($0.stamp.wall).\($0.stamp.counter) by \($0.stamp.device.prefix(4))" } ?? "nothing"
     }
 
+    /// A value in few words.
+    private func describe(_ value: JSONValue?) -> String { value.map { "\($0)" } ?? "nothing" }
+
     /// The first value of `entries`, or of a library, that is not the last one a person chose.
     private func wrongValue(in entries: [SyncKey: SyncEntry]) -> String? {
         for (key, made) in Dictionary(grouping: edits, by: \.key).sorted(by: { $0.key.text < $1.key.text }) {
@@ -408,6 +436,16 @@ private final class SyncFolderHistory {
             let allowed = made.filter { $0.noted >= last || $0.mayBeGone }.map(\.value)
             guard let value = entries[key]?.value, allowed.contains(value) else {
                 return "\(key.text) is \(describe(entries[key])), not of \(allowed)"
+            }
+            if case .folder(let id, let field) = key {
+                // A choice made while its device joined has no date, and takes the place of none that a folder has of its own.
+                let isOld = entries[key]?.stamp.isUndated == true
+                for (at, device) in devices.dropLast().enumerated() {
+                    let held = option(field, of: id, in: device.library)
+                    if held != value, !isOld || !allowed.contains(where: { $0 == held }) {
+                        return "the folder of \(at) has \(describe(held)) and not \(value) as \(field)"
+                    }
+                }
             }
             guard case .book(let id, let field) = key, field != .keep else { continue }
             for (at, device) in devices.dropLast().enumerated() {
@@ -427,8 +465,8 @@ private final class SyncFolderHistory {
 final class SyncFolderHistoryTests: XCTestCase {
     /// Plays the history of `seed` and reports what went wrong, with its last events.
     @MainActor
-    private func check(seed: UInt64, count: Int = 40) async throws -> Bool {
-        let history = try SyncFolderHistory(seed: seed, root: try makeSandboxDirectory("sync-folder-history"))
+    private func check(seed: UInt64, count: Int = 40, withFolder: Bool = false) async throws -> Bool {
+        let history = try SyncFolderHistory(seed: seed, root: try makeSandboxDirectory("sync-folder-history"), withFolder: withFolder)
         guard let problem = try await history.play(count) else { return true }
         XCTFail("Seed \(seed): \(problem)\n\(history.log.suffix(160).joined(separator: "\n"))")
         return false
@@ -441,5 +479,11 @@ final class SyncFolderHistoryTests: XCTestCase {
     @MainActor
     func testRandomHistories() async throws {
         for seed in [15, 27, 65, 67, 87, 138, 160] as [UInt64] { guard try await check(seed: seed) else { return } }
+    }
+
+    /// The same with a folder whose listening options are chosen here and there (FU140).
+    @MainActor
+    func testRandomHistoriesWithAFoldersOptions() async throws {
+        for seed in [1, 2, 3, 4, 5, 6] as [UInt64] { guard try await check(seed: seed, withFolder: true) else { return } }
     }
 }

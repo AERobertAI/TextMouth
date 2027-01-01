@@ -97,6 +97,8 @@ private struct SyncApplier {
     private var lookedForEdition = false
     /// This device's subscriptions as the merge leaves them, or nil when the host gave none.
     private var mergedFeeds: [Feed]?
+    /// The folders this library had before the merge.
+    private let ownFolderIDs: Set<UUID>
 
     /// The winning entries of each book, by book.
     private let entriesOfBook: [UUID: [SyncKey: SyncEntry]]
@@ -120,6 +122,7 @@ private struct SyncApplier {
         self.voices = voices
         self.held = held
         library = source
+        ownFolderIDs = Set(source.folders.map(\.id))
         plan = SyncFolderPlan(library: source, entries: entries, feedFolders: feedFolders)
         var grouped: [UUID: [SyncKey: SyncEntry]] = [:]
         var groupedFeeds: [UUID: [SyncFeedField: SyncEntry]] = [:]
@@ -169,8 +172,11 @@ private struct SyncApplier {
             if appliedKeys.contains(key), let winner = entries[key] {
                 return !SyncValueCoding.isSame(value, winner.value, for: key)
             }
-            // Under a key that did not land, a row this device had keeps what its baseline says already.
-            return key.bookID.map(newBookIDs.contains) ?? key.feedID.map(newFeedIDs.contains) ?? false
+            // Under a key that did not land, a row this device had keeps what its baseline says already. A folder's row
+            // that took the place of this device's own, as the two were folded, still has the options that one had: the
+            // baseline takes them, so that they are not sent as a choice made now.
+            return key.bookID.map(newBookIDs.contains) ?? key.feedID.map(newFeedIDs.contains)
+                ?? key.folderID.map { key.isFolderOption && !ownFolderIDs.contains($0) } ?? false
         }
         // A list of rules has no value under a key where it is as every list starts out (FR117), such as an order that
         // is the standard one again since the only rule out of its place is gone.
@@ -197,7 +203,7 @@ private struct SyncApplier {
     // MARK: - Folders
 
     /// Puts the planned folders in the library, with the sort settings of the folders that moved, and then
-    /// gives each its own voice, speed, and pitch as the winners say (FR23).
+    /// gives each its own voice, speed, and pitch (FR23), and its listening options (FU140), as the winners say.
     private mutating func applyFolders() {
         entriesToRecord.merge(plan.entriesToRecord, uniquingKeysWith: { _, new in new })
         appliedKeys.formUnion(plan.appliedKeys)
@@ -210,7 +216,25 @@ private struct SyncApplier {
         for index in library.folders.indices {
             let folder = library.folders[index]
             library.folders[index].playbackScope = winning(folder.playbackScope, of: .folder(folder.id))
+            library.folders[index].listeningOptions = winningOptions(of: folder)
         }
+    }
+
+    /// The listening options of `folder`, a row of the merged library, with the winners' choices in them (FU140).
+    ///
+    /// A choice without a date, made before these traveled, is for a folder that has none of its own: another device's
+    /// old choice never takes the place of this one's. In a row that took the place of this device's folder of the same
+    /// name, what it has of its own is that other folder's, and the choices of the older one, whose ID it goes by, come first.
+    private mutating func winningOptions(of folder: BookFolder) -> ListeningOptions? {
+        var options = folder.listeningOptions
+        let isOwn = ownFolderIDs.contains(folder.id)
+        for field in SyncFolderOptions.here {
+            guard let entry = entries[.folder(folder.id, field)] else { continue }
+            let own = SyncFolderOptions.value(of: field, in: options)
+            if isOwn, entry.stamp.isUndated, own != .null, own != entry.value { continue }
+            if SyncFolderOptions.set(field, to: entry.value, in: &options) { appliedKeys.insert(entry.key) }
+        }
+        return options
     }
 
     /// `scope`, the voice, speed, and pitch `place` has of its own, with the winners' choices in it (FR23). A

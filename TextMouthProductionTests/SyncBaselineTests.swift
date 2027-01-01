@@ -153,8 +153,8 @@ final class SyncBaselineTests: XCTestCase {
     // MARK: - An older library.json (B120)
 
     /// The folders and the Reading List of an older library.json become the last record's: a new name, though another folder
-    /// has the old one now, a speed switched off, a removal, the order. What doesn't sync stays: a folder's Listening
-    /// Options, its sort setting under the new name, and an episode's place on the list. So do the books.
+    /// has the old one now, a speed switched off, a listening option set back, a removal, the order. What doesn't sync
+    /// stays: a folder's sort setting under the new name, and an episode's place on the list. So do the books.
     func testAnOlderArrangementGivesWayToTheRecordAndKeepsWhatDoesNotSync() throws {
         var earlier = BookFolder(name: "Before")
         earlier.listeningOptions = ListeningOptions(continuation: .stop)
@@ -167,7 +167,8 @@ final class SyncBaselineTests: XCTestCase {
             books: [first, second, episode], folders: [BookFolder(id: earlier.id, name: "After"), BookFolder(name: "Before")]
         )
         latest.readingList = ReadingList(bookIDs: [second.id, first.id], continuation: .stop)
-        let baseline = recorded(latest)
+        var baseline = recorded(latest)
+        baseline.hasFolderOptions = true
         var copy = latest
         copy.folders = [earlier, BookFolder(name: "Removed")]
         copy.folderSortSettings = ["Before": sort]
@@ -179,7 +180,7 @@ final class SyncBaselineTests: XCTestCase {
         let folder = try XCTUnwrap(restored.folders.first { $0.id == earlier.id })
         XCTAssertEqual(folder.name, "After")
         XCTAssertNil(folder.playbackScope)
-        XCTAssertEqual(folder.listeningOptions, earlier.listeningOptions)
+        XCTAssertNil(folder.listeningOptions)
         XCTAssertEqual(restored.folderSortSettings, ["After": sort])
         XCTAssertEqual(Set(restored.readingList.bookIDs), [second.id, first.id, episode.id])
         XCTAssertEqual(restored.readingList.bookIDs.filter { $0 != episode.id }, [second.id, first.id])

@@ -1753,6 +1753,7 @@ targets:
       - TextMouthProductionTests/ProtectedPackageImportTests.swift
       - TextMouthProductionTests/SealedBookTests.swift
       - TextMouthProductionTests/FolderDuplicateRepairTests.swift
+      - TextMouthProductionTests/FolderOptionsSyncTests.swift
       - TextMouthProductionTests/FolderPathEquivalenceTests.swift
       - TextMouthProductionTests/FolderSafetyTests.swift
       - TextMouthProductionTests/FormatSampleFiles.swift

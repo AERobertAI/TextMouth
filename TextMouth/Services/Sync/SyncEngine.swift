@@ -384,6 +384,8 @@ actor SyncEngine {
         // matter: its list is as it was saved, and is compared as ever.
         if listWasUnreadable, !projection.leavesListAlone, !readAgain { baseline.forgetReadingList() }
         listWasUnreadable = projection.leavesListAlone
+        // What the folders' listening options were before they traveled (FU140) is no choice made now.
+        let joinsFolderOptions = !baseline.knowsFolderOptions
         // A list of rules recorded for the first time joins the store's with what it holds, and so does one that only
         // stands in for a file that is gone (FR117): what it lacks was not deleted, and the store's rules return to it.
         let recordedRules = Set((outbox.device.recordedRuleLists ?? []).compactMap(SyncRuleList.init(rawValue:)))
@@ -549,11 +551,15 @@ actor SyncEngine {
             return PendingChange(
                 key: key, value: value, byHand: projection.byHand.contains(key),
                 recovering: joining || oldEpisode || (joiningFeeds && key.feedID != nil) || (opening && isNewRow(key)) || isOfReturned(key)
-                    || (answers == nil && isReadFromFile(key)) || key.ruleList.map(joiningRules.contains) ?? false,
+                    || (answers == nil && isReadFromFile(key)) || key.ruleList.map(joiningRules.contains) ?? false
+                    || (joinsFolderOptions && key.isFolderOption),
                 staysHere: staying.contains(key), answers: answers, reserved: requested[key]
             )
         }, updatingBaseline: true)
-        if isBehind, recorded == 0 { try saveBaseline() }
+        // From now on, a folder's option that changes is a choice made since.
+        let firstOptions = !baseline.hasFolderOptions
+        baseline.hasFolderOptions = true
+        if firstOptions || isBehind && recorded == 0 { try saveBaseline() }
         if outbox.device.hasRecordedLibrary != true {
             try outbox.updateDevice { $0.hasRecordedLibrary = true }
         }
@@ -913,7 +919,8 @@ actor SyncEngine {
 
         let reader = SyncReader(
             folder: folder, ownDeviceID: outbox.device.deviceID, limits: limits,
-            looksForEpisodes: registers.entries.keys.contains { $0.feedID != nil }
+            looksForEpisodes: registers.entries.keys.contains { $0.feedID != nil },
+            looksForFolderOptions: registers.entries.keys.contains { $0.folderID != nil }
         )
         let read = try await reader.read(after: registers.cursors ?? SyncCursors())
         try stopAfter?(.read)
