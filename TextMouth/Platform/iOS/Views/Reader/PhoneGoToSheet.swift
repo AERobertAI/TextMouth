@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// The phone's Go To sheet (the iPhone interface spec, "The Go To sheet"):
@@ -46,12 +47,18 @@ struct PhoneGoToSheet: View {
                     fieldSection(field)
                 }
             }
-            .phoneSheetEscape { dismiss() }
+            .phoneSheetEscape { cancel() }
             .navigationTitle(PhoneGoToModel.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: CommonWording.cancel) { dismiss() }
+                PhoneSheetButton(title: CommonWording.cancel) { cancel() }
             }
+            // Published before the reader finishes restoring its place.
+            // Take the request on the next turn, while this sheet is open.
+            .onReceive(reader.$isLoading.receive(on: DispatchQueue.main)) { loading in
+                if !loading, !reader.isLoading, let field = model.waitingField(in: reader) { take(field) }
+            }
+            .onDisappear { model.cancelJump() }
             .voiceOverLands(on: model.initialFocus, $voiceOverField)
             .background(VoiceOverArrivalRunner(appeared: focusOpeningField).accessibilityHidden(true))
         }
@@ -78,7 +85,9 @@ struct PhoneGoToSheet: View {
                 .modifier(InitialVoiceOverFocusModifier(isTarget: field == model.initialFocus))
                 .accessibilityLabel(model.label(of: field))
                 .accessibilityHint(model.hint(of: field))
-            if let refusal = model.refusalText(of: field) {
+            if model.waitingField(in: reader) == field {
+                Text(PhoneReaderVocabulary.loading(reader.book.title))
+            } else if let refusal = model.refusalText(of: field) {
                 Text(refusal)
                     .foregroundStyle(.red)
             }
@@ -124,15 +133,25 @@ struct PhoneGoToSheet: View {
         keyboardField = field
     }
 
+    /// Stop waiting before dismissal starts, including a keyboard Escape.
+    private func cancel() {
+        model.cancelJump()
+        dismiss()
+    }
+
     /// Takes `field` by the Mac's rule: the starting percent or time closes
     /// the sheet without moving; a jump closes it, and the Mac's "Jumped to
     /// page 12." is said once it has closed; a refusal stays under the field,
     /// said once, with focus left in the field.
     private func take(_ field: PhoneGoToField) {
         let typed = texts[field] ?? ""
-        var outcome = JumpFieldOutcome.unchanged
+        var outcome: JumpFieldOutcome?
         let said = VoiceOverAnnouncer.collectingAnnouncements {
             outcome = model.take(typed, from: field, in: reader)
+        }
+        guard let outcome else {
+            PhoneAnnouncer.say(PhoneReaderVocabulary.loading(reader.book.title))
+            return
         }
         switch outcome {
         case .unchanged:

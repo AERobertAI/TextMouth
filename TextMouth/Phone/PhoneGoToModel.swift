@@ -77,6 +77,9 @@ struct PhoneGoToModel {
     /// The refusal shown under each field that has one, as the Mac's
     /// sentence; a field edited since loses its refusal, as on the Mac.
     private(set) var refusals: [PhoneGoToField: String] = [:]
+    /// The field still holds what was submitted. An edit or cancellation
+    /// withdraws the request, and only the original reader can take it.
+    private var waiting: (readerID: UUID, field: PhoneGoToField)?
 
     /// A model for a book with `pages`, whose times count by `timeCount`,
     /// its fields starting at `startingTexts`.
@@ -141,6 +144,18 @@ struct PhoneGoToModel {
     /// about what was typed before, as the Mac's panel does.
     mutating func noteEdited(_ field: PhoneGoToField) {
         refusals[field] = nil
+        cancelJump()
+    }
+
+    /// Cancel or an edit leaves nothing for the load to do.
+    mutating func cancelJump() {
+        waiting = nil
+    }
+
+    /// A book that replaced the one under the sheet inherits no jump.
+    func waitingField(in reader: ReaderViewModel) -> PhoneGoToField? {
+        guard !reader.hasClosed, waiting?.readerID == reader.readerID else { return nil }
+        return waiting?.field
     }
 
     /// Takes `text` from `field`, by the Mac's rule (`JumpFieldOutcome`):
@@ -178,7 +193,9 @@ extension PhoneGoToModel {
             isAudioBook: reader.isAudioBook,
             pages: reader.bookPages,
             timeCount: reader.timeCount,
-            startingTexts: [
+            // Before loading, zero is a possible request, not a known
+            // starting place that Jump should take for no change.
+            startingTexts: reader.isLoading ? [:] : [
                 .page: reader.goToPageStartingText,
                 .percent: reader.goToPercentStartingText,
                 .time: reader.goToTimeStartingText,
@@ -186,9 +203,20 @@ extension PhoneGoToModel {
         )
     }
 
-    /// Takes `text` from `field` for `reader`, through the reader's own jump
-    /// for that field, the Mac's.
-    mutating func take(_ text: String, from field: PhoneGoToField, in reader: ReaderViewModel) -> JumpFieldOutcome {
+    /// Nil leaves the sheet open until the book loads. The Mac shows its
+    /// fields only after loading, so its jump assumes a place exists.
+    mutating func take(_ text: String, from field: PhoneGoToField, in reader: ReaderViewModel) -> JumpFieldOutcome? {
+        waiting = nil
+        if reader.isLoading, !reader.hasClosed {
+            waiting = (reader.readerID, field)
+            refusals = [:]
+            return nil
+        }
+        guard !reader.hasClosed, let content = reader.content, content.totalCharacterCount > 0 else {
+            let problem = reader.loadErrorMessage ?? ReaderViewWording.failedToLoad
+            refusals = [field: problem]
+            return .refused(problem)
+        }
         switch field {
         case .page:
             return take(text, from: field, submit: reader.goToPage(typed:))

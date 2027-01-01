@@ -137,6 +137,104 @@ final class PhoneGoToModelTests: XCTestCase {
 
     // MARK: Taking a field
 
+    /// A percent submitted before the place is known must take effect once,
+    /// after loading, including either end of the book (B452).
+    func testJumpWaitsForThisBookAndKeepsReturn() throws {
+        let reader = makeReader()
+        defer { reader.close() }
+        let chapter = Chapter(title: "Counts", text: String(repeating: "abc ", count: 25))
+        let content = DocumentContent(title: reader.book.title, author: "", chapters: [chapter])
+        // The last place in these 100 UTF-16 units is 99 on both platforms.
+        for (text, target) in [("50", 50), ("0", 0), ("100", 99)] {
+            reader.isLoading = true
+            reader.content = nil
+            var sheet = PhoneGoToModel(reader: reader)
+            XCTAssertNil(sheet.take(text, from: .percent, in: reader), text)
+            XCTAssertEqual(sheet.waitingField(in: reader), .percent)
+            reader.content = content
+            reader.currentCharacterOffset = 7
+            reader.isLoading = false
+            let field = try XCTUnwrap(sheet.waitingField(in: reader))
+            XCTAssertEqual(sheet.take(text, from: field, in: reader), .jumped, text)
+            XCTAssertNil(sheet.waitingField(in: reader))
+            XCTAssertEqual(reader.currentCharacterOffset, target, text)
+            reader.returnToSavedPosition()
+            XCTAssertEqual(reader.currentCharacterOffset, 7, text)
+        }
+    }
+
+    /// An edit, a different book or Cancel must not move either reader.
+    /// A load failure stays in the sheet and cannot claim a jump.
+    func testLoadingJumpCanBeWithdrawnAndDoesNotSurviveFailure() {
+        let reader = makeReader(), other = makeReader()
+        defer {
+            reader.close()
+            other.close()
+        }
+        reader.isLoading = true
+        var sheet = PhoneGoToModel(reader: reader)
+        XCTAssertNil(sheet.take("50", from: .percent, in: reader))
+        XCTAssertNil(sheet.waitingField(in: other))
+        sheet.noteEdited(.percent)
+        XCTAssertNil(sheet.waitingField(in: reader))
+        XCTAssertNil(sheet.take("1:00", from: .time, in: reader))
+        XCTAssertEqual(sheet.waitingField(in: reader), .time)
+        sheet.cancelJump()
+        XCTAssertNil(sheet.waitingField(in: reader))
+
+        XCTAssertNil(sheet.take("50", from: .percent, in: reader))
+        reader.errorMessage = "The file has moved."
+        reader.isLoading = false
+        XCTAssertEqual(sheet.take("50", from: .percent, in: reader), .refused("The file has moved."))
+        XCTAssertEqual(sheet.refusalText(of: .percent), "Error: The file has moved.")
+        XCTAssertNil(sheet.waitingField(in: reader))
+    }
+
+    /// Alternate edits, replacements, cancelled jumps and successful or
+    /// failed loads. Only the last outstanding submission may move the
+    /// restored place, and a second load notification must do nothing.
+    func testOnlyTheOutstandingJumpMovesARestoredPlace() {
+        let reader = makeReader()
+        defer { reader.close() }
+        let chapter = Chapter(title: "Counts", text: String(repeating: "abc ", count: 25))
+        let content = DocumentContent(title: reader.book.title, author: "", chapters: [chapter])
+        var random = SeededGenerator(state: 452)
+        for round in 0..<32 {
+            reader.isLoading = true
+            reader.content = nil
+            reader.errorMessage = nil
+            var sheet = PhoneGoToModel(reader: reader)
+            var field = ""
+            var expected: Int?
+            for _ in 0..<Int.random(in: 1...8, using: &random) {
+                switch Int.random(in: 0...3, using: &random) {
+                case 0:
+                    sheet.noteEdited(.percent)
+                    field = "92"
+                    expected = nil
+                case 1:
+                    sheet.cancelJump()
+                    expected = nil
+                default:
+                    let percent = Int.random(in: 0...100, using: &random)
+                    field = String(percent)
+                    XCTAssertNil(sheet.take(field, from: .percent, in: reader))
+                    expected = min(percent, 99)
+                }
+            }
+            let failed = Bool.random(using: &random)
+            if failed { reader.errorMessage = "Load failed." } else { reader.content = content }
+            reader.currentCharacterOffset = 7
+            reader.isLoading = false
+            if let pending = sheet.waitingField(in: reader) {
+                let result = sheet.take(field, from: pending, in: reader)
+                XCTAssertEqual(result, failed ? .refused("Load failed.") : .jumped, "Round \(round)")
+            }
+            XCTAssertEqual(reader.currentCharacterOffset, failed ? 7 : expected ?? 7, "Round \(round)")
+            XCTAssertNil(sheet.waitingField(in: reader), "Round \(round)")
+        }
+    }
+
     /// A field left at its starting value closes without moving: the jump
     /// isn't asked for.
     func testAnUnchangedFieldClosesWithoutMoving() {

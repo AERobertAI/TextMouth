@@ -321,6 +321,7 @@ final class PhoneMediaCommandsTests: XCTestCase {
         XCTAssertNil(view.readerHandler(.skipForward))
         XCTAssertNil(view.readerHandler(.showHeadingList))
         XCTAssertNotNil(view.readerHandler(.goToLibrary))
+        XCTAssertNotNil(view.readerHandler(.goToPage), "Go To can wait for the book as its button does")
 
         // Make Sync Now answer locally and collect the three commands'
         // words without speaking or touching a sync folder.
