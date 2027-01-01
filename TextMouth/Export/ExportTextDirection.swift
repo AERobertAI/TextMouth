@@ -8,8 +8,11 @@ extension ExportBookDetails {
     /// The book's language when it is a well-formed tag, else nil: a tag that
     /// is not one is no language (`languageTag(_:)`), and neither is "und"
     /// (undetermined), which is what an export of a book with no language says.
-    package var knownLanguage: String? {
-        language.flatMap(Self.languageTag).flatMap { $0.lowercased() == "und" ? nil : $0 }
+    package var knownLanguage: String? { Self.knownLanguage(language) }
+
+    /// The language that `text` names, on the same terms.
+    package static func knownLanguage(_ text: String?) -> String? {
+        text.flatMap(languageTag).flatMap { $0.lowercased() == "und" ? nil : $0 }
     }
 }
 

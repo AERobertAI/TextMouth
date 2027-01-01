@@ -492,6 +492,24 @@ final class ParserContentFidelityTests: XCTestCase {
         XCTAssertEqual(cached.headings.map(\.text), ["駅"])
     }
 
+    /// The contents of a book can name a film or a recording in its text.
+    /// It keeps that place, inside a heading too, though its own words stay
+    /// unread and nothing in them is a place. A hidden one is none either.
+    func testTheContentsCanNameAFilmOrARecording() throws {
+        let html = """
+        <p>One.</p><video id="film"><p id="inside">Old words</p></video><p>Two.</p>
+        <p>Three <audio id="song">No sound</audio>four.</p><h2><audio id="clip"></audio>Five</h2><video id="gone" hidden=""></video>
+        """
+        let targets = ["film", "inside", "song", "clip", "gone"].reduce(into: [:]) { targets, id in
+            targets[id] = MarkdownHeadingAnnotation(level: 2, text: "The \(id)")
+        }
+        let markdown = try HTMLToMarkdownConverter.convert(html, headingTargets: targets)
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, includeNavigationHeadings: true)
+        XCTAssertEqual(chapter.text, "One.\n\nTwo.\n\nThree four.\n\nFive")
+        XCTAssertEqual(chapter.headings.map(\.text), ["The film", "The song", "Five"])
+        XCTAssertEqual(chapter.headings.map(\.characterOffset), [6, 18, 25])
+    }
+
     /// Every boundary keeps the words on either side apart in the direct
     /// reading, after the element as well as before it: nested blocks, text
     /// after a block, table rows and cells, definition entries, line breaks,
