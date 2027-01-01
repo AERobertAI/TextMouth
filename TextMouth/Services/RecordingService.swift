@@ -248,12 +248,19 @@ final class RecordingService: ObservableObject {
                 Task { @MainActor in self?.handle(event, for: url) }
             }
         } catch {
-            let failure: RecordingFailure = error as? RecordingCaptureError == .deviceUnavailable
-                ? .deviceUnavailable(device.name)
-                : .couldNotStart(device.name)
             DiagnosticLog.event(.playback, "RECORDING_START_FAILED: \(Self.describe(error))")
             let recorded = await finished(take)
-            state = .failed(recorded == nil ? failure : .stoppedUnexpectedly, recorded)
+            // A disconnect can arrive before the file output fails its
+            // start. If there is sound to keep, say what interrupted it.
+            let failure: RecordingFailure
+            if recorded != nil {
+                failure = eventBeforeStart?.failure(for: device.name) ?? .stoppedUnexpectedly
+            } else {
+                failure = error as? RecordingCaptureError == .deviceUnavailable
+                    ? .deviceUnavailable(device.name)
+                    : .couldNotStart(device.name)
+            }
+            state = .failed(failure, recorded)
             return
         }
 
@@ -493,16 +500,7 @@ final class RecordingService: ObservableObject {
             return
         }
         guard isRecording, let take = current else { return }
-        let failure: RecordingFailure
-        switch event {
-        case .deviceDisconnected:
-            failure = .deviceDisconnected(take.device.name)
-        case .diskFull:
-            failure = .diskFull
-        case .failed(let reason):
-            DiagnosticLog.event(.playback, "RECORDING_CAPTURE_FAILED: \(reason)")
-            failure = .stoppedUnexpectedly
-        }
+        let failure = event.failure(for: take.device.name)
         state = .stopping
         stopPolling()
         interruptedStop = Task {
@@ -568,6 +566,18 @@ final class RecordingService: ObservableObject {
 }
 
 private extension RecordingCaptureEvent {
+    /// An interrupted take has the same explanation whether the start
+    /// returned normally or threw after capture wrote the first samples.
+    func failure(for deviceName: String) -> RecordingFailure {
+        switch self {
+        case .deviceDisconnected: return .deviceDisconnected(deviceName)
+        case .diskFull: return .diskFull
+        case .failed(let reason):
+            DiagnosticLog.event(.playback, "RECORDING_CAPTURE_FAILED: \(reason)")
+            return .stoppedUnexpectedly
+        }
+    }
+
     /// The event as the debug log names it.
     var logDescription: String {
         switch self {

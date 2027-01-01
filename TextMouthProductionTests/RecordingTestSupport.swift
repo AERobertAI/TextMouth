@@ -145,7 +145,7 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     /// Whether its file is finished.
     private var isFinished = false
     /// What ends the next start before it can return, and how much it wrote.
-    private var earlyEnd: (event: RecordingCaptureEvent?, seconds: TimeInterval)?
+    private var earlyEnd: (event: RecordingCaptureEvent?, seconds: TimeInterval, fails: Bool)?
     /// A failed finish can leave an intact, readable recording.
     private var stopFails = false
     /// The error resumes throw, while set, as the iPhone's capture throws
@@ -163,7 +163,7 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     init(sampleRate: Double = 8_000, startError: Error? = nil, losesMicrophoneWhileStarting: Bool = false) {
         self.sampleRate = sampleRate
         self.startError = startError
-        if losesMicrophoneWhileStarting { earlyEnd = (.deviceDisconnected, 0.5) }
+        if losesMicrophoneWhileStarting { earlyEnd = (.deviceDisconnected, 0.5, false) }
     }
 
     /// Starts a fresh file. A scripted loss reports its event while the
@@ -189,12 +189,12 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
             self.earlyEnd = nil
             recorded = earlyEnd.seconds
             try finishFile()
-            guard let event = earlyEnd.event else {
-                throw RecordingCaptureError.didNotStart("interrupted")
+            if let event = earlyEnd.event {
+                // Queue the event before the start returns, as a device
+                // notification can precede even a failed start.
+                await MainActor.run { events(event) }
             }
-            // Deliver on the main actor before returning to the recorder,
-            // so its event handler queues ahead of the start's completion.
-            await MainActor.run { events(event) }
+            if earlyEnd.fails { throw RecordingCaptureError.didNotStart("interrupted") }
         }
     }
 
@@ -232,9 +232,10 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
 
     // MARK: What the Test Does
 
-    /// End just the next start. With no event the start itself throws.
-    func interruptNextStart(after seconds: TimeInterval, with event: RecordingCaptureEvent?) {
-        earlyEnd = (event, seconds)
+    /// End just the next start. It can throw with or without a preceding
+    /// notification, as the file output and the microphone report separately.
+    func interruptNextStart(after seconds: TimeInterval, with event: RecordingCaptureEvent?, thenFail: Bool = false) {
+        earlyEnd = (event, seconds, event == nil || thenFail)
     }
 
     /// Make the next Stop fail after closing its file.

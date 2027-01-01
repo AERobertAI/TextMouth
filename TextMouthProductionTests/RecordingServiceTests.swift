@@ -285,6 +285,22 @@ final class RecordingServiceTests: XCTestCase {
         XCTAssertTrue(stopped, "the lost microphone was missed: \(service.state)")
     }
 
+    /// B462. The microphone can report a disconnect before the file output
+    /// fails the start. Keep both the sound and the specific reason.
+    func testFailedStartKeepsTheReportedDisconnect() async throws {
+        let backend = FakeCaptureBackend()
+        let service = makeService(backend: backend, folder: try RecordingAudioFixtures.makeTakesFolder(for: self))
+        await backend.interruptNextStart(after: 0.5, with: .deviceDisconnected, thenFail: true)
+        await service.start(from: TestMicrophones.usb)
+
+        guard case .failed(let reason, let take?) = service.state else { return XCTFail("\(service.state)") }
+        XCTAssertEqual(reason, .deviceDisconnected(TestMicrophones.usb.name))
+        XCTAssertEqual(RecordingTakeFiles.duration(of: take.url), 0.5)
+        service.reset()
+        let recovered = await RecordingTakeFiles.readLeftBehind(in: service.takesFolder)
+        XCTAssertEqual(recovered.first?.take?.duration, 0.5)
+    }
+
     /// The editor's microphone picker must also be ready for the next
     /// punch-in when a change arrived during the previous one (B460).
     func testPunchInReleasesTheMissingMicrophoneWhenItEnds() async throws {
