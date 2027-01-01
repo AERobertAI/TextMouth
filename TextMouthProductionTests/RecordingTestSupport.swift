@@ -135,7 +135,7 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     /// The file it records into, once started.
     private(set) var url: URL?
     /// Where it reports a take that ends on its own.
-    private var events: (@Sendable (RecordingCaptureEvent) -> Void)?
+    private(set) var events: (@Sendable (RecordingCaptureEvent) -> Void)?
     /// Seconds recorded so far, pauses left out.
     private var recorded: TimeInterval = 0
     /// The levels it reports.
@@ -144,9 +144,10 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     private var isPaused = false
     /// Whether its file is finished.
     private var isFinished = false
-    /// Whether its microphone goes away while it is still starting, before
-    /// `start` returns, as a microphone unplugged at that moment does.
-    private let losesMicrophoneWhileStarting: Bool
+    /// What ends the next start before it can return, and how much it wrote.
+    private var earlyEnd: (event: RecordingCaptureEvent?, seconds: TimeInterval, fails: Bool)?
+    /// A failed finish can leave an intact, readable recording.
+    private var stopFails = false
     /// The error resumes throw, while set, as the iPhone's capture throws
     /// when a call still holds the microphone.
     private var resumeError: Error?
@@ -162,9 +163,11 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     init(sampleRate: Double = 8_000, startError: Error? = nil, losesMicrophoneWhileStarting: Bool = false) {
         self.sampleRate = sampleRate
         self.startError = startError
-        self.losesMicrophoneWhileStarting = losesMicrophoneWhileStarting
+        if losesMicrophoneWhileStarting { earlyEnd = (.deviceDisconnected, 0.5, false) }
     }
 
+    /// Starts a fresh file. A scripted loss reports its event while the
+    /// service still awaits this call, or throws after writing the audio.
     func start(
         deviceID: String,
         writingTo url: URL,
@@ -182,9 +185,16 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
         isFinished = false
         // Capture creates its file at once.
         try RecordingAudioFixtures.writeTake(to: url, duration: 0, sampleRate: sampleRate)
-        if losesMicrophoneWhileStarting {
-            recorded = 0.5
-            try disconnect()
+        if let earlyEnd {
+            self.earlyEnd = nil
+            recorded = earlyEnd.seconds
+            try finishFile()
+            if let event = earlyEnd.event {
+                // Queue the event before the start returns, as a device
+                // notification can precede even a failed start.
+                await MainActor.run { events(event) }
+            }
+            if earlyEnd.fails { throw RecordingCaptureError.didNotStart("interrupted") }
         }
     }
 
@@ -200,9 +210,14 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
         hasStoppedCapturing = false
     }
 
+    /// Close the file even when the backend reports a failure afterwards.
     func stop() async throws {
         calls.append("stop")
         try finishFile()
+        if stopFails {
+            stopFails = false
+            throw RecordingCaptureError.didNotFinish("interrupted")
+        }
     }
 
     func snapshot() async -> RecordingCaptureSnapshot {
@@ -216,6 +231,17 @@ actor FakeCaptureBackend: RecordingCaptureBackend {
     }
 
     // MARK: What the Test Does
+
+    /// End just the next start. It can throw with or without a preceding
+    /// notification, as the file output and the microphone report separately.
+    func interruptNextStart(after seconds: TimeInterval, with event: RecordingCaptureEvent?, thenFail: Bool = false) {
+        earlyEnd = (event, seconds, event == nil || thenFail)
+    }
+
+    /// Make the next Stop fail after closing its file.
+    func failNextStop() {
+        stopFails = true
+    }
 
     /// Capture stops on its own, as the iPhone's does when the system's
     /// media services are reset: the take still counts as recording, and
@@ -342,7 +368,8 @@ struct RecordingWindowHarness {
     /// of another test is ever touched; keeping its preferences in `store`,
     /// a new sandboxed store unless given, as a window opened again finds
     /// the last one's; opening on `recovered`, as launch opens it; and
-    /// with an independent level announcer when the output matters.
+    /// with an independent level announcer when the output matters. Tests
+    /// of the import itself can give the window its library save.
     init(
         test: XCTestCase,
         devices: [AudioInputDevice] = [TestMicrophones.builtIn, TestMicrophones.airPods, TestMicrophones.usb],
@@ -353,6 +380,7 @@ struct RecordingWindowHarness {
         readers: NowPlayingService? = nil,
         store: UserDefaults? = nil,
         recovered: [RecoveredTake] = [],
+        savingWith save: RecordingWindowModel.Saver? = nil,
         announceLevel: (@MainActor (String) -> Bool)? = nil
     ) throws {
         let backend = FakeCaptureBackend()
@@ -374,7 +402,7 @@ struct RecordingWindowHarness {
             service: service,
             catalog: catalog,
             store: store,
-            saver: saver.saver,
+            saver: save ?? saver.saver,
             folderPaths: { ["Fiction/Sci-Fi", "Fiction"] },
             announce: { announcements.sentences.append($0) },
             openBook: { opened.ids.append($0) },

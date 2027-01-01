@@ -36,17 +36,17 @@ Nothing in either has run on a phone: the sources' own notes list what the hand 
 - `PhoneRecordingInputCatalog` takes the Mac's `SystemRecordingInputCatalog` name on the iPhone (that class is `#if os(macOS)`), listing the audio session's inputs, which iOS gives only while the session's category records, hence the hold; `PhoneRecordingInputs` names a call-quality headset.
 - `PhoneRecordingEventPolicy.response(to:take:microphoneIsAvailable:)` decides what each `PhoneAudioEvent` does to a take and is plain, so the Mac's tests cover it; the controller's `heard(_:)` carries it out through the model's `pauseForSystem`, `recoverCapture`, and the interruption methods.
   A call pauses and keeps a take, and only the listener resumes it.
+  During a start, `RecordingWindowModel.startSettled` waits for the recorder's state to change, for as long as permission or capture takes.
+  The start number ties each pending interruption, reset or hardware change to its take.
+  A call still in progress pauses the take once started, and a call already over prompts a check of capture.
+  Resume and hardware recovery check the take's URL after capture answers, so a late answer cannot pause or resume a later take.
 - Why a take is paused is said by `RecordingWindowModel.saysWhyPaused(_:alreadySaid:appIsActive:)`, once per pause and only while TextMouth is active.
   `interruptionEnded()` asks it when an interruption ends (`appIsActive` is `PlatformApplication.isActive`), and `returnedToApp()` when the controller hears the app become active, for another app's playing, which iOS never reports as ended.
 
 ## Markers and chapters
 <!-- id: phone-recording-markers; keys: addMarker, writeMarkers, markers file, chapteredEncodingURL, ChapterTrackWriter, Marker 1; src: TextMouth/Services/RecordingService.swift, TextMouth/Services/RecordingTake.swift, TextMouth/Services/RecordingEncoder.swift -->
 
-- `RecordingService.addMarker()` appends the take's time in seconds.
-  `RecordingTakeFiles.writeMarkers` keeps the list whole, atomically, in a `.markers` JSON file beside the take, so a take left behind keeps them (`RecoveredTake.markers`, those past its end dropped).
-  `RecordingTakeFiles.remove` of a take removes its markers file, and of an encoding does not, since Save Again may need them.
-- A save's `RecordingEncoder.addChapters` writes them as chapters through `ChapterTrackWriter` into `chapteredEncodingURL`, which then replaces the encoding.
-  The chapters are named "Marker 1", "Marker 2" by `AudioEditorWording.markerName`; a failure is a log line (`RECORDING_CHAPTERS_NOT_WRITTEN`) that leaves the encoding as it was.
+- Both apps keep [a take's markers](state/recordings.md#a-takes-markers) beside it until the [saved recording](state/recordings.md#a-saved-recording) holds them as chapters.
 - Both apps' windows have the Add Marker button (FR60), after Stop.
   `RecordingWindowModel.addMarker()` calls the service's and says `RecordingWording.markerAdded`, the editor's sentence; `canAddMarker` is true while a take is under way.
   Both apps use `ShortcutAction.recordingAddMarker` ("New Recording: Add Marker", Command-K, scope `.recording`), and the hint names the key in force: the Mac's through `RecordingWording.addMarkerHint(key:)`, the iPhone's through `View.accessibilityHint(_:naming:)`.

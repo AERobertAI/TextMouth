@@ -93,6 +93,8 @@ Editing:
   With every preset deleted in Settings, Apply Filter starts VoiceOver on Cancel, since there is no preset to start on.
 - R punches in: it says what it will record and from which microphone, beeps, and records over the selection, or, with nothing selected, inserts at the cursor.
   R, S, or Space ends the recording and selects it, and Escape discards it.
+  If the microphone disconnects just as a punch-in starts, the editor keeps what it recorded.
+  If the editor can't add it to the book, open New Recording and look under [Recovered recordings](recording.md#recovered-recordings).
   Microphone for Punch In chooses the microphone, the one the New Recording window remembers too, apart from the input macOS uses for everything else.
 - Command-Z and Shift-Command-Z undo and redo; their buttons are named for the edit, as in "Undo Cut 2.5 Seconds".
 - The main Edit menu's Undo, Redo, Cut, Copy, Paste, and Select All are the editor's own while its window is in front, Undo and Redo named as their buttons are, and each available when its button is; in a sheet over the editor, and in every other window, they keep their usual meaning.
@@ -332,6 +334,7 @@ Selecting, cutting, pasting, inserting silence, undoing, and the sheets for a ti
 Punch In first pauses any book that has begun playing, then says what it will record and from which microphone, the one New Recording remembers or else iOS's own choice, waits for VoiceOver to finish speaking, and sounds a tone of the app's own, so neither the voice nor the tone is in the take.
 Play/Pause or the magic tap ends the take, keeping it.
 A call, Siri, or the microphone going away ends it too, keeping what was recorded in the audio, since the editor has no Resume.
+If the editor can't add the take to the book, you can save it from [Recovered recordings](recording.md#saving-free-space-and-recovery).
 Capture that iOS stopped, as plugging in headphones does, is started again.
 
 ### Saving, exporting, and closing
