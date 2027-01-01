@@ -83,8 +83,10 @@ enum SyncBookValues {
 
     /// The same of a shared value, which one or more fields of the row hold.
     static func canSync(_ shared: BookSharedValue, in book: Book) -> Bool {
-        // Coauthors use the hand-edit note kept beside the primary name.
-        if shared.detail == .author, !canSync(.author, in: book) { return false }
+        // Coauthors and language keep their notes in the row's hand edits.
+        if let field = shared.detail, !Book.MetadataField.details.contains(field), book.unreadableFields["handEdits"] != nil {
+            return false
+        }
         return !shared.rowKeys.contains { book.unreadableFields[$0] != nil }
     }
 

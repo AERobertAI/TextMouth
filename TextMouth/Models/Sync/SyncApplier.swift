@@ -502,7 +502,7 @@ private struct SyncApplier {
                entry.value != shared.clearedDetail { continue }
             guard shared.value(book) == entry.value || shared.set(entry.value, &book) else { continue }
             // The primary author's register alone carries its edit note.
-            if let detail = shared.detail, detail != .author, entry.byHand, !book.details.editedByHand.contains(detail) {
+            if let detail = shared.detail, detail != .author, entry.byHand, !book.fieldsEditedByHand.contains(detail) {
                 book.markEditedByHand([detail])
             }
             appliedKeys.insert(key)

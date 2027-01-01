@@ -207,6 +207,33 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertNotNil(original.values[.book(other.id, .presence)])
     }
 
+    /// A shared language is a sparse per-book value. A peer can relay it
+    /// without knowing its meaning, including an explicit clear.
+    func testTypedLanguageSurvivesSyncAndReplacement() throws {
+        let book = Fixtures.book(md5: "first")
+        let key = SyncKey.bookValue(book.id, name: "language")
+        var sent = book
+        for value in ["fr-CA", ""] {
+            sent.applyMetadataEdit(.init(opened: [.language: sent.epubLanguage ?? ""], saved: [.language: value]))
+            let projection = SyncProjection.of(Fixtures.library(books: [sent]), contents: [:])
+            XCTAssertTrue(projection.byHand.contains(key))
+            XCTAssertEqual(projection.values[key], .string(value))
+            let winners = Fixtures.registers(Fixtures.presence(of: sent, wall: 1) + [
+                Fixtures.entry(key, .string(value), wall: 2, byHand: true)
+            ])
+            for initial in [Fixtures.library(), Fixtures.library(books: [book])] {
+                let result = SyncMerge.apply(winners, to: initial, voices: nil)
+                var row = try XCTUnwrap(result.library.books.first ?? result.booksToAdd.first?.book)
+                XCTAssertEqual(row.epubLanguage, value)
+                XCTAssertTrue(row.fieldsEditedByHand.contains(.language))
+                var content = Fixtures.content(of: row, manifest: "new")
+                content.md5Hash = "another"
+                row.takeFiles(of: content)
+                XCTAssertEqual(row.epubLanguage, value)
+            }
+        }
+    }
+
     /// Changing the manifest alone keeps the file's fields. A new edition
     /// must supply its own, without replacing the listener's editable fields.
     func testAnotherEditionForgetsOnlyTheDetailsDerivedFromItsFile() {

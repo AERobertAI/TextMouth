@@ -89,7 +89,7 @@ enum BookDataTravel {
         "epubPublisher": .travels(.register(.publisher)),
         "epubPublicationDate": .travels(.register(.publicationDate)),
         "epubISBN": .stays(derived),
-        "epubLanguage": .stays(derived),
+        "epubLanguage": .travels(.details),
         "epubIdentifier": .stays(derived),
         "epubVersion": .stays(derived),
         "cacheFormatVersion": .stays(derived),

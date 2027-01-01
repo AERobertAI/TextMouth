@@ -52,7 +52,8 @@ enum BookSharedValues {
     /// The values the row alone holds: another device's is written to it, and nothing is read again.
     static let rowValues: [BookSharedValue] = details + [formattedTextScope, headingPause]
     /// The details any book may have.
-    static let details: [BookSharedValue] = Book.MetadataField.details.map(value(of:)) + [coauthors, narrators]
+    static let details: [BookSharedValue] = Book.MetadataField.details.map { value(of: $0) }
+        + [coauthors, narrators, value(of: .language, rowKey: "epubLanguage")]
 
     /// The shared value named `name`, or nil for a name this TextMouth does not know (a later
     /// TextMouth's, whose entries are kept in the registers and applied to nothing).
@@ -351,14 +352,14 @@ enum BookSharedValues {
     ///
     /// They travel as shared values, and not as registers of `SyncBookField`, because every TextMouth
     /// since 0.6.5 reads a shared value it doesn't know, keeps it, and passes it on.
-    private static func value(of detail: Book.MetadataField) -> BookSharedValue {
+    private static func value(of detail: Book.MetadataField, rowKey: String = "details") -> BookSharedValue {
         BookSharedValue(
             name: detail.rawValue,
-            rowKeys: ["details"],
-            value: { book in book.details[detail].map(JSONValue.string) },
+            rowKeys: [rowKey],
+            value: { book in detail.value(in: book.editableMetadata).map(JSONValue.string) },
             set: { value, book in
                 guard let text = value.stringValue else { return false }
-                book.details[detail] = text
+                detail.set(text, in: &book)
                 return true
             },
             comparable: { $0 },

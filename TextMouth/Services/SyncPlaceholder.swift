@@ -203,7 +203,7 @@ extension Book {
         // this file's, including its ISBN in Find Duplicate Books.
         if format != content.format || content.md5Hash.isEmpty || md5Hash != content.md5Hash {
             epubISBN = nil
-            epubLanguage = nil
+            if !fieldsEditedByHand.contains(.language) { epubLanguage = nil }
             epubIdentifier = nil
             epubVersion = nil
         }
