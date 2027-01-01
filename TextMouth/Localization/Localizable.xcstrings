@@ -617108,7 +617108,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nur diese Sprache wird angezeigt. Beim Sichern bleiben Ihre anderen Sprachen erhalten."
+            "value" : "Nur diese Sprache wird angezeigt. Beim Sichern bleiben deine anderen Sprachen erhalten."
           }
         },
         "en" : {
@@ -629888,7 +629888,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Leeren Sie das Suchfeld, bevor Sie Bücher nach oben oder unten verschieben."
+            "value" : "Leere das Suchfeld, bevor du Bücher nach oben oder unten verschiebst."
           }
         },
         "en" : {
