@@ -12,10 +12,25 @@ struct BookPublication: Equatable, Codable, Sendable {
     var language = ""
     var isbn = ""
 
-    /// Validate only a change. Some books name a language in words,
-    /// and opening one must never block a save of another field.
-    func canSave(over previous: String?) -> Bool {
+    /// Validate only a change. Some books name a language in words or
+    /// have a misprinted ISBN. Preserve either when editing another field.
+    func canSave(over previous: String?, isbn previousISBN: String? = nil) -> Bool {
+        acceptsLanguage(over: previous) && acceptsISBN(over: previousISBN)
+    }
+
+    /// Check the two fields of another draft without re-reading the row.
+    func canSave(over previous: BookPublication) -> Bool {
+        canSave(over: previous.language, isbn: previous.isbn)
+    }
+
+    /// Give a reason beside each field that keeps Save unavailable.
+    func acceptsLanguage(over previous: String?) -> Bool {
         language == previous || language.nonBlank == nil || Self.tag(language) != nil
+    }
+
+    /// Accept the same forms and check digits as Find Duplicate Books.
+    func acceptsISBN(over previous: String?) -> Bool {
+        isbn == previous || isbn.nonBlank == nil || ISBN.displayValue(of: isbn) != nil
     }
 
     /// Follow the same spelling and limits as the export writers.

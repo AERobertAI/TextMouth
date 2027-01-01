@@ -135,6 +135,26 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(BookPublication.tag("und"), "")
     }
 
+    /// An inherited typo can be left alone or cleared. Check digits
+    /// before a new ISBN can affect Find Duplicate Books on either device.
+    func testISBNValidationOnlyAppliesToAnEdit() {
+        let old = BookPublication(language: "French", isbn: "9780306406158")
+        var saved = old
+        saved.publisher = "Press"
+        XCTAssertTrue(saved.canSave(over: old))
+        for value in ["", "978-0-306-40615-7", "0-8044-2957-X", "ISBN-10: 0306406152"] {
+            saved.isbn = value
+            XCTAssertTrue(saved.canSave(over: old), value)
+        }
+        for value in ["978-0-306-40615-8", "0000000000", "978", "Edition 1"] {
+            saved.isbn = value
+            XCTAssertFalse(saved.canSave(over: old), value)
+        }
+        saved.isbn = "9780306406157"
+        saved.language = "not a tag"
+        XCTAssertFalse(saved.canSave(over: old))
+    }
+
     /// The changes of an editor's save are the fields saved with a value
     /// other than the one the editor opened with, each with the value
     /// saved: a changed value, and a value saved for a field the editor

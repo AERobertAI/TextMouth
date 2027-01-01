@@ -83,7 +83,7 @@ final class BookDetailsFieldsTests: XCTestCase {
     /// the person cleared. What the person typed says so.
     func testTheSimpleSheetsLines() throws {
         let always = ["Book title", "Book author", "Series", "Number in Series"]
-        let publication = ["Publisher", "Publication date", "Language"]
+        let publication = ["Publisher", "Publication date", "Language", "ISBN"]
         XCTAssertEqual(try simpleSheetLabels(Self.book()), always + publication)
 
         let narrated = BookDetails(NamedDetails(narrators: ["Ute Halvorsen"]))
@@ -104,7 +104,7 @@ final class BookDetailsFieldsTests: XCTestCase {
         let audio = AudioMetadataEditor(audioMetadata: AudioMetadata(title: "Slipway Hours"), editedByHand: [.narrator]) { _, _ in }
         XCTAssertEqual(try fieldLabels(of: audio), [
             "Book title", "Artist or author", "Series", "Number in Series", "Narrator, edited by hand",
-            "Publisher", "Publication date", "Language", "Album name", "Genre", "Year",
+            "Publisher", "Publication date", "Language", "ISBN", "Album name", "Genre", "Year",
         ])
 
         for narrator in ["", "Ute Halvorsen"] {
@@ -115,7 +115,7 @@ final class BookDetailsFieldsTests: XCTestCase {
             XCTAssertEqual(
                 try fieldLabels(of: EPUBMetadataEditor(metadata: metadata, canWriteToFile: true) { _, _, _ in .success(nil) }),
                 ["Book title", "Author", "Series", "Number in Series"] + (narrator.isEmpty ? [] : ["Narrator"])
-                    + ["Publisher", "Publication date", "Language"]
+                    + ["Publisher", "Publication date", "Language", "ISBN"]
             )
         }
     }

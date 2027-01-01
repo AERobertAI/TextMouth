@@ -74,7 +74,7 @@ private struct PhoneSimpleBookInfo: View {
     }
 
     var body: some View {
-        PhoneBookInfoForm(canSave: edit != nil && publication.canSave(over: opened[.language]), save: { save($0) }) {
+        PhoneBookInfoForm(canSave: edit != nil && publication.canSave(over: opened[.language], isbn: opened[.isbn]), save: { save($0) }) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $title)
             if book.isProtectedForDisplay {
                 PhoneBookInfoField(PhoneLibraryVocabulary.authorField, label: PhoneLibraryVocabulary.authorFieldLabel,
@@ -132,7 +132,7 @@ private struct PhoneEPUBBookInfo: View {
     }
 
     var body: some View {
-        PhoneBookInfoForm(canSave: PhoneBookInfoSave.hasTitle(edited.title) && edited.publication.canSave(over: opened.language), save: { save($0) }) {
+        PhoneBookInfoForm(canSave: PhoneBookInfoSave.hasTitle(edited.title) && edited.publication.canSave(over: opened.publication), save: { save($0) }) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $edited.title)
             BookNameFields($edited.author, details: $edited.details, label: PhoneLibraryVocabulary.authorField, typed: book.fieldsEditedByHand)
             PhoneBookDetailsFields(details: $edited.details, publication: $edited.publication, opened: Book.MetadataField.values(in: opened), book: book)
@@ -213,7 +213,7 @@ private struct PhoneAudioBookInfo: View {
     }
 
     var body: some View {
-        PhoneBookInfoForm(canSave: PhoneBookInfoSave.hasTitle(edited.title) && edited.publication.canSave(over: opened.publication.language), save: { save($0) }) {
+        PhoneBookInfoForm(canSave: PhoneBookInfoSave.hasTitle(edited.title) && edited.publication.canSave(over: opened.publication), save: { save($0) }) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $edited.title)
             BookNameFields($edited.artist, details: $edited.details, label: PhoneLibraryVocabulary.artistFieldLabel,
                            typed: book.fieldsEditedByHand, artist: true)

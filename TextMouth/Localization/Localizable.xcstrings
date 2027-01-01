@@ -572089,6 +572089,162 @@
         }
       }
     },
+    "metadataEditor.isbnHint" : {
+      "comment" : "ISBN field hint and validation. ISBN-10 and ISBN-13 are book number formats.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أدخل رقم ISBN-10 أو ISBN-13 صالحًا، أو اترك هذا الحقل فارغًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "একটি বৈধ ISBN-10 বা ISBN-13 লিখুন অথবা এই ঘরটি ফাঁকা রাখুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gib eine gültige ISBN-10 oder ISBN-13 ein oder lass dieses Feld leer."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a valid ISBN-10 or ISBN-13, or leave this field blank."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Introduce un ISBN-10 o ISBN-13 válido o deja este campo en blanco."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یک ISBN-10 یا ISBN-13 معتبر وارد کنید یا این قسمت را خالی بگذارید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Saisissez un ISBN-10 ou un ISBN-13 valide, ou laissez ce champ vide."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש להזין מספר ISBN-10 או ISBN-13 תקין, או להשאיר את השדה ריק."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "मान्य ISBN-10 या ISBN-13 दर्ज करें या इस फ़ील्ड को खाली छोड़ दें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Masukkan ISBN-10 atau ISBN-13 yang valid, atau kosongkan kolom ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inserisci un ISBN-10 o ISBN-13 valido oppure lascia vuoto questo campo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "有効なISBN-10またはISBN-13を入力するか、この欄を空白のままにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "유효한 ISBN-10 또는 ISBN-13을 입력하거나 이 필드를 비워 두세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voer een geldig ISBN-10 of ISBN-13 in of laat dit veld leeg."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Podaj prawidłowy numer ISBN-10 lub ISBN-13 albo pozostaw to pole puste."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Digite um ISBN-10 ou ISBN-13 válido ou deixe este campo em branco."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Введите действительный ISBN-10 или ISBN-13 либо оставьте это поле пустым."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ange ett giltigt ISBN-10 eller ISBN-13 eller lämna fältet tomt."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ป้อน ISBN-10 หรือ ISBN-13 ที่ถูกต้อง หรือเว้นช่องนี้ว่างไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Geçerli bir ISBN-10 veya ISBN-13 girin ya da bu alanı boş bırakın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Введіть дійсний ISBN-10 або ISBN-13 чи залиште це поле порожнім."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "درست ISBN-10 یا ISBN-13 درج کریں یا یہ خانہ خالی چھوڑ دیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nhập ISBN-10 hoặc ISBN-13 hợp lệ hoặc để trống trường này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请输入有效的 ISBN-10 或 ISBN-13，也可以留空。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請輸入有效的 ISBN-10 或 ISBN-13，也可以將此欄位留白。"
+          }
+        }
+      }
+    },
     "metadataEditor.isbnRow" : {
       "comment" : "Book Settings row label for book ISBN.",
       "extractionState" : "manual",

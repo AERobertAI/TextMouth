@@ -18,6 +18,7 @@ struct BookDetailsFields<Line: View>: View {
     /// Whether the Narrator line is there.
     let showsNarrator: Bool
     private let openedLanguage: String?
+    private let openedISBN: String?
     private let editedByHand: Set<Book.MetadataField>
     /// One line: its name, which VoiceOver reads as its label too, the field
     /// it is, for "edited by hand", and its text.
@@ -29,7 +30,7 @@ struct BookDetailsFields<Line: View>: View {
     /// has no use for.
     /// - Parameters:
     ///   - details: The details as typed.
-    ///   - publication: Publisher, publication date and language as typed.
+    ///   - publication: Publisher, publication date, language and ISBN as typed.
     ///   - opened: The values the sheet opened with, which decide on the
     ///     Narrator line, so that no line goes away while someone types.
     ///   - isAudiobook: Whether the book is a recording.
@@ -46,6 +47,7 @@ struct BookDetailsFields<Line: View>: View {
         _details = details
         _publication = publication
         openedLanguage = opened[.language]
+        openedISBN = opened[.isbn]
         self.editedByHand = editedByHand
         showsNarrator = isAudiobook || opened[.narrator]?.isEmpty == false || editedByHand.contains(.narrator)
         self.line = line
@@ -62,8 +64,14 @@ struct BookDetailsFields<Line: View>: View {
         line(MetadataEditorWording.publicationDateField, .publicationDate, $publication.publicationDate)
         line(MetadataEditorWording.languageRow, .language, $publication.language)
             .accessibilityHint(MetadataEditorWording.languageHint)
-        if !publication.canSave(over: openedLanguage) {
+        if !publication.acceptsLanguage(over: openedLanguage) {
             Text(MetadataEditorWording.languageHint)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        line(MetadataEditorWording.isbnRow, .isbn, $publication.isbn)
+            .accessibilityHint(MetadataEditorWording.isbnHint)
+        if !publication.acceptsISBN(over: openedISBN) {
+            Text(MetadataEditorWording.isbnHint)
                 .fixedSize(horizontal: false, vertical: true)
         }
         entries(BookDetailsWording.translator, .translators, $details.translators)

@@ -176,7 +176,7 @@ struct SimpleDetailsEditor: View {
     var body: some View {
         MetadataEditorChrome(
             title: $title, openedTitle: opened[.title] ?? "", saveLabel: CommonWording.save, saveModifiers: [],
-            canSave: edit != nil && publication.canSave(over: opened[.language]), failureMessage: .constant(nil), onSave: save
+            canSave: edit != nil && publication.canSave(over: opened[.language], isbn: opened[.isbn]), failureMessage: .constant(nil), onSave: save
         ) {
             TextField(MetadataEditorWording.titleField, text: $title)
                 .accessibilityLabel(labels.fieldLabel(MetadataEditorWording.bookTitleLabel, for: .title))
@@ -230,7 +230,7 @@ struct AudioMetadataEditor: View {
         MetadataEditorChrome(
             title: $editedAudioMetadata.title, openedTitle: openedAudioMetadata.title,
             saveLabel: MetadataEditorWording.saveAudioLabel,
-            canSave: editedAudioMetadata.publication.canSave(over: openedAudioMetadata.publication.language),
+            canSave: editedAudioMetadata.publication.canSave(over: openedAudioMetadata.publication),
             failureMessage: $failureMessage,
             onSave: saveAudioAfterClosing
         ) {
@@ -311,7 +311,7 @@ struct EPUBMetadataEditor: View {
         MetadataEditorChrome(
             title: $editedEPUBMetadata.title, openedTitle: openedEPUBMetadata.title,
             saveLabel: EPUBMetadataSaveWording.saveButtonLabel(writesToFile: writesToFile),
-            canSave: editedEPUBMetadata.publication.canSave(over: openedEPUBMetadata.language),
+            canSave: editedEPUBMetadata.publication.canSave(over: openedEPUBMetadata.publication),
             failureMessage: $failureMessage, onSave: saveEPUB
         ) {
             epubFields
@@ -508,6 +508,12 @@ enum MetadataEditorWording {
     static var isbnRow: String {
         // Translators: Book Settings row label for book ISBN.
         InterfaceText.line("metadataEditor.isbnRow", "ISBN")
+    }
+
+    /// The two ISBN lengths the editor recognizes.
+    static var isbnHint: String {
+        // Translators: ISBN field hint and validation. ISBN-10 and ISBN-13 are book number formats.
+        InterfaceText.line("metadataEditor.isbnHint", "Enter a valid ISBN-10 or ISBN-13, or leave this field blank.")
     }
     /// The language code expected in an edited book and its exports.
     static var languageHint: String {
