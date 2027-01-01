@@ -1844,7 +1844,7 @@ extension LibraryViewModel {
             guard book.format == .docx || book.format == .daisy,
                   let new = try MarkdownCacheService.extractedText(for: book, includesPages: true) else { return .readAgain }
             // A link that the earlier reader didn't follow can lead to a
-            // damaged part. That is no reason to take words away (B435).
+            // damaged part. That is no reason to take words away (B459).
             let losesWords = !new.isComplete && new.bytes.count < kept.count
             return new.bytes == kept || losesWords ? .writtenWithPages : .readAgain
         }
