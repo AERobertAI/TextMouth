@@ -160,6 +160,7 @@ The metadata reader's version: which reader last read a book's file for its titl
 - An older version writes back the keys it doesn't know, within the details too (V04).
 - Sync sends each field as [a shared value](library-sync.md#a-books-data-and-its-shared-values) of its own, the first author apart.
   The lists are `coauthors`, without the first author, and `narrators`.
+  An older version has one field for all authors: a name that the line typed there holds leaves the list (`Book.furtherAuthors`).
   The ISBN travels only once it was edited by hand, so that the number of an imported edition makes no duplicate elsewhere.
 - A protected book's row keeps the title and the first author, and protecting a book retires the other details' shared values; the sealed record brings them back.
 - The EPUB reader and both writers use [the same author credits](../shared-helpers-parsers.md#xmlelementindex).
