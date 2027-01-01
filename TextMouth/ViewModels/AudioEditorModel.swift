@@ -60,8 +60,7 @@ final class AudioEditorModel: ObservableObject {
     @Published var hasPreview = false
     /// The last sentence announced, shown on the message line.
     @Published var lastMessage = ""
-    /// The levels of the edited audio, once measured: what the pauses are
-    /// found in and the waveform draws.
+    /// The waveform and pauses, already measured on the reading thread.
     @Published var levels: AudioEditorLevels?
     /// The pauses found in the edited audio, in order.
     @Published var pauses: [AudioEditorPause] = []

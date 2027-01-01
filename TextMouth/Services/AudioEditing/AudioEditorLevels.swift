@@ -23,15 +23,9 @@ struct AudioEditorPause: Equatable, Hashable, Sendable, Identifiable {
 
 // MARK: - The Audio's Levels
 
-/// How loud the edited audio is, a level about every hundredth of a second
-/// (FR04): what the editor finds pauses in, as the research's level search
-/// did (10-millisecond windows quiet for long enough), and what its
-/// waveform draws for sighted helpers.
-///
-/// The levels are measured from the edited audio itself, the same
-/// composition the preview plays, read once after each edit on a thread of
-/// its own, mixed to one channel; a pass streams the audio a buffer at a
-/// time, so memory stays small whatever the audio's length.
+/// The pauses and waveform of the edited audio (FR04). The reading
+/// thread measures the preview in 10-millisecond windows and finds its
+/// pauses before handing the editor only what it will use (FU162).
 struct AudioEditorLevels: Equatable, Sendable {
     /// The target length of a window in seconds, rounded to whole frames.
     static let window: TimeInterval = 0.01
@@ -42,14 +36,14 @@ struct AudioEditorLevels: Equatable, Sendable {
     /// between a narrator's sentences, longer than a breath between words.
     static let shortestPause: TimeInterval = 0.4
 
-    /// The level of each window, in decibels relative to full scale, of its
-    /// root mean square: 0 at most, `silence` at least.
-    let decibels: [Float]
-    /// The preview's length and rate, including any partial final window.
-    private let frames: Int64
-    private let sampleRate: Double
+    /// How many windows the meter read, including a partial final one.
+    let windowCount: Int
     /// How long the audio measured lasts, in seconds.
-    var duration: TimeInterval { sampleRate > 0 ? Double(frames) / sampleRate : 0 }
+    let duration: TimeInterval
+    /// Levels below this many dBFS count as quiet.
+    let pauseThreshold: Float
+    /// Every quiet run long enough for the editor, in playback order.
+    let pauses: [AudioEditorPause]
     /// The loudest level of each of `overviewCount` equal stretches, made
     /// once as the levels are measured, so the waveform draws from a few
     /// thousand values however long the audio, and redraws cheaply as the
@@ -59,12 +53,14 @@ struct AudioEditorLevels: Equatable, Sendable {
     /// How many stretches the overview has: more than any window is wide.
     static let overviewCount = 4_096
 
-    /// The levels of a preview with `frames` frames at its own rate.
-    init(decibels: [Float], frames: Int64, sampleRate: Double) {
-        self.decibels = decibels
-        self.frames = frames
-        self.sampleRate = sampleRate
+    /// Finish on the reader's thread. The full list of windows can go
+    /// once the overview and the boundaries have been measured.
+    init(decibels: [Float], frames: Int64, sampleRate: Double, shortest: TimeInterval = Self.shortestPause) {
+        windowCount = decibels.count
+        duration = sampleRate > 0 ? Double(frames) / sampleRate : 0
         overview = Self.loudest(of: decibels, in: min(Self.overviewCount, decibels.count))
+        pauseThreshold = Self.threshold(in: decibels)
+        pauses = Self.findPauses(in: decibels, below: pauseThreshold, frames: frames, sampleRate: sampleRate, shortest: shortest)
     }
 
     /// The meter and the pause search must use the same whole frames.
@@ -75,23 +71,46 @@ struct AudioEditorLevels: Equatable, Sendable {
 
     // MARK: Pauses
 
-    /// The level below which a window counts as quiet: 15 dB above the
-    /// background (the quietest tenth of the windows, silence counted as
-    /// -90 dBFS), kept between -60 and -30 dBFS, so a recording's own room
-    /// tone sets it, as the research recommended.
-    var pauseThreshold: Float {
+    /// Select the tenth percentile exactly, without mapping and sorting
+    /// millions of windows. The meter gives levels from -120 to 0. Their
+    /// positive magnitudes have Float bit patterns in numerical order,
+    /// greatest (quietest) first when read backwards.
+    private static func threshold(in decibels: [Float]) -> Float {
         guard !decibels.isEmpty else { return -45 }
-        let sorted = decibels.map { max($0, -90) }.sortedStably()
-        let background = sorted[min(sorted.count - 1, sorted.count / 10)]
-        return min(-30, max(-60, background + 15))
+        var rank = decibels.count / 10
+        var prefix: UInt32 = 0
+        var mask: UInt32 = 0
+        // Count one byte at a time. Each pass selects the bucket that
+        // contains the requested rank, then refines only that bucket.
+        for shift in [24, 16, 8, 0] {
+            var counts = Array(repeating: 0, count: 256)
+            for level in decibels {
+                let bits = level.magnitude.bitPattern
+                if bits & mask == prefix {
+                    counts[Int((bits >> shift) & 255)] += 1
+                }
+            }
+            for bucket in counts.indices.reversed() {
+                if rank < counts[bucket] {
+                    prefix |= UInt32(bucket) << shift
+                    mask |= 255 << shift
+                    break
+                }
+                rank -= counts[bucket]
+            }
+        }
+        // Add 15 dB, clamped to [-60, -30]. All levels below -75
+        // therefore give the same answer, including digital silence.
+        return min(-30, max(-60, 15 - Float(bitPattern: prefix)))
     }
 
     /// The pauses: every run of quiet windows lasting at least `shortest`
     /// seconds, in order, each ending where the sound after it begins (the
     /// end of the audio for a pause that reaches it).
-    func pauses(shortest: TimeInterval = AudioEditorLevels.shortestPause) -> [AudioEditorPause] {
+    private static func findPauses(
+        in decibels: [Float], below threshold: Float, frames: Int64, sampleRate: Double, shortest: TimeInterval
+    ) -> [AudioEditorPause] {
         guard !decibels.isEmpty, sampleRate > 0 else { return [] }
-        let threshold = pauseThreshold
         let width = Int64(Self.framesPerWindow(at: sampleRate))
         var found: [AudioEditorPause] = []
         var runStart: Int?

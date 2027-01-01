@@ -109,7 +109,7 @@ final class AudioEditorSavingTests: XCTestCase {
         XCTAssertEqual(model.duration, 2.5, accuracy: 0.000_1)
         let measured = await eventually { model.levels?.duration == model.duration }
         XCTAssertTrue(measured, "the levels were never measured")
-        XCTAssertEqual(model.levels?.decibels.count, 250, "a level for each hundredth of a second")
+        XCTAssertEqual(model.levels?.windowCount, 250, "a level for each hundredth of a second")
 
         let saved = await model.save()
 
