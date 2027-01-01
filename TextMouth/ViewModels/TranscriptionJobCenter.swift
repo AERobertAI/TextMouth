@@ -280,7 +280,14 @@ final class TranscriptionJobCenter: ObservableObject {
                 let wasEditing = await self?.pauseTextEdit(current) ?? false
                 let installation: TranscriptInstallation
                 do {
-                    installation = try await OffMainWork.runThrowing { try install(transcript, current, reviewed) }
+                    // A cancel can arrive while the editor settles or while
+                    // the save waits on the dispatch queue. That queue has
+                    // no current Swift task, so check the job's own handle.
+                    let running = self?.task
+                    installation = try await OffMainWork.runThrowing {
+                        guard running?.isCancelled == false else { throw TranscriptionError.cancelled }
+                        return try install(transcript, current, reviewed)
+                    }
                 } catch {
                     if wasEditing { await self?.resumeTextEdit(current) }
                     throw error
