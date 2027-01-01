@@ -467,7 +467,7 @@ final class TranscriptionProgressTests: XCTestCase {
                 script: TranscriptionUIScripts.twoTracks,
                 pauseTextEdit: { book in
                     paused.record(book.id)
-                    try? await gate.wait()
+                    try? await gate.wait(limit: TranscriptionGate.limit)
                     return editing
                 },
                 resumeTextEdit: { resumed.record($0.id) }
