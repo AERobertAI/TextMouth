@@ -282,6 +282,13 @@ extension Book {
         return [author] + names.dropFirst().filter { $0 != author }
     }
 
+    /// `names` without the ones that the line `author` holds already, for sync: TextMouth 0.6.21 has one field for every author,
+    /// and who types "Jo Duval, Nadia Sato" there finds Nadia Sato once on a newer device. A single word stays, as it can be a
+    /// part of one name ("Smith, John").
+    static func furtherAuthors(_ names: [String], beside author: String) -> [String] {
+        names.filter { !$0.contains(" ") || !", \(author), ".contains(", \($0), ") }
+    }
+
     /// Use the same localized list for speech, braille and the screen.
     /// Preserve the placeholder until the caller chooses to show or omit it.
     static func authorCredit(first: String, listed: [String]?, full: Bool) -> String {

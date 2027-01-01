@@ -150,6 +150,23 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertNil(own.library.books.first?.details.authors)
     }
 
+    /// TextMouth 0.6.21 shows the first author alone, in one field. Whoever
+    /// types the others there too doesn't get them twice on a newer device.
+    func testNamesInAnOlderPeersLineLeaveTheList() {
+        var mine = Fixtures.book(author: "Jo Duval")
+        mine.details.authors = [mine.author, "Nadia Sato", "Ramos, Eric", "Jo"]
+        for (line, names) in [("Jo Duval, Nadia Sato", ["Jo Duval, Nadia Sato", "Ramos, Eric", "Jo"]),
+                              ("Jo Duval, Nadia Sato, Ramos, Eric", ["Jo Duval, Nadia Sato, Ramos, Eric", "Jo"]),
+                              ("Duval, Jo", ["Duval, Jo", "Nadia Sato", "Ramos, Eric", "Jo"])] {
+            var row = mine
+            XCTAssertTrue(SyncBookValues.set(.author, to: .string(line), in: &row))
+            XCTAssertEqual(row.authorNames, names)
+            // The store can still hold the list as it was typed here before.
+            XCTAssertTrue(BookSharedValues.coauthors.set(.array(mine.authorNames.dropFirst().map(JSONValue.string)), &row))
+            XCTAssertEqual(row.authorNames, names)
+        }
+    }
+
     /// A name typed while sync reads the other device's file wins even
     /// when the book had no coauthors on this device to begin with.
     func testCoauthorsDoNotLandBesideAnAuthorTypedDuringSync() throws {

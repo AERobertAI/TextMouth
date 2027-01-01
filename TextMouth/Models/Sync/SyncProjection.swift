@@ -137,7 +137,12 @@ enum SyncBookValues {
             book.author = text
             // Older devices can rename or clear the primary author
             // without sending anything under the new coauthors key.
-            if !book.hasUnreadableDetails { book.normalizeAuthorList() }
+            if !book.hasUnreadableDetails {
+                book.details.authors = book.details.authors.map { names in
+                    names.prefix(1) + Book.furtherAuthors(Array(names.dropFirst()), beside: text)
+                }
+                book.normalizeAuthorList()
+            }
         case .publisher: return setText(value) { book.epubPublisher = $0 }
         case .publicationDate: return setText(value) { book.epubPublicationDate = $0 }
         case .album: return setText(value) { book.audioAlbum = $0 }

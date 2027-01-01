@@ -302,7 +302,8 @@ enum BookSharedValues {
         set: { value, book in
             guard let names = names(in: value, authors: true),
                   names.isEmpty || !Book.isUnknownAuthor(book.author) else { return false }
-            book.details.authors = names.isEmpty ? [] : [book.author] + names
+            let others = Book.furtherAuthors(names, beside: book.author)
+            book.details.authors = others.isEmpty ? [] : [book.author] + others
             return true
         },
         comparable: { $0 },
