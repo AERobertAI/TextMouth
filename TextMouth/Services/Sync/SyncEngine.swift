@@ -405,10 +405,10 @@ actor SyncEngine {
         if !doubted.isEmpty {
             let made = SyncMerge.changesOfAMerge(
                 among: doubted, in: library, feeds: feeds, rules: rules, held: heldContents(), winners: registers,
-                isByHand: { projection.byHand.contains($0) }, isNewRow: isNewRow
+                isByHand: { [baseline] in projection.byHand.contains($0) && !baseline.byHand.contains($0) }, isNewRow: isNewRow
             ).filter { isJustRead($0.key) }
             var known = baseline
-            known.absorb(made)
+            known.absorb(made, ofAMerge: true)
             if known != baseline {
                 baseline = known
                 changes = SyncMerge.changes(from: baseline, to: projection, hold: launchHold)

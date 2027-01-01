@@ -520,8 +520,15 @@ struct SyncProjection: Equatable, Sendable {
     /// baseline: each key's value, whether a person made it, and, for a
     /// removal mark, the removal. A removed book or folder takes all its
     /// keys with it.
-    mutating func absorb(_ entries: [SyncEntry]) {
-        for entry in entries { absorb(entry) }
+    ///
+    /// Where a merge brought them (`ofAMerge`), a row keeps its note that a person typed a value here, whatever value it has
+    /// now. Forgotten, the next record would send a value nobody typed as one typed now, over what was typed elsewhere since.
+    mutating func absorb(_ entries: [SyncEntry], ofAMerge: Bool = false) {
+        for entry in entries {
+            let keepsNote = ofAMerge && byHand.contains(entry.key)
+            absorb(entry)
+            if keepsNote { byHand.insert(entry.key) }
+        }
     }
 
     /// Takes the winning entries of `keys` from `winners`, which an apply
@@ -546,7 +553,7 @@ struct SyncProjection: Equatable, Sendable {
             }
         }
         // Removal marks last: a removed book or folder takes all its keys with it, its place on the list too.
-        for entry in landed where !entry.key.marksRemoval(entry.value) { absorb(entry) }
+        absorb(landed.filter { !$0.key.marksRemoval($0.value) }, ofAMerge: true)
         for entry in landed where entry.key.marksRemoval(entry.value) { absorb(entry) }
         // What a new row holds under a key whose winner could not land.
         for (key, value) in own where !keys.contains(key) { values[key] = value }
@@ -1277,7 +1284,7 @@ extension SyncMerge {
     ///
     /// The merge made of `library` again tells them apart: whatever it leaves as it is, it can have put there.
     /// - Parameters:
-    ///   - isByHand: whether a person edited the value under a key by hand.
+    ///   - isByHand: whether a person has edited the value under a key by hand since the baseline.
     ///   - isNewRow: whether a key is about a row that the store has and the baseline doesn't. What such a row lacks is
     ///     what could not land: a voice this device doesn't have, a folder that has yet to arrive.
     /// - Returns: what the baseline is to take. Where the library's reading list is the store's, that is the store's
