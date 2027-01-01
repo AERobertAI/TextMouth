@@ -77,6 +77,40 @@ final class ViewsAndWindowsStorageSettingsTests: XCTestCase {
         XCTAssertEqual(checks.paths, ["/present", "/missing"])
         XCTAssertFalse(checks.ranOnTheMainThread)
     }
+
+    /// The Location row's text for VoiceOver keeps the label it had, and adds the line that the row shows under the path.
+    func testTheLocationRowSaysWhetherTheFolderIsTheDefaultOne() {
+        let path = "/Users/reader/.TextMouth"
+        let label = "Data directory: /Users/reader/.TextMouth, "
+        XCTAssertEqual(StorageSettingsWording.locationRowLabel(path: path, isCustom: false), label + "Default location")
+        XCTAssertEqual(StorageSettingsWording.locationRowLabel(path: path, isCustom: true), label + "Custom location")
+    }
+
+    /// In the grouped form that the Settings window draws, an accessibility client finds the Location row's text once, and
+    /// neither the path nor the line under it a second time (B502).
+    func testTheLocationRowIsReadOnce() throws {
+        try TestMachine.skipUnlessGitHubRunner("A label on a whole row of a grouped form can fill the stack (B500)")
+        let path = TextMouthPaths.rootPath
+        let row = StorageSettingsWording.locationRowLabel(path: path, isCustom: TextMouthPaths.isCustomPath)
+        withGroupedPane(showing: LibraryViewModel(initializeServices: false)) { pane in
+            let parts = [path, StorageSettingsWording.customLocation, StorageSettingsWording.defaultLocation]
+            // The Logs section's line names a folder inside the library's.
+            XCTAssertEqual(clientWords(saying: parts, in: pane).filter { !$0.contains(path + "/") }, [row])
+        }
+    }
+
+    /// Hosts the pane for `library` in the grouped form, and passes it to `body` once a client finds its Location row.
+    private func withGroupedPane(showing library: LibraryViewModel, _ body: (NSView) throws -> Void) rethrows {
+        let settings = SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false)
+        // A Form must not keep growing to match its hosting window.
+        let size = SettingsView.windowSize
+        let pane = StorageSettingsView().environmentObject(library).environmentObject(settings)
+            .formStyle(.grouped)
+            .frame(width: size.width, height: size.height)
+        try withHostedView(pane, size: size, until: { host in
+            !clientWords(saying: [TextMouthPaths.rootPath], in: host).isEmpty
+        }, body)
+    }
 }
 
 /// Records each data directory check and whether it ran on the main thread.

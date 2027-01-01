@@ -230,6 +230,10 @@ enum StorageSettingsWording {
         // Translators: VoiceOver label of data directory row in Storage settings. %@: folder path.
         InterfaceText.line("storageSettings.dataDirectoryLabel", "Data directory: \(path)")
     }
+    /// All that the Location row shows, as VoiceOver says it: the library's folder, then whether that is the default one.
+    static func locationRowLabel(path: String, isCustom: Bool) -> String {
+        SentenceWording.commaJoined([dataDirectoryLabel(path: path), isCustom ? customLocation : defaultLocation])
+    }
     static var statusLabel: String {
         // Translators: Label of audio editor status line and data directory status row in Storage settings.
         InterfaceText.line("common.status", "Status")
@@ -519,7 +523,13 @@ struct StorageSettingsView: View {
                         }
                     }
                 }
-                .accessibilityLabel(StorageSettingsWording.dataDirectoryLabel(path: TextMouthPaths.rootPath))
+                // A text of its own for VoiceOver. A label on the whole row was given to each line in it, and in a grouped
+                // form SwiftUI and AppKit can ask each other for it without end (B500).
+                .accessibilityRepresentation {
+                    Text(verbatim: StorageSettingsWording.locationRowLabel(
+                        path: TextMouthPaths.rootPath, isCustom: TextMouthPaths.isCustomPath
+                    ))
+                }
 
                 LabeledContent(StorageSettingsWording.statusLabel) {
                     Text(Self.statusText(
