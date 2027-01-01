@@ -737,6 +737,37 @@ final class OwnAudioImportTests: XCTestCase {
             [ImportAudioConverter.keptOriginalsFolderName])
     }
 
+    /// With two possible owners the correction belonged to neither
+    /// conversion. Moving or removing one must not give it to the other.
+    /// A disk that allows only one spelling exercises the unique pair.
+    func testTakingSourcesDoesNotChangeWhichCorrectionsTheyUsed() throws {
+        for keep in [false, true] {
+            let package = folder.appendingPathComponent(keep ? "Keep" : "Remove")
+            let audio = package.appendingPathComponent("audio")
+            try FileManager.default.createDirectory(at: audio, withIntermediateDirectories: true)
+            let first = audio.appendingPathComponent("Cue.wv")
+            let second = audio.appendingPathComponent("CUE.wv")
+            let correction = audio.appendingPathComponent("cue.wvc")
+            try Data([1]).write(to: first)
+            try Data([2]).write(to: correction)
+            let distinct = !FileManager.default.fileExists(atPath: second.path)
+            if distinct { try Data([3]).write(to: second) }
+            let sources = distinct ? [first, second] : [first]
+            let conversions = sources.map {
+                ImportAudioConverter.Conversion(
+                    source: $0, converted: $0.deletingPathExtension().appendingPathExtension("m4a"),
+                    duration: 1, secondsTaken: 0.1, bytesBefore: 1, bytesAfter: 1, bitRate: nil
+                )
+            }
+            if keep {
+                try ImportAudioConverter.keepSources(of: conversions, from: audio, inPackage: package)
+            } else {
+                try ImportAudioConverter.removeSources(of: conversions)
+            }
+            XCTAssertEqual(namesOfFiles(in: audio), distinct ? ["cue.wvc"] : [])
+        }
+    }
+
     // MARK: - Importing
 
     /// A single True Audio file imports as an .m4a file, which is the

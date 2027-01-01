@@ -20,6 +20,55 @@ package enum CompanionFiles {
         }
     }
 
+    /// Match loose picks before any download. A repeated choice keeps
+    /// the first copy. Distinct spellings in one folder are separate
+    /// owners, so only an exact stem can choose between them.
+    package static func chosenFiles(
+        forItemsNamed names: [String], withExtension ending: String, ownerExtensions: [String],
+        subsidiaryExtension: String? = nil, source: (Int) -> URL?
+    ) -> [Int: Int] {
+        guard names.contains(where: { ($0 as NSString).pathExtension.lowercased() == ending }) else { return [:] }
+        var owners: [SelectionKey: [String: Int]] = [:]
+        var files: [(key: SelectionKey, stem: String, index: Int)] = []
+        for (index, name) in names.enumerated() {
+            let item = URL(fileURLWithPath: name, isDirectory: false)
+            let ext = item.pathExtension.lowercased()
+            guard ext == ending || ownerExtensions.contains(ext) else { continue }
+            let key = SelectionKey(item, in: source(index)?.deletingLastPathComponent())
+            let stem = item.deletingPathExtension().lastPathComponent
+            if ext == ending {
+                files.append((key, stem, index))
+            } else if owners[key]?[stem] == nil {
+                owners[key, default: [:]][stem] = index
+            }
+        }
+
+        var matches: [Int: Int] = [:]
+        var taken = Set<Int>()
+        /// Keep at most one companion per owner. The rest keep their
+        /// own names and are reported by the importer as unpaired.
+        func pair(_ index: Int, with key: SelectionKey, spelling: String) {
+            guard let choices = owners[key],
+                  let owner = choices[spelling] ?? (choices.count == 1 ? choices.first?.value : nil),
+                  taken.insert(owner).inserted else { return }
+            matches[index] = owner
+        }
+        // A neighbor takes precedence over a file in a subsidiary folder,
+        // even when that folder's file came first in the selection.
+        for file in files { pair(file.index, with: file.key, spelling: file.stem) }
+        guard let subsidiaryExtension else { return matches }
+        for file in files where owners[file.key] == nil {
+            guard let parent = file.key.parent else { continue }
+            let folder = URL(fileURLWithPath: parent, isDirectory: true)
+            guard folder.pathExtension.lowercased() == subsidiaryExtension else { continue }
+            let outer = SelectionKey(folder, in: folder.deletingLastPathComponent())
+            if outer.stem == file.key.stem {
+                pair(file.index, with: outer, spelling: folder.deletingPathExtension().lastPathComponent)
+            }
+        }
+        return matches
+    }
+
     /// Prefer the source's exact stem in every spelling of the extension.
     /// On a disk that distinguishes case, a fallback needs both a unique
     /// companion and no other possible owner in this very folder. For

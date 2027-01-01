@@ -30,7 +30,7 @@ enum PhoneImportCopyPlan {
     /// import makes from it.
     static let roomFactor: Int64 = 2
 
-    /// Share the first matching book's folder with one companion of each
+    /// Share each matching book's folder with one companion of each
     /// extension. Additional copies keep their own folders and cannot overwrite
     /// each other. WebVTT preference is decided by TranscriptPairing as on Mac.
     static func folderSharing(forItemsNamed names: [String], source: (Int) -> URL? = { _ in nil }) -> [Int] {
@@ -38,39 +38,38 @@ enum PhoneImportCopyPlan {
         var books: [Pair: Int] = [:]
         var companions: [Pair: [String: Int]] = [:]
         var firstTrack: [String: Int] = [:]
-        var wavPacks: [Pair: Int] = [:]
-        let correction = OwnAudioFormat.wavPack.companionExtension
         for (index, name) in names.enumerated() {
             let url = URL(fileURLWithPath: name, isDirectory: false)
             let ext = url.pathExtension.lowercased()
             let caption = TimedTextFormat.cueFileFormat(forExtension: ext)
-            guard caption != nil || ext == correction || BookFormat.audio.fileExtensions.contains(ext) else { continue }
+            guard caption != nil || BookFormat.audio.fileExtensions.contains(ext) else { continue }
             // Preserve the source parent before each copy gets its own
             // UUID. Otherwise different folders' 01 files can pair.
             let pair = Pair(url, in: source(index)?.deletingLastPathComponent())
-            let companion = caption != nil || ext == correction ? ext : nil
-            if OwnAudioFormat.wavPack.fileExtensions.contains(ext), wavPacks[pair] == nil {
-                wavPacks[pair] = index
-            }
-            if companion == nil, let parent = pair.parent, firstTrack[parent] == nil { firstTrack[parent] = index }
-            if let companion {
-                if companions[pair]?[companion] == nil { companions[pair, default: [:]][companion] = index }
-            } else if books[pair] == nil {
-                books[pair] = index
+            if caption != nil {
+                if companions[pair]?[ext] == nil { companions[pair, default: [:]][ext] = index }
+            } else {
+                if let parent = pair.parent, firstTrack[parent] == nil { firstTrack[parent] = index }
+                if books[pair] == nil { books[pair] = index }
             }
         }
         var folders = Array(names.indices)
         for (index, book) in KindlePageFile.chosenPageFiles(forItemsNamed: names, source: source) { folders[index] = book }
+        // Only a WavPack track can take a correction. Never use a
+        // caption's fallback to another recording in the same folder.
+        let wavPack = OwnAudioFormat.wavPack
+        if let correction = wavPack.companionExtension {
+            let matches = CompanionFiles.chosenFiles(
+                forItemsNamed: names, withExtension: correction, ownerExtensions: wavPack.fileExtensions, source: source
+            )
+            for (index, owner) in matches { folders[index] = owner }
+        }
         for (index, volume) in volumePlaces(forItemsNamed: names, source: source) { folders[index] = volume.first }
         for (pair, files) in companions {
             // Keep an unmatched caption beside selected audio too, under
             // its own name. The importer will explain Attach Transcript.
-            let book = books[pair] ?? pair.parent.flatMap { firstTrack[$0] }
-            for (ext, index) in files {
-                // A correction must belong to a .wv, even if the selection
-                // also holds a same-stem MP3. It never uses the caption fallback.
-                if let owner = ext == correction ? wavPacks[pair] : book { folders[index] = owner }
-            }
+            guard let book = books[pair] ?? pair.parent.flatMap({ firstTrack[$0] }) else { continue }
+            for index in files.values { folders[index] = book }
         }
         return folders
     }

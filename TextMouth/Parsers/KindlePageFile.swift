@@ -190,39 +190,13 @@ package struct KindlePageFile: Equatable, Sendable {
         selection(urls).books
     }
 
-    /// The first chosen page file for the first book of each name, by
-    /// index in the selection. No file need have downloaded when the
-    /// iPhone decides which scratch copies will share a folder.
+    /// A page file picked with its book goes beside it. Only a book
+    /// without its own neighbor takes a page file from its .sdr folder.
     package static func chosenPageFiles(forItemsNamed names: [String], source: (Int) -> URL?) -> [Int: Int] {
-        guard names.contains(where: { ($0 as NSString).pathExtension.lowercased() == fileExtension }) else { return [:] }
-        var books: [CompanionFiles.SelectionKey: Int] = [:]
-        var files: [CompanionFiles.SelectionKey: Int] = [:]
-        for (index, name) in names.enumerated() {
-            let item = URL(fileURLWithPath: name, isDirectory: false)
-            let ending = item.pathExtension.lowercased()
-            guard ending == fileExtension || BookFormat.mobi.fileExtensions.contains(ending) else { continue }
-            let key = CompanionFiles.SelectionKey(item, in: source(index)?.deletingLastPathComponent())
-            if ending == fileExtension {
-                if files[key] == nil { files[key] = index }
-            } else if books[key] == nil {
-                books[key] = index
-            }
-        }
-        var matches: [Int: Int] = [:]
-        for (key, index) in files {
-            if let book = books[key] {
-                matches[index] = book
-                continue
-            }
-            // Book.sdr/Book.apnx is another spelling of Book.apnx only
-            // when the ordinary neighbor wasn't picked with the book.
-            guard let parent = key.parent else { continue }
-            let folder = URL(fileURLWithPath: parent, isDirectory: true)
-            guard folder.pathExtension.lowercased() == "sdr" else { continue }
-            let outer = CompanionFiles.SelectionKey(folder, in: folder.deletingLastPathComponent())
-            if outer.stem == key.stem, files[outer] == nil { matches[index] = books[outer] }
-        }
-        return matches
+        CompanionFiles.chosenFiles(
+            forItemsNamed: names, withExtension: fileExtension, ownerExtensions: BookFormat.mobi.fileExtensions,
+            subsidiaryExtension: "sdr", source: source
+        )
     }
 
     // MARK: Pages in the Reading Text

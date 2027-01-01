@@ -65,6 +65,24 @@ final class PhoneImportCopyTests: XCTestCase {
         }
     }
 
+    /// One loose pick can also name two different owners on the
+    /// iPhone. The exact spelling wins whichever one was chosen first.
+    /// Without it, leave the companion separate for the usual refusal.
+    func testTwoSpellingsOfTheSourceDoNotShareACompanion() {
+        for (ending, companion) in [("wv", "wvc"), ("mobi", "apnx")] {
+            for owners in [["Cue", "CUE"], ["CUE", "Cue"]] {
+                let books = owners.map { $0 + "." + ending }
+                let both = books + owners.reversed().map { $0 + "." + companion }
+                XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: both), [0, 1, 1, 0], "\(both)")
+                for name in ["Cue", "CUE", "cue"] {
+                    let names = books + [name + "." + companion]
+                    let expected = owners.firstIndex(of: name) ?? books.count
+                    XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: names), [0, 1, expected], "\(names)")
+                }
+            }
+        }
+    }
+
     /// A found correction never accounts for another folder's copy on
     /// a disk that can hold both folders.
     func testChosenCompanionsKeepDistinctParentFolders() {
