@@ -213,8 +213,9 @@ final class LibrarySearchModel: ObservableObject {
 
     // MARK: Limits of the List
 
-    /// How many of a book's matches the list shows until Show All.
-    static let shownPerBook = 20
+    /// How many of a book's matches the list shows until Show All: all that
+    /// a search of the library keeps.
+    static let shownPerBook = LibrarySearchLimits.library.keptPerBook
     /// How many matches the list shows in all, Show All's aside, so a word
     /// on every page lists no more than VoiceOver can be taken through.
     static let shownInAll = 1_000
