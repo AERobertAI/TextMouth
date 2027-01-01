@@ -1044,6 +1044,9 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
     /// liblouis reads them, "[12]" and not "(12]", with round ones inside and
     /// around them; and the dollar sign after a bracket is no full stop.
     func testSquareBracketsAndDollarsBesideANumber() throws {
+        // A price starts inside a bracket. A note can follow one (FU146).
+        let prices = ["old($5)", "cost[$1-$3]", "old[$5] and new[$7]", "(old).5"]
+        XCTAssertEqual(try readings(written(prices, contracted), contracted).map(\.text), prices)
         for table in [contracted, uncontracted] {
             try assertComeBack(["[12]", "old[4]", "[1960] old", "[6]old", "old[6]old", "(old[6])", "old[$5]", "\"($5)\""], table, alone: true)
             let samples = [

@@ -4422,8 +4422,14 @@ is_sign_after_word(const widechar *cells, int start, int i, int end) {
 		return is_pair_open(cells, i - 2, -1, i - 1, CELL_2356) && !(is_number && after < end && cells[after] == CELL_2356);
 	if (is_bracket) return !is_pair_open(cells, i - 1, -1, i, CELL_2356);
 	/* "§5" is ⠎⠄⠼⠑, and "p.5" and "ch.5" are a page and a chapter. */
-	if (is_number && (before == CELL_3 || before == CELL_256))
+	if (is_number && (before == CELL_3 || before == CELL_256)) {
+		/* The ⠲ in "old[$5]" and "old($5)" belongs to the price. After
+		   a closing bracket, as in "(old).5", it still ends the sentence. */
+		if (before == CELL_256 && cells[i - 2] == CELL_2356 &&
+				((i - 3 >= start && cells[i - 3] == CELL_6) || !is_pair_open(cells, i - 3, -1, i - 2, CELL_2356)))
+			return 0;
 		return is_trailing_mark(cells[i - 2]) || (before == CELL_256 && i - 3 >= start && is_upper_sign(cells[i - 3]));
+	}
 	return before != CELL_36;
 }
 
