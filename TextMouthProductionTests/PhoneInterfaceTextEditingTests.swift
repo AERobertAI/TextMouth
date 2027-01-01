@@ -294,4 +294,104 @@ final class PhoneInterfaceTextEditingTests: XCTestCase {
         }
         XCTAssertEqual(try Data(contentsOf: file), Data(Self.oneLine.utf8))
     }
+
+    // MARK: - Orders of Events
+
+    /// A file's languages, and its top-level keys besides them and the
+    /// version: none of either when it is missing or blank, and nil when
+    /// TextMouth can't read it.
+    private func parts(of data: Data?) -> (languages: [String: NSObject], others: NSDictionary)? {
+        guard let data, !InterfaceTextOverridesFile.isBlank(data) else { return ([:], [:]) }
+        guard var root = (try? JSONSerialization.jsonObject(with: data)) as? [String: NSObject],
+              root.removeValue(forKey: "version") == 1 as NSNumber,
+              let languages = root.removeValue(forKey: "languages") as? [String: NSObject] else { return nil }
+        return (languages, root as NSDictionary)
+    }
+
+    /// Two languages are opened and saved in any order, while something
+    /// else makes the file larger than the limit, smaller, broken, or gone.
+    /// What a page doesn't show always stays, and no readable file is
+    /// refused for its size.
+    func testNoOrderOfOpeningsAndSavesChangesWhatThePageDoesNotShow() async throws {
+        let (service, file, _) = try makeService()
+        let limit = 1_500
+        var random = SeededGenerator(state: 451)
+        func json(_ languages: [String], _ text: String, _ others: [String: Any] = ["version": 1]) throws -> Data {
+            let lines: [String: Any] = ["lines": ["common.sleepTimer": ["text": text, "mine": [1, true]] as [String: Any]]]
+            var root = others
+            root["languages"] = Dictionary(uniqueKeysWithValues: languages.map { ($0, lines) })
+            return try JSONSerialization.data(withJSONObject: root)
+        }
+        /// Now and then, the file as something else leaves it. es-MX is another name for es.
+        func change(_ step: Int) throws {
+            switch random.next() % 24 {
+            case 0: try? FileManager.default.removeItem(at: file)
+            case 1: try Data(" \n".utf8).write(to: file)
+            case 2: try Data("{".utf8).write(to: file)
+            case 3: try json(["es"], "Later", ["version": 2]).write(to: file)
+            case 4...9:
+                let text = random.next() % 2 == 0 ? "Line \(step)" : String(repeating: "á\"\n", count: 300)
+                let languages = ["es", "es-MX", "en", "de"].filter { _ in random.next() % 2 == 0 }
+                try json(languages, text, ["version": 1, "later": ["deep": [1, "x"]]]).write(to: file)
+            default: break
+            }
+        }
+        var seen: Set<String> = []
+        for step in 0..<600 {
+            let place = "Step \(step)"
+            let language = random.next() % 2 == 0 ? "es" : "en"
+            let isShown = { (part: (key: String, value: NSObject)) in InterfaceLanguage.carriedLanguage(part.key) == language }
+            try change(step)
+            let before = try? Data(contentsOf: file)
+            let scope: InterfaceTextOverrides.EditScope = random.next() % 3 == 0 ? .languageOnly : .automatic
+            let filled = await service.fillFileForEditing(language: language, limit: limit, scope: scope)
+            let after = try? Data(contentsOf: file)
+            var page = after, only: String?
+            switch filled {
+            case .written:
+                seen.insert("filled")
+                let (old, new) = (try XCTUnwrap(parts(of: before), place), try XCTUnwrap(parts(of: after), place))
+                XCTAssertLessThanOrEqual(try XCTUnwrap(after).count, limit, place)
+                XCTAssertEqual(new.others, old.others, place)
+                XCTAssertEqual(new.languages.filter { $0.key != language }, old.languages, place)
+            case .languageOnly(let data):
+                seen.insert("one language")
+                (page, only) = (data, language)
+                XCTAssertEqual(after, before, place)
+                let (whole, shown) = (try XCTUnwrap(parts(of: before), place), try XCTUnwrap(parts(of: data), place))
+                let own = whole.languages.filter(isShown)
+                XCTAssertEqual(shown.others, [:], place)
+                XCTAssertEqual(own.isEmpty ? Array(shown.languages.keys) : [], own.isEmpty ? [language] : [], place)
+                if !own.isEmpty { XCTAssertEqual(shown.languages, own, place) }
+            default:
+                seen.insert("left alone")
+                XCTAssertEqual(after, before, place)
+                XCTAssertTrue(parts(of: before) == nil || scope == .automatic && (before?.count ?? 0) <= limit, place)
+                if scope == .languageOnly { continue }
+            }
+
+            try change(step)
+            let current = try? Data(contentsOf: file)
+            let edits = [page ?? Data(), Data(), try json([language], "Mine \(step)"), try json(["de"], "Hers")]
+            let edit = try XCTUnwrap(edits.randomElement(using: &random))
+            let result = await service.saveEdited(edit, replacingLanguage: only, limit: limit)
+            let end = try? Data(contentsOf: file)
+            guard case .saved = result else {
+                seen.insert("refused")
+                XCTAssertEqual(end, current, place)
+                continue
+            }
+            guard only != nil else {
+                seen.insert("saved whole")
+                XCTAssertEqual(end, edit, place)
+                continue
+            }
+            seen.insert("saved one language")
+            let (old, new) = (try XCTUnwrap(parts(of: current), place), try XCTUnwrap(parts(of: end), place))
+            XCTAssertEqual(new.others, old.others, place)
+            XCTAssertEqual(new.languages.filter { !isShown($0) }, old.languages.filter { !isShown($0) }, place)
+            XCTAssertEqual(new.languages.filter(isShown), try XCTUnwrap(parts(of: edit), place).languages, place)
+        }
+        XCTAssertEqual(seen.count, 6, "\(seen)")
+    }
 }
