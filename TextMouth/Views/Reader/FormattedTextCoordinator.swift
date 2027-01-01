@@ -228,6 +228,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// otherwise pass over the text (`PhoneFormattedFocusWatcher`, B357).
     var pageCameIn: () -> Void = {}
 
+    /// Told when the page has gone with its web content process: the view is
+    /// empty until it has loaded again, or can't (B389).
+    var pageWent: () -> Void = {}
+
     /// Told when the page says that it has the keyboard: its window got the
     /// DOM's `focus`. WebKit tells a page of the keyboard later than AppKit
     /// tells VoiceOver, and until then has no answer for VoiceOver's question
@@ -2109,6 +2113,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard shown != nil else { return }
         DiagnosticLog.event(.playback, "FORMATTED_LOAD_FAILED: the page's web content process ended")
+        pageWent()
         guard mayLoad() else {
             dropPage()
             owesReload = true
