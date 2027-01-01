@@ -326,12 +326,15 @@ extension EPUBParser {
     }
 
     /// The role of a spine item whose declared media type is `mediaType`.
-    /// HTML and XML types are documents, as they always were; images, sound,
-    /// video, fonts, stylesheets, and scripts are resources; anything else
-    /// is a document that cannot be read.
+    /// Match HTML and XML by MIME essence or structured syntax suffix
+    /// (WHATWG MIME Sniffing, §4.6). An Office ZIP has "openxmlformats" in
+    /// its subtype but holds no markup at the top level (B488). Check
+    /// "+xml" before the resource families so SVG remains a document.
     private static func spineRole(ofMediaType mediaType: String) -> SpineItemRole {
         let essence = essence(ofMediaType: mediaType)
-        if essence.contains("html") || essence.contains("xml") { return .document }
+        if essence == "text/html" || essence == "text/xml" || essence == "application/xml" || essence.hasSuffix("+xml") {
+            return .document
+        }
 
         let resourceFamilies = ["image/", "audio/", "video/", "font/", "application/font-", "application/x-font"]
         let resourceTypes: Set<String> = [
@@ -376,6 +379,11 @@ extension EPUBParser {
             }
             // With no supported version, keep the primary for its diagnostic.
             guard let selected = destinations[id] else { continue }
+            // A missing chapter's recording can still play. Keep it per
+            // occurrence, including when another entry resolved this chain.
+            if selected != primary, let overlay = package.manifest[primary]?.mediaOverlay, !overlay.isEmpty {
+                package.originalOverlays[index] = overlay
+            }
             package.spineItemRefs[index] = selected
             guard !chain.isEmpty else { continue }
             let target = package.manifest[selected].map { archivePath(of: $0.href, opfPath: opfPath) }

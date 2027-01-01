@@ -198,17 +198,30 @@ package struct EPUBNarration {
     private mutating func readings(
         in archive: IndexedArchive, opfPath: String, opfData: EPUBParser.OPFData, encryptedMembers: Set<String>
     ) throws -> [Reading] {
-        /// The file that `reference`, made in the file at `path`, names, or
-        /// nil when it names none that the book holds.
-        func file(_ reference: String, in path: String) throws -> ArchiveEntry? {
-            try ParserUtilities.packagePath(of: reference, in: path, outside: EPUBNarrationError.referenceOutsideBook)
-                .flatMap(archive.file(at:))
+        /// Check the reference against the package boundary before
+        /// redirecting a text link. Audio and SMIL keep their own paths.
+        func file(_ reference: String, in path: String, textFallbacks: [String: String] = [:]) throws -> ArchiveEntry? {
+            guard let named = try ParserUtilities.packagePath(
+                of: reference, in: path, outside: EPUBNarrationError.referenceOutsideBook
+            ) else { return nil }
+            return archive.file(at: textFallbacks[named] ?? named)
+        }
+
+        /// A declared overlay can be absent from the manifest or archive.
+        func overlayFile(_ id: String?) throws -> ArchiveEntry? {
+            guard let id, !id.isEmpty, let item = opfData.manifest[id] else { return nil }
+            return try file(item.href, in: opfPath)
         }
 
         var readings: [Reading] = []
         var played: Set<String> = []
-        for document in opfData.spineItemRefs.compactMap({ opfData.manifest[$0] }) where !document.mediaOverlay.isEmpty {
-            guard let item = opfData.manifest[document.mediaOverlay], let overlay = try file(item.href, in: opfPath) else {
+        for (index, id) in opfData.spineItemRefs.enumerated() {
+            // Prefer a recording made for the chosen text. If it has
+            // none, retain the original chapter's overlay (B492).
+            let preferred = opfData.manifest[id]?.mediaOverlay
+            let original = opfData.originalOverlays[index]
+            guard preferred?.isEmpty == false || original != nil else { continue }
+            guard let overlay = try overlayFile(preferred) ?? overlayFile(original) else {
                 lacksRecordings = true
                 continue
             }
@@ -223,7 +236,7 @@ package struct EPUBNarration {
                     lacksRecordings = true
                     continue
                 }
-                let text = try file(clip.textSource, in: overlay.path)
+                let text = try file(clip.textSource, in: overlay.path, textFallbacks: opfData.fallbackPaths)
                 guard !clip.hasNoLength else { continue }
                 readings.append(Reading(
                     clip: DAISYPlaybackSequence.Clip(audioPath: audio.path, startTime: clip.startTime, endTime: clip.endTime),
