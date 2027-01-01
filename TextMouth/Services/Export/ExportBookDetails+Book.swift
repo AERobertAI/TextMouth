@@ -1,5 +1,6 @@
-import Foundation
+import AVFoundation
 import TextMouthExport
+import TextMouthParsers
 
 // MARK: - A Library Row's Details
 
@@ -28,5 +29,47 @@ extension ExportBookDetails {
         isbn = book.epubISBN?.nonBlank
         named = book.namedDetails
         isMadeFromBraille = book.format == .braille
+    }
+
+    /// Book tags for FLAC comments and user-defined ID3 text. Keep a
+    /// publication date apart from the day the track was recorded. The
+    /// language includes any script or region a three-letter code loses.
+    var audioPublicationTags: [AudiobookTags.Tag] {
+        let fields: [(String, String?)] = [
+            ("PUBLISHER", publisher), ("PUBLISHDATE", publicationDate), ("LANGUAGE", knownLanguage), // l10n: no (audio tag names)
+            ("ISBN", isbn.flatMap(ISBN.displayValue)), // l10n: no (audio tag name)
+        ]
+        return fields.compactMap { key, text in text?.nonBlank.map { (key, $0) } }
+    }
+
+    /// ID3v2.3's TLAN requires an ISO 639-2 code. Preserve the full tag
+    /// separately, even for a code without a three-letter equivalent.
+    var recordingLanguageCode: String? {
+        guard let language = knownLanguage?.split(separator: "-").first else { return nil }
+        return Locale.LanguageCode(String(language)).identifier(.alpha3)
+    }
+
+    /// Use the same ID3 fields when the Mac encodes an MP3 with ffmpeg.
+    /// Its "language" alias would put a full regional tag in TLAN.
+    var mp3PublicationTags: [AudiobookTags.Tag] {
+        var tags = audioPublicationTags.map { tag -> AudiobookTags.Tag in
+            switch tag.name {
+            case "LANGUAGE": return ("LANGUAGE_TAG", tag.value) // l10n: no (ID3 user-defined field)
+            case "PUBLISHER": return ("TPUB", tag.value) // l10n: no (ID3 text frame)
+            default: return tag
+            }
+        }
+        if let code = recordingLanguageCode { tags.append(("TLAN", code)) } // l10n: no (ID3 text frame)
+        return tags
+    }
+
+    /// Tags the MPEG-4 writer knows by their own names. Keep the date
+    /// the book was published distinct from the recording's creation.
+    var mpeg4PublicationItems: [AVMetadataItem] {
+        let fields: [(AVMetadataIdentifier, String?)] = [
+            (.iTunesMetadataPublisher, publisher), (.iTunesMetadataReleaseDate, publicationDate),
+            (.commonIdentifierLanguage, knownLanguage), (.iTunesMetadataDescription, bookDescription),
+        ]
+        return fields.compactMap { name, text in text?.nonBlank.map { AudioEditRenderer.tag(name, $0 as NSString) } }
     }
 }

@@ -58,6 +58,7 @@ enum AudioExportJob {
         as format: AudioExportFormat,
         author: String?,
         details: NamedDetails = NamedDetails(),
+        publication: ExportBookDetails? = nil,
         to scratch: URL,
         room: Room,
         cancellation: BookExportCancellation,
@@ -66,7 +67,7 @@ enum AudioExportJob {
         do {
             return try cancellation.waitForAudio {
                 try await convert(
-                    source, as: format, author: author, details: details, to: scratch, room: room,
+                    source, as: format, author: author, details: details, publication: publication, to: scratch, room: room,
                     progress: wholePercents(of: progress)
                 )
             }
@@ -81,6 +82,7 @@ enum AudioExportJob {
         as format: AudioExportFormat,
         author: String?,
         details: NamedDetails,
+        publication: ExportBookDetails?,
         to scratch: URL,
         room: Room,
         progress: @escaping @Sendable (Double) -> Void
@@ -120,7 +122,7 @@ enum AudioExportJob {
             sources: AudioEditComposition.Sources(base: base, package: source.folder, scratch: scratch.deletingLastPathComponent()),
             to: scratch,
             format: format.renderFormat,
-            metadata: AudioRenderMetadata(title: source.title, author: author, details: details, cover: cover),
+            metadata: AudioRenderMetadata(title: source.title, author: author, details: details, cover: cover, publication: publication),
             fillingUpTo: lengthTolerance,
             progress: progress
         )

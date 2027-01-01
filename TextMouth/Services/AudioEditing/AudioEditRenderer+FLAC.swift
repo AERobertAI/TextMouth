@@ -48,6 +48,7 @@ extension AudioEditRenderer {
                 title: metadata.title,
                 artist: metadata.author,
                 details: metadata.details,
+                publication: metadata.publication,
                 chapters: chapters,
                 cover: metadata.cover
             ),
