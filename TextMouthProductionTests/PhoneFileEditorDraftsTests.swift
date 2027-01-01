@@ -170,8 +170,9 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
 
     /// Simulate a full disk at the text replacement. Reopen through a new
     /// store after each batch, checking the words and the warning's origin
-    /// against the last successful action for each independent draft.
-    func testInterruptedDraftWritesKeepTheEarlierWordsAndBaselineTogether() async throws {
+    /// against the last successful action for each independent draft. A
+    /// failure keeps the earlier words, but not beside another baseline.
+    func testInterruptedDraftWritesKeepTheEarlierWordsAndNoOtherBaseline() async throws {
         let directory = try makeSandboxDirectory("Draft write failures")
         let book = UUID()
         let kinds: [PhoneFileEditorDocument.Kind] = [.bookText(book), .manifest(book), .interfaceText, .cleanupRules]
@@ -185,7 +186,9 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
             for step in 0..<6 {
                 let kind = try XCTUnwrap(kinds.randomElement(using: &random))
                 let name = PhoneFileEditorDrafts.fileName(for: kind)
-                let baseline = "before \(batch)-\(step)"
+                // Within one edit, the baseline stays what it was.
+                let same = Bool.random(using: &random) ? expected[name]?.openedDigest : nil
+                let baseline = same ?? "before \(batch)-\(step)"
                 let text = "draft \(batch)-\(step) é"
                 switch random.next() % 5 {
                 case 0:
@@ -195,6 +198,9 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
                     expected[name] = nil
                 case 1:
                     drafts.keep("full " + text, openedDigest: baseline, for: kind)
+                    if let kept = expected[name], kept.openedDigest != baseline {
+                        expected[name] = PhoneFileEditorDraft(text: kept.text, openedDigest: nil)
+                    }
                 case 2:
                     drafts.keepNow(text, openedDigest: baseline, for: kind)
                     expected[name] = PhoneFileEditorDraft(text: text, openedDigest: baseline)

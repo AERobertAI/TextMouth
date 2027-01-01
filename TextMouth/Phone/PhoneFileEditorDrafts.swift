@@ -251,29 +251,18 @@ final class PhoneFileEditorDrafts: Sendable {
         return String(data: data, encoding: .utf8)
     }
 
-    /// A failed write must never pair one draft with another's baseline.
     /// Usually the baseline is unchanged, and only the text needs writing.
+    /// A different one goes first. So wherever this fails or is stopped,
+    /// no draft stands beside another's baseline. One without a baseline
+    /// makes the editor warn that it couldn't be checked.
     private func write(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) -> String? {
         do {
             try FileManager.default.createDirectory(at: folder(), withIntermediateDirectories: true)
-            let url = openedDigestURL(for: kind)
-            let previous = baseline(for: kind)
-            let backup = url.appendingPathExtension("previous")
-            // Move a different baseline aside first. Even a stop between
-            // any two steps leaves the old or the new text with either
-            // its own baseline or a warning that it could not be checked.
-            let changing = previous != openedDigest && PhoneKeptCopy.regularFile(url) != nil
-            if changing { try SavedFile.renameReplacing(url, backup) }
-            do {
-                try writeFile(Data(text.utf8), textURL(for: kind))
-            } catch {
-                if changing { try? SavedFile.renameReplacing(backup, url) }
-                throw error
-            }
-            if changing || previous == nil { unlink(backup.path) }
-            if previous != openedDigest, !openedDigest.isEmpty {
-                try writeFile(Data(openedDigest.utf8), url)
-            }
+            let beside = openedDigestURL(for: kind)
+            let isOther = baseline(for: kind) != openedDigest
+            if isOther { unlink(beside.path) }
+            try writeFile(Data(text.utf8), textURL(for: kind))
+            if isOther, !openedDigest.isEmpty { try writeFile(Data(openedDigest.utf8), beside) }
             return nil
         } catch {
             DiagnosticLog.event(.storage, "EDITOR_DRAFT_NOT_KEPT: \(Self.fileName(for: kind)): \(error.localizedDescription)") // l10n: no (debug log text)
@@ -285,9 +274,7 @@ final class PhoneFileEditorDrafts: Sendable {
     /// baseline if removing the text failed.
     private func delete(_ kind: PhoneFileEditorDocument.Kind) throws {
         if unlink(textURL(for: kind).path) != 0, errno != ENOENT { throw POSIXError(errno: errno) }
-        let baseline = openedDigestURL(for: kind)
-        unlink(baseline.path)
-        unlink(baseline.appendingPathExtension("previous").path)
+        unlink(openedDigestURL(for: kind).path)
     }
 
     /// Only a regular draft in this folder can be opened or shared.
