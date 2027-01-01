@@ -73,8 +73,9 @@ extension LibraryViewModel {
     /// unrecorded fields may hold edits nothing recorded (every row from
     /// before October 7, 2026, with or without a record begun by an edit
     /// since), only an author at the placeholder is replaced, and only by
-    /// a name: a title or an author typed by hand before then stays. A
-    /// value the row already holds is not counted.
+    /// a name. A missing field first offered in FR133 can still be filled:
+    /// no earlier editor could have cleared it. A value the row already
+    /// holds is not counted.
     ///
     /// The series, its number, and the narrator (FR110, FR114) are taken on
     /// every row, since each of their edits has been recorded from the
@@ -101,6 +102,11 @@ extension LibraryViewModel {
             let replaceable: Bool
             if Book.MetadataField.details.contains(field) {
                 replaceable = !book.hasUnreadableDetails
+            } else if row[field] == nil, field == .language || field == .isbn
+                        || (book.format != .epub && (field == .publisher || field == .publicationDate)) {
+                // Older EPUB editors already let someone clear the publisher
+                // and date. Preserve their absence as well as an empty value.
+                replaceable = true
             } else {
                 replaceable = keptSinceImport || (field == .author && Book.isUnknownAuthor(row[.author] ?? ""))
             }

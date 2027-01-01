@@ -376,6 +376,25 @@ final class MetadataRefreshTests: CloudMaintenanceTestCase {
         XCTAssertEqual(Self.refreshed(row, Self.everythingNamed), [:], "an author blanked by hand stays blank")
     }
 
+    /// A book imported before edits were recorded can gain the publication
+    /// fields that no editor could then have cleared. A stored blank stays.
+    func testAnOldBookTakesOnlyMissingNewPublicationFields() {
+        let publication: Book.MetadataValues = [
+            .publisher: "Quay Press", .publicationDate: "1981", .language: "fr", .isbn: "9780306406157",
+        ]
+        var old = Book(title: "Cartes", format: .mobi, filePath: "/tmp/row.mobi", md5Hash: "hash")
+        XCTAssertEqual(Self.refreshed(old, publication), publication)
+        old.epubLanguage = "en"
+        old.epubISBN = ""
+        old.markEditedByHand([.publisher])
+        XCTAssertEqual(Self.refreshed(old, publication), [.publicationDate: "1981"])
+
+        var epub = Self.makeRow(title: "Cartes", author: "A. Duval")
+        XCTAssertEqual(Self.refreshed(epub, publication), [.language: "fr", .isbn: "9780306406157"])
+        epub.markEditedByHand([.language, .isbn])
+        XCTAssertTrue(Self.refreshed(epub, publication).isEmpty)
+    }
+
     /// A row whose record has been kept since its import takes every field
     /// its file names that the user did not edit: a value the row already
     /// holds is not counted, a field the file names none of stays, and a
