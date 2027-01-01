@@ -449,6 +449,7 @@ final class SyncFeedTests: XCTestCase {
             let show = feed(folderID: UUID())
             var record = FeedRecord(feed: show)
             var cache = FeedTextCache()
+            var firstIDs: [String: FeedItem.ID] = [:]
             var books: [String: Book] = [:]
             var played: [String: Date] = [:]
             var names: [String] = []
@@ -462,8 +463,12 @@ final class SyncFeedTests: XCTestCase {
                     names.shuffle(using: &random)
                     names.insert("show-\(step)", at: 0)
                 }
+                // One edition can omit a known guid at the same address.
+                // Never hide a first assignment or move its file on that
+                // step, since then the listing would give no clue at all.
+                let omitted = adding ? nil : names.dropFirst().randomElement(using: &random)
                 var entries = names.enumerated().map { index, name in
-                    let unnamed = adding && index == 0 && Bool.random(using: &random)
+                    let unnamed = name == omitted || (adding && index == 0 && Bool.random(using: &random))
                     return entry(name, "https://show.example/\(index).mp3", guid: unnamed ? nil : name)
                 }
                 entries += entries.prefix(Int.random(in: 0...entries.count, using: &random))
@@ -483,6 +488,11 @@ final class SyncFeedTests: XCTestCase {
                 let values = projected(record, Fixtures.library(books: Array(books.values))).values
                 for name in names {
                     let item = try XCTUnwrap(record.items.first { $0.title == name }, context)
+                    if let id = firstIDs[name] {
+                        XCTAssertEqual(item.id, id, context)
+                    } else {
+                        firstIDs[name] = item.id
+                    }
                     let book = books[name]
                     XCTAssertEqual(item.state.bookID, book?.id, context)
                     XCTAssertEqual(item.playedDate, played[name], context)
@@ -500,6 +510,33 @@ final class SyncFeedTests: XCTestCase {
                 record.items[slot].state = .downloaded(bookID: book.id)
                 record.items[slot].playedDate = played[name]
             }
+        }
+    }
+
+    /// B430. An older reader forgot the guid when one edition omitted
+    /// it. Its original sync ID can still identify it after the move.
+    func testAnOlderRecordCanRecoverTheGuidMissingFromOneEdition() throws {
+        let show = feed(folderID: UUID())
+        let file = "https://show.example/original.mp3"
+        let original = "guid:original"
+        let book = download(original, of: show)
+        var texts = FeedTextCache()
+        var saved = FeedRecord(feed: show)
+        let first = try parsed([entry("Original", file, guid: "original")])
+        FeedReconciler.merge(first, into: &saved, keepEntries: -1, now: show.subscribedDate, texts: &texts)
+        let index = try XCTUnwrap(saved.index(of: original))
+        saved.items[index].state = .downloaded(bookID: book.id)
+        saved.items[index].guid = nil
+        let data = try FeedRecordCoding.encoder().encode(saved)
+        let moved = entry("Original", "https://show.example/moved.mp3", guid: "original")
+        let fresh = entry("New", file)
+        for entries in [[fresh, moved], [moved, fresh]] {
+            var record = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: data)
+            FeedReconciler.merge(try parsed(entries), into: &record, keepEntries: -1, now: show.subscribedDate, texts: &texts)
+            XCTAssertEqual(record.item(original)?.title, "Original")
+            XCTAssertEqual(record.item(downloadedAs: book.id)?.guid, "original")
+            XCTAssertEqual(record.item("enclosure:" + file)?.title, "New")
+            XCTAssertEqual(record.item("enclosure:" + file)?.state, .notDownloaded)
         }
     }
 

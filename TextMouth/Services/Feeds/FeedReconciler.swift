@@ -126,13 +126,9 @@ enum FeedReconciler {
         for (parsed, identity) in zip(feed.items, identities) {
             guard remainingIDs.remove(identity) != nil else { continue }
             if var item = matcher.claim(parsed, identity: identity) {
+                update(&item, from: parsed)
                 if item.deletedDate == nil {
-                    update(&item, from: parsed)
                     pendingTexts[item.id] = (parsed.summary, parsed.content)
-                } else {
-                    // A deleted item keeps only what finds it again.
-                    item.guid = parsed.guid
-                    item.enclosure = parsed.enclosure ?? item.enclosure
                 }
                 positions[item.id] = parsed.position
                 candidates.append(item)
@@ -355,7 +351,14 @@ enum FeedReconciler {
     /// Gives `item` the feed's fields from `parsed`, leaving its texts and
     /// everything the listener did as they are.
     private static func update(_ item: inout FeedItem, from parsed: ParsedItem) {
-        item.guid = parsed.guid
+        // A missing guid cannot retire a known one. It can return in
+        // the next listing, just when the publisher reuses the address.
+        if let guid = parsed.guid { item.guid = guid }
+        guard item.deletedDate == nil else {
+            // A deleted item keeps only what finds it again.
+            item.enclosure = parsed.enclosure ?? item.enclosure
+            return
+        }
         item.title = parsed.title.isEmpty ? item.title : parsed.title
         item.published = parsed.published
         item.enclosure = parsed.enclosure
@@ -391,17 +394,21 @@ private struct ItemMatcher {
     init(_ items: [FeedItem], listedIDs: Set<FeedItem.ID>) {
         order = items.map(\.id)
         occupied = Set(order)
-        var remaining: [FeedItem] = []
-        for item in items {
+        var remaining: [Int] = []
+        for (index, item) in items.enumerated() {
             byID[item.id] = item
             let current = FeedItemIdentity.key(guid: item.guid, enclosureURL: item.enclosure?.url) ?? item.id
-            if listedIDs.contains(current), matches[current] == nil {
+            // Older versions could clear a guid when a listing omitted
+            // it. Give the original guid its turn before the enclosure.
+            let lostGUID = item.guid == nil && item.id.hasPrefix("guid:")
+            if !lostGUID, listedIDs.contains(current), matches[current] == nil {
                 matches[current] = item.id
             } else {
-                remaining.append(item)
+                remaining.append(index)
             }
         }
-        for item in remaining {
+        for index in remaining {
+            let item = items[index]
             // A publisher may revert a guid. An old enclosure, though,
             // names nothing once the episode has moved elsewhere.
             if item.id.hasPrefix("guid:"), listedIDs.contains(item.id), matches[item.id] == nil {
