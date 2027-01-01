@@ -1297,7 +1297,7 @@ final class LibraryCloudCommands {
         guard states.syncIsOn else { return }
         let wantsAll = booksChoice() == .allBooks
         booksShortOfRoom = booksShortOfRoom.filter { id in
-            library.bookByID(id) != nil && states.listedState(of: id) == .inCloud && (wantsAll || kept.isKept(id))
+            library.bookByID(id).map(canStartDownload) == true && (wantsAll || kept.isKept(id))
         }
         roomNotice(booksShortOfRoom.count)
     }
