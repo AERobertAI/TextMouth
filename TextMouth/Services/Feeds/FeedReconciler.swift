@@ -7,13 +7,14 @@ import TextMouthParsers
 /// Merges what a feed lists now into the record TextMouth keeps of it
 /// (FR03).
 ///
-/// Items are matched by identity (`FeedItemIdentity`), then by current
-/// guid. Only records that neither identifies anywhere in the feed can
-/// match by enclosure address, so a feed can renumber its guids without
-/// listing every episode twice, or reuse an address for a new episode. A
-/// match takes the feed's new title, texts, dates, and enclosure and keeps
-/// everything the listener did: its download, its played and deleted dates.
-/// An item no match finds is added.
+/// Items are matched by current identity (`FeedItemIdentity`), then by
+/// an earlier guid. Only records that neither identifies in the feed can
+/// match by enclosure address, and not where both the title and the date
+/// differ, so a feed can renumber its guids without listing every episode
+/// twice, or reuse an address for a new episode. A match takes the feed's
+/// new title, texts, dates, and enclosure and keeps everything the listener
+/// did: its download, its played and deleted dates. An item no match finds
+/// is added.
 ///
 /// Then the kept-entries rule decides what the record keeps (the listener's
 /// decision of October 4, whose number is now the feed's listing under the
@@ -34,7 +35,8 @@ import TextMouthParsers
 /// channel once, a feed's window moving) never lets a later read add it
 /// again as a new episode; then it goes. Items the feed no longer lists
 /// count among the newest like any other, so a feed that lists only its
-/// last few episodes still keeps the ones before them.
+/// last few episodes still keeps the ones before them, save one that holds
+/// nothing of the listener's and whose file another episode has taken.
 ///
 /// An item is new, and announced, when it was not in the record and was
 /// published after the newest date the feed had given before
@@ -115,9 +117,7 @@ enum FeedReconciler {
         let identities = feed.items.map(\.identity)
         var remainingIDs = Set(identities)
         let listedCount = remainingIDs.count
-        var matcher = ItemMatcher(
-            record.items, listedIDs: remainingIDs, listedGuids: Set(feed.items.compactMap(\.guid))
-        )
+        var matcher = ItemMatcher(record.items, listedIDs: remainingIDs)
 
         // Each item the feed lists, matched to the record's or added.
         var candidates: [FeedItem] = []
@@ -128,31 +128,30 @@ enum FeedReconciler {
         for (parsed, identity) in zip(feed.items, identities) {
             guard remainingIDs.remove(identity) != nil else { continue }
             if var item = matcher.claim(parsed, identity: identity) {
+                update(&item, from: parsed)
                 if item.deletedDate == nil {
-                    update(&item, from: parsed)
                     pendingTexts[item.id] = (parsed.summary, parsed.content)
-                } else {
-                    // A deleted item keeps only what finds it again.
-                    item.guid = parsed.guid
-                    item.enclosure = parsed.enclosure ?? item.enclosure
                 }
                 positions[item.id] = parsed.position
                 candidates.append(item)
             } else {
-                var item = FeedItem(id: identity, title: parsed.title, firstSeen: now)
+                // A download keeps its first ID even if today's listing
+                // gives that same key to another episode (B486).
+                let id = matcher.newID(for: parsed, identity: identity)
+                var item = FeedItem(id: id, title: parsed.title, firstSeen: now)
                 update(&item, from: parsed)
                 // A deletion frees a slot. A played date keeps an older
                 // episode in the record even outside the short list.
-                if !waiting.isEmpty, let mark = waiting[SyncEpisode(feedID: record.feed.id, itemID: identity)]?.mark {
+                if !waiting.isEmpty, let mark = waiting[SyncEpisode(feedID: record.feed.id, itemID: id)]?.mark {
                     switch mark {
                     case .setPlayedDate(let date): item.playedDate = date
                     case .deleted(let date): item.deletedDate = date
                     }
-                    markedIDs.insert(identity)
+                    markedIDs.insert(id)
                 }
-                if item.deletedDate == nil { pendingTexts[identity] = (parsed.summary, parsed.content) }
-                addedIDs.insert(identity)
-                positions[identity] = parsed.position
+                if item.deletedDate == nil { pendingTexts[id] = (parsed.summary, parsed.content) }
+                addedIDs.insert(id)
+                positions[id] = parsed.position
                 candidates.append(item)
             }
         }
@@ -173,9 +172,14 @@ enum FeedReconciler {
         // server fault sends) keeps every deleted one, however old its
         // deletion: the 90 days count deletions from a feed that went on
         // listing the others, and one empty read must not forget them.
+        // One whose file's address is now a listed episode's would download
+        // that one's recording, so it stays only while the listener holds it.
         let listsNoneOfTheRecord = !record.items.isEmpty && candidates.allSatisfy { addedIDs.contains($0.id) }
-        candidates += matcher.unclaimed.filter {
-            keepsUnlisted($0, at: now, keepingEveryDeletion: listsNoneOfTheRecord)
+        let listedFiles = Set(feed.items.compactMap { $0.enclosure?.url.absoluteString })
+        candidates += matcher.unclaimed.filter { item in
+            let isReplaced = item.enclosure.map { listedFiles.contains($0.url.absoluteString) } ?? false
+            return keepsUnlisted(item, at: now, keepingEveryDeletion: listsNoneOfTheRecord)
+                && (!isReplaced || isHeld(item, keepingRecordsOf: keptRecords))
         }
 
         // The kept-entries rule.
@@ -240,7 +244,11 @@ enum FeedReconciler {
             record.items = kept
             record.feed.updatedDate = now
         }
-        result.changed = record.durable != before
+        // Two merges can have the same timestamp, and a title change
+        // alone leaves the items' date alone. Bind validators to the
+        // actual change without rewriting an unchanged record (B422).
+        result.changed = record.mergeID == nil || record.durable != before
+        if result.changed { record.mergeID = UUID() }
         return result
     }
 
@@ -266,18 +274,21 @@ enum FeedReconciler {
         var kept: [FeedItem] = []
         var listedKept = 0
         for item in ordered {
-            if item.deletedDate != nil {
-                kept.append(item)
-                continue
-            }
-            let isWithinNewest = keepEntries < 0 || listedKept < keepEntries
-            let holdsTheListenersRecord = item.playedDate != nil || keptRecords.contains(item.id)
-            if isWithinNewest || item.state.linkedBookID != nil || item.state.isDownloading || holdsTheListenersRecord {
+            if keepEntries < 0 || listedKept < keepEntries || isHeld(item, keepingRecordsOf: keptRecords) {
                 kept.append(item)
             }
-            listedKept += 1
+            // A deleted item takes no place among the newest.
+            if item.deletedDate == nil { listedKept += 1 }
         }
         return kept
+    }
+
+    /// Whether the record keeps `item` however few entries it keeps: the
+    /// listener downloaded, moved, played or deleted it, or its package was
+    /// kept (`keptRecords`).
+    private static func isHeld(_ item: FeedItem, keepingRecordsOf keptRecords: Set<FeedItem.ID>) -> Bool {
+        item.state.linkedBookID != nil || item.state.isDownloading || item.playedDate != nil || item.deletedDate != nil
+            || keptRecords.contains(item.id)
     }
 
     /// Whether a merge at `now` keeps `item`, which the feed no longer
@@ -350,9 +361,16 @@ enum FeedReconciler {
     /// Gives `item` the feed's fields from `parsed`, leaving its texts and
     /// everything the listener did as they are.
     private static func update(_ item: inout FeedItem, from parsed: ParsedItem) {
-        item.guid = parsed.guid
+        // A missing guid cannot retire a known one. It can return in
+        // the next listing, just when the publisher reuses the address.
+        if let guid = parsed.guid { item.guid = guid }
         item.title = parsed.title.isEmpty ? item.title : parsed.title
         item.published = parsed.published
+        guard item.deletedDate == nil else {
+            // A deleted item keeps only these and its file, which find it again.
+            item.enclosure = parsed.enclosure ?? item.enclosure
+            return
+        }
         item.enclosure = parsed.enclosure
         item.duration = parsed.duration
         item.link = parsed.link
@@ -367,30 +385,55 @@ enum FeedReconciler {
 // MARK: - Matching Items
 
 /// Finds the record's item that a parsed item is, each record item at most
-/// once: by identity, then by guid, then by enclosure address.
+/// once. The ID that links its book and sync history need not be the
+/// identity the feed lists today.
 private struct ItemMatcher {
     /// The record's items not matched yet, by identity.
     private var byID: [FeedItem.ID: FeedItem] = [:]
-    /// Items reserved by their current guid after an earlier renumbering.
-    private var byGuid: [String: FeedItem.ID] = [:]
-    /// The first unreserved item at each enclosure address.
+    /// Today's listed identity to the ID that belongs to it.
+    private var matches: [FeedItem.ID: FeedItem.ID] = [:]
+    /// The items that only their file's address may find: the first at each
+    /// address, under the identity of an entry listed there without a guid,
+    /// else under the address itself.
     private var byEnclosure: [String: FeedItem.ID] = [:]
     /// The record's items in their order, for `unclaimed`.
     private let order: [FeedItem.ID]
+    /// The items' IDs, those claimed in this pass too, and the identity that
+    /// each one's address gives: another device that first saw the item
+    /// without its guid knows it by that.
+    private let occupied: Set<FeedItem.ID>
 
     /// Reserve each stored item for its strongest match across the whole
     /// listing. A new episode can use the old address of one listed later.
-    init(_ items: [FeedItem], listedIDs: Set<FeedItem.ID>, listedGuids: Set<String>) {
+    init(_ items: [FeedItem], listedIDs: Set<FeedItem.ID>) {
         order = items.map(\.id)
-        for item in items {
+        occupied = Set(order + items.compactMap { FeedItemIdentity.key(guid: nil, enclosureURL: $0.enclosure?.url) })
+        var remaining: [Int] = []
+        for (index, item) in items.enumerated() {
             byID[item.id] = item
-            guard !listedIDs.contains(item.id) else { continue }
-            if let guid = item.guid, listedGuids.contains(guid), byGuid[guid] == nil {
-                byGuid[guid] = item.id
+            let current = FeedItemIdentity.key(guid: item.guid, enclosureURL: item.enclosure?.url) ?? item.id
+            // Older versions could clear a guid when a listing omitted
+            // it. Give the original guid its turn before the enclosure.
+            let lostGUID = item.guid == nil && item.id.hasPrefix("guid:")
+            if !lostGUID, listedIDs.contains(current), matches[current] == nil {
+                matches[current] = item.id
+            } else {
+                remaining.append(index)
+            }
+        }
+        for index in remaining {
+            let item = items[index]
+            // A publisher may revert a guid. An old enclosure, though,
+            // names nothing once the episode has moved elsewhere.
+            if item.id.hasPrefix("guid:"), listedIDs.contains(item.id), matches[item.id] == nil {
+                matches[item.id] = item.id
                 continue
             }
-            if let enclosure = item.enclosure?.url.absoluteString, byEnclosure[enclosure] == nil {
-                byEnclosure[enclosure] = item.id
+            guard let url = item.enclosure?.url else { continue }
+            if let key = FeedItemIdentity.key(guid: nil, enclosureURL: url), listedIDs.contains(key), byEnclosure[key] == nil {
+                byEnclosure[key] = item.id
+            } else if byEnclosure[url.absoluteString] == nil {
+                byEnclosure[url.absoluteString] = item.id
             }
         }
     }
@@ -398,17 +441,31 @@ private struct ItemMatcher {
     /// The record's item `parsed` is, taken out of the matcher, or nil when
     /// it is none of them.
     mutating func claim(_ parsed: ParsedItem, identity: FeedItem.ID) -> FeedItem? {
-        let candidates = [
-            identity,
-            parsed.guid.flatMap { byGuid[$0] },
-            parsed.enclosure.flatMap { byEnclosure[$0.url.absoluteString] },
-        ]
-        for case let id? in candidates {
-            if let item = byID.removeValue(forKey: id) {
-                return item
-            }
+        if let id = matches[identity] { return byID.removeValue(forKey: id) }
+        guard let url = parsed.enclosure?.url, let id = byEnclosure[identity] ?? byEnclosure[url.absoluteString],
+              let item = byID[id], !isAnother(parsed, than: item) else { return nil }
+        return byID.removeValue(forKey: id)
+    }
+
+    /// Whether `parsed`, at the address of `item` under another guid, is
+    /// another episode: a publisher who puts each new episode in one file
+    /// gives it a title and a date of its own, and one who renumbers an
+    /// episode keeps at least one of them. Dates are saved in whole seconds.
+    private func isAnother(_ parsed: ParsedItem, than item: FeedItem) -> Bool {
+        guard let date = parsed.published, let known = item.published else { return false }
+        return abs(date.timeIntervalSince(known)) >= 1 && parsed.title != item.title
+    }
+
+    /// The ID of an added episode: its identity today, or, when an earlier
+    /// episode has that one, a digest with its title and date, so devices
+    /// that missed different editions don't give two episodes one sync key.
+    func newID(for parsed: ParsedItem, identity: FeedItem.ID) -> FeedItem.ID {
+        var id = identity
+        while occupied.contains(id) {
+            let date = parsed.published?.timeIntervalSince1970 ?? 0
+            id = "reuse:" + WebFetcher.digest(ofText: "\(id)\u{1F}\(parsed.title)\u{1F}\(date)") // l10n: no (stored episode identity)
         }
-        return nil
+        return id
     }
 
     /// The record's items no parsed item claimed, in the record's order.

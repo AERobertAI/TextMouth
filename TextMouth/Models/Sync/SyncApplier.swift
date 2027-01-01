@@ -730,8 +730,8 @@ private struct SyncApplier {
     /// holds: each behind the last book before it on that list that `order` has, or at the top with none.
     private func withFeedItemsInPlace(_ order: [UUID]) -> [UUID] {
         let feedItems = Set(source.books.filter(\.isFeedItem).map(\.id)).union(source.feedShelf.rows.map(\.id))
-        // Keep the list position of a row this reader cannot display.
-        let localOnly = feedItems.union(source.unreadableBookIDs)
+        // Include an episode awaiting the outcome of a file removal.
+        let localOnly = feedItems.union(source.hiddenReadingListIDs)
         return source.readingList.keeping(localOnly, in: order)
     }
 

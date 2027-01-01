@@ -21,6 +21,10 @@ import Foundation
 struct FeedShelf: Equatable {
     /// The rows waiting here, each a feed item's (`Book.feedLink`).
     private(set) var rows: [Book] = []
+    /// Listed downloads temporarily absent while their files are being
+    /// removed. A failed removal needs its slot even when no package
+    /// was kept. Only the list itself persists (B454).
+    var pendingFileRemovals: Set<UUID> = []
     /// The feeds whose own index the library keeps: every feed whose index
     /// was read, and every feed whose rows the library has held. A save
     /// writes each of these feeds' indexes, so a feed whose last row left
@@ -152,6 +156,14 @@ struct FeedShelf: Equatable {
         for index in rows.indices {
             change(&rows[index])
         }
+    }
+}
+
+extension Library {
+    /// Preserve these positions during a local edit or a sync, although
+    /// the Reading List cannot show the rows at the moment.
+    var hiddenReadingListIDs: Set<UUID> {
+        unreadableBookIDs.union(feedShelf.pendingFileRemovals)
     }
 }
 

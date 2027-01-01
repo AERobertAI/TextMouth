@@ -180,6 +180,30 @@ final class FileEditorUITests: TextMouthUITestCase {
         )
     }
 
+    /// With every book gone, the Library still offers Recently Deleted.
+    /// Done leaves the draft. Only a confirmed Discard empties the list.
+    func testRecentlyDeletedOffersAnErasedBooksDraft() throws {
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_ERASED_BOOK_DRAFT": "1"])
+        let deleted = app.buttons["Recently Deleted"]
+        XCTAssertTrue(deleted.becomesHittable(within: Self.patience))
+        let draft = button(beginning: "Text, Meet at the pier.", in: app)
+        tap(deleted, until: draft, in: app, what: "Recently Deleted")
+        XCTAssertFalse(app.buttons["More"].isEnabled, "Delete All must not include drafts")
+        let share = app.buttons["Share…"]
+        tap(draft, until: share, in: app, what: "Unsaved draft")
+        XCTAssertFalse(textView(in: app).exists)
+        XCTAssertFalse(app.buttons["Save"].exists)
+        tap(app.buttons["Done"], until: draft, in: app, what: "Keep the draft")
+        tap(draft, until: share, in: app, what: "Reopen the draft")
+        let question = app.alerts["Discard your changes?"]
+        tap(app.buttons["Discard"], until: question, in: app, what: "Discard")
+        discardChanges(answering: question, closing: share, returningTo: app.buttons["Close"], in: app)
+        XCTAssertTrue(app.staticTexts["No recently deleted books."].appears(within: Self.patience))
+        XCTAssertFalse(draft.exists)
+        closeSheet(titled: "Recently Deleted", with: "Close", in: app)
+        XCTAssertTrue(deleted.disappears(within: Self.patience))
+    }
+
     /// Recovery offers a copy, never an editor on a truncated draft. Done
     /// leaves it available. Only a confirmed Discard restores normal editing.
     func testAnOversizedDraftCanBeKeptOrDiscardedWithoutOpeningItsText() throws {
@@ -199,6 +223,74 @@ final class FileEditorUITests: TextMouthUITestCase {
         discardChanges(answering: question, closing: bar, returningTo: edit, in: app)
         tap(edit, until: textView(in: app), in: app, what: "Edit Interface Text after discarding the draft")
         closeSheet(titled: "Interface Text", with: "Cancel", in: app)
+    }
+
+    /// Only the GitHub runner may open the system sheet or send Escape.
+    /// Press Share once. The notice stays enabled while the copy is being
+    /// made, so waiting for it to be covered rules out that transient state.
+    private func shareOversizedDraft() throws -> (app: XCUIApplication, edit: XCUIElement, share: XCUIElement, notice: String) {
+        try requireSound("Sending a keyboard Escape")
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_LARGE_EDITOR_DRAFT": "1"], settingsAt: .interfaceLanguage)
+        let edit = try interfaceTextButtons(in: app).edit
+        let share = app.buttons["Share…"]
+        tap(edit, until: share, in: app, what: "Oversized Interface Text draft")
+        let notice = app.staticTexts["fileEditor.notice"]
+        XCTAssertTrue(notice.becomesHittable(within: Self.patience))
+        let words = notice.label
+        XCTAssertTrue(words.hasPrefix("Your unsaved draft is too large"), words)
+        share.tap()
+        let covered = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == false"), object: notice)
+        XCTAssertEqual(XCTWaiter().wait(for: [covered], timeout: Self.patience), .completed, "Share did not cover draft recovery")
+        XCTAssertFalse(share.isHittable)
+        return (app, edit, share, words)
+    }
+
+    /// Use the same drag as Export. Never choose a share destination.
+    /// The launch fixture runs only once, so reopening after Escape must
+    /// still find the original draft with the exact same byte count.
+    func testCancellingShareThenEscapingKeepsTheOversizedDraft() throws {
+        let (app, edit, share, words) = try shareOversizedDraft()
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98))
+        from.press(forDuration: 0.1, thenDragTo: to)
+        XCTAssertTrue(share.becomesHittable(within: Self.patience), "The share sheet stayed open")
+        XCTAssertEqual(app.staticTexts["fileEditor.notice"].label, words)
+        try pressHardwareEscape()
+        XCTAssertTrue(app.navigationBars["Interface Text"].disappears(within: Self.patience))
+        XCTAssertTrue(edit.becomesHittable(within: Self.patience))
+        XCTAssertFalse(app.alerts.firstMatch.exists)
+        tap(edit, until: share, in: app, what: "Reopen the draft after Escape")
+        XCTAssertEqual(app.staticTexts["fileEditor.notice"].label, words)
+        XCTAssertFalse(textView(in: app).exists)
+        XCTAssertFalse(app.buttons["Save"].exists)
+        closeSheet(titled: "Interface Text", with: "Done", in: app)
+    }
+
+    /// The runner's explicit VoiceOver probe checks the actual landing.
+    /// Turn it on inside the system sheet, so no tap on Share just before
+    /// dismissal can be mistaken for the return. Move away and back to
+    /// distinguish the focused button from an earlier announcement.
+    func testVoiceOverReturnsToShareAfterCancellingAnOversizedDraftCopy() throws {
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let (service, record) = try voiceOver(place: "editor-draft-share")
+        let (app, edit, share, _) = try shareOversizedDraft()
+        try turnOn(service, record: record)
+        // Never activate an activity. Some system versions expose only
+        // the sheet itself to this process, so allow keyboard dismissal.
+        let close = app.buttons["Close"].firstMatch
+        if close.exists && close.isHittable {
+            try pressUnderVoiceOver(close, called: "Close", until: { share.isHittable }, service: service, record: record)
+        } else {
+            try pressHardwareEscape()
+        }
+        XCTAssertTrue(share.becomesHittable(within: Self.patience), "Recovery did not return after cancelling Share")
+        let heard = listen(service, record: record, after: "closing Share", for: 3)
+        let previous = record.speech("before Share") { try service.moveBackward() }
+        XCTAssertNotNil(previous)
+        let returned = record.speech("forward to the returned control") { try service.moveForward() }
+        XCTAssertTrue(returned?.hasPrefix("Share") == true, "VoiceOver returned to \(returned ?? "nothing"). Heard \(heard)")
+        try pressHardwareEscape()
+        XCTAssertTrue(edit.becomesHittable(within: Self.patience))
     }
 
     /// Settings has Edit Interface Text… above Export Interface Text…; it

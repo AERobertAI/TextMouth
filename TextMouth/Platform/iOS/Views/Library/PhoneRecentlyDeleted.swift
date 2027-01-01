@@ -7,18 +7,23 @@ private typealias Entry = RecentlyDeleted.Entry
 /// The same button at Library's end and in Library Statistics. The
 /// observer lives here so a size update never rebuilds the book list.
 struct PhoneRecentlyDeletedButton: View {
+    let library: LibraryViewModel
     @ObservedObject var bin: RecentlyDeletedBooks
     let alwaysShown: Bool
     let open: () -> Void
 
     var body: some View {
-        if alwaysShown || !bin.entries.isEmpty || bin.problem != nil {
+        let drafts = bin.drafts(in: library)
+        if alwaysShown || !bin.entries.isEmpty || !drafts.isEmpty || bin.problem != nil {
+            let summary = drafts.isEmpty ? bin.summary : SentenceWording.commaJoined([
+                bin.summary, SentenceWording.labelled(Words.drafts, drafts.count.interfaceFormatted())
+            ])
             Button(action: open) {
-                PhoneValueRow(name: Words.title, value: bin.summary)
+                PhoneValueRow(name: Words.title, value: summary)
                     .phoneWholeWords()
             }
             .accessibilityLabel(Words.title)
-            .accessibilityValue(bin.summary)
+            .accessibilityValue(summary)
         }
     }
 }
@@ -26,23 +31,36 @@ struct PhoneRecentlyDeletedButton: View {
 /// The system chooses initial focus. The list stays up even when the
 /// final book leaves it, so the result and Close are still available.
 struct PhoneRecentlyDeleted: View {
-    let library: LibraryViewModel
+    @ObservedObject var library: LibraryViewModel
     @ObservedObject var bin: RecentlyDeletedBooks
     @Environment(\.dismiss) private var dismiss
     @State private var presentation = UUID()
     @State private var question: [Entry]?
+    @State private var recovery: PhoneFileEditorModel?
     @State private var result: [String] = []
 
     var body: some View {
+        let drafts = bin.drafts(in: library)
         NavigationStack {
             List {
                 if let problem = bin.problem { Text(problem).phoneWholeWords() }
                 if !result.isEmpty { Text(result.joined(separator: "\n")).phoneWholeWords() }
-                if bin.entries.isEmpty, bin.problem == nil {
+                if bin.entries.isEmpty, drafts.isEmpty, bin.problem == nil {
                     Text(Words.empty).phoneWholeWords()
                 }
                 ForEach(bin.entries) { entry in
                     row(entry)
+                }
+                if !drafts.isEmpty {
+                    Section {
+                        ForEach(drafts) { draft in
+                            PhoneActionButton(title: draft.label) {
+                                recovery = bin.recovery(of: draft, in: library) { recovery = nil }
+                            }
+                        }
+                    } header: {
+                        Text(Words.drafts)
+                    }
                 }
             }
             .navigationTitle(Words.title)
@@ -64,7 +82,10 @@ struct PhoneRecentlyDeleted: View {
                 }
             }
         }
-        .phoneSheetEscape { dismiss() }
+        .phoneSheetEscape { if recovery == nil { dismiss() } }
+        .sheet(item: $recovery, onDismiss: { bin.refresh() }) { model in
+            PhoneFileEditorView(model: model)
+        }
         // Read again, since the choice in Settings can have changed how long
         // these books stay.
         .onAppear {

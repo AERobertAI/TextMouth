@@ -263,17 +263,30 @@ final class ReadingTextCacheTests: XCTestCase {
 
     /// A file that cannot be what the cache wrote is reported as damaged and
     /// removed, whatever is wrong with it, and reading it never stops the
-    /// app: other bytes, an empty file, a cut-short header or text, a header
-    /// that claims more than the file holds, text that is not UTF-8, and
-    /// more bytes than the chapters hold.
+    /// app: other bytes, an empty file, a cut-short header, text, or digest,
+    /// a header that claims more than the file holds, text that is not UTF-8,
+    /// and more bytes than were kept. So is damage that leaves every length as
+    /// it was: another word in a chapter or in the header, and zeros where
+    /// text never reached the disk (Q92).
     func testDamagedFilesAreReportedAndRemoved() throws {
         let cache = try makeCache()
         let key = Self.key()
+        // The SHA-256 a file ends with, after the last chapter's text.
+        let digestLength = 32
+        /// Changes the last `old` of a file for `new`, which is as long.
+        func changing(_ old: String, to new: Data) -> (Data) -> Data {
+            { bytes in
+                var damaged = bytes
+                if let place = bytes.range(of: Data(old.utf8), options: .backwards) { damaged.replaceSubrange(place, with: new) }
+                return damaged
+            }
+        }
         let damages: [(String, (Data) -> Data)] = [
             ("other bytes", { _ in Data("Not a reading text file at all.".utf8) }),
             ("an empty file", { _ in Data() }),
             ("a cut-short header", { $0.prefix(20) }),
-            ("a cut-short text", { $0.dropLast(3) }),
+            ("a cut-short text", { $0.dropLast(digestLength + 3) }),
+            ("a cut-short digest", { $0.dropLast(3) }),
             ("a header longer than the file", { bytes in
                 var damaged = bytes
                 damaged.replaceSubrange(8..<12, with: [0xFF, 0xFF, 0x00, 0x00])
@@ -281,10 +294,13 @@ final class ReadingTextCacheTests: XCTestCase {
             }),
             ("text that is not UTF-8", { bytes in
                 var damaged = bytes
-                damaged[damaged.count - 2] = 0xFF
+                damaged[damaged.count - digestLength - 2] = 0xFF
                 return damaged
             }),
-            ("bytes after the chapters", { $0 + Data("extra".utf8) }),
+            ("bytes after the digest", { $0 + Data("extra".utf8) }),
+            ("another word in a chapter", changing("prose", to: Data("verse".utf8))),
+            ("zeros in a chapter", changing("prose", to: Data(count: 5))),
+            ("another word in the header", changing("Third", to: Data("Tenth".utf8))),
         ]
         for (damage, damaging) in damages {
             let book = UUID()

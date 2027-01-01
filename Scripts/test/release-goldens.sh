@@ -42,6 +42,8 @@
 #   STRIP_INSTALLED_PRODUCT=NO   keep the symbols the tests call, which the
 #                                shipped app strips
 #   CLANG_COVERAGE_MAPPING=NO    no coverage data, as in the shipped app
+#   INTERFACE_TEXT_PROGRAM=      every interface line, also in the iPhone's
+#                                pack, which a test compares with the catalog
 # The testable binary keeps its exports and symbols. Only the shipping
 # build uses -internalize-at-link and strips the result.
 #

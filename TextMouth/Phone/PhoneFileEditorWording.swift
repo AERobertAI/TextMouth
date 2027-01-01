@@ -60,6 +60,12 @@ enum PhoneFileEditorWording {
         InterfaceText.line("phoneFileEditor.interfaceTextTitle", "Interface Text")
     }
 
+    /// The rest of a large interface file stays on disk throughout editing.
+    static var oneLanguage: String {
+        // Translators: iPhone editor shows just the current language of a large file of custom interface lines. Saving preserves all other languages.
+        InterfaceText.line("phoneFileEditor.oneLanguage", "Only this language is shown. Saving keeps your other languages.")
+    }
+
     /// The editor's title over the user's copy of the transcript cleanup's
     /// rules.
     static var cleanupRulesTitle: String {
@@ -109,6 +115,18 @@ enum PhoneFileEditorWording {
     static var draftOverChangedText: String {
         // Translators: Follows restored-draft notice in iPhone editor if file changed. Match Save button.
         InterfaceText.line("phoneFileEditor.draftOverChangedText", "What is saved has changed since then, and Save replaces it with this text.")
+    }
+
+    /// A missing baseline cannot establish whether the saved file changed.
+    static var draftUnknownBaseline: String {
+        // Translators: iPhone editor restored a draft without its original file information. Match the Save button.
+        InterfaceText.line("phoneFileEditor.draftUnknownBaseline", "The saved text may have changed since then. Save replaces it with this text.")
+    }
+
+    /// Offered even when the saved file has gone away.
+    static var recoverDraft: String {
+        // Translators: iPhone editor notice when only a draft is available.
+        InterfaceText.line("phoneFileEditor.recoverDraft", "You can share a copy of your unsaved draft. Closing keeps the draft here.")
     }
 
     /// State exact sizes so one byte over the limit never sounds like a tie.

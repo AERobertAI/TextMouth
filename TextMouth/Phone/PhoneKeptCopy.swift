@@ -140,7 +140,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     }
 
     /// When the file `identity` tells of was last changed.
-    private static func modificationDate(of identity: ContentFileIdentity) -> Date {
+    static func modificationDate(of identity: ContentFileIdentity) -> Date {
         Date(timeIntervalSince1970: Double(identity.modificationTimeNanoseconds) / 1e9)
     }
 
@@ -186,7 +186,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     }
 
     /// Refuse links and folders, including a link swapped in after listing.
-    private static func regularFile(_ url: URL) -> ContentFileIdentity? {
+    static func regularFile(_ url: URL) -> ContentFileIdentity? {
         guard (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false else { return nil }
         return ContentFileIdentity(of: url)
     }
