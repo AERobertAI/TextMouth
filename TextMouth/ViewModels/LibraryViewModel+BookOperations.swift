@@ -943,7 +943,7 @@ extension LibraryViewModel {
         // narrator in its manifest too (FR17, FU100), through the one write
         // of them.
         if let saved {
-            let details = Dictionary(uniqueKeysWithValues: Book.MetadataField.details
+            let details = Dictionary(uniqueKeysWithValues: ManifestOwedFields.details
                 .filter { !saved.details[$0].hasSameSpelling(as: row.details[$0]) }
                 .map { ($0, saved.details[$0] ?? "") })
             let titleChanged = !saved.title.hasSameSpelling(as: row.title)
