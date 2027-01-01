@@ -38,7 +38,7 @@ private final class SyncFolderHistory {
         var engine: SyncEngine?
         /// What its own files held at earlier moments, by their path in its folder.
         var earlier: [String: [Data]] = [:]
-        /// Its ID in the store, and whether it may take another: its device.json was lost, or is of an earlier ID.
+        /// Its ID in the store, and whether it may take another: its device.json was lost, or a file of an earlier ID came back.
         var id = ""
         var mayTakeNewID = false
         /// One misfortune at a time: a whole sync has to end before the next file is lost.
@@ -271,7 +271,10 @@ private final class SyncFolderHistory {
         let isLost = Bool.random(using: &random), isOpen = name.hasPrefix("Outbox/") && Bool.random(using: &random)
         log.append("\(at) \(isLost ? "loses" : "has an older") \(name)\(isOpen ? " while open" : "")")
         if isLost { try? FileManager.default.removeItem(at: url) } else { try? older.write(to: url) }
-        if name == "device.json", isLost || devices[at].files.loadDevice()?.deviceID != devices[at].id { devices[at].mayTakeNewID = true }
+        // An outbox file of an ID that it had before is another writer's too, whenever it is found (B487).
+        let files = devices[at].files
+        let writer = name.hasPrefix("Outbox/") ? files.read(SyncChangeFile.self, at: url)?.deviceID : files.loadDevice()?.deviceID
+        if isLost ? name == "device.json" : writer != devices[at].id { devices[at].mayTakeNewID = true }
         // Without the record of what was sent, a choice that had not been noted is as old as the book (`joiningStamp`).
         if name == "baseline.json" {
             devices[at].isJoining = isLost || !devices[at].files.loadBaseline().hasLibraryRecord
