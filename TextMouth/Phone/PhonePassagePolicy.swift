@@ -166,20 +166,25 @@ enum PhonePassagePolicy {
     /// The passage of `text` for a reading position at `offset`, as UTF-16
     /// offsets: from the start of the sentence holding `offset`, at most
     /// `maximumLength` long, ending on a whole word. A sentence too long for
-    /// the passage to reach `offset` (Thai marks no sentence's end) is shown
-    /// from `offset` itself, or a page turn into it would never get further.
-    static func passage(in text: String, at offset: Int, maximumLength: Int) -> Range<Int> {
+    /// the passage to reach `offset` is shown from the place itself. That
+    /// holds for a transcript's own sentences too, even after Edit Text.
+    static func passage(
+        in text: String, at offset: Int, maximumLength: Int, transcriptStart: (Int) -> Int? = { _ in nil }
+    ) -> Range<Int> {
         let length = text.utf16Length
         guard length > 0, maximumLength > 0 else { return 0..<0 }
-        let place = min(max(offset, 0), length)
-        let shown = passage(in: text, from: ReaderViewModel.sentenceStart(in: text, before: place), maximumLength: maximumLength)
-        return place < length && place >= shown.upperBound
-            ? passage(in: text, from: place, maximumLength: maximumLength)
+        let place = text.utf16Offset(of: text.index(atUTF16Offset: min(offset, length - 1)))
+        let start = transcriptStart(place) ?? ReaderViewModel.sentenceStart(in: text, before: place)
+        let shown = passage(in: text, from: start, maximumLength: maximumLength, transcriptStart: transcriptStart)
+        return place >= shown.upperBound
+            ? passage(in: text, from: place, maximumLength: maximumLength, transcriptStart: transcriptStart)
             : shown
     }
 
     /// The passage of `text` that begins at `start`.
-    private static func passage(in text: String, from start: Int, maximumLength: Int) -> Range<Int> {
+    private static func passage(
+        in text: String, from start: Int, maximumLength: Int, transcriptStart: (Int) -> Int?
+    ) -> Range<Int> {
         let length = text.utf16Length
         guard length - start > maximumLength else { return start..<length }
         // The Mac's window, cut from the passage's start: a window around its
@@ -198,6 +203,11 @@ enum PhonePassagePolicy {
         let end = text[cut..<limit].firstIndex(where: { !$0.isWhitespace }) ?? limit
         let edge = max(end, text.index(after: sliceStart))
         let boundary = text.utf16Offset(of: edge)
+        // Fit whole transcript entries by shortening this page, never by
+        // rewinding the next. Within one long entry, keep the word cut.
+        if let entry = transcriptStart(boundary), entry > start, entry < boundary {
+            return start..<entry
+        }
         let share = sharingWord(
             with: text[edge...], room: maximumLength - (length - boundary), from: text[sliceStart..<edge].reversed()
         )
@@ -219,17 +229,6 @@ enum PhonePassagePolicy {
             if !character.isWhitespace, oneCharacter == 0 { oneCharacter = units }
         }
         return oneCharacter
-    }
-
-    /// The passage at `offset` of a text that may know its own sentences, as a
-    /// transcript does: from `sentenceStart`, where that sentence begins,
-    /// whatever marks stand between the sentences. With none given, the marks
-    /// say where it begins.
-    static func passage(in text: String, at offset: Int, sentenceStart: Int?, maximumLength: Int) -> Range<Int> {
-        guard let sentenceStart, maximumLength > 0 else {
-            return passage(in: text, at: offset, maximumLength: maximumLength)
-        }
-        return passage(in: text, from: sentenceStart, maximumLength: maximumLength)
     }
 
     /// Just the position, never a copy of the words, for a page already seen.
@@ -280,8 +279,8 @@ enum PhonePassagePolicy {
                 edge = forward ? 0 : text.utf16Length
             }
             if forward {
-                let start = transcriptStart(chapter, edge) ?? edge
-                return Page(chapter: chapter, range: passage(in: text, from: start, maximumLength: maximumLength))
+                let range = passage(in: text, from: edge, maximumLength: maximumLength) { transcriptStart(chapter, $0) }
+                return Page(chapter: chapter, range: range)
             }
             // Going back for the first time, fit a window to the preceding
             // text. Only its last page and one extra character are needed.

@@ -30,11 +30,11 @@ final class PhoneBookTextViewTests: XCTestCase {
     /// A transcript of the sentences, naming `place`, whose text has the digest `digest`. Nobody recorded the words of
     /// the sentences in `unrecorded` (FR113). Those sentences share a time.
     private func transcript(
-        place: String = "harbour", digest: String = "first", unrecorded: ClosedRange<Int>? = nil
+        place: String = "harbour", digest: String = "first", unrecorded: ClosedRange<Int>? = nil, edits: [Int: String] = [:]
     ) -> TranscriptText {
         var text = ""
         let sentences = (0..<Self.sentenceCount).map { second in
-            let words = sentence(second, place: place)
+            let words = edits[second] ?? sentence(second, place: place)
             let printed = unrecorded.flatMap { $0.contains(second) ? $0.lowerBound : nil }
             defer { text += words + " " }
             return BookContentSentenceIndex(
@@ -214,6 +214,31 @@ final class PhoneBookTextViewTests: XCTestCase {
         let second = reader.currentCharacterOffset / Self.unitsPerSecond
         XCTAssertGreaterThan(second, 100, "the page turned moved the book by less than a page")
         assertBegins(view, with: sentence(second))
+    }
+
+    /// Editing doesn't limit an entry to one page (B425). Its words move
+    /// on while the clock stays at that entry, then the next entry's own
+    /// time applies. Previous reverses the turn across that time change.
+    func testReadAllContinuesThroughAnEditedTimedEntry() {
+        let (view, reader) = makeView()
+        let pages = ["a", "b", "c"].map { String(repeating: $0, count: ReaderViewModel.maxDisplayChars) }
+        let after = String(repeating: "d", count: ReaderViewModel.maxDisplayChars)
+        let edited = transcript(digest: "edited", edits: [3: pages.joined() + "rest", 4: after + "ends"])
+        replaceTranscript(of: reader, with: edited, in: view)
+
+        for expected in pages + ["rest "] {
+            XCTAssertEqual(view.text, expected)
+            XCTAssertEqual(reader.currentCharacterOffset, 3 * Self.unitsPerSecond)
+            XCTAssertTrue(view.accessibilityScroll(.next))
+        }
+        XCTAssertEqual(view.text, after)
+        XCTAssertEqual(reader.currentCharacterOffset, 4 * Self.unitsPerSecond)
+        XCTAssertTrue(view.accessibilityScroll(.previous))
+        XCTAssertEqual(view.text, "rest ")
+        XCTAssertEqual(reader.currentCharacterOffset, 3 * Self.unitsPerSecond)
+        XCTAssertTrue(view.accessibilityScroll(.next))
+        XCTAssertEqual(view.text, after)
+        XCTAssertEqual(reader.currentCharacterOffset, 4 * Self.unitsPerSecond)
     }
 
     /// The lock screen counts on by itself from what it was last given, so a change of speed gives it the new speed and

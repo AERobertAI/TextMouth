@@ -257,6 +257,28 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertEqual(turns.turn(from: previous, forward: true, chapters: chapters, maximumLength: 8), initial)
     }
 
+    /// Once the place is outside a timed entry's first page, showing the
+    /// place itself and turning to it must agree, even with no punctuation.
+    func testReadAllSplitsOnlyAnEntryThatCannotFit() throws {
+        let text = "abc " + String(repeating: "x", count: 25) + " next page"
+        // The middle entry has one time but needs three pages.
+        func entry(at offset: Int) -> Int? {
+            offset < 4 ? 0 : (offset < 30 ? 4 : 30)
+        }
+        var turns = PhonePassagePolicy.Paging()
+        let first = PhonePassagePolicy.passage(in: text, at: 0, maximumLength: 10, transcriptStart: entry)
+        XCTAssertEqual(first, 0..<4)
+        var page = PhonePassagePolicy.Page(chapter: 0, range: first)
+        for expected in [4..<14, 14..<24, 24..<30, 30..<39] {
+            page = try XCTUnwrap(turns.turn(from: page, forward: true, chapters: [text], maximumLength: 10) { _, place in
+                entry(at: place)
+            })
+            XCTAssertEqual(page.range, expected)
+            XCTAssertEqual(PhonePassagePolicy.passage(in: text, at: expected.lowerBound, maximumLength: 10, transcriptStart: entry), expected)
+        }
+        XCTAssertNil(turns.turn(from: page, forward: true, chapters: [text], maximumLength: 10))
+    }
+
     // MARK: - Listen from Here
 
     /// A moved selection wins; then the rotor's sentence; then the start.
