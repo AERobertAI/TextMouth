@@ -327,7 +327,7 @@ enum AudioFilterRunner {
     /// `target`. A render that stands still is asked again after a moment;
     /// after `tries` in a row it has stopped for good, and the edit fails
     /// rather than hold up every other one (B478). The limit, about ten
-    /// seconds, is a guess: nothing else has to play for this render.
+    /// seconds, is a guess: no render is known to stand still and go on.
     static func renderTempo(
         to target: AVAudioFramePosition,
         tries: Int = 1_000,
