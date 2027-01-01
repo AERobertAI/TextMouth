@@ -369,6 +369,52 @@ final class FolderSafetyTests: XCTestCase {
         XCTAssertEqual(library.subfolders(of: "Work/Q1").map(\.name), ["Notes"])
     }
 
+    /// A folder renamed or moved shortly before a quit that library.json missed is the same one at the next launch, which
+    /// finds its books elsewhere: all is as if that had been saved. After several such edits no folder is there twice or
+    /// gone, and no book moves (B381).
+    func testAFolderWhoseBooksAreFoundElsewhereIsFollowed() throws {
+        for seed in 1...400 {
+            var random = SyncSeededGenerator(seed: UInt64(seed))
+            var saved = Library()
+            for name in ["Atlas", "Boats", "Cliffs", "Docks", "Estuary", "Fog"] {
+                let parents = [""] + saved.folders.filter { $0.depth < BookFolder.maxDepth }.map(\.fullPath)
+                saved.createFolder(name: name, parentPath: parents.randomElement(using: &random) ?? "")
+            }
+            for path in [""] + saved.folders.map(\.fullPath) {
+                saved.setSortSetting(FolderSortSetting(sortField: .title, sortAscending: .random(using: &random)), for: path)
+                for number in 0..<Int.random(in: 0...2, using: &random) {
+                    saved.books.append(Book(title: "\(path) \(number)", format: .txt, filePath: "", md5Hash: "", folderPath: path))
+                }
+            }
+            var edited = saved
+            let edits = Int.random(in: 1...3, using: &random)
+            for edit in 1...edits {
+                let folder = try XCTUnwrap(edited.folders.randomElement(using: &random))
+                if Bool.random(using: &random) {
+                    edited.renameFolder(id: folder.id, to: "Renamed \(edit)")
+                } else {
+                    let parents = [""] + edited.folders.map(\.fullPath)
+                    edited.moveFolder(id: folder.id, toParentPath: parents.randomElement(using: &random) ?? "")
+                }
+            }
+
+            var found = saved, moves: [String: Set<String>] = [:]
+            for (index, book) in edited.books.enumerated() where book.folderPath != saved.books[index].folderPath {
+                moves[saved.books[index].folderPath, default: []].insert(book.folderPath)
+                found.books[index].folderPath = book.folderPath
+            }
+            found.followBooks(moves)
+
+            XCTAssertEqual(found.books, edited.books, "seed \(seed)")
+            XCTAssertEqual(found.folders.map(\.id), saved.folders.map(\.id), "seed \(seed)")
+            XCTAssertEqual(Set(found.folders.map(\.fullPath)).count, saved.folders.count, "seed \(seed)")
+            guard edits == 1 else { continue }
+            let expected = moves.isEmpty ? saved : edited
+            XCTAssertEqual(found.folders, expected.folders, "seed \(seed)")
+            XCTAssertEqual(found.folderSortSettings, expected.folderSortSettings, "seed \(seed)")
+        }
+    }
+
     /// Refusals read as complete sentences that name the folders involved.
     func testConflictMessagesNameTheFoldersInvolved() {
         XCTAssertEqual(

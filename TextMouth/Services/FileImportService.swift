@@ -5787,11 +5787,18 @@ enum FileImportService {
                     folderPathFixes[orphan.book.id] = orphan.book
                 }
             }
+            var followed: [String: Set<String>] = [:]
             for (row, candidate) in moved where isAstray(library.books[row]) {
                 let book = candidate.book
                 let package = packagePlace(of: book, in: libraryDir)
                 guard recordWrittenTime(inPackageAt: package) == candidate.written,
                       candidate.written != .min else { continue }
+                // The folder may have gone along (B381). TextMouth leaves an empty one where it was, and writes the new place
+                // in the records. In the Finder, books can also be moved out of a folder that stays.
+                let listed = library.books[row]
+                if !candidate.needsFix || access.isGone(packagePlace(of: listed, in: libraryDir).deletingLastPathComponent()) {
+                    followed[listed.folderPath, default: []].insert(book.folderPath)
+                }
                 library.books[row].fileLocation = book.fileLocation
                 adopted += 1
                 if candidate.needsFix { folderPathFixes[book.id] = book }
@@ -5800,6 +5807,7 @@ enum FileImportService {
                     "PACKAGE_FOLLOWED: \(book.tmbDirectoryName): its row named a place it had been moved from"
                 )
             }
+            library.followBooks(followed)
             // Another Mac may have saved a place or notes during the walk.
             // Amend only the folder of the current record in this library.
             for book in folderPathFixes.values {

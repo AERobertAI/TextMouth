@@ -1016,6 +1016,35 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         (try? renameFolderThrowing(id: id, to: newName, equivalence: equivalence)) != nil
     }
 
+    /// Gives a folder the place where its books were found, when it has none left and that place has no row: it was renamed
+    /// or moved, by TextMouth shortly before a quit that library.json missed, or in the Finder (B381). Taken for a new
+    /// folder, it would be in the library twice, and a sync would send each of its books as moved.
+    /// - Parameter moves: by the folder that such books were listed in, the folders that their rows name now.
+    mutating func followBooks(_ moves: [String: Set<String>]) {
+        for from in moves.keys.sorted() {
+            for to in moves[from, default: []].sorted() {
+                let old = FolderSubtree.components(of: from), new = FolderSubtree.components(of: to)
+                let alike = zip(old.reversed(), new.reversed()).prefix { $0 == $1 }.count
+                // The highest folder that fits took those in it along.
+                for below in stride(from: min(alike, old.count - 1, new.count - 1), through: 0, by: -1) {
+                    let gone = FolderSubtree(rootPath: FolderSubtree.path(from: old.dropLast(below)), equivalence: .library)
+                    let found = FolderSubtree(rootPath: FolderSubtree.path(from: new.dropLast(below)), equivalence: .library)
+                    // Books that came there from elsewhere too make it a folder of its own.
+                    let cameAlong = moves.allSatisfy { from, places in
+                        places.allSatisfy { found.relocating($0, to: gone.rootPath).map { $0 == from } ?? true }
+                    }
+                    guard cameAlong, let row = folders.firstIndex(where: { $0.fullPath == gone.rootPath }),
+                          !hasBooks(inFolderTree: gone.rootPath),
+                          (try? validateRelocation(of: gone, to: found.rootPath, vacating: nil)) != nil else { continue }
+                    relocate(gone, to: found.rootPath)
+                    folders[row].name = new[new.count - 1 - below]
+                    folders[row].parentPath = FolderSubtree.path(from: new.dropLast(below + 1))
+                    break
+                }
+            }
+        }
+    }
+
     // MARK: - Folder Path Resolution
 
     /// The first folder whose path names the same directory as `path` under
