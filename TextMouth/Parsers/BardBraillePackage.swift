@@ -135,8 +135,9 @@ package struct BardBraillePackage {
         if isPackageName(url.lastPathComponent) {
             entryPath = first
         } else {
-            let depth = { (path: String) in path.split(separator: "/").count }
-            let shallowest = candidates.filter { depth($0) == candidates.map(depth).min() }
+            let depths = candidates.map { $0.split(separator: "/").count }
+            let least = depths.min()
+            let shallowest = zip(candidates, depths).filter { $0.1 == least }.map(\.0)
             guard shallowest.count == 1 else {
                 throw DAISYParserError.malformedXML(
                     file: shallowest[0], reason: "it is one of \(shallowest.count) package files at the same level, so no one book is meant" // l10n: no (a parser's damage reason)
