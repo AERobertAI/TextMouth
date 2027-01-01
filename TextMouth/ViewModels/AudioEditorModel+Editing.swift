@@ -112,7 +112,7 @@ extension AudioEditorModel {
     /// has begun its work (`beginWork()`), then lets `settle` put the cursor
     /// and the selection where the edit leaves them and return what to say,
     /// reloads the preview there, and says it. The markers follow the sound
-    /// first. A refusal or a failure is said, and changes nothing.
+    /// first. A refusal or a failure is said, and makes no edit.
     @discardableResult
     func performEdit(
         _ work: () async throws -> AudioEditEntry,
@@ -120,12 +120,14 @@ extension AudioEditorModel {
     ) async -> AudioEditorEditOutcome? {
         stopPlayingForEdit()
         let before = duration
+        let known = session.timeline
         let outcome: AudioEditorEditOutcome
         do {
             let entry = try await work()
             outcome = AudioEditorEditOutcome(entry: entry, before: before, after: duration)
         } catch {
             announceFailure(error)
+            await reloadPreview(ifChangedSince: known)
             return nil
         }
         followMarkers { AudioEditorTimeMap.forward($0, through: outcome.entry.edit, before: outcome.before, after: outcome.after) }
@@ -134,6 +136,17 @@ extension AudioEditorModel {
         await loadPreview()
         announce(sentence)
         return outcome
+    }
+
+    /// Plays the audio as the session has it now, when that isn't `known`
+    /// any more: a command that failed can have found edits that another
+    /// device made meanwhile, and taken them over (B503). As after Undo, the
+    /// selection, whose times were of the audio before, is cleared.
+    func reloadPreview(ifChangedSince known: AudioEditTimeline) async {
+        guard session.timeline != known else { return }
+        clearSelectionQuietly()
+        cursor = clamped(cursor)
+        await loadPreview()
     }
 
     /// Moves every marker by `map`, dropping none: two markers may come to

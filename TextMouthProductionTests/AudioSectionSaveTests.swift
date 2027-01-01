@@ -443,6 +443,30 @@ final class AudioSectionSaveTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: original), changed)
     }
 
+    /// Another device saves a cut of the same track first, and this one's row still describes the book of before. A save
+    /// over that one takes the row's bookmark the whole way, whether or not it names its file (B503).
+    func testASaveOverAnotherDevicesSaveMovesTheRowsPlaces() async throws {
+        let (model, book, _) = try sectionBook()
+        let file = "audio/a.wav", fifth = AudioTimeRange(start: 0, end: 0.2)
+        model.library.books[0].bookmarks = [true, false].map { isMarked in
+            var bookmark = Bookmark(number: isMarked ? 1 : 2, chapterIndex: 0, characterOffset: 8)
+            if isMarked { bookmark.audioPlace = .init(file: .init(book: book.md5Hash), at: bookmark.place) }
+            return bookmark
+        }
+        let row = model.library.books[0]
+        try await withSession(of: book, audioFile: file, in: model) { here in
+            try await withSession(of: book, audioFile: file, in: model) { elsewhere in
+                try await elsewhere.perform(.cut(fifth))
+                try await elsewhere.save()
+            }
+            XCTAssertEqual(model.library.books[0].bookmarks.map(\.characterOffset), [6, 6])
+            model.library.books[0] = row
+            try await here.perform(.cut(fifth))
+            try await here.save()
+        }
+        XCTAssertEqual(model.library.books[0].bookmarks.map(\.characterOffset), [4, 4])
+    }
+
     /// A reader can fall back to playing files when a manifest goes
     /// missing. An edit made that way could invalidate every old section.
     func testLostOrUnreadableManifestNeverTurnsASectionEditIntoATrackEdit() async throws {

@@ -404,6 +404,21 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(model.cursor, 8, "the cursor is past the silence")
     }
 
+    /// Another Mac trims the recording while it is open here. A silence past the new end is refused, and the editor then
+    /// shows and plays the recording as it is now (B503).
+    func testARefusedEditShowsWhatAnotherMacDid() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        model.select(AudioTimeRange(start: 5, end: 8))
+        try harness.fixture.changeEdits { $0.record(.trimEnd(at: 2), at: Date()) }
+        await model.insertSilence(1, at: 6)
+        XCTAssertEqual(model.duration, 2)
+        XCTAssertEqual(model.session.list.entries.map(\.edit), [.trimEnd(at: 2)])
+        XCTAssertEqual(harness.player.loadedFrames.last, model.session.timeline.length)
+        XCTAssertLessThanOrEqual(model.cursor, 2)
+        XCTAssertNil(model.selection)
+    }
+
     /// Markers follow the sound through an edit and back through its undo.
     func testMarkersFollowTheSound() async throws {
         let harness = try await openRamp(seconds: 10)

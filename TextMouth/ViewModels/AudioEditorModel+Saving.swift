@@ -124,7 +124,8 @@ extension AudioEditorModel {
         let detail = AudioEditorWording.savingDetail(duration, format: format.map(AudioEditorWording.formatName))
             + chapterWarning(for: format)
         let fileBefore = session.audioFile
-        let markerCount = session.timeline.chapters.count
+        let known = session.timeline
+        let markerCount = known.chapters.count
         let cancellation = ImportCancellation()
         if session.timeline.sectionClock != nil { sectionSave = cancellation }
         defer { sectionSave = nil }
@@ -145,11 +146,13 @@ extension AudioEditorModel {
         } catch is CancellationError {
             endProgress(success: false)
             announce(AudioEditorWording.saveCancelled)
+            await reloadPreview(ifChangedSince: known)
             return false
         } catch {
             DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the edits couldn't be saved (\(AudioEditorLauncher.describe(error)))")
             endProgress(success: false)
             announce(AudioEditorWording.saveFailed(error.localizedDescription))
+            await reloadPreview(ifChangedSince: known)
             return false
         }
     }

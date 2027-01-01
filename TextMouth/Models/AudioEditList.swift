@@ -486,6 +486,26 @@ struct AudioEditList: Hashable, Sendable {
             && (original != nil || file.checksum == other.file.checksum && renderedCursor == other.renderedCursor)
     }
 
+    /// Whether nobody has saved since the list was `known`, here or on another device (B503): the file in place and the
+    /// original are the same. A checksum measured since doesn't count.
+    func hasSameAudio(as known: AudioEditList) -> Bool {
+        file.path == known.file.path && file.renderedAt == known.file.renderedAt
+            && (known.file.checksum ?? file.checksum) == file.checksum && original?.file == known.original?.file
+    }
+
+    /// Whether nobody has changed the sound since the list was `known`: nobody has saved, and the edits made and undone are
+    /// the same. Markers don't count.
+    func isUnchanged(since known: AudioEditList) -> Bool {
+        hasSameAudio(as: known) && renderedCursor == known.renderedCursor && cursor == known.cursor
+            && entries.elementsEqual(known.entries) { $0.id == $1.id }
+    }
+
+    /// How the sound moved on its way into the file in place, from the audio that the book's record may still describe: along
+    /// the route noted while the save that put the file there isn't finished (B260), otherwise not at all.
+    var wayIntoFile: AudioEditorTimeMap.Route? {
+        isSavedOnlyInFile ? unfinishedSave?.move?.route : .init()
+    }
+
     /// The list with each take its edits use in the file that `path` gives for it.
     func movingTakes(to path: (String) -> String) -> AudioEditList {
         var list = self

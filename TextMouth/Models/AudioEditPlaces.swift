@@ -301,6 +301,8 @@ enum AudioEditPlaces {
         private let chapters: [String: Int]
         private let renders: [String: String]
         private var following: [File: Change]
+        /// The book's file that the newest save replaced.
+        private let replaced: String?
 
         /// Only an unbroken path ending at a file we have can move a place.
         init(book: String, index: BookContentIndex, changes: [Change] = [], renders: [String: String] = [:]) {
@@ -308,6 +310,7 @@ enum AudioEditPlaces {
             self.index = index
             self.renders = renders
             chapters = TrackPlaces.chapters(in: index)
+            replaced = changes.last?.from.book
             following = Dictionary(changes.map { ($0.from, $0) }, uniquingKeysWith: { _, latest in latest })
         }
 
@@ -334,6 +337,13 @@ enum AudioEditPlaces {
         /// identities for subsequent saves without touching the package.
         func rearranged(_ index: BookContentIndex) -> Edition {
             Edition(book: book, index: index, renders: renders)
+        }
+
+        /// Whether the newest save went over another file than the one named
+        /// `hash`, as when another device saved in between (B503). Both can
+        /// lead to this one, which an undo may have brought back.
+        func isOverAnother(than hash: String) -> Bool {
+            replaced.map { $0 != hash } ?? false
         }
 
         /// Once the reader has moved the saved places it needs only the
@@ -470,7 +480,7 @@ enum AudioEditPlaces {
     /// longer where it was has followed the sound already, here or on another
     /// device, or the listener has set it since, on the new sound.
     struct Move: Codable, Hashable, Sendable {
-        /// The old name in the library, while the render still knows it.
+        /// The name of the file that the save replaces, while the render still knows it.
         let bookHash: String?
         /// How the save moves the sound.
         let route: AudioEditorTimeMap.Route
@@ -481,9 +491,10 @@ enum AudioEditPlaces {
         /// The exact clip-level route once the new layout has been measured.
         var sections: Sections? = nil
 
-        /// The move of the places of `book`, as they are now, along `route`.
-        init(of book: Book, along route: AudioEditorTimeMap.Route) {
-            bookHash = book.md5Hash
+        /// The move of the places of `book`, as they are now, along `route`, by a save over the file named `replaced`: the
+        /// one the row names, unless another device has saved since (`AudioEditHistoryStore.move(of:along:in:)`).
+        init(of book: Book, along route: AudioEditorTimeMap.Route, over replaced: String? = nil) {
+            bookHash = replaced ?? book.md5Hash
             self.route = route
             bookmarks = book.bookmarks.dictionaryKeepingFirst { ($0.id.uuidString, $0.place) }
             position = book.readingPosition?.place
@@ -499,7 +510,8 @@ enum AudioEditPlaces {
     /// wins over a copy of itself that didn't move, as in another Mac's
     /// library index, and never over later listening. With `noted`, the note
     /// of a save that was stopped, only the places still where it found them
-    /// move (`Move`).
+    /// move (`Move`). `rowHash` names the file that the book's row knew before
+    /// this save, which an unmarked place is in.
     static func follow(
         _ route: AudioEditorTimeMap.Route,
         bookmarks: [Bookmark],
@@ -508,12 +520,16 @@ enum AudioEditPlaces {
         from previous: BookContentIndex,
         to current: BookContentIndex,
         noted: Move? = nil,
-        edition: Edition? = nil
+        edition: Edition? = nil,
+        rowHash: String? = nil
     ) -> (bookmarks: [Bookmark], position: ReadingPosition?) {
         // The editor can open before the reader after a download. A mark
         // names its own starting file, which may precede several saves.
-        // Leave it intact if a step is missing. Only an unmarked place
-        // is presumed to belong to the layout immediately before this save.
+        // Leave it intact if a step is missing. An unmarked place is in the
+        // file its row knew. Where another device has saved over that one
+        // (B503), only the first chapter of a file is sure to begin where it
+        // did: a place in a later one is presumed to belong to the layout
+        // immediately before this save.
         func destination(
             of place: Place, marked saved: Mark?, passage: inout TranscriptPassageMark?
         ) -> (at: Place, mark: Mark?)? {
@@ -521,8 +537,12 @@ enum AudioEditPlaces {
                 guard let now = edition?.moved(saved, passage: &passage) else { return nil }
                 return (now.at, now)
             }
-            if current.audioLayout == .segmented, let old = noted?.bookHash {
+            if current.audioLayout == .segmented, let old = rowHash ?? noted?.bookHash {
                 guard let now = edition?.moved(Mark(file: .init(book: old), at: place), passage: &passage) else { return nil }
+                return (now.at, now)
+            }
+            if let rowHash, let edition, edition.isOverAnother(than: rowHash), current.audioLayout == .singleFile, place.chapter == 0,
+               let now = edition.moved(Mark(file: .init(book: rowHash), at: place)) {
                 return (now.at, now)
             }
             guard let moved = move(place, along: route, track: track, from: previous, to: current) else { return nil }

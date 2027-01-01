@@ -213,7 +213,7 @@ extension LibraryViewModel {
                         makeProcessor: makeProcessor,
                         ffmpeg: engine.ffmpeg,
                         mayReplace: { !activity.isOpenInReader(bookID) },
-                        move: timeRoute.map { AudioEditPlaces.Move(of: book, along: $0) },
+                        move: timeRoute.map { AudioEditHistoryStore.move(of: book, along: $0, in: place.package) },
                         cancellation: cancellation, expectedClock: sectionClock, expectedManifest: sectionManifest,
                         expectedEdits: previewedEdits
                     ),
@@ -237,6 +237,7 @@ extension LibraryViewModel {
         }
         haveSharingBooksFollow(library.books[row], toFile: saved.bookFilePath, index: analysis, editedHash: saved.hash)
         library.books[row].filePath = saved.bookFilePath
+        let rowHash = library.books[row].md5Hash
         if let hash = saved.hash {
             library.books[row].takeEditedAudioHash(hash)
         }
@@ -251,7 +252,8 @@ extension LibraryViewModel {
             to: analysis,
             track: AudioEditPlaces.Track.changed(from: saved.render.replacedFile ?? file, to: saved.render.audioFile, in: place.bookFile),
             edition: saved.edition,
-            noted: noted
+            noted: noted,
+            rowHash: rowHash
         )
         let updated = library.books[row]
         save()
@@ -349,7 +351,7 @@ extension LibraryViewModel {
         if let sections {
             prepared.package = sections.stage.directory
             prepared.stagingSections = true
-            if prepared.move == nil { prepared.move = AudioEditPlaces.Move(of: book, along: .init()) }
+            if prepared.move == nil { prepared.move = AudioEditHistoryStore.move(of: book, along: .init(), in: request.package) }
         }
         let request = prepared
         var render = try AsyncBridge.waitForResult {
@@ -426,7 +428,7 @@ extension LibraryViewModel {
             // in the same package as the corresponding recording.
             let places = AudioEditPlaces.follow(
                 move.route, bookmarks: book.bookmarks, position: book.readingPosition, track: nil,
-                from: sections.previous, to: index, noted: move, edition: edition
+                from: sections.previous, to: index, noted: move, edition: edition, rowHash: book.md5Hash
             )
             analyzed.bookmarks = places.bookmarks
             analyzed.readingPosition = places.position
@@ -518,8 +520,9 @@ extension LibraryViewModel {
     /// Moves the bookmarks and the saved reading position of the book at
     /// `row` along `route`, through `previous`, its content index before the
     /// save, and `current`, its index now (`AudioEditPlaces`); `track` names
-    /// the track saved in a book of several, and `noted` is the note of a
-    /// save stopped before, whose places may have moved. Without a route, or without the
+    /// the track saved in a book of several, `noted` is the note of a
+    /// save stopped before, whose places may have moved, and `rowHash` the
+    /// file the row named before the save. Without a route, or without the
     /// index from before, they stay where they are, with a line in the debug
     /// log when there were any to move.
     private func movePlaces(
@@ -529,7 +532,8 @@ extension LibraryViewModel {
         to current: BookContentIndex,
         track: AudioEditPlaces.Track?,
         edition: AudioEditPlaces.Edition?,
-        noted: AudioEditPlaces.Move?
+        noted: AudioEditPlaces.Move?,
+        rowHash: String
     ) {
         let book = library.books[row]
         guard !book.bookmarks.isEmpty || book.readingPosition != nil,
@@ -550,7 +554,8 @@ extension LibraryViewModel {
             from: previous,
             to: current,
             noted: noted,
-            edition: edition
+            edition: edition,
+            rowHash: rowHash
         )
         library.books[row].bookmarks = moved.bookmarks
         library.books[row].readingPosition = moved.position

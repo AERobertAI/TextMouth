@@ -165,6 +165,8 @@ enum AudioEditBookRender {
             if request.stagingSections, let preview = request.expectedEdits {
                 guard request.expectedClock != nil, list.matchesPreview(preview) else { throw AudioEditError.fileChanged }
             }
+            // The book's places go along with the edits that the open editor showed, and with no others (B503).
+            if let preview = request.expectedEdits, !list.isUnchanged(since: preview) { throw AudioEditError.fileChanged }
             guard !isSaved(list) else { return list }
             if request.stagingSections {
                 // The current file can hold a discarded redo, but must

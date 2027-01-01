@@ -68,7 +68,9 @@ final class AudioEditSession: ObservableObject {
     /// The way from the book's file, as last saved, to the edited audio as
     /// it is now: what a save moves the book's bookmarks and its saved
     /// reading position along (`LibraryViewModel.saveAudioEdits`). Every
-    /// edit, undo, and redo extends it, and a save starts it afresh. Nil
+    /// edit, undo, and redo extends it, and a save starts it afresh. What
+    /// another device did to the edits goes into it before anything else is
+    /// done here (`takeOver`, B503). Nil
     /// when it isn't known, as when the file holds edits the history no
     /// longer has (`AudioEditList.renderedCursor`): a save then leaves the
     /// bookmarks and the position where they are.
@@ -169,7 +171,9 @@ final class AudioEditSession: ObservableObject {
             let makeProcessor = library.audioEditProcessorFactory()
             let processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
             let filtered = FilteredStretches()
-            let (timeline, route) = try await Self.timelineAndRoute(of: list, over: base, processor: processor, filtered: filtered)
+            let (timeline, route) = try await Self.timelineAndRoute(
+                of: list, from: list.wayIntoFile, over: base, processor: processor, filtered: filtered
+            )
             let session = AudioEditSession(
                 bookID: bookID,
                 audioFile: file,
@@ -262,20 +266,12 @@ final class AudioEditSession: ObservableObject {
         try await restorePurgedStretches()
         var next = timeline
         let stretch = try await next.apply(edit, processor: processor)
-        let file = audioFile
-        let before = list
-        let length = duration
         let baseChecksum = baseChecksum
-        let (list, entry) = try await Self.changeHistory(place: place) { history in
-            var list = history.listOrNew(for: file)
-            let entry = list.record(edit, at: Date(), madeOn: baseChecksum)
-            history.setList(list)
-            return (list, entry)
+        guard let (list, entry) = try await changeList({ $0.record(edit, at: Date(), madeOn: baseChecksum) }) else {
+            return try await perform(edit)
         }
-        try await follow(list, expecting: next, after: before)
-        // After an edit made elsewhere meanwhile, `follow` made it again.
-        if timeline == next { filtered.stretches[entry.id] = stretch }
-        noteMade(entry, from: length)
+        filtered.stretches[entry.id] = stretch
+        adopt(list, making: entry, leaving: next)
         return entry
     }
 
@@ -318,22 +314,16 @@ final class AudioEditSession: ObservableObject {
         // gives it only as the edit is recorded.
         var check = timeline
         try check.applyRearranging(makeEdit(AudioEditTake(file: "take", range: used)))
-        let file = audioFile
         let package = place.package
-        let before = list
-        let length = duration
         let baseChecksum = baseChecksum
-        let (list, entry) = try await Self.changeHistory(place: place) { history in
+        let changed = try await changeList { list in
             let take = AudioEditTake(file: try AudioEditPackage.keepTake(from: url, inPackage: package), range: used)
-            var list = history.listOrNew(for: file)
-            let entry = list.record(makeEdit(take), at: Date(), madeOn: baseChecksum)
-            history.setList(list)
-            return (list, entry)
+            return list.record(makeEdit(take), at: Date(), madeOn: baseChecksum)
         }
+        guard let (list, entry) = changed else { return try await record(takeAt: url, using: takeRange, makeEdit) }
         var next = timeline
         try await next.apply(entry.edit, processor: processor)
-        try await follow(list, expecting: next, after: before)
-        noteMade(entry, from: length)
+        adopt(list, making: entry, leaving: next)
         return entry
     }
 
@@ -341,19 +331,12 @@ final class AudioEditSession: ObservableObject {
     /// changed, when none can be undone (`canUndo`, `undoLimitExplanation`).
     @discardableResult
     func undo() async throws -> AudioEditEntry? {
-        guard list.canUndo else { return nil }
-        let file = audioFile
-        let edited = duration
-        let (list, entry) = try await Self.changeHistory(place: place) { history in
-            var list = history.listOrNew(for: file)
-            let entry = list.undo(at: Date())
-            history.setList(list)
-            return (list, entry)
-        }
-        try await follow(list)
-        if let entry {
-            noteUndone(entry, from: edited)
-        }
+        var before = list
+        guard let entry = before.undo(at: Date()) else { return nil }
+        let next = try await Self.timeline(of: before, over: base, processor: processor, filtered: filtered)
+        guard let (list, _) = try await changeList({ $0.undo(at: Date()) }) else { return try await undo() }
+        noteUndone(AudioEditorTimeMap.Crossing(entry, before: next.duration, after: duration))
+        (self.list, timeline) = (list, next)
         return entry
     }
 
@@ -394,9 +377,7 @@ final class AudioEditSession: ObservableObject {
         }
         // As with individual undos, a new edit cancelled here must not
         // move a bookmark twice when the original is saved.
-        for crossing in crossings.reversed() {
-            if savedFileRoute?.undo(crossing) == false { savedFileRoute = nil }
-        }
+        for crossing in crossings.reversed() { noteUndone(crossing) }
         storedMarkers = []
         list = reverted
         timeline = original
@@ -406,19 +387,11 @@ final class AudioEditSession: ObservableObject {
     /// Redoes the oldest undone edit and returns it; nil when none was undone.
     @discardableResult
     func redo() async throws -> AudioEditEntry? {
-        guard list.canRedo else { return nil }
-        let file = audioFile
-        let length = duration
-        let (list, entry) = try await Self.changeHistory(place: place) { history in
-            var list = history.listOrNew(for: file)
-            let entry = list.redo(at: Date())
-            history.setList(list)
-            return (list, entry)
-        }
-        try await follow(list)
-        if let entry {
-            noteMade(entry, from: length)
-        }
+        var after = list
+        guard let entry = after.redo(at: Date()) else { return nil }
+        let next = try await Self.timeline(of: after, over: base, processor: processor, filtered: filtered)
+        guard let (list, _) = try await changeList({ $0.redo(at: Date()) }) else { return try await redo() }
+        adopt(list, making: entry, leaving: next)
         return entry
     }
 
@@ -537,7 +510,10 @@ final class AudioEditSession: ObservableObject {
     /// telling `progress` how far it is, the book's bookmarks and reading
     /// position following the sound along `savedFileRoute`, then reads the
     /// history and the audio the edits start from again: without an
-    /// original, that is the file just saved.
+    /// original, that is the file just saved. Edits that another device made
+    /// meanwhile are saved with them (B503). In a book with sections the
+    /// listener hears those first: the save is refused, and the next one
+    /// takes them (DR30).
     @discardableResult
     func save(
         cancellation: ImportCancellation = ImportCancellation(), progress: (@Sendable (Double) -> Void)? = nil
@@ -559,6 +535,12 @@ final class AudioEditSession: ObservableObject {
             isSaving = false
             writeMarkersIfIdle()
         }
+        let atStart = audioFile
+        let stored = try await Self.changeHistory(place: place) { $0.listOrNew(for: atStart) }
+        if !stored.isUnchanged(since: list) {
+            try await takeOver(stored)
+            if timeline.sectionClock != nil { throw AudioEditError.fileChanged }
+        }
         let outcome = try await withTaskCancellationHandler {
             try await library.saveAudioEdits(
                 ofBook: bookID, audioFile: audioFile, timeRoute: savedFileRoute, cancellation: cancellation,
@@ -568,9 +550,6 @@ final class AudioEditSession: ObservableObject {
         } onCancel: {
             cancellation.cancel()
         }
-        // The file holds the audio as edited now, so the route starts here,
-        // whatever reading the history back does.
-        savedFileRoute = AudioEditorTimeMap.Route()
         audioFile = outcome.audioFile
         let file = audioFile
         let (list, policy, atLastEdit) = try await Self.changeHistory(place: place) { history in
@@ -578,11 +557,9 @@ final class AudioEditSession: ObservableObject {
         }
         policyOverride = policy
         policyAtLastEdit = atLastEdit
-        base = try await Self.loadEditorBase(of: list, place: place)
-        baseChecksum = list.original == nil ? list.file.checksum : nil
-        processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
-        filtered = FilteredStretches()
-        try await adopt(list)
+        // The book's places are in the file's audio now, so the route starts
+        // here, even if the save couldn't be finished.
+        try await takeOver(list, from: .init(), baseChecksum: list.original == nil ? list.file.checksum : nil)
         return outcome
     }
 
@@ -730,24 +707,76 @@ final class AudioEditSession: ObservableObject {
         func process(_ stretch: AudioEditTimeline, chain: String) async throws -> AudioEditTimeline.Segment { segment }
     }
 
-    /// Takes `newList`, the list as the history now holds it, with the
-    /// timeline it leaves the audio as: `expected`, worked out from `before`,
-    /// when the list is `before` with one edit more; otherwise by applying
-    /// the list again.
-    private func adopt(
-        _ newList: AudioEditList, expecting expected: AudioEditTimeline? = nil, after before: AudioEditList? = nil
-    ) async throws {
-        let next: AudioEditTimeline
-        // The history rounds dates on disk. A matching edit and identity
-        // still describe the audio we just rendered.
-        if let expected, let before,
-           newList.entriesOverBase.dropLast().elementsEqual(before.entriesOverBase, by: { $0.id == $1.id && $0.edit == $1.edit }) {
-            next = expected
-        } else {
-            next = try await Self.timeline(of: newList, over: base, processor: processor, filtered: filtered)
-        }
+    /// Takes `newList`, the list as the history holds it with `entry` just
+    /// made or redone, which leaves the audio as `next`.
+    private func adopt(_ newList: AudioEditList, making entry: AudioEditEntry, leaving next: AudioEditTimeline) {
+        savedFileRoute?.make(AudioEditorTimeMap.Crossing(entry, before: duration, after: next.duration))
         list = newList
         timeline = next
+    }
+
+    /// Extends `savedFileRoute` by an edit just undone. A route the undo
+    /// doesn't fit no longer describes the audio, and is dropped.
+    private func noteUndone(_ crossing: AudioEditorTimeMap.Crossing) {
+        if savedFileRoute?.undo(crossing) == false { savedFileRoute = nil }
+    }
+
+    /// Changes the file's list in the history with `change`, and returns it
+    /// as it is then, with what `change` returned.
+    ///
+    /// Another device with the same book can have changed that history since
+    /// this session last read it (B503). The edits, and perhaps the file, are
+    /// then others than the session has. Nothing is changed in that case: the
+    /// session takes over what is there, and the result is nil, for the
+    /// caller to begin again on the audio as it is now.
+    private func changeList<Result: Sendable>(
+        _ change: @escaping @Sendable (inout AudioEditList) throws -> Result
+    ) async throws -> (list: AudioEditList, result: Result)? {
+        let file = audioFile, known = list
+        let (stored, result) = try await Self.changeHistory(place: place) { history -> (AudioEditList, Result?) in
+            var list = history.listOrNew(for: file)
+            guard list.isUnchanged(since: known) else { return (list, nil) }
+            let result = try change(&list)
+            history.setList(list)
+            return (list, result)
+        }
+        if let result { return (stored, result) }
+        try await takeOver(stored)
+        return nil
+    }
+
+    /// Takes over `stored`, the file's list as another device left it. Where
+    /// that device saved, the way begins at the file that is there now, as in
+    /// a session opened now. Otherwise it goes on from here, undoing the edits
+    /// that are gone and making the new ones: the history alone can't tell it
+    /// once an edit that the file holds was undone and then discarded.
+    private func takeOver(_ stored: AudioEditList) async throws {
+        guard stored.hasSameAudio(as: list) else {
+            let checksum = try await Self.checksumOfBase(of: stored, place: place)
+            return try await takeOver(stored, from: stored.wayIntoFile, baseChecksum: checksum)
+        }
+        var known = base.timeline, next = base.timeline
+        let gone = try await Self.apply(list.entriesOverBase, to: &known, processor: processor, filtered: filtered)
+        let made = try await Self.apply(stored.entriesOverBase, to: &next, processor: processor, filtered: filtered)
+        let shared = zip(gone, made).prefix { $0.entryID == $1.entryID }.count
+        for crossing in gone[shared...].reversed() { noteUndone(crossing) }
+        for crossing in made[shared...] { savedFileRoute?.make(crossing) }
+        (list, timeline) = (stored, next)
+    }
+
+    /// Takes over `newList`, with the audio its edits start from, whose
+    /// checksum is `baseChecksum` when that is the book's file, the timeline
+    /// it leaves that as, and the route there, which begins with `start`.
+    /// What can't be read changes nothing.
+    private func takeOver(_ newList: AudioEditList, from start: AudioEditorTimeMap.Route?, baseChecksum: String?) async throws {
+        let base = try await Self.loadEditorBase(of: newList, place: place)
+        let processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
+        let filtered = FilteredStretches()
+        let (timeline, route) = try await Self.timelineAndRoute(
+            of: newList, from: start, over: base, processor: processor, filtered: filtered
+        )
+        (self.base, self.baseChecksum, self.processor, self.filtered) = (base, baseChecksum, processor, filtered)
+        (list, self.timeline, savedFileRoute) = (newList, timeline, route)
     }
 
     /// The cache key of `list`'s state: its newest applied edit over the
@@ -805,46 +834,19 @@ final class AudioEditSession: ObservableObject {
 
     // MARK: The Route From the Saved File
 
-    /// Takes `newList`, which the history now holds after an edit, an undo,
-    /// or a redo, as `adopt` does. When that fails, the history has changed
-    /// in a way the route didn't follow, so the route is no longer known.
-    private func follow(
-        _ newList: AudioEditList, expecting expected: AudioEditTimeline? = nil, after before: AudioEditList? = nil
-    ) async throws {
-        do {
-            try await adopt(newList, expecting: expected, after: before)
-        } catch {
-            savedFileRoute = nil
-            throw error
-        }
-    }
-
-    /// Extends `savedFileRoute` by `entry`, just made or redone, which took
-    /// the audio from `before` seconds to its length now.
-    private func noteMade(_ entry: AudioEditEntry, from before: TimeInterval) {
-        savedFileRoute?.make(AudioEditorTimeMap.Crossing(entry, before: before, after: duration))
-    }
-
-    /// Extends `savedFileRoute` by `entry`, just undone, which had made the
-    /// audio `edited` seconds long; a route the undo doesn't fit no longer
-    /// describes the audio, and is dropped.
-    private func noteUndone(_ entry: AudioEditEntry, from edited: TimeInterval) {
-        guard var route = savedFileRoute else { return }
-        savedFileRoute = route.undo(AudioEditorTimeMap.Crossing(entry, before: duration, after: edited)) ? route : nil
-    }
-
     /// The timeline `list` leaves `base` as, and the route from the book's
     /// file, as the book's record says it was last saved, to that timeline
     /// (`savedFileRoute`). The edits made since the save are crossed as they
     /// are applied; the edits the file holds that are undone now are applied
     /// again past the end, only to learn the lengths around them, and then
-    /// crossed as undone. While the save that wrote the file isn't finished,
-    /// the route begins with the one it noted, from the audio before it
-    /// (B260). The route is nil when the file holds edits the
+    /// crossed as undone. The route begins with `start`, the way the sound
+    /// went into the file (`AudioEditList.wayIntoFile`). It is nil when that
+    /// isn't known, when the file holds edits the
     /// list no longer has, or when an undone edit can't be applied again;
     /// the timeline is made all the same.
     private static func timelineAndRoute(
         of list: AudioEditList,
+        from start: AudioEditorTimeMap.Route?,
         over base: AudioEditBase,
         processor: (any AudioEditProcessing)?,
         filtered: FilteredStretches
@@ -854,8 +856,7 @@ final class AudioEditSession: ObservableObject {
         // The file holds the list's first `saved` entries, and the base
         // those before the first crossing, which the file therefore holds.
         let first = min(list.baseCursor, list.cursor)
-        let toFile = list.isSavedOnlyInFile ? list.unfinishedSave?.move?.route : AudioEditorTimeMap.Route()
-        guard var route = toFile, let saved = list.renderedCursor, saved >= first else { return (timeline, nil) }
+        guard var route = start, let saved = list.renderedCursor, saved >= first else { return (timeline, nil) }
         if saved <= list.cursor {
             for crossing in crossings[(saved - first)...] {
                 route.make(crossing)
