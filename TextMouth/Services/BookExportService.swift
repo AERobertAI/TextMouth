@@ -531,10 +531,7 @@ enum BookExportService {
         let file = book.bookFileURL
         let isAudio = book.format.isAudio
         let isHere = access.presence(of: file) != .absent
-        // An older sync record can still list a Kindle page map as
-        // content, even after the book itself has arrived.
-        let kindle = book.format == .mobi && !book.tmbDirectoryName.isEmpty
-        if isAudio || kindle || !isHere, SyncActivity.isOn,
+        if isAudio || !isHere, SyncActivity.isOn,
            let away = SyncPlaceholder.missingContent(at: book.tmbDirectory, contentFile: file) {
             return BookExportItem(kind: isAudio ? .audio : .originalFile, folderName: nil, files: [], fileInCloud: away)
         }
@@ -556,17 +553,30 @@ enum BookExportService {
         // Import saves a Kindle's page map beside its copy at the top
         // of the package. Keep both names in one new folder so a name
         // already taken at the destination cannot split the pair.
-        if kindle, !book.isProtectedForDisplay, !book.isPasswordProtected,
+        if book.format == .mobi, !book.tmbDirectoryName.isEmpty, !book.isProtectedForDisplay, !book.isPasswordProtected,
            file.deletingLastPathComponent().standardizedFileURL.path == book.tmbDirectory.standardizedFileURL.path {
-            let pages = file.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension)
-            // Look at the entry itself. Never follow a link or omit a
-            // cloud-only map, which a search for local pages would skip.
-            if ItemIdentity(ofItemAt: pages)?.kind == S_IFREG {
-                let pair = [original, copy(pages, as: pages.lastPathComponent)]
+            let ending = KindlePageFile.fileExtension
+            let pageName = file.deletingPathExtension().appendingPathExtension(ending).lastPathComponent
+            // Use the reader's spelling rules, but never follow a link
+            // or omit a cloud-only map, which a local read would skip.
+            if let pages = CompanionFiles.file(
+                beside: file, withExtension: ending, ownerExtensions: BookFormat.mobi.fileExtensions,
+                isThere: { ItemIdentity(ofItemAt: $0)?.kind == S_IFREG }
+            ) {
+                let pair = [original, copy(pages, as: pageName)]
                 return BookExportItem(
                     kind: .originalFile, folderName: stem, files: pair,
                     fileInCloud: pair.firstResult { access.itemInCloud($0.source.url) }
                 )
+            }
+            // Sync lists the page map separately from the book's content.
+            // An interrupted download can leave only the book here.
+            if SyncActivity.isOn, let pointer = StoreFetch.pointer(in: book.tmbDirectory) {
+                let folded = CompanionFiles.caseFolded(pageName)
+                if let away = pointer.files.first(where: { !$0.onThisDevice && CompanionFiles.caseFolded($0.path) == folded }) {
+                    let page = book.tmbDirectory.appendingPathComponent(away.path)
+                    return BookExportItem(kind: .originalFile, folderName: nil, files: [], fileInCloud: page)
+                }
             }
         }
         return standaloneItem(.originalFile, files: [original], access: access)

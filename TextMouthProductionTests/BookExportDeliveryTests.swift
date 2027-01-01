@@ -609,6 +609,45 @@ final class BookExportDeliveryTests: XCTestCase {
         XCTAssertTrue(BookExportService.plan([waiting], kinds: [.originalFile], in: sandbox).files.isEmpty)
     }
 
+    /// A sync can have brought the book without its pages. Its pointer
+    /// lists the map separately. An unrelated loose file can stay away.
+    func testTheOriginalWaitsForItsOwnSyncedPages() throws {
+        let sandbox = try makeSandboxDirectory("Kindle sync")
+        let book = try importKindle(in: sandbox)
+        let map = book.bookFileURL.deletingPathExtension().appendingPathExtension("apnx")
+        let wasOn = SyncActivity.isOn
+        SyncActivity.set(true)
+        defer { SyncActivity.set(wasOn) }
+        let files = [book.bookFileURL.lastPathComponent, "Other.apnx", map.lastPathComponent].map { name in
+            StorePointer.File(path: name, sha256: String(repeating: "a", count: 64), size: 1, modified: 0,
+                              onThisDevice: name == book.bookFileURL.lastPathComponent)
+        }
+        try StoreFetch.write(StorePointer(
+            formatVersion: SyncFormats.currentVersion, storeID: UUID(), bookID: book.id,
+            manifest: "m.json", uploaded: "m.json", files: files
+        ), in: book.tmbDirectory)
+
+        let waiting = BookExportService.offer(for: book)
+        XCTAssertEqual(waiting.item(.originalFile)?.fileInCloud, map)
+        XCTAssertTrue(BookExportService.plan([waiting], kinds: [.originalFile], in: sandbox).files.isEmpty)
+        try Data(KindlePageFileTests.pageFile(pageMap: "(1,a,26)", positions: [25])).write(to: map)
+        let arrived = try XCTUnwrap(BookExportService.offer(for: book).item(.originalFile))
+        XCTAssertNil(arrived.fileInCloud)
+        XCTAssertEqual(arrived.files.map(\.path), ["Receipts.mobi", "Receipts.apnx"])
+    }
+
+    /// Taking back a Kindle package can also preserve an earlier spelling.
+    /// Keep a page file the reader uses and give the pair matching stems.
+    func testPagesWithOtherCapitalsTravelUnderTheBooksName() throws {
+        let sandbox = try makeSandboxDirectory("Kindle capitals")
+        let book = try importKindle(in: sandbox)
+        let pages = book.tmbDirectory.appendingPathComponent("RECEIPTS.ApNx")
+        try Data(KindlePageFileTests.pageFile(pageMap: "(1,a,9)", positions: [25])).write(to: pages)
+        XCTAssertNotNil(KindlePageFile.beside(book.bookFileURL))
+        let item = try XCTUnwrap(BookExportService.offer(for: book).item(.originalFile))
+        XCTAssertEqual(item.files.map(\.path), ["Receipts.mobi", "Receipts.apnx"])
+    }
+
     /// Refresh the offer after changes or removals. A missing map or
     /// a failed delivery must be named. No later export may change a
     /// single byte that an earlier one delivered.
