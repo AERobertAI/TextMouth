@@ -825,6 +825,9 @@ final class OwnAudioImportTests: XCTestCase {
         let audio = imported.book.bookFileURL
         XCTAssertEqual(try AudioBookParser.trackPaths(in: audio), ["Track.m4a"])
         XCTAssertTrue(imported.holdsAllOfOriginal, imported.notice ?? "")
+        // The iPhone reports an uncorrected hybrid even when it could
+        // convert every track. A complete track list alone cannot tell.
+        XCTAssertNil(imported.notice)
         #if os(macOS)
         let converted = audio.appendingPathComponent("Track.m4a")
         XCTAssertTrue(try isAppleLossless(converted))
