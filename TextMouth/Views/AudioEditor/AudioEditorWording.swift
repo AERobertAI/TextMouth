@@ -1086,10 +1086,14 @@ enum AudioEditorWording {
         if loss.kept == 0 {
             return SentenceWording.joined([result, chapterMarkersNotWritten(markers)])
         }
-        let omitted = loss.total - loss.kept
+        return SentenceWording.joined([chaptersLeftOut(loss.total - loss.kept), result])
+    }
+
+    /// Says that `count` chapters found no room in a file saved, exported, or
+    /// imported.
+    static func chaptersLeftOut(_ count: Int) -> String {
         // Translators: First sentence after saving or exporting audio. %lld: chapter markers beyond the format's limit.
-        let warning = InterfaceText.line("audioEditor.chapterLimit", "\(number: omitted) chapter markers were left out because the file reached its chapter limit.")
-        return SentenceWording.joined([warning, result])
+        InterfaceText.line("audioEditor.chapterLimit", "\(number: count) chapter markers were left out because the file reached its chapter limit.")
     }
 
     /// Said as a save ends: the new length, and a new file name when the

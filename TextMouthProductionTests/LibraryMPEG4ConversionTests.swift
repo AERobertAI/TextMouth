@@ -288,6 +288,28 @@ final class LibraryMPEG4ConversionTests: OpusConversionTestCase {
         XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [matroska])
     }
 
+    /// A file with an MPEG-4 name keeps its chapters as it is converted in
+    /// place. Those that found no room are told of in the same way, and the
+    /// original, which alone holds them all, stays in the package (B480).
+    func testAFileWithChaptersLeftOutIsToldOfAndItsOriginalKept() async throws {
+        let (world, _) = try makeWorld("MPEG-4 Many Chapters")
+        world.library.oggConversion.tool.ffmpeg = ffmpegTool(helper: try standInOfTwoSeconds(refusedPackets: 0, chaptersLeftOut: 3))
+        let matroska = Data(matroskaFile(tracks: [MatroskaTrack(type: 2)])) + Self.sound
+        let (book, tracks) = try makeBookOfTracks(endingWith: "03.m4a", holding: matroska, in: world)
+
+        let result = await convert(book, in: world)
+
+        XCTAssertEqual(result, .converted(
+            tracks: 2,
+            notice: "3 chapter markers were left out because the file reached its chapter limit. "
+                + "The original audio is kept with the book, and Export offers it."
+        ))
+        XCTAssertNotEqual(try Data(contentsOf: tracks.appendingPathComponent("03.m4a")), matroska)
+        let kept = ImportAudioConverter.keptOriginals(inPackage: book.tmbDirectory)
+        XCTAssertEqual(kept.map(\.lastPathComponent), ["03.m4a"])
+        XCTAssertEqual(try kept.map { try Data(contentsOf: $0) }, [matroska])
+    }
+
     /// Converted files that come out short of what they were made from lack
     /// sound (B266): the listener is told of each, and its original stays in
     /// the package though Settings keeps none, whether the converted file took

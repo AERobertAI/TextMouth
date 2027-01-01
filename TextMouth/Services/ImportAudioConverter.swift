@@ -147,6 +147,12 @@ enum ImportAudioConverter {
         /// its place as silence (FU03, FU124). A frame that failed inside
         /// a packet the decoder took is left out instead.
         var keepsSilence = false
+        /// How many of the source's chapters the .m4a has no mark for, past
+        /// the most that the FFmpeg session gives (B480).
+        var chaptersLeftOut = 0
+        /// Whether the source is the only copy of something: of sound that
+        /// was not decoded (B165), or of chapters left out.
+        var isIncomplete: Bool { partlyDecoded || chaptersLeftOut > 0 }
         #if os(iOS)
         /// Preserve what the decoder learned before the staged source goes away.
         var missingCorrection = false

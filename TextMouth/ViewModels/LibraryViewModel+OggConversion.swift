@@ -662,12 +662,12 @@ extension LibraryViewModel {
 
     /// Which of the files `book` had stay in its package once they are
     /// converted: all of them when Settings asks for that, as at an import,
-    /// and always one whose sound could not all be decoded, since the book
-    /// may hold the only copy. A feed's episode can be downloaded again.
+    /// and always one whose sound or chapters could not all be taken, since the
+    /// book may hold the only copy. A feed's episode can be downloaded again.
     private func originalsToKeep(of book: Book) -> @Sendable (ImportAudioConverter.Conversion) -> Bool {
         let keepsAll = FileImportService.keepsOriginalsOfConvertedAudio(feedLink: book.feedLink)
         let isEpisode = book.feedLink != nil
-        return { keepsAll || ($0.partlyDecoded && !isEpisode) }
+        return { keepsAll || ($0.isIncomplete && !isEpisode) }
     }
 
     /// Takes the files `conversions` were made from, in the folder `base` of

@@ -28,6 +28,12 @@ final class PhoneMediaCommandsTests: XCTestCase {
         var playing: UUID?
         var plays: [UUID] = []
         var pauses: [UUID] = []
+        /// What happens inside the next pause of a reader, once.
+        var insideNextPause: (() -> Void)?
+        /// Whether a Play that is heard makes the session active, as the app's does, which ends an interruption.
+        var activates = false
+        /// Whether the call keeps the audio: no Play is heard before its end.
+        var keepsAudio = false
 
         /// A book waiting for speech counts as playing even before it
         /// tells Now Playing that playback started.
@@ -45,12 +51,17 @@ final class PhoneMediaCommandsTests: XCTestCase {
             media.setup(
                 ownerID: id,
                 onPlay: { [weak self] in
-                    self?.plays.append(id)
-                    self?.playing = id
+                    guard let self, !(self.keepsAudio && self.policy.isInterrupted) else { return }
+                    self.plays.append(id)
+                    self.playing = id
+                    if self.activates { self.policy.activationSucceeded() }
                 },
                 onPause: { [weak self] in
                     self?.pauses.append(id)
                     self?.playing = nil
+                    let inside = self?.insideNextPause
+                    self?.insideNextPause = nil
+                    inside?()
                 },
                 onAudioRouteInvalidated: {}, onAudioRouteChangePause: {},
                 onTogglePlayPause: {}, onSkipForward: {}, onSkipBackward: {},
@@ -224,6 +235,204 @@ final class PhoneMediaCommandsTests: XCTestCase {
             deliver()
             XCTAssertEqual(call.plays, [], change)
         }
+    }
+
+    /// A Pause pressed just as a call comes is thrown away with the commands
+    /// in line, since the call has paused the book. It still asks for quiet:
+    /// the end of the call plays nothing.
+    func testAPausePressedAsACallComesKeepsTheBookQuiet() {
+        let call = Call()
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        for deliver in call.commands { deliver() }
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.plays, [])
+        XCTAssertNil(call.playing)
+    }
+
+    /// What a listener expects, whatever the order of calls, presses, books,
+    /// and the editor: the end of a call plays on only the book that the
+    /// call stopped, and only if nothing has asked for quiet or for another
+    /// book since. Presses wait in line, as the app's do; those in line as
+    /// the books or the audio change hands are thrown away, and a Pause among
+    /// them still asks for quiet.
+    private struct Expected {
+        /// Finds the timer's gesture, whose last press does nothing else.
+        let gesture = MediaGestureDetector()
+        /// The book that is heard.
+        var playing: UUID?
+        /// The book that Play reaches.
+        var shown: UUID
+        /// The book that a call stopped, while the call's end may play it on.
+        var stopped: UUID?
+        /// Whether the call has ended and waits for the Pauses in line.
+        var endWaits = false
+        /// Whether a call keeps the audio, so that no Play is heard.
+        var isKept = false
+        /// The presses in line, nil for one thrown away.
+        var presses: [RemoteMediaCommandRequest?] = []
+
+        /// Nothing plays on after the call.
+        mutating func stayQuiet() {
+            stopped = nil
+            endWaits = false
+        }
+
+        /// The books or the audio change hands.
+        mutating func throwPressesAway() {
+            if presses.contains(.pause) { stayQuiet() }
+            presses = presses.map { _ in nil }
+        }
+
+        /// The listener goes to `book`; the one that plays goes on behind it.
+        mutating func open(_ book: UUID) {
+            guard book != shown else { return }
+            stayQuiet()
+            throwPressesAway()
+            shown = book
+        }
+
+        /// An editor opens, which pauses what plays until Play.
+        mutating func openEditor() {
+            stayQuiet()
+            guard let playing else { return }
+            throwPressesAway()
+            shown = playing
+            self.playing = nil
+        }
+
+        /// A call comes, and stops what plays. The end of one before it that still waits is no end any more.
+        mutating func callBegins(keepingAudio: Bool) {
+            if endWaits { stayQuiet() }
+            isKept = keepingAudio
+            guard let playing else { return }
+            (stopped, shown) = (playing, playing)
+            self.playing = nil
+            throwPressesAway()
+        }
+
+        /// The call ends, and the system says whether to play on.
+        mutating func callEnds(playingOn: Bool) {
+            isKept = false
+            guard playingOn, playing == nil else { return stayQuiet() }
+            endWaits = stopped != nil
+            playOnIfNothingWaits()
+            if playing != nil { throwPressesAway() }
+        }
+
+        /// Plays the stopped book on once no Pause is left in line.
+        mutating func playOnIfNothingWaits() {
+            guard endWaits, let stopped, playing == nil, !presses.contains(.pause) else { return }
+            (playing, shown) = (stopped, stopped)
+            stayQuiet()
+        }
+
+        /// The first press in line takes effect.
+        mutating func deliver(at time: Date) {
+            guard let press = presses.removeFirst() else { return }
+            if !gesture.recordEvent(press == .play ? .play : .pause, at: time) {
+                if press == .pause {
+                    shown = playing ?? shown
+                    playing = nil
+                    stayQuiet()
+                } else if !isKept {
+                    playing = shown
+                    stayQuiet()
+                }
+            }
+            playOnIfNothingWaits()
+        }
+    }
+
+    /// Calls, Pause and Play, the timer's gesture, two books, and an editor in
+    /// random orders, each press delivered at once or after other things have
+    /// happened: what plays is always what a listener expects.
+    func testCallsAndPressesInAnyOrder() {
+        var random = SeededGenerator(state: 489)
+        let time = Date(timeIntervalSinceReferenceDate: 100)
+        for round in 0..<600 {
+            let call = Call()
+            call.activates = true
+            call.open(call.second)
+            call.media.focus(ownerID: call.first)
+            var expected = Expected(playing: call.first, shown: call.first)
+            // No gesture, the one that ends with a Play, and two that end with a Pause.
+            let pattern = ["", "pause,play,pause,play", "pause", "play,pause"][Int.random(in: 0..<4, using: &random)]
+            call.media.updateGestureSettings(enabled: true, pattern: pattern, window: 2)
+            expected.gesture.isEnabled = true
+            expected.gesture.pattern = MediaGestureDetector.patternFromString(pattern)
+            /// What has happened in this round, for a failure's words.
+            var story: [String] = []
+            for step in 0..<24 {
+                // The last steps deliver what is still in line.
+                switch step < 18 ? Int.random(in: 0..<9, using: &random) : 8 {
+                case 0:
+                    call.keepsAudio = Bool.random(using: &random)
+                    story.append(call.keepsAudio ? "a phone call begins" : "a prompt begins")
+                    call.send(.interruptionBegan(becauseRouteDisconnected: false))
+                    expected.callBegins(keepingAudio: call.keepsAudio)
+                case 1 where call.policy.isInterrupted:
+                    let playsOn = Int.random(in: 0..<5, using: &random) > 0
+                    story.append(playsOn ? "it ends" : "it ends for good")
+                    call.send(.interruptionEnded(shouldResume: playsOn))
+                    expected.callEnds(playingOn: playsOn)
+                case 2, 3:
+                    let press = Bool.random(using: &random) ? RemoteMediaCommandRequest.pause : .play
+                    story.append("\(press.rawValue) pressed")
+                    XCTAssertEqual(call.media.acceptRemoteCommand(press), .success)
+                    expected.presses.append(press)
+                case 4:
+                    let isFirst = Bool.random(using: &random)
+                    story.append(isFirst ? "the first book opens" : "the second book opens")
+                    call.media.focus(ownerID: isFirst ? call.first : call.second)
+                    expected.open(isFirst ? call.first : call.second)
+                case 5:
+                    story.append("an editor opens")
+                    call.media.cancelInterruptionResume()
+                    if let playing = call.playing {
+                        call.playing = nil
+                        call.media.updateNowPlayingInfo(ownerID: playing, title: "Book", author: "", isPlaying: false)
+                    }
+                    expected.openEditor()
+                case 6...8 where !call.commands.isEmpty:
+                    story.append("a press arrives")
+                    call.commands.removeFirst()()
+                    expected.deliver(at: time)
+                default:
+                    continue
+                }
+                guard call.playing == expected.playing else {
+                    /// The name of the book `id`.
+                    func name(_ id: UUID?) -> String { id.map { $0 == call.first ? "the first book" : "the second book" } ?? "nothing" }
+                    return XCTFail("round \(round): \(story.joined(separator: ", ")): "
+                        + "\(name(call.playing)) plays, not \(name(expected.playing))")
+                }
+            }
+        }
+    }
+
+    /// The app's main queue delivers each command after the one before it.
+    /// A scheduler that delivers one inside another must still not let the
+    /// first reader's Pause, which ends last, pass for the second reader's,
+    /// which is yet to come and keeps that book quiet after the call (Q106).
+    func testADeliveryInsideAnotherSettlesNoPauseOfTheNextReader() {
+        let call = Call()
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        XCTAssertEqual(call.media.acceptRemoteCommand(.skipForward), .success)
+        call.insideNextPause = {
+            call.commands[1]()
+            call.open(call.second)
+            XCTAssertEqual(call.media.dispatchNow(.play, isSuppressed: false), .success)
+            call.send(.interruptionBegan(becauseRouteDisconnected: false))
+            XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+            call.send(.interruptionEnded(shouldResume: true))
+        }
+        call.commands[0]()
+        XCTAssertEqual(call.commands.count, 3)
+        XCTAssertEqual(call.plays, [call.second], "the first reader's Pause let the end of the call play")
+        call.commands[2]()
+        XCTAssertEqual(call.plays, [call.second])
+        XCTAssertNil(call.playing)
     }
 
     // MARK: - The Audio Editor (FU18)

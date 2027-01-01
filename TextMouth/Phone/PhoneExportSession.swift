@@ -69,10 +69,12 @@ final class PhoneExportSession: ObservableObject {
 
     /// How a task is started.
     private let tasking: PhoneExportTasking
-    /// The export most recently begun, until it has ended and its card is closed.
+    /// The export most recently begun, until it has ended and no card shows it: its model holds the whole book (FU165).
     private var current: BookExportModel?
     /// The system's task for `current`, while there is one.
     private var handle: (any PhoneExportTaskHandle)?
+    /// Names the run the task was begun for: the same model can export again before a late expiry arrives (B477).
+    private var taskID: UUID?
     /// What carries the model's progress to the task.
     private var watching: AnyCancellable?
     /// What the task has been told, so that its bar never goes back: the whole export's fraction does for a moment when
@@ -134,10 +136,12 @@ final class PhoneExportSession: ObservableObject {
         // A task only for spoken and converted audio, and only for an export that can begin: Export dimmed asks for nothing.
         guard model.isChecked(.spokenAudio) || model.convertsAudio, model.canExport else { return }
         let first = taskUpdate(for: model)
+        let id = UUID()
+        taskID = id
         handle = tasking.begin(first.title, first.subtitle) { [weak self, weak model] in
             // The system's expiry, or Cancel in the Live Activity.
             Task { @MainActor in
-                guard let self, let model else { return }
+                guard let self, let model, self.taskID == id else { return }
                 self.stopBySystem(model)
             }
         }
@@ -192,10 +196,15 @@ final class PhoneExportSession: ObservableObject {
         // begin the next export's end, a Stop of the person's own.
         model.wordsBeforeTheEnd = nil
         guard current === model else { return }
+        taskID = nil
         watching = nil
         handle?.finish(success: outcome.map { $0.failures.isEmpty && !$0.wasCancelled } ?? false)
         handle = nil
-        if cardModel === model { cardEvents.send(.ended) }
+        if cardModel === model {
+            cardEvents.send(.ended)
+        } else {
+            current = nil
+        }
     }
 
     // MARK: The Sheet Closing, and the Card

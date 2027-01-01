@@ -101,6 +101,31 @@ final class PlaybackWatchdogTests: XCTestCase {
         }
     }
 
+    /// At the normal pitch too no end waits for a lost notice (B466): a file
+    /// that the player has rolled on from finishes, and so does the last one,
+    /// each once.
+    func testMissingNoticesStillFinishPlainFilesOnce() throws {
+        try withPlayingService(seconds: 2) { playback, events, url in
+            let next = url.deletingLastPathComponent().appendingPathComponent("next.wav")
+            try AudioTestFixtures.writeSilence(to: next, duration: 1)
+            playback._endNoticesAreLostForTesting = true
+            playback.setFileAfterCurrent(next)
+            let player = try XCTUnwrap(playback._playerForTesting)
+            XCTAssertNil(playback._pitchTapForTesting(of: try XCTUnwrap(playback._playerItemForTesting)))
+            XCTAssertTrue(eventually { player.actionAtItemEnd == .advance }, "nothing followed the first file")
+
+            XCTAssertTrue(eventually { playback.loadedURL == next.standardizedFileURL }, "the first file never finished")
+            XCTAssertEqual(events.finishedCount, 1)
+            XCTAssertTrue(playback.isPlaying)
+
+            XCTAssertTrue(eventually { !playback.isPlaying }, "the last file never finished")
+            XCTAssertEqual(playback.currentTime, 1, accuracy: 0.3)
+            spinMainRunLoop(for: Self.pastSeveralChecks)
+            XCTAssertEqual(events.finishedCount, 2)
+            XCTAssertEqual(events.failures, [])
+        }
+    }
+
     /// The player that may be stuck is let go of on a queue of its own,
     /// never the main thread, and playing again builds a fresh player,
     /// which plays on.

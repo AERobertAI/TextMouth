@@ -1567,6 +1567,10 @@ static int make_info(tmff_session *session) {
     if (format->bit_rate > 0) {
         failed |= append_line(session, "format_bit_rate", "%lld", (long long)format->bit_rate);
     }
+    /* Only the first TMFF_MAX_CHAPTERS are written, so a file with more says how many it has. */
+    if (format->nb_chapters > TMFF_MAX_CHAPTERS) {
+        failed |= append_line(session, "chapters", "%u", format->nb_chapters);
+    }
     if (failed || finish_record(session, TMFF_MAX_RECORD_BYTES) != 0) {
         return TMFF_EXIT_MEMORY;
     }

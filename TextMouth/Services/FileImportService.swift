@@ -209,7 +209,7 @@ struct ImportedBook {
             // Translators: Notice after importing a folder (such as RTFD): folders are never deleted.
             return InterfaceText.line("importedBook.originalKeptNotice", "The original file was kept: it is a folder, and an import never deletes a folder.")
         }
-        // `notice` says which sound the book lacks.
+        // `notice` says what the book lacks: some sound, or chapters.
         if lacksSound, !isFromFolder {
             // Translators: Notice after audiobook import: original kept because some audio was unreadable. Keep "TextMouth".
             return InterfaceText.line("importedBook.originalKeptNotice.sound", "The original file was kept: TextMouth could not read all of it.")

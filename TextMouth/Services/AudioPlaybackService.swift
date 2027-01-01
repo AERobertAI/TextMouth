@@ -2734,8 +2734,9 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     ///   stuck.
     ///
     /// Paused or finished playback is not checked: a pause cancels the
-    /// check, and a resume, seek, or play starts it again. Neither is a play
-    /// at the end of its file, whose end is normally on its way.
+    /// check, and a resume, seek, or play starts it again. A play at the end
+    /// of its file is no stall: its end is normally on its way, and is acted
+    /// on here should nothing report it (`hasEndedUnnoticed(_:on:)`).
     private func checkProgress(of item: AVPlayerItem, judgingStart: Bool) {
         guard item === playerItem, let player, let url = loadedURL else { return }
         // Only the newest check runs; scheduling another cancelled this one.
@@ -2743,12 +2744,9 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         // As in the tick, a seek can land during the clock read.
         let seekingWithTap = loadedPitchTap != nil && seekGate.isSeeking
         let reachedEndOfFile = Self.isAtEndOfFile(item)
-        // With no tick or notice, a tapped file or a cut chain would wait
-        // forever at its end or mistake a deliberate stop for a stall.
-        // A seek may still move away.
-        if isPlaying, !isPaused, !seekingWithTap, !seekGate.isSeeking, player.currentItem === item,
-           passageEnd != nil || chained?.chain.isCut == true || loadedPitchTap != nil,
-           reachedEndOfFile || isAtPassage(item) {
+        // With no tick or notice, playback would wait forever at its end or
+        // mistake a deliberate stop for a stall. A seek may still move away.
+        if isPlaying, !isPaused, !seekingWithTap, !seekGate.isSeeking, hasEndedUnnoticed(item, on: player) {
             endOnceHeard()
             return
         }
@@ -2786,6 +2784,20 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 + "secondsWithoutProgress=\(String(format: "%.1f", secondsWithoutProgress)) rate=\(rate)"
         )
         reportFailure(AudioPlaybackFailure(reason: .stoppedResponding, url: url), playerMayBeStuck: true)
+    }
+
+    /// Whether the play of `item`, the loaded file's, is over without a tick
+    /// or a notice having said so. A plain file's notice is normally on its
+    /// way, so its clock must first stand at the end from one check to the
+    /// next (B466).
+    private func hasEndedUnnoticed(_ item: AVPlayerItem, on player: AVPlayer) -> Bool {
+        guard player.currentItem === item else {
+            // A player already in the file named to follow has left this one.
+            return player.currentItem != nil && player.currentItem === followingFile?.item
+        }
+        guard Self.isAtEndOfFile(item) || isAtPassage(item) else { return false }
+        return passageEnd != nil || chained?.chain.isCut == true || loadedPitchTap != nil
+            || Self.uptime() - lastProgress.at >= progressCheckInterval
     }
 
     /// Whether `item`'s playhead stands at or past the end of its file, as
