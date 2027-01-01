@@ -222,9 +222,13 @@ enum BrailleFileWriter {
         if let text = metadata.bookDescription {
             lines.append("\t\t\t<dc:description>\(escaped(text))</dc:description>")
         }
+        lines.append("\t\t\t<dc:date>\(escaped(metadata.date))</dc:date>")
+        // The PEF head allows no language. An invented default would
+        // pick the wrong voice on importing the file again (B427).
+        if !metadata.language.isEmpty {
+            lines.append("\t\t\t<dc:language>\(escaped(metadata.language))</dc:language>")
+        }
         lines += [
-            "\t\t\t<dc:date>\(escaped(metadata.date))</dc:date>",
-            "\t\t\t<dc:language>\(escaped(metadata.language))</dc:language>",
             "\t\t</meta>",
             "\t</head>",
             "\t<body>",

@@ -143,13 +143,13 @@ struct PEFExportWriter: TextExportWriter {
     }
 
     /// The PEF's metadata for `book`: its title, its author or nothing when
-    /// unknown, its language or English when it names none, an identifier
-    /// made of `id`, and the day `date` falls on.
+    /// unknown, its language when known, an identifier made of `id`, and
+    /// its publication date or the day `date` falls on.
     static func metadata(of book: ExportBookDetails, id: UUID = UUID(), date: Date = Date()) -> PEFMetadata {
         var metadata = PEFMetadata(
             title: book.title,
             author: "",
-            language: book.language ?? "en",
+            language: book.knownLanguage ?? "",
             identifier: "urn:uuid:\(id.uuidString.lowercased())",
             date: book.publicationDate ?? dayString(of: date)
         )

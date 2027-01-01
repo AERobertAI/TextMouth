@@ -415,8 +415,10 @@ struct ImportedFileMetadata {
 
     /// The common publication fields from a Dublin Core head.
     mutating func takePublication(_ fields: DublinCoreDetails) {
+        // Keep a producer's spelling when it is a name in words. Turn a
+        // tag into the form the editor and exports use, including absent "und".
         publication = BookPublication(publisher: fields.publisher, publicationDate: fields.date,
-                                      language: fields.language.lowercased() == "und" ? "" : fields.language)
+                                      language: BookPublication.tag(fields.language) ?? fields.language)
     }
 
     /// Audio tags, for an audio file.

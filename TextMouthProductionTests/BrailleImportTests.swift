@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+import TextMouthExport
 @testable import TextMouthParsers
 
 /// Braille books in the library (FMT20, FMT21): the BRF, BRL, and PEF
@@ -305,6 +306,29 @@ final class BrailleImportTests: XCTestCase {
         XCTAssertEqual(book.namedDetails.subjects, ["Fiction", "English"])
         XCTAssertEqual(book.namedDetails.bookDescription, "The opening chapter.")
         XCTAssertEqual(book.namedDetails.contributors, [.init("F. Hassan")])
+    }
+
+    /// The language belongs to the source book, independently of the
+    /// table in use. Read the exported head again, including an empty one.
+    func testPEFLanguageFromHeadToRecordAndBack() throws {
+        let sample = try sampleText("pef/pride-and-prejudice-ch1-grade1.pef")
+        let cases: [(String?, String?)] = [("fr", "fr"), (" fr_CA ", "fr-CA"), ("und", nil), (nil, nil)]
+        for (index, pair) in cases.enumerated() {
+            let (given, expected) = pair
+            let tag = given.map { "<dc:language>\($0)</dc:language>" } ?? ""
+            let text = sample.replacingOccurrences(of: "<dc:language>en</dc:language>", with: tag)
+            XCTAssertNotEqual(text, sample)
+            let url = try file(named: "Language-\(index).pef", holding: Data(text.utf8))
+            let book = try BraillePreferences.$tableForImports.withValue(grade1) { try importedForTest(url).book }
+            XCTAssertEqual(book.epubLanguage, expected)
+            XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.language, expected)
+            let data = try BrailleFileWriter.pef(
+                pages: [[""]], metadata: PEFExportWriter.metadata(of: ExportBookDetails(book)),
+                format: BraillePageFormat(cellsPerLine: 30, linesPerPage: 25)
+            )
+            let pef = try file(named: "Export-\(index).pef", holding: data)
+            XCTAssertEqual(BrailleFileReader.pefMetadata(of: pef).language, expected)
+        }
     }
 
     // MARK: - The BRL

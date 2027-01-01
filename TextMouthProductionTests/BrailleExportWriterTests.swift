@@ -313,8 +313,8 @@ final class BrailleExportWriterTests: XCTestCase {
         XCTAssertEqual(read.pages.compactMap(\.braillePageLabel), ["1", "2", "3"])
     }
 
-    /// The metadata names an unknown author as nothing and an unknown
-    /// language as English, makes a new identifier each time, and writes the
+    /// The metadata omits an unknown author and an unknown language,
+    /// makes a new identifier each time, and writes the
     /// date as yyyy-MM-dd in the Gregorian calendar.
     func testThePEFMetadataDefaultsAndDate() throws {
         let book = ExportBookDetails(title: "Harbour Pilots")
@@ -322,7 +322,15 @@ final class BrailleExportWriterTests: XCTestCase {
         let second = PEFExportWriter.metadata(of: book)
         XCTAssertEqual(first.title, "Harbour Pilots")
         XCTAssertEqual(first.author, "")
-        XCTAssertEqual(first.language, "en")
+        XCTAssertEqual(first.language, "")
+        for language in [nil, "und", "not a tag"] as [String?] {
+            let details = ExportBookDetails(title: "Travel", language: language)
+            let bytes = try BrailleFileWriter.pef(
+                pages: [[""]], metadata: PEFExportWriter.metadata(of: details),
+                format: BraillePageFormat(cellsPerLine: 30, linesPerPage: 25)
+            )
+            XCTAssertFalse(String(decoding: bytes, as: UTF8.self).contains("dc:language"))
+        }
         XCTAssertTrue(first.identifier.hasPrefix("urn:uuid:"))
         XCTAssertNotEqual(first.identifier, second.identifier)
         XCTAssertNotNil(UUID(uuidString: String(first.identifier.dropFirst("urn:uuid:".count))))
