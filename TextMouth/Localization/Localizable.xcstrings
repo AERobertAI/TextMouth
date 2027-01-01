@@ -228805,6 +228805,162 @@
         }
       }
     },
+    "epubMetadataSave.writeBackToggleHint.edits" : {
+      "comment" : "First sentence of hint for metadata editor's write-to-EPUB switch.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحفظ تعديلاتك في نسخة هذا الكتاب الموجودة في المكتبة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লাইব্রেরিতে থাকা এই বইটির কপিতে আপনার সম্পাদনাগুলি সংরক্ষণ করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Speichert deine Änderungen in der Kopie dieses Buchs in der Bibliothek."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Writes your edits to the library's copy of this book."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Guarda tus cambios en la copia de este libro que está en la biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ویرایش‌های شما را در نسخهٔ این کتاب در کتابخانه ذخیره می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enregistre vos modifications dans l’exemplaire de ce livre conservé dans la bibliothèque."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "שומר את השינויים שלך בעותק של הספר הזה בספרייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लाइब्रेरी में इस किताब की कॉपी में आपके बदलाव सहेजता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menyimpan perubahan Anda ke salinan buku ini di perpustakaan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salva le modifiche nella copia di questo libro presente nella libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ライブラリにあるこの本のコピーに変更を保存します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함에 있는 이 책의 복사본에 편집 내용을 저장합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bewaart je wijzigingen in het exemplaar van dit boek in de bibliotheek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zapisuje zmiany w kopii tej książki w bibliotece."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Salva suas alterações na cópia deste livro que está na biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сохраняет ваши изменения в копии этой книги в библиотеке."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sparar dina ändringar i bibliotekets exemplar av boken."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "บันทึกการแก้ไขของคุณลงในสำเนาหนังสือเล่มนี้ในคลัง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Düzenlemelerinizi bu kitabın arşivdeki kopyasına kaydeder."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Зберігає ваші зміни в копії цієї книги в бібліотеці."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لائبریری میں اس کتاب کی نقل میں آپ کی تبدیلیاں محفوظ کرتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lưu các thay đổi của bạn vào bản sao của cuốn sách này trong thư viện."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "将你的修改保存到书库中这本书的副本里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將你的修改儲存到書庫中這本書的副本。"
+          }
+        }
+      }
+    },
     "epubMetadataSave.writeBackToggleHint.original" : {
       "comment" : "Last sentence of hint for metadata editor's write-to-EPUB switch.",
       "extractionState" : "manual",
@@ -228963,7 +229119,7 @@
     },
     "epubMetadataSave.writeBackToggleHint.publisher" : {
       "comment" : "First sentence of hint for metadata editor's write-to-EPUB switch.",
-      "extractionState" : "manual",
+      "extractionState" : "stale",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
@@ -571149,6 +571305,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "ISBN"
+          }
+        }
+      }
+    },
+    "metadataEditor.languageHint" : {
+      "comment" : "Language field hint and validation. Keep en and fr-CA as examples of language tags.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أدخل رمز لغة مثل en أو fr-CA، أو اترك هذا الحقل فارغًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "en বা fr-CA-এর মতো ভাষার কোড লিখুন অথবা এই ঘরটি খালি রাখুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gib einen Sprachcode wie en oder fr-CA ein oder lass dieses Feld leer."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Enter a language code such as en or fr-CA, or leave this field blank."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Introduce un código de idioma como en o fr-CA, o deja este campo en blanco."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کد زبانی مانند en یا fr-CA وارد کنید یا این کادر را خالی بگذارید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Saisissez un code de langue comme en ou fr-CA, ou laissez ce champ vide."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "יש להזין קוד שפה כמו en או fr-CA, או להשאיר שדה זה ריק."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "en या fr-CA जैसा भाषा कोड दर्ज करें या इस फ़ील्ड को खाली छोड़ दें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Masukkan kode bahasa seperti en atau fr-CA, atau biarkan kolom ini kosong."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Inserisci un codice lingua come en o fr-CA oppure lascia vuoto questo campo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "en や fr-CA などの言語コードを入力するか、この欄を空のままにしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "en 또는 fr-CA와 같은 언어 코드를 입력하거나 이 필드를 비워 두세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Voer een taalcode in, zoals en of fr-CA, of laat dit veld leeg."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wpisz kod języka, na przykład en lub fr-CA, albo zostaw to pole puste."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Digite um código de idioma, como en ou fr-CA, ou deixe este campo em branco."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Введите код языка, например en или fr-CA, или оставьте это поле пустым."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ange en språkkod som en eller fr-CA eller lämna fältet tomt."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ป้อนรหัสภาษา เช่น en หรือ fr-CA หรือเว้นช่องนี้ว่างไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "en veya fr-CA gibi bir dil kodu girin ya da bu alanı boş bırakın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Введіть код мови, наприклад en або fr-CA, або залиште це поле порожнім."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "en یا fr-CA جیسا زبان کا کوڈ درج کریں یا اس خانے کو خالی چھوڑ دیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nhập mã ngôn ngữ như en hoặc fr-CA hoặc để trống trường này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "输入 en 或 fr-CA 等语言代码，或将此栏留空。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "輸入 en 或 fr-CA 等語言代碼，或將此欄位留白。"
           }
         }
       }

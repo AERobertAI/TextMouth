@@ -161,7 +161,7 @@ extension EPUBMetadataSaveWording {
     nonisolated static var writeBackToggleHint: String {
         SentenceWording.joined([
             // Translators: First sentence of hint for metadata editor's write-to-EPUB switch.
-            InterfaceText.line("epubMetadataSave.writeBackToggleHint.publisher", "Writes the title, author, publisher, date, and series into the library's copy of this book."),
+            InterfaceText.line("epubMetadataSave.writeBackToggleHint.edits", "Writes your edits to the library's copy of this book."),
             // Translators: Last sentence of hint for metadata editor's write-to-EPUB switch.
             InterfaceText.line("epubMetadataSave.writeBackToggleHint.original", "The original file you imported is not touched."),
         ])

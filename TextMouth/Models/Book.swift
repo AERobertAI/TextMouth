@@ -1478,6 +1478,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         var audioYear: String?
         var epubPublisher: String?
         var epubPublicationDate: String?
+        var epubLanguage: String?
         var handEdits: HandEdits?
         var details = BookDetails()
     }
@@ -1496,6 +1497,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
                 audioYear: audioYear,
                 epubPublisher: epubPublisher,
                 epubPublicationDate: epubPublicationDate,
+                epubLanguage: epubLanguage,
                 handEdits: handEdits,
                 details: details
             )
@@ -1509,6 +1511,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             audioYear = newValue.audioYear
             epubPublisher = newValue.epubPublisher
             epubPublicationDate = newValue.epubPublicationDate
+            epubLanguage = newValue.epubLanguage
             handEdits = newValue.handEdits
             // Details this TextMouth can't read count as none, and setting
             // any lets go of them: they stay while none are set.
@@ -1704,6 +1707,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         merged.author = author
         if let epubPublisher { merged.publisher = epubPublisher }
         if let epubPublicationDate { merged.publicationDate = epubPublicationDate }
+        if let epubLanguage { merged.language = epubLanguage }
         merged.details = details.over(extracted.details)
         // As at launch, the file cannot supply names beside a hand edit.
         // An old row that predates edit tracking can also disagree with
@@ -1717,6 +1721,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
             merged.fieldsToWrite.insert(.author)
         }
         if fieldsEditedByHand.contains(.narrator) { merged.fieldsToWrite.insert(.narrator) }
+        if fieldsEditedByHand.contains(.language) { merged.fieldsToWrite.insert(.language) }
         // A save writes the series only once the row says something of it: a
         // book whose series nothing has read keeps its file's (FU100).
         if let series = details[.series] ?? (details[.seriesNumber] == nil ? nil : merged.details.series.nonBlank) {
@@ -1757,6 +1762,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         if let audioAlbum { merged.album = audioAlbum }
         if let audioGenre { merged.genre = audioGenre }
         if let audioYear { merged.year = audioYear }
+        merged.publication = publication
         merged.details = details.over(extracted.details)
         return merged
     }
@@ -2385,6 +2391,7 @@ extension Book {
         case series
         case seriesNumber
         case narrator
+        case language
 
         /// The fields a book of any kind may have (FR110, FR114), kept
         /// together with their hand edits in `Book.details`.
@@ -2394,7 +2401,7 @@ extension Book {
         /// book's file names (`LibraryViewModel.refreshedValues(of:from:)`):
         /// the ones every import reads. An audiobook's album, genre, and
         /// year are read once, at its import.
-        static let refreshable: [MetadataField] = [.title, .author, .publisher, .publicationDate] + details
+        static let refreshable: [MetadataField] = [.title, .author, .publisher, .publicationDate, .language] + details
 
         /// `fields` in the order of `allCases`, the order the editors show
         /// them in, each once: the one list a set of fields is written as.
@@ -2412,6 +2419,7 @@ extension Book {
             case .author: return metadata.author
             case .publisher: return metadata.epubPublisher
             case .publicationDate: return metadata.epubPublicationDate
+            case .language: return metadata.epubLanguage
             case .audioAlbum: return metadata.audioAlbum
             case .audioGenre: return metadata.audioGenre
             case .audioYear: return metadata.audioYear
@@ -2426,6 +2434,7 @@ extension Book {
             case .author: book.author = value
             case .publisher: book.epubPublisher = value
             case .publicationDate: book.epubPublicationDate = value
+            case .language: book.epubLanguage = value
             case .audioAlbum: book.audioAlbum = value
             case .audioGenre: book.audioGenre = value
             case .audioYear: book.audioYear = value
@@ -2446,11 +2455,9 @@ extension Book {
         /// The values of the fields the EPUB editor changes, as `metadata`
         /// has them: what the editor opened with, or what it saved.
         static func values(in metadata: EPUBMetadata) -> MetadataValues {
-            var values = values(in: metadata.details)
+            var values = values(in: metadata.details, publication: metadata.publication)
             values[.title] = metadata.title
             values[.author] = metadata.author
-            values[.publisher] = metadata.publisher
-            values[.publicationDate] = metadata.publicationDate
             return values
         }
 
@@ -2458,7 +2465,7 @@ extension Book {
         /// has them, its artist as the author: what the editor opened with,
         /// or what it saved.
         static func values(in metadata: AudioMetadata) -> MetadataValues {
-            var values = values(in: metadata.details)
+            var values = values(in: metadata.details, publication: metadata.publication)
             values[.title] = metadata.title
             values[.author] = metadata.artist
             values[.audioAlbum] = metadata.album
@@ -2469,8 +2476,12 @@ extension Book {
 
         /// The values of the details every editor shows (FR110, FR114), as
         /// `named` has them.
-        static func values(in named: NamedDetails) -> MetadataValues {
-            [.series: named.series, .seriesNumber: named.seriesNumber, .narrator: named.narrator]
+        static func values(in named: NamedDetails, publication: BookPublication? = nil) -> MetadataValues {
+            var values: MetadataValues = [.series: named.series, .seriesNumber: named.seriesNumber, .narrator: named.narrator]
+            values[.publisher] = publication?.publisher
+            values[.publicationDate] = publication?.publicationDate
+            values[.language] = publication?.language
+            return values
         }
     }
 
@@ -2571,7 +2582,7 @@ extension Book {
             for (field, typed) in saved {
                 if field == .title, Self.isBlank(typed) { continue }
                 let before = opened[field] ?? ""
-                let value = Self.trimmed(typed)
+                let value = field == .language ? BookPublication.tag(typed) ?? Self.trimmed(typed) : Self.trimmed(typed)
                 if !typed.hasSameSpelling(as: before), !value.hasSameSpelling(as: before) {
                     changed[field] = value
                 }

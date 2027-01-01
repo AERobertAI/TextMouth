@@ -4,7 +4,7 @@ import TextMouthParsers
 
 /// The lines of the details a book of any kind may have, for every sheet
 /// that edits a book's information in either app: Series, Number in Series,
-/// and Narrator (FR110, FR114). One part, so that all sheets offer the same
+/// Narrator, and publication details. One part, so that all sheets offer the same
 /// lines in the same order and the lines can move together, as to Book
 /// Settings (FR112).
 ///
@@ -14,8 +14,10 @@ import TextMouthParsers
 struct BookDetailsFields<Line: View>: View {
     /// The details as typed.
     @Binding private var details: NamedDetails
+    @Binding private var publication: BookPublication
     /// Whether the Narrator line is there.
     let showsNarrator: Bool
+    private let openedLanguage: String?
     private let editedByHand: Set<Book.MetadataField>
     /// One line: its name, which VoiceOver reads as its label too, the field
     /// it is, for "edited by hand", and its text.
@@ -27,6 +29,7 @@ struct BookDetailsFields<Line: View>: View {
     /// has no use for.
     /// - Parameters:
     ///   - details: The details as typed.
+    ///   - publication: Publisher, publication date and language as typed.
     ///   - opened: The values the sheet opened with, which decide on the
     ///     Narrator line, so that no line goes away while someone types.
     ///   - isAudiobook: Whether the book is a recording.
@@ -34,12 +37,15 @@ struct BookDetailsFields<Line: View>: View {
     ///   - line: Draws one line as the sheet draws its others.
     init(
         _ details: Binding<NamedDetails>,
+        publication: Binding<BookPublication>,
         openedWith opened: Book.MetadataValues,
         isAudiobook: Bool,
         editedByHand: Set<Book.MetadataField>,
         @ViewBuilder line: @escaping (_ name: String, _ field: Book.MetadataField, _ text: Binding<String>) -> Line
     ) {
         _details = details
+        _publication = publication
+        openedLanguage = opened[.language]
         self.editedByHand = editedByHand
         showsNarrator = isAudiobook || opened[.narrator]?.isEmpty == false || editedByHand.contains(.narrator)
         self.line = line
@@ -52,6 +58,14 @@ struct BookDetailsFields<Line: View>: View {
             name: BookDetailsWording.narratorField, label: BookDetailsWording.narratorField,
             field: .narrator, typed: editedByHand, names: details.narratorNames, showsEmptyRow: showsNarrator
         ) { details.setNarrators($0) }
+        line(MetadataEditorWording.publisherField, .publisher, $publication.publisher)
+        line(MetadataEditorWording.publicationDateField, .publicationDate, $publication.publicationDate)
+        line(MetadataEditorWording.languageRow, .language, $publication.language)
+            .accessibilityHint(MetadataEditorWording.languageHint)
+        if !publication.canSave(over: openedLanguage) {
+            Text(MetadataEditorWording.languageHint)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 

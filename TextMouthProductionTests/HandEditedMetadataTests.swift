@@ -17,7 +17,7 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(Book.MetadataField.ordered(Set(Book.MetadataField.allCases)), Book.MetadataField.allCases)
         XCTAssertEqual(
             Book.MetadataField.refreshable,
-            [.title, .author, .publisher, .publicationDate, .series, .seriesNumber, .narrator]
+            [.title, .author, .publisher, .publicationDate, .language, .series, .seriesNumber, .narrator]
         )
     }
 
@@ -45,6 +45,7 @@ final class HandEditedMetadataTests: XCTestCase {
         XCTAssertEqual(book.details[.series], "Value 7")
         XCTAssertEqual(book.details[.seriesNumber], "Value 8")
         XCTAssertEqual(book.details[.narrator], "Value 9")
+        XCTAssertEqual(book.epubLanguage, "Value 10")
         for (number, field) in Book.MetadataField.allCases.enumerated() {
             XCTAssertEqual(field.value(in: book.editableMetadata), "Value \(number)", "\(field)")
         }
@@ -66,7 +67,7 @@ final class HandEditedMetadataTests: XCTestCase {
             Book.MetadataField.values(in: epub),
             [
                 .title: "Tide Tables", .author: "Port Authority", .publisher: "Tollgate Press", .publicationDate: "2026",
-                .series: "Harbour Almanacs", .seriesNumber: "4", .narrator: ""
+                .series: "Harbour Almanacs", .seriesNumber: "4", .narrator: "", .language: "en"
             ]
         )
 
@@ -79,9 +80,54 @@ final class HandEditedMetadataTests: XCTestCase {
             Book.MetadataField.values(in: audio),
             [
                 .title: "Soundings", .author: "Harbour Survey", .audioAlbum: "Coastal Series", .audioGenre: "Field Recording",
-                .audioYear: "2024", .series: "", .seriesNumber: "", .narrator: "Odile Przybylski"
+                .audioYear: "2024", .series: "", .seriesNumber: "", .narrator: "Odile Przybylski",
+                .publisher: "", .publicationDate: "", .language: ""
             ]
         )
+    }
+
+    /// Editing publication details works on a text book and recording,
+    /// even if neither file has slots for them. The book record, launch
+    /// refresh and the next editor agree about edits and explicit clears.
+    func testPublicationDetailsAreEditableOnTextAndAudioBooks() throws {
+        let publication = BookPublication(publisher: "Quay Press", publicationDate: "2022-10", language: "fr_CA")
+        for format in [BookFormat.txt, .audio] {
+            var book = Book(title: "Corrections", format: format, filePath: "sample", md5Hash: "sample")
+            book.handEdits = .noneSinceImport
+            let edit: Book.MetadataEdit
+            if format.isAudio {
+                var saved = book.storedAudioMetadata
+                saved.publication = publication
+                edit = Book.MetadataEdit(opened: book.storedAudioMetadata, saved: saved)
+            } else {
+                let opened = SimpleBookDetails.values(title: book.title, author: book.author, publication: book.publication)
+                edit = try XCTUnwrap(SimpleBookDetails.edit(from: opened, title: book.title, author: book.author, publication: publication))
+            }
+            book.applyMetadataEdit(edit)
+            let values: Book.MetadataValues = [.publisher: "Quay Press", .publicationDate: "2022-10", .language: "fr-CA"]
+            XCTAssertEqual(book.fieldsEditedByHand, Set(values.keys))
+            XCTAssertEqual(edit.changes, values)
+            let record = try JSONDecoder().decode(BookInfo.self, from: JSONEncoder().encode(book.makeBookInfo()))
+            let restored = Book(record: record, filePath: book.filePath, folderPath: "", tmbDirectoryName: "", home: book.home)
+            XCTAssertEqual(restored.publication, book.publication)
+            XCTAssertEqual(restored.storedAudioMetadata.publication, book.publication)
+            let read = MetadataReading(bookID: book.id, named: values.mapValues { _ in "from file" })
+            XCTAssertTrue(LibraryViewModel.refreshedValues(of: restored, from: read).isEmpty)
+            book.applyMetadataEdit(Book.MetadataEdit(opened: values, saved: values.mapValues { _ in "" }))
+            XCTAssertEqual(book.publication, BookPublication())
+            XCTAssertEqual(book.epubLanguage, "")
+            XCTAssertTrue(LibraryViewModel.refreshedValues(of: book, from: read).isEmpty)
+        }
+    }
+
+    /// A tag must be valid only when the person changed the language.
+    func testLanguageEditsLeaveAnOldSpellingAlone() {
+        let old = BookPublication(language: "French")
+        XCTAssertTrue(old.canSave(over: old.language))
+        XCTAssertFalse(old.canSave(over: "fr"))
+        XCTAssertTrue(BookPublication(language: "fr_CA").canSave(over: "French"))
+        XCTAssertTrue(BookPublication().canSave(over: "fr"))
+        XCTAssertEqual(BookPublication.tag("und"), "")
     }
 
     /// The changes of an editor's save are the fields saved with a value

@@ -62,16 +62,17 @@ final class BookDetailsFieldsTests: XCTestCase {
     /// the person cleared. What the person typed says so.
     func testTheSimpleSheetsLines() throws {
         let always = ["Book title", "Book author", "Series", "Number in Series"]
-        XCTAssertEqual(try simpleSheetLabels(Self.book()), always)
+        let publication = ["Publisher", "Publication date", "Language"]
+        XCTAssertEqual(try simpleSheetLabels(Self.book()), always + publication)
 
         let narrated = BookDetails(NamedDetails(narrators: ["Ute Halvorsen"]))
-        XCTAssertEqual(try simpleSheetLabels(Self.book(.daisy, narrated)), always + ["Narrator"])
+        XCTAssertEqual(try simpleSheetLabels(Self.book(.daisy, narrated)), always + ["Narrator"] + publication)
 
         var typed = Self.book()
         typed.applyMetadataEdit(Book.MetadataEdit(opened: [.narrator: "Ute Halvorsen"], saved: [.series: "Harbour Notices", .narrator: ""]))
         XCTAssertEqual(
             try simpleSheetLabels(typed),
-            ["Book title", "Book author", "Series, edited by hand", "Number in Series", "Narrator, edited by hand"]
+            ["Book title", "Book author", "Series, edited by hand", "Number in Series", "Narrator, edited by hand"] + publication
         )
     }
 
@@ -81,7 +82,8 @@ final class BookDetailsFieldsTests: XCTestCase {
     func testTheEditorsLines() throws {
         let audio = AudioMetadataEditor(audioMetadata: AudioMetadata(title: "Slipway Hours"), editedByHand: [.narrator]) { _, _ in }
         XCTAssertEqual(try fieldLabels(of: audio), [
-            "Book title", "Artist or author", "Series", "Number in Series", "Narrator, edited by hand", "Album name", "Genre", "Year",
+            "Book title", "Artist or author", "Series", "Number in Series", "Narrator, edited by hand",
+            "Publisher", "Publication date", "Language", "Album name", "Genre", "Year",
         ])
 
         for narrator in ["", "Ute Halvorsen"] {
@@ -92,7 +94,7 @@ final class BookDetailsFieldsTests: XCTestCase {
             XCTAssertEqual(
                 try fieldLabels(of: EPUBMetadataEditor(metadata: metadata, canWriteToFile: true) { _, _, _ in .success(nil) }),
                 ["Book title", "Author", "Series", "Number in Series"] + (narrator.isEmpty ? [] : ["Narrator"])
-                    + ["Publisher", "Publication date"]
+                    + ["Publisher", "Publication date", "Language"]
             )
         }
     }

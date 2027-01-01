@@ -125,6 +125,27 @@ final class BookSettingsLayoutTests: XCTestCase {
         XCTAssertFalse(rows(.details, in: layout).contains(.inCloud))
     }
 
+    /// Full information offers the same publication details whether a
+    /// book was a recording, plain text, or a structured book.
+    func testEveryKindOfBookShowsItsPublication() {
+        for format in [BookFormat.audio, .txt, .epub, .braille] {
+            let row = book(format) {
+                $0.epubPublisher = "Quay Press"
+                $0.epubPublicationDate = "1981-05"
+                $0.epubLanguage = "nl"
+            }
+            let info: LibraryBookInfo = switch format {
+            case .audio: .audio(row.storedAudioMetadata, isCloudOnly: true)
+            case .epub: .epub(row.storedEPUBMetadata, isCloudOnly: true)
+            default: .simple
+            }
+            let facts = Layout(of: row, info: info).facts
+            XCTAssertEqual(facts.first { $0.label == "Publisher" }?.value, "Quay Press")
+            XCTAssertEqual(facts.first { $0.label == "Publication Date" }?.value, "1981-05")
+            XCTAssertEqual(facts.first { $0.label == "Language" }?.value, "nl")
+        }
+    }
+
     /// A row says how many names remain, but Book Settings gives the
     /// listener every name in order, including the comma in a surname.
     func testAllAuthorsInDetailsAndTwoInTheRow() throws {

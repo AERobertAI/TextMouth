@@ -390,13 +390,26 @@ package enum EPUBPackageEditor {
                 if !old.isEmpty || media.isEmpty { groups.append(CreditGroup(role: "nrt", old: old, names: readers)) }
                 if !media.isEmpty { groups.append(CreditGroup(role: "media:narrator", old: media, names: readers)) }
             }
-            guard !groups.isEmpty else { return document }
+            // An EPUB requires a language. Clearing it records the
+            // undetermined tag, which the reader presents as empty.
+            var scalars: [Change] = []
+            if metadata.fieldsToWrite.contains(.language) {
+                let tag = metadata.language.nonBlank ?? "und"
+                let current = index.elements(named: "language").first
+                if current?.stringValue != tag {
+                    scalars.append(Change(name: "language", ordinal: current == nil ? nil : 0, value: tag))
+                }
+            }
+            guard !groups.isEmpty || !scalars.isEmpty else { return document }
             let markup = try PackageMarkup(Array(document))
             let writing = TextWriting(keepsUnicode: decoded || (declaresUTF8(markup.bytes) && String(data: document, encoding: .utf8) != nil))
-            let result = try write(groups, in: markup, index: index, roles: roles, writing: writing)
+            let result = try write(groups, scalars: scalars, in: markup, index: index, roles: roles, writing: writing)
             // Also check untouched names. A narrator might, for example,
             // be the only creator and so double as the book's author.
             let read = try EPUBParser.parseMetadata(text(result), file: file)
+            if metadata.fieldsToWrite.contains(.language), read.language != metadata.language {
+                throw EPUBParserError.writeFailed("The edited package document did not read back as written") // l10n: no (a parser's damage reason)
+            }
             let byline = read.details.authors ?? (read.author.isEmpty ? [] : [read.author])
             guard sameNames(wanted, byline), sameNames(readers, read.details.narratorNames) else {
                 throw EPUBParserError.sharedAuthorCredit
@@ -421,7 +434,7 @@ package enum EPUBPackageEditor {
     /// refinements. A replacement gets a fresh ID and no inherited sort
     /// name. Never change a second role or erase nested markup (B394).
     private static func write(
-        _ groups: [CreditGroup], in markup: PackageMarkup, index: XMLElementIndex,
+        _ groups: [CreditGroup], scalars: [Change], in markup: PackageMarkup, index: XMLElementIndex,
         roles: [String: [String]], writing: TextWriting
     ) throws -> Data {
         guard let parent = markup.elements(named: "metadata").first else { throw EPUBParserError.sharedAuthorCredit }
@@ -518,7 +531,7 @@ package enum EPUBPackageEditor {
         }
         removed.formUnion(EPUBParser.refiners(of: discarded, in: index))
         edits += removed.map(SeriesEdit.remove)
-        let (changes, _) = try splices(for: [], series: edits, adding: additions, in: markup, writing: writing)
+        let (changes, _) = try splices(for: scalars, series: edits, adding: additions, in: markup, writing: writing)
         return Data(apply(changes, to: markup.bytes))
     }
 

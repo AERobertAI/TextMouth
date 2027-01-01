@@ -15,12 +15,13 @@ package struct EPUBMetadata {
     package var seriesToWrite: EPUBSeries? = nil
     /// Only write an extended field once the row has an edit for it. In
     /// particular, an absent list on a legacy row means nothing was read.
-    package enum Field: Sendable { case author, narrator }
+    package enum Field: Sendable { case author, narrator, language }
     package var fieldsToWrite: Set<Field> = []
+
+    package var language: String
 
     // Read-only fields
     package var isbn: String
-    package var language: String
     package var identifier: String
     package var epubVersion: String
     /// Whether the package names a Media Overlay for any of its documents,

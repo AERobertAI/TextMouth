@@ -57,6 +57,7 @@ private struct PhoneSimpleBookInfo: View {
     /// The series, its number, and the narrator typed (FR110, FR114).
     @State private var details: NamedDetails
     @State private var openedDetails: NamedDetails
+    @State private var publication: BookPublication
     /// The title, author, and details the sheet opened with, as Save stores them.
     @State private var opened: Book.MetadataValues
 
@@ -68,11 +69,12 @@ private struct PhoneSimpleBookInfo: View {
         _author = State(initialValue: book.author)
         _details = State(initialValue: details)
         _openedDetails = State(initialValue: details)
-        _opened = State(initialValue: SimpleBookDetails.values(title: book.title, author: book.author, details: details))
+        _publication = State(initialValue: book.publication)
+        _opened = State(initialValue: SimpleBookDetails.values(title: book.title, author: book.author, details: details, publication: book.publication))
     }
 
     var body: some View {
-        PhoneBookInfoForm(canSave: edit != nil, save: { save($0) }) {
+        PhoneBookInfoForm(canSave: edit != nil && publication.canSave(over: opened[.language]), save: { save($0) }) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $title)
             if book.isProtectedForDisplay {
                 PhoneBookInfoField(PhoneLibraryVocabulary.authorField, label: PhoneLibraryVocabulary.authorFieldLabel,
@@ -80,14 +82,14 @@ private struct PhoneSimpleBookInfo: View {
                 Text(MetadataEditorWording.protectedDetails).phoneSecondaryText()
             } else {
                 BookNameFields($author, details: $details, label: PhoneLibraryVocabulary.authorFieldLabel, typed: book.fieldsEditedByHand)
-                PhoneBookDetailsFields(details: $details, opened: opened, book: book)
+                PhoneBookDetailsFields(details: $details, publication: $publication, opened: opened, book: book)
             }
         }
     }
 
     /// What Save gives the library, or nil while the title is blank.
     private var edit: Book.MetadataEdit? {
-        SimpleBookDetails.edit(from: opened, title: title, author: author, details: details, before: openedDetails)
+        SimpleBookDetails.edit(from: opened, title: title, author: author, details: details, before: openedDetails, publication: publication)
     }
 
     /// Closes the sheet, then saves, as the Mac's sheet does.
@@ -130,18 +132,10 @@ private struct PhoneEPUBBookInfo: View {
     }
 
     var body: some View {
-        PhoneBookInfoForm(canSave: PhoneBookInfoSave.hasTitle(edited.title), save: { save($0) }) {
+        PhoneBookInfoForm(canSave: PhoneBookInfoSave.hasTitle(edited.title) && edited.publication.canSave(over: opened.language), save: { save($0) }) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $edited.title)
             BookNameFields($edited.author, details: $edited.details, label: PhoneLibraryVocabulary.authorField, typed: book.fieldsEditedByHand)
-            PhoneBookDetailsFields(details: $edited.details, opened: Book.MetadataField.values(in: opened), book: book)
-            PhoneBookInfoField(PhoneLibraryVocabulary.publisherField, label: PhoneLibraryVocabulary.publisherField, field: .publisher, of: book, text: $edited.publisher)
-            PhoneBookInfoField(
-                PhoneLibraryVocabulary.publicationDateField,
-                label: PhoneLibraryVocabulary.publicationDateFieldLabel,
-                field: .publicationDate,
-                of: book,
-                text: $edited.publicationDate
-            )
+            PhoneBookDetailsFields(details: $edited.details, publication: $edited.publication, opened: Book.MetadataField.values(in: opened), book: book)
             PhoneEPUBWriteBack(writesToFile: $writesToFile, refusal: refusal)
         }
         // A reason that no longer applies is never read beside new input, as
@@ -219,11 +213,11 @@ private struct PhoneAudioBookInfo: View {
     }
 
     var body: some View {
-        PhoneBookInfoForm(canSave: PhoneBookInfoSave.hasTitle(edited.title), save: { save($0) }) {
+        PhoneBookInfoForm(canSave: PhoneBookInfoSave.hasTitle(edited.title) && edited.publication.canSave(over: opened.publication.language), save: { save($0) }) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $edited.title)
             BookNameFields($edited.artist, details: $edited.details, label: PhoneLibraryVocabulary.artistFieldLabel,
                            typed: book.fieldsEditedByHand, artist: true)
-            PhoneBookDetailsFields(details: $edited.details, opened: Book.MetadataField.values(in: opened), book: book)
+            PhoneBookDetailsFields(details: $edited.details, publication: $edited.publication, opened: Book.MetadataField.values(in: opened), book: book)
             PhoneBookInfoField(PhoneLibraryVocabulary.albumField, label: PhoneLibraryVocabulary.albumFieldLabel, field: .audioAlbum, of: book, text: $edited.album)
             PhoneBookInfoField(PhoneLibraryVocabulary.genreField, label: PhoneLibraryVocabulary.genreField, field: .audioGenre, of: book, text: $edited.genre)
             PhoneBookInfoField(PhoneLibraryVocabulary.yearField, label: PhoneLibraryVocabulary.yearField, field: .audioYear, of: book, text: $edited.year)
@@ -353,13 +347,14 @@ private struct PhoneBookInfoField: View {
 private struct PhoneBookDetailsFields: View {
     /// The details typed.
     @Binding var details: NamedDetails
+    @Binding var publication: BookPublication
     /// The values the sheet opened with.
     let opened: Book.MetadataValues
     let book: Book
 
     var body: some View {
         BookDetailsFields(
-            $details, openedWith: opened, isAudiobook: book.format.isAudio, editedByHand: book.fieldsEditedByHand
+            $details, publication: $publication, openedWith: opened, isAudiobook: book.format.isAudio, editedByHand: book.fieldsEditedByHand
         ) { name, field, text in
             PhoneBookInfoField(name, label: name, field: field, of: book, text: text)
         }

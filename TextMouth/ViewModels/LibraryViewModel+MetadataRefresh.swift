@@ -39,6 +39,7 @@ struct MetadataReading: Sendable {
         if !Book.isUnknownAuthor(metadata.author) {
             named[.author] = metadata.author
         }
+        named[.language] = metadata.language?.nonBlank
         if let epub = metadata.epub {
             if !epub.publisher.isEmpty {
                 named[.publisher] = epub.publisher

@@ -215,6 +215,27 @@ final class EPUBPackageEditorTests: XCTestCase {
         }
     }
 
+    /// Clearing a language keeps the required Dublin Core element,
+    /// including when the file began without one. Leave other tags alone.
+    func testLanguageEditsOnlyChangeTheBooksFirstLanguage() throws {
+        for source in [Self.holding(Self.epub3, "<dc:language>de</dc:language>"), "<package><metadata/></package>"] {
+            var typed = try metadata(of: source)
+            typed.fieldsToWrite = [.language]
+            typed.language = "fr-CA"
+            for result in try writing(typed, into: source) {
+                XCTAssertEqual(try metadata(of: result).language, typed.language)
+                if source.contains(">de<") { XCTAssertTrue(result.contains(">de<")) }
+                var cleared = typed
+                cleared.language = ""
+                for next in try writing(cleared, into: result) {
+                    XCTAssertTrue(next.contains(">und<"))
+                    XCTAssertEqual(try metadata(of: next).language, "")
+                    XCTAssertEqual(try metadata(of: next).identifier, typed.identifier)
+                }
+            }
+        }
+    }
+
     /// An edit goes where the first name was found. An explicit clear
     /// reaches every source, so no second name takes its place (B394).
     func testEditingAndClearingAuthorsInEverySource() throws {

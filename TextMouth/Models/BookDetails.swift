@@ -1,6 +1,48 @@
 import Foundation
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
+
+/// One draft for the publication fields on all three sheets. The row
+/// and package record keep their original keys, including nil for a
+/// value that was never read.
+struct BookPublication: Equatable, Codable, Sendable {
+    var publisher = ""
+    var publicationDate = ""
+    var language = ""
+
+    /// Validate only a change. Some books name a language in words,
+    /// and opening one must never block a save of another field.
+    func canSave(over previous: String?) -> Bool {
+        language == previous || language.nonBlank == nil || Self.tag(language) != nil
+    }
+
+    /// Follow the same spelling and limits as the export writers.
+    /// As on import, an undetermined language is an empty field.
+    static func tag(_ language: String) -> String? {
+        guard let tag = ExportBookDetails.languageTag(language) else { return nil }
+        return tag.lowercased() == "und" ? "" : tag
+    }
+}
+
+extension Book {
+    /// What a simple sheet or an audiobook opens with.
+    var publication: BookPublication {
+        BookPublication(publisher: epubPublisher ?? "", publicationDate: epubPublicationDate ?? "", language: epubLanguage ?? "")
+    }
+}
+
+extension EPUBMetadata {
+    /// An EPUB can also supply values read from the file at opening.
+    var publication: BookPublication {
+        get { BookPublication(publisher: publisher, publicationDate: publicationDate, language: language) }
+        set {
+            publisher = newValue.publisher
+            publicationDate = newValue.publicationDate
+            language = newValue.language
+        }
+    }
+}
 
 /// The details a book of any kind may have beside its title and author
 /// (`Book.MetadataField.details`: its series, its number there, and its

@@ -101,18 +101,18 @@ final class PhoneLibraryVocabularyTests: XCTestCase {
     /// An EPUB's and an audiobook's words in Edit Details are the Mac's
     /// metadata editor's.
     func testRichDetailsWordsAreTheMetadataEditors() throws {
-        let editor = try Self.source("Views/Reader/MetadataEditorView.swift")
+        let editor = try Self.source("Views/Reader/MetadataEditorView.swift") + Self.source("Views/Library/BookDetailsFields.swift")
 
         // The editor says each word through `MetadataEditorWording`, which the phone's word equals.
         let pairs: [(phone: String, mac: String, shown: String)] = [
             (PhoneLibraryVocabulary.publisherField, MetadataEditorWording.publisherField,
-             "TextField(MetadataEditorWording.publisherField, text: $editedEPUBMetadata.publisher)"),
+             "line(MetadataEditorWording.publisherField, .publisher, $publication.publisher)"),
             (PhoneLibraryVocabulary.publisherField, MetadataEditorWording.publisherField,
-             "fieldLabel(MetadataEditorWording.publisherField, for: .publisher)"),
+             "fieldLabel(name, for: field)"),
             (PhoneLibraryVocabulary.publicationDateField, MetadataEditorWording.publicationDateField,
-             "TextField(MetadataEditorWording.publicationDateField, text: $editedEPUBMetadata.publicationDate)"),
+             "line(MetadataEditorWording.publicationDateField, .publicationDate, $publication.publicationDate)"),
             (PhoneLibraryVocabulary.publicationDateFieldLabel, MetadataEditorWording.publicationDateLabel,
-             "fieldLabel(MetadataEditorWording.publicationDateLabel, for: .publicationDate)"),
+             "field == .publicationDate ? publicationDateLabel : label"),
             (PhoneLibraryVocabulary.authorField, MetadataEditorWording.authorField,
              "BookNameFields($editedEPUBMetadata.author, details: $editedEPUBMetadata.details"),
             (PhoneLibraryVocabulary.authorField, MetadataEditorWording.authorField,
