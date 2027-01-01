@@ -578,7 +578,10 @@ struct PhoneReaderView: View {
     /// Not private, for `PhoneMediaCommandsTests`.
     func readerHandler(_ command: ShortcutAction) -> PhoneShortcuts.Handler? {
         if command == .goToLibrary { return { TextMouthAppDelegate.model.path = PhoneRoute.leavingReader(TextMouthAppDelegate.model.path) } }
-        guard let reader = session.reader, !reader.isLoading, !reader.hasClosed, loadFailure == nil else { return nil }
+        // Play can ask to start after loading or take that request back.
+        // The app's progress and sync commands need no book content either.
+        guard let reader = session.reader, !reader.hasClosed, loadFailure == nil,
+              !reader.isLoading || PhoneShortcuts.common.contains(command) else { return nil }
         if let item = PhoneShortcuts.controls[command] {
             if item == .showTextAs { return { model.showTextTheNextWay(byShortcut: true) } }
             if let destination = item.sheet {

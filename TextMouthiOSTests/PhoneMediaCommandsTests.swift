@@ -262,22 +262,87 @@ final class PhoneMediaCommandsTests: XCTestCase {
         XCTAssertEqual(coordinator.phoneRemoteCommands, unit, "the editor has closed")
     }
 
-    // MARK: - Commands That Do Nothing for the Book
+    // MARK: - Keys in the Reader
 
-    /// A key given to a command that can do nothing for the book in front says why, as on the Mac: Release Media Controls where the
-    /// book holds none, and those for a book of the reading list, of a feed or of the web. Each press ended in silence.
-    func testTheKeysOfCommandsThatDoNothingForTheBookSayWhy() throws {
-        let reader = makeLongBookReader(parts: 1)
-        defer { reader.close() }
+    /// Route keys to a silent, in-memory reader. To hold the load open,
+    /// remove the fixture's content before the session takes its snapshot.
+    private func session(loading: Bool) throws -> PhoneSession {
         let preferences = makeSandboxedPreferences("release-media-controls")
+        let config = makeConfigService(fileURL: try makeSandboxDirectory("Release").appendingPathComponent("config.json"))
+        let reader = makeLongBookReader(parts: 1)
+        if loading {
+            reader.isLoading = true
+            reader.content = nil
+            reader.errorMessage = nil
+        }
         let session = PhoneSession(
             library: reader.libraryViewModel, settings: reader.settingsViewModel,
             soundEffects: SoundEffectService(preferences: preferences, player: SilentSoundEffectPlayer()),
             notificationCenter: NotificationCenter(), preferences: preferences,
-            config: makeConfigService(fileURL: try makeSandboxDirectory("Release").appendingPathComponent("config.json")),
-            makeReader: { _ in reader }
+            config: config, makeReader: { _ in reader }
         )
-        XCTAssertNotNil(session.open(reader.book))
+        let opened = session.open(reader.book)
+        if opened == nil { reader.close() }
+        XCTAssertNotNil(opened)
+        return session
+    }
+
+    /// While a local book loads, K queues and cancels exactly like the Play
+    /// button. A covered screen or a text field still keeps the key.
+    func testPlayAndAppCommandsReachALoadingReader() throws {
+        let session = try session(loading: true)
+        let reader = try XCTUnwrap(session.reader)
+        defer { reader.close() }
+        guard reader.isLoading, reader.content == nil else { return XCTFail("The test needs a book still loading") }
+        let view = PhoneReaderView(session: session)
+        var available = true
+        let screen = PhoneShortcuts(kind: .reader, actions: PhoneShortcuts.reader, available: { available }, handler: view.readerHandler)
+        let entries = screen.entries(bindings: ShortcutAction.defaultBindings)
+        let dispatcher = ShortcutPressDispatcher(
+            bindings: Dictionary(grouping: entries, by: \.0).mapValues { $0.map(\.1) },
+            doublePressTime: { 0.5 }, perform: { screen.run($0, for: .screen) }
+        )
+        /// A synthetic key press through the real single and double press dispatcher.
+        func pressK(at time: Double, typing: Bool = false) {
+            dispatcher.handle(.init(stroke: KeyBinding(key: "k"), time: time, window: nil, kind: .reader,
+                                    textInputIsFocused: typing, isRepeat: false))
+        }
+        pressK(at: 1)
+        XCTAssertTrue(session.playWhenLoaded)
+        available = false
+        pressK(at: 2)
+        XCTAssertTrue(session.playWhenLoaded)
+        available = true
+        pressK(at: 3, typing: true)
+        XCTAssertTrue(session.playWhenLoaded)
+        pressK(at: 4)
+        XCTAssertFalse(session.playWhenLoaded)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertNil(view.readerHandler(.skipForward))
+        XCTAssertNil(view.readerHandler(.showHeadingList))
+        XCTAssertNotNil(view.readerHandler(.goToLibrary))
+
+        // Make Sync Now answer locally and collect the three commands'
+        // words without speaking or touching a sync folder.
+        guard !SyncCenter.shared.status.isOn else { return XCTFail("Test sync must be off") }
+        let schedule = PhoneAnnouncer.schedule
+        defer { PhoneAnnouncer.schedule = schedule }
+        PhoneAnnouncer.schedule = { _, work in work() }
+        for action in [ShortcutAction.speakImportProgress, .speakDownloadProgress, .syncNow] {
+            let run = try XCTUnwrap(view.readerHandler(action), action.rawValue)
+            let expected = try XCTUnwrap(PhoneShortcuts.commonHandler(action, library: session.library))
+            let words = VoiceOverAnnouncer.collectingAnnouncements { run() }.map(\.message)
+            XCTAssertFalse(words.isEmpty, action.rawValue)
+            XCTAssertEqual(words, VoiceOverAnnouncer.collectingAnnouncements { expected() }.map(\.message), action.rawValue)
+        }
+    }
+
+    /// A key given to a command that can do nothing for the book in front says why, as on the Mac: Release Media Controls where the
+    /// book holds none, and those for a book of the reading list, of a feed or of the web. Each press ended in silence.
+    func testTheKeysOfCommandsThatDoNothingForTheBookSayWhy() throws {
+        let session = try session(loading: false)
+        let reader = try XCTUnwrap(session.reader)
+        defer { reader.close() }
         XCTAssertFalse(reader.canReleaseMediaControls, "The book has never played")
 
         let poster = VoiceOverAnnouncer.poster, schedule = PhoneAnnouncer.schedule
