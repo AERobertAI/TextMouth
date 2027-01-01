@@ -678,7 +678,7 @@ final class BookExportConvertToTests: XCTestCase {
     /// The words an exported EPUB writes for its readers follow the
     /// interface language, and so does the language code that marks them.
     func testAnEPUBsOwnWordsAreInTheInterfaceLanguage() {
-        XCTAssertEqual(EPUBPackageBuilder.ownLanguage, Bundle.main.preferredLocalizations.first ?? "en")
+        XCTAssertEqual(EPUBPackageBuilder.ownLanguage, InterfaceLanguage.current.language)
         XCTAssertEqual(BookExportWording.contentsHeading, "Contents")
         XCTAssertEqual(BookExportWording.pagesHeading, "Pages")
         XCTAssertEqual(EPUBPackageBuilder.untitled, "Untitled")

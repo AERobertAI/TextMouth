@@ -654,7 +654,7 @@ struct ImportedFileMetadata {
         let nameLength = 1...256
         if let title, nameLength.contains(title.count) { self.title = title }
         if let author, nameLength.contains(author.count) { self.author = author }
-        if let tag = language.flatMap(ExportBookDetails.languageTag) { captionLanguage = tag }
+        if let tag = ExportBookDetails.knownLanguage(language) { captionLanguage = tag }
     }
 
     /// The series and the narrator of the book whose tracks lie in `folder`

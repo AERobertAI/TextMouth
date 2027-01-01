@@ -152,6 +152,7 @@ final class PhoneSettingsVocabularyTests: XCTestCase {
             sources.contains(".accessibilityLabel(SettingsWording.voiceLabel(name: voice.name, quality: settingsViewModel.voiceQualityLabel(voice)))")
         )
         XCTAssertEqual(SettingsWording.voiceLabel(name: "Samantha", quality: "Enhanced"), "Samantha, Enhanced quality")
+        XCTAssertEqual(SettingsWording.voiceChoice(name: "Samantha", quality: "Enhanced"), "Samantha (Enhanced)")
         let samantha = VoiceOption(identifier: "samantha", name: "Samantha", qualityLabel: "Enhanced", language: "en-US", isPersonalVoice: false)
         XCTAssertEqual(samantha.choiceLabel, SettingsWording.voiceLabel(name: "Samantha", quality: "Enhanced"))
     }

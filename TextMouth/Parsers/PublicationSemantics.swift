@@ -235,6 +235,13 @@ package enum PublicationSemantics {
                 && PublicationSemantics.isSupplementaryNavigation(element, typeNames: typeNames)
         }
 
+        /// Whether `element` is a film or a recording. Its words, which are
+        /// for readers that can't play it, are not read, but the contents
+        /// and the page list can name its place (FU146).
+        func isMedia(_ element: Element, tag: String) -> Bool {
+            (tag == "audio" || tag == "video") && !isHidden(element)
+        }
+
         /// `PublicationSemantics.isPageBreak(_:)`, for an element of this document.
         package func isPageBreak(_ element: Element) -> Bool {
             PublicationSemantics.isPageBreak(element, typeNames: typeNames)
