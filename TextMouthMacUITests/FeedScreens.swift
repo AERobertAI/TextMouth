@@ -28,7 +28,10 @@ final class FeedScreens: ScreenWalk {
         }
         once("a download") {
             openFeed()
-            contextMenu(of: row(Self.episode), "Download")
+            // Subscribing may have fetched the newest episode already, and its menu then has no Download.
+            row(Self.episode).rightClick()
+            let download = app.windows.menuItems["Download"].firstMatch
+            if download.waitForExistence(timeout: 3) { download.click() } else { key(.escape) }
             pause(10)
         }
         try readFrontWindow("Feed with a download") { openFeed() }

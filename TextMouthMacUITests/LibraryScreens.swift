@@ -7,6 +7,7 @@ final class LibraryScreens: ScreenWalk {
     private static let folder = "Harbor Shelf"
 
     override func walk() throws {
+        try readFrontWindow("Library without books")
         let stays = add("format-samples/azw3/quay-almanac.epub")
         let moves = add("format-samples/epub3-pages/pagebreaks-only.epub")
         try readFrontWindow("Library")
@@ -53,7 +54,7 @@ final class LibraryScreens: ScreenWalk {
             menu("Library", "Folder or Feed Settings")
         }
         try readFrontWindow("Library, in a folder")
-        key("1", .command)
+        once("the way out of the folder") { press("Go up one folder level") }
     }
 
     /// The Library's views, the reading list with a book, and the rows with their check marks in Edit Mode.
@@ -98,6 +99,9 @@ final class LibraryScreens: ScreenWalk {
         try read("New from Text", showing: "Text content") { key("t", [.command, .shift]) }
         try read("Duplicate Book Found", showing: "Keep Both") {
             app.open(Self.sample("format-samples/azw3/quay-almanac.epub"))
+        }
+        try read("Password of a book to add", showing: "unlock.password") {
+            app.open(Self.sample("format-samples/protected/libreoffice-aes-sha256.odt"))
         }
         try read("Create Folder for Imported Books", showing: "Create Folder") {
             app.open(URL(fileURLWithPath: try fixture("SeveralBooks.zip")))

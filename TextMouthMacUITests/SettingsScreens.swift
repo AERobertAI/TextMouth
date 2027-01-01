@@ -33,10 +33,15 @@ final class SettingsScreens: ScreenWalk {
             show("Storage", press: "Find duplicate books")
             press("Scan for Duplicates")
         }
-        try read("Compare Libraries", showing: "Compare Libraries, results") {
+        try read("Compare Libraries", showing: "Compare Libraries, results", closing: .button("Done")) {
             show("Storage", press: "Compare Libraries…")
             choose(Self.sample("stored-v0.4.11").path)
         }
+        once("a question after each import") {
+            show("Storage", press: "Original file handling")
+            app.menuItems["Ask Each Time"].firstMatch.click()
+        }
+        try read("Original file", showing: "Keep") { app.open(Self.sample("format-samples/eml/cafe-hours.eml")) }
     }
 
     /// Opens Settings at a tab, and presses a button there.
