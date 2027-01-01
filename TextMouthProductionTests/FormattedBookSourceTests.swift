@@ -56,8 +56,11 @@ enum FormattedOwnBookFixtures {
     <p>A steward carried cups of tea along the row without spilling one.</p>
     """
 
-    /// Writes the EPUB into `folder` and returns its file.
-    static func makeEPUB(in folder: URL) throws -> URL {
+    /// Writes the EPUB into `folder`. For an older reader's incomplete map,
+    /// the second chapter can be the text alternative of the picture.
+    static func makeEPUB(in folder: URL, secondIsFallback: Bool = false) throws -> URL {
+        let alternative = secondIsFallback ? " fallback=\"ch2\"" : ""
+        let second = secondIsFallback ? "dot" : "ch2"
         let package = """
         <?xml version="1.0" encoding="UTF-8"?>
         <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
@@ -70,9 +73,9 @@ enum FormattedOwnBookFixtures {
         <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
         <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
         <item id="css" href="css/book.css" media-type="text/css"/>
-        <item id="dot" href="images/dot.png" media-type="image/png"/>
+        <item id="dot" href="images/dot.png" media-type="image/png"\(alternative)/>
         </manifest>
-        <spine><itemref idref="cover"/><itemref idref="ch1"/><itemref idref="ch2"/></spine>
+        <spine><itemref idref="cover"/><itemref idref="ch1"/><itemref idref="\(second)"/></spine>
         </package>
         """
         let container = """
@@ -616,6 +619,32 @@ final class FormattedBookSourceTests: XCTestCase {
         cache.store(["OEBPS/ch2.xhtml", "OEBPS/ch1.xhtml"], for: source.bookID, key: key)
         let again = await FormattedBookFiles(source: source, maps: cache).document(forChapter: 0, of: 2)
         XCTAssertEqual(again?.path, "OEBPS/ch2.xhtml", "the kept map was not used")
+    }
+
+    /// Redo Text Extraction can add a chapter without touching the archive.
+    /// A map kept before the reader followed text alternatives must give way
+    /// to the same two documents the new reader extracted (B483).
+    func testAnEPUBsEarlierMapGivesWayToTheRecoveredChapter() async throws {
+        let epub = try Fixtures.makeEPUB(in: makeSandboxDirectory("EarlierMap"), secondIsFallback: true)
+        let source = FormattedBookSource(kind: .epub, fileURL: epub)
+        let cache = try mapCache()
+        let key = try XCTUnwrap(FormattedDocumentMapCache.Key(file: epub))
+
+        // Write the earlier file directly so the test stays at version 1
+        // even as the app's cache format changes.
+        struct EarlierMap: Encodable {
+            let version = 1
+            let key: FormattedDocumentMapCache.Key
+            let paths = ["OEBPS/ch1.xhtml"]
+        }
+        let data = try JSONEncoder().encode(EarlierMap(key: key))
+        try data.write(to: cache.url(for: source.bookID))
+
+        let files = FormattedBookFiles(source: source, maps: cache)
+        let recovered = await files.document(forChapter: 1, of: 2)
+        XCTAssertEqual(recovered?.path, "OEBPS/ch2.xhtml")
+        XCTAssertEqual(cache.paths(for: source.bookID, key: key), ["OEBPS/ch1.xhtml", "OEBPS/ch2.xhtml"])
+        XCTAssertEqual(FormattedDocumentMapCache.Key(file: epub), key)
     }
 
     /// An EPUB's documents, style sheets, and pictures are served with
