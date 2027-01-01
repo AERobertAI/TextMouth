@@ -1502,7 +1502,8 @@ enum MarkdownCacheService {
         case .spreadsheet:
             // A heading for each sheet and a paragraph for each row (FMT35,
             // FMT36); a spreadsheet has no pages.
-            markdown = try SpreadsheetReader.extractMarkdown(from: url)
+            let sheet = try SpreadsheetReader.extract(from: url)
+            return ExtractedCache(markdown: sheet.markdown, report: sheet.report)
         case .csv:
             // The same for the one table of a delimited text file (FMT15),
             // decoded as plain text is.

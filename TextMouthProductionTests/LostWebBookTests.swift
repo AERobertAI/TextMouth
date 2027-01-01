@@ -206,6 +206,20 @@ final class LostWebBookTests: XCTestCase {
         try await checkIncompleteReload(of: whole, with: partial, naming: part)
     }
 
+    /// A workbook that still lists both visible sheets cannot replace the
+    /// installed one when only the first sheet came through.
+    func testReloadKeepsTheWholeWorkbook() async throws {
+        let part = "xl/worksheets/sheet2.xml"
+        var sheets = xlsxParts(sheets: [
+            XLSXTestSheet(name: "Cover", rows: "<row>\(xlsxText("A1", "Linen"))</row>"),
+            XLSXTestSheet(name: "Pages", rows: "<row>\(xlsxText("A1", "Paper"))</row>")
+        ])
+        let whole = try makeSheetPackage(named: "Materials.xlsx", parts: sheets)
+        sheets[part] = nil
+        let partial = try makeSheetPackage(named: "Materials.xlsx", parts: sheets)
+        try await checkIncompleteReload(of: whole, with: partial, naming: part)
+    }
+
     // MARK: - Lost book fixtures
 
     /// Deletes the package of `book`, and the folder that held it, as Finder does.

@@ -49,9 +49,14 @@ package enum SpreadsheetReader {
     ///   spreadsheet or is damaged, the file system's error for a file that
     ///   cannot be read, and `ImportCancelled` when the import was cancelled.
     package static func extractMarkdown(from url: URL) throws -> String {
+        try extract(from: url).markdown
+    }
+
+    /// Return the rows that could be read and any loss in the same pass.
+    package static func extract(from url: URL) throws -> (markdown: String, report: ExtractionReport) {
         let writer = SheetBookWriter()
         try write(url, into: writer)
-        return try writer.finish()
+        return (try writer.finish(), writer.report)
     }
 
     /// Send the visible rows of any supported workbook to a book or a

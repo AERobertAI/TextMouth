@@ -94,6 +94,9 @@ package final class SheetBookWriter {
     /// A book can read a damaged row as far as it goes. Using it to
     /// reorder tracks or match a file name would be a guess.
     var requiresCompleteRows: Bool { receiveRow != nil }
+    /// What a tolerant book reading could not recover. A track list still
+    /// refuses a damaged workbook before it can change the playing order.
+    var report = ExtractionReport()
     /// The bytes of cells sent in place of Markdown, under the same limit.
     private var bytesSent: Int64 = 0
     /// A reader of rows must be able to decline a list that lost rows
@@ -201,6 +204,12 @@ package final class SheetBookWriter {
         return index >= 0
     }
 
+    /// A broken reference in a cell whose text would be left out anyway
+    /// did not cost the book any words.
+    func readsCell(row: Int, column: Int) -> Bool {
+        !hiddenColumns.contains(column) && !merges.covers(row: row, column: column)
+    }
+
     /// Adds the row at `index` (counted from 0, for the merged ranges) of
     /// the open sheet, whose cells are `cells`: each a column, counted from
     /// 0, and its text. The cells may come in any order and skip columns;
@@ -212,8 +221,7 @@ package final class SheetBookWriter {
         guard wantsMoreRows else { return }
         var row: [String] = []
         for cell in cells where takesColumn(cell.column) {
-            guard !cell.text.isEmpty, !hiddenColumns.contains(cell.column),
-                  !merges.covers(row: index, column: cell.column) else { continue }
+            guard !cell.text.isEmpty, readsCell(row: index, column: cell.column) else { continue }
             if cell.column >= row.count {
                 row.append(contentsOf: repeatElement("", count: cell.column - row.count + 1))
             } else if requiresCompleteRows, !row[cell.column].isEmpty {
