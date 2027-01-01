@@ -69,9 +69,9 @@ struct SyncClock: Codable, Sendable {
     /// The latest stamp made or observed.
     private(set) var last: SyncStamp
 
-    /// A clock that has made no stamp yet, for `device`.
-    init(device: String) {
-        last = SyncStamp(wall: 0, counter: 0, device: device)
+    /// A clock for `device` that goes on from the time of `saved`, or has made no stamp yet.
+    init(device: String, after saved: SyncClock? = nil) {
+        last = SyncStamp(wall: saved?.last.wall ?? 0, counter: saved?.last.counter ?? 0, device: device)
     }
 
     /// The stamp for a change made at `now`: the later of the last stamp and

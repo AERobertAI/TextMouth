@@ -196,8 +196,8 @@ struct SyncLocalFiles: Sendable {
     /// Saves the device's state.
     func saveDevice(_ state: SyncDeviceState) throws { try write(state, to: deviceURL) }
 
-    /// The clock, or a new one for `device`.
-    func loadClock(device: String) -> SyncClock { read(SyncClock.self, at: clockURL) ?? SyncClock(device: device) }
+    /// The clock of `device`. An older file put back can be of the ID this device had before: only its time counts.
+    func loadClock(device: String) -> SyncClock { SyncClock(device: device, after: read(SyncClock.self, at: clockURL)) }
     /// Saves the clock.
     func saveClock(_ clock: SyncClock) throws { try write(clock, to: clockURL) }
 

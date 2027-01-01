@@ -1477,6 +1477,31 @@ final class SyncEngineTests: XCTestCase {
         }
     }
 
+    /// The clock's file is gone, or from before this device had a new ID, and another device's clock is an hour ahead. What a
+    /// person chooses here after seeing that device's choice still wins, and a backup is taken.
+    func testALostOrOlderClockStillDatesAChoiceAfterWhatIsKnown() async throws {
+        let row = SyncTestFixtures.book()
+        for older in [nil, SyncClock(device: "an-earlier-id")] {
+            let sandbox = try makeSandboxDirectory("sync-older-clock")
+            let (_, folder) = makeDrive(sandbox)
+            let ahead = try SyncEngine(local: local(sandbox, "mac"), identity: identity(), now: { Date().addingTimeInterval(3_600) })
+            let files = local(sandbox, "phone"), phoneID = identity("iPhone", install: "p")
+            let phone = try SyncEngine(local: files, identity: phoneID)
+            try await phone.record(library: SyncTestFixtures.library(books: [row]))
+            try await ahead.recordKeep(true, for: [book])
+            for engine in [ahead, phone] { _ = try await engine.exchange(in: folder) }
+            if let older { try files.saveClock(older) } else { try FileManager.default.removeItem(at: files.clockURL) }
+
+            let reopened = try SyncEngine(local: files, identity: phoneID)
+            try await reopened.recordKeep(false, for: [book])
+            let kept = await reopened.keptBookIDs()
+            XCTAssertEqual(kept, [])
+            let scan = await reopened.beginBackup()
+            let sent = try await reopened.recordContent(SyncTestFixtures.content(of: row), for: row.id, replacing: nil, scanned: scan)
+            XCTAssertTrue(sent)
+        }
+    }
+
     /// Only this metadata save fails. A directory at its name refuses atomic replacement while the change file
     /// can still be written. Put back the previous metadata as a failed write would leave it (B415).
     private func failKeepSave(on engine: SyncEngine, at url: URL) async throws {

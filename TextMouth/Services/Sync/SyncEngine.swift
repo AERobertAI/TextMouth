@@ -188,6 +188,8 @@ actor SyncEngine {
         self.outbox = outbox
         self.registers = registers
         clock = local.loadClock(device: outbox.device.deviceID)
+        // Its file can be gone, or older than the registers. What is chosen now comes after all they hold.
+        if let newest = registers.entries.values.map(\.stamp).max() { clock.observe(newest, at: now()) }
         baseline = local.loadBaseline()
         snapshotDue = resumed == nil
         // Whatever an earlier run left half made in Staging is not wanted: nothing is fetching now.
