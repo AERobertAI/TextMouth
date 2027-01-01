@@ -584,9 +584,14 @@ final class EPUBStructureFailureTests: XCTestCase {
     }
 
     /// Plain HTML, XML and subtypes ending in +xml still take precedence
-    /// over their alternatives, even in the image family (B488).
+    /// over their alternatives, even in the image family (B488). So do the
+    /// misspelled types that books have, and the one from before EPUB.
     func testMarkupTypesIncludingSVGStayInReadingOrder() throws {
-        let types = ["Text/HTML; charset=utf-8", "text/xml", "application/xml", "application/example+XML", "image/svg+xml"]
+        let types = [
+            "Text/HTML; charset=utf-8", "text/xml", "application/xml", "application/example+XML", "image/svg+xml",
+            "application/xhtml", "text/xhtml", "text/x-html", "application/x-xhtml", "application/xhtml-xml",
+            "application/xhtml xml", "application/xhtml+xml,", "html", "text/x-oeb1-document",
+        ]
         let items = types.enumerated().map { index, type in
             #"<item id="p\#(index)" href="part\#(index)" media-type="\#(type)" fallback="ch1"/>"#
         }

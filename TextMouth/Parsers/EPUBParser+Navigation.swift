@@ -332,9 +332,15 @@ extension EPUBParser {
     /// (WHATWG MIME Sniffing, §4.6). An Office ZIP has "openxmlformats" in
     /// its subtype but holds no markup at the top level (B488). Check
     /// "+xml" before the resource families so SVG remains a document.
+    ///
+    /// Books misspell the type too, as "text/x-html", "application/xhtml-xml"
+    /// or "application/xhtml". A subtype made of these words alone is markup,
+    /// and so is the type the first EPUBs had from OEB (OPF 2.0.1, §2.4).
     private static func spineRole(ofMediaType mediaType: String) -> SpineItemRole {
         let essence = essence(ofMediaType: mediaType)
-        if essence == "text/html" || essence == "text/xml" || essence == "application/xml" || essence.hasSuffix("+xml") {
+        let words = (essence.split(separator: "/").last ?? "").split { !$0.isLetter && !$0.isNumber }.drop { $0 == "x" }
+        if essence.hasSuffix("+xml") || essence == "text/x-oeb1-document"
+            || (!words.isEmpty && words.allSatisfy(["html", "xhtml", "xml"].contains)) {
             return .document
         }
 
