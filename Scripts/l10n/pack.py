@@ -48,7 +48,7 @@ measures the difference).
 
 Determinism. The same catalog gives the same bytes with the same Python. Compare entries, not compressed
 bytes, between Pythons: two builds of liblzma may encode the same input differently. A stamp beside the output records
-the catalog's hash, this file's, and the output's, so a build skips when none has changed.
+the catalog's hash, this file's, its helpers', and the output's, so a build skips when none has changed.
 """
 from __future__ import annotations
 
@@ -471,10 +471,12 @@ def file_hash(path):
 
 
 def stamp_of(catalog_path, max_id_length, display_name="", *, platform="macosx"):
-    """What decides the output: the hashes of the format's version, the catalog, this builder and the container's writer
-    (packfile.py), the ID length limit, platform and test app name (`display_name`, "" for none), so a build of
-    another configuration writes its files again."""
+    """What decides the output: the format's version, the hashes of the catalog, this builder and each module of the
+    repository it runs (catalog.py, which reads the states, plurals and placeholders, translate.py, which refuses control
+    characters, and packfile.py, the container's writer), the ID length limit, platform and test app name (`display_name`,
+    "" for none), so a build of another configuration writes its files again."""
     return {"formatVersion": FORMAT_VERSION, "builder": file_hash(__file__), "container": file_hash(packfile.__file__),
+            "catalogReader": file_hash(catalog.__file__), "textRules": file_hash(translate.__file__),
             "catalog": file_hash(catalog_path), "maxIdLength": max_id_length, "displayName": display_name,
             "platform": platform}
 

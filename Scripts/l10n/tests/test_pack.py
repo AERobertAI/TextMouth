@@ -142,6 +142,16 @@ class PackCase(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
 
+def builder_modules():
+    """The files under Scripts/ that a fresh Python holds once it has loaded pack.py: the builder and every module it runs."""
+    script = ("import sys; sys.path.insert(0, sys.argv[1]); import pack; "
+              "files = [getattr(module, '__file__', None) or '' for module in list(sys.modules.values())]; "
+              "print(*(file for file in files if file.startswith(sys.argv[2])), sep='\\n')")
+    listed = subprocess.run([sys.executable, "-I", "-B", "-c", script, str(L10N), str(L10N.parent)], capture_output=True, text=True,
+                            check=True, timeout=120)
+    return [Path(name) for name in listed.stdout.splitlines()]
+
+
 def line(en, **translations):
     """A catalog entry of plain lines: English `en` and the translations given by language (`pt_BR` for `pt-BR`)."""
     localizations = {"en": plain(en)}
@@ -473,6 +483,42 @@ class BuildTests(PackCase):
         _, said, _ = self.run_main("build", "--catalog", catalog_path, "--out", out)
         self.assertIn("wrote", said)
         self.assertEqual(2, len(pack.read_pack(out.read_bytes()).ids))
+
+    def test_the_stamp_names_every_module_the_builder_runs(self):
+        """A module that pack.py starts to import is named in the stamp too, or a change in it alone wouldn't build again."""
+        hashes = pack.stamp_of(self.write_catalog({"a.one": line("One")}), pack.MAX_ID_LENGTH).values()
+        modules = builder_modules()
+        self.assertIn(L10N / "catalog.py", modules)
+        self.assertEqual([], [module.name for module in modules if pack.file_hash(module) not in hashes])
+
+    def test_a_change_in_a_helper_alone_builds_what_a_clean_build_does(self):
+        """catalog.py says which states ship. When its rule changes and nothing else, the next build follows it (TL130)."""
+        tools = self.folder / "Scripts"
+        for module in builder_modules():
+            copy = tools / module.relative_to(L10N.parent)
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            copy.write_bytes(module.read_bytes())
+        catalog_path = self.write_catalog({
+            "a.one": line("One", es="Uno"),
+            "a.two": {"localizations": {"en": plain("Two"), "es": plain("Dos", "needs_review")}},
+        })
+
+        def build(out, *extra):
+            """Runs the copied builder on the catalog; returns what it said."""
+            return subprocess.run([sys.executable, "-I", "-B", str(tools / "l10n" / "pack.py"), "build", "--catalog",
+                                   str(catalog_path), "--out", str(out), *extra], capture_output=True, text=True, check=True,
+                                  timeout=120).stdout
+
+        out, clean = self.folder / "Strings.pack", self.folder / "clean" / "Strings.pack"
+        self.assertIn("wrote", build(out))
+        self.assertIn("up to date", build(out))
+        helper = tools / "l10n" / "catalog.py"
+        text, rule = helper.read_text(encoding="utf-8"), 'return state != "new"'
+        self.assertEqual(1, text.count(rule))
+        helper.write_text(text.replace(rule, 'return state == "translated"'), encoding="utf-8")
+        build(clean, "--no-stamp")
+        self.assertIn("wrote", build(out))
+        self.assertEqual([], pack.compare(clean, out))
 
     def test_no_stamp_writes_none_and_never_skips(self):
         catalog_path = self.write_catalog({"a.one": line("One")})
