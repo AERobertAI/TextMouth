@@ -554,17 +554,17 @@ final class PhoneLibraryRowsTests: XCTestCase {
 
         // A batch and a single update must preserve the same commands,
         // including the absence of the feed's commands on the moved book.
-        drainMainQueue()
+        await waitForMainQueueTurnAsync()
         let before = rows.sections.flatMap(\.rows).map(\.commands)
         let builds = rows.buildCount
         let saved = try XCTUnwrap(rows.row(.book(download.id)))
         XCTAssertTrue(saved.commands.contains { $0.action == .feedItem(.deleteDownload) })
         library.openBookIDs = [moved.id, download.id]
-        drainMainQueue()
+        await waitForMainQueueTurnAsync()
         XCTAssertTrue(rows.row(.book(download.id))?.label.contains(LibrarySubviewWording.nowReading) == true)
         XCTAssertEqual(rows.sections.flatMap(\.rows).map(\.commands), before)
         library.openBookIDs = [moved.id]
-        drainMainQueue()
+        await waitForMainQueueTurnAsync()
         XCTAssertEqual(rows.row(.book(download.id)), saved)
         XCTAssertEqual(rows.buildCount, builds)
     }
