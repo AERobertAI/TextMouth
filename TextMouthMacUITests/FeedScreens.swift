@@ -12,37 +12,37 @@ final class FeedScreens: ScreenWalk {
         try read("Add Feed with a choice", showing: "Feeds on this page") { try subscribe(to: "feeds.html") }
         try read("Feed over plain http", showing: "This Feed Uses Plain http") { try subscribe(to: "feed.xml") }
         try readFrontWindow("Library with a feed")
-        try readFrontWindow("Feed") { openFeed() }
+        try readFrontWindow("Feed") { try openFeed() }
         try read("Feed Settings", showing: "This Feed's Settings") {
-            openFeed()
-            menu("Library", "Folder or Feed Settings")
+            try openFeed()
+            try menu("Library", "Folder or Feed Settings")
         }
         try read("Episode description", showing: "Description of \(Self.episode)") {
-            openFeed()
-            contextMenu(of: row(Self.episode), "Show Description…")
+            try openFeed()
+            try contextMenu(of: Self.episode, "Show Description…")
         }
         try read("Unsubscribe", showing: "Unsubscribe from", partly: true, closing: .escape(2)) {
-            openFeed()
-            menu("Library", "Folder or Feed Settings")
-            press("Unsubscribe", partly: true)
+            try openFeed()
+            try menu("Library", "Folder or Feed Settings")
+            try press("Unsubscribe", partly: true)
         }
-        once("a download") {
-            openFeed()
+        try once("a download") {
+            try openFeed()
             // Subscribing may have fetched the newest episode already, and its menu then has no Download.
-            row(Self.episode).rightClick()
+            try found(row(Self.episode), "row of \(Self.episode)").rightClick()
             let download = app.windows.menuItems["Download"].firstMatch
             if download.waitForExistence(timeout: 3) { download.click() } else { key(.escape) }
             pause(10)
         }
-        try readFrontWindow("Feed with a download") { openFeed() }
+        try readFrontWindow("Feed with a download") { try openFeed() }
         try read("Move to Library", showing: "Destination folder") {
-            openFeed()
-            row(Self.episode).doubleClick()
-            XCTAssertTrue(reader(of: app).waitForExistence(timeout: Self.patience), "No reader of the episode")
-            menu("Book", "Move to Library…")
+            try openFeed()
+            try openRow(Self.episode)
+            try found(reader(of: app), "reader of the episode", within: Self.patience)
+            try menu("Book", "Move to Library…")
         }
         try read("Import Subscriptions", showing: "Folder to hold the imported feeds' folders") {
-            menu("Library", "Import OPML…")
+            try menu("Library", "Import OPML…")
             choose(Self.sample("feeds/opml-subscriptions.opml").path)
         }
     }
@@ -50,16 +50,16 @@ final class FeedScreens: ScreenWalk {
     /// Gives Add Feed the address of a page of the site.
     private func subscribe(to name: String) throws {
         key("f", [.command, .shift])
-        enter(try page(name), into: "Feed or web page address")
+        try enter(try page(name), into: "Feed or web page address")
         key(.return)
     }
 
     /// Shows the feed's episodes in the Library.
-    private func openFeed() {
+    private func openFeed() throws {
         if row(Self.episode).exists { return }
         key("1", .command)
         pause(1)
-        row(Self.feed).doubleClick()
-        XCTAssertTrue(row(Self.episode).waitForExistence(timeout: 20), "The feed's folder doesn't show \(Self.episode)")
+        try openRow(Self.feed)
+        try found(row(Self.episode), "row of \(Self.episode)")
     }
 }

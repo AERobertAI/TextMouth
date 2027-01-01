@@ -8,7 +8,6 @@ final class AudioScreens: ScreenWalk {
     private static let transcribed = "format-samples/vtt/tone4.wav"
 
     override func walk() throws {
-        add(Self.chapters)
         try readBook()
         try readTranscript()
         try readEditor()
@@ -16,83 +15,83 @@ final class AudioScreens: ScreenWalk {
 
     /// The audiobook's window, its chapters, and the sheets that differ from a text book's.
     private func readBook() throws {
-        try readFrontWindow("Audiobook") { openBook() }
+        try readFrontWindow("Audiobook") { try openBook() }
         try read("Chapters of an audiobook", showing: "Headings") {
-            openBook()
+            try openBook()
             key("h", [.command, .shift])
         }
         try read("Book Settings of an audiobook", showing: "Edit Details…") {
-            openBook()
+            try openBook()
             key("i", .command)
         }
         try read("Edit Details of an audiobook", showing: "Artist or author", closing: .escape(2)) {
-            openBook()
+            try openBook()
             key("i", .command)
-            press("Edit Details…")
+            try press("Edit Details…")
         }
         try read("Export an audiobook", showing: "Choose Folder…") {
-            openBook()
-            menu("File", "Export…")
-            checkEveryBox()
+            try openBook()
+            try menu("File", "Export…")
+            try checkEveryBox()
         }
     }
 
     /// The sheets that make a transcript and clean one up.
     private func readTranscript() throws {
-        let title = add(Self.chapters)
+        let title = try add(Self.chapters)
         try read("Transcribe Audio", showing: "Transcribe \(title)") {
-            openBook()
-            menu("Book", "Transcribe Audio…")
+            try openBook()
+            try menu("Book", "Transcribe Audio…")
         }
-        try readFrontWindow("Audiobook with a transcript") { showReader(of: Self.transcribed) }
+        try readFrontWindow("Audiobook with a transcript") { try showReader(of: Self.transcribed) }
         try read("Clean Up Transcript", showing: "Clean Up the Transcript of", partly: true) {
-            showReader(of: Self.transcribed)
-            menu("Book", "Clean Up Transcript (Experimental)…")
+            try showReader(of: Self.transcribed)
+            try menu("Book", "Clean Up Transcript (Experimental)…")
         }
         try read("Delete Transcript", showing: "Delete the Transcript of", partly: true) {
-            showReader(of: Self.transcribed)
-            menu("Book", "Delete Transcript…")
+            try showReader(of: Self.transcribed)
+            try menu("Book", "Delete Transcript…")
         }
     }
 
     /// The editor's window, each of its sheets, and the question which of several files to edit.
     private func readEditor() throws {
         try read("Track to Edit", showing: "Track") {
-            showReader(of: Self.tracks)
-            menu("Book", "Edit Audio…")
+            try showReader(of: Self.tracks)
+            try menu("Book", "Edit Audio…")
         }
-        try readFrontWindow("Audio Editor") { openEditor() }
+        try readFrontWindow("Audio Editor") { try openEditor() }
         for (name, button) in [
             ("Go to Time", "Go to Time…"), ("Insert Silence", "Insert Silence…"), ("Insert Chapter Marker", "Insert Chapter Marker…"),
             ("Apply Filter", "Apply Filter…"), ("Export Audio", "Export…"), ("Audio Info", "Audio Info…"),
         ] {
             try read(name, showing: name) {
-                openEditor()
-                press(button)
+                try openEditor()
+                try press(button)
             }
         }
         try read("Markers and Pauses", showing: "Markers and Pauses") {
-            openEditor()
-            press("Add Marker")
+            try openEditor()
+            try press("Add Marker")
             pause(1)
-            press("Markers and Pauses…")
+            try press("Markers and Pauses…")
         }
         try read("Rename a marker", showing: "Save Name", closing: .escape(2)) {
-            openEditor()
-            press("Markers and Pauses…")
-            press("Rename", partly: true)
+            try openEditor()
+            try press("Markers and Pauses…")
+            try press("Rename", partly: true)
         }
     }
 
     /// Has the audiobook's window in front.
-    private func openBook() { showReader(of: Self.chapters) }
+    private func openBook() throws { try showReader(of: Self.chapters) }
 
     /// Has the audiobook open in the editor, which takes its window's place.
-    private func openEditor() {
+    private func openEditor() throws {
         let editor = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Edit Audio: '")).firstMatch
         if editor.exists { return }
-        openBook()
-        menu("Book", "Edit Audio…")
-        XCTAssertTrue(editor.waitForExistence(timeout: Self.patience), "No audio editor")
+        try openBook()
+        try menu("Book", "Edit Audio…")
+        try found(editor, "audio editor", within: Self.patience)
     }
 }

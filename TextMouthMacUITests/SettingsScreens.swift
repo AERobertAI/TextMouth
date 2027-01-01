@@ -5,52 +5,53 @@ final class SettingsScreens: ScreenWalk {
     override func walk() throws {
         // Two copies of one book, for the duplicates.
         let name = "format-samples/docx/page-breaks.docx"
-        add(name)
-        once("a second copy") {
+        try add(name)
+        try once("a second copy") {
             app.open(Self.sample(name))
-            press("Keep Both")
+            try press("Keep Both")
             pause(3)
             if reader(of: app).exists { key("w", .command) }
         }
 
-        try read("Add Substitution Rule", showing: "Search pattern") { show("Text", press: "Add a new substitution rule") }
+        try read("Add Substitution Rule", showing: "Search pattern") { try show("Text", press: "Add a new substitution rule") }
         try read("Edit Substitution Rule", showing: "Search pattern") {
-            show("Text")
+            try show("Text")
             // The list's first rule.
-            contextMenu(of: app.windows.tables.cells.firstMatch, "Edit Rule")
+            try found(settings.buttons["Edit"].firstMatch, "rule to edit").click()
         }
-        try read("New View", showing: "Sort By") { show("Library", press: "New View…") }
+        try read("New View", showing: "Sort By") { try show("Library", press: "New View…") }
         try read("New View with a condition", showing: "Remove condition 1") {
-            show("Library", press: "New View…")
-            press("Add Condition")
+            try show("Library", press: "New View…")
+            try press("Add Condition")
         }
-        try read("Filter Presets", showing: "Add Preset") { show("Storage", press: "Filter Presets…") }
+        try read("Filter Presets", showing: "Add Preset") { try show("Storage", press: "Filter Presets…") }
         try read("New Filter Preset", showing: "New Filter Preset", closing: .escape(2)) {
-            show("Storage", press: "Filter Presets…")
-            press("Add Preset")
+            try show("Storage", press: "Filter Presets…")
+            try press("Add Preset")
         }
         try read("Find Duplicate Books", showing: "duplicate group", partly: true) {
-            show("Storage", press: "Find duplicate books")
-            press("Scan for Duplicates")
+            try show("Storage", press: "Find duplicate books")
+            try press("Scan for Duplicates")
         }
         try read("Compare Libraries", showing: "Compare Libraries, results", closing: .button("Done")) {
-            show("Storage", press: "Compare Libraries…")
+            try show("Storage", press: "Compare Libraries…")
             choose(Self.sample("stored-v0.4.11").path)
         }
-        once("a question after each import") {
-            show("Storage", press: "Original file handling")
-            app.menuItems["Ask Each Time"].firstMatch.click()
+        try once("a question after each import") {
+            try show("Storage", press: "Original file handling")
+            try found(app.menuItems["Ask Each Time"].firstMatch, "Ask Each Time").click()
         }
         try read("Original file", showing: "Keep") { app.open(Self.sample("format-samples/eml/cafe-hours.eml")) }
     }
 
+    /// The window of Settings.
+    private var settings: XCUIElement { app.windows["com_apple_SwiftUI_Settings_window"] }
+
     /// Opens Settings at a tab, and presses a button there.
-    private func show(_ tab: String, press button: String? = nil) {
+    private func show(_ tab: String, press button: String? = nil) throws {
         key(",", .command)
-        let settings = app.windows["com_apple_SwiftUI_Settings_window"]
-        XCTAssertTrue(settings.waitForExistence(timeout: Self.patience), "No Settings")
-        settings.toolbars.buttons[tab].firstMatch.click()
+        try found(settings.toolbars.buttons[tab].firstMatch, "tab \(tab) of Settings").click()
         pause(1)
-        if let button { press(button) }
+        if let button { try press(button) }
     }
 }
