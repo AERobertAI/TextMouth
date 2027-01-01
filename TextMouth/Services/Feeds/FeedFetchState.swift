@@ -75,12 +75,15 @@ struct FeedFetchState: Codable, Equatable, Sendable {
     }
 
     /// Only this address can be gone or accept these validators. Old
-    /// caches with no address get one unconditional check as well.
+    /// caches with no address get one unconditional check as well. The day
+    /// of the last successful check is the feed's own, and stays.
     func forAddress(_ address: URL) -> FeedFetchState {
         let digest = WebFetcher.digest(ofText: address.absoluteString)
         guard addressDigest != digest else { return self }
         var fresh = FeedFetchState()
         fresh.addressDigest = digest
+        fresh.lastCheck = lastSuccess
+        fresh.lastSuccess = lastSuccess
         return fresh
     }
 

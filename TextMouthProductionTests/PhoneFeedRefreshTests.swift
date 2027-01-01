@@ -220,6 +220,29 @@ final class PhoneFeedRefreshTests: XCTestCase {
         }
     }
 
+    /// The day of the last check is still said when the details come from a
+    /// version that noted no address, and after a move. Nothing else would
+    /// bring it back for an unsubscribed feed, which is never checked. A
+    /// failure stays with its address, so the day is that of the last success.
+    func testTheDayOfTheLastCheckOutlastsItsAddress() throws {
+        let saved = #"""
+            {"lastCheck":"2026-10-09T15:05:00Z","lastSuccess":"2026-10-08T15:05:00Z",
+            "lastError":{"message":"The server didn't answer.","date":"2026-10-09T15:05:00Z"}}
+            """#
+        var state = try FeedRecordCoding.decoder().decode(FeedFetchState.self, from: Data(saved.utf8))
+        var checked = FeedFetchState()
+        checked.lastCheck = try XCTUnwrap(state.lastSuccess)
+        for path in ["feed", "moved"] {
+            state = state.forAddress(try XCTUnwrap(URL(string: "https://show.example/\(path)")))
+            for subscribed in [true, false] {
+                XCTAssertEqual(
+                    FeedWording.check(state, isRefreshing: false, isSubscribed: subscribed, now: now),
+                    FeedWording.check(checked, isRefreshing: false, isSubscribed: subscribed, now: now), path
+                )
+            }
+        }
+    }
+
     /// The next download can use separate names after a feed refresh,
     /// even when the app quit in between. A byline that the listener
     /// chose must stay one name even when it happens to look identical.

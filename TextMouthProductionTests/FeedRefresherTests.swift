@@ -1021,6 +1021,7 @@ final class FeedRefresherTests: XCTestCase {
 
         _ = await world.center.refresh(feed.id)
         XCTAssertEqual(world.center.store.record(of: feed.id)?.feed.feedURL, world.server.url("/final.xml"))
+        XCTAssertEqual(world.center.fetchState(of: feed.id).lastCheck, world.clock.value, "a feed just checked reads as never checked")
         XCTAssertEqual(debugLogLines(containing: "FEED_MOVED: The Tactile Atlas: from \(world.server.host)").count, 2)
     }
 
