@@ -82586,7 +82586,7 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "مدیر"
+            "value" : "ایڈیٹر"
           }
         },
         "vi" : {
@@ -228506,7 +228506,7 @@
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "এই পরিবর্তনটি EPUB ফাইলে লিখলে বইটির অন্যান্য তথ্যও বদলে যাবে।"
+            "value" : "এই পরিবর্তনটি EPUB ফাইলে লিখলে বইটির অন্যান্য বিবরণও বদলে যাবে।"
           }
         },
         "de" : {
@@ -228530,7 +228530,7 @@
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ذخیرهٔ این تغییر در فایل EPUB باعث تغییر سایر مشخصات کتاب می‌شود."
+            "value" : "ذخیرهٔ این تغییر در فایل EPUB جزئیات دیگر کتاب را هم تغییر می‌دهد."
           }
         },
         "fr" : {
@@ -228566,7 +228566,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "この編集内容をEPUBに書き込むと、本のほかの情報も変更されます。"
+            "value" : "この変更をEPUBに書き込むと、ブックのほかの詳細情報も変更されます。"
           }
         },
         "ko" : {
@@ -229076,7 +229076,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ไฟล์ EPUB นี้ต้องใช้ตัวระบุเดิม จึงเปลี่ยน ISBN ได้เฉพาะในคลังเท่านั้น"
+            "value" : "ไฟล์ EPUB นี้ต้องใช้ตัวระบุเดิม จึงเปลี่ยน ISBN ได้เฉพาะในไลบรารีเท่านั้น"
           }
         },
         "tr" : {
@@ -229106,7 +229106,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "此 EPUB 需要保留原始标识符。只能在书库中更改 ISBN。"
+            "value" : "此 EPUB 需要保留原始标识符。只能在资料库中更改 ISBN。"
           }
         },
         "zh-Hant" : {
@@ -230126,7 +230126,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ライブラリにあるこの本のコピーに変更を保存します。"
+            "value" : "ライブラリにあるこのブックのコピーに変更を保存します。"
           }
         },
         "ko" : {
@@ -230168,13 +230168,13 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "บันทึกการแก้ไขของคุณลงในสำเนาหนังสือเล่มนี้ในคลัง"
+            "value" : "บันทึกการแก้ไขลงในสำเนาของหนังสือเล่มนี้ที่อยู่ในไลบรารี"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Düzenlemelerinizi bu kitabın arşivdeki kopyasına kaydeder."
+            "value" : "Düzenlemelerinizi bu kitabın Kitaplık bölümündeki kopyasına kaydeder."
           }
         },
         "uk" : {
@@ -230198,7 +230198,7 @@
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "将你的修改保存到书库中这本书的副本里。"
+            "value" : "将更改写入资料库中这本图书的副本。"
           }
         },
         "zh-Hant" : {
@@ -572576,7 +572576,7 @@
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Gib einen Sprachcode wie en oder fr-CA ein oder lass dieses Feld leer."
+            "value" : "Gib den Code für die Sprache ein, etwa en oder fr-CA, oder lass das Feld leer."
           }
         },
         "en" : {
@@ -572918,7 +572918,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "כל עוד הספר מוגן בסיסמה, ניתן לשנות רק את הכותרת ואת שם המחבר הראשון."
+            "value" : "כל עוד הספר מוגן בסיסמה, אפשר לשנות רק את שם היצירה ואת שם המחבר הראשון."
           }
         },
         "hi" : {
@@ -572942,7 +572942,7 @@
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "この本にパスワードが設定されている間は、タイトルと最初の著者名だけを変更できます。"
+            "value" : "ブックにパスワードが設定されている間は、タイトルと最初の著者名だけを変更できます。"
           }
         },
         "ko" : {
