@@ -45,11 +45,6 @@ Part of [TextMouth's documentation](../../README.md).
     It is matched by the header's words and the contrast kind only, so any other contrast finding still fails.
   - **A false positive, measured:** `brailleCaption` is the clipped-text finding on the Braille section's caption in Settings, matched by its exact words and the kind only.
     `PhoneWholeWordsTests` measures its frame a point taller than its words at the largest size, and the screenshot kept with train 1125-0148's audit shows all seven of its lines whole.
-  - **The last rows of Edit Details, measured:** `editDetailsLastRows` is the clipped-text finding on its Add buttons and on the label of its switch for the EPUB file, matched by their exact labels.
-    At the sheet's end the audit named the four lowest rows, though the sheet stood still before it.
-    They moved down a line between two of its checks, so the audit itself lays the sheet out again.
-    Why it names these rows isn't known.
-    `PhoneWholeWordsTests` measures them at the largest size: each is at least as tall as its wrapped words.
   - **Large text, by element:** `librarySummary` is the Dynamic Type finding ("partially unsupported") on the Library's summary row, matched by the first words of its label, "1 book."
     The row is a plain `Text` that grows and wraps (5 lines at the largest size in the screenshots), and the cause is unknown.
     The same finding is accepted on Add to Library's later rows and their summaries (`addFeedRow` and the others), and on the choice in force in List and download, whose words `PhoneValueRowTests` measures growing (FU61).
@@ -85,6 +80,11 @@ Part of [TextMouth's documentation](../../README.md).
     Measuring every text in the caption font would pass a body label cut by more than a line.
 - **`attempts: 3`** runs the audit again while it has findings, and fails only on a finding that every attempt makes.
   A finding is matched by `findingKey` (its kind, its element's type and label, and Apple's short description), not by its frame, so a real clip whose row moves still fails.
+- `editDetailsLastRows` is the clipped-text finding on Edit Details' Add buttons and on the label of its switch for the EPUB file, matched by their exact labels.
+  At the sheet's end the audit named the four lowest rows, though the sheet stood still before it.
+  They moved down a line between two of its checks, so the audit itself lays the sheet out again.
+  Why it names these rows isn't known.
+  `PhoneWholeWordsTests` measures them at the largest size: each is at least as tall as its wrapped words.
 
 ## The text fields' accepted finding
 <!-- id: text-field-accepted-finding; keys: swiftUITextField, partially unsupported, adjustsFontForContentSizeCategory, A11Y-GOTO, canary, fixed font; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, TextMouthiOSTests/PhoneTextFieldScalingTests.swift, Scripts/test/source_rules.py -->
