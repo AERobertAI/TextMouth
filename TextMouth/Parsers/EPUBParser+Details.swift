@@ -268,8 +268,10 @@ extension EPUBParser {
     /// ISBNs. Keep the existing fallback for packages without this link.
     static func packageIdentifier(in index: XMLElementIndex) -> XMLElement? {
         guard let id = index.elements(named: "package").first?.attribute(forName: "unique-identifier")?.stringValue,
-              !id.isEmpty else { return nil }
-        return index.elements(named: "identifier").first { $0.attribute(forName: "id")?.stringValue == id }
+              !id.isEmpty,
+              let own = index.elements(named: "identifier").first(where: { $0.attribute(forName: "id")?.stringValue == id }),
+              own.stringValue?.nonBlank != nil else { return nil }
+        return own
     }
 
     /// Read and edit exactly the same credits, including the narrator
