@@ -157,6 +157,39 @@ final class PhoneFeedRefreshTests: XCTestCase {
         XCTAssertNil(parsed.items.last?.link)
     }
 
+    /// B432. The strict and repaired readers must resolve the same
+    /// absolute and relative bases and pop them before the next sibling.
+    func testAtomLinksInheritOnlyTheBasesOfTheirOpenElements() throws {
+        let url = try XCTUnwrap(URL(string: "https://fetch.example/feeds/daily.xml"))
+        for repaired in [false, true] {
+            let xml = """
+                <feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://show.example/week/">
+                <title>\(repaired ? "Routes & Times" : "Routes")</title><link href="index"/>
+                <entry xml:base="../day/"><id>urn:day</id><title>Daily</title>
+                <link xml:base="notes/" rel="alternate" href="today"/>
+                <link rel="enclosure" href="show.mp3" type="audio/mpeg"/></entry>
+                <entry base="https://ignored.example/"><id>urn:week</id><title>Weekly</title>
+                <link href="today"/><link xml:base="https://files.example/" rel="enclosure" href="week.mp3"/></entry>
+                <entry xml:base="file:///not-a-feed/"><id>urn:file</id><title>Other</title>
+                <link href="not-a-page"/><link rel="enclosure" href="not-a-file.mp3"/></entry>
+                <entry><id>urn:direct</id><link href="https://other.example/page"/></entry></feed>
+                """
+            let parsed = try FeedParser.parse(Data(xml.utf8), baseURL: url)
+            XCTAssertEqual(parsed.repair != nil, repaired)
+            XCTAssertEqual(parsed.siteLink?.absoluteString, "https://show.example/week/index")
+            let day = try XCTUnwrap(parsed.items.first { $0.guid == "urn:day" })
+            XCTAssertEqual(day.link?.absoluteString, "https://show.example/day/notes/today")
+            XCTAssertEqual(day.enclosure?.url.absoluteString, "https://show.example/day/show.mp3")
+            let week = try XCTUnwrap(parsed.items.first { $0.guid == "urn:week" })
+            XCTAssertEqual(week.link?.absoluteString, "https://show.example/week/today")
+            XCTAssertEqual(week.enclosure?.url.absoluteString, "https://files.example/week.mp3")
+            let file = try XCTUnwrap(parsed.items.first { $0.guid == "urn:file" })
+            XCTAssertNil(file.link)
+            XCTAssertNil(file.enclosure)
+            XCTAssertEqual(parsed.items.last?.link?.absoluteString, "https://other.example/page")
+        }
+    }
+
     /// The next download can use separate names after a feed refresh,
     /// even when the app quit in between. A byline that the listener
     /// chose must stay one name even when it happens to look identical.
