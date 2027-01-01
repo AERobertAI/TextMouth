@@ -222,11 +222,31 @@ final class SyncOutboxTests: XCTestCase {
         try drive.write(Data("theirs".utf8), to: deviceFolder.appendingPathComponent(SyncNames.changeFile(seq: 1, kind: .changes)), replacing: false)
         drive.setNotDownloaded(SyncNames.changeFile(seq: 1, kind: .changes))
         let verified = try await outbox.verifiedPresent(in: deviceFolder, using: drive)
-        XCTAssertTrue(verified.isEmpty)
-        let plan = outbox.copyPlan(into: deviceFolder, using: drive, verified: verified)
+        XCTAssertTrue(verified.matching.isEmpty)
+        let plan = try outbox.copyPlan(into: deviceFolder, using: drive, verified: verified)
         XCTAssertTrue(plan.toCopy.isEmpty)
         XCTAssertEqual(plan.unreadable, [SyncNames.changeFile(seq: 1, kind: .changes)])
         XCTAssertEqual(outbox.pendingChanges, 1, "still waiting, not marked sent")
+    }
+
+    /// A snapshot arriving after verification invalidates the whole copy plan. No pending file
+    /// can go out until the next exchange checks the new listing (B498).
+    func testCopyRefusesASnapshotArrivingAfterVerification() async throws {
+        var (outbox, drive, deviceFolder, _) = try makeWorld()
+        try outbox.append([entry(1)])
+        try outbox.append([entry(2)])
+        let verified = try await outbox.verifiedPresent(in: deviceFolder, using: drive)
+        var snapshot = try XCTUnwrap(outbox.file(2, kind: .changes))
+        snapshot.kind = .snapshot
+        let url = deviceFolder.appendingPathComponent(SyncNames.changeFile(seq: 2, kind: .snapshot))
+        let bytes = try SyncFormats.encode(snapshot)
+        try drive.write(bytes, to: url, replacing: false)
+        XCTAssertThrowsError(try outbox.copyVerified(into: deviceFolder, using: drive, verified: verified)) {
+            XCTAssertEqual($0 as? SyncProblem, .folderBusy)
+        }
+        XCTAssertTrue(drive.copiedNames.isEmpty)
+        XCTAssertEqual(outbox.pendingChanges, 2)
+        XCTAssertEqual(try Data(contentsOf: url), bytes)
     }
 
     /// A file a crash left unindexed is found and copied.
