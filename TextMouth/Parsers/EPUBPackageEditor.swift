@@ -563,14 +563,23 @@ package enum EPUBPackageEditor {
             var keep: [NamedDetails.Contributor: (PackageMarkup.Element, XMLElement)] = [:]
             let wanted = Set(group.credits)
             for (node, credit) in group.old {
+                // Set equality alone misses an edit to a decomposed accent.
+                let unchanged = keep[credit] == nil && wanted.firstIndex(of: credit).map {
+                    sameCredits([credit], [wanted[$0]])
+                } == true
+                // Reordering a shared creator is safe when we carry the
+                // complete original element, including every other role.
+                // The read-back below checks the order of those roles too.
+                let role = credit.role.lowercased()
+                let allRoles = EPUBParser.roles(of: node, refinedRoles: roles, includingAllRoles: true)
                 guard let (place, element) = locations[ObjectIdentifier(node)], removed.insert(place).inserted,
-                      EPUBParser.roles(of: node, refinedRoles: roles, includingAllRoles: true).allSatisfy({ $0 == credit.role.lowercased() }),
+                      allRoles.allSatisfy({ $0 == role }) || (unchanged && element.parent == parent.index
+                        && element.localName == tag && EPUBParser.hasRole(role, node, refinedRoles: roles)),
                       EPUBParser.refinedID(of: node) == nil, !(node.children ?? []).contains(where: { $0 is XMLElement }) else {
                     if tag != "creator" { throw EPUBDetailConflict.otherDetails }
                     throw EPUBParserError.sharedAuthorCredit
                 }
-                // Set equality alone misses an edit to a decomposed accent.
-                if let position = wanted.firstIndex(of: credit), sameCredits([credit], [wanted[position]]), keep[credit] == nil {
+                if unchanged {
                     keep[credit] = (element, node)
                 } else if let id = node.attribute(forName: "id")?.stringValue {
                     discarded.append(id)

@@ -504,6 +504,24 @@ final class EPUBPackageEditorTests: XCTestCase {
         }
     }
 
+    /// Adding an author leaves a returning author's two roles and sort
+    /// name exactly where a reader of the package can still find them.
+    func testMovingAnUnchangedAuthorWhoAlsoNarrates() throws {
+        let shared = Self.holding(Self.epub3, ##"<meta refines="#c2" property="role">nrt</meta>"##)
+        var typed = try metadata(of: shared)
+        let narrator = typed.author
+        typed.author = "New author"
+        typed.details.setAuthors([typed.author, narrator])
+        typed.fieldsToWrite = [.author]
+        for result in try writing(typed, into: shared) {
+            let read = try metadata(of: result)
+            XCTAssertEqual(read.details.authors, [typed.author, narrator])
+            XCTAssertEqual(read.details.narratorNames, [narrator])
+            XCTAssertEqual(count("Lindqvist, Oskar", in: result), 1)
+            XCTAssertEqual(count("Oskar Lindqvist", in: result), 1)
+        }
+    }
+
     /// Refuse a save that would rename the narrator along with the author.
     func testRemovingASharedCreditLeavesTheFileAlone() throws {
         let shared = Self.holding(Self.epub3, ##"<meta refines="#c2" property="role">nrt</meta>"##)
