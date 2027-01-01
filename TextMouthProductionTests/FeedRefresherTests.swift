@@ -1430,6 +1430,29 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertFalse(next.reports.contains { $0.outcome == .skipped })
     }
 
+    /// A check the listener asked for, cut short with the rest, says that it
+    /// was stopped. "No new episodes" would be untrue: nobody has looked.
+    func testTheListenersCheckCutShortSaysThatItWasStopped() async throws {
+        let world = try FeedTestWorld(self, label: "FeedListenerCutShort")
+        let gate = WorkGate()
+        gate.arm()
+        addTeardownBlock { gate.release() }
+        var held = StubResponse.feed(FeedXML.rss(title: "Alpha", items: [FeedXML.Item(guid: "a", title: "A")]))
+        held.answerGate = gate
+        world.server.serve("/feed.xml", .feed(FeedXML.rss(title: "Alpha", items: [])), held)
+        let feed = try await world.subscribe("/feed.xml")
+        async let report = world.center.refresh(feed.id)
+        await waitFor("the request") { gate.wasReached }
+
+        world.center.cutRefreshShort()
+        let ended = await report
+        gate.release()
+
+        XCTAssertEqual(ended?.failure, FeedFetchError.cancelled.message(about: "Alpha"))
+        XCTAssertEqual(world.center.fetchState(of: feed.id).lastError?.message, ended?.failure)
+        XCTAssertEqual(world.center.listedItems(of: feed.id), [])
+    }
+
     // MARK: - The App's Own Engine
 
     /// In a process hosting tests, the app's engine has started with the

@@ -339,9 +339,6 @@ final class FeedRefresher {
             )
         }
 
-        // A sync or background expiry can cut the check short before
-        // the task gets its first turn.
-        if Task.isCancelled { return report(.skipped) }
         if origin.isDiscretionary, fetchState.isGone || !network.reachability.isOnline() {
             DiagnosticLog.trace(.feeds, "refresh of a feed at \(host) put off: \(fetchState.isGone ? "gone" : "offline")")
             return report(.skipped)
@@ -366,11 +363,10 @@ final class FeedRefresher {
         // nor changed: the listener stopped its checking before this one
         // ended.
         guard isChecked(feedID), store.record(of: feedID)?.feed.feedURL == record.feed.feedURL else { return nil }
-        // A move away and back can leave the same address. It still
-        // invalidated this request, just as a cut-short check did.
-        if Task.isCancelled { return report(.skipped) }
 
-        switch work {
+        // A move away and back can leave the same address. It still ended
+        // this request, as running out of time does, with any answer it got.
+        switch Task.isCancelled ? .failed(.fetch(.cancelled)) : work {
         case let .unchanged(validators, movedTo):
             if let movedTo {
                 store.update(feedID) { current in
