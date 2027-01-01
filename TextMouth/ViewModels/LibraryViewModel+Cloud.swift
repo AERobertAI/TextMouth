@@ -592,6 +592,9 @@ final class LibraryCloudCommands {
     /// The books whose size and room a plan is reading now, which a second
     /// refresh must not plan again.
     private(set) var booksBeingPlanned: Set<UUID> = []
+    /// Ends once the latest plan has queued its books. The next one waits for it, so that no two count on the same free
+    /// space, and the first asked for gets it (B443).
+    private var planTurn: Task<Void, Never>?
     /// The reading list's books the listener has been told of: that they
     /// download, or that there is no room (`readingListDownloadsStarted`), so
     /// a refresh that finds them evicted again, or still short of room,
@@ -1142,6 +1145,10 @@ final class LibraryCloudCommands {
     /// task plans those again once that download has ended, reading the free
     /// space afresh, so a long list of books the drive gives no size for
     /// cannot fill the volume at once.
+    ///
+    /// Several of these run at a time, as the kept books' and those of "All
+    /// books" after a sync. They plan in turn, each leaving room for what the
+    /// books queued before it still need (B443).
     private func downloadWhatFits(
         of books: [Book],
         in library: LibraryViewModel,
@@ -1164,7 +1171,11 @@ final class LibraryCloudCommands {
                 if !isFirstPass {
                     pending = pending.filter { isStillWanted($0, in: library, origin: origin) }
                 }
-                let plan = await planDownloads(of: pending)
+                let before = planTurn
+                let (turn, turnEnd) = AsyncStream<Void>.makeStream()
+                planTurn = Task { for await _ in turn {} }
+                await before?.value
+                let plan = await planDownloads(of: pending, besides: booksDownloading.compactMap(library.bookByID))
                 // The states may have moved on while the plan was read.
                 let starting = plan.fits.filter(canStartDownload)
                 let waiting = plan.deferred.filter(canStartDownload)
@@ -1183,7 +1194,9 @@ final class LibraryCloudCommands {
                 }
                 logBooksLeftOutForRoom(plan.short, starting: starting, origin: origin)
                 if origin == .allBooks { roomNotice(plan.short.count) }
-                await download(starting, in: library, from: window, origin: origin)?.value
+                let downloads = download(starting, in: library, from: window, origin: origin)
+                turnEnd.finish()
+                await downloads?.value
                 pending = waiting
                 isFirstPass = false
             }
@@ -1230,7 +1243,8 @@ final class LibraryCloudCommands {
 
     /// Which of `books` fit in the space free on the library's volume, in
     /// order, each taking what it still needs to download, less the reserve
-    /// (`freeSpaceReserve`) that stays free; the rest are short of room.
+    /// (`freeSpaceReserve`) that stays free and what `queued`, the books
+    /// queued or downloading already, still need; the rest are short of room.
     ///
     /// A book whose size is unknown takes nothing from the room, so with
     /// room above the reserve it starts, but the room that is left cannot be
@@ -1238,16 +1252,19 @@ final class LibraryCloudCommands {
     /// are put off (`deferred`), to be planned again then. Nothing is short
     /// when the volume's free space cannot be told. Reads off the main
     /// thread, and downloads nothing.
-    private func planDownloads(of books: [Book]) async -> (fits: [Book], short: [Book], deferred: [Book]) {
+    private func planDownloads(of books: [Book], besides queued: [Book]) async -> (fits: [Book], short: [Book], deferred: [Book]) {
         let storage = storage()
         let packages = books.map { BookPackage($0) }
+        let queuedPackages = queued.map { BookPackage($0) }
         let root = TextMouthPaths.root
         let freeSpace = freeSpace
         let reads = await Task.detached(priority: .userInitiated) {
-            (free: freeSpace(root), needs: packages.map { storage.bytesToDownload(of: $0) })
+            // Before the free space, so that what arrives in between is never counted as free twice.
+            let promised = queuedPackages.reduce(Int64(0)) { $0 + (storage.bytesToDownload(of: $1) ?? 0) }
+            return (promised: promised, free: freeSpace(root), needs: packages.map { storage.bytesToDownload(of: $0) })
         }.value
         // nil: the volume cannot tell its free space, so every book fits.
-        var room = reads.free.map { $0 - freeSpaceReserve }
+        var room = reads.free.map { $0 - freeSpaceReserve - reads.promised }
         var fits: [Book] = []
         var short: [Book] = []
         var deferred: [Book] = []

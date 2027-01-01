@@ -420,6 +420,46 @@ final class SyncSpaceCommandsTests: XCTestCase {
         XCTAssertEqual(fixture.rooms.counts.last, 0)
     }
 
+    /// A sync asks for the kept books and for all others at once. With room for one of two, the kept one downloads and the
+    /// other is left out, and it still is while the first has part of its files to come. The room is free again once that
+    /// download ends without them, and for a book whose download the listener asked for, once it is cancelled (B443).
+    func testTwoGroupsOfDownloadsNeverCountOnTheSameRoom() async {
+        let kept = cloudTestBook("Kept"), other = cloudTestBook("Other")
+        let fixture = SpaceFixture(books: [kept, other], recorded: .inCloud)
+        fixture.fake.setBytesToDownload(75_000_000, of: kept.id)
+        fixture.fake.setBytesToDownload(50_000_000, of: other.id)
+        fixture.space.free = ArchiveLimits.standard.freeSpaceReserve + 100_000_000
+        fixture.kept.setSyncedBooks([kept.id])
+        fixture.fake.scriptDownload(of: kept.id, steps: [], holdsOpen: true)
+
+        let keptBooks = fixture.commands.downloadEvictedKeptBooks(in: fixture.model, afterSync: true)
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted, [kept.id])
+        XCTAssertEqual(fixture.rooms.counts.last, 1)
+
+        // 45 MB of the kept book have come. 55 MB are free, and 30 of them are still promised.
+        fixture.fake.setBytesToDownload(30_000_000, of: kept.id)
+        fixture.space.free = ArchiveLimits.standard.freeSpaceReserve + 55_000_000
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted, [kept.id])
+
+        // It fails, and its part goes.
+        fixture.fake.finishHeldDownload(of: kept.id, failingWith: .offline)
+        await keptBooks?.value
+        fixture.fake.setBytesToDownload(75_000_000, of: kept.id)
+        fixture.space.free = ArchiveLimits.standard.freeSpaceReserve + 100_000_000
+        fixture.fake.scriptDownload(of: kept.id, steps: [], holdsOpen: true)
+        let asked = fixture.commands.download([kept], in: fixture.model, from: nil)
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted.filter { $0 == other.id }, [], "the listener's own download needs the room")
+
+        asked?.cancel()
+        await asked?.value
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.fake.downloadsStarted.last, other.id)
+        XCTAssertEqual(fixture.states.state(of: other.id), .downloaded)
+    }
+
     /// A book whose download failed waits before the next sync tries it again.
     func testAFailedDownloadWaitsBeforeItIsTriedAgain() async {
         let book = cloudTestBook()
