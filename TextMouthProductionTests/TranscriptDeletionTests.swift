@@ -288,6 +288,22 @@ final class TranscriptDeletionTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(changed))
     }
 
+    /// Another device can delete the old transcript during the hours that
+    /// Retranscribe takes. Nobody's words are replaced then, so the new
+    /// transcript is saved rather than thrown away.
+    func testARetranscriptionFillsThePlaceOfATranscriptDeletedMeanwhile() throws {
+        let world = try makeIntegrationWorld("Deleted during Retranscribe")
+        let book = try world.makeSilentAudioBook(title: "Receipts", trackDurations: [3, 2])
+        let original = try TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks)
+        try TranscriptStore.install(original, for: book)
+        let reviewed = TranscriptStore.review(from: book.tmbDirectory).revision
+        try TranscriptStore.delete(for: book)
+
+        try TranscriptStore.install(original, for: book, reviewed: reviewed)
+
+        XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(original))
+    }
+
     /// Keep a model containing just the last accepted version, or none.
     /// Change the order of offers, edits, failed saves, cancellations and
     /// deletes. Read the sandbox package afresh after every decision.

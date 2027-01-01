@@ -329,6 +329,9 @@ enum OutsideTranscriptError: LocalizedError, LogDescribing, Equatable {
     /// The book has a transcript already, which the install was asked to
     /// keep (`TranscriptStore.install`'s `keepingExisting`), so it was.
     case alreadyTranscribed
+    /// The transcript changed after the listener agreed to replace or delete
+    /// it, as by an edit or a sync, so it was kept (B474, B476).
+    case changedMeanwhile
     /// The transcript's times do not fit together, for the reason given
     /// (`Transcript.validationFailure()`): for the debug log alone. It
     /// names fields and numbers, never the transcript's words, and the
@@ -346,6 +349,9 @@ enum OutsideTranscriptError: LocalizedError, LogDescribing, Equatable {
         case .alreadyTranscribed:
             // Translators: Notice when external transcript wasn't attached because book already has one.
             return InterfaceText.line("outsideTranscriptError.alreadyTranscribed", "The book has a transcript already, so TextMouth kept it.")
+        case .changedMeanwhile:
+            // Translators: Why a transcript edited meanwhile wasn't replaced or deleted.
+            return InterfaceText.line("outsideTranscriptError.changedMeanwhile", "The transcript changed in the meantime, so TextMouth kept it.")
         case .unusable:
             // Translators: Error when attached transcript timestamps are inconsistent.
             return InterfaceText.line("outsideTranscriptError.unusable", "The transcript's times don't fit together, so TextMouth can't use it.")
@@ -362,6 +368,8 @@ enum OutsideTranscriptError: LocalizedError, LogDescribing, Equatable {
             return "The transcript holds no text to attach."  // l10n: no (debug log)
         case .alreadyTranscribed:
             return "The book has a transcript already, so TextMouth kept it."  // l10n: no (debug log)
+        case .changedMeanwhile:
+            return "The transcript changed in the meantime, so TextMouth kept it."  // l10n: no (debug log)
         case .unusable:
             return "The transcript's times don't fit together, so TextMouth can't use it."  // l10n: no (debug log)
         }

@@ -560,7 +560,8 @@ final class PhoneTranscriptionHubTests: XCTestCase {
             try TranscriptStore.install(edited, for: book)
             gate.open()
             let result = try await ending(in: scene)
-            XCTAssertEqual(result, .failed(TranscriptionWording.failed(OutsideTranscriptError.alreadyTranscribed)))
+            let refusal: OutsideTranscriptError = replacing ? .changedMeanwhile : .alreadyTranscribed
+            XCTAssertEqual(result, .failed(TranscriptionWording.failed(refusal)))
             XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(edited))
         }
     }

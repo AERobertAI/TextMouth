@@ -84,7 +84,8 @@ extension TranscriptStore {
     /// - Throws: `TranscriptionError.notAnAudiobook`, `.audioChanged` when a
     ///   file of the book is no longer the one transcribed,
     ///   `OutsideTranscriptError.alreadyTranscribed` when the book has a
-    ///   transcript to keep, `TranscriptTextError.transcriptOnlyInCloud`, `.textOnlyInCloud` or
+    ///   transcript to keep, `.changedMeanwhile` when it is not the `reviewed`
+    ///   one any more, `TranscriptTextError.transcriptOnlyInCloud`, `.textOnlyInCloud` or
     ///   `.textNotKept`, and the error that kept a file from being written.
     @discardableResult
     static func install(
@@ -185,7 +186,7 @@ extension TranscriptStore {
             do {
                 let bytes = try encoded(transcript)
                 guard try installText(bytes, replacing: earlier, for: book, at: transcriptURL) != nil else {
-                    if keepingExisting || reviewed != nil { throw OutsideTranscriptError.alreadyTranscribed }
+                    if keepingExisting || reviewed != nil { throw Revision(earlier?.bytes).refusal }
                     throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: transcriptURL.lastPathComponent])
                 }
                 let sourceDigest = hasher.digestOfData(bytes)

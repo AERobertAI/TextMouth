@@ -38,7 +38,7 @@ struct TranscriptDeletion: Sendable {
         func check(_ url: URL) throws {
             guard FileManager.default.fileExists(atPath: url.path) else { return }
             guard let before = files[url.lastPathComponent], ContentFileIdentity(of: url) == before else {
-                throw OutsideTranscriptError.alreadyTranscribed
+                throw OutsideTranscriptError.changedMeanwhile
             }
         }
     }

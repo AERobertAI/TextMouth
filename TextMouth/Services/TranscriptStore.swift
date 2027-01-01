@@ -68,12 +68,18 @@ enum TranscriptStore {
             self = bytes.map { .saved(FingerprintHasher.md5.digestOfData($0)) } ?? .missing
         }
 
-        /// A first transcription can fill only an empty place. A replacement
-        /// needs the same transcript, including an unreadable later layout.
+        /// A replacement needs the same transcript, including an unreadable
+        /// later layout. An empty place can always be filled: nobody's words
+        /// go, and the new ones may have taken hours to recognize.
         func requireUnchanged(_ bytes: Data?) throws {
-            guard self != Revision(bytes) else { return }
-            if bytes == nil { throw CocoaError(.fileNoSuchFile) }
-            throw OutsideTranscriptError.alreadyTranscribed
+            guard let bytes, self != Revision(bytes) else { return }
+            throw refusal
+        }
+
+        /// Why other bytes than these are kept: a transcript where there was
+        /// none, or a change to the one that was there.
+        var refusal: OutsideTranscriptError {
+            self == .missing ? .alreadyTranscribed : .changedMeanwhile
         }
     }
 

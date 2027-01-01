@@ -232,9 +232,14 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
         XCTAssertEqual(reads, 1)
         XCTAssertEqual(review.lookup, .unsupportedVersion(998))
         XCTAssertNoThrow(try review.revision.requireUnchanged(later))
-        XCTAssertThrowsError(try review.revision.requireUnchanged(edited))
-        XCTAssertThrowsError(try review.revision.requireUnchanged(nil))
-        XCTAssertThrowsError(try TranscriptStore.Revision.missing.requireUnchanged(later))
+        XCTAssertThrowsError(try review.revision.requireUnchanged(edited)) {
+            XCTAssertEqual($0 as? OutsideTranscriptError, .changedMeanwhile)
+        }
+        XCTAssertThrowsError(try TranscriptStore.Revision.missing.requireUnchanged(later)) {
+            XCTAssertEqual($0 as? OutsideTranscriptError, .alreadyTranscribed)
+        }
+        // Nobody's words go when the place is empty, now or again.
+        XCTAssertNoThrow(try review.revision.requireUnchanged(nil))
         XCTAssertNoThrow(try TranscriptStore.Revision.missing.requireUnchanged(nil))
     }
 

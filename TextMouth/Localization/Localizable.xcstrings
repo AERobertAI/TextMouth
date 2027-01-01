@@ -593641,6 +593641,162 @@
         }
       }
     },
+    "outsideTranscriptError.changedMeanwhile" : {
+      "comment" : "Why a transcript edited meanwhile wasn't replaced or deleted.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغيّرت النسخة النصية في هذه الأثناء، لذا احتفظ بها TextMouth."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এর মধ্যে ট্রান্সক্রিপ্টটি বদলে গেছে, তাই TextMouth সেটি রেখে দিয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Transkript hat sich inzwischen geändert, daher hat TextMouth es behalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The transcript changed in the meantime, so TextMouth kept it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La transcripción cambió mientras tanto, así que TextMouth la conservó."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "رونوشت در این فاصله تغییر کرده است، پس TextMouth آن را نگه داشت."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La transcription a changé entre-temps, donc TextMouth l’a conservée."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "התמליל השתנה בינתיים, ולכן TextMouth השאיר אותו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस बीच ट्रांसक्रिप्ट बदल गई, इसलिए TextMouth ने उसे रखा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sementara itu transkrip berubah, jadi TextMouth mempertahankannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nel frattempo la trascrizione è cambiata, quindi TextMouth l’ha mantenuta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "その間に文字起こしが変更されたため、TextMouth はそれを保持しました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "그사이에 대본이 변경되어서 TextMouth가 그대로 두었습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De transcriptie is intussen gewijzigd, dus TextMouth heeft die bewaard."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkrypcja zmieniła się w międzyczasie, więc TextMouth ją zachował."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A transcrição mudou nesse meio-tempo, então o TextMouth a manteve."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Расшифровка тем временем изменилась, поэтому TextMouth её сохранил."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkriptionen har ändrats under tiden, så TextMouth behöll den."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความถอดเสียงเปลี่ยนไปในระหว่างนั้น TextMouth จึงเก็บไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkript bu arada değişti, bu yüzden TextMouth onu korudu."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Транскрипція тим часом змінилася, тому TextMouth залишив її."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس دوران ٹرانسکرپٹ بدل گیا، اس لیے TextMouth نے اسے رکھا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bản chép lời đã thay đổi trong lúc đó, nên TextMouth giữ nguyên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文字稿在此期间已更改，因此 TextMouth 保留了它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "逐字稿在此期間已有更改，因此 TextMouth 保留了它。"
+          }
+        }
+      }
+    },
     "outsideTranscriptError.noText" : {
       "comment" : "Error when attached transcript file has no text.",
       "extractionState" : "manual",

@@ -422,7 +422,7 @@ final class TranscriptAttachTests: XCTestCase {
 
         await presenter.replaceConfirmed(request)
 
-        XCTAssertTrue(presenter.notice?.message.contains(OutsideTranscriptError.alreadyTranscribed.localizedDescription) == true)
+        XCTAssertTrue(presenter.notice?.message.contains(OutsideTranscriptError.changedMeanwhile.localizedDescription) == true)
         XCTAssertEqual(try Data(contentsOf: TextMouthPaths.transcriptPath(in: book.tmbDirectory)), bytes)
         XCTAssertFalse(TranscriptAttachments.shared.bookIDs.contains(book.id))
     }
