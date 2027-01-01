@@ -438,7 +438,7 @@ package enum EPUBPackageEditor {
                 // Edit the description the reader found. Do not disturb
                 // translations with their own language attributes.
                 let nodes = index.elements(named: "description")
-                let position = nodes.firstIndex { $0.stringValue?.nonBlank != nil }
+                let position = nodes.firstIndex { NamedDetails.description($0.stringValue) != nil }
                 scalars.append(Change(name: "description", ordinal: position, value: description))
             }
             guard !groups.isEmpty || !scalars.isEmpty || !removals.isEmpty else { return document }

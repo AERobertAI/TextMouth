@@ -79,7 +79,7 @@ package struct KFXMetadata {
         var details = NamedDetails()
         let names = details.setAuthors(authors)
         let author = names.isEmpty ? (flat?[KFXSymbol.flatAuthor]?.stringValue ?? "") : names.joined(separator: ", ")
-        details.bookDescription = text("description")?.trimmingCharacters(in: .whitespacesAndNewlines).nonEmpty
+        details.bookDescription = NamedDetails.description(text("description"))
         details.subjects = NamedDetails.list(texts("subject"))
         // Keep only roles named by the book. A generic contributor need
         // not have translated, edited or narrated anything.

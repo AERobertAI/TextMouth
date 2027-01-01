@@ -346,9 +346,7 @@ extension EPUBParser {
         if names.count > 1 { details.authors = names }
         details.setContributors(additionalCredits(in: index, roles: roles).map(\.1))
         details.subjects = NamedDetails.list(index.elements(named: "subject").compactMap(\.stringValue))
-        details.bookDescription = index.elements(named: "description").firstResult {
-            $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines).nonBlank
-        }
+        details.bookDescription = index.elements(named: "description").firstResult { NamedDetails.description($0.stringValue) }
         return details
     }
 }

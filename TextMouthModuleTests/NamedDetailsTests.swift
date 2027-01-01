@@ -60,6 +60,19 @@ final class NamedDetailsTests: XCTestCase {
         XCTAssertEqual(several.filling(from: NamedDetails(authors: ["A", "B"])), several)
     }
 
+    /// Kindle books and calibre's EPUBs hold their description in HTML. Its
+    /// paragraphs are kept, and plain text stays as the file has it.
+    func testADescriptionInHTMLReadsAsText() {
+        let written = "<p class=\"description\">Salt &amp; rope.</p><p>A <b>second</b> part,<br>with a line.</p>"
+        XCTAssertEqual(NamedDetails.description(written), "Salt & rope.\n\nA second part,\nwith a line.")
+        for plain in ["Depths a < b, <3.\n\n  Indented & kept.", "Fish & chips"] {
+            XCTAssertEqual(NamedDetails.description(" \(plain)\n"), plain)
+        }
+        for empty in [nil, " \n", "<p> </p>", "<div><!-- none --></div>"] {
+            XCTAssertNil(NamedDetails.description(empty), empty ?? "nil")
+        }
+    }
+
     /// A number without a series is dropped; one written with a decimal
     /// point and only zeros after it is the whole number; and any other
     /// keeps the file's form.

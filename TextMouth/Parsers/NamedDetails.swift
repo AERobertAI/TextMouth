@@ -77,6 +77,14 @@ package struct NamedDetails: Codable, Equatable, Sendable {
         return names.isEmpty ? nil : names
     }
 
+    /// A file's description as a listener reads it, nil for none. Kindle
+    /// books and calibre's EPUBs keep theirs in HTML, whose tags would be
+    /// shown and read out.
+    static func description(_ text: String?) -> String? {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines).nonBlank else { return nil }
+        return FeedTextConverter.looksLikeHTML(text) ? FeedTextConverter.read(html: text)?.plainText : text
+    }
+
     /// The details a file's reader found, each on one line and without the
     /// blanks around it. A number is kept only beside a series, since alone
     /// it says nothing. Without arguments, details that name nothing.
@@ -220,7 +228,7 @@ package struct DublinCoreDetails {
         let readers = credits.filter { $0.role == "nrt" }.map(\.name)
         var details = NamedDetails(narrators: narrators + readers, authors: authors)
         details.setContributors(credits)
-        details.bookDescription = description.nonBlank
+        details.bookDescription = NamedDetails.description(description)
         details.subjects = NamedDetails.list(subjects)
         return details
     }

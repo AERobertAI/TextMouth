@@ -418,6 +418,7 @@ final class EPUBPackageEditorTests: XCTestCase {
     /// sort name must follow her when she moves below a new contributor.
     func testEPUB2RolesAndAnEditToAnExistingDescription() throws {
         var typed = try metadata(of: Self.epub2)
+        XCTAssertEqual(typed.details.bookDescription?.hasPrefix("A bold tale \u{A9} 1998"), true, "The file's description is HTML")
         typed.fieldsToWrite = [.bookDescription, .contributors, .editors]
         typed.details.bookDescription = "A revised edition."
         typed.details.setContributors([

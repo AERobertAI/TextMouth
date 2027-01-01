@@ -312,7 +312,7 @@ package struct MOBIBook {
         }
         var details = NamedDetails()
         let names = details.setAuthors(texts(Field.author))
-        details.bookDescription = texts(Field.description).first
+        details.bookDescription = NamedDetails.description(texts(Field.description).first)
         details.subjects = NamedDetails.list(texts(Field.subject))
         details.setContributors(texts(Field.contributor).map { .init($0) })
         return Metadata(
