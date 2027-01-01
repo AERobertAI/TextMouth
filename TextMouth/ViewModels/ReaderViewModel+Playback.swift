@@ -185,9 +185,11 @@ extension ReaderViewModel {
     /// for a book paused before the announcement, did nothing at all (REV11).
     /// An audiobook whose play is already under way (`isPlaybackUnderWay`) is
     /// left as it is.
-    func playOrResume() {
+    /// A Play for a sleep timer can be withdrawn while the announcement
+    /// speaks, so tell the hold who asked for it.
+    func playOrResume(forSleepTimer: Bool = false) {
         guard !isWhereAmIUnderWay else {
-            holdPlayForWhereAmI()
+            holdPlayForWhereAmI(forSleepTimer: forSleepTimer)
             return
         }
         if playThroughHeadingPause() { return }
@@ -226,9 +228,9 @@ extension ReaderViewModel {
     /// Both once went through Play/Pause (`togglePlayPause()`), which paused
     /// a play waiting for its chapter, taken for one playing, and ended an
     /// announcement speaking in place of playing, leaving the book paused.
-    func playUnlessUnderWay() {
+    func playUnlessUnderWay(forSleepTimer: Bool = false) {
         guard !isPlaybackUnderWay else { return }
-        playOrResume()
+        playOrResume(forSleepTimer: forSleepTimer)
     }
 
     private func resumeAudioPlayback() {
@@ -487,7 +489,7 @@ extension ReaderViewModel {
     func stopWhereAmIWithoutResuming() -> Bool {
         guard isWhereAmIUnderWay else { return false }
         silenceWhereAmI()
-        isPlayHeldByWhereAmI = false
+        playHeldByWhereAmI = nil
         endWhereAmIWithoutResuming()
         haltSleepTimerOverSilence()
         return true
@@ -2110,9 +2112,12 @@ extension ReaderViewModel {
     /// leave it held, with every later Play waiting for it in turn.
     func startPlayHeldByWhereAmI() {
         guard !hasClosed, !isWhereAmISpeaking else { return }
+        // Consume even a timer's withdrawn request, once, before any
+        // call to Play can see it and wait for the announcement again.
+        let shouldPlay = isPlayHeldByWhereAmI
+        playHeldByWhereAmI = nil
         if isChapterHeldByWhereAmI {
             isChapterHeldByWhereAmI = false
-            isPlayHeldByWhereAmI = false
             guard audioPausedForMove == nil else {
                 DiagnosticLog.trace(.playback, "play: Where Am I ended while the book's package moves; the chapter plays once the move is over")
                 return
@@ -2121,8 +2126,7 @@ extension ReaderViewModel {
             if isWaitingOutChapterPause { startChapterAfterPause() } else { playAudioChapter() }
             return
         }
-        if isPlayHeldByWhereAmI {
-            isPlayHeldByWhereAmI = false
+        if shouldPlay {
             DiagnosticLog.trace(.playback, "play: Where Am I ended; starting the book for the Play pressed during it")
             playOrResume()
             haltSleepTimerOverSilence()
@@ -3658,7 +3662,7 @@ extension ReaderViewModel {
         hasBeenStarted = true
         guard !request.isForSleepTimer else {
             DiagnosticLog.trace(.playback, "a sleep timer was set while this book loaded: starting it")
-            playUnlessUnderWay()
+            playUnlessUnderWay(forSleepTimer: true)
             return
         }
         DiagnosticLog.trace(.playback, "continue to next book: starting this book")
@@ -3777,10 +3781,16 @@ extension ReaderViewModel {
             if isYetToLoad {
                 playForSleepTimerOnceLoaded()
             } else {
-                playUnlessUnderWay()
+                playUnlessUnderWay(forSleepTimer: true)
                 haltSleepTimerOverSilence()
             }
         }
+    }
+
+    /// Only the timer that asked this reader to play may start it when
+    /// either VoiceOver or the book's voice finishes the announcement.
+    func canPlayForSleepTimer(generation: Int) -> Bool {
+        !hasClosed && sleepTimerService.generation == generation && ownsCarriableSleepTimer
     }
 
     /// Whether this book has still to load, so that a play waits for it: it

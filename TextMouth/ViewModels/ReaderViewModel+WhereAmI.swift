@@ -63,8 +63,9 @@ extension ReaderViewModel {
     /// between the same two sounds, then plays the book, whether or not it
     /// played before (B131). They take the place of a summary being spoken.
     /// Whatever ends a summary ends them: Pause leaves the book paused, and a
-    /// skip or a press of Where Am I? plays it at once.
-    func sayInTheBooksVoiceThenPlay(_ words: String) {
+    /// skip or a press of Where Am I? plays it at once. A timer's Play
+    /// lasts only as long as the timer being announced.
+    func sayInTheBooksVoiceThenPlay(_ words: String, forSleepTimer: Bool = false) {
         if isWhereAmISpeaking {
             replaceWhereAmISynthesizer()
         } else {
@@ -74,7 +75,7 @@ extension ReaderViewModel {
             pauseBookForWhereAmI()
         }
         speakWhereAmI(words)
-        holdPlayForWhereAmI()
+        holdPlayForWhereAmI(forSleepTimer: forSleepTimer)
     }
 
     /// Begins an announcement: records whether the book plays, plays the
@@ -435,13 +436,18 @@ extension ReaderViewModel {
     /// announcement's end, and a book playing or waiting to play need
     /// nothing held: each plays as the announcement ends, by itself or by a
     /// cancel, with no help from the Play.
-    func holdPlayForWhereAmI() {
+    func holdPlayForWhereAmI(forSleepTimer: Bool = false) {
+        // A Play pressed before or after a timer's request takes precedence.
+        if isPlayHeldByWhereAmI {
+            if !forSleepTimer { playHeldByWhereAmI = .listener }
+            return
+        }
         let isPausedByTheAnnouncement = isWhereAmISpeaking && wasPlayingBeforeWhereAmI
         guard isPausedByTheAnnouncement || (!whereAmIWillPlayBook && !isPlaybackUnderWay) else {
             DiagnosticLog.trace(.playback, "play: Where Am I has the book in hand; it plays as the announcement ends")
             return
         }
-        isPlayHeldByWhereAmI = true
+        playHeldByWhereAmI = forSleepTimer ? .sleepTimer(generation: sleepTimerService.generation) : .listener
         DiagnosticLog.trace(.playback, "play: Where Am I speaks; the book starts as it ends")
     }
 
@@ -728,7 +734,7 @@ extension ReaderViewModel {
         silenceWhereAmI()
         wasPlayingBeforeWhereAmI = false
         isWhereAmIResumePending = false
-        isPlayHeldByWhereAmI = false
+        playHeldByWhereAmI = nil
         isChapterHeldByWhereAmI = false
     }
 
@@ -759,7 +765,7 @@ extension ReaderViewModel {
     private func resumeBookPausedForWhereAmI() {
         guard !restartPlaybackBackendOnNextResume else {
             DiagnosticLog.trace(.playback, "Where Am I ended; the book's output or files changed during it, so it plays on afresh from the cursor")
-            isPlayHeldByWhereAmI = false
+            playHeldByWhereAmI = nil
             restartPlaybackAtCursor()
             return
         }
@@ -772,7 +778,7 @@ extension ReaderViewModel {
             settlePauseLeftByWhereAmI()
             return
         }
-        isPlayHeldByWhereAmI = false
+        playHeldByWhereAmI = nil
         nowPlayingService.updateNowPlayingInfo(
             title: book.title, author: book.briefAuthor, isPlaying: true
         )

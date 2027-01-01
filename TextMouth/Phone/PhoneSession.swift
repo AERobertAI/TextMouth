@@ -755,7 +755,9 @@ final class PhoneSession: ObservableObject {
         guard let current else { return }
         let reader = current.reader
         if !reader.isYetToLoad {
-            reader.playOrResume()
+            // Only a timer's Play can still find Where Am I speaking.
+            // Listen from Here has just ended it by moving the place.
+            reader.playOrResume(forSleepTimer: reader.sleepTimerService.isActive)
         } else {
             // The listener's own press, which may wait already, is not the
             // timer's to take back. It is made anew all the same: one made as
@@ -1024,10 +1026,10 @@ final class PhoneSession: ObservableObject {
     private func loadEnded(_ opened: OpenReader) {
         endOpening(opened)
         guard opened === current, !opened.reader.isYetToLoad else { return }
-        let isAwaited = playWhenLoaded
+        let request = playWhenLoaded ? waitingPlay : nil
         waitingPlay = nil
-        guard isAwaited, opened.reader.loadErrorMessage == nil else { return }
-        opened.reader.playOrResume()
+        guard let request, opened.reader.loadErrorMessage == nil else { return }
+        opened.reader.playOrResume(forSleepTimer: request.goesWithTimer)
     }
 
     // MARK: - Reopening

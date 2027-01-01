@@ -180,6 +180,30 @@ final class PhoneSheetFarewellTests: XCTestCase {
         XCTAssertFalse(reader.whereAmIWillPlayBook)
     }
 
+    /// With the phone locked, the book's own voice says the timer words.
+    /// The utterance is recorded here and the two effects are disabled.
+    func testCancellingDuringTheLockedPhonesRestartWithdrawsPlay() {
+        let reader = makeReader()
+        defer { reader.close() }
+        reader.content = DocumentContent(
+            title: "Notices", author: "", chapters: [Chapter(title: "One", text: "A single sentence.")]
+        )
+        reader.soundEffectService = nil
+        reader.phoneHooks.audioMayStart = { true }
+        reader._afterWhereAmIEndSoundForTesting = { finish in finish() }
+        var said: [String] = []
+        reader._whereAmIUtteranceRecorderForTesting = { said.append($0.speechString) }
+        let model = PhoneReaderModel(currentReader: { reader }, readers: Empty().eraseToAnyPublisher(), playOrPause: {}, play: {})
+        reader.startSleepTimer(duration: .endOfBook)
+        model.restartSleepTimerAloud(in: reader)
+        XCTAssertEqual(said.count, 1)
+        XCTAssertTrue(reader.whereAmIWillPlayBook)
+        reader.cancelSleepTimer()
+        XCTAssertFalse(reader.whereAmIWillPlayBook)
+        reader.whereAmIAnnouncementFinished()
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+    }
+
     /// Each test sends finish notices only to its own waiting farewells.
     private let center = NotificationCenter()
 

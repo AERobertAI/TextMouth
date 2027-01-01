@@ -626,7 +626,7 @@ final class PhoneReaderModel {
                 + collect { reader.restartSleepTimer(startPlaybackIfNeeded: false) }.map(\.message)
         invalidate()
         guard let words = PhoneAnnouncer.joined(said) else { return }
-        reader.sayInTheBooksVoiceThenPlay(words)
+        reader.sayInTheBooksVoiceThenPlay(words, forSleepTimer: true)
         // Refused by the system, as during a call, neither is heard.
         reader.haltSleepTimerOverSilence()
     }
@@ -637,11 +637,9 @@ final class PhoneReaderModel {
     static func actionForCurrentTimer(
         in reader: ReaderViewModel, perform: @escaping @MainActor () -> Void
     ) -> @MainActor () -> Void {
-        let timer = reader.sleepTimerService
-        let generation = timer.generation
+        let generation = reader.sleepTimerService.generation
         return { [weak reader] in
-            guard let reader, !reader.hasClosed, timer.generation == generation,
-                  timer.isCarriable(by: reader.readerID) else { return }
+            guard reader?.canPlayForSleepTimer(generation: generation) == true else { return }
             perform()
         }
     }
@@ -655,7 +653,7 @@ final class PhoneReaderModel {
             if heard === self.reader {
                 self.playUnlessUnderWay(heard)
             } else if heard === self.heardReader() {
-                heard.playUnlessUnderWay()
+                heard.playUnlessUnderWay(forSleepTimer: true)
             }
         }
     }
