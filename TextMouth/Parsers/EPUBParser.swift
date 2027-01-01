@@ -1179,11 +1179,13 @@ package enum EPUBParser {
                       let mediaType = element.attribute(forName: "media-type")?.stringValue else {
                     continue
                 }
+                // An empty attribute names no alternative to look for.
+                let fallback = element.attribute(forName: "fallback")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
                 manifest[id] = ManifestItem(
                     href: href, mediaType: mediaType,
                     properties: element.attribute(forName: "properties")?.stringValue ?? "",
                     mediaOverlay: element.attribute(forName: mediaOverlayAttribute)?.stringValue ?? "",
-                    fallback: element.attribute(forName: "fallback")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    fallback: fallback?.isEmpty == true ? nil : fallback
                 )
             }
 

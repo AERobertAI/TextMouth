@@ -722,7 +722,8 @@ final class EPUBStructureFailureTests: XCTestCase {
     }
 
     /// A loop, an unsupported chain and an unknown ID each give one
-    /// omission in spine order. A resource alone remains uncounted.
+    /// omission in spine order. A resource alone remains uncounted, and so
+    /// does one whose alternative is an empty attribute.
     func testUnusableFallbacksReportEachLostChapterOnce() throws {
         let package = Self.packageDocument(
             spine: """
@@ -734,7 +735,7 @@ final class EPUBStructureFailureTests: XCTestCase {
             <item id="scan" href="scan.pdf" media-type="application/pdf" fallback="plate"/>
             <item id="notes" href="notes.txt" media-type="text/plain" fallback="cover"/>
             <item id="index" href="index.png" media-type="image/png" fallback="missing"/>
-            <item id="cover" href="cover.jpg" media-type="image/jpeg"/>
+            <item id="cover" href="cover.jpg" media-type="image/jpeg" fallback=" "/>
             """
         )
         let epub = try makeEPUB(container: Self.container(), packageDocument: package)

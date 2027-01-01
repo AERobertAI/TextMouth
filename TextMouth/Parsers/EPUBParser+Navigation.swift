@@ -387,7 +387,7 @@ extension EPUBParser {
                     destinations[id] = id
                     break
                 }
-                guard let next = item.fallback, !next.isEmpty else { break }
+                guard let next = item.fallback else { break }
                 chain.append(id)
                 id = next
             }
