@@ -773,11 +773,14 @@ final class LibraryIndexRecoveryTests: XCTestCase {
     }
 
     /// With sync off, nothing is taken from files an earlier sync left: the
-    /// list they hold may be long out of date.
+    /// list they hold may be long out of date. They forget it once the
+    /// library is saved without it, so that the loss never goes to another
+    /// device when sync is turned on again (FU132); an index that kept
+    /// everything leaves them as they are.
     @MainActor
     func testFilesOfASyncThatIsOffGiveNothing() async throws {
         let index = try makeSyncedLibrary()
-        _ = try await recordInSync(index)
+        let files = try await recordInSync(index)
         SyncPreferences.bookmark.write(nil, to: TextMouthRuntime.current.preferences)
         try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
         let model = LibraryViewModel(initializeServices: false)
@@ -786,6 +789,17 @@ final class LibraryIndexRecoveryTests: XCTestCase {
 
         XCTAssertEqual(model.indexRecovery?.arrangementNotKept, [.readingList, .sortSettings])
         XCTAssertEqual(model.library.readingList, ReadingList())
+
+        try sandbox.stage(.cutAmongItsBooks, of: index, at: sandbox.indexURL)
+        let whole = LibraryViewModel(initializeServices: false)
+        whole.loadLibraryIndex()
+        whole.rebuildLibraryIndex()
+        XCTAssertTrue(files.loadBaseline().hasLibraryRecord, "forgotten though nothing was lost")
+        try sandbox.stage(.truncated, of: index, at: sandbox.indexURL)
+        model.retryLibraryIndex()
+        XCTAssertTrue(files.loadBaseline().hasLibraryRecord, "forgotten before the library was saved without it")
+        model.rebuildLibraryIndex()
+        XCTAssertFalse(files.loadBaseline().hasLibraryRecord)
     }
 
     /// The sync records no feed item, so where the library has any, the

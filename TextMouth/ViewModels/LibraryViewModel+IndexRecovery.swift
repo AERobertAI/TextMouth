@@ -22,6 +22,9 @@ struct LibraryIndexRecovery {
     var leftOut = 0
     /// A complete list distinguishes a real empty folder from a directory left by a deletion.
     var hasEveryFolder = false
+
+    /// Whether the folders' IDs or the reading list, which the sync sends to other devices, went with the index.
+    var lostArrangement: Bool { !hasEveryFolder || arrangementNotKept.contains(.readingList) }
 }
 
 /// The parts of a library's arrangement that only its index, library.json,
@@ -308,6 +311,7 @@ extension LibraryViewModel {
         case .missing:
             // No library.json, but each feed's index may be there (FR11).
             library = Library(feedShelf: LibraryPersistenceService.loadFeedShelf())
+            forgetLostLibraryInSync()
         case .unreadable(let failure):
             beginIndexRecovery(failure)
         }
@@ -516,6 +520,12 @@ extension LibraryViewModel {
         return true
     }
 
+    /// Keeps a loss from the other devices, should the listener turn sync on again later (FU132): this library was made
+    /// again without what library.json held, and nothing here could give it back.
+    private func forgetLostLibraryInSync() {
+        SyncLocalFiles.forgetLibraryWhileOff(in: TextMouthPaths.root, preferences: TextMouthRuntime.current.preferences)
+    }
+
     // MARK: - Recovery Actions
 
     /// Try Again: reads the index again. When it loads now, reading progress
@@ -555,6 +565,7 @@ extension LibraryViewModel {
             // The damaged file was moved or deleted outside TextMouth, so
             // nothing is left to protect. Keep the provisional library and
             // save it, as a fresh start would.
+            if recovery.lostArrangement { forgetLostLibraryInSync() }
             finishRecovery()
             resumeStartupWork()
             return .savedProvisionalLibrary(
@@ -577,6 +588,7 @@ extension LibraryViewModel {
         guard let recovery = indexRecovery else { return .notRecovering }
         do {
             let replacedCopy = try LibraryPersistenceService.replaceUnreadableIndex(with: library)
+            if recovery.lostArrangement { forgetLostLibraryInSync() }
             finishRecovery()
             syncAfterReadingAgain()
             return .rebuilt(
