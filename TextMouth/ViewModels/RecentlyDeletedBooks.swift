@@ -11,8 +11,7 @@ final class RecentlyDeletedBooks: ObservableObject {
     @Published private(set) var entries: [RecentlyDeleted.Entry] = []
     @Published private(set) var problem: String?
     /// Drafts are device-local. Neither expiry nor Delete All consumes one.
-    var draftStore = PhoneFileEditorDrafts.shared
-    @Published private var candidates: [PhoneFileEditorDrafts.BookDraft] = []
+    @Published var bookDrafts = RemovedBookDrafts()
     /// Synchronous save at the rename boundary. Tests can model a full disk.
     var saveIndex: (Library) -> Bool = LibraryPersistenceService.saveAndWait
     /// Library and Settings can each have a sheet on screen.
@@ -73,31 +72,6 @@ final class RecentlyDeletedBooks: ObservableObject {
         SentenceWording.commaJoined([CountWording.books(entries.count), StorageWording.size(entries.reduce(0) { $0 + $1.bytes })])
     }
 
-    /// Check the live index again at activation. A synced return can put
-    /// the book back after a row or a Discard question was presented.
-    func drafts(in library: LibraryViewModel) -> [PhoneFileEditorDrafts.BookDraft] {
-        guard !candidates.isEmpty else { return [] }
-        let hidden = RecentlyDeleted.Recovery.unlistedIDs(in: library.library)
-        return candidates.filter { !hidden.contains($0.bookID) && library.bookByID($0.bookID) == nil }
-    }
-
-    /// Reuse the editor's copy, confirmation and Escape handling. No book
-    /// session is opened, and the original cannot be recreated by Save.
-    func recovery(
-        of draft: PhoneFileEditorDrafts.BookDraft, in library: LibraryViewModel,
-        announce: @escaping @MainActor (String) -> Void = { PhoneAnnouncer.say($0) },
-        finished: @escaping @MainActor () -> Void
-    ) -> PhoneFileEditorModel {
-        let source = PhoneFileEditorDocument.DraftSource(kind: draft.file.kind, title: draft.label)
-        let model = PhoneFileEditorModel(document: source.recovery(), draft: .copyOnly(draft.file), drafts: draftStore,
-                                         announce: announce, finished: { _, _ in finished() })
-        model.mayRecover = { [weak self, weak library] in
-            guard let self, let library, !applyingSync else { return false }
-            return drafts(in: library).contains(draft)
-        }
-        return model
-    }
-
     /// A launch or foreground turn may sweep, but only outside the list,
     /// and no more than once per elapsed day.
     func maySweep(at now: Date) -> Bool {
@@ -141,12 +115,12 @@ final class RecentlyDeletedBooks: ObservableObject {
                 guard generation == token else { return }
                 let recoverable = Set(rows.compactMap { $0.record?.book.id })
                 do {
-                    let found = try await draftStore.bookDrafts(excluding: recoverable)
+                    let found = try await bookDrafts.refreshed(excluding: recoverable)
                     guard generation == token else { return }
-                    candidates = found
+                    bookDrafts = found
                 } catch {
                     guard generation == token else { return }
-                    candidates = []
+                    bookDrafts = RemovedBookDrafts(store: bookDrafts.store)
                     problem = RecentlyDeletedWording.problem(error)
                 }
                 entries = rows.filter { !erasing.contains($0.id) }

@@ -127,7 +127,7 @@ final class PhoneFileEditorDrafts: Sendable {
         try await OffMainWork.runThrowing(on: queue) { [self] in
             let names: [String]
             do { names = try FileManager.default.contentsOfDirectory(atPath: folder().path) }
-            catch CocoaError.fileReadNoSuchFile { return [] }
+            catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile { return [] }
             let rows = names.compactMap { name -> BookDraft? in
                 guard name.hasSuffix(".txt"), let dash = name.firstIndex(of: "-"),
                       let id = UUID(uuidString: String(name[dash...].dropFirst().dropLast(4))),
@@ -278,5 +278,50 @@ final class PhoneFileEditorDrafts: Sendable {
         // A missing or damaged digest must never cost the person the text.
         let digest = try? SmallTextFile.data(at: openedDigestURL(for: kind), byteLimit: 1024)
         return .editable(PhoneFileEditorDraft(text: text, openedDigest: digest.flatMap { String(data: $0, encoding: .utf8) }))
+    }
+}
+
+/// One immutable snapshot of the draft files beside Recently Deleted.
+/// A sandbox can supply the store, and a stale scan can be dropped whole.
+struct RemovedBookDrafts: Sendable {
+    let store: PhoneFileEditorDrafts
+    fileprivate let candidates: [PhoneFileEditorDrafts.BookDraft]
+
+    /// Begin with no results until the directory has been read.
+    init(store: PhoneFileEditorDrafts = .shared, candidates: [PhoneFileEditorDrafts.BookDraft] = []) {
+        self.store = store
+        self.candidates = candidates
+    }
+
+    /// Keep a recovered book out of the scan, including pending receipts.
+    func refreshed(excluding ids: Set<UUID>) async throws -> Self {
+        Self(store: store, candidates: try await store.bookDrafts(excluding: ids))
+    }
+}
+
+extension RecentlyDeletedBooks {
+    /// Check the live index again at activation. A synced return can put
+    /// the book back after a row or a Discard question was presented.
+    func drafts(in library: LibraryViewModel) -> [PhoneFileEditorDrafts.BookDraft] {
+        guard !bookDrafts.candidates.isEmpty else { return [] }
+        let hidden = RecentlyDeleted.Recovery.unlistedIDs(in: library.library)
+        return bookDrafts.candidates.filter { !hidden.contains($0.bookID) && library.bookByID($0.bookID) == nil }
+    }
+
+    /// Reuse the editor's copy, confirmation and Escape handling. No book
+    /// session is opened, and the original cannot be recreated by Save.
+    func recovery(
+        of draft: PhoneFileEditorDrafts.BookDraft, in library: LibraryViewModel,
+        announce: @escaping @MainActor (String) -> Void = { PhoneAnnouncer.say($0) },
+        finished: @escaping @MainActor () -> Void
+    ) -> PhoneFileEditorModel {
+        let source = PhoneFileEditorDocument.DraftSource(kind: draft.file.kind, title: draft.label)
+        let model = PhoneFileEditorModel(document: source.recovery(), draft: .copyOnly(draft.file), drafts: bookDrafts.store,
+                                         announce: announce, finished: { _, _ in finished() })
+        model.mayRecover = { [weak self, weak library] in
+            guard let self, let library, !applyingSync else { return false }
+            return drafts(in: library).contains(draft)
+        }
+        return model
     }
 }

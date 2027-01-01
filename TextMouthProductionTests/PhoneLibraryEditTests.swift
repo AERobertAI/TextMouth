@@ -1251,7 +1251,7 @@ extension PhoneLibraryEditTests {
         let directory = try makeSandboxDirectory("Removed book drafts")
         let drafts = PhoneFileEditorDrafts(folder: { directory })
         let bin = RecentlyDeletedBooks()
-        bin.draftStore = drafts
+        bin.bookDrafts = RemovedBookDrafts(store: drafts)
         library.recentlyDeleted = bin
         let text = PhoneFileEditorDocument.Kind.bookText(book.id)
         let manifest = PhoneFileEditorDocument.Kind.manifest(book.id)
@@ -1272,7 +1272,7 @@ extension PhoneLibraryEditTests {
         XCTAssertTrue(try store.entries().isEmpty)
 
         let fresh = RecentlyDeletedBooks()
-        fresh.draftStore = drafts
+        fresh.bookDrafts = RemovedBookDrafts(store: drafts)
         library.recentlyDeleted = fresh
         fresh.refresh()
         let appeared = await eventually(timeout: 5) { fresh.drafts(in: library).count == 2 }
@@ -1305,6 +1305,17 @@ extension PhoneLibraryEditTests {
         let other = await drafts.draft(for: manifest)
         XCTAssertFalse(gone)
         XCTAssertEqual(other?.text, "Earlier tracks")
+    }
+
+    /// Listing Recently Deleted on a fresh install neither creates the
+    /// drafts folder nor reports a storage problem.
+    func testMissingEditorDraftsFolderIsAnEmptySnapshot() async throws {
+        let directory = try makeSandboxDirectory("Before first edit").appendingPathComponent("Editor Drafts")
+        let snapshot = RemovedBookDrafts(store: PhoneFileEditorDrafts(folder: { directory }))
+        let bin = RecentlyDeletedBooks()
+        bin.bookDrafts = try await snapshot.refreshed(excluding: [])
+        XCTAssertTrue(bin.drafts(in: PhoneLibraryFixture.model(books: [])).isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.path))
     }
 
     /// Mix recoveries, new edits, stale confirmations and relaunches. The
