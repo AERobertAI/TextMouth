@@ -725,6 +725,15 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
         ])
     }
 
+    /// The full stop after "ha" is no "dd", which never ends a word (Rule XIII §42): "Omaha." read "Omahadd", for "haddock".
+    func testAFullStopAfterHaIsNoLetters() throws {
+        try assertFixed([
+            (",WE SAW ,OMAHA4 ,!N", "We saw Omaha. Then"), ("8,HA-HA40", "\"Ha-ha.\""), (",,HA4 ,,ALOHA4", "HA. ALOHA."),
+            ("ALPHA40", "alpha.\""), ("! ,MAHA4'S", "the Maha.'s"),
+        ])
+        try assertUnchanged([("A HA4OCK4 ,HA4ON", "a haddock. Haddon"), (",HA4AD4", "Haddad."), ("HA4A", "hadda")])
+    }
+
     /// A word between two asterisks or underscores, plain text's italics, is read as if it stood alone, a shortform too: "*gd*" and
     /// "manych_" (B277).
     func testAWordBetweenAsterisksOrUnderscores() throws {

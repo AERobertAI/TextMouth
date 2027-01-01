@@ -3530,6 +3530,12 @@ part_letters(const widechar *cells, int i, int end, int begins, cell_list *out) 
 	};
 	/* "Littleover", a town. */
 	if (begins_with(cells, i, end, "llov]")) return i;
+	/* The full stop of "Omaha." ⠠⠕⠍⠁⠓⠁⠲, which the table reads as in "haddock": "dd" never ends a word (EBAE XIII §42). */
+	if (begins_with(cells, i, end, "ha4") && only_trailing_marks(cells, i + 2, end)) {
+		put_cells(out, cells, i, i + 2);
+		put_cell(out, OWN_DOTS);
+		return i + 2;
+	}
 	for (size_t k = 0; k < sizeof lookalikes / sizeof lookalikes[0]; k++) {
 		int after = i + (int)strlen(lookalikes[k].letters);
 		if (after >= end || (lookalikes[k].is_first == !begins && lookalikes[k].is_first >= 0) || !begins_with(cells, i, end, lookalikes[k].letters)) continue;
