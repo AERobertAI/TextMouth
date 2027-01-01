@@ -17,8 +17,8 @@ package struct OfficePictures: BookPictureSource {
         case .docx:
             // Each part can give the same ID to a different picture.
             // Never guess which one an unqualified ID in an old edit meant.
-            let parts = [DOCXParser.Part.document, DOCXParser.Part.footnotes, DOCXParser.Part.endnotes, DOCXParser.Part.comments]
-            let links = try parts.map { part in
+            let parts = try DOCXParser.Parts(in: package)
+            let links = try [parts.links] + parts.stories.dropFirst().map { part in
                 try OfficeRelationships(of: part, in: package) { DOCXParserError.invalidArchive }
             }
             self.init(package: package, resolve: { name in

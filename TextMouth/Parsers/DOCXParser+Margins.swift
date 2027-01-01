@@ -72,16 +72,18 @@ struct DOCXMarginReader {
 
     /// The headers and footers of each of `sections`, in order.
     /// - Parameters:
-    ///   - targets: the document's relationships, by ID.
+    ///   - settings: the settings part's path.
+    ///   - resolve: the internal target of a relationship of the story, by ID.
     ///   - limit: the most bytes of parts to read: the parts are the
     ///     document's own, a few kilobytes each, unless it was made to harm.
     /// - Throws: `ImportCancelled` or a checksum failure on import.
     ///   Other damage is noted in `damage`.
     mutating func margins(
-        of sections: [DOCXSection], targets: [String: String], limit: Int64 = DocumentByteLimit.current
+        of sections: [DOCXSection], settings: String = DOCXParser.Part.settings,
+        limit: Int64 = DocumentByteLimit.current, resolve: (String) -> String?
     ) throws -> [[MarginText]] {
         // The even pages' stand on none unless the whole document says so.
-        let hasEvenPages = try optional(DOCXParser.Part.settings, limit: limit) { data, path in
+        let hasEvenPages = try optional(settings, limit: limit) { data, path in
             try DOCXSettingsParser(data: data, file: path).parse()
         } ?? false
 
@@ -97,8 +99,7 @@ struct DOCXMarginReader {
 
         /// The chosen part, read only for a page that can use it.
         func text(_ id: String, as kind: MarginText.Kind) throws -> MarginText? {
-            if triedIDs.insert(id).inserted, let target = targets[id],
-               let path = OfficePartPaths.resolve(target, relativeTo: DOCXParser.Part.document) {
+            if triedIDs.insert(id).inserted, let path = resolve(id) {
                 if bytesLeft > 0, triedPaths.insert(path).inserted {
                     let found = try optional(path, limit: bytesLeft) { data, path in
                         bytesLeft -= Int64(data.count)

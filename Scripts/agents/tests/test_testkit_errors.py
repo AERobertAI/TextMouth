@@ -1,4 +1,4 @@
-"""Tests of testkit.summarize_log's compile-error reader (TL74).
+"""Tests of testkit.summarize_log's compile-error reader (TL74) and of its reading of xcodebuild's verdicts (TL135).
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests -p test_testkit_errors.py
 
@@ -46,6 +46,27 @@ class CompileErrorTests(unittest.TestCase):
         self.assertIn("ERROR ObjCExceptionCatcher.m:18: expected ';' after expression", formatted)
         self.assertIn("ERROR ObjCExceptionCatcher.h:9: unknown type name 'Bogus'", formatted)
         self.assertIn("ERROR module.modulemap:3: header 'missing.h' not found", formatted)
+
+
+class VerdictTests(unittest.TestCase):
+    """xcodebuild's last verdict in a log is the run's, and two runs beside each other must both have passed."""
+
+    def passed(self, *verdicts):
+        """Whether a log of a run with a passing test and these `verdicts`, in their order, is read as passed."""
+        log = "\t Executed 3 tests, with 0 failures (0 unexpected) in 1.0 (1.1) seconds\n"
+        return testkit.summarize_log(log + "".join(f"** TEST {verdict} **\n" for verdict in verdicts), ROOT).passed
+
+    def test_a_later_verdict_replaces_an_earlier_one(self):
+        self.assertTrue(self.passed("SUCCEEDED"))
+        self.assertTrue(self.passed("FAILED", "SUCCEEDED"))
+        self.assertFalse(self.passed("SUCCEEDED", "FAILED"))
+        self.assertFalse(self.passed())
+
+    def test_one_of_two_runs_beside_each_other_that_failed_fails_both(self):
+        # bundles_beside.py: the hosted run's verdict comes first, and then the host-free one's.
+        self.assertTrue(self.passed("EXECUTE SUCCEEDED", "EXECUTE SUCCEEDED"))
+        self.assertFalse(self.passed("EXECUTE FAILED", "EXECUTE SUCCEEDED"))
+        self.assertFalse(self.passed("EXECUTE SUCCEEDED", "EXECUTE FAILED"))
 
 
 if __name__ == "__main__":

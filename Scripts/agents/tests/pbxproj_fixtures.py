@@ -3,11 +3,13 @@
 They hold only what those scripts read: copy-files phases, written as xcodegen
 writes them. The real project is never read.
 """
+import zlib
 
 
 def phase(identifier, destination, files, spec=7, name="CopyFiles"):
-    """One copy-files phase, written as xcodegen writes it."""
-    lines = "".join(f"\t\t\t\t{identifier[:2]}{n:02d} /* {file} in {name} */,\n" for n, file in enumerate(files))
+    """One copy-files phase, written as xcodegen writes it. An entry's identifier belongs to the file it copies, whichever
+    identifier the phase itself is dealt."""
+    lines = "".join(f"\t\t\t\t{zlib.crc32(f'{destination}/{file}'.encode()):024X} /* {file} in {name} */,\n" for file in files)
     return (f"\t\t{identifier} /* {name} */ = {{\n\t\t\tisa = PBXCopyFilesBuildPhase;\n"
             f"\t\t\tbuildActionMask = 2147483647;\n\t\t\tdstPath = {destination};\n"
             f"\t\t\tdstSubfolderSpec = {spec};\n\t\t\tfiles = (\n{lines}\t\t\t);\n"

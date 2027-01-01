@@ -190,7 +190,8 @@ def unknown_on_iphone(tests, request):
 
 def iphone_checked(tests, limits, request, number, count):
     """The classes of an iphone-tests part, or a dict refusing it when its tests are estimated past `limits`
-    (IosLimits or (DEFAULT_LIMIT_MINUTES, STEP_BUDGET_MINUTES)), or marking it unchecked when `tests` or `limits` lacks what is needed."""
+    (IosLimits or (DEFAULT_LIMIT_MINUTES, STEP_BUDGET_MINUTES)), or marking it unchecked when `tests` or `limits` lacks what is needed.
+    Tests that the request repeats on purpose take their time once for each repeat (TL133)."""
     missing = [name for name in IPHONE_FIT_TOOLS if not hasattr(tests, name)]
     if missing:
         classes = tests.slice_for(tests.wanted(request), number, count) if not {"wanted", "slice_for"} & set(missing) else None
@@ -202,7 +203,9 @@ def iphone_checked(tests, limits, request, number, count):
     if not classes:
         return classes
     ui_limit, step_limit, divide = (*limits, None)[:3]
-    times, ui = tests.estimated_seconds(all_wanted), set(tests.ui_classes())
+    # An older version, which doesn't say how often a request repeats its tests, is judged by one time of each.
+    repeats = tests.iterations_of(request) if hasattr(tests, "iterations_of") else 1
+    times, ui = {name: seconds * repeats for name, seconds in tests.estimated_seconds(all_wanted).items()}, set(tests.ui_classes())
     voice = set(tests.voice_classes()) if hasattr(tests, "voice_classes") else set()
     why = piece_refusal(classes, times, ui, voice, limits)
     if why is None:

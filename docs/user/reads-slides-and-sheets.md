@@ -63,7 +63,7 @@ The file's bytes say what it is, never its name: a deck saved under a spreadshee
   The names are the first row in which two or more cells say something.
   That row, and a title above it, is read as its cells alone.
 - A cell's line breaks and runs of spaces are one space.
-- Hidden sheets, hidden rows, and hidden columns are not read, and a merged range's words are read once, where its first cell is.
+- Hidden sheets, rows, columns, and groups of rows or columns are not read, and a merged range's words are read once, where its first cell is.
 - A number is read as the sheet shows it: a price has its decimals and currency sign, a share its percent sign, and a date or time kept as a number is read as a date or time in full, with its month in words.
   The decimal point, the grouping, and the date's words follow the interface language and region.
   Numbers use Arabic or Persian digits where the region calls for them.

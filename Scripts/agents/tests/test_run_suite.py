@@ -14,15 +14,19 @@ import time
 import unittest
 from unittest import mock
 
+import bundle_logs
 from heavy_lock_case import HeavyLockTestCase
 import run_suite  # noqa: E402  (imported by path, after sys.path is set by heavy_lock_case)
 
 # A silence threshold no test's run lasts to (10 minutes; a test takes seconds), so the watchdog stays quiet.
 UNREACHABLE_SILENCE_MINUTES = 10
 
-# The last lines of a passing run, as xcodebuild prints them.
+# The last lines of a passing run, as xcodebuild prints them, with its own verdict.
 PASSED = ("Test Suite 'All tests' passed at 2026-11-09 10:00:00.000.\n"
-          "\t Executed 8230 tests, with 0 failures (0 unexpected) in 250.0 (250.5) seconds\n")
+          "\t Executed 8230 tests, with 0 failures (0 unexpected) in 250.0 (250.5) seconds\n"
+          "** TEST SUCCEEDED **\n")
+# A run whose two bundles have both ended, before xcodebuild's verdict: what an xcodebuild that outlives its tests leaves.
+BOTH_ENDED = bundle_logs.HOSTED_PASSED + bundle_logs.MODULE_PASSED
 # The last lines of a run whose tests failed, with xcodebuild's own verdict.
 FAILED = ("Test Suite 'All tests' failed at 2026-11-09 10:00:00.000.\n"
           "\t Executed 8230 tests, with 2 failures (0 unexpected) in 250.0 (250.5) seconds\n"
@@ -120,7 +124,7 @@ class RunSuiteTests(HeavyLockTestCase):
     def test_a_command_that_outlives_its_tests_is_ended(self):
         # The child prints a finished run, then sits silent for 20 s. The watchdog
         # must end it long before; the run is judged by its log, which passed.
-        self.fake_command(PASSED, then_sleep=20)
+        self.fake_command(BOTH_ENDED, then_sleep=20)
         # Only this test wants the watchdog to speak: silence counts at once.
         self.set_silence_threshold(0)
         started = time.monotonic()
@@ -138,6 +142,16 @@ class RunSuiteTests(HeavyLockTestCase):
         self.assertGreaterEqual(time.monotonic() - started, 1, "the runner ended a run whose tests had not ended")
         self.assertNotIn("was stopped", out)
         self.assertEqual(status, 1)
+
+    def test_a_command_quiet_between_its_two_bundles_is_not_ended(self):
+        # TL146: the hosted bundle's summary is the log's last line while the host-free bundle is still to come.
+        self.fake_command(bundle_logs.HOSTED_PASSED, then_sleep=1)
+        self.set_silence_threshold(0)
+        started = time.monotonic()
+        status, out, _ = self.run_runner()
+        self.assertGreaterEqual(time.monotonic() - started, 1, "the runner ended a run with a bundle still to come")
+        self.assertNotIn("was stopped", out)
+        self.assertEqual(status, 1, "a suite whose second bundle never ran has not passed")
 
     def test_it_gives_up_when_another_job_holds_the_lock_and_runs_nothing(self):
         self.fake_command(PASSED)

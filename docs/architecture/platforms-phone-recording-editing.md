@@ -60,8 +60,8 @@ Nothing in either has run on a phone: the sources' own notes list what the hand 
   `AudioEditorTracks.of` reads a book's tracks for the Mac and the iPhone alike.
 - On the iPhone `PhoneAudioEditorHub` is the launcher's "windows" (`AudioEditorWindowing`): one editor at a time, the track question's sheet, and the Start Over alert, which the root presents (`PhoneAudioEditorPresentations`).
   `present` pauses the playing book and loads the preview; the reader the launcher closed is not opened again.
-- The reader's Book Actions menu reaches the launcher through `PhoneBookActionCommand` (FR61), whose `isOffered(for:)` reuses `LibraryAudioCommand.isAudioEditable`, and `PhoneReaderView.perform(_:in:)` calls `AudioEditorLauncher.edit`.
-  `hub.closeReader` is `PhoneAppModel.closeReader(ofBook:)`: it leaves the reader's screen first (`PhoneRoute.leavingReader`), then closes the book, so the editor closes onto the Library whichever way it was opened.
+- The reader's Book Actions menu reaches the launcher through `PhoneBookActionCommand` (FR61), whose `isOffered(for:)` reuses `LibraryAudioCommand.isAudioEditable`, and `PhoneReaderView.perform(_:on:in:)` calls `AudioEditorLauncher.edit`.
+  `hub.closeReader` calls `PhoneAppModel.closeReader(ofBook:)`, which leaves the reader's screen before closing the book only if that book is still on screen.
 - `AudioEditorWindowController` on iOS is a stand-in that holds nothing: edits are in the book's history as they are made, and an iPhone app is never asked to quit.
 
 ## The editor's screen

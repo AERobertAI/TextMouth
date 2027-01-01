@@ -226,14 +226,75 @@ final class WebSourceSyncTests: XCTestCase {
     func testAPathInAnArchiveStaysOnlyWithItsAddress() throws {
         var book = webBook(reloadEvery: 6)
         book.webSource?.archiveMember = ["North/Log.txt"]
+        book.webSource?.lastModified = "Tue, 01 Dec 2026 10:00:00 GMT"
+        book.webSource?.finalAddress = Self.address.appendingPathComponent("mirror")
+        let earlier = book.webSource
         XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(SyncSourceValue(address: Self.address, reload: 24)), in: &book))
         XCTAssertEqual(book.webSource?.archiveMember, ["North/Log.txt"], "an older device's interval took the path")
         XCTAssertEqual(book.webSource?.reloadHours, 24)
+        XCTAssertEqual(book.webSource?.etag, earlier?.etag)
+        XCTAssertEqual(book.webSource?.lastModified, earlier?.lastModified)
+        XCTAssertEqual(book.webSource?.digest, earlier?.digest)
 
         let file = try XCTUnwrap(URL(string: "https://news.example/log.txt"))
         XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(SyncSourceValue(address: file, reload: 24)), in: &book))
         XCTAssertEqual(book.webSource?.address, file)
         XCTAssertNil(book.webSource?.archiveMember, "a plain file kept the path in the archive before it")
+        XCTAssertNil(book.webSource?.etag)
+        XCTAssertNil(book.webSource?.lastModified)
+        XCTAssertNil(book.webSource?.finalAddress)
+        XCTAssertNil(book.webSource?.digest)
+        XCTAssertNil(book.webSource?.lastProblem)
+        XCTAssertNil(book.webSource?.failedReloads)
+    }
+
+    /// Compare the local record with the resource the last success
+    /// described. A move forgets what its server said, even if a later move
+    /// goes back. What file is held changes only with the member.
+    func testOnlyTheSameArchiveMemberRetainsItsValidatorsAcrossSync() throws {
+        let first = try XCTUnwrap(URL(string: "https://books.example/guides"))
+        let second = try XCTUnwrap(URL(string: "https://books.example/guides/"))
+        XCTAssertEqual(WebSource.comparisonKey(of: first), WebSource.comparisonKey(of: second))
+        var book = webBook(reloadEvery: 6)
+        book.webSource = WebSource(address: first)
+        var address = first
+        var path = ["Overview.txt"]
+        book.webSource?.archiveMember = path
+        var tag: String?
+        var held: String?
+        var random = SeededGenerator(state: 437)
+        enum Step { case check, fail, move, member, interval, save }
+        let order = Array(repeating: [Step.check, .check, .fail, .move, .member, .interval, .save], count: 10)
+            .flatMap { $0.shuffled(using: &random) }
+        for (index, step) in order.enumerated() {
+            switch step {
+            case .check:
+                tag = "edition-\(index)"
+                held = tag
+                book.webSource?.etag = tag
+                book.webSource?.digest = tag
+                book.webSource?.lastFailed = nil
+            case .fail:
+                book.webSource?.lastFailed = Date(timeIntervalSince1970: TimeInterval(index))
+            case .move, .member, .interval:
+                if step == .move { address = address == first ? second : first }
+                if step == .member {
+                    path = path == ["Overview.txt"] ? ["Tasks.txt"] : ["Overview.txt"]
+                    held = nil
+                }
+                if step != .interval { tag = nil }
+                let incoming = SyncSourceValue(address: address, reload: index + 1, archiveMember: path)
+                XCTAssertTrue(SyncBookValues.set(.source, to: SyncValueCoding.json(incoming), in: &book))
+                if step != .interval { XCTAssertNil(book.webSource?.lastFailed) }
+            case .save:
+                let bytes = try JSONEncoder().encode(XCTUnwrap(book.webSource))
+                book.webSource = try JSONDecoder().decode(WebSource.self, from: bytes)
+            }
+            XCTAssertEqual(book.webSource?.address, address)
+            XCTAssertEqual(book.webSource?.archiveMember, path)
+            XCTAssertEqual(book.webSource?.etag, tag, "step \(index)")
+            XCTAssertEqual(book.webSource?.digest, held, "step \(index)")
+        }
     }
 
     /// The interval a person sets on one device reaches the book on the
