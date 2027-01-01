@@ -103,9 +103,82 @@ struct ArchiveCompanions {
               document.skippedCueCount == 0, document.cutCueCount == 0 else { return false }
         return track.sentences == document.sentences
     }
+
+    /// Compare the inputs the importer actually uses, before the archive
+    /// is discarded. The converted sound and a listener's edited transcript
+    /// cannot tell us whether the files that supplied them changed.
+    static func origin(for file: URL, web: WebImportOrigin, checksum: String?) throws -> WebImportOrigin {
+        let format = BookFormat.detect(from: file)
+        var next = web
+        let sameCompanions: Bool
+        if format == .mobi || format == .audio {
+            let pages = format == .mobi ? KindlePageFile.companion(of: file) : nil
+            let caption = format == .audio ? TranscriptPairing.besideFile(file).foundFile(forTrack: file.lastPathComponent) : nil
+            let correction = format == .audio ? OwnAudioConverter.companion(of: file) : nil
+            var digests: [String: String] = [:]
+            for url in [pages, caption?.url, correction].compactMap({ $0 }) {
+                do {
+                    digests[url.lastPathComponent] = try FileDigest.sha256(of: url)
+                } catch {
+                    // Add still reads what it can. A reload cannot accept
+                    // the archive's new validators on an uncertain match.
+                    if web.isReload { throw error }
+                    return web
+                }
+            }
+            next.source.companionDigests = digests
+            guard let held = web.heldBook else { return next }
+            if let previous = held.webSource?.companionDigests {
+                // A new caption format can replace an old one. A missing
+                // companion cannot take its pages, words or sound away.
+                for name in previous.keys.sorted() {
+                    let ext = (name as NSString).pathExtension.lowercased()
+                    if ext == KindlePageFile.fileExtension, pages == nil { throw missing(name) }
+                    if ext == OwnAudioFormat.wavPack.companionExtension, correction == nil { throw missing(name) }
+                    if TimedTextFormat.cueFileFormat(forExtension: ext) != nil, caption == nil { throw missing(name) }
+                }
+                sameCompanions = digests == previous
+            } else {
+                sameCompanions = try matchesOlderCopy(held, pages: pages, caption: caption, correction: correction)
+            }
+        } else {
+            next.source.companionDigests = nil
+            sameCompanions = true
+        }
+        // A DAISY or BARD package can be known by names and sizes alone.
+        // Only a checksum of the file's own bytes can settle a reload.
+        if sameCompanions, let checksum, checksum == web.heldBook?.audioTrackSourceHash,
+           checksum == (try? FileImportService.contentChecksum(of: file, format: format)) {
+            throw UnchangedArchiveBook()
+        }
+        return next
+    }
+
+    /// Older copies kept pages and timed words, but a correction may have
+    /// been used up in conversion. Take that one once to learn its digest.
+    private static func matchesOlderCopy(
+        _ held: Book, pages: URL?, caption: TranscriptPairing.FoundFile?, correction: URL?
+    ) throws -> Bool {
+        if held.format == .mobi {
+            guard let old = KindlePageFile.companion(of: held.bookFileURL) else { return pages == nil }
+            guard let pages else { throw missing(old.lastPathComponent) }
+            let limit = KindlePageFile.maximumFileBytes
+            guard let installed = try SmallTextFile.data(at: old, byteLimit: limit) else { return false }
+            return try installed == SmallTextFile.data(at: pages, byteLimit: limit)
+        }
+        if caption == nil, let source = TranscriptStore.provenance(in: held.tmbDirectory)?.source,
+           source.knownOrigin == .imported, let name = source.fileName { throw missing(name) }
+        return correction == nil && (caption.map { holds($0, in: held) } ?? true)
+    }
+
+    /// Reuse the archive's damage notice, naming the file that fell out.
+    private static func missing(_ name: String) -> LibraryEditFailure {
+        let reason = "this file accompanied the previous copy and is now missing" // l10n: no (a parser's damage reason)
+        return LibraryEditFailure(message: PackageDamage.message(file: name, reason: reason, container: .archive))
+    }
 }
 
-/// Ends the reload of a book whose archive changed and whose own file in it did not (`WebImportOrigin.heldChecksum`).
+/// Ends a reload when only the other books in the archive changed.
 struct UnchangedArchiveBook: Error {}
 
 extension FileImportService {

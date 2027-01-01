@@ -220,6 +220,117 @@ final class LostWebBookTests: XCTestCase {
         try await checkIncompleteReload(of: whole, with: partial, naming: part)
     }
 
+    // MARK: - Companion files in web archives
+
+    /// Ask for one member of a mixed archive. Another member changes on
+    /// every request so the archive checksum alone can never settle it.
+    private func reloadMember(
+        _ book: Book, in model: LibraryViewModel, beside sidecar: String, bytes: Data?
+    ) async throws -> WebReloadOutcome {
+        let current = try row(book, in: model)
+        let name = try XCTUnwrap(current.webSource?.archiveMember?.first)
+        var files = [name: try Data(contentsOf: current.bookFileURL), "Other.txt": Data(UUID().uuidString.utf8)]
+        files[sidecar] = bytes
+        let zip = try makeTemporaryZip(prefix: "Changed", entries: files, compressionMethod: .deflate)
+        defer { try? FileManager.default.removeItem(at: zip) }
+        OnePageServer.page.value = .init(type: "application/zip", body: "", data: try Data(contentsOf: zip))
+        model.updateBook(id: book.id) { $0.webSource?.etag = nil }
+        return await model.reloadFromWeb(bookID: book.id, network: network)
+    }
+
+    /// Start with a book from before companion checksums. Compare the
+    /// installed pages and the last accepted archive after every operation.
+    func testOnlyACompletePageFileCanChangeThePagesOfAWebBook() async throws {
+        let model = try makeLibrary()
+        let file = try makeSandboxDirectory("web-kindle").appendingPathComponent("Guide.mobi")
+        var fixture = MOBIFixture()
+        fixture.html = "<html><body><p>Setting up the bench.</p></body></html>"
+        try Data(fixture.data()).write(to: file)
+        /// A single page, numbered differently in each edition.
+        func pages(_ first: Int) -> Data {
+            Data(KindlePageFileTests.pageFile(pageMap: "(1,a,\(first))", positions: [0]))
+        }
+        var expected = pages(1)
+        try expected.write(to: file.deletingPathExtension().appendingPathExtension("apnx"))
+        var source = WebSource(address: Self.address.appendingPathComponent("Workshop.zip"))
+        source.archiveMember = [file.lastPathComponent]
+        let book = try FileImportService.importFileWithReport(from: file, checksum: nil, web: WebImportOrigin(source: source)).book
+        model.library.books.append(book)
+        enum Step { case change, identical, removed, damaged, save }
+        var random = SeededGenerator(state: 435)
+        let steps = [Step.identical, .change] + Array(repeating: [Step.change, .identical, .removed, .damaged, .save], count: 2)
+            .flatMap { $0.shuffled(using: &random) }
+        for (index, step) in steps.enumerated() {
+            let before = try row(book, in: model)
+            if step == .save {
+                try before.saveBookInfoThrowing(inPackageAt: before.tmbDirectory)
+                XCTAssertEqual(try BookInfo.load(from: before.tmbDirectory).metadata.webSource, before.webSource)
+                continue
+            }
+            let next: Data? = switch step {
+            case .change: pages(index + 2)
+            case .identical: expected
+            case .removed, .save: nil
+            case .damaged: Data([1, 2])
+            }
+            let outcome = try await reloadMember(book, in: model, beside: "Guide.sdr/Guide.APNX", bytes: next)
+            let after = try row(book, in: model)
+            switch (step, outcome) {
+            case (.change, .updated):
+                expected = try XCTUnwrap(next)
+            case (.identical, .unchanged):
+                XCTAssertEqual(before.tmbDirectoryName, after.tmbDirectoryName)
+            case (.removed, .kept(let reason)), (.damaged, .kept(let reason)):
+                XCTAssertFalse(reason.isEmpty)
+                XCTAssertEqual(before.webSource?.digest, after.webSource?.digest)
+            default:
+                return XCTFail("Step \(step) returned \(outcome)")
+            }
+            let kept = try XCTUnwrap(KindlePageFile.companion(of: after.bookFileURL))
+            XCTAssertEqual(try Data(contentsOf: kept), expected)
+        }
+    }
+
+    /// A new or corrected VTT belongs to the same recording. Missing or
+    /// broken captions cannot take it away, nor can a correction erase edits.
+    func testNewCaptionsInAMixedArchiveAndTheListenersOwnChanges() async throws {
+        let model = try makeLibrary()
+        let file = try makeSandboxDirectory("web-captions").appendingPathComponent("Lesson.wav")
+        try ToneWriting.wave([.silence(1)], sampleRate: 8_000).write(to: file)
+        var source = WebSource(address: Self.address.appendingPathComponent("Lessons.zip"))
+        source.archiveMember = [file.lastPathComponent]
+        let book = try FileImportService.importFileWithReport(from: file, checksum: nil, web: WebImportOrigin(source: source)).book
+        model.library.books.append(book)
+        /// One cue, shorter than the recording.
+        func captions(_ words: String) -> Data {
+            Data("WEBVTT\n\n00:00:00.000 --> 00:00:00.500\n\(words)\n".utf8)
+        }
+        /// The attached transcript after the last replacement.
+        func attached() throws -> Transcript {
+            try TranscriptStore.decoded(Data(contentsOf: TextMouthPaths.transcriptPath(in: row(book, in: model).tmbDirectory)))
+        }
+        for words in ["Press this.", "Press twice."] {
+            let outcome = try await reloadMember(book, in: model, beside: "Lesson.vtt", bytes: captions(words))
+            guard case .updated = outcome else { return XCTFail("\(outcome)") }
+            XCTAssertEqual(try attached().files.first?.sentences.first?.text, words)
+        }
+        let same = try await reloadMember(book, in: model, beside: "Lesson.vtt", bytes: captions("Press twice."))
+        guard case .unchanged = same else { return XCTFail("\(same)") }
+        let digest = try row(book, in: model).webSource?.digest
+        for bad: Data? in [nil, Data("WEBVTT".utf8)] {
+            let outcome = try await reloadMember(book, in: model, beside: "Lesson.vtt", bytes: bad)
+            guard case .kept = outcome else { return XCTFail("\(outcome)") }
+            XCTAssertEqual(try row(book, in: model).webSource?.digest, digest)
+            XCTAssertEqual(try attached().files.first?.sentences.first?.text, "Press twice.")
+        }
+        var edit = try attached()
+        edit.editedAt = Date(timeIntervalSince1970: 1_790_000_025)
+        try TranscriptStore.write(edit, into: row(book, in: model).tmbDirectory)
+        let changed = try await reloadMember(book, in: model, beside: "Lesson.vtt", bytes: captions("Now press again."))
+        guard case .updated = changed else { return XCTFail("\(changed)") }
+        XCTAssertEqual(try attached(), edit)
+    }
+
     // MARK: - Lost book fixtures
 
     /// Deletes the package of `book`, and the folder that held it, as Finder does.

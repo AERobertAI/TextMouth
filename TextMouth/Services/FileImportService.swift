@@ -53,10 +53,9 @@ struct WebImportOrigin: Equatable, Sendable {
     /// A reload, whether of one file or of a member of an archive, refuses
     /// a partial replacement before publishing its staged package.
     var isReload = false
-    /// The checksum of the file that a reloaded book was made from. Its
-    /// archive changes with any of its books, and this one stays as it is,
-    /// an edit of its text included, while its own file is the same.
-    var heldChecksum: String?
+    /// The book to leave as it is, edits included, when both its file
+    /// and its companions in an otherwise changed archive are the same.
+    var heldBook: Book?
 
     /// On Add, remember which member came from this address. On Reload,
     /// refuse a collection that became one DAISY book or one audiobook
@@ -1784,6 +1783,10 @@ enum FileImportService {
             let pageFileNotice = format == .mobi
                 ? KindlePageFile.keepCompanion(of: sourceURL, besideCopy: stagedFile, chosen: pageFile)
                 : pageFile.map { KindlePageFileWording.leftOut(fileName: $0.lastPathComponent) }
+            if web?.isReload == true, let pageFileNotice { throw LibraryEditFailure(message: pageFileNotice) }
+            // A companion refused on Add is not one the library holds.
+            var webSource = web?.source
+            if pageFileNotice != nil { webSource?.companionDigests = nil }
 
             // A braille book's table, read from the setting once, so the
             // version recorded with it is that table's (review R2).
@@ -1844,7 +1847,7 @@ enum FileImportService {
                 // And a document is read with its headers and footers, or its
                 // comments, when their switches are (DR15, DR16).
                 marginReading: DocumentPreferences.marginReading(ofNew: format, in: TextMouthRuntime.current.preferences),
-                webSource: web?.source
+                webSource: webSource
             )
             // A book whose file has a password is added locked: nothing of it
             // is read, so no copy of its text or headings is written
@@ -2804,6 +2807,7 @@ enum FileImportService {
         // A transcript beside the audio goes into the staged package before
         // its record is written; attaching one never fails the import.
         let transcriptNotice = pairing.flatMap { TranscriptPairing.attach($0, to: staged, index: content.index) }
+        if transcriptNotice != nil { staged.webSource?.companionDigests = nil }
         // A partial Add has a warning. A web reload must keep
         // the existing book instead of silently dropping words or tracks.
         if refusingIncomplete {
@@ -3230,20 +3234,15 @@ enum FileImportService {
             // A reload imports just the requested book, never a namesake,
             // a package with its own ID and notes, or a whole second batch.
             // Compare only with paths found by the ordinary, bounded search.
-            if let wanted = web?.source.archiveMember {
+            if let web, let wanted = web.source.archiveMember {
                 let matches = candidates.books.filter { candidates.member($0, in: root) == wanted }
                 guard matches.count == 1, let file = matches.first, !isTMBPackageFolder(file) else {
                     throw LibraryEditFailure(message: WebSourceWording.missingArchiveBook)
                 }
                 if isCancelled() { throw ImportCancelled() }
                 let checksum = try? importHash(of: file)
-                // A DAISY or BARD package is known by its files' names and
-                // sizes, so there only a file's own bytes say it is the same.
-                if let checksum, checksum == web?.heldChecksum,
-                   checksum == (try? contentChecksum(of: file, format: BookFormat.detect(from: file))) {
-                    throw UnchangedArchiveBook()
-                }
-                let copy = try importFileWithReport(from: file, checksum: checksum, toFolder: folderPath, web: web)
+                let origin = try ArchiveCompanions.origin(for: file, web: web, checksum: checksum)
+                let copy = try importFileWithReport(from: file, checksum: checksum, toFolder: folderPath, web: origin)
                 return ZipImportResult(books: [copy.book], failures: [])
             }
             let imported = importSupportedFiles(
@@ -3257,9 +3256,10 @@ enum FileImportService {
                 progress: progress,
                 isCancelled: isCancelled,
                 importer: { file, folder, hash, observer in
-                    try importFileWithReport(
+                    let origin = try web?.inArchive(at: candidates.member(file, in: root))
+                    return try importFileWithReport(
                         from: file, checksum: hash, toFolder: folder, observer: observer,
-                        web: web?.inArchive(at: candidates.member(file, in: root))
+                        web: origin.map { try ArchiveCompanions.origin(for: file, web: $0, checksum: hash) }
                     )
                 }
             )

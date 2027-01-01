@@ -516,7 +516,7 @@ extension LibraryViewModel {
             source: source, reading: webReading(of: book), takesNarration: book.format.isAudio, page: download.page,
             isReload: true,
             // A book this device has yet to fetch holds no file to compare.
-            heldChecksum: isFirstLoad ? nil : book.audioTrackSourceHash
+            heldBook: isFirstLoad || !download.isArchive ? nil : book
         )
         var copy: Book
         switch await importWebCopy(download, as: web, toFolder: book.folderPath) {
