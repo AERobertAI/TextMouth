@@ -116,6 +116,14 @@ final class PhoneInterfaceTextEditingTests: XCTestCase {
         let wrong = await reopened.save(#"{"languages":{"en":{"lines":{}}}}"#)
         XCTAssertEqual(wrong, .refused(InterfaceTextOverridesWording.fileProblemLine(reason: PhoneFileEditorWording.oneLanguage)))
         XCTAssertEqual(try Data(contentsOf: file), stored)
+
+        // Nor is the text blamed for a file that has changed to one TextMouth can't add to.
+        for (changed, problem) in [(#"{"version":2,"languages":{}}"#, InterfaceTextFileProblem.unknownVersion), ("{", .notJSON)] {
+            try Data(changed.utf8).write(to: file)
+            let refused = await reopened.save(Self.oneLine)
+            XCTAssertEqual(refused, .refused(InterfaceTextOverridesWording.fileProblemLine(reason: InterfaceTextOverridesWording.reason(problem))))
+            XCTAssertEqual(try Data(contentsOf: file), Data(changed.utf8))
+        }
     }
 
     /// The draft of one language can outlive the file, as when the data

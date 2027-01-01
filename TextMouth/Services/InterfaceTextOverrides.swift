@@ -444,8 +444,10 @@ final class InterfaceTextOverrides: ObservableObject {
             // is gone has nothing more. What is to be written is checked too, as a whole.
             if let language {
                 guard let current = try kind(of: url) == .missing ? Data() : bytes(at: url) else { return .refused(.tooLarge) }
-                guard let merged = InterfaceTextOverridesWriter.replacingLanguage(language, in: current, with: edit, limit: limit)
-                else { return .notThisLanguage }
+                guard let merged = InterfaceTextOverridesWriter.replacingLanguage(language, in: current, with: edit, limit: limit) else {
+                    // The file may be what has a problem now, not the text.
+                    return InterfaceTextOverridesFile.read(current, reference: reference).fileProblem.map(SaveResult.refused) ?? .notThisLanguage
+                }
                 data = merged
                 checked = InterfaceTextOverridesFile.read(data, reference: reference)
                 if let problem = checked.fileProblem { return .refused(problem) }
