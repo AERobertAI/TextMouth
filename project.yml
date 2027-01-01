@@ -2006,6 +2006,7 @@ targets:
       - TextMouthProductionTests/SyncConnectionTests.swift
       - TextMouthProductionTests/SyncEngineTests.swift
       - TextMouthProductionTests/SyncFeedTests.swift
+      - TextMouthProductionTests/SyncFolderHistoryTests.swift
       - TextMouthProductionTests/SyncFolderIOTests.swift
       - TextMouthProductionTests/SyncFolderTests.swift
       - TextMouthProductionTests/SyncFormatTests.swift

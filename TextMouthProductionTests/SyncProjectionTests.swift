@@ -133,6 +133,21 @@ final class SyncProjectionTests: XCTestCase {
         }
     }
 
+    /// A file's further authors stay away from a credit that was typed. They come with the file's own credit where the store
+    /// put that one over the typed one, though the row goes on noting the edit: the devices would name different authors.
+    func testCoauthorsComeWithTheFilesAuthorThatReplacedATypedOne() throws {
+        var mine = Fixtures.book(author: "J. Duval")
+        mine.markEditedByHand([.author])
+        let names = Fixtures.entry(.bookValue(mine.id, name: "coauthors"), .array([.string("Nadia Sato")]), wall: 2)
+        for (isTyped, expected) in [(false, ["Jo Duval", "Nadia Sato"]), (true, ["Jo Duval"])] {
+            let author = Fixtures.entry(.book(mine.id, .author), .string("Jo Duval"), wall: 2, byHand: isTyped)
+            let winners = Fixtures.registers(Fixtures.presence(of: mine, wall: 1) + [author, names])
+            let row = SyncMerge.apply(winners, to: Fixtures.library(books: [mine]), voices: nil).library.books.first
+            XCTAssertEqual(row?.authorNames, expected)
+            XCTAssertEqual(row?.fieldsEditedByHand, [.author])
+        }
+    }
+
     /// Content is projected for the books that have it.
     func testProjectionHoldsTheContentGiven() {
         let book = Fixtures.book()
