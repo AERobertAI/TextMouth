@@ -855,7 +855,7 @@ final class OnDiskContractTests: XCTestCase {
                 // B378 raises .doc to 1.4.2 for books whose stored text holds a numbered list.
                 let raised = [
                     "epub": "1.0.7", "html": "1.0.9", "rtf": "1.4.1", "rtfd": "1.5.1", "doc": "1.4.2",
-                    "docx": "1.6.2", "odt": "1.3.2", "wordml": "1.4.1", "slides": "1.1.2",
+                    "docx": "1.6.3", "odt": "1.3.2", "wordml": "1.4.1", "slides": "1.1.2",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
                     // heading (B198) and a text with a paragraph on each line got its paragraphs (B210).

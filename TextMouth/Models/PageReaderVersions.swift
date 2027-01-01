@@ -472,7 +472,8 @@ enum PageReaderVersions {
     /// the source. A book without a formula just takes the new stamp.
     private static let equationReaders: [BookFormat: (before: String, now: String)] = [
         .epub: ("1.0.6", "1.0.7"), .html: ("1.0.8", "1.0.9"), .daisy: ("1.0.5", "1.0.6"),
-        .docx: ("1.6.1", "1.6.2"), .odt: ("1.3.1", "1.3.2"), .slides: ("1.1.1", "1.1.2"),
+        // 1.6.2 added equations. 1.6.3 also follows Word's renamed parts (B459).
+        .docx: ("1.6.1", "1.6.3"), .odt: ("1.3.1", "1.3.2"), .slides: ("1.1.1", "1.1.2"),
         .kfx: ("1.0.0", "1.0.1"), .mobi: ("1.1.5", "1.1.6"),
     ]
 
@@ -666,12 +667,18 @@ enum PageReaderVersions {
         guard let step = equationReaders[format], step.now == current else {
             return earlierChange(of: book, stamp: stamp, through: current)
         }
+        // Books at 1.6.2 already have their equations. Only a package
+        // pointing at a different part can need a new reading now.
+        let file = book.bookFileURL
+        if format == .docx, stamp == "1.6.2" { return { _ in DOCXParser.usesRenamedParts(at: file) } }
         let earlier = earlierChange(of: book, stamp: stamp, through: step.before)
         guard reader(named: stamp, of: book) == step.before || earlier != nil else { return nil }
         // Capture the path, not the book. Do not open the source if an
         // earlier change already calls for a new reading.
-        let file = book.bookFileURL
-        return { earlier?($0) == true || EquationSource.contains(in: file, format: format) }
+        return {
+            earlier?($0) == true || EquationSource.contains(in: file, format: format)
+                || (format == .docx && DOCXParser.usesRenamedParts(at: file))
+        }
     }
 
     /// A book may have missed more than one update. Ask the previous

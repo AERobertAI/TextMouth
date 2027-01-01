@@ -103,8 +103,7 @@ package struct ExtractionReport: Equatable, Sendable {
 
     /// A listed part with no usable target is missing even without a path.
     mutating func noteBrokenReference(from source: String) {
-        let reason = "a listed part has no usable target" // l10n: no (a parser's damage reason)
-        noteUnreadPart(OfficePartPaths.relationshipsPath(ofPartAt: source), reason: reason)
+        noteUnreadPart(OfficePartPaths.relationshipsPath(ofPartAt: source), reason: OfficeRelationships.missingTarget)
     }
 
     /// A report of `chapterCount` chapters, `blankChapterCount` of them

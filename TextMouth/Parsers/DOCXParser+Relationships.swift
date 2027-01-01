@@ -33,8 +33,10 @@ package class DOCXRelationshipsParser: DOCXSAXParser {
         if stopIfCancelled(parser) { return }
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
         if localName == "Relationship" { // l10n: no (an XML element name, not interface text)
-            if let id = attributes["Id"], let target = attributes["Target"] { // l10n: no (an XML element name, not interface text)
-                relationships[id] = target
+            if let id = attributes["Id"] { // l10n: no (an XML attribute name)
+                // A declared relationship with no target is still a
+                // declaration. It rules out guessing a conventional part.
+                relationships[id] = attributes["Target"] // l10n: no (an XML attribute name)
                 if let type = attributes["Type"] { types[id] = type } // l10n: no (an XML attribute name, not interface text)
                 if attributes["TargetMode"] == "External" { externalIDs.insert(id) } // l10n: no (an XML attribute name, not interface text)
             }

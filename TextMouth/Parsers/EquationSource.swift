@@ -27,10 +27,8 @@ package enum EquationSource {
                     guard let data = try? package.part(path) else { return false }
                     return check(data, as: .office)
                 }
-                let parts = [DOCXParser.Part.document, DOCXParser.Part.footnotes, DOCXParser.Part.endnotes, DOCXParser.Part.comments]
-                if parts.contains(where: hasMath) { return true }
-                let links = try OfficeRelationships(of: DOCXParser.Part.document, in: package, damaged: { DOCXParserError.invalidArchive })
-                return links.parts(ofKinds: ["header", "footer"]).contains(where: hasMath)
+                let parts = try DOCXParser.Parts(in: package)
+                return parts.stories.contains(where: hasMath) || parts.links.parts(ofKinds: ["header", "footer"]).contains(where: hasMath)
             case .odt, .slides:
                 if DocumentSourceCheck.beginsAsMarkup(file) {
                     return try check(DocumentByteLimit.contents(of: file), as: .xml)

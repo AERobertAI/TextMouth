@@ -1369,6 +1369,57 @@ final class PagesUpgradeTests: XCTestCase {
         XCTAssertEqual(keptCopies(of: row), [])
     }
 
+    /// Word 1.6.2 never saw a footnote under another filename. Upgrade
+    /// just these packages once, preserving both places and a taken edit.
+    func testOnlyRenamedWordPartsNeedAReadingAfterEquations() async throws {
+        let body = docxDocumentXML(docxParagraph(docxRun("Fit the bolt before tightening the nut")
+            + #"<w:r><w:footnoteReference w:id="1"/></w:r>"#))
+        let notes = docxNotesXML(root: "footnotes", docxNote("footnote", id: 1, text: "Use a lock washer"))
+        let ordinary = try makeDOCXPackage(document: body, footnotes: notes)
+        XCTAssertFalse(DOCXParser.usesRenamedParts(at: ordinary))
+        let links = pptxRelationshipsXML([("notes", "footnotes", "../notes.xml")])
+        for edited in [false, true] {
+            let world = try makeIntegrationWorld("Pages Upgrade Named Word Notes \(edited)")
+            let file = try makeDOCXPackage(document: body, otherParts: [
+                DOCXParser.Part.documentRelationships: links, "notes.xml": notes
+            ])
+            let places = FixturePlaces(position: "bolt before", bookmark: "the nut", skippedHeading: nil)
+            let fixture = try makeBookBeforePages(
+                file: file, places: places, withPages: true,
+                changingText: { $0.replacingOccurrences(of: "\n\nUse a lock washer", with: "") },
+                recordingEdit: edited, stamp: "1.6.2", in: world
+            )
+            XCTAssertTrue(PageReaderVersions.isDueForPages(fixture.book))
+            await runBatch(in: world)
+            let row = try XCTUnwrap(world.library.bookByID(fixture.book.id))
+            let content = try MarkdownCacheService.loadFromCache(for: row)
+            XCTAssertEqual(content.chapters.contains { $0.text.contains("Use a lock washer") }, !edited)
+            if edited { XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), fixture.bytes) }
+            assertPlaces(of: row, areAt: places, in: content)
+            XCTAssertFalse(PageReaderVersions.isDueForPages(row))
+        }
+    }
+
+    /// A damaged part first discovered by the upgrade is no reason to
+    /// replace text the older reading already supplied.
+    func testNewlyNamedButBrokenNotesLeaveTheInstalledTextAlone() async throws {
+        let world = try makeIntegrationWorld("Pages Upgrade Broken Word Notes")
+        let story = docxParagraph(docxRun("Fit the bolt before tightening the nut")
+            + #"<w:r><w:footnoteReference w:id="1"/></w:r>"#)
+        let file = try makeDOCXPackage(document: docxDocumentXML(story), otherParts: [
+            DOCXParser.Part.documentRelationships: pptxRelationshipsXML([("notes", "footnotes", "/notes.xml")]),
+            "notes.xml": "<w:footnotes>"
+        ])
+        let places = FixturePlaces(position: "bolt before", bookmark: "the nut", skippedHeading: nil)
+        let earlier = try makeBookBeforePages(
+            file: file, places: places, withPages: true, changingText: { $0 + "\n\nUse a lock washer" }, stamp: "1.6.2", in: world
+        )
+        await runBatch(in: world)
+        let row = try XCTUnwrap(world.library.bookByID(earlier.book.id))
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: row)), earlier.bytes)
+        assertPlaces(of: row, areAt: places, in: try MarkdownCacheService.loadFromCache(for: row))
+    }
+
     /// A Word document whose pictures page reader 1.4.0 left out is read again
     /// at the next launch with their descriptions (DR35). Its places stay on
     /// their words: one in a paragraph that got a description, a bookmark at the

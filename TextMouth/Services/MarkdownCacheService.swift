@@ -607,9 +607,11 @@ enum MarkdownCacheService {
                 logIncompleteContent(report, of: book)
                 throw EPUBParserError.noReadableChapters(report)
             }
-            // An open book bypasses staged import. Refuse before writing,
-            // while the re-read can still put the earlier source back.
-            if batch?.isWebReload == true { try extracted.report.requireCompleteForReload() }
+            // An open book bypasses staged import. A Word reader upgrade
+            // can also discover damage behind a newly followed link.
+            // Protect the existing text before either writes anything.
+            let upgradingWord = book.format == .docx && batch != nil && !replacingEditedText && cacheExists(for: book)
+            if batch?.isWebReload == true || upgradingWord { try extracted.report.requireCompleteForReload() }
             if case .fileAskingFirst = source, extracted.report.pdf?.leavesTextsToChoose == true,
                let reading = heldReading(of: book, extracted, beside: earlierText, source: sourceFingerprint) {
                 throw PagesCameBackWithLess(reading: reading)
