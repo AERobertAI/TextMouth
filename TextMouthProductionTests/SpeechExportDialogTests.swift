@@ -1316,6 +1316,52 @@ final class SpeechExportDialogTests: XCTestCase {
         XCTAssertTrue(model.summary?.contains(Self.keptWords(2, of: 3)) == true, "\(String(describing: model.summary))")
     }
 
+    /// An expiry that is delivered once its export has ended stops nothing of the next one, which the same sheet's model
+    /// runs (B477): that export goes on to its file, and its end names no stop by iOS.
+    func testALateExpiryLeavesTheSameModelsNextExportAlone() async throws {
+        let (first, second) = (Gate(), Gate())
+        defer {
+            first.open()
+            second.open()
+        }
+        let writes = OSAllocatedUnfairLock(initialState: 0)
+        let synthesizer = FakeSpeechBufferSynthesizer(framesPerUnit: 1_000, beforeWrite: { utterance in
+            guard utterance.text.contains("Six") else { return }
+            let write = writes.withLock { count in
+                count += 1
+                return count
+            }
+            (write == 1 ? first : second).pass()
+        })
+        let dialog = try await makeDialog("Speech Session Late Expiry", synthesizer: synthesizer)
+        let model = dialog.model
+        checkOnlySpokenAudio(model)
+        let tasks = RecordedTasks()
+        let session = PhoneExportSession(tasking: tasks.tasking)
+        let stopped = ExportRun(of: model, through: session)
+        let isSpeaking = await eventually { writes.withLock { $0 } == 1 }
+        XCTAssertTrue(isSpeaking)
+        let late = try XCTUnwrap(tasks.expiry)
+        model.stop()
+        first.open()
+        let stoppedOutcome = try await end(of: stopped)
+        XCTAssertTrue(stoppedOutcome.wasCancelled)
+
+        let retry = ExportRun(of: model, through: session)
+        let speaksAgain = await eventually { writes.withLock { $0 } == 2 }
+        XCTAssertTrue(speaksAgain)
+        late()
+        // What the expiry sent to the main actor runs before this does.
+        await Task { @MainActor in }.value
+        second.open()
+        let outcome = try await end(of: retry)
+
+        XCTAssertTrue(BookExportModel.didEverything(outcome), "the earlier export's expiry stopped this one")
+        XCTAssertEqual(tasks.begun.count, 2)
+        let ended = await eventually { tasks.task.finishes == [false, true] }
+        XCTAssertTrue(ended, "the tasks' ends were \(tasks.task.finishes)")
+    }
+
     /// An export of no spoken audio asks for no task: it takes seconds, and the background task every export holds
     /// is enough. One that cannot start, for want of a folder, asks for none either.
     func testAnExportWithoutSpokenAudioOrWithoutAFolderAsksForNoTask() async throws {
@@ -2003,9 +2049,12 @@ final class RecordedTasks: Sendable {
         }
     }
 
+    /// The expiration handler of the last task begun, for a test that runs it late.
+    var expiry: (@Sendable () -> Void)? { asked.withLock { $0.expire } }
+
     /// The system expires the task: the expiration handler runs.
     func expire() {
-        asked.withLock { $0.expire }?()
+        expiry?()
     }
 }
 

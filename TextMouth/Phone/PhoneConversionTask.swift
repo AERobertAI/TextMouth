@@ -28,8 +28,12 @@ final class PhoneConversionTask {
         switch step {
         case .began(let bookID):
             let first = update(for: conversion)
-            handle = tasking.begin(first.title, first.subtitle) { [weak self] in
-                Task { @MainActor in self?.stop(bookID) }
+            // The end can arrive late, when the listener has cancelled and
+            // pressed Play again: it cancels only the conversion under way
+            // now, never the next one of the same book (B477).
+            let cancel = conversion.cancelAction { [stop] in stop(bookID) }
+            handle = tasking.begin(first.title, first.subtitle) {
+                Task { @MainActor in cancel() }
             }
         case .moved:
             handle?.update(update(for: conversion))
