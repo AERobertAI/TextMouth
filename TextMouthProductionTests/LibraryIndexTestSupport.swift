@@ -3,8 +3,10 @@ import XCTest
 
 /// The ways a library index fixture can be damaged (TODO S01).
 enum LibraryIndexDamage {
-    /// Cut off halfway, as a crash or a full disk can leave a file.
+    /// Cut off before its books, as a crash or a full disk can leave a file: nothing in it can be read.
     case truncated
+    /// Cut off among its books, the far longest part of a real one: what stands before them can be read (FU132).
+    case cutAmongItsBooks
     /// Well-formed JSON in a layout this version cannot read, as a newer
     /// TextMouth could write: its books is an object, not an array. (A book
     /// in a format this version does not know no longer makes an index
@@ -174,7 +176,9 @@ struct LibraryIndexSandbox {
         let intact = try encoded(library)
         switch damage {
         case .truncated:
-            return intact.prefix(intact.count / 2)
+            return intact.prefix(try booksPlace(in: intact).lowerBound / 2)
+        case .cutAmongItsBooks:
+            return intact.prefix((try booksPlace(in: intact).upperBound + intact.count) / 2)
         case .unreadableLayout:
             var index = try XCTUnwrap(JSONSerialization.jsonObject(with: intact) as? [String: Any])
             // An object where the array of books was.
@@ -183,6 +187,18 @@ struct LibraryIndexSandbox {
         case .unreadable:
             return intact
         }
+    }
+
+    /// Where the books of `index` begin: the comma before them through their opening bracket.
+    private static func booksPlace(in index: Data) throws -> Range<Data.Index> {
+        try XCTUnwrap(index.range(of: Data(",\"books\":[".utf8)))
+    }
+
+    /// `index`, as `encodedIndex(_:)` gives it, with its books where every version before 0.6.22 wrote them: first, by the
+    /// alphabet (FU132).
+    static func booksFirst(in index: Data) throws -> Data {
+        let comma = try booksPlace(in: index).lowerBound
+        return Data("{".utf8) + index[(comma + 1)..<(index.count - 1)] + Data(",".utf8) + index[1..<comma] + Data("}".utf8)
     }
 
     /// JSON reserialized with sorted keys, so two encodings of the same index

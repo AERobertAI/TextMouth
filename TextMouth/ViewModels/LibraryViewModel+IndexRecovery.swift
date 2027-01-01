@@ -167,7 +167,9 @@ enum LibraryIndexRecoveryOutcome: Equatable {
 /// read from its bytes on their own (FR09, B98, V03). A part of the index in
 /// a layout this version cannot read (one folder, or its list of books when
 /// it is not a list) makes the whole index unreadable but leaves these
-/// readable; an index cut short, or not JSON at all, gives none. A single
+/// readable, and so does a cut among the books, which stand last (FU132,
+/// `Library.BooksLast`); an index cut off before them, or not JSON at all,
+/// gives none. A single
 /// book entry this version cannot read, damaged or in a format a later
 /// version wrote, no longer makes the index unreadable: its row is kept as it
 /// is, unshown (V03, `Library.unreadableRows`).
@@ -201,7 +203,10 @@ struct SalvagedLibraryArrangement: Equatable {
     /// or from nothing, when no copy of it could be read, which gives
     /// neither part.
     static func read(from data: Data?) -> SalvagedLibraryArrangement {
-        guard let data, let fields = try? LibraryPersistenceService.makeIndexDecoder().decode(Fields.self, from: data) else {
+        let decoder = LibraryPersistenceService.makeIndexDecoder()
+        guard let data, let fields = [data, Library.BooksLast.arrangement(before: data)].firstResult({ part in
+            part.flatMap { try? decoder.decode(Fields.self, from: $0) }
+        }) else {
             return SalvagedLibraryArrangement(readingList: nil, sortSettings: nil, unread: [.readingList, .sortSettings])
         }
         return SalvagedLibraryArrangement(

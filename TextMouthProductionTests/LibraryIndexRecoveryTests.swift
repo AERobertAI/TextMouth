@@ -584,11 +584,12 @@ final class LibraryIndexRecoveryTests: XCTestCase {
 
     // MARK: - The Reading List and the Sort Settings (FR09)
 
-    /// Rebuild Library Index keeps the reading list and the sort settings
-    /// of an index that cannot be read as a whole but still holds them
-    /// readably: the library shown while recovering has them, the books
-    /// adopted from their records keep their places on the list, and the
-    /// rebuilt index saves them, with nothing said to be lost.
+    /// Rebuild Library Index keeps the reading list, the sort settings, and
+    /// the folders' IDs of an index that cannot be read as a whole but still
+    /// holds them readably, as one cut off among its books does (FU132): the
+    /// library shown while recovering has them, the books adopted from their
+    /// records keep their places on the list, and the rebuilt index saves
+    /// them, with nothing said to be lost.
     @MainActor
     func testRebuildKeepsTheReadingListAndSortSettingsAnUnreadableIndexStillHolds() throws {
         let shelf = uniqueFolderName("Recovery Shelf")
@@ -597,28 +598,32 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         var index = indexHolding(first)
         index.books.append(second)
         index.readingList = ReadingList(bookIDs: [second.id, first.id], continuation: .playBookAbove, skipsFinished: false)
-        try sandbox.stage(.unreadableLayout, of: index, at: sandbox.indexURL)
-        let model = LibraryViewModel(initializeServices: false)
-        model.loadLibraryIndex()
+        for damage in [LibraryIndexDamage.unreadableLayout, .cutAmongItsBooks] {
+            try sandbox.stage(damage, of: index, at: sandbox.indexURL)
+            let model = LibraryViewModel(initializeServices: false)
+            model.loadLibraryIndex()
 
-        XCTAssertEqual(model.indexRecovery?.arrangementNotKept, [])
-        XCTAssertEqual(model.library.readingList, index.readingList)
-        XCTAssertEqual(model.readingListBooks.map(\.id), [second.id, first.id])
-        XCTAssertEqual(model.library.folderSortSettings[shelf], index.folderSortSettings[shelf])
+            XCTAssertEqual(model.indexRecovery?.arrangementNotKept, [], "\(damage)")
+            XCTAssertEqual(model.library.readingList, index.readingList, "\(damage)")
+            XCTAssertEqual(model.readingListBooks.map(\.id), [second.id, first.id], "\(damage)")
+            XCTAssertEqual(model.library.folderSortSettings[shelf], index.folderSortSettings[shelf], "\(damage)")
+            XCTAssertEqual(model.feedFolderPath(forFolderID: index.folders[0].id), shelf, "\(damage)")
 
-        let outcome = model.rebuildLibraryIndex()
+            let outcome = model.rebuildLibraryIndex()
 
-        guard case .rebuilt(_, _, let notKept) = outcome else { return XCTFail("\(outcome)") }
-        XCTAssertEqual(notKept, [])
-        XCTAssertFalse(outcome.message.contains("could not read"), outcome.message)
-        let written = try XCTUnwrap(LibraryPersistenceService.load().library)
-        XCTAssertEqual(written.readingList, index.readingList)
-        XCTAssertEqual(written.folderSortSettings[shelf], index.folderSortSettings[shelf])
+            guard case .rebuilt(_, _, let notKept) = outcome else { return XCTFail("\(damage): \(outcome)") }
+            XCTAssertEqual(notKept, [], "\(damage)")
+            XCTAssertFalse(outcome.message.contains("could not read"), outcome.message)
+            let written = try XCTUnwrap(LibraryPersistenceService.load().library)
+            XCTAssertEqual(written.readingList, index.readingList, "\(damage)")
+            XCTAssertEqual(written.folderSortSettings[shelf], index.folderSortSettings[shelf], "\(damage)")
+            XCTAssertEqual(written.folders.first { $0.fullPath == shelf }?.id, index.folders[0].id, "\(damage)")
+        }
     }
 
-    /// An index cut short holds nothing that can be read: the library shown
-    /// starts with no reading list and no sort settings, and Rebuild
-    /// Library Index says it could not read either.
+    /// An index cut off before its books holds nothing that can be read: the
+    /// library shown starts with no reading list and no sort settings, and
+    /// Rebuild Library Index says it could not read either.
     @MainActor
     func testRebuildSaysWhatItCouldNotReadInAnIndexCutShort() throws {
         let shelf = uniqueFolderName("Recovery Shelf")
@@ -900,6 +905,53 @@ final class LibraryIndexRecoveryTests: XCTestCase {
         XCTAssertEqual(someFolders.folders.map(\.id), [book])
         XCTAssertFalse(someFolders.hasEveryFolder)
         XCTAssertEqual(someFolders.unread, [])
+    }
+
+    /// Wherever library.json is cut off or overwritten, it gives back every folder with its ID, the sort settings, the
+    /// Reading List, and a later TextMouth's sections, or nothing, and from its first book on always all of them (FU132).
+    /// The whole file holds the library that was saved, whatever the names in it look like.
+    func testAnIndexCutOffAnywhereGivesItsWholeArrangementOrNothing() throws {
+        let names = ["Atlas", "\"books\":[", ",\"books\":[{", "]}", "a\\", "Bücher 📚", "{\"folders\":[", "Zoo"]
+        for seed in 1...60 {
+            var random = SyncSeededGenerator(seed: UInt64(seed))
+            /// Some of the names, in any order.
+            func some() -> [String] { Array(names.shuffled(using: &random).prefix(.random(in: 0...5, using: &random))) }
+            var library = Library()
+            library.folders = some().map { BookFolder(name: $0, dateCreated: Date(timeIntervalSince1970: 1_700_000_000)) }
+            library.books = some().map { Book(title: $0, format: .txt, filePath: "/\($0)", md5Hash: "", folderPath: $0) }
+            for name in some() { library.folderSortSettings[name] = FolderSortSetting(sortField: .author, sortAscending: .random(using: &random)) }
+            library.readingList = ReadingList(bookIDs: library.books.map(\.id).filter { _ in .random(using: &random) }, continuation: .stop)
+            if .random(using: &random) { library.unknownKeys = UnknownKeys(["aLater": .array([.null]), "zLater": .string("]}")]) }
+            library.unreadableRows = library.books.isEmpty ? [] : try rowsOfALaterTextMouth(random.next() % 2)
+
+            let file = Library.IndexNumber.added(7, to: try LibraryPersistenceService.encodedIndex(library))
+            let whole = try LibraryPersistenceService.decodeIndex(from: file)
+            XCTAssertEqual(whole.books.map(\.title), library.books.map(\.title), "seed \(seed)")
+            XCTAssertEqual(whole.unreadableRows, library.unreadableRows, "seed \(seed)")
+            let arrangement = SalvagedLibraryArrangement.read(from: file)
+            XCTAssertEqual(arrangement.folders, library.folders, "seed \(seed)")
+            XCTAssertEqual(arrangement.sortSettings, library.folderSortSettings, "seed \(seed)")
+            XCTAssertEqual(arrangement.readingList, library.readingList, "seed \(seed)")
+            XCTAssertEqual(arrangement.unknownSections, library.unknownKeys, "seed \(seed)")
+
+            guard !library.books.isEmpty else { continue }
+            var cut = arrangement
+            cut.unreadableRows = nil
+            let nothing = SalvagedLibraryArrangement.read(from: nil)
+            let firstBook = try XCTUnwrap(file.range(of: Data(",\"books\":[{".utf8))).upperBound - 1
+            for end in stride(from: 0, to: file.count, by: .random(in: 1...9, using: &random)) {
+                let expected = end < firstBook ? nothing : cut
+                XCTAssertEqual(SalvagedLibraryArrangement.read(from: file.prefix(end)), expected, "seed \(seed), cut off at \(end)")
+            }
+            let overwritten = file.prefix(firstBook) + Data(count: file.count - firstBook)
+            XCTAssertEqual(SalvagedLibraryArrangement.read(from: overwritten), cut, "seed \(seed), overwritten")
+        }
+    }
+
+    /// `count` rows that only a later TextMouth can read.
+    private func rowsOfALaterTextMouth(_ count: UInt64) throws -> [UnreadableLibraryRow] {
+        let index = Data("{\"books\":[\(Array(repeating: "{\"format\":\"later\"}", count: Int(count)).joined(separator: ","))],\"folders\":[]}".utf8)
+        return try LibraryPersistenceService.decodeIndex(from: index).unreadableRows
     }
 
     /// Each part of the arrangement comes from the session when the session

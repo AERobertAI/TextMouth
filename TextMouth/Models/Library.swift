@@ -498,6 +498,33 @@ struct Library: Codable, Equatable, KeepsUnknownKeys {
         }
     }
 
+    /// The place of library.json's books (FU132): after everything else but the file's number. A file that was cut off then
+    /// still has what no book's record holds: the folders with the IDs that feeds and the sync know them by, the sort
+    /// settings, the Reading List, and a later TextMouth's sections.
+    enum BooksLast {
+        /// The books' member up to its first row. Inside a string its quotes would be escaped.
+        private static let opening = Data("\"\(CodingKeys.books.rawValue)\":[".utf8)
+
+        /// `index`, a library encoded with its keys sorted, with the books moved behind the rest. `arrangement` is the same
+        /// library encoded without books: the two differ in what its brackets hold and in nothing else. Without books, or
+        /// should they differ elsewhere, `index` stays as it is, which every version reads just as well.
+        static func moved(in index: Data, arrangement: Data) -> Data {
+            let rows = zip(index, arrangement).prefix { $0 == $1 }.count
+            let books = rows - opening.count, rest = arrangement.dropFirst(rows + 1)
+            guard books > 0, index[books..<rows] == opening, rest.first == UInt8(ascii: ","), index.suffix(rest.count) == rest else {
+                return index
+            }
+            return index[..<books] + rest.dropFirst().dropLast() + Data(",".utf8)
+                + index[books..<(index.count - rest.count)] + Data("}".utf8)
+        }
+
+        /// What `file`, a library.json that can't be read as a whole, holds before its books, as JSON of its own. Nil for one
+        /// that was cut off before them, and for one from before 0.6.22, whose books came first.
+        static func arrangement(before file: Data) -> Data? {
+            file.range(of: Data(",".utf8) + opening).map { file[..<$0.lowerBound] + Data("}".utf8) }
+        }
+    }
+
     /// The names of library.json's sections that this version knows. Not
     /// private: the salvage of an index that cannot be read as a whole
     /// keeps every other section too (`SalvagedLibraryArrangement`).

@@ -661,8 +661,13 @@ enum LibraryPersistenceService {
     /// feed indexes' are, because `Library.folderSortSettings` is a
     /// dictionary, whose order can differ between two equal ones, and a
     /// save that changed nothing writes nothing (`writeLibraryFileIfChanged`).
+    /// Only the books stand last (`Library.BooksLast`).
     static func encodedIndex(_ library: Library) throws -> Data {
-        try StoredJSON.encoder(.sortedKeys, isoDates: true).encode(library)
+        let encoder = StoredJSON.encoder(.sortedKeys, isoDates: true)
+        var arrangement = library
+        arrangement.books = []
+        arrangement.unreadableRows = []
+        return try Library.BooksLast.moved(in: encoder.encode(library), arrangement: encoder.encode(arrangement))
     }
 
     // MARK: - Feed Indexes (FR11)
