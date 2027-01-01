@@ -609,17 +609,28 @@ final class ReaderViewModel: ObservableObject {
     /// started audio over the end sound (`isWhereAmISpeakingOrSoundingItsEnd`).
     /// Accessed from the WhereAmI extension.
     var isWhereAmIEndSoundPlaying = false
-    /// Whether a Play pressed while a Where Am I announcement spoke waits
-    /// for the announcement to end to start the book
-    /// (`startPlayHeldByWhereAmI()`): for a book the announcement had not
-    /// paused (one paused or stopped before it), or for the one it paused,
-    /// should the system cancel the announcement rather than let it resume
-    /// the book (`holdPlayForWhereAmI()`). Set by the Play, and cleared as
-    /// the book starts or resumes, as the announcement ends by itself, is
-    /// pressed away, or is cancelled by the system, or by a pause, a stop,
-    /// or Play/Pause, which leave the book as it was (REV11). Accessed from
-    /// the WhereAmI and Playback extensions.
-    var isPlayHeldByWhereAmI = false
+
+    /// Whose Play waits for the announcement. The listener's own press
+    /// stands even if a timer set during the same words is cancelled.
+    enum HeldPlay {
+        case listener
+        case sleepTimer(generation: Int)
+    }
+
+    /// Cleared on start or resume, Pause, Stop and Play/Pause (REV11).
+    var playHeldByWhereAmI: HeldPlay?
+
+    /// A cancelled or replaced timer loses its Play immediately, even
+    /// during the end sound, when the reader still decides whether it
+    /// counts as playing (`whereAmIWillPlayBook`).
+    var isPlayHeldByWhereAmI: Bool {
+        switch playHeldByWhereAmI {
+        case .listener: true
+        case .sleepTimer(let generation): canPlayForSleepTimer(generation: generation)
+        case nil: false
+        }
+    }
+
     /// Whether the chapter about to play, whose files finished downloading
     /// while a Where Am I announcement spoke (FR02), or whose package's move
     /// ended while one spoke with its audio set aside for the move, waits

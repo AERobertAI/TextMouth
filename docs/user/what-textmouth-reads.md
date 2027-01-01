@@ -77,6 +77,7 @@ It saves any text you edited in Kept Copies before replacing it.
 
 - This covers Word documents (.docx) and Word templates and macro documents (.dotx, .docm, .dotm), which are read the same way and listed as Word documents.
 - No part of a macro project is read, and no macro ever runs.
+- The main text and the notes are found by the document's own links, also where a program gave those parts other names than Word does.
 - A line ended with Shift-Return stays a line of its own.
 - A Word [equation](#equations) stays in its sentence or on a line of its own, with any number beside it.
 

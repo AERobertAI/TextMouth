@@ -11,8 +11,8 @@ import Foundation
 /// so a person who pauses and moves to it hears the sentence just spoken
 /// first. A heading is a sentence of its own (B158): the passage starts with
 /// it while the place is in it, and past it with the sentence spoken since.
-/// It holds up to the Mac's 20,000 characters, and ends on a whole word by
-/// the Mac's own rule (`VisibleTextWindowPolicy`).
+/// It shows up to the Mac's 20,000 UTF-16 units, keeping whole characters
+/// and ending on a whole word where possible (`VisibleTextWindowPolicy`).
 enum PhonePassagePolicy {
     /// What happened, that may change the passage.
     enum Event: Equatable, Sendable {
@@ -164,83 +164,216 @@ enum PhonePassagePolicy {
     }
 
     /// The passage of `text` for a reading position at `offset`, as UTF-16
-    /// offsets: from the start of the sentence holding `offset`, at most
-    /// `maximumLength` long, ending on a whole word. A sentence too long for
-    /// the passage to reach `offset` (Thai marks no sentence's end) is shown
-    /// from `offset` itself, or a page turn into it would never get further.
-    static func passage(in text: String, at offset: Int, maximumLength: Int) -> Range<Int> {
+    /// offsets. It starts at the sentence holding `offset`. Only excess
+    /// white space or an indivisible character may take the range past
+    /// `maximumLength` (`Page.visibleText`). A sentence too long for
+    /// the passage to reach `offset` is shown from the place itself. That
+    /// holds for a transcript's own sentences too, even after Edit Text.
+    static func passage(
+        in text: String, at offset: Int, maximumLength: Int, transcriptStart: (Int) -> Int? = { _ in nil }
+    ) -> Range<Int> {
         let length = text.utf16Length
         guard length > 0, maximumLength > 0 else { return 0..<0 }
-        let place = min(max(offset, 0), length)
-        let shown = passage(in: text, from: ReaderViewModel.sentenceStart(in: text, before: place), maximumLength: maximumLength)
-        return place < length && place >= shown.upperBound
-            ? passage(in: text, from: place, maximumLength: maximumLength)
-            : shown
+        let index = text.index(atUTF16Offset: min(offset, length - 1))
+        let place = text.utf16Offset(of: index)
+        let start = transcriptStart(place) ?? ReaderViewModel.sentenceStart(in: text, before: place)
+        let shown = passage(in: text, from: start, maximumLength: maximumLength, transcriptStart: transcriptStart)
+        guard place >= shown.upperBound else { return shown }
+        // A jump to the end of a long sentence may land past its last word.
+        // Show the same ending Previous would find from the chapter after.
+        guard ReaderViewModel.hasSpeakableText(text[index...]) else {
+            return passage(in: text, endingAt: length, maximumLength: maximumLength)
+        }
+        return passage(in: text, from: place, maximumLength: maximumLength, transcriptStart: transcriptStart)
     }
 
     /// The passage of `text` that begins at `start`.
-    private static func passage(in text: String, from start: Int, maximumLength: Int) -> Range<Int> {
+    private static func passage(
+        in text: String, from start: Int, maximumLength: Int, transcriptStart: (Int) -> Int?
+    ) -> Range<Int> {
         let length = text.utf16Length
         guard length - start > maximumLength else { return start..<length }
         // The Mac's window, cut from the passage's start: a window around its
         // first character begins there, and its end moves back to a whole
         // word, as the Mac's does. One character past the limit is enough for
-        // it to see the cut's two sides.
+        // it to see the cut's two sides. Include the whole character at
+        // the cut, even if a single emoji is longer than the limit.
         let sliceStart = text.index(atUTF16Offset: start)
-        let sliceEnd = text.index(atUTF16Offset: start + maximumLength + 1)
+        let limit = text.index(atUTF16Offset: start + maximumLength)
+        let sliceEnd = text.index(after: limit)
         let slice = String(text[sliceStart..<sliceEnd])
         let window = VisibleTextWindowPolicy.bounds(in: slice, around: 0, maximumLength: maximumLength)
-        return start..<(start + window.upperBound)
-    }
-
-    /// The passage at `offset` of a text that may know its own sentences, as a
-    /// transcript does: from `sentenceStart`, where that sentence begins,
-    /// whatever marks stand between the sentences. With none given, the marks
-    /// say where it begins.
-    static func passage(in text: String, at offset: Int, sentenceStart: Int?, maximumLength: Int) -> Range<Int> {
-        guard let sentenceStart, maximumLength > 0 else {
-            return passage(in: text, at: offset, maximumLength: maximumLength)
-        }
-        return passage(in: text, from: sentenceStart, maximumLength: maximumLength)
-    }
-
-    /// Where the passage after or before one showing `shown` of chapter
-    /// `chapter` begins, for paging through Book content across chapters:
-    /// the next passage starts at the words after this one, or at the next
-    /// chapter with words in it; the previous one a passage's length before this
-    /// one's start, or at the last passage of the chapter with words before.
-    /// Nil at either end of the book.
-    ///
-    /// - Parameters:
-    ///   - chapters: Every chapter's text, in order.
-    ///   - chapter: The chapter shown.
-    ///   - shown: The passage shown, as UTF-16 offsets in that chapter.
-    ///   - forward: Whether to page forward.
-    ///   - maximumLength: The longest a passage is.
-    static func pageTarget(
-        chapters: [String],
-        chapter: Int,
-        shown: Range<Int>,
-        forward: Bool,
-        maximumLength: Int
-    ) -> (chapter: Int, offset: Int)? {
-        guard chapters.indices.contains(chapter) else { return nil }
-        let hasWords: (Int) -> Bool = { !chapters[$0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-        if forward {
-            // Past the blank line this one ends before, which belongs to the
-            // sentence above it: that would begin the next passage again.
-            let text = chapters[chapter]
-            if let words = text[text.index(atUTF16Offset: shown.upperBound)...].firstIndex(where: { !$0.isWhitespace }) {
-                return (chapter: chapter, offset: text.utf16Offset(of: words))
+        // Keep the separator on this page when it fits. The next one can
+        // then begin with a word without dropping space from the text.
+        let cut = text.index(atUTF16Offset: start + window.upperBound)
+        let end = text[cut..<limit].firstIndex(where: { !$0.isWhitespace }) ?? limit
+        var edge = max(end, text.index(after: sliceStart))
+        // A run of breaks can fill the window. Fit it once more from
+        // the first word, keeping the breaks on the same page.
+        if !ReaderViewModel.hasSpeakableText(text[sliceStart..<edge]),
+           let word = text[edge...].firstIndex(where: { !$0.isWhitespace }) {
+            if word >= limit {
+                let words = passage(
+                    in: text, from: text.utf16Offset(of: word), maximumLength: maximumLength, transcriptStart: transcriptStart
+                )
+                return start..<words.upperBound
             }
-            let next = chapters.indices.dropFirst(chapter + 1).first(where: hasWords)
-            return next.map { (chapter: $0, offset: 0) }
+            // Only the preferred paragraph break left the page blank.
+            edge = limit
         }
-        if shown.lowerBound > 0 {
-            return (chapter: chapter, offset: max(0, shown.lowerBound - maximumLength))
+        let boundary = text.utf16Offset(of: edge)
+        // Fit whole transcript entries by shortening this page, never by
+        // rewinding the next. Within one long entry, keep the word cut,
+        // even if this page starts in the space before the entry.
+        if let entry = transcriptStart(boundary), entry > start, entry < boundary,
+           ReaderViewModel.hasSpeakableText(text[sliceStart..<text.index(atUTF16Offset: entry)]) {
+            return start..<entry
         }
-        let before = chapters.indices.prefix(chapter).last(where: hasWords)
-        return before.map { (chapter: $0, offset: max(0, chapters[$0].utf16Length - maximumLength)) }
+        guard let share = sharingWord(
+            with: text[edge...], maximumLength: maximumLength, from: text[sliceStart..<edge].reversed()
+        ) else { return start..<length }
+        return start..<(boundary - share)
+    }
+
+    /// Fit a window against the end of a chapter or the start of the page
+    /// shown. Only the preceding page and one extra character are needed.
+    private static func passage(in text: String, endingAt edge: Int, maximumLength: Int) -> Range<Int> {
+        guard edge > maximumLength else { return 0..<edge }
+        let start = text.index(atUTF16Offset: edge - maximumLength - 1)
+        let end = text.index(atUTF16Offset: edge)
+        let slice = String(text[start..<end])
+        let window = VisibleTextWindowPolicy.bounds(in: slice, around: slice.utf16Length, maximumLength: maximumLength)
+        let raw = text.utf16Offset(of: start) + window.lowerBound
+        var first = min(text.index(atUTF16Offset: raw), text.index(before: end))
+        // As going forwards, fit against a word if the breaks alone fill
+        // the window. The second window necessarily includes that word.
+        if !ReaderViewModel.hasSpeakableText(text[first..<end]),
+           let word = text[..<first].lastIndex(where: { !$0.isWhitespace }) {
+            if word <= start {
+                let words = passage(in: text, endingAt: text.utf16Offset(of: text.index(after: word)), maximumLength: maximumLength)
+                return words.lowerBound..<edge
+            }
+            first = text.index(after: start)
+        }
+        let offset = text.utf16Offset(of: first)
+        guard let share = sharingWord(
+            with: text[..<first].reversed(), maximumLength: maximumLength, from: text[first..<end]
+        ) else { return 0..<edge }
+        return (offset + share)..<edge
+    }
+
+    /// Look outward from the cut in either direction. The adjacent page
+    /// needs a word if it holds just breaks, or if its first character
+    /// cannot fit after them. In the latter case the breaks can continue
+    /// onto one more page, so there's room for a whole word here.
+    private static func sharingWord(
+        with rest: some Sequence<Character>, maximumLength: Int, from page: some Sequence<Character>
+    ) -> Int? {
+        var room = maximumLength
+        for character in rest {
+            if !character.isWhitespace {
+                guard room > 0, room < maximumLength, character.utf16.count > room else { return 0 }
+                return unitsToShare(from: page, room: maximumLength) ?? 0
+            }
+            room -= character.utf16.count
+        }
+        return room == maximumLength ? 0 : unitsToShare(from: page, room: room)
+    }
+
+    /// Share a whole word only if another remains. A lone word gives
+    /// one character. Nil keeps the breaks here if none can be shared.
+    private static func unitsToShare(from page: some Sequence<Character>, room: Int) -> Int? {
+        guard room > 0 else { return nil }
+        var units = 0
+        var oneCharacter = 0
+        var pastWord = false
+        for character in page {
+            if character.isWhitespace, oneCharacter > 0 {
+                pastWord = true
+                continue
+            }
+            if pastWord { return units }
+            units += character.utf16.count
+            if units > room { return oneCharacter == 0 ? nil : oneCharacter }
+            if !character.isWhitespace, oneCharacter == 0 { oneCharacter = units }
+        }
+        return oneCharacter == units ? nil : oneCharacter
+    }
+
+    /// Just the position, never a copy of the words, for a page already seen.
+    struct Page: Equatable {
+        let chapter: Int
+        let range: Range<Int>
+
+        /// Preserve all separators in the page history. If the padding
+        /// alone would need another page, leave it out of the text view.
+        /// The slice's indices still name the words in the chapter.
+        func visibleText(in text: String, maximumLength: Int) -> Substring {
+            let page = text[text.index(atUTF16Offset: range.lowerBound)..<text.index(atUTF16Offset: range.upperBound)]
+            guard range.count > maximumLength,
+                  let first = page.firstIndex(where: { !$0.isWhitespace }),
+                  let last = page.lastIndex(where: { !$0.isWhitespace }) else { return page }
+            return page[first...last]
+        }
+    }
+
+    /// One run of turns from a reading place. A word or paragraph can make
+    /// a page shorter than the limit. Remember its actual edges in either
+    /// direction so undoing a turn neither skips it nor rereads part of it.
+    struct Paging {
+        private var earlier: [Page] = []
+        private var later: [Page] = []
+
+        /// Reuse a known page or extend the run at its edge. The view gives
+        /// us a lazy collection, so only the chapters we visit need text.
+        /// At a cut through a timed entry, `transcriptStart` gives its start
+        /// going forward and the following entry's start going back.
+        /// No page past either end means VoiceOver should stop Read All there.
+        mutating func turn<Chapters: RandomAccessCollection<String>>(
+            from page: Page, forward: Bool, chapters: Chapters, maximumLength: Int,
+            transcriptStart: (Int, Int) -> Int? = { _, _ in nil }
+        ) -> Page? where Chapters.Index == Int {
+            guard chapters.indices.contains(page.chapter), maximumLength > 0 else { return nil }
+            let known = forward ? later.popLast() : earlier.popLast()
+            guard let target = known ?? adjacent(
+                to: page, forward: forward, chapters: chapters, maximumLength: maximumLength, transcriptStart: transcriptStart
+            ) else { return nil }
+            if forward { earlier.append(page) } else { later.append(page) }
+            return target
+        }
+
+        /// A new page starts where the one shown ends, or ends where it
+        /// starts. Cross only chapters without words, just as Play does.
+        private func adjacent<Chapters: RandomAccessCollection<String>>(
+            to page: Page, forward: Bool, chapters: Chapters, maximumLength: Int,
+            transcriptStart: (Int, Int) -> Int?
+        ) -> Page? where Chapters.Index == Int {
+            var chapter = page.chapter
+            var text = chapters[chapter]
+            var edge = forward ? page.range.upperBound : page.range.lowerBound
+            let cut = text.index(atUTF16Offset: edge)
+            let rest = forward ? text[cut...] : text[..<cut]
+            if !ReaderViewModel.hasSpeakableText(rest) {
+                repeat {
+                    chapter += forward ? 1 : -1
+                    guard chapters.indices.contains(chapter) else { return nil }
+                    text = chapters[chapter]
+                } while !ReaderViewModel.hasSpeakableText(text)
+                edge = forward ? 0 : text.utf16Length
+            }
+            if forward {
+                let range = passage(in: text, from: edge, maximumLength: maximumLength) { transcriptStart(chapter, $0) }
+                return Page(chapter: chapter, range: range)
+            }
+            let range = passage(in: text, endingAt: edge, maximumLength: maximumLength)
+            // Leave a partial entry for the preceding page if a whole one
+            // follows it. A single long entry still advances by the word cut.
+            if range.lowerBound > 0, let entry = transcriptStart(chapter, range.lowerBound),
+               entry > range.lowerBound, entry < edge {
+                return Page(chapter: chapter, range: entry..<edge)
+            }
+            return Page(chapter: chapter, range: range)
+        }
     }
 
     /// What a page turn does to the reading place and to the text.

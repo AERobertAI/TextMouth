@@ -117,6 +117,9 @@ final class RecordingEndToEndTests: XCTestCase {
         let saved = try await save(take, "Ridge Survey", folderPath, .delete) { _ in }
 
         XCTAssertTrue(saved.lacksSound, "nobody was told that two seconds are missing")
+        XCTAssertTrue(saved.lacksMarkers, "the second marker is past the short encoding")
+        let found = await RecordingTakeFiles.readLeftBehind(in: takes)
+        XCTAssertEqual(found.first { $0.url.lastPathComponent == url.lastPathComponent }?.take?.markers, take.markers)
         let package = saved.book.tmbDirectory
         let kept = package.appendingPathComponent(BookOrigin.originalTakeFileName)
         XCTAssertEqual(try Data(contentsOf: kept), recorded, "the only whole copy of the recording is gone")
@@ -128,6 +131,110 @@ final class RecordingEndToEndTests: XCTestCase {
         library.sweepAudioOriginalsInBackground(now: Date().addingTimeInterval(400 * 24 * 60 * 60)) { _ in swept.fulfill() }
         await fulfillment(of: [swept], timeout: 20)
         XCTAssertEqual(try Data(contentsOf: kept), recorded, "a sweep deleted the only whole copy of the recording")
+    }
+
+    /// B479. The chapter writer fails after the audio is complete. Keep the
+    /// playable book, speak the loss and offer the original both now and on
+    /// reopening, even with no originals kept in the library.
+    @MainActor
+    func testFailedChapterTrackLeavesEveryMarkerForAnotherSave() async throws {
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library()
+        let save = RecordingWindowModel.librarySaver(library, writingChaptersWith: { _, _, _, _, _ in
+            throw CocoaError(.fileWriteOutOfSpace)
+        })
+        let harness = try RecordingWindowHarness(test: self, savingWith: save)
+        let model = harness.model
+        AudioOriginalPolicy.choicePreference.write(.delete, to: harness.store)
+        model.folderPath = folderPath
+        model.title = "Field notes"
+        await model.record()
+        await harness.backend.record(seconds: 0.5)
+        await model.togglePause()
+        await model.addMarker()
+        await model.togglePause()
+        await harness.backend.record(seconds: 1)
+        await model.addMarker()
+        await harness.backend.record(seconds: 0.5)
+        await model.stop()
+
+        guard case .saved(let book) = model.phase else { return XCTFail("\(model.phase)") }
+        let playable = try await AVURLAsset(url: book.bookFileURL).load(.isPlayable)
+        XCTAssertTrue(playable)
+        XCTAssertEqual(try XCTUnwrap(book.audioDuration), 2, accuracy: 0.1)
+        XCTAssertNil(try BookOrigin.load(fromPackage: book.tmbDirectory)?.originalTake)
+        let warning = "Saved Recording as Field notes. The audiobook is missing markers. "
+            + "You can find the recording with its markers under Recovered recordings."
+        XCTAssertEqual(model.status, warning)
+        XCTAssertEqual(harness.announcements.sentences.last, warning)
+        XCTAssertEqual(model.recoveredTakes.map(\.markers), [[0.5, 1.5]])
+        XCTAssertTrue(model.canHandleRecoveredTakes)
+        model.windowClosed()
+
+        // A new window reads from disk alone. Its second save writes a
+        // real track. Only then may the CAF and its marker file go.
+        let retry = try RecordingWindowHarness(
+            test: self, takesFolder: harness.takesFolder, savingWith: RecordingWindowModel.librarySaver(library)
+        )
+        retry.model.folderPath = folderPath
+        await retry.model.refreshRecoveredTakes()
+        let recovered = try XCTUnwrap(retry.model.recoveredTakes.first)
+        XCTAssertEqual(recovered.take?.duration, 2)
+        XCTAssertEqual(recovered.take?.markers, [0.5, 1.5])
+        await retry.model.saveRecovered(recovered)
+        guard case .saved(let complete) = retry.model.phase else { return XCTFail("\(retry.model.phase)") }
+        let chapters = await AudioPlaybackService.extractChapters(from: complete.bookFileURL)
+        XCTAssertEqual(chapters.dropFirst().map(\.title), ["Marker 1", "Marker 2"])
+        for (chapter, time) in zip(chapters.dropFirst(), [0.5, 1.5]) {
+            XCTAssertEqual(chapter.startTime, time, accuracy: 0.01)
+        }
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: harness.takesFolder.path), [])
+    }
+
+    /// Retry the same marked take, reopening it after each failure. The
+    /// reference is the sound and list just before the first save. A failed
+    /// attempt may publish nothing and must leave exactly those two files.
+    @MainActor
+    func testInterruptedSavesPreserveAudioAndMarkersAtEveryStep() async throws {
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library()
+        let folder = try RecordingAudioFixtures.makeTakesFolder(for: self)
+        let url = try RecordingTakeFiles.newTakeURL(startedAt: Date(), in: folder)
+        try RecordingAudioFixtures.writeTake(to: url, duration: 2)
+        let original = try Data(contentsOf: url)
+        let markers = [0.25, 0.75, 1.5]
+        RecordingTakeFiles.writeMarkers(markers, for: url)
+        var random = SeededGenerator(state: 479)
+        let queue = library.importOperationQueue
+        defer { queue.stepObserver = nil }
+        // The two nil entries stand for a failed encode and unreadable
+        // encoder output. All other failures run through the real import.
+        let steps: [ImportStep?] = [nil, nil, .preparingPackage, .copying, .readingAudio, .savingRecord, .publishing]
+        for (index, step) in steps.enumerated().shuffled(using: &random) {
+            let left = await RecordingTakeFiles.readLeftBehind(in: folder)
+            let take = try XCTUnwrap(left.first?.take)
+            let save = RecordingWindowModel.librarySaver(library, encodingWith: { source, file, title in
+                if index == 0 { throw CocoaError(.fileWriteOutOfSpace) }
+                if index == 1 { return try Data("interrupted".utf8).write(to: file) }
+                try await RecordingEncoder.encode(take: source, to: file, title: title)
+            })
+            queue.stepObserver = { current, _ in
+                if current == step { throw CocoaError(.fileWriteOutOfSpace) }
+            }
+            do {
+                _ = try await save(take, "Corrections", folderPath, .delete) { _ in }
+                XCTFail("save \(index) unexpectedly succeeded")
+            } catch {
+                if let step { XCTAssertEqual((error as? ImportFailure)?.step, step) }
+                if index == 1 { XCTAssertTrue(error is RecordingEncodingError) }
+            }
+            let reopened = await RecordingTakeFiles.readLeftBehind(in: folder)
+            XCTAssertEqual(reopened.compactMap { $0.take?.markers }, [markers], "step \(index)")
+            XCTAssertEqual(reopened.first?.take?.duration, 2, "step \(index)")
+            XCTAssertEqual(try Data(contentsOf: url), original, "step \(index)")
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 2)
+            XCTAssertTrue(library.library.books.isEmpty)
+        }
     }
 
     // MARK: - A Take Cut Off

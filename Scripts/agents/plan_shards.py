@@ -97,7 +97,8 @@ def ios_shard_total(request, room=False, asked=None, *, counts=None):
     when `room` says the Mac leaves slots idle (has_room) or the request runs interface tests (asks_interface_tests).
     Either count is at most ios_ui_tests.MAX_SHARDS, or MAX_SHARDS_WITH_ROOM with room; for interface tests the planned one is
     at most MAX_SHARDS_INTERFACE, and the request's own MAX_SHARDS_ASKED. `asked` and `counts` are as asks_interface_tests
-    takes them."""
+    takes them. Tests that the request repeats on purpose ("test_iterations") take their time once for each repeat, in no more
+    jobs than there are classes, since the repeats of a class stay in one."""
     # One reading of the two bundles serves the choice of classes, the check for interface tests, and the estimate (Q67).
     counts = ios_ui_tests.bundle_counts() if counts is None else counts
     asked = ios_ui_tests.wanted(request, counts=counts) if asked is None else asked
@@ -113,6 +114,9 @@ def ios_shard_total(request, room=False, asked=None, *, counts=None):
     if asked_for:
         return max(1, min(most, wanted))
     target = ios_ui_tests.TARGET_SHARD_SECONDS_WITH_ROOM if room else ios_ui_tests.TARGET_SHARD_SECONDS
+    repeats = ios_ui_tests.iterations_of(request)
+    if repeats > 1:
+        most, target = min(most, len(asked)), target / repeats
     return ios_ui_tests.shard_count(asked, most=most, target=target, counts=counts)
 
 

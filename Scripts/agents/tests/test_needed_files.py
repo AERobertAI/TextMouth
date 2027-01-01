@@ -126,7 +126,7 @@ class RepositoryTests(unittest.TestCase):
             section = re.search(rf"^  {target}:\n(.*?)(?=^ {{0,2}}\w)", project, re.M | re.S).group(1)
             for source in re.findall(r"^      - (?:path: )?(TextMouth\S+)", section, re.M):
                 folders.add(str(Path(source).parent) if source.endswith(".swift") else source)
-        self.assertEqual(folders, set(needed_files.TEST_FOLDERS))
+        self.assertEqual(folders, set(testkit.MAC_TEST_SOURCES))
 
     def test_one_class_needs_a_small_part_of_the_files(self):
         """A helper that names half of the bundle would make the tool useless without a word; this says so."""

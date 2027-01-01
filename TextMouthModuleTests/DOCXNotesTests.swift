@@ -212,6 +212,125 @@ final class DOCXNotesTests: XCTestCase {
         XCTAssertEqual(onlyNotes, "Only a note")
     }
 
+    // MARK: - Parts named by the package
+
+    /// The package names the story. Its own relationships name the
+    /// other parts, relative to that story, even with no word folder.
+    func testMovedStoryKeepsItsOwnLinksNotesAndMargins() throws {
+        let links = pptxRelationshipsXML([
+            ("foot", "footnotes", "../notes/page%20notes.xml"), ("end", "endnotes", "/notes/end.xml"),
+            ("remarks", "comments", "remarks.xml"), ("head", "header", "top.xml"),
+            ("sheet", "styles", "../layout/title.xml"), ("url", "hyperlink", "https://example.org/stores")
+        ]).replacingOccurrences(of: #"Id="url""#, with: #"Id="url" TargetMode="External""#)
+        let title = docxParagraph(docxRun("Equipment"), style: "TitleOne")
+        let link = #"<w:hyperlink r:id="url">"# + docxRun("Stores") + "</w:hyperlink>"
+        let story = title + body(endnotes: [2]) + docxParagraph(link + reference("comment", 3))
+            + #"<w:sectPr><w:headerReference w:type="default" r:id="head"/></w:sectPr>"#
+        let parts = [
+            "_rels/.rels": pptxRelationshipsXML([("book", "officeDocument", "text/main.xml")]),
+            "text/main.xml": docxDocumentXML(story), "text/_rels/main.xml.rels": links,
+            "notes/page notes.xml": footnotesPart(docxNote("footnote", id: 1, text: "Check the gauge")),
+            "notes/end.xml": docxNotesXML(root: "endnotes", docxNote("endnote", id: 2, text: "Oil the spindle")),
+            "text/remarks.xml": docxNotesXML(root: "comments", docxNote("comment", id: 3, text: "Revised Tuesday")),
+            "text/top.xml": docxNotesXML(root: "hdr", docxParagraph(docxRun("Machine shop"))),
+            "layout/title.xml": docxNotesXML(root: "styles", """
+                <w:style w:type="paragraph" w:styleId="TitleOne"><w:name w:val="Heading 1"/>
+                <w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style>
+                """)
+        ]
+        let file = try packageWith(parts.mapValues { Data($0.utf8) })
+        let result = try MarginReading.$current.withValue(.both) {
+            try DOCXParser.extract(from: file, includesPages: false)
+        }
+        XCTAssertTrue(result.report.isComplete)
+        for words in ["Header: Machine shop", "# Equipment", "[Stores](https://example.org/stores)",
+                      "Check the gauge", "Oil the spindle", "Revised Tuesday"] {
+            XCTAssertTrue(result.markdown.contains(words), result.markdown)
+        }
+        let plain = try DOCXParser.extractMarkdown(from: file, includesPages: false)
+        XCTAssertFalse(plain.contains("Revised Tuesday"))
+        XCTAssertFalse(plain.contains("Machine shop"))
+    }
+
+    /// The named part wins over an unreferenced conventional file. Losing
+    /// it still leaves the body readable on Add and identifies the loss.
+    func testNamedFootnotesPresentAndMissingAlongsideAStalePart() throws {
+        let name = "extras/source.xml"
+        let links = pptxRelationshipsXML([("notes", "footnotes", "/\(name)")])
+        var parts = [
+            DOCXParser.Part.document: docxDocumentXML(body()),
+            DOCXParser.Part.documentRelationships: links,
+            DOCXParser.Part.footnotes: footnotesPart(docxNote("footnote", id: 1, text: "Earlier note")),
+            name: footnotesPart(docxNote("footnote", id: 1, text: "Current note"))
+        ]
+        let whole = try packageWith(parts.mapValues { Data($0.utf8) })
+        XCTAssertTrue(DOCXParser.usesRenamedParts(at: whole))
+        XCTAssertEqual(try DOCXParser.extractMarkdown(from: whole, includesPages: false), "Main text goes on\n\nCurrent note")
+        parts[name] = nil
+        let broken = try packageWith(parts.mapValues { Data($0.utf8) })
+        XCTAssertFalse(DOCXParser.usesRenamedParts(at: broken))
+        let result = try DOCXParser.extract(from: broken, includesPages: false)
+        XCTAssertEqual(result.markdown, "Main text goes on")
+        XCTAssertFalse(result.report.isComplete)
+        XCTAssertTrue(result.report.message.contains(name))
+    }
+
+    /// A story that the package names and lacks is not replaced by another
+    /// one. A list that is damaged, or whose link leaves the package, names
+    /// none: the story at its usual place opens, as it did before.
+    func testAMissingStoryIsRefusedAndAnUnusableLinkLeavesTheUsualOne() throws {
+        let root = pptxRelationshipsXML([("book", "officeDocument", "text/main.xml")])
+        let usual = docxDocumentXML(docxParagraph(docxRun("Usual text")))
+        let other = docxDocumentXML(docxParagraph(docxRun("Other text")))
+        let missing = try makeDOCXPackage(document: usual, otherParts: ["_rels/.rels": root])
+        XCTAssertThrowsError(try DOCXParser.extractMarkdown(from: missing)) { error in
+            XCTAssertTrue(error.localizedDescription.contains("text/main.xml"))
+        }
+        let lists = [
+            root.replacingOccurrences(of: #"Id="book""#, with: #"Id="book" TargetMode="External""#),
+            root.replacingOccurrences(of: #"Target="text/main.xml""#, with: ""),
+            root.replacingOccurrences(of: "text/main.xml", with: "../main.xml"),
+            String(root.dropLast(20)), ""
+        ]
+        for list in lists {
+            let file = try makeDOCXPackage(document: usual, otherParts: ["_rels/.rels": list, "text/main.xml": other])
+            let result = try DOCXParser.extract(from: file, includesPages: false)
+            XCTAssertEqual(result.markdown, "Usual text", list)
+            XCTAssertTrue(result.report.isComplete, list)
+            XCTAssertFalse(DOCXParser.usesRenamedParts(at: file), list)
+        }
+    }
+
+    /// The names of parts differ in nothing but their capitals to Word, and
+    /// another program may write a link in other ones than the part has.
+    func testALinkInOtherCapitalsFindsItsPart() throws {
+        let file = try makeDOCXPackage(
+            document: docxDocumentXML(body()), footnotes: footnotesPart(docxNote("footnote", id: 1, text: "Check the gauge")),
+            otherParts: [
+                "_rels/.rels": pptxRelationshipsXML([("book", "officeDocument", "Word/Document.xml")]),
+                DOCXParser.Part.documentRelationships: pptxRelationshipsXML([("notes", "footnotes", "FootNotes.xml")])
+            ]
+        )
+        let result = try DOCXParser.extract(from: file, includesPages: false)
+        XCTAssertEqual(result.markdown, "Main text goes on\n\nCheck the gauge")
+        XCTAssertTrue(result.report.isComplete, result.report.message)
+    }
+
+    /// Another program can leave an empty notes or comments part, or none
+    /// at all, in a document that refers to no note. Nothing of it is lost,
+    /// so Add has nothing to warn of and a reload nothing to refuse.
+    func testADamagedPartThatNoReferenceNamesIsNoLoss() throws {
+        let document = docxDocumentXML(docxParagraph(docxRun("Main text")))
+        let links = pptxRelationshipsXML([("notes", "endnotes", "endnotes.xml")])
+        let file = try makeDOCXPackage(
+            document: document, footnotes: "<w:footnotes>",
+            otherParts: [DOCXParser.Part.comments: "", DOCXParser.Part.documentRelationships: links]
+        )
+        let result = try MarginReading.$current.withValue(.both) { try DOCXParser.extract(from: file, includesPages: false) }
+        XCTAssertEqual(result.markdown, "Main text")
+        XCTAssertTrue(result.report.isComplete, result.report.message)
+    }
+
     // MARK: - Limits and damage
 
     /// The book is read, and the damage reported, when a notes part is

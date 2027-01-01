@@ -31,7 +31,7 @@ REVIEW = "REVIEW"
 
 
 class GitError(Exception):
-    """Raised when a git command fails (the command line then exits 2)."""
+    """Raised when a git command fails, or a path to lint isn't there (the command line then exits 2)."""
 
 
 # ---------------------------------------------------------------------------
@@ -595,6 +595,14 @@ def _files_under(root: str, paths: List[str], extensions) -> List[str]:
     return sorted(found)
 
 
+def require_paths(root: str, paths: List[str]) -> None:
+    """Raises GitError, naming them, when some of `paths` aren't in the tree: git finds no change in a folder that was
+    renamed or misspelled, and the lint would call it clean (TL144)."""
+    missing = [path for path in paths if not os.path.exists(os.path.join(root, path))]
+    if missing:
+        raise GitError(f"nothing to lint at {', '.join(missing)}: no such path in this tree")
+
+
 def main(rules: List[Rule], default_paths: List[str], argv: Optional[List[str]] = None,
          selftest: Optional[Callable[[], bool]] = None,
          extensions=(".swift",), description: str = "") -> int:
@@ -639,6 +647,7 @@ def main(rules: List[Rule], default_paths: List[str], argv: Optional[List[str]] 
 
     try:
         root = repo_root()
+        require_paths(root, args.paths)
         if args.all:
             only = {path: None for path in _files_under(root, args.paths, extensions)}
         else:
