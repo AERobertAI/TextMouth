@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 
@@ -6,6 +7,36 @@ import XCTest
 /// stand-in for the life cycle's holds that records each one.
 @MainActor
 final class PhoneBackgroundHoldTests: XCTestCase {
+    /// A stand-in for a continued task on both test hosts. Never involve iOS.
+    private final class EditorTask: PhoneExportTaskHandle {
+        let results = OSAllocatedUnfairLock(initialState: [Bool]())
+
+        /// Finishing, not the position of the bar, is what this test records.
+        func update(_ update: PhoneExportTaskMirror.Update) {}
+
+        /// Keep duplicates so that a second completion fails the test.
+        func finish(success: Bool) {
+            results.withLock { $0.append(success) }
+        }
+    }
+
+    /// A terminal result followed by the sheet closing ends the task once.
+    /// Disappearing without a result must never report success (B464).
+    func testEditorTaskNeedsAnExplicitSuccess() {
+        let hub = PhoneAudioEditorHub(), handle = EditorTask()
+        hub.tasking = PhoneExportTasking { _, _, _ in handle }
+        for result in [false, true, nil] as [Bool?] {
+            var progress = AudioEditorProgress(title: "Save", detail: "", fraction: 1)
+            hub.progressChanged(to: progress, book: "One")
+            if let result {
+                progress.succeeded = result
+                hub.progressChanged(to: progress, book: "One")
+            }
+            hub.progressChanged(to: nil, book: "One")
+        }
+        XCTAssertEqual(handle.results.withLock { $0 }, [false, true, false])
+    }
+
     /// The names of the holds begun, in order.
     private var begun: [String] = []
     /// The names of the holds ended, in order.

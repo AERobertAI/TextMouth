@@ -13,6 +13,9 @@ struct AudioEditorProgress: Equatable {
     let detail: String
     /// How far it is, from 0 to 1.
     var fraction: Double
+    /// Nil while running. The iPhone must know the actual outcome even
+    /// when a refused save reached the end of the progress bar (B464).
+    var succeeded: Bool?
 }
 
 /// The Original audio choice of Audio Info (FR04): the global setting, or a
@@ -126,11 +129,10 @@ extension AudioEditorModel {
         progress = AudioEditorProgress(title: AudioEditorWording.savingTitle, detail: detail, fraction: 0)
         sheet = .progress
         announce(detail)
-        defer { endProgress() }
         do {
             let outcome = try await session.save(cancellation: cancellation, progress: progressReporter())
             sectionSave = nil
-            endProgress()
+            endProgress(success: true)
             cursor = clamped(cursor)
             await loadPreview()
             // A file written in a format of another extension has a new name.
@@ -139,12 +141,12 @@ extension AudioEditorModel {
                 + markersLeftOut(outcome.chapterMarkersLeftOut, count: markerCount))
             return true
         } catch is CancellationError {
-            endProgress()
+            endProgress(success: false)
             announce(AudioEditorWording.saveCancelled)
             return false
         } catch {
             DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the edits couldn't be saved (\(AudioEditorLauncher.describe(error)))")
-            endProgress()
+            endProgress(success: false)
             announce(AudioEditorWording.saveFailed(error.localizedDescription))
             return false
         }
@@ -202,14 +204,13 @@ extension AudioEditorModel {
         progress = AudioEditorProgress(title: AudioEditorWording.exportingTitle, detail: detail, fraction: 0)
         sheet = .progress
         announce(detail)
-        defer { endProgress() }
         do {
             let outcome = try await session.export(to: url, as: format, replacing: approved, progress: progressReporter())
-            endProgress()
+            endProgress(success: true)
             announce(exportLabelsIfAsked(beside: url) + markersLeftOut(outcome.chapterMarkersLeftOut, count: chapters.count))
         } catch {
             DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the audio couldn't be exported (\(AudioEditorLauncher.describe(error)))")
-            endProgress()
+            endProgress(success: false)
             announce(AudioEditorWording.exportFailed(error.localizedDescription))
         }
     }
@@ -306,8 +307,10 @@ extension AudioEditorModel {
         }
     }
 
-    /// Closes the progress sheet.
-    private func endProgress() {
+    /// Closes the progress sheet. Publish the outcome first, while it
+    /// still identifies the operation the task belongs to.
+    func endProgress(success: Bool) {
+        progress?.succeeded = success
         progress = nil
         if sheet == .progress {
             sheet = nil

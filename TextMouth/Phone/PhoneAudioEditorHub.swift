@@ -374,15 +374,15 @@ final class PhoneAudioEditorHub: ObservableObject, AudioEditorWindowing {
 
     // MARK: - A Save or an Export in the Background
 
-    /// The open editor's save or export began, moved on, or ended (nil). As
+    /// The open editor's save or export began, moved on, or ended. As
     /// it begins, the system is asked for a continued processing task,
     /// titled as the progress sheet is ("Saving") and subtitled with
     /// `book`'s title; each step moves its bar; its end ends the task. With
     /// no task, the work goes on under the plain hold (`workingChanged`).
-    private func progressChanged(to progress: AudioEditorProgress?, book: String) {
-        guard let progress else {
-            // Ended as done: what a save could not do, the editor has said.
-            task?.finish(success: true)
+    func progressChanged(to progress: AudioEditorProgress?, book: String) {
+        guard let progress, progress.succeeded == nil else {
+            // Dismissal alone never means the file reached its destination.
+            task?.finish(success: progress?.succeeded == true)
             task = nil
             askedForTask = false
             return
