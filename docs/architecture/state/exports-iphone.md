@@ -92,6 +92,7 @@ The iPhone shares [the Mac's speaker and writer](exports.md#encoding-the-spoken-
   While the writer follows the voice, speaking fills 80% of the spoken file's share.
   The sheet's bar starts again at 0 for encoding, which fills the remaining share in the Live Activity.
   The session ends the task with the export, a success only when every file was written.
+  A task's end stops only the export it was begun for.
 - The expiration handler, from iOS or from Cancel in the Live Activity, is `stopBySystem(_:)`: it sets `BookExportModel.wordsBeforeTheEnd` and stops, so the end begins "iOS stopped this export." and then says what is kept for a week.
   An export that finished before the stop took effect does not begin so.
 - The Library decides [where VoiceOver goes](voiceover-landing.md#where-voiceover-lands) when the sheet closes.

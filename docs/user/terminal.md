@@ -203,7 +203,8 @@ Only these flags say what becomes of the files, whatever you chose under [Remova
 The question tells you if the files stay for [another book that uses them](removing-books.md#two-books-that-use-the-same-files), and if sync also deletes the book on your other devices.
 
 Give the whole title, in capitals or not, or the ID from `tmouth list`.
-If a title belongs to several books, you get the ID of each.
+If a title belongs to several books, you get the title, authors and ID of each.
+The list and the question name the authors as `tmouth list` does, but only the first for a book with a password or a file that is only in the cloud.
 If any name fits no book or several, the command removes none of the books you named.
 
 If TextMouth is closed, the command opens it, says "TextMouth is open now." and leaves it open.

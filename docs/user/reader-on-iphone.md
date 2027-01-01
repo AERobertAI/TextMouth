@@ -47,6 +47,7 @@ A book opened from the Reading List also has Previous in Reading List and Next i
 
 - The book moved to shows on the same screen in place of the book you leave, and VoiceOver's focus stays on the button you pressed, so pressing it again goes one further.
 - If you open another book during a phone call, neither book starts when the call ends.
+- If you press Pause just as a call comes, the book stays paused when the call ends.
   Press Play when you're ready.
 - VoiceOver says which book, once: "Starting: Dune" from a book that was playing, which then plays, or "Opening: Dune" from one that wasn't.
 - With no book that way nothing changes, and VoiceOver says why, as in "No more books in folder." or "No next book in the reading list."
