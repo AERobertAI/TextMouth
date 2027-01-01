@@ -68,6 +68,15 @@ enum PhoneFileEditorWiring {
         // Unsaved changes are kept on this device, and written before the app is in the background, where iOS may end
         // it without a word: the scene delegate holds a background task around these handlers.
         hub.drafts = .shared
+        #if DEBUG
+        // The interface test interrupts a large paste without asking a
+        // keyboard to type megabytes. Only its private launch can do this.
+        let environment = ProcessInfo.processInfo.environment
+        if PhoneLaunchRequest.runsInSandbox(environment), environment["TEXTMOUTH_UI_LARGE_EDITOR_DRAFT"] == "1" {
+            let text = String(repeating: "a", count: PhoneFileEditorLimits.largestTextBytes + 1)
+            hub.drafts?.keep(text, openedDigest: "original", for: .interfaceText)
+        }
+        #endif
         model.lifeCycle.onDidEnterBackground { PhoneFileEditorHub.shared.keepDraftNow() }
         NewFromTextModel.install(on: model.lifeCycle)
         // What a look at a manifest edited elsewhere found is said while TextMouth is active, and kept until then

@@ -21,7 +21,7 @@ struct PhoneFileEditorDraft: Equatable, Sendable {
 /// they come back. So the editor keeps what it holds: a little after each
 /// change, and at once as TextMouth goes to the background
 /// (`PhoneFileEditorModel`). The next time the same text is opened, the
-/// editor opens on what was kept, and says so above the text
+/// editor opens on what was kept, or offers a copy if it is too large
 /// (`PhoneFileEditorHub`). A save taken, or changes discarded, remove it.
 ///
 /// **Where.** One text file for each thing edited, with a small file beside
@@ -86,11 +86,49 @@ final class PhoneFileEditorDrafts: Sendable {
         queue.async { [self] in delete(kind) }
     }
 
-    /// The draft of `kind`, or nil when none is kept or it can't be read,
-    /// read off the main thread after whatever was asked before it.
+    /// Presence alone prevents Edit Text from shortening the original
+    /// Markdown. Do not fetch a whole draft just to answer that question.
+    func hasDraft(for kind: PhoneFileEditorDocument.Kind) async -> Bool {
+        await OffMainWork.run(on: queue) { [self] in byteCount(of: kind) != nil }
+    }
+
+    /// An oversized draft stays on disk until the person decides what to
+    /// do with it. Treating it as absent would let the next edit erase it.
+    enum Restoration: Sendable {
+        case editable(PhoneFileEditorDraft)
+        case oversized(bytes: Int)
+
+        /// Only a draft within the limit has text in memory.
+        var editableDraft: PhoneFileEditorDraft? {
+            guard case .editable(let draft) = self else { return nil }
+            return draft
+        }
+    }
+
+    /// Look for an interrupted edit after all earlier writes have finished.
+    func restoration(for kind: PhoneFileEditorDocument.Kind) async -> Restoration? {
+        await OffMainWork.run(on: queue) { [self] in read(kind) }
+    }
+
+    /// Only the drafts small enough to edit have text in memory.
     func draft(for kind: PhoneFileEditorDocument.Kind) async -> PhoneFileEditorDraft? {
-        await withCheckedContinuation { continuation in
-            queue.async { [self] in continuation.resume(returning: read(kind)) }
+        await restoration(for: kind)?.editableDraft
+    }
+
+    /// Give the share sheet its own file, never the only copy of an edit.
+    /// Copy on disk so recovery also works for drafts too large to decode.
+    func share(_ kind: PhoneFileEditorDocument.Kind, using shares: KeptCopyShares = .current) async throws -> URL {
+        try await OffMainWork.runThrowing(on: queue) { [self] in
+            guard byteCount(of: kind) != nil else { throw CocoaError(.fileReadNoSuchFile) }
+            let folder = try shares.makeFolder()
+            let file = folder.appendingPathComponent("TextMouth.txt") // l10n: no (file name)
+            do {
+                try FileManager.default.copyItem(at: textURL(for: kind), to: file)
+                return file
+            } catch {
+                shares.finish(file)
+                throw error
+            }
         }
     }
 
@@ -144,11 +182,24 @@ final class PhoneFileEditorDrafts: Sendable {
         }
     }
 
-    /// Reads the draft's files: no draft without a text file that is UTF-8.
-    private func read(_ kind: PhoneFileEditorDocument.Kind) -> PhoneFileEditorDraft? {
-        guard let bytes = try? Data(contentsOf: textURL(for: kind)),
-              let text = String(data: bytes, encoding: .utf8) else { return nil }
-        let openedDigest = (try? Data(contentsOf: openedDigestURL(for: kind))).flatMap { String(data: $0, encoding: .utf8) }
-        return PhoneFileEditorDraft(text: text, openedDigest: openedDigest)
+    /// Only a regular draft in this folder can be opened or shared.
+    private func byteCount(of kind: PhoneFileEditorDocument.Kind) -> Int? {
+        let values = try? textURL(for: kind).resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
+        guard values?.isRegularFile == true, values?.isSymbolicLink == false else { return nil }
+        return values?.fileSize
+    }
+
+    /// A paste may have taken the text past the opening limit. Check its
+    /// size before reading it and bound the read too. Preserve every byte
+    /// of valid draft text, even a leading byte order mark typed by hand.
+    private func read(_ kind: PhoneFileEditorDocument.Kind) -> Restoration? {
+        let limit = PhoneFileEditorLimits.largestTextBytes
+        guard let count = byteCount(of: kind) else { return nil }
+        guard count <= limit else { return .oversized(bytes: count) }
+        guard let bytes = try? SmallTextFile.data(at: textURL(for: kind), byteLimit: limit), bytes.count == count,
+              let text = ContentMarkdown.exactText(of: bytes) else { return nil }
+        // A missing or damaged digest must never cost the person the text.
+        let digest = try? SmallTextFile.data(at: openedDigestURL(for: kind), byteLimit: 1024)
+        return .editable(PhoneFileEditorDraft(text: text, openedDigest: digest.flatMap { String(data: $0, encoding: .utf8) }))
     }
 }

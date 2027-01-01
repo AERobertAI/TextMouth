@@ -616933,6 +616933,162 @@
         }
       }
     },
+    "phoneFileEditor.oversizedDraft" : {
+      "comment" : "iPhone editor draft recovery. First %@: byte count. Second %@: maximum byte count.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "المسودة غير المحفوظة كبيرة جدًا بحيث يتعذر فتحها (%@ بايت، والحد الأقصى %@ بايت). يمكنك مشاركة نسخة منها. تبقى المسودة هنا بعد الإغلاق."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার সেভ না করা খসড়াটি এত বড় যে এটি খোলা যাচ্ছে না (%@ বাইট, সর্বোচ্চ %@ বাইট)। আপনি একটি কপি শেয়ার করতে পারেন। বন্ধ করলেও খসড়াটি এখানেই থাকবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dein ungesicherter Entwurf ist zu groß zum Öffnen (%@ Byte, höchstens %@). Du kannst eine Kopie teilen. Beim Schließen bleibt der Entwurf hier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Your unsaved draft is too large to open (%@ bytes, limit %@). You can share a copy. Closing keeps the draft here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tu borrador sin guardar es demasiado grande para abrirlo (%@ bytes, límite de %@). Puedes compartir una copia. Al cerrar, el borrador se conserva aquí."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پیش‌نویس ذخیره‌نشدهٔ شما برای باز شدن بیش از حد بزرگ است (%@ بایت، حداکثر %@ بایت). می‌توانید یک نسخه از آن را به اشتراک بگذارید. پس از بستن، پیش‌نویس اینجا می‌ماند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Votre brouillon non enregistré est trop volumineux pour être ouvert (%@ octets, limite de %@). Vous pouvez en partager une copie. Le brouillon reste ici après la fermeture."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הטיוטה שלא נשמרה גדולה מדי לפתיחה (%@ בתים, עד %@ בתים). ניתן לשתף עותק. הטיוטה תישאר כאן לאחר הסגירה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपका बिना सहेजा गया ड्राफ़्ट इतना बड़ा है कि उसे खोला नहीं जा सकता (%@ बाइट, सीमा %@ बाइट)। आप इसकी कॉपी शेयर कर सकते हैं। बंद करने पर भी ड्राफ़्ट यहीं रहेगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Draf Anda yang belum disimpan terlalu besar untuk dibuka (%@ byte, maksimum %@ byte). Anda dapat membagikan salinannya. Draf tetap ada di sini setelah ditutup."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La bozza non salvata è troppo grande per essere aperta (%@ byte, limite di %@). Puoi condividere una copia. Quando chiudi, la bozza rimane qui."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未保存の下書きが大きすぎるため開けません（%@バイト、上限は%@バイト）。コピーを共有できます。閉じても下書きはここに残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장하지 않은 초안이 너무 커서 열 수 없습니다(%@바이트, 최대 %@바이트). 복사본을 공유할 수 있습니다. 닫아도 초안은 여기에 남아 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je onbewaarde concept is te groot om te openen (%@ bytes, maximaal %@). Je kunt een kopie delen. Na het sluiten blijft het concept hier staan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Niezachowana wersja robocza jest za duża, aby ją otworzyć (%@ B, limit %@ B). Możesz udostępnić kopię. Po zamknięciu wersja robocza pozostanie tutaj."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seu rascunho não salvo é grande demais para abrir (%@ bytes, limite de %@). Você pode compartilhar uma cópia. Ao fechar, o rascunho fica aqui."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Несохранённый черновик слишком велик, чтобы его открыть (%@ байт, не более %@). Вы можете поделиться копией. После закрытия черновик останется здесь."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ditt osparade utkast är för stort för att öppnas (%@ byte, högst %@ byte). Du kan dela en kopia. Utkastet finns kvar här när du stänger."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ฉบับร่างที่ยังไม่ได้บันทึกของคุณมีขนาดใหญ่เกินกว่าจะเปิดได้ (%@ ไบต์ สูงสุด %@ ไบต์) คุณสามารถแชร์สำเนาได้ ฉบับร่างจะยังอยู่ที่นี่เมื่อปิด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kaydedilmemiş taslağınız açılamayacak kadar büyük (%@ bayt, en fazla %@ bayt). Bir kopyasını paylaşabilirsiniz. Kapattığınızda taslak burada kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Незбережена чернетка завелика для відкриття (%@ байтів, максимум %@). Ви можете поділитися копією. Після закриття чернетка залишиться тут."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کا غیر محفوظ شدہ مسودہ اتنا بڑا ہے کہ اسے کھولا نہیں جا سکتا (%@ بائٹ، زیادہ سے زیادہ %@ بائٹ)۔ آپ اس کی ایک نقل شیئر کر سکتے ہیں۔ بند کرنے پر بھی مسودہ یہیں رہے گا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bản nháp chưa lưu quá lớn nên không thể mở được (%@ byte, tối đa %@ byte). Bạn có thể chia sẻ một bản sao. Khi bạn đóng, bản nháp vẫn ở đây."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未保存的草稿太大，无法打开（%@ 字节，上限为 %@ 字节）。你可以共享副本。关闭后，草稿会保留在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "尚未儲存的草稿太大，無法打開（%@ 位元組，上限為 %@ 位元組）。你可以分享副本。關閉後，草稿會保留在這裡。"
+          }
+        }
+      }
+    },
     "phoneFileEditor.textLabel" : {
       "comment" : "Mode choice (book's words by voice). Also VoiceOver label of iPhone editor text field.",
       "extractionState" : "manual",
