@@ -6,8 +6,10 @@ import XCTest
 @available(macOS 27.0, *)
 @MainActor
 final class AppActionsMacUITests: TextMouthMacUITestCase {
-    /// The app's actions, as the system knows them.
-    private let actions = IntentDefinitions(bundleIdentifier: "com.textmouth.TextMouth").intents
+    /// What the system knows of the app: its actions, and the books they ask for.
+    private let known = IntentDefinitions(bundleIdentifier: "com.textmouth.TextMouth")
+    /// The app's actions.
+    private var actions: IntentDefinitions.DefinitionCollection<AppIntentDefinition> { known.intents }
 
     /// What Where Am I? answers, printed for the run's report.
     private func whereAmI(_ moment: String) async throws -> String {
@@ -24,6 +26,20 @@ final class AppActionsMacUITests: TextMouthMacUITestCase {
         XCTAssertTrue(reader.waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
         let answer = try await whereAmI("a book open")
         XCTAssertTrue(answer.contains("percent"), answer)
+    }
+
+    /// Open Book finds a book by part of its title, and opens the window that was closed.
+    func testOpenBookFindsABookByNameAndOpensIt() async throws {
+        let app = try launch(opening: Self.ownBook("format-samples/fb2/tariff-office.fb2"))
+        let reader = app.windows.matching(NSPredicate(format: "title BEGINSWITH 'Book: The Tariff Office'")).firstMatch
+        XCTAssertTrue(reader.waitForExistence(timeout: Self.patience), "No reader:\n\(app.debugDescription)")
+        app.typeKey("w", modifierFlags: .command)
+        XCTAssertTrue(reader.waitForNonExistence(timeout: Self.patience), "The reader stayed open:\n\(app.debugDescription)")
+
+        let found = try await known.entities["BookEntity"].entities(matching: "tariff")
+        XCTAssertEqual(found.count, 1, "\(found)")
+        _ = try await actions["OpenBookIntent"].makeIntent(target: XCTUnwrap(found.first)).run()
+        XCTAssertTrue(reader.waitForExistence(timeout: Self.patience), "No reader came up:\n\(app.debugDescription)")
     }
 
     /// The system starts TextMouth for the action. What comes up then is printed: no window may come to the front for an

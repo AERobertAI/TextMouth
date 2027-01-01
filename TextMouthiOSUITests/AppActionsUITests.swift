@@ -6,8 +6,10 @@ import XCTest
 /// tells whether the system finds it. The Mac's are `AppActionsMacUITests`'.
 @available(iOS 27.0, *)
 final class AppActionsUITests: TextMouthUITestCase {
-    /// The app's actions, as the system knows them.
-    private let actions = IntentDefinitions(bundleIdentifier: "com.textmouth.TextMouth.iOS").intents
+    /// What the system knows of the app: its actions, and the books they ask for.
+    private let known = IntentDefinitions(bundleIdentifier: "com.textmouth.TextMouth.iOS")
+    /// The app's actions.
+    private var actions: IntentDefinitions.DefinitionCollection<AppIntentDefinition> { known.intents }
 
     /// What Where Am I? answers, printed for the run's report.
     private func whereAmI(_ moment: String) async throws -> String {
@@ -24,6 +26,39 @@ final class AppActionsUITests: TextMouthUITestCase {
         XCTAssertTrue(answer.hasPrefix("\(Self.bookTitle). "), answer)
         XCTAssertTrue(answer.contains(" percent. "), answer)
         XCTAssertTrue(app.buttons["Play"].exists, "The answer changed the screen:\n\(app.debugDescription)")
+    }
+
+    /// Continue Listening plays the open book and, asked again, leaves it playing; Pause pauses it; and a timer plays it, and
+    /// says what its sheet says.
+    func testTheListeningActionsWorkOnTheOpenBook() async throws {
+        try requireSound("Playing the book by an action")
+        let app = try launchIntoTheReader()
+        let pause = app.buttons["Pause"], play = app.buttons["Play"]
+
+        _ = try await actions["ContinueListeningIntent"].makeIntent().run()
+        XCTAssertTrue(pause.appears(within: Self.patience), "Continue Listening played nothing:\n\(app.debugDescription)")
+        _ = try await actions["ContinueListeningIntent"].makeIntent().run()
+        XCTAssertFalse(play.appears(within: 3), "Asked again, Continue Listening paused the book")
+        _ = try await actions["PauseIntent"].makeIntent().run()
+        XCTAssertTrue(play.appears(within: Self.patience), "Pause left the book playing:\n\(app.debugDescription)")
+
+        let said: String = try await actions["SetSleepTimerIntent"].makeIntent(minutes: 15).run().value
+        print("APP_ACTION iphone, a sleep timer: \(said)")
+        XCTAssertTrue(said.hasPrefix("Timer set for 15 minutes."), said)
+        XCTAssertTrue(pause.appears(within: Self.patience), "The timer played nothing:\n\(app.debugDescription)")
+        _ = try await actions["PauseIntent"].makeIntent().run()
+    }
+
+    /// Open Book finds a book by part of its title, and opens its reader over the Library.
+    func testOpenBookFindsABookByNameAndOpensIt() async throws {
+        let app = try launchIntoTheReader()
+        let row = button(beginning: Self.bookTitle, in: app)
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: row, in: app, what: "Back to the Library")
+
+        let found = try await known.entities["BookEntity"].entities(matching: "wonderland")
+        XCTAssertEqual(found.count, 1, "\(found)")
+        _ = try await actions["OpenBookIntent"].makeIntent(target: XCTUnwrap(found.first)).run()
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "No reader came up:\n\(app.debugDescription)")
     }
 
     /// The system starts TextMouth for the action, in the background, and no screen comes up. It starts it as a person's
