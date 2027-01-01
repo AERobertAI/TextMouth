@@ -632,6 +632,18 @@ final class BrailleExportSignsTests: XCTestCase {
         try assertCells([("ord¹", "⠕⠗⠙⠨⠼⠁"), ("1¹", "⠼⠁⠨⠁")], tableOfThisDevice("no-no-g1.ctb"))
     }
 
+    /// Italian's accented capitals are the small letters after the capital sign, and all of print's quotation marks are ⠦ and ⠴
+    /// (Codice Braille Italiano, 2022, signs 1, 3, 6, and 22). The tables wrote a blank for each, and for a dash inside a word.
+    func testItalianCapitalsAndMarks() throws {
+        try assertWrites([
+            ("Scrive: “Buongiorno” e va.", ".SCRIVE3 8.BUONGIORNO0 E VA4"), ("«Sì», rispose.", "8.S/01 RISPOSE4"),
+            ("CITTÀ PERCHÉ GIOVENTÙ", "..CITT( ..PERCH= ..GIOVENT)"), ("È vero, l’amico.", ".! VERO1 L'AMICO4"),
+            ("casa—e poi", "CASA--E POI"), ("a — b", "A _- B"),
+        ], tableOfThisDevice("it-it-comp6.utb"), readsAs: [
+            "Scrive: \"Buongiorno\" e va.", "\"Sì\", rispose.", "CITTÀ PERCHÉ GIOVENTÙ", "È vero, l'amico.", "casa―e poi", "a — b",
+        ])
+    }
+
     // MARK: - The Marks of Typeset Books
 
     /// liblouis writes the code of a character that a table doesn't know. "well‐known", with the hyphen of typeset books, was
@@ -648,6 +660,9 @@ final class BrailleExportSignsTests: XCTestCase {
         XCTAssertEqual(try written(["1914\u{2012}1918", "now\u{2015}come", "«Oui»"], "en-ueb-g2.ctb"), ["#AIAD-#AIAH", "N[\",-COME", "_8,\\I_0"])
         try assertCells([("Nord\u{2010}Süd", "⠝⠕⠗⠙⠤⠎⠳⠙"), ("E\u{2011}Mail", "⠑⠤⠍⠁⠊⠇")], tableOfThisDevice("de-g0.utb"))
         try assertCells([("“Jes”", "⠦⠨⠚⠑⠎⠴"), ("l’amo", "⠇⠄⠁⠍⠕")], tableOfThisDevice("eo.tbl"))
+        // These tables write a blank for a character that they don't know, and wrote one for each of these marks (FU146).
+        try assertCells([("‹a›", "⠶⠁⠶")], tableOfThisDevice("fr-bfu-comp6.utb"))
+        try assertCells([("‹a›", "⠐⠁⠐")], tableOfThisDevice("no-no-g0.utb"))
         try skipWithoutBritishTables()
         XCTAssertEqual(try written(["1914\u{2012}1918", "now\u{2015}come", "«Oui»"], british), ["#AIAD-#AIAH", "N[--COME", "8,\\I0"])
     }

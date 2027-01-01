@@ -8978,15 +8978,19 @@ look_up_emphasis(const char *table, table_emphasis *emphasis) {
 }
 
 /* Whether `table` writes `mark` in cells of its own, all of six dots. A code such as '\x2010' takes eight cells or more,
-   and a table's one sign for all characters that it doesn't know has dot 7 or 8. */
+   and a table's one sign for all characters that it doesn't know has dot 7 or 8, or is a blank in Italian, French and a few more. */
 static int
 has_cells_for(const char *table, widechar mark) {
 	enum { SHORTEST_CODE = 8 };
 	translation t;
-	int has;
+	int has = 0;
+	int is_sign = 1;
 	if (!translate(table, 1, &mark, NULL, 1, 0, &t)) return 0;
-	has = t.length > 0 && t.length < SHORTEST_CODE;
-	for (int i = 0; i < t.length; i++) has = has && (t.chars[i] & OWN_DOTS) == 0;
+	for (int i = 0; i < t.length; i++) {
+		has |= t.chars[i] != CELL_BLANK;
+		is_sign &= (t.chars[i] & OWN_DOTS) == 0;
+	}
+	has &= is_sign && t.length < SHORTEST_CODE;
 	free_translation(&t);
 	return has;
 }
@@ -9769,6 +9773,30 @@ static const char *const SWEDISH_MARKS[] = {
 	"noback always \\x203A 5",
 };
 
+/*
+ * Italian's accented capitals, each the capital sign and the cell of the small letter (Codice Braille Italiano, Biblioteca
+ * Italiana per i Ciechi "Regina Margherita", 2022, signs 1, 3 and 6). The pack's table knows "È" alone, and macOS's none:
+ * "CITTÀ" was written " CITT " and read "CITTà".
+ */
+static const char *const ITALIAN_CAPITALS[] = {
+	"base uppercase \\x00C0 \\x00E0",
+	"base uppercase \\x00C8 \\x00E8",
+	"base uppercase \\x00C9 \\x00E9",
+	"base uppercase \\x00CC \\x00EC",
+	"base uppercase \\x00D2 \\x00F2",
+	"base uppercase \\x00D9 \\x00F9",
+};
+
+/* Italian's quotation marks, opening ⠦ and closing ⠴ whether print has « », " " or “ ” (the same code, sign 22), and a dash
+   inside a word, the table's own ⠤⠤, for ⠸⠤ ends its underlining. The tables wrote a blank for each. */
+static const char *const ITALIAN_MARKS[] = {
+	"noback always \\x201C 236",
+	"noback always \\x201D 356",
+	"noback always \\x00AB 236",
+	"noback always \\x2013 36-36",
+	"noback always \\x2014 36-36",
+};
+
 /* A raised 1 in macOS's Norwegian, of liblouis 3.34; these are the cells of 3.39's. */
 static const char *const NORWEGIAN_RAISED_ONE[] = {
 	"noback pass2 @1-27 @46-1",
@@ -9852,6 +9880,9 @@ add_rules(const char *table, int is_read) {
 			{"sv-6g0p.utb", RULES(SWEDISH_MARKS)},
 			{"sv-6g1d.ctb", RULES(SWEDISH_MARKS)},
 			{"sv-6g2d.ctb", RULES(SWEDISH_MARKS)},
+			{"it-it-comp6.utb", RULES(ITALIAN_CAPITALS)},
+			{"it-it-comp6.utb", RULES(ITALIAN_MARKS)},
+			{"it-it-comp6.utb", RULES(ITALIAN_CAPITALS), 1},
 			{"no-no-g0.utb", RULES(NORWEGIAN_RAISED_ONE)},
 			{"no-no-g1.ctb", RULES(NORWEGIAN_RAISED_ONE)},
 			{"no-no-g2.ctb", RULES(NORWEGIAN_RAISED_ONE)},
