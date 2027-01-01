@@ -29,13 +29,16 @@ struct SyncDeviceState: Codable, Equatable, Sendable {
     var recordedRuleLists: [String]?
 }
 
-/// Each other device's last `seq` this device has merged (`cursors.json`).
+/// Each other device's last `seq` this device has merged: in `registers.json`, and in `cursors.json` for TextMouth 0.6.21 and
+/// earlier.
 struct SyncCursors: Codable, Equatable, Sendable {
     /// Device ID to the last `seq` merged from it.
     var merged: [String: Int] = [:]
     /// The devices whose files were read with what belongs to an episode (FR56). TextMouth 0.6.19 and earlier left those
     /// entries out, and wrote no such list (`SyncReader.readAgain`).
     var withEpisodes: Set<String>?
+    /// Whether `registers.json` was saved with these. A file there without any is then older, and they don't count (B485).
+    var areInRegisters: Bool?
 }
 
 /// The files a device keeps for itself in `Sync/<store id>/` of its data

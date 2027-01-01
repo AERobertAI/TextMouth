@@ -429,6 +429,9 @@ struct SyncRegisters: Codable, Equatable, Sendable {
     private(set) var laterEntries: [JSONValue] = []
     /// The last outbox file (`seq`) in these registers.
     var throughSeq: Int
+    /// The last file of each other device in these registers, saved with them, so that older ones put back from a backup
+    /// read again what they lack (B485). TextMouth 0.6.21 and earlier wrote none here.
+    var cursors: SyncCursors?
 
     /// Registers holding `entries`, none by default.
     init(entries: [SyncKey: SyncEntry] = [:], throughSeq: Int = 0) {
@@ -457,7 +460,7 @@ struct SyncRegisters: Codable, Equatable, Sendable {
 
     // A dictionary keyed by an enum with payloads does not encode as a JSON
     // object, so the entries are stored as an array.
-    private enum CodingKeys: String, CodingKey { case entries, throughSeq }
+    private enum CodingKeys: String, CodingKey { case entries, throughSeq, cursors }
 
     /// Reads the entry list into the dictionary.
     init(from decoder: Decoder) throws {
@@ -466,6 +469,7 @@ struct SyncRegisters: Codable, Equatable, Sendable {
         entries = list.known.dictionaryKeepingFirst { ($0.key, $0) }
         laterEntries = list.later
         throughSeq = try container.decode(Int.self, forKey: .throughSeq)
+        cursors = try container.decodeIfPresent(SyncCursors.self, forKey: .cursors)
     }
 
     /// Writes the entries as a list, in order, so the same registers write the same bytes.
@@ -473,6 +477,7 @@ struct SyncRegisters: Codable, Equatable, Sendable {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(SyncOwnList(known: inOrder, later: laterEntries), forKey: .entries)
         try container.encode(throughSeq, forKey: .throughSeq)
+        try container.encodeIfPresent(cursors, forKey: .cursors)
     }
 }
 

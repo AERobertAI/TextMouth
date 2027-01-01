@@ -105,7 +105,6 @@ actor SyncEngine {
     private var launchHold = SyncLaunchHold()
     /// Whether the last record found a reading list that this TextMouth can't read in full (B119).
     private var listWasUnreadable = false
-    private var cursors: SyncCursors
     /// Whether this device must publish a snapshot at its next exchange: it is new, or restored.
     private var snapshotDue: Bool
     /// How many change files make a snapshot due, so old files can leave the outbox and a joining device reads little.
@@ -169,15 +168,18 @@ actor SyncEngine {
         var registers: SyncRegisters
         if let saved = local.savedRegisters() {
             registers = saved
-            cursors = local.loadCursors()
         } else {
             // The outbox can rebuild our own changes, but a peer may have sent more since our last
             // snapshot. Forget its cursor on disk before even an offline record can save incomplete
             // registers and make those files look merged again on the next launch (B418).
             registers = SyncRegisters()
-            let empty = SyncCursors()
-            try local.saveCursors(empty)
-            cursors = empty
+            registers.cursors = SyncCursors()
+            try local.saveCursors(SyncCursors())
+        }
+        if registers.cursors == nil {
+            // TextMouth 0.6.21 or earlier saved these registers: just now, or before a backup they were put back from (B485).
+            let saved = local.loadCursors()
+            registers.cursors = saved.areInRegisters == true ? SyncCursors() : saved
         }
         // Files past `throughSeq` never reached the registers.
         let missed = outbox.entries(after: registers.throughSeq)
@@ -237,7 +239,6 @@ actor SyncEngine {
         outbox = SyncOutbox(local: local, device: state)
         clock = SyncClock(device: state.deviceID)
         registers = SyncRegisters()
-        cursors = SyncCursors()
         baseline = SyncProjection()
         launchHold = SyncLaunchHold()
         heldBookIDs = []
@@ -902,7 +903,7 @@ actor SyncEngine {
             folder: folder, ownDeviceID: outbox.device.deviceID, limits: limits,
             looksForEpisodes: registers.entries.keys.contains { $0.feedID != nil }
         )
-        let read = try await reader.read(after: cursors)
+        let read = try await reader.read(after: registers.cursors ?? SyncCursors())
         try stopAfter?(.read)
         result.read = read
         var refused = 0
@@ -911,16 +912,17 @@ actor SyncEngine {
             // One device's clock far ahead must not freeze every device's time: its stamps are merged, but the clock doesn't follow.
             DiagnosticLog.event(.storage, "SYNC_RUN: \(refused) stamps from other devices were more than a day ahead of this clock, which did not follow them") // l10n: no (debug log text)
         }
-        // What was read is merged even when a later TextMouth's file was left alone. The registers and the
-        // clock are saved before the cursors, so a crash between them re-reads files, never loses their entries.
+        // What was read is merged even when a later TextMouth's file was left alone. The registers are saved with the
+        // cursors that go with them, and before the older TextMouth's own file of those.
         result.changedKeys = registers.merge(read.entries)
+        registers.cursors = read.cursors
+        registers.cursors?.areInRegisters = true
         try stopAfter?(.merge)
         try local.saveRegisters(registers)
         try stopAfter?(.registers)
         try local.saveClock(clock)
         try stopAfter?(.clock)
-        cursors = read.cursors
-        try local.saveCursors(cursors)
+        if let cursors = registers.cursors { try local.saveCursors(cursors) }
         try stopAfter?(.cursors)
         return result
     }

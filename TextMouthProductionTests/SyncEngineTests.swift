@@ -1376,6 +1376,38 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(receiver.loadCursors().merged[peer], 2)
     }
 
+    /// Registers put back from a backup lack what a peer sent since, and the cursors beside them are newer. What they lack
+    /// is read again, after an offline choice made here and a restart too, whether TextMouth 0.6.21 wrote them or this one (B485).
+    func testOlderRegistersReadThePeersChangesAgain() async throws {
+        let sandbox = try makeSandboxDirectory("sync-older-registers")
+        let (_, folder) = makeDrive(sandbox)
+        let files = local(sandbox, "phone"), phoneID = identity("iPhone", install: "p")
+        let phone = try SyncEngine(local: files, identity: phoneID)
+        let mac = try SyncEngine(local: local(sandbox, "mac"), identity: identity())
+        for engine in [mac, phone] { _ = try await engine.exchange(in: folder) }
+        let older = try Data(contentsOf: files.registersURL)
+        try await mac.recordKeep(true, for: [book])
+        for engine in [mac, phone] { _ = try await engine.exchange(in: folder) }
+
+        // As TextMouth 0.6.21 and earlier saved them.
+        var earliest = try XCTUnwrap(JSONSerialization.jsonObject(with: older) as? [String: Any])
+        earliest["cursors"] = nil
+        var mine: Set<UUID> = []
+        for registers in [older, try JSONSerialization.data(withJSONObject: earliest)] {
+            try registers.write(to: files.registersURL)
+            let offline = try SyncEngine(local: files, identity: phoneID)
+            let choice = UUID()
+            mine.insert(choice)
+            try await offline.recordKeep(true, for: [choice])
+            let reopened = try SyncEngine(local: files, identity: phoneID)
+            _ = try await reopened.exchange(in: folder)
+            let kept = await reopened.keptBookIDs()
+            XCTAssertEqual(kept, mine.union([book]))
+            let next = try await SyncEngine(local: files, identity: phoneID).exchange(in: folder)
+            XCTAssertTrue(next.read.entries.isEmpty, "what the registers hold is read once")
+        }
+    }
+
     /// A change file that had not been sent is gone, or a power cut left nothing in it, and the device's own state is older.
     /// Sync opens all the same, offline too, and uses no number twice. Another device gets every choice and waits for none (B495).
     func testALostOutboxFileKeepsItsNumberAndASnapshotTakesItsPlace() async throws {
