@@ -1,6 +1,7 @@
 import Foundation
 import TextMouthBase
 import TextMouthParsers
+import TextMouthSearch
 
 /// An edit that was under way in the iPhone's editor and never saved (FR84),
 /// as it was last kept.
@@ -87,22 +88,34 @@ final class PhoneFileEditorDrafts: Sendable {
     /// Removes the draft of `kind`, if there is one, after whatever was
     /// asked before it.
     func remove(_ kind: PhoneFileEditorDocument.Kind) {
-        queue.async { [self] in delete(kind) }
+        queue.async { [self] in try? delete(kind) }
+    }
+
+    /// Share and Discard belong to this version of the file, even if a
+    /// later edit gets the very same name and length.
+    struct File: Equatable, Sendable {
+        let kind: PhoneFileEditorDocument.Kind
+        let identity: ContentFileIdentity
+        var bytes: Int { Int(clamping: identity.byteCount) }
+    }
+
+    /// Snapshot the identity after any pending write without reading the text.
+    func file(for kind: PhoneFileEditorDocument.Kind) async -> File? {
+        await OffMainWork.run(on: queue) { [self] in currentFile(kind) }
     }
 
     /// Presence alone prevents Edit Text from shortening the original
     /// Markdown. Do not fetch a whole draft just to answer that question.
     func hasDraft(for kind: PhoneFileEditorDocument.Kind) async -> Bool {
-        await OffMainWork.run(on: queue) { [self] in byteCount(of: kind) != nil }
+        await file(for: kind) != nil
     }
 
     /// An oversized draft stays on disk until the person decides what to
     /// do with it. Treating it as absent would let the next edit erase it.
     enum Restoration: Sendable {
         case editable(PhoneFileEditorDraft)
-        case oversized(bytes: Int)
-        /// A regular file that could not be decoded is still recoverable.
-        case unreadable
+        /// A regular file that cannot be edited is still recoverable.
+        case copyOnly(File)
 
         /// Only a draft within the limit has text in memory.
         var editableDraft: PhoneFileEditorDraft? {
@@ -123,18 +136,27 @@ final class PhoneFileEditorDrafts: Sendable {
 
     /// Give the share sheet its own file, never the only copy of an edit.
     /// Copy on disk so recovery also works for drafts too large to decode.
-    func share(_ kind: PhoneFileEditorDocument.Kind, using shares: KeptCopyShares = .current) async throws -> URL {
+    func share(_ draft: File, using shares: KeptCopyShares = .current) async throws -> URL {
         try await OffMainWork.runThrowing(on: queue) { [self] in
-            guard byteCount(of: kind) != nil else { throw CocoaError(.fileReadNoSuchFile) }
+            guard currentFile(draft.kind) == draft else { throw CocoaError(.fileReadNoSuchFile) }
             let folder = try shares.makeFolder()
             let file = folder.appendingPathComponent("TextMouth.txt") // l10n: no (file name)
             do {
-                try FileManager.default.copyItem(at: textURL(for: kind), to: file)
+                try FileManager.default.copyItem(at: textURL(for: draft.kind), to: file)
                 return file
             } catch {
                 shares.finish(file)
                 throw error
             }
+        }
+    }
+
+    /// A stale question cannot remove a new edit. Report a failed removal
+    /// and keep the sheet open, with the original file still recoverable.
+    func discard(_ draft: File) async throws {
+        try await OffMainWork.runThrowing(on: queue) { [self] in
+            guard currentFile(draft.kind) == draft else { throw CocoaError(.fileReadNoSuchFile) }
+            try delete(draft.kind)
         }
     }
 
@@ -183,18 +205,16 @@ final class PhoneFileEditorDrafts: Sendable {
         }
     }
 
-    /// Deletes the draft's two files; one that is not there is no failure.
-    private func delete(_ kind: PhoneFileEditorDocument.Kind) {
-        for url in [textURL(for: kind), openedDigestURL(for: kind)] {
-            try? FileManager.default.removeItem(at: url)
-        }
+    /// Unlink only files, never a folder found in their place. Keep the
+    /// baseline if removing the text failed.
+    private func delete(_ kind: PhoneFileEditorDocument.Kind) throws {
+        if unlink(textURL(for: kind).path) != 0, errno != ENOENT { throw POSIXError(errno: errno) }
+        unlink(openedDigestURL(for: kind).path)
     }
 
     /// Only a regular draft in this folder can be opened or shared.
-    private func byteCount(of kind: PhoneFileEditorDocument.Kind) -> Int? {
-        let values = try? textURL(for: kind).resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-        guard values?.isRegularFile == true, values?.isSymbolicLink == false else { return nil }
-        return values?.fileSize
+    private func currentFile(_ kind: PhoneFileEditorDocument.Kind) -> File? {
+        PhoneKeptCopy.regularFile(textURL(for: kind)).map { File(kind: kind, identity: $0) }
     }
 
     /// A paste may have taken the text past the opening limit. Check its
@@ -202,10 +222,10 @@ final class PhoneFileEditorDrafts: Sendable {
     /// of valid draft text, even a leading byte order mark typed by hand.
     private func read(_ kind: PhoneFileEditorDocument.Kind) -> Restoration? {
         let limit = PhoneFileEditorLimits.largestTextBytes
-        guard let count = byteCount(of: kind) else { return nil }
-        guard count <= limit else { return .oversized(bytes: count) }
-        guard let bytes = try? SmallTextFile.data(at: textURL(for: kind), byteLimit: limit), bytes.count == count,
-              let text = ContentMarkdown.exactText(of: bytes) else { return .unreadable }
+        guard let file = currentFile(kind) else { return nil }
+        guard file.bytes <= limit,
+              let bytes = try? SmallTextFile.data(at: textURL(for: kind), byteLimit: limit), bytes.count == file.bytes,
+              let text = ContentMarkdown.exactText(of: bytes) else { return .copyOnly(file) }
         // A missing or damaged digest must never cost the person the text.
         let digest = try? SmallTextFile.data(at: openedDigestURL(for: kind), byteLimit: 1024)
         return .editable(PhoneFileEditorDraft(text: text, openedDigest: digest.flatMap { String(data: $0, encoding: .utf8) }))

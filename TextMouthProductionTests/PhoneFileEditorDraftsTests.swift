@@ -549,6 +549,31 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         XCTAssertEqual(other?.text, "Text")
     }
 
+    /// Two sheets can look at the same path. A replacement of exactly the
+    /// same length is still a different draft from the one offered.
+    func testRecoveryCannotShareOrDiscardAReplacementDraft() async throws {
+        let drafts = try makeDrafts()
+        let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
+        let hub = makeHub(drafts: drafts)
+        drafts.keep("First", openedDigest: "a", for: kind)
+        await hub.open(from: .reader, recovering: .init(kind: kind, title: "Text")) {
+            .failure(PhoneFileEditorRefusal("Missing"))
+        }
+        let old = try XCTUnwrap(hub.screen)
+        old.isAskingToDiscard = true
+        drafts.keep("Later", openedDigest: "b", for: kind)
+        let shares = KeptCopyShares(temporary: try makeSandboxDirectory("Replaced draft"))
+        let shared = await old.shareDraft(using: shares)
+        XCTAssertNil(shared)
+        await old.discard()
+        XCTAssertEqual(old.notice, KeptCopyWording.unavailable)
+        XCTAssertFalse(old.isClosed)
+        let actual = await drafts.draft(for: kind)
+        XCTAssertEqual(actual, PhoneFileEditorDraft(text: "Later", openedDigest: "b"))
+        await old.cancel(text: "")
+        XCTAssertNil(hub.screen)
+    }
+
     /// The limit counts UTF-8 bytes. A multibyte character can finish a
     /// draft at the limit, without losing a byte order mark typed into it.
     func testDraftsJustBelowAndAtTheOpeningLimitAreEditable() async throws {

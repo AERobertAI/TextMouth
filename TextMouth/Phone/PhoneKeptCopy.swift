@@ -186,7 +186,7 @@ struct PhoneKeptCopy: Identifiable, Sendable {
     }
 
     /// Refuse links and folders, including a link swapped in after listing.
-    private static func regularFile(_ url: URL) -> ContentFileIdentity? {
+    static func regularFile(_ url: URL) -> ContentFileIdentity? {
         guard (try? url.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false else { return nil }
         return ContentFileIdentity(of: url)
     }

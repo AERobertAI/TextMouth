@@ -196,6 +196,8 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     let openingText: String
     /// Keep the explanation available after retrying a failed share.
     private let recoveryNotice: String?
+    /// Keep a later edit at the same path out of this screen's actions.
+    private let recoveryFile: PhoneFileEditorDrafts.File?
     /// True when this screen offers the draft as a file instead of editing.
     var isRecoveringDraft: Bool { recoveryNotice != nil }
     /// Gives the text view's text now, or nil before the view is made; set
@@ -272,16 +274,16 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         self.waitToKeepDraft = waitToKeepDraft
         self.announce = announce
         self.finished = finished
-        switch draft {
-        case .oversized(let bytes): recoveryNotice = PhoneFileEditorWording.oversizedDraft(bytes: bytes)
-        case .unreadable: recoveryNotice = PhoneFileEditorWording.recoverDraft
-        case .editable, nil: recoveryNotice = document.recoveryNotice
-        }
-        if let recoveryNotice {
+        if case .copyOnly(let file) = draft {
+            recoveryFile = file
+            recoveryNotice = document.recoveryNotice ?? (file.bytes > PhoneFileEditorLimits.largestTextBytes
+                ? PhoneFileEditorWording.oversizedDraft(bytes: file.bytes) : PhoneFileEditorWording.recoverDraft)
             openingText = document.text
             message = recoveryNotice
             return
         }
+        recoveryFile = nil
+        recoveryNotice = nil
         let editable = draft?.editableDraft
         openingText = editable?.text ?? document.text
         message = Self.openingNotice(of: document, restoring: editable)
@@ -436,11 +438,11 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     /// Make a private copy for sharing. A failed copy leaves recovery
     /// available and the original intact, even if the sheet went away.
     func shareDraft(using shares: KeptCopyShares = .current) async -> URL? {
-        guard isRecoveringDraft, !isClosed, !isSaving, let drafts else { return nil }
+        guard let recoveryFile, !isClosed, !isSaving, let drafts else { return nil }
         isSaving = true
         defer { isSaving = false }
         do {
-            let file = try await drafts.share(document.kind, using: shares)
+            let file = try await drafts.share(recoveryFile, using: shares)
             guard !isClosed else {
                 await OffMainWork.run { shares.finish(file) }
                 return nil
@@ -471,6 +473,18 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
     func discard() async {
         guard !isClosed, !isSaving else { return }
         isAskingToDiscard = false
+        // A recovery screen can outlive the file its question names.
+        if let recoveryFile, let drafts {
+            isSaving = true
+            defer { isSaving = false }
+            do {
+                try await drafts.discard(recoveryFile)
+                await close(saying: nil, removingDraft: false)
+            } catch {
+                if !isClosed { showRefusal(KeptCopyWording.unavailable) }
+            }
+            return
+        }
         await close(saying: nil)
     }
 
@@ -615,12 +629,12 @@ final class PhoneFileEditorHub: ObservableObject {
         case .failure(let refusal):
             // Presence is enough. Never compare a real (possibly empty)
             // draft with a stand-in for text that could not be read.
-            guard let source, await drafts?.forHome(source.home).hasDraft(for: source.kind) == true else {
+            guard let source, let file = await drafts?.forHome(source.home).file(for: source.kind) else {
                 (onRefusal ?? announce)(refusal.message)
                 return false
             }
             document = source.recovery(reason: refusal.message)
-            draft = nil
+            draft = .copyOnly(file)
         case .success(let loaded):
             document = loaded
             draft = await unsavedChanges(to: loaded)
