@@ -55,7 +55,9 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
 - `chapterIndex(forDocument:of:)` names the chapter read from a file, or none when no chapter or several were.
 
 `FormattedDocumentMapCache` keeps an EPUB's map in this device's Caches folder, in Formatted Documents (`MachineLocalPaths.formattedDocumentMaps`), as a small JSON file named by the book's ID: never in the book's package, for the reasons `ReadingTextCache` gives.
-- The file holds the layout's version (`formatVersion`), the key, and the paths; a map of another version or key is passed over and written again.
+- The file holds the map's version (`formatVersion`), the key, and the paths.
+  A map of another version or key is passed over and written again.
+  Version 2 follows the book's text alternatives in reading order, so a fresh extraction that adds a chapter can replace the earlier map even when the archive is unchanged.
 - The key is the book file's size and modification time, read fresh from the file system at each use (`attributesOfItem`).
   A URL keeps the resource values first read through it, so a key read through one would keep a changed book's old map.
 - A map read is marked as used, and one unused for 30 days (`lifetime`, an estimate) is removed when another is stored.

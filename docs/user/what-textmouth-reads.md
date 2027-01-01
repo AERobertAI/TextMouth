@@ -7,6 +7,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## EPUB files
 <!-- id: epub-files; keys: ZIP member, letter case, XML entity, external entity, title author headings; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/XMLInputGuard.swift -->
 
+- If an EPUB gives a text alternative for a picture or another chapter TextMouth can't read, you hear the text in the chapter's place.
+  An older import can still lack that chapter.
+  See [how to read the original again](#pronunciation-notes-and-fallback-text-in-epub-and-html) before replacing any edited text.
 - A member the book names in another letter case than its ZIP spells it, as a badly made book may, is found all the same: the exact spelling is looked for first.
 - An EPUB never brings in the text of a file on your Mac: an XML entity that names a file, which a crafted book could use to put one into its title, author, or headings, reads as nothing, and the book still reads.
 
@@ -20,7 +23,7 @@ On the book's own page in Formatted Text, the pronunciation stays on the page bu
 Speech and search also skip templates and the messages a web page offers when a browser can't run scripts or play a recording.
 A heading or link inside one of those messages won't turn up in an EPUB's contents.
 
-If a book still reads a pronunciation twice, it may be using text saved before this change.
+If a book still reads a pronunciation twice or leaves out a chapter with a text alternative, it may be using text saved before this change.
 [Redo Text Extraction…](settings-storage.md#redo-text-extraction) in Storage settings reads the files of all your text books again.
 It saves any text you edited in Kept Copies before replacing it.
 
