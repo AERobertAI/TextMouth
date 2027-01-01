@@ -1343,6 +1343,13 @@ class ShardTests(RunnerTestCase):
         self.assertEqual([len([name for name in one if "Module" in name]) for one in slices], [1, 1])
         self.assertEqual(pair, [["OneTests"], ["ShortModuleTests"]], "no job is left without a class")
 
+    def test_a_method_named_beside_its_class_is_dealt_with_it(self):
+        """Dealt apart, the method ran in one slice and again with its class in the other (TL132)."""
+        request = {"areas": [], "classes": ["ConfigSyncTests/testIt", "ConfigSyncTests", "LoneTests/testOne", "LoneTests/testTwo"],
+                   "full": False}
+        slices = [runner.sliced(request, number, 2)["classes"] for number in (1, 2)]
+        self.assertEqual(sorted(slices[0] + slices[1]), ["ConfigSyncTests", "LoneTests/testOne", "LoneTests/testTwo"])
+
     def test_one_shard_leaves_the_request_alone(self):
         request = {"areas": ["stats"], "classes": [], "full": True}
         self.assertIs(runner.sliced(request, 1, 1), request)

@@ -265,13 +265,15 @@ def classes_of(request):
     """The test classes a request names, in order and without repeats: its areas expanded by
     run-area.py (which lists an area's classes, and every class for "all"), then its own classes,
     or the Mac's interface classes in their place. The full suite is every class, whether or not the request
-    names "all" beside it."""
+    names "all" beside it. A method whose class is there too is left out, as run-area.py leaves it out: dealt to
+    another slice than its class it would run twice (TL132)."""
     names = test_command.area_names([testkit.ALL_AREA] if request.get("full") else request["areas"])
     listed = []
     if names:
         listed = subprocess.run(["python3", "-I", "Scripts/test/run-area.py", "--list", *names], cwd=ROOT,
                                 capture_output=True, text=True, check=True).stdout.split()
-    return list(dict.fromkeys(listed + list(request["classes"]) + runner_mac_ui.classes_of(request)))
+    return testkit.drop_covered_methods(list(dict.fromkeys(
+        listed + list(request["classes"]) + runner_mac_ui.classes_of(request))))
 
 
 def dealt(names, count):
