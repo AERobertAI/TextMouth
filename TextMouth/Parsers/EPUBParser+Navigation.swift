@@ -56,8 +56,10 @@ extension EPUBParser {
         }
 
         /// Add the destinations `targets` names that are not named already.
+        /// A document's own name comes before that of a picture it replaces.
         mutating func add(_ targets: [NavigationTarget]) {
-            for target in targets {
+            let own = targets.filter { fallbackPaths[$0.path] == nil }
+            for target in own + targets.filter({ fallbackPaths[$0.path] != nil }) {
                 let path = fallbackPaths[target.path] ?? target.path
                 guard seenFragmentsByPath[path, default: []].insert(target.fragment).inserted else { continue }
                 targetsByPath[path, default: []].append(target)
@@ -202,7 +204,7 @@ extension EPUBParser {
         var documents: [SpineDocument] = []
         var report = ExtractionReport(container: bookNameInMessages)
 
-        for (index, itemRef) in opfData.spineItemRefs.enumerated() {
+        for (index, itemRef) in opfData.spineItemRefs.enumerated() where !opfData.repeatedAlternatives.contains(index) {
             let number = index + 1
             guard let item = opfData.manifest[itemRef] else {
                 // The reading order names an item the manifest does not list
@@ -330,9 +332,15 @@ extension EPUBParser {
     /// (WHATWG MIME Sniffing, §4.6). An Office ZIP has "openxmlformats" in
     /// its subtype but holds no markup at the top level (B488). Check
     /// "+xml" before the resource families so SVG remains a document.
+    ///
+    /// Books misspell the type too, as "text/x-html", "application/xhtml-xml"
+    /// or "application/xhtml". A subtype made of these words alone is markup,
+    /// and so is the type the first EPUBs had from OEB (OPF 2.0.1, §2.4).
     private static func spineRole(ofMediaType mediaType: String) -> SpineItemRole {
         let essence = essence(ofMediaType: mediaType)
-        if essence == "text/html" || essence == "text/xml" || essence == "application/xml" || essence.hasSuffix("+xml") {
+        let words = (essence.split(separator: "/").last ?? "").split { !$0.isLetter && !$0.isNumber }.drop { $0 == "x" }
+        if essence.hasSuffix("+xml") || essence == "text/x-oeb1-document"
+            || (!words.isEmpty && words.allSatisfy(["html", "xhtml", "xml"].contains)) {
             return .document
         }
 
@@ -351,11 +359,17 @@ extension EPUBParser {
     /// (EPUB Reading Systems 3.3, §§5.4–5.5). Replace IDs in place so every
     /// explicit occurrence keeps its number and its own linear flag.
     ///
+    /// The pages of a comic can share one text, and the spine can list that
+    /// text too. It is read once: at its own place, or else for the first
+    /// page (`repeatedAlternatives`). The other pages keep their recordings.
+    ///
     /// An ID is visited once for the whole book. Reaching it again either
     /// reuses its known destination or ends a cycle or a dead end. Walking
     /// iteratively bounds the stack even for a long chain, and remembering
     /// shared tails keeps the work linear in the manifest and spine.
     static func resolveSpineFallbacks(in package: inout OPFData, opfPath: String, archive: IndexedArchive) {
+        let listed = Set(package.spineItemRefs)
+        var chosen = Set<String>()
         var visited = Set<String>()
         var destinations: [String: String] = [:]
         for (index, primary) in package.spineItemRefs.enumerated() {
@@ -373,19 +387,12 @@ extension EPUBParser {
                     destinations[id] = id
                     break
                 }
-                guard let next = item.fallback, !next.isEmpty else { break }
+                guard let next = item.fallback else { break }
                 chain.append(id)
                 id = next
             }
             // With no supported version, keep the primary for its diagnostic.
             guard let selected = destinations[id] else { continue }
-            // A missing chapter's recording can still play. Keep it per
-            // occurrence, including when another entry resolved this chain.
-            if selected != primary, let overlay = package.manifest[primary]?.mediaOverlay, !overlay.isEmpty {
-                package.originalOverlays[index] = overlay
-            }
-            package.spineItemRefs[index] = selected
-            guard !chain.isEmpty else { continue }
             let target = package.manifest[selected].map { archivePath(of: $0.href, opfPath: opfPath) }
             for alternate in chain {
                 destinations[alternate] = selected
@@ -393,6 +400,18 @@ extension EPUBParser {
                     package.fallbackPaths[archivePath(of: original.href, opfPath: opfPath)] = target
                 }
             }
+            guard selected != primary, let original = package.manifest[primary] else { continue }
+            guard !listed.contains(selected) else {
+                // The entry itself stays, so its recording plays at its own
+                // place, and a chapter missing from the book is reported.
+                if spineRole(ofMediaType: original.mediaType) != .document { package.repeatedAlternatives.insert(index) }
+                continue
+            }
+            if !chosen.insert(selected).inserted { package.repeatedAlternatives.insert(index) }
+            // A missing chapter's recording can still play. Keep it per
+            // occurrence, including when another entry resolved this chain.
+            if !original.mediaOverlay.isEmpty { package.originalOverlays[index] = original.mediaOverlay }
+            package.spineItemRefs[index] = selected
         }
     }
 
