@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Editable and read-only EPUB metadata
 package struct EPUBMetadata {
@@ -59,7 +60,7 @@ package struct EPUBMetadata {
 
 /// The editor can still save to the library when the file cannot express
 /// the edit without changing another field.
-package enum EPUBDetailConflict: Error, Equatable {
+package enum EPUBDetailConflict: String, Error, Equatable, NamedCase {
     case identifier
     case otherDetails
 }
