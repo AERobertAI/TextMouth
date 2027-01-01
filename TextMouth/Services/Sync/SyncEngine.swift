@@ -146,16 +146,26 @@ actor SyncEngine {
         self.started = started ?? now()
         try local.prepare()
 
-        var state = local.loadDevice()
-        var fresh = false
-        if state == nil || state?.installID != identity.installID {
-            // A new library, or one restored onto another install: a new ID, and the old outbox is not ours.
-            state = try Self.startNewIdentity(local: local, identity: identity, replacing: state)
-            fresh = true
+        let state = local.loadDevice()
+        var resumed: SyncOutbox?
+        if let state, state.installID == identity.installID {
+            var candidate = SyncOutbox(local: local, device: state)
+            do {
+                try candidate.adoptUnindexedFiles()
+                resumed = candidate
+            } catch is SyncOutboxConflict {
+                // The restored device file and the outbox belong to different writers (B487).
+                // Set the outbox aside below, just as on finding another writer in the shared folder.
+            }
         }
-        let device = state!
-        var outbox = SyncOutbox(local: local, device: device)
-        try outbox.adoptUnindexedFiles()
+        let outbox: SyncOutbox
+        if let resumed {
+            outbox = resumed
+        } else {
+            // A new library, one restored onto another install, or a conflicting outbox.
+            let newDevice = try Self.startNewIdentity(local: local, identity: identity, replacing: state)
+            outbox = SyncOutbox(local: local, device: newDevice)
+        }
         var registers: SyncRegisters
         if let saved = local.savedRegisters() {
             registers = saved
@@ -177,9 +187,9 @@ actor SyncEngine {
         }
         self.outbox = outbox
         self.registers = registers
-        clock = local.loadClock(device: device.deviceID)
+        clock = local.loadClock(device: outbox.device.deviceID)
         baseline = local.loadBaseline()
-        snapshotDue = fresh
+        snapshotDue = resumed == nil
         // Whatever an earlier run left half made in Staging is not wanted: nothing is fetching now.
         if let leftovers = try? FileManager.default.contentsOfDirectory(at: local.stagingFolder, includingPropertiesForKeys: nil) {
             for leftover in leftovers { try? FileManager.default.removeItem(at: leftover) }

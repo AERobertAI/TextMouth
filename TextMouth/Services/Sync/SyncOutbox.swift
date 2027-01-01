@@ -30,7 +30,7 @@ struct SyncOutboxIndex: Codable, Equatable, Sendable {
     var items: [Item] = []
 }
 
-/// What the outbox found that it can't mend: a file of a seq it wrote is in the folder with other bytes.
+/// A change belongs to another identity or the same sequence holds different bytes in the sync folder.
 enum SyncOutboxConflict: Error, Equatable {
     /// Another writer holds this device's seq: the library was restored or copied from an older state.
     case anotherWriter(seq: Int)
@@ -118,16 +118,50 @@ struct SyncOutbox: Sendable {
             .flatMap { file($0.seq, kind: $0.kind)?.entries ?? [] }
     }
 
-    /// Indexes outbox files that a crash left unindexed, so they are copied too.
-    /// Returns how many it found.
+    /// An outbox file can belong to a different copy of the library, even on the same install.
+    private func checkOwner(of file: SyncChangeFile) throws {
+        guard file.deviceID == device.deviceID, file.incarnation == device.incarnation else {
+            throw SyncOutboxConflict.anotherWriter(seq: file.seq)
+        }
+    }
+
+    /// An older version could save the index on a retry while `device.json` still held an earlier
+    /// number (B487). Only the change files themselves can establish who wrote those later numbers.
+    private mutating func recoverIndexedSequence() throws {
+        var latest = device.lastSeq
+        for position in index.items.indices where index.items[position].seq > device.lastSeq {
+            let item = index.items[position]
+            let url = fileURL(item.seq, item.kind)
+            let name = url.lastPathComponent
+            let file = try SyncFormats.decodeChangeFile(Data(contentsOf: url), named: name)
+            try checkOwner(of: file)
+            guard SyncNames.parseChangeFile(name)?.seq == item.seq, file.seq == item.seq,
+                  file.kind == item.kind, file.count == item.count else { throw SyncProblem.damaged(file: name) }
+            latest = max(latest, item.seq)
+            // Even a reported upload may be from a restored copy. Have verifiedPresent compare the
+            // bytes with the drive before accepting it, including after another restart.
+            index.items[position].state = .written
+            index.items[position].confirmed = false
+            index.items[position].copiedAt = nil
+        }
+        guard latest > device.lastSeq else { return }
+        // Save the need to verify first. A stop here leaves the old sequence for the next launch to repair.
+        try saveIndex()
+        try updateDevice { $0.lastSeq = latest }
+    }
+
+    /// Reconciles the device's sequence with the index, then adopts files a crash left unindexed.
+    /// Returns how many new files it found.
     @discardableResult
     mutating func adoptUnindexedFiles() throws -> Int {
+        try recoverIndexedSequence()
         let names = (try? FileManager.default.contentsOfDirectory(atPath: local.outboxFolder.path)) ?? []
         var found = 0
         for name in names.sorted() {
             guard let parsed = SyncNames.parseChangeFile(name),
                   !index.items.contains(where: { $0.seq == parsed.seq }),
                   let file = file(parsed.seq, kind: parsed.kind) else { continue }
+            try checkOwner(of: file)
             index.items.append(.init(seq: parsed.seq, kind: parsed.kind, count: file.entries.count, state: .written, confirmed: false, copiedAt: nil))
             device.lastSeq = max(device.lastSeq, parsed.seq)
             found += 1
@@ -160,9 +194,15 @@ struct SyncOutbox: Sendable {
     func verifiedPresent(in deviceFolder: URL, using access: any SyncFolderAccess) async throws -> Set<String> {
         let present = Set(((try? access.list(deviceFolder)) ?? []).map(\.name))
         var verified: Set<String> = []
-        for item in index.items where item.state != .uploaded {
+        for item in index.items where item.state == .written {
+            // Changes and snapshots share one sequence. A different kind under the same number
+            // also proves a conflict, even though its file name differs (B487).
+            let other: SyncChangeFile.Kind = item.kind == .changes ? .snapshot : .changes
+            if present.contains(SyncNames.changeFile(seq: item.seq, kind: other)) {
+                throw SyncOutboxConflict.anotherWriter(seq: item.seq)
+            }
             let name = SyncNames.changeFile(seq: item.seq, kind: item.kind)
-            guard present.contains(name), item.state != .copied else { continue }
+            guard present.contains(name) else { continue }
             guard let remote = try? await access.read(deviceFolder.appendingPathComponent(name), within: .seconds(10)) else { continue }
             guard let mine = try? Data(contentsOf: fileURL(item.seq, item.kind)), mine == remote else {
                 throw SyncOutboxConflict.anotherWriter(seq: item.seq)

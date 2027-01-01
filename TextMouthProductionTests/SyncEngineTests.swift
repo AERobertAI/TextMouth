@@ -1437,6 +1437,98 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertEqual(files.loadDevice()?.lastSeq, 3)
     }
 
+    /// Simulate a copy made before B415. The first snapshot's device file survived a write failure,
+    /// while the index and the shared folder both recorded the next Keep at sequence two (B487).
+    private func olderDeviceFile() async throws -> (files: SyncLocalFiles, folder: SyncFolder, old: SyncDeviceState, shared: URL) {
+        let sandbox = try makeSandboxDirectory("sync-older-device")
+        let (_, folder) = makeDrive(sandbox)
+        let files = local(sandbox, "mac")
+        let mac = try SyncEngine(local: files, identity: identity())
+        _ = try await mac.exchange(in: folder)
+        let old = try XCTUnwrap(files.loadDevice())
+        XCTAssertEqual(old.lastSeq, 1)
+        try await mac.recordKeep(true, for: [book])
+        _ = try await mac.exchange(in: folder)
+        let shared = folder.deviceFolder(old.deviceID).appendingPathComponent(SyncNames.changeFile(seq: 2, kind: .changes))
+        let index = try XCTUnwrap(files.read(SyncOutboxIndex.self, at: files.outboxIndexURL))
+        XCTAssertEqual(index.items.first { $0.seq == 2 }?.state, .uploaded)
+        try files.saveDevice(old)
+        return (files, folder, old, shared)
+    }
+
+    /// Repair the sequence before recording, even if the device has yet to reach the cloud. The
+    /// new Keep must travel under the same ID without replacing either copy of the old one (B487).
+    func testOlderDeviceFileCannotReuseAnIndexedSequence() async throws {
+        let (files, folder, old, shared) = try await olderDeviceFile()
+        let original = try Data(contentsOf: shared)
+        let mac = try SyncEngine(local: files, identity: identity())
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 2)
+        try await mac.recordKeep(false, for: [book])
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 3)
+        XCTAssertEqual(try Data(contentsOf: files.outboxFolder.appendingPathComponent(shared.lastPathComponent)), original)
+        let result = try await mac.exchange(in: folder)
+        XCTAssertFalse(result.tookNewIdentity)
+        XCTAssertEqual(files.loadDevice()?.deviceID, old.deviceID)
+        XCTAssertEqual(try Data(contentsOf: shared), original)
+
+        let phoneFiles = local(files.root.deletingLastPathComponent(), "phone")
+        let phone = try SyncEngine(local: phoneFiles, identity: identity("iPhone", install: "p"))
+        _ = try await phone.exchange(in: folder)
+        let received = await phone.entry(for: .book(book, .keep))
+        XCTAssertEqual(received?.value, .bool(false))
+        XCTAssertEqual(received?.stamp.device, old.deviceID)
+    }
+
+    /// The uploaded flag of a recovered sequence cannot vouch for a different file of the same
+    /// incarnation on the drive. The comparison must survive a restart after repair (B487).
+    func testRecoveredSequenceWithDifferentSharedBytesTakesANewIdentity() async throws {
+        let (files, folder, old, shared) = try await olderDeviceFile()
+        var conflict = try SyncFormats.decodeChangeFile(Data(contentsOf: shared), named: shared.lastPathComponent)
+        conflict.entries = [SyncTestFixtures.entry(.book(UUID(), .keep), .bool(true), wall: 1, device: old.deviceID)]
+        let theirs = try SyncFormats.encode(conflict)
+        try folder.access.write(theirs, to: shared, replacing: true)
+        _ = try SyncEngine(local: files, identity: identity())
+        let mac = try SyncEngine(local: files, identity: identity())
+        let result = try await mac.exchange(in: folder, readsOthers: false)
+        XCTAssertTrue(result.tookNewIdentity)
+        XCTAssertNotEqual(files.loadDevice()?.deviceID, old.deviceID)
+        XCTAssertEqual(try Data(contentsOf: shared), theirs)
+    }
+
+    /// A different writer can use the recovered number for a snapshot instead. Publishing a change
+    /// of that number beside the snapshot would leave peers with two choices for one sequence (B487).
+    func testRecoveredChangeConflictsWithSharedSnapshotOfSameNumber() async throws {
+        let (files, folder, old, shared) = try await olderDeviceFile()
+        var snapshot = try SyncFormats.decodeChangeFile(Data(contentsOf: shared), named: shared.lastPathComponent)
+        snapshot.kind = .snapshot
+        let name = SyncNames.changeFile(seq: snapshot.seq, kind: .snapshot)
+        let url = folder.deviceFolder(old.deviceID).appendingPathComponent(name)
+        try FileManager.default.removeItem(at: shared)
+        try folder.access.write(SyncFormats.encode(snapshot), to: url, replacing: false)
+        let mac = try SyncEngine(local: files, identity: identity())
+        let result = try await mac.exchange(in: folder, readsOthers: false)
+        XCTAssertTrue(result.tookNewIdentity)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shared.path))
+    }
+
+    /// A device ID alone cannot establish ownership of a restored outbox. Another incarnation
+    /// must keep its own files and cannot supply this install's next sequence (B487).
+    func testRecoveredSequenceFromAnotherIncarnationIsSetAside() async throws {
+        let (files, _, old, shared) = try await olderDeviceFile()
+        var other = old
+        other.incarnation = UUID()
+        try files.saveDevice(other)
+        let mac = try SyncEngine(local: files, identity: identity())
+        XCTAssertNotEqual(files.loadDevice()?.deviceID, old.deviceID)
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 0)
+        let kept = await mac.keptBookIDs()
+        XCTAssertTrue(kept.isEmpty)
+        let names = try FileManager.default.contentsOfDirectory(atPath: files.root.path)
+        let name = try XCTUnwrap(names.first { $0.hasPrefix("Outbox." + old.deviceID + ".") })
+        let saved = files.root.appendingPathComponent(name).appendingPathComponent(shared.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: saved), try Data(contentsOf: shared))
+    }
+
     /// A save that fails after the outbox file was written does not make the next snapshot leave the change out: the
     /// same engine, not restarted, writes a snapshot, and a device that starts at it holds the change.
     func testASnapshotAfterAFailedSaveHoldsTheChange() async throws {
