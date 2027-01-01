@@ -156,17 +156,6 @@ package struct KindlePageFile: Equatable, Sendable {
         return CompanionFiles.file(beside: item, withExtension: fileExtension, ownerExtensions: owners)
     }
 
-    /// The previous reader tried every spelling of .apnx but required
-    /// the book's exact stem and .sdr folder. On a case-insensitive
-    /// volume those probes still succeed and return the spelling it used.
-    package static func hasNewlyMatchedPages(beside book: URL) -> Bool {
-        guard let pages = companion(of: book) else { return false }
-        let stem = book.deletingPathExtension().lastPathComponent
-        let folder = pages.deletingLastPathComponent()
-        return pages.deletingPathExtension().lastPathComponent != stem
-            || (folder.path != book.deletingLastPathComponent().path && folder.lastPathComponent != stem + ".sdr")
-    }
-
     // MARK: Importing
 
     /// Keep the very bytes that passed the read, never a link outside the

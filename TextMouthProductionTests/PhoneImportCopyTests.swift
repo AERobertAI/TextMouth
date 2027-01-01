@@ -145,19 +145,6 @@ final class PhoneImportCopyTests: XCTestCase {
         let kept = try XCTUnwrap(KindlePageFile.companion(of: book.bookFileURL))
         XCTAssertEqual(try Data(contentsOf: kept), pages)
         XCTAssertEqual(KindlePageFile.beside(book.bookFileURL)?.pages.map(\.label), ["17"])
-
-        // A normally imported map is already under the name the old
-        // reader expected. Revise only a package it could not read.
-        var prior = book
-        prior.pageReaderVersion = "1.1.6"
-        XCTAssertTrue(PageReaderVersions.isOutdated(prior))
-        let needsReading = try XCTUnwrap(PageReaderVersions.changeToldByText(of: prior))
-        XCTAssertFalse(needsReading("The first receipt."))
-        let alternate = kept.deletingLastPathComponent().appendingPathComponent("BOOK.ApNx")
-        if !FileManager.default.fileExists(atPath: alternate.path) {
-            try FileManager.default.moveItem(at: kept, to: alternate)
-            XCTAssertTrue(needsReading("The first receipt."))
-        }
     }
 
     /// Each item's scratch folder is its own, under `tmp/PhoneImport`.

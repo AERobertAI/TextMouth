@@ -407,7 +407,7 @@ enum PageReaderVersions {
             // without a description says so (FR62). Since "1.1.2" a book without
             // a page file, and without tables read with commas, is asked by its
             // text whether it reads otherwise (`changeToldByText(of:)`).
-            return kindlePageReader.now
+            return equationReaders[format]?.now
         case .kfx:
             // A KFX book (FMT52) has pages when it carries a print page
             // list; one named APPROXIMATE_PAGE_LIST is a machine's guess and
@@ -484,10 +484,6 @@ enum PageReaderVersions {
     /// EPUB's page reader since it reads a picture's text alternative (B482).
     /// Once only, look in the package: a book without one takes the new stamp.
     private static let alternativeReader = (before: "1.0.7", now: "1.0.8")
-
-    /// B449 finds page files whose names differ in case. A book with
-    /// no page file or one already found takes just the new stamp.
-    private static let kindlePageReader = (before: "1.1.6", now: "1.1.7")
 
     /// The page readers that only keep a picture alone in its table cell
     /// (B171), each with the version before it. Only the text of a table read
@@ -670,8 +666,7 @@ enum PageReaderVersions {
     /// asked of the text itself, and of the file where the text can't tell
     /// (`mayLetterLists(in:)`), for a `book` that is behind it in such a
     /// change alone (`toldByText`); nil for any other book, which is read
-    /// again. Kindle books from before B82 with a page file need a new
-    /// reading too. For B449 alone only a newly found file requires one.
+    /// again. A Kindle book is one of those when its package holds a page file.
     static func changeToldByText(of book: Book) -> (@Sendable (String) -> Bool)? {
         if let change = markdownNoteChange(of: book) { return { change($0) != nil } }
         guard let stamp = book.pageReaderVersion, !stamp.contains(noteSeparator) else { return nil }
@@ -688,9 +683,6 @@ enum PageReaderVersions {
         if format == .epub, version == alternativeReader.now {
             before = alternativeReader.before
             isInFile = { (try? EPUBParser.textAlternatives(ofBookAt: file))?.isEmpty == false }
-        } else if format == .mobi, version == kindlePageReader.now {
-            before = kindlePageReader.before
-            isInFile = { KindlePageFile.hasNewlyMatchedPages(beside: file) }
         } else if let step = equationReaders[format], version == step.now {
             before = step.before
             isInFile = { EquationSource.contains(in: file, format: format) }
