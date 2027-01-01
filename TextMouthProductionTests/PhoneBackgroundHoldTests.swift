@@ -37,6 +37,33 @@ final class PhoneBackgroundHoldTests: XCTestCase {
         XCTAssertEqual(handle.results.withLock { $0 }, [false, true, false])
     }
 
+    /// Identical progress text can belong to distinct saves. Even an
+    /// expiry delivered after the next task starts belongs to the first.
+    func testLateEditorTaskExpiryLeavesTheNextTaskAlone() async throws {
+        let hub = PhoneAudioEditorHub(), first = EditorTask(), second = EditorTask()
+        var savedExpiry: (@Sendable () -> Void)?
+        hub.tasking = PhoneExportTasking { _, _, expire in
+            savedExpiry = expire
+            return first
+        }
+        var progress = AudioEditorProgress(title: "Save", detail: "", fraction: 0)
+        hub.progressChanged(to: progress, book: "One")
+        let expire = try XCTUnwrap(savedExpiry)
+        progress.succeeded = false
+        hub.progressChanged(to: progress, book: "One")
+        hub.progressChanged(to: nil, book: "One")
+        hub.tasking = PhoneExportTasking { _, _, _ in second }
+        progress = AudioEditorProgress(title: "Save", detail: "", fraction: 0)
+        hub.progressChanged(to: progress, book: "One")
+        expire()
+        await waitForMainQueueTurnAsync()
+        XCTAssertEqual(first.results.withLock { $0 }, [false])
+        XCTAssertEqual(second.results.withLock { $0 }, [])
+        progress.succeeded = true
+        hub.progressChanged(to: progress, book: "One")
+        XCTAssertEqual(second.results.withLock { $0 }, [true])
+    }
+
     /// The names of the holds begun, in order.
     private var begun: [String] = []
     /// The names of the holds ended, in order.

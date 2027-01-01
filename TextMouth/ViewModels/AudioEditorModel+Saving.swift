@@ -7,6 +7,8 @@ import TextMouthParsers
 
 /// A save or an export under way, as its sheet shows it (FR04).
 struct AudioEditorProgress: Equatable {
+    /// Two successive saves can have identical titles and progress (B465).
+    let id = UUID()
     /// What is under way: "Saving" or "Exporting".
     let title: String
     /// What it writes, in a sentence: the length and the format.
@@ -280,6 +282,7 @@ extension AudioEditorModel {
     /// What a save or an export tells of how far it is: on the main actor,
     /// once for each whole percent, however often the render reports.
     private func progressReporter() -> @Sendable (Double) -> Void {
+        let id = progress?.id
         let started = Date()
         let lastPercent = OSAllocatedUnfairLock(initialState: -1)
         return { [weak self] fraction in
@@ -290,7 +293,11 @@ extension AudioEditorModel {
                 return true
             }
             guard isNew else { return }
-            Task { @MainActor in self?.progressed(to: Double(percent) / 100, since: started) }
+            Task { @MainActor in
+                // This update may have waited behind the start of a retry.
+                guard let self, self.progress?.id == id else { return }
+                self.progressed(to: Double(percent) / 100, since: started)
+            }
         }
     }
 

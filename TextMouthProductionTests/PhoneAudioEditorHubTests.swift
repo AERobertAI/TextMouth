@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The iPhone's audio editor as the app holds it (FR53, phase E1): Edit
@@ -467,6 +468,37 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertEqual(tasks.begun.map(\.title), [AudioEditorWording.savingTitle, AudioEditorWording.exportingTitle])
         model.endProgress(success: true)
         XCTAssertEqual(tasks.task.finishes, [false, true])
+    }
+
+    /// An expiry may be waiting for the main actor when a save ends.
+    /// Only the second task can cancel the second section save (B465).
+    func testExpiredTaskCannotCancelTheNextSectionSave() async throws {
+        let harness = try await openRamp(seconds: 1)
+        let model = harness.model, world = try World(for: self)
+        let first = RecordedTasks(), second = RecordedTasks()
+        world.hub.tasking = first.tasking
+        world.hub.present(model)
+        model.progress = AudioEditorProgress(title: "Save", detail: "", fraction: 0.9)
+        first.expire()
+        model.endProgress(success: true)
+
+        world.hub.tasking = second.tasking
+        let stop = ImportCancellation()
+        model.sectionSave = stop
+        model.progress = AudioEditorProgress(title: "Save", detail: "", fraction: 0)
+        await waitForMainQueueTurnAsync()
+        XCTAssertFalse(stop.isCancelled)
+        XCTAssertTrue(model.sectionSave === stop)
+        XCTAssertEqual(first.task.finishes, [true])
+        XCTAssertEqual(second.task.finishes, [])
+
+        second.expire()
+        second.expire()
+        await waitForMainQueueTurnAsync()
+        XCTAssertTrue(stop.isCancelled)
+        XCTAssertNil(model.sectionSave)
+        model.endProgress(success: false)
+        XCTAssertEqual(second.task.finishes, [false])
     }
 
     // MARK: - Keys
