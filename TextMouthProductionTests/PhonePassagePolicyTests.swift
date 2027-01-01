@@ -465,6 +465,40 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertEqual(PhonePassagePolicy.turnEffect(isPlaying: true), .movesTextOnly)
     }
 
+    /// Ask for the text of just the current chapter and any crossed, even
+    /// at either end of a large book. Returning to a known page needs none.
+    func testTurnsReadOnlyTheChaptersTheyVisit() throws {
+        var visits: [Int] = []
+        let chapters = (0..<1_000).lazy.map { chapter -> String in
+            visits.append(chapter)
+            return chapter == 1 || chapter == 2 ? " \n" : "abcdefgh"
+        }
+        var turns = PhonePassagePolicy.Paging()
+        let first = PhonePassagePolicy.Page(chapter: 0, range: 0..<4)
+        XCTAssertNil(turns.turn(from: first, forward: false, chapters: chapters, maximumLength: 4))
+        XCTAssertEqual(visits, [0])
+        visits.removeAll()
+        let next = try XCTUnwrap(turns.turn(from: first, forward: true, chapters: chapters, maximumLength: 4))
+        XCTAssertEqual(next, .init(chapter: 0, range: 4..<8))
+        XCTAssertEqual(visits, [0])
+        visits.removeAll()
+        let across = try XCTUnwrap(turns.turn(from: next, forward: true, chapters: chapters, maximumLength: 4))
+        XCTAssertEqual(across, .init(chapter: 3, range: 0..<4))
+        XCTAssertEqual(visits, [0, 1, 2, 3])
+        visits.removeAll()
+        XCTAssertEqual(turns.turn(from: across, forward: false, chapters: chapters, maximumLength: 4), next)
+        XCTAssertTrue(visits.isEmpty)
+
+        turns = PhonePassagePolicy.Paging()
+        XCTAssertEqual(turns.turn(from: across, forward: false, chapters: chapters, maximumLength: 4), next)
+        XCTAssertEqual(visits, [3, 2, 1, 0])
+        visits.removeAll()
+        turns = PhonePassagePolicy.Paging()
+        let last = PhonePassagePolicy.Page(chapter: 999, range: 4..<8)
+        XCTAssertNil(turns.turn(from: last, forward: true, chapters: chapters, maximumLength: 4))
+        XCTAssertEqual(visits, [999])
+    }
+
     /// Read All's chain of `.next` turns walks the whole book, across the
     /// chapter boundary and past a silent chapter, and then ends with nil,
     /// which the view answers with false so VoiceOver stops.
@@ -476,6 +510,8 @@ final class PhonePassagePolicyTests: XCTestCase {
         // Bounded, so a mistake can't loop forever.
         for _ in 0..<10 {
             guard let next = target(chapters, chapter: chapter, shown: shown, forward: true) else { break }
+            guard chapters.indices.contains(next.chapter), next.offset >= 0,
+                  next.offset < chapters[next.chapter].utf16Length else { return XCTFail("Page outside the book") }
             places.append([next.chapter, next.offset])
             chapter = next.chapter
             shown = next.offset..<min(next.offset + 4, chapters[next.chapter].utf16Length)

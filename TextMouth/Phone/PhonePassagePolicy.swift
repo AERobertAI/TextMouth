@@ -244,12 +244,13 @@ enum PhonePassagePolicy {
         private var earlier: [Page] = []
         private var later: [Page] = []
 
-        /// Reuse a known page or extend the run at its edge. No page past
-        /// either end means VoiceOver should stop Read All there.
-        mutating func turn(
-            from page: Page, forward: Bool, chapters: [String], maximumLength: Int,
+        /// Reuse a known page or extend the run at its edge. The view gives
+        /// us a lazy collection, so only the chapters we visit need text.
+        /// No page past either end means VoiceOver should stop Read All there.
+        mutating func turn<Chapters: RandomAccessCollection<String>>(
+            from page: Page, forward: Bool, chapters: Chapters, maximumLength: Int,
             transcriptStart: (Int, Int) -> Int? = { _, _ in nil }
-        ) -> Page? {
+        ) -> Page? where Chapters.Index == Int {
             guard chapters.indices.contains(page.chapter), maximumLength > 0 else { return nil }
             let known = forward ? later.popLast() : earlier.popLast()
             guard let target = known ?? adjacent(
@@ -261,10 +262,10 @@ enum PhonePassagePolicy {
 
         /// A new page starts where the one shown ends, or ends where it
         /// starts. Cross only chapters without words, just as Play does.
-        private func adjacent(
-            to page: Page, forward: Bool, chapters: [String], maximumLength: Int,
+        private func adjacent<Chapters: RandomAccessCollection<String>>(
+            to page: Page, forward: Bool, chapters: Chapters, maximumLength: Int,
             transcriptStart: (Int, Int) -> Int?
-        ) -> Page? {
+        ) -> Page? where Chapters.Index == Int {
             var chapter = page.chapter
             var text = chapters[chapter]
             var edge = forward ? page.range.upperBound : page.range.lowerBound

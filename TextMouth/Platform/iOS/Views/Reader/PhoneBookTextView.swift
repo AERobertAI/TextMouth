@@ -484,7 +484,7 @@ final class PhoneBookTextView: UITextView {
               let content = shownContent, let shown, let chapter = shown.chapter,
               let target = paging.turn(
                   from: .init(chapter: chapter, range: shown.range), forward: forward,
-                  chapters: content.chapters.indices.map { Self.text(of: content, chapter: $0) },
+                  chapters: content.chapters.indices.lazy.map { Self.text(of: content, chapter: $0) },
                   maximumLength: ReaderViewModel.maxDisplayChars,
                   transcriptStart: { ReaderViewModel.transcriptSentenceStart(in: content, chapterIndex: $0, textOffset: $1) }
               ) else { return false }
