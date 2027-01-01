@@ -85,6 +85,69 @@ final class PhoneSessionTests: XCTestCase {
         XCTAssertNil(session.snapshot)
     }
 
+    // MARK: - Opening an editor during a call (B493)
+
+    /// Simulate a call pausing a text book, then open its text or another
+    /// book's audio in the real editor hubs. Neither opening nor closing
+    /// the editor should let the call's end start the book.
+    func testOpeningEitherEditorCancelsResumeAfterACall() async throws {
+        let world = try makeIntegrationWorld("PhoneEditorCall")
+        let book = try importMarkdown("Meeting at nine.", named: "Minutes.md", into: world)
+        let session = makeSession(in: world)
+        let reader = try XCTUnwrap(session.open(book))
+        let loaded = await eventually { !reader.isLoading }
+        XCTAssertTrue(loaded)
+
+        var policy = PhoneAudioEventPolicy()
+        let text = PhoneFileEditorHub()
+        let audio = PhoneAudioEditorHub()
+        session.installEditorPauses(text: text, audio: audio) { policy.listenerPaused() }
+
+        /// Playback itself stays silent. The policy remembers the same
+        /// reader the session sees already paused when each editor opens.
+        func beginCall() {
+            let began = PhoneAudioEvent.interruptionBegan(becauseRouteDisconnected: false)
+            XCTAssertEqual(policy.respond(to: began, bookCountsAsPlaying: true, readerID: reader.readerID), .pauseAndSave)
+            XCTAssertEqual(policy.interruptedReaderID, reader.readerID)
+            XCTAssertNil(session.pauseBookForPreview(), "There is no active playback to pause")
+        }
+
+        /// Only a call without an editor may resume this reader.
+        func endCall() -> PhoneAudioResponse {
+            policy.respond(to: .interruptionEnded(shouldResume: true), bookCountsAsPlaying: false, readerID: reader.readerID)
+        }
+
+        beginCall()
+        XCTAssertEqual(endCall(), .resume(readerID: reader.readerID))
+
+        beginCall()
+        let document = PhoneFileEditorDocument(
+            kind: .bookText(book.id), title: book.title, text: "Meeting at nine.",
+            save: { _ in .saved(announcement: nil) }, close: {}
+        )
+        let opened = await text.open(from: .reader) { .success(document) }
+        XCTAssertTrue(opened)
+        let editor = try XCTUnwrap(text.screen)
+        XCTAssertEqual(endCall(), .nothing, "The call ended while Edit Text was open")
+        await editor.cancel(text: document.text)
+        text.screenDismissed()
+        XCTAssertNil(text.screen)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+
+        let fixture = try AudioEditorTestBook.ramp(seconds: 1, for: self)
+        let harness = try await EditorHarness.open(fixture, for: self)
+        beginCall()
+        audio.present(harness.model)
+        XCTAssertNil(policy.interruptedReaderID, "Edit Audio must cancel resume as it opens")
+        let ready = await eventually { harness.model.hasPreview }
+        XCTAssertTrue(ready)
+        audio.close()
+        audio.screenDismissed()
+        XCTAssertNil(audio.screen)
+        XCTAssertEqual(endCall(), .nothing, "The call ended after Edit Audio closed")
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+    }
+
     // MARK: - Two Readers at Most
 
     /// Opening another book leaves the first going on behind it, still playing,

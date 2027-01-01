@@ -879,6 +879,22 @@ final class PhoneSession: ObservableObject {
         return true
     }
 
+    /// Both editors leave the book paused until Play. An interruption may
+    /// already have paused it, in which case the preview finds nothing to
+    /// pause but the end of the call must still leave it quiet (B493).
+    func installEditorPauses(
+        text: PhoneFileEditorHub, audio: PhoneAudioEditorHub,
+        cancelInterruptionResume: @escaping @MainActor () -> Void
+    ) {
+        let pause: @MainActor () -> Void = { [weak self] in
+            cancelInterruptionResume()
+            // Unlike a voice preview, closing an editor never resumes a book.
+            _ = self?.pauseBookForPreview()
+        }
+        text.pausePlayingBook = pause
+        audio.pausePlayingBook = pause
+    }
+
     /// Pauses the book that plays, whichever of the two readers it is, for
     /// Preview Voice, and returns what plays it on (`PhonePreviewPause`), or
     /// nil when none plays. The pause is the reader's own, without its pause

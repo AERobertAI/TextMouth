@@ -1000,6 +1000,11 @@ final class NowPlayingService {
         // A killed app the system wakes for a Play has no reader yet: the
         // Play opens the book last open (the engineer's review, F9).
         if activeOwnerID == nil { return acceptCommandWithNoReader(request) }
+        // A call can end before the main queue delivers an accepted Pause.
+        // Resuming then would also invalidate that queued command (B489).
+        // Withdraw only the automatic resume here. The reader's Pause and
+        // the routing check still wait until MediaPlayer has its answer.
+        if request == .pause { cancelInterruptionResume?() }
         #endif
         guard activeOwnerID != nil else { return .commandFailed }
 
@@ -1172,9 +1177,8 @@ final class NowPlayingService {
         }
         if consumeForGesture(.pause, receivedAt: receivedAt) { return .success }
         #if os(iOS)
-        // Siri's Pause during an interruption: Apple's guide says to honor it,
-        // so the interruption's end does not play the book on.
-        cancelInterruptionResume?()
+        // Direct delivery has no admission step to cancel the resume.
+        if !isPerformingRemoteCommand { cancelInterruptionResume?() }
         #endif
         let action = RemoteMediaCommandPolicy.pause(
             isSuppressed: suppressed,

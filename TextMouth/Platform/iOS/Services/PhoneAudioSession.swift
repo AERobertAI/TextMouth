@@ -92,7 +92,10 @@ final class PhoneAudioSession {
 
         let nowPlaying = NowPlayingService.shared
         audio.carryOut = { nowPlaying.perform($0) }
-        nowPlaying.cancelInterruptionResume = { [weak audio] in audio?.listenerPaused() }
+        // Editors and remote Pause must both reach a book paused by a call.
+        let cancelResume: @MainActor () -> Void = { [weak audio] in audio?.listenerPaused() }
+        nowPlaying.cancelInterruptionResume = cancelResume
+        session.installEditorPauses(text: .shared, audio: .shared, cancelInterruptionResume: cancelResume)
         // A killed app the system wakes for a Play opens the book last open
         // and plays it, as the magic tap does with no book open.
         nowPlaying.noOwnerPlayHandler = { [weak session] in
@@ -325,7 +328,7 @@ final class PhoneAudioSession {
         }
     }
 
-    /// The listener paused, switched books or let go of the controls.
+    /// The listener paused, switched books, opened an editor or let go of the controls.
     /// The interruption still holds the audio, but its end starts nothing.
     func listenerPaused() {
         guard policy.interruptedReaderID != nil else { return }
