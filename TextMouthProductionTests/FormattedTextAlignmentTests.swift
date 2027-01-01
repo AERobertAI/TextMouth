@@ -230,6 +230,57 @@ final class FormattedTextAlignmentTests: XCTestCase {
 
     // MARK: - The Score
 
+    /// The document's pictures pair with the words the chapter has for them (FU146): one for one between the same two words,
+    /// with one note for several; where the chapter says nothing of some, by the book's own words.
+    func testAPicturePairsWithTheWordsItIsReadBy() {
+        /// The document's pictures that `chapter` reads, each with the words read from there, when `said` are its pictures.
+        func found(_ places: [(Int, String)], in chapter: String, said: [(String, PictureDescriptionSource, String?)]) -> [String] {
+            var page = makePage([("The ferry left.", 0), ("Nobody waved.", 1)])
+            page.pictures = places.map { Alignment.Picture(place: $0.0, words: $0.1) }
+            var from = chapter.startIndex
+            let lines = said.compactMap { words, source, digest -> PictureLine? in
+                guard let range = chapter.range(of: words, range: from..<chapter.endIndex) else { return nil }
+                from = range.upperBound
+                return PictureLine(
+                    characterOffset: chapter.utf16Offset(of: range.lowerBound), length: words.utf16.count, source: source, digest: digest)
+            }
+            let result = Alignment.align(chapter: 0, of: [chapter], pictures: lines, page: page)
+            return stride(from: 0, to: result.pictures.count, by: 2).map { index in
+                "\(result.pictures[index]): " + String(decoding: Array(chapter.utf16)[result.pictures[index + 1]...].prefix(6), as: UTF16.self)
+            }
+        }
+        // By the computer, one after each paragraph.
+        XCTAssertEqual(
+            found([(1, ""), (2, "")], in: "The ferry left.\n\nImage: a gull.\n\nNobody waved.\n\nA quay.",
+                  said: [("Image: a gull.", .machine, "3fa9"), ("A quay.", .edited, "9c1d")]),
+            ["0: Image:", "1: A quay"])
+        // The middle one is read by nothing, and two have the same words.
+        XCTAssertEqual(
+            found([(0, "A  gull"), (1, ""), (1, "A gull"), (1, "A quay")], in: "A gull\n\nThe ferry left.\n\nA gull\n\nA quay\n\nNobody waved.",
+                  said: [("A gull", .author, nil), ("A gull", .author, nil), ("A quay", .author, nil)]),
+            ["0: A gull", "2: A gull", "3: A quay"])
+        // One note stands for three; a number that no page could hold stands for no more than there are.
+        for count in ["3", "9999999999999999"] {
+            XCTAssertEqual(
+                found([(1, ""), (1, ""), (1, "")], in: "The ferry left.\n\n3 images, no description.\n\nNobody waved.",
+                      said: [("3 images, no description.", .undescribed, count)]),
+                ["0: 3 imag", "1: 3 imag", "2: 3 imag"])
+        }
+        XCTAssertEqual(found([(1, ""), (1, "")], in: "The ferry left.\n\nImage: a gull.\n\nNobody waved.", said: [("Image: a gull.", .machine, "3f")]), [])
+    }
+
+    /// In a document that holds every chapter, a picture of another chapter is none of this one's, though its words are the same.
+    func testAPictureOfAnotherChapterIsNoneOfThisOnes() {
+        var page = makePage([("The ferry left.", 0), ("Nobody waved.", 1), ("The quay was empty.", 2)])
+        page.pictures = [0, 1, 1, 2, 3].map { Alignment.Picture(place: $0, words: "A gull") }
+        let chapters = ["A gull\n\nThe ferry left.", "A gull\n\nNobody waved.", "A gull\n\nThe quay was empty."]
+        let line = PictureLine(characterOffset: 0, length: 6, source: .author)
+        let second = Alignment.align(chapter: 1, of: chapters, pictures: [line], page: page)
+        XCTAssertEqual(second.pictures, [1, 0])
+        let third = Alignment.align(chapter: 2, of: chapters, pictures: [line], page: page)
+        XCTAssertEqual(third.pictures, [3, 0])
+    }
+
     /// A chapter whose text was edited away from its document lines up
     /// poorly and is not shown as the document; a nearly whole one is.
     func testAPoorAlignmentIsRefusedAndAGoodOneKept() {

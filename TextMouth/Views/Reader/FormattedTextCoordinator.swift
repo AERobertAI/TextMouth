@@ -570,6 +570,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// (`Chapter.columnNames`), which the book's own document doesn't.
     private var shownNames: [Range<Int>] = []
 
+    /// That text's pictures, which a press in a book's own document finds
+    /// there (FU146).
+    private var shownPictures: [PictureLine] = []
+
     /// The book's pages as they were when the page shown was loaded; nil for
     /// one that shows a chapter (`Reader.pages`).
     private var shownPages: BookPages?
@@ -1274,6 +1278,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         askedLink = nil
         shownText = chapter.text
         shownNames = chapter.columnNames
+        shownPictures = chapter.pictures
         shownPages = reader?.pages()
         shown = FormattedTextFollowPolicy.Shown(
             // A document's range is its window clamped to the chapter.
@@ -1395,11 +1400,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 self.refuseOwnPage(why: "script") // l10n: no (a log line's word)
                 return
             }
-            let page = FormattedTextAlignment.Page(texts: texts, blocks: blocks)
+            let pictures = zip(
+                answer["pictures"] as? [Int] ?? [], answer["pictureWords"] as? [String] ?? [] // l10n: no (the script's answer)
+            ).map(FormattedTextAlignment.Picture.init)
+            let page = FormattedTextAlignment.Page(texts: texts, blocks: blocks, pictures: pictures)
+            let lines = self.shownPictures
             let began = Date()
             self.loadTask = Task { [weak self] in
                 let aligned = await Task.detached(priority: .userInitiated) {
-                    FormattedTextAlignment.align(chapter: index, of: readings, names: names, page: page)
+                    FormattedTextAlignment.align(chapter: index, of: readings, names: names, pictures: lines, page: page)
                 }.value
                 guard let self, generation == self.generation else { return }
                 let milliseconds = Int((Date().timeIntervalSince(began) * 1000).rounded())
@@ -1458,15 +1467,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
         // The page is the book's, so there is no document of TextMouth's:
         // only the blocks, each with its stretch of the reading text.
-        chapter = FormattedChapter(html: "", blocks: part.blocks, range: shown.window)
+        let pictures = stride(from: 0, to: aligned.pictures.count, by: 2)
+        chapter = FormattedChapter(
+            html: "", blocks: part.blocks, range: shown.window, pictureStarts: pictures.map { aligned.pictures[$0 + 1] }
+        )
         let whole = 0..<shown.textLength
         let labels = labels(forChapter: shown.chapterIndex)
         let titles = labels.partTitles(around: shown.window, of: whole)
         let generation = generation
-        call("return textmouth.setupAligned(words, map, length, trims, edges, parts)", [ // l10n: no (script)
+        call("return textmouth.setupAligned(words, map, length, trims, edges, parts, pictures)", [ // l10n: no (script)
             "words": part.words, "map": part.blockMap, // l10n: no (script)
             "length": part.pageLength, "trims": ownPage.isShared, // l10n: no (script)
             "edges": aligned.edges(of: shown.window), // l10n: no (script)
+            "pictures": pictures.map { aligned.pictures[$0] }, // l10n: no (script)
             "parts": [ // l10n: no (script)
                 "previous": titles.previous ?? "", "next": titles.next ?? "", "language": labels.language, // l10n: no (script)
             ],
@@ -1921,12 +1934,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// A block was activated: while the book is paused, play from its
-    /// start. A block the page shown does not hold is passed over.
+    /// start. The numbers after the last block are the pictures'
+    /// (`FormattedChapter.pictureStarts`). A block the page shown does not
+    /// hold is passed over.
     private func activate(_ block: Int) {
         lastClick = nil
-        guard let reader, reader.isPaused(), let shown, let chapter,
-              chapter.blocks.indices.contains(block) else { return }
-        reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].spokenStart))
+        guard let reader, reader.isPaused(), let shown, let chapter else { return }
+        let starts = chapter.blocks.map(\.spokenStart) + chapter.pictureStarts
+        guard starts.indices.contains(block) else { return }
+        reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: starts[block]))
     }
 
     /// The page's focus, and VoiceOver's cursor with it, came to `block` of

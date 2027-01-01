@@ -222,16 +222,20 @@ enum FormattedTextScript {
     ///   A web archive's pictures and style sheets, which Safari saved by
     ///   the addresses in `options.resources`, are asked of the book by
     ///   their numbers (`options.base` is the address the page was saved
-    ///   from).
-    ///   It answers `{texts, blocks, links}`: each text node that holds a
+    ///   from). A link within the page stays one where the page has a `base`.
+    ///   It answers `{texts, blocks, links, pictures, pictureWords}`: each text node that holds a
     ///   letter or a digit, after a space where one without any, or a line
     ///   break, stands between it and the last in the same block; the number
-    ///   of the block element holding each; and how many links the page has.
+    ///   of the block element holding each; how many links the page has; and
+    ///   for each picture that reading may say, how many of the text nodes
+    ///   stand before it and the book's words for it.
     ///   For an XHTML document that is not well formed it answers null.
-    /// - `setupAligned(words, map, length, trims, edges, parts)`: takes the
-    ///   alignment (`FormattedTextAlignment.Result`), makes each block of the
-    ///   map focusable, shows any element with an aligned word that the
-    ///   book's style hides, hides the parts of the document outside the
+    /// - `setupAligned(words, map, length, trims, edges, parts, pictures)`: takes
+    ///   the alignment (`FormattedTextAlignment.Result`), makes each block of the
+    ///   map focusable, has those of `pictures` that no block holds answer a
+    ///   press with the numbers after the last block's, shows any element with an
+    ///   aligned word that the book's style hides and lets its words be
+    ///   selected, hides the parts of the document outside the
     ///   chapter when `trims` is true, and those of the chapter's other
     ///   pages, whose nearest words stand at `edges` (`Result.edges(of:)`),
     ///   adds Previous page and Next page where `parts` has titles for them
@@ -315,7 +319,7 @@ enum FormattedTextScript {
       // element, `gaps` a space for each that a space, a mark or a line
       // break parts from the one before it in its block ('' for the
       // others), and `blockElements` those elements by number, as
-      // `prepare` found them. `aligned` is
+      // `prepare` found them, with the document's `pictures`. `aligned` is
       // null until `setupAligned`, and then holds the words that lined up
       // (flat: chapter start, chapter length, page start, page length) and
       // each kept node's start in the page's text. `blockNumber` gives a
@@ -325,6 +329,7 @@ enum FormattedTextScript {
       let keptBlock = [];
       let gaps = [];
       let blockElements = [];
+      let pictures = [];
       let aligned = null;
       const blockNumber = new Map();
       const waitStyle = window[Symbol.for('textmouth.waitStyle')];
@@ -405,7 +410,8 @@ enum FormattedTextScript {
           if (linkOf(event.target)) { return; }
           // In a book's own document a block may hold another (a list's
           // item its paragraph): only the innermost answers.
-          if (aligned && blockOf(event.target) !== index) { return; }
+          // A picture that is pressed by itself holds nothing else.
+          if (aligned && index < blocks.length && blockOf(event.target) !== index) { return; }
           // A press on a summary plays from it, and closes nothing: the
           // words after it are read next.
           if (event.target.closest('summary')?.parentElement.open) { event.preventDefault(); }
@@ -573,9 +579,15 @@ enum FormattedTextScript {
           element.setAttribute(attribute, words);
           if (element.closest('[lang]')) { element.setAttribute('lang', options.ourLanguage); }
         };
+        // Those that reading may say, each with the book's words for it: an
+        // empty description calls a picture decoration to the reading text.
+        const readable = new Map();
         document.querySelectorAll('img').forEach((image) => {
-          if (isDecoration(image) || (image.getAttribute('alt') || '').trim()) { return; }
+          if (isDecoration(image)) { return; }
+          const words = (image.getAttribute('alt') || '').trim();
           const name = nameOf(image);
+          if (words || !image.hasAttribute('alt')) { readable.set(image, words || name); }
+          if (words) { return; }
           if (name) { image.setAttribute('alt', name); } else { nameInOurWords(image, 'alt', options.picture); }
         });
         // A drawing that holds a picture, or no words, is one picture too.
@@ -614,6 +626,7 @@ enum FormattedTextScript {
         kept = [];
         keptBlock = [];
         blockElements = [];
+        pictures = [];
         aligned = null;
         const displays = new Map();
         const lineNames = /^(a|abbr|b|big|cite|em|font|i|small|span|strong|sub|sup|u)$/;
@@ -667,6 +680,7 @@ enum FormattedTextScript {
         const parted = [];
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
           if (node.nodeType !== 3 || !wordy.test(node.data)) {
+            if (readable.has(node)) { pictures.push({element: node, words: readable.get(node), place: kept.length}); }
             if (node.nodeType === 3 || node.localName === 'br') { isParted = true; }
             if (node.nodeType === 1) { breaks += node.localName === 'br' ? 1 : (node.matches(parting) ? 2 : 0); }
             continue;
@@ -734,10 +748,13 @@ enum FormattedTextScript {
           while (own.lastChild !== end) { own.append(own.nextSibling); }
           blockElements[number] = own;
         });
-        return {texts: kept.map((node, index) => gaps[index] + node.data), blocks: keptBlock, links: links.length};
+        return {
+          texts: kept.map((node, index) => gaps[index] + node.data), blocks: keptBlock, links: links.length,
+          pictures: pictures.map(({place}) => place), pictureWords: pictures.map(({words}) => words)
+        };
       }
 
-      function setupAligned(words, map, length, trims, edges, parts) {
+      function setupAligned(words, map, length, trims, edges, parts, spokenPictures = []) {
         blocks = [];
         current = -1;
         blockNumber.clear();
@@ -779,6 +796,12 @@ enum FormattedTextScript {
         }
         aligned = {words: words, starts: starts, length: length, cuts: cutsStart || cutsEnd};
         blocks.forEach((block, index) => listen(block.element, index));
+        // A picture in no paragraph answers for the words it is read by,
+        // with the numbers after the paragraphs' (FU146).
+        spokenPictures.forEach((number, index) => {
+          const {element} = pictures[number];
+          if (blockOf(element) < 0) { listen(element, blocks.length + index); }
+        });
 
         // Which kept nodes hold a word that lined up, and each block's nodes.
         const holdsWord = new Uint8Array(kept.length);
