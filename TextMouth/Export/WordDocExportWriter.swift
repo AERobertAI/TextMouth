@@ -645,7 +645,7 @@ private extension WordDocExportWriter {
             appendSprm2(&normalChpx, Sprm.fontFE, 0)
             appendSprm2(&normalChpx, Sprm.fontOther, 0)
             appendSprm2(&normalChpx, Sprm.fontBi, 0)
-            if let tag = book.knownLanguage, let lid = Self.windowsLanguageID(for: tag) {
+            if let tag = book.knownLanguage, let lid = Look.windowsLanguageID(for: tag) {
                 appendSprm2(&normalChpx, Sprm.lidDefault, lid)
                 if ExportTextDirection.isEastAsian(language: tag) { appendSprm2(&normalChpx, Sprm.lidEastAsia, lid) }
                 if ExportTextDirection.isRightToLeft(language: tag) { appendSprm2(&normalChpx, Sprm.lidBi, lid) }
@@ -859,7 +859,9 @@ private extension WordDocExportWriter {
                 properties.append((id, value))
             }
             appendString(book.title, id: 2)
+            appendString(book.subjectLine, id: 3)
             appendString(book.author, id: 4)
+            appendString(book.bookDescription, id: 6) // PIDSI_COMMENTS
 
             let valuesStart = 8 + properties.count * 8
             var table: [UInt8] = []
@@ -887,19 +889,6 @@ private extension WordDocExportWriter {
         }
 
         // MARK: Small Byte Helpers
-
-        /// Maps a BCP-47 tag to a Windows LCID (`>= 0x0400`), or nil when none applies.
-        private static func windowsLanguageID(for tag: String) -> UInt16? {
-            let maximal = Locale.Language(identifier: tag).maximalIdentifier
-            let parts = Locale.Language.Components(identifier: maximal)
-            let langRegion = [parts.languageCode?.identifier, parts.region?.identifier].compactMap { $0 }.joined(separator: "_")
-            for candidate in [maximal.replacingOccurrences(of: "-", with: "_"), langRegion] {
-                if let code = Locale.windowsLocaleCode(fromIdentifier: candidate), code >= 0x0400, code <= Int(UInt16.max) {
-                    return UInt16(code)
-                }
-            }
-            return nil
-        }
 
         private func appendSprm1(_ buffer: inout [UInt8], _ opcode: UInt16, _ value: UInt8) {
             buffer.appendLittleEndian(opcode)

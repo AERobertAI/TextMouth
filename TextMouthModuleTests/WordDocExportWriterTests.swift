@@ -53,6 +53,17 @@ final class WordDocExportWriterTests: XCTestCase {
 
     // MARK: - Word 97-2003 Structure
 
+    /// Read the summary stream only. Neither string appears in the text.
+    func testDescriptionAndSubjectsInWordSummary() throws {
+        var document = try Support.document("Body.")
+        document.book.named.subjects = ["Maps, early", "Travel"]
+        document.book.named.bookDescription = "Includes an index."
+        let file = try CompoundFile(WordDocExportWriter.wordData(of: document))
+        let data = try XCTUnwrap(try file.stream(named: "\u{05}SummaryInformation"))
+        XCTAssertNotNil(data.range(of: Data("Maps, early; Travel\u{00}".utf8)))
+        XCTAssertNotNil(data.range(of: Data("Includes an index.\u{00}".utf8)))
+    }
+
     /// The written `.doc` holds `WordDocument`, `1Table`, and
     /// `\u{05}SummaryInformation`, a valid Word 97 FIB, one uncompressed
     /// UTF-16LE piece, and `STSH` defining `Normal` and `Heading 1` to `Heading 9`.

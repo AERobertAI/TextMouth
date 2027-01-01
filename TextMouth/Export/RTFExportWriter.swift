@@ -61,7 +61,8 @@ package struct RTFExportWriter: TextExportFileWriter {
         var lines: [String] = []
 
         // The frame: the character set, the two fonts, and the style sheet.
-        lines.append(#"{\rtf1\ansi\ansicpg1252\deff0\uc1"#)
+        let language = document.book.knownLanguage.flatMap(Look.windowsLanguageID).map { "\\deflang\($0)" } ?? ""
+        lines.append(#"{\rtf1\ansi\ansicpg1252\deff0\uc1"# + language)
         lines.append(#"{\fonttbl{\f0\fswiss\fcharset0 \#(Look.textFont);}{\f1\fmodern\fcharset0 \#(Look.codeFont);}}"#) // l10n: no (RTF file syntax)
         lines.append(#"{\stylesheet"#)
         lines.append(#"{\s0\sa120\f0\fs\#(Look.bodySize) Normal;}"#)
@@ -73,10 +74,16 @@ package struct RTFExportWriter: TextExportFileWriter {
         }
         lines.append("}")
 
-        // The book's title and author.
+        // Document properties belong in the info group, outside the body.
         var info = #"{\info{\title "# + escaped(document.book.title) + "}"
         if let author = document.book.author {
             info += #"{\author "# + escaped(author) + "}"
+        }
+        if let subject = document.book.subjectLine {
+            info += #"{\subject "# + escaped(subject) + "}"
+        }
+        if let description = document.book.bookDescription {
+            info += #"{\doccomm "# + escaped(description) + "}"
         }
         lines.append(info + "}")
 
