@@ -8,6 +8,7 @@ import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import testkit_path  # noqa: F401  (puts Scripts/test on the path)
 import testkit  # noqa: F401  (puts Scripts/agents on the path)
@@ -42,10 +43,30 @@ class RequestTests(unittest.TestCase):
         self.path.write_text(json.dumps(request), encoding="utf-8")
         return self.runner.read_request(self.path)
 
-    def test_the_classes_count_as_the_requests_own_and_are_not_dealt(self):
-        request = self.read({"mac_ui_classes": [CLASS]})
-        self.assertEqual(self.runner.classes_of(request), [CLASS])
-        self.assertEqual(self.runner.sliced(request, 2, 3), request)
+    def test_the_classes_count_as_the_requests_own(self):
+        self.assertEqual(self.runner.classes_of(self.read({"mac_ui_classes": [CLASS]})), [CLASS])
+
+    def test_each_class_is_in_one_slice(self):
+        """Every slice ran them all, so a list of two did each test twice (TL143)."""
+        names = [CLASS, "OtherMacUITests", "ThirdMacUITests"]
+        request = self.read({"mac_ui_classes": names, "test_iterations": 4})
+        slices = [self.runner.sliced(request, number, 2) for number in (1, 2)]
+        self.assertEqual(sorted(sum((self.runner.classes_of(one) for one in slices), [])), sorted(names))
+        for one in slices:
+            self.assertEqual((one["classes"], one["test_iterations"]), ([], 4), "they stay under their own key, with the request's rules")
+        # A slice more than there are classes gets none. The sender refuses such a part, and the runner runs nothing for it.
+        alone = self.read({"mac_ui_classes": [CLASS]})
+        self.assertEqual([self.runner.classes_of(self.runner.sliced(alone, number, 2)) for number in (1, 2)], [[CLASS], []])
+
+    def test_a_request_to_repeat_the_tests_reaches_them(self):
+        """It was left out on the way here, and the tests ran once (TL143)."""
+        commands = []
+        with mock.patch.object(self.runner, "execute", lambda derived, command, *_: commands.append(command) or ("PASSED", False)), \
+                mock.patch.object(self.runner.runner_module_cache, "prepare"):
+            for more in ({"test_iterations": 4}, {}):
+                self.runner.run_tests(self.read({"mac_ui_classes": [CLASS], **more}), self.path.parent, 1, self.path.parent)
+        self.assertEqual(commands[0][-3:], ["--xcodebuild-arg=-test-iterations", "--xcodebuild-arg=4", CLASS])
+        self.assertEqual(commands[1][-2:], [str(self.path.parent / "run.log"), CLASS])
 
     def test_a_request_cannot_mix_them_with_other_tests(self):
         for extra in ({"classes": ["ConfigSyncTests"]}, {"areas": ["all"]}, {"full": True}):
@@ -56,8 +77,9 @@ class RequestTests(unittest.TestCase):
 class CommandTests(unittest.TestCase):
     """What the script runs, with a stand-in for every command."""
 
-    def run_main(self, environment, statuses=()):
-        """main() with commands recorded and answered from `statuses`; returns (status, output, the commands run)."""
+    def run_main(self, environment, statuses=(), extra=()):
+        """main() with commands recorded and answered from `statuses`; returns (status, output, the commands run). `extra` are
+        more arguments for the script."""
         ran = []
         answers = list(statuses)
 
@@ -70,7 +92,7 @@ class CommandTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             printed = io.StringIO()
             with contextlib.redirect_stdout(printed):
-                status = runner_mac_ui.main(["--derived", folder, "--log", f"{folder}/run.log", CLASS],
+                status = runner_mac_ui.main(["--derived", folder, "--log", f"{folder}/run.log", *extra, CLASS],
                                             environment=environment, run=fake, app_run=lambda command: (0, "app line"))
         return status, printed.getvalue(), ran
 
@@ -88,6 +110,12 @@ class CommandTests(unittest.TestCase):
         self.assertIn(f"-only-testing:TextMouthMacUITests/{CLASS}", command)
         self.assertEqual(options["env"][runner_mac_ui.ALLOWED_VARIABLE], "1")
         self.assertTrue(options["env"][runner_mac_ui.APP_VARIABLE].endswith("TextMouth.app"))
+
+    def test_an_xcodebuild_argument_goes_to_the_tests_alone(self):
+        _, output, ran = self.run_main({"GITHUB_ACTIONS": "true"}, extra=["--xcodebuild-arg=-test-iterations", "--xcodebuild-arg=4"])
+        self.assertEqual(["-test-iterations" in command for command, _ in ran], [False, False, True], output)
+        command = ran[-1][0]
+        self.assertEqual(command[command.index("-test-iterations") + 1], "4")
 
     def test_a_failed_build_stops_before_the_tests_and_fails(self):
         status, output, ran = self.run_main({"GITHUB_ACTIONS": "true"}, statuses=[0, 65])

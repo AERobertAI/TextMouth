@@ -289,11 +289,13 @@ def dealt(names, count):
 def sliced(request, number, count):
     """The request narrowed to shard `number` of `count` (1-based): only that shard's classes, never
     the full-suite flag. With a count of 1 the request is returned as it is."""
-    # The Mac's interface tests and probe programs are not dealt: every shard runs them as given.
-    if count <= 1 or runner_mac_ui.classes_of(request) or runner_program.program_of(request):
+    # A probe program is not dealt: every shard runs it as given.
+    if count <= 1 or runner_program.program_of(request):
         return request
     mine = dealt(classes_of(request), count)[number - 1]
-    return {**request, "areas": [], "classes": mine, "full": False, "shard": f"{number} of {count}"}
+    # The Mac's interface classes stay under the key of their own run.
+    key = runner_mac_ui.REQUEST_KEY if runner_mac_ui.classes_of(request) else "classes"
+    return {**request, "areas": [], key: mine, "full": False, "shard": f"{number} of {count}"}
 
 
 # The least time, in minutes, that must be left of the limit for a retry to be worth starting.
@@ -431,7 +433,7 @@ def run_tests(request, out, limit_minutes, derived):
                 "PASSED in 0 seconds\n"), False
     if interface:
         command = ["python3", "-I", "-B", "Scripts/agents/runner_mac_ui.py", "--derived", str(derived),
-                   "--log", str(log), *interface]
+                   "--log", str(log), *(f"--xcodebuild-arg={argument}" for argument in iteration_arguments(request)), *interface]
     elif request["full"]:
         command = test_command.full_suite_command(derived, out / "result.xcresult",
                                                   extra=runner_arguments(request, read_skips()))
