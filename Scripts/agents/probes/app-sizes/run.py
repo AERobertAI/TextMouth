@@ -3,8 +3,9 @@
 
 Run as a shared-list mac-tests program: `python3 -I -B Scripts/agents/probes/app-sizes/run.py OUT MINUTES`.
 The two sections in run.log are "iPhone app" and "Mac app"; the lines after each say which files and
-libraries the bytes are in. The linker's map of each app comes back too, packed, so that two versions
-can be compared symbol by symbol. Runs on a GitHub Actions runner only.
+libraries the bytes are in, and whether the system can find and run the app's actions (FR128). The linker's
+map of each app comes back too, packed, so that two versions can be compared symbol by symbol. The probe
+app-sizes-full does the same with the full size settings. Runs on a GitHub Actions runner only.
 """
 import gzip
 import os
@@ -22,12 +23,23 @@ import runner_settings  # noqa: E402
 import time_limit  # noqa: E402
 
 MEASURE = ["python3", "-I", "-B", "Scripts/ios/app-size.py"]
-# Each app's commands, in order: the builds are the gate's own, and the Mac's is asked for its map as the iPhone's always is.
-STEPS = {
-    "iPhone app": [[*MEASURE, "build", "--profile", "light", "--summary", "--top", "15"]],
-    "Mac app": [["make", "build", "SIGN_APP=:", "SIZE_PROFILE=light", "EXTRA_SETTINGS=LD_GENERATE_MAP_FILE=YES"],
-                [*MEASURE, "measure", "build/TextMouth.app", "--profile", "light", "--summary", "--top", "15"]],
-}
+ACTIONS = ["python3", "-I", "-B", "Scripts/app_actions.py"]
+# Where the two builds leave their apps.
+IPHONE_APP = "build/ios-size-DerivedData/Build/Products/Release-iphoneos/TextMouth.app"
+MAC_APP = "build/TextMouth.app"
+# The longest the iPhone's build may take, in minutes: a full one compiled for 25 and linked for 24 more (0.6.16).
+BUILD_MINUTES = "90"
+
+
+def steps(profile):
+    """Each app's commands for the size `profile`, in order. The builds are the gate's own, and the Mac's is asked for its
+    map as the iPhone's always is."""
+    reported = ["--profile", profile, "--summary", "--top", "15"]
+    return {
+        "iPhone app": [[*MEASURE, "build", "--limit-minutes", BUILD_MINUTES, *reported], [*ACTIONS, IPHONE_APP]],
+        "Mac app": [["make", "build", "SIGN_APP=:", f"SIZE_PROFILE={profile}", "EXTRA_SETTINGS=LD_GENERATE_MAP_FILE=YES"],
+                    [*MEASURE, "measure", MAC_APP, *reported], [*ACTIONS, MAC_APP]],
+    }
 
 
 def keep_link_maps(build, out):
@@ -39,14 +51,15 @@ def keep_link_maps(build, out):
         print(f"Kept the map {name}", flush=True)
 
 
-def run(out, limit_minutes, *, environment=None, run_command=subprocess.run, build=ROOT / "build"):
-    """Builds and measures both apps, printing each step's report and a closing Checks line. `build` is where they are built."""
+def run(out, limit_minutes, *, profile="light", environment=None, run_command=subprocess.run, build=ROOT / "build"):
+    """Builds and measures both apps with the size `profile`, printing each step's report and a closing Checks line.
+    `build` is where they are built."""
     if not runner_settings.on_github_runner(os.environ if environment is None else environment):
         print("app-sizes: builds only on GitHub's runners", file=sys.stderr)
         return 1
     Path(out).mkdir(parents=True, exist_ok=True)
-    began, failures = time.monotonic(), 0
-    for app, commands in STEPS.items():
+    began, failures, apps = time.monotonic(), 0, steps(profile)
+    for app, commands in apps.items():
         for command in commands:
             started = time.monotonic()
             left = max(60, limit_minutes * 60 - (started - began))
@@ -63,16 +76,16 @@ def run(out, limit_minutes, *, environment=None, run_command=subprocess.run, bui
                 failures += 1
                 break
     keep_link_maps(build, out)
-    print(f"Checks: {len(STEPS)}, failed: {failures}", flush=True)
+    print(f"Checks: {len(apps)}, failed: {failures}", flush=True)
     return 1 if failures else 0
 
 
-def main(argv):
-    """Parses `OUT MINUTES` and runs the size measurements."""
+def main(argv, profile="light"):
+    """Parses `OUT MINUTES` and runs the size measurements with the size `profile`."""
     if len(argv) != 2:
         print("usage: run.py OUT MINUTES", file=sys.stderr)
         return 2
-    return run(argv[0], float(argv[1]))
+    return run(argv[0], float(argv[1]), profile=profile)
 
 
 if __name__ == "__main__":

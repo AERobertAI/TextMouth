@@ -343,7 +343,10 @@ class AppSizesProbeTests(unittest.TestCase):
         self.assertIn("GitHub", err.getvalue())
 
     def test_passing_and_failing_runs_report_two_checks(self):
-        for statuses, expected_status, expected_failed in (([0, 0, 0], 0, 0), ([1, 0, 0], 1, 1), ([0, 1], 1, 1)):
+        # Two commands for the iPhone and three for the Mac; an app's first failure ends its own. The third run has
+        # actions on the iPhone that the system can't run.
+        for statuses, expected_status, expected_failed in (([0, 0, 0, 0, 0], 0, 0), ([1, 0, 0, 0], 1, 1),
+                                                           ([0, 1, 0, 0, 0], 1, 1), ([0, 0, 1], 1, 1)):
             ran, answers = [], list(statuses)
 
             def fake(command, **options):
@@ -359,6 +362,19 @@ class AppSizesProbeTests(unittest.TestCase):
             self.assertIn("== iPhone app:", out.getvalue())
             self.assertIn("== Mac app:", out.getvalue())
             self.assertEqual(len(ran), len(statuses))
+
+    def test_the_full_probe_builds_both_apps_with_the_full_profile(self):
+        full, ran = load_module("app_sizes_full_probe", ROOT / "Scripts/agents/probes/app-sizes-full/run.py").app_sizes, []
+
+        def fake(command, **options):
+            ran.append(" ".join(command))
+            return subprocess.CompletedProcess(command, 0, stdout=b"")
+
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(io.StringIO()):
+            full.run(folder, 30, profile="full", environment=RUNNER_ENV, run_command=fake, build=folder)
+        self.assertEqual([command for command in ran if "light" in command], [])
+        self.assertEqual(sum("full" in command for command in ran), 3)
+        self.assertEqual([command.split()[-1] for command in ran if "app_actions.py" in command], [full.IPHONE_APP, full.MAC_APP])
 
     def test_brings_each_apps_linker_map_back(self):
         with tempfile.TemporaryDirectory() as folder:
