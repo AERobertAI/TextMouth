@@ -16,6 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+import bundle_logs
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
 from iphone_sources import read_checkout_once
 import repo_paths  # noqa: E402
@@ -845,6 +846,27 @@ class WatchdogTests(RunnerTestCase):
                     # The wrapper can still be running the other bundle when one summary appears.
                     self.assertNotRegex(f"/usr/bin/python3 -I -B Scripts/agents/bundles_beside.py {suite}", pattern)
                 self.assertNotRegex("xcodebuild test -derivedDataPath /other/build", pattern)
+
+
+    def test_a_full_suite_quiet_between_its_bundles_is_left_alone(self):
+        """TL146: the first bundle's summary ends the log until the second begins, and both are the suite's."""
+        log = self.folder / "run.log"
+        for text, stopped in ((bundle_logs.HOSTED_PASSED, False), (bundle_logs.HOSTED_PASSED + bundle_logs.MODULE_PASSED, True)):
+            log.write_text(text)
+            finished = mock.Mock()
+            finished.wait.side_effect = [False, True]
+            with self.subTest(both_ended=stopped), \
+                    mock.patch.object(runner.time, "time", return_value=log.stat().st_mtime + 180), \
+                    mock.patch.object(runner.subprocess, "run") as stop:
+                runner.watch_for_a_hung_run(log, finished, self.folder, bundles=runner.testkit.MAC_TEST_FOLDERS)
+                self.assertEqual(stop.called, stopped)
+
+    def test_only_a_full_suite_waits_for_both_bundles(self):
+        """A request of named classes may run one bundle alone, so its watchdog asks for none."""
+        for full, bundles in ((True, runner.testkit.MAC_TEST_FOLDERS), (False, ())):
+            with self.subTest(full=full), mock.patch.object(runner, "watch_for_a_hung_run") as watch:
+                runner.execute(self.folder, [sys.executable, "-I", "-c", ""], False, {"full": full}, self.folder / "run.log", 1)
+                self.assertEqual(watch.call_args.args[-1], bundles)
 
 
 class ProgressTests(RunnerTestCase):

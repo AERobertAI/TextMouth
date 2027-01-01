@@ -345,11 +345,12 @@ def set_first_try_bundle_aside(bundle):
 HUNG_RUN_MINUTES = 15
 
 
-def watch_for_a_hung_run(log, finished, derived, configuration="Debug"):
+def watch_for_a_hung_run(log, finished, derived, configuration="Debug", bundles=()):
     """Stop only this build's silent test host, or xcodebuild itself after the final suite ended.
 
     A quiet compile has no host and no finished suite. A hung test can be killed without ending the
-    other tests. Once all results are in the log, a lingering xcodebuild can be stopped safely.
+    other tests. Once all results are in the log, a lingering xcodebuild can be stopped safely: for
+    a run that goes through `bundles`, once each of them has ended (TL146).
     Both process patterns name this run's derived-data folder.
     """
     # Match the executable itself. bundles_beside.py carries the whole command as arguments
@@ -360,7 +361,7 @@ def watch_for_a_hung_run(log, finished, derived, configuration="Debug"):
     while not finished.wait(60):
         try:
             idle = time.time() - log.stat().st_mtime
-            ended = test_results.tests_have_ended(log)
+            ended = test_results.tests_have_ended(log, bundles)
         except OSError:
             continue  # The build hasn't created the log yet.
         if ended and idle >= test_results.HUNG_AFTER_TESTS_MINUTES * 60:
@@ -388,7 +389,9 @@ def execute(derived, command, sink_log, request, log, limit_minutes):
     process = subprocess.Popen(command, cwd=ROOT, stdout=sink, stderr=subprocess.STDOUT, env=runner_environment(request))
     finished = threading.Event()
     configuration = "Release" if request.get("candidate") == "mac" else "Debug"
-    threading.Thread(target=watch_for_a_hung_run, args=(log, finished, derived, configuration), daemon=True).start()
+    # The full suite is the scheme's whole test action, one bundle after the other.
+    bundles = testkit.MAC_TEST_FOLDERS if request["full"] else ()
+    threading.Thread(target=watch_for_a_hung_run, args=(log, finished, derived, configuration, bundles), daemon=True).start()
     threading.Thread(target=print_progress, args=(log, finished), daemon=True).start()
     timed_out = False
     try:
