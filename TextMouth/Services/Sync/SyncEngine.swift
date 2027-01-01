@@ -846,7 +846,7 @@ actor SyncEngine {
         snapshotDue = false
     }
 
-    /// Publishes this device, copies the outbox in, reads the upload states, reads other
+    /// Copies the outbox in, publishes this device, reads the upload states, reads other
     /// devices' new files, and merges them into the registers. Reads are bounded (R2). A
     /// folder problem is thrown after what could be done locally is saved.
     func exchange(in folder: SyncFolder, readsOthers: Bool = true, limits: SyncReadLimits = SyncReadLimits()) async throws -> SyncExchangeResult {
@@ -868,13 +868,16 @@ actor SyncEngine {
             noteUnreadableCopies(1)
             throw error
         }
-        try await publishDevice(publishing, in: folder)
         let deviceFolder = folder.deviceFolder(publishing.deviceID)
         // Half-made files a crash left beside this device's own are cleared.
         folder.access.sweepPartialFiles(in: deviceFolder)
         try appendSnapshotIfDue()
         do {
             result.filesCopied = try await copyOutbox(into: deviceFolder, using: folder.access, verified: verified)
+            // Copying makes a new device's folder. Advertise the sequence captured before the snapshot
+            // only once the copies succeeded. A rejected plan must leave the old writer's promise intact
+            // even if the retry discovers another writer and takes a new identity (B499).
+            try await publishDevice(publishing, in: folder)
             try stopAfter?(.copy)
             result.uploadProblem = try outbox.refreshUploads(in: deviceFolder, using: folder.access)
             try stopAfter?(.upload)
@@ -919,6 +922,11 @@ actor SyncEngine {
     /// compared with the outbox's own first; one that stays unreadable for several runs is logged.
     private func copyOutbox(into deviceFolder: URL, using access: any SyncFolderAccess, verified: SyncOutbox.Verification) async throws -> Int {
         let plan = try outbox.copyPlan(into: deviceFolder, using: access, verified: verified)
+        // A plan with a file still unverified cannot support publishing the captured sequence.
+        guard plan.unreadable.isEmpty else {
+            noteUnreadableCopies(plan.unreadable.count)
+            throw SyncProblem.folderBusy
+        }
         var done = plan.alreadyThere
         do {
             for item in plan.toCopy {
@@ -930,7 +938,7 @@ actor SyncEngine {
             throw error
         }
         try outbox.markCopied(done, now: now())
-        noteUnreadableCopies(plan.unreadable.count)
+        noteUnreadableCopies(0)
         return plan.toCopy.count
     }
 
@@ -942,7 +950,7 @@ actor SyncEngine {
         }
     }
 
-    /// Publishes the verified device and sequence before copying this run's files.
+    /// Publishes the verified device and its pre-snapshot sequence after the copies succeed.
     private func publishDevice(_ device: SyncDeviceState, in folder: SyncFolder) async throws {
         try await folder.publishDevice(SyncDeviceFile(
             formatVersion: SyncFormats.currentVersion, deviceID: device.deviceID, name: identity.name,

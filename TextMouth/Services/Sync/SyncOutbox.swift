@@ -192,14 +192,14 @@ struct SyncOutbox: Sendable {
         do {
             return Set(try access.list(folder).map(\.name).filter { SyncNames.parseChangeFile($0) != nil })
         } catch CocoaError.fileReadNoSuchFile, CocoaError.fileNoSuchFile {
-            return [] // A new device's first publication makes the folder.
+            return [] // The first copy into a new device's folder makes it.
         } catch SyncProblem.folderMissing {
             return [] // The iPhone maps a missing folder to this problem.
         }
     }
 
     /// Matching bytes establish ownership only for the listing we checked. Keep both together
-    /// across the wait for publication, so copying can refuse a stale result (B498).
+    /// until copying starts, so copying can refuse a stale result (B498).
     struct Verification: Sendable {
         var listed: Set<String> = []
         var matching: Set<String> = []
@@ -260,8 +260,8 @@ struct SyncOutbox: Sendable {
     /// verified stays unsent and is named in `unreadable`. Changes nothing, so it holds no state across a wait.
     func copyPlan(into deviceFolder: URL, using access: any SyncFolderAccess, verified: Verification) throws -> CopyPlan {
         let present = try Self.changeNames(in: deviceFolder, using: access)
-        // A snapshot could have arrived under a change's number while device.json was being
-        // published. Retry on the next exchange, before putting any file beside it (B498).
+        // A snapshot could have arrived under a change's number since verification. Retry on
+        // the next exchange, before putting any file beside it or publishing device.json (B498, B499).
         guard present == verified.listed else { throw SyncProblem.folderBusy }
         var plan = CopyPlan()
         for item in index.items where item.state != .uploaded {
