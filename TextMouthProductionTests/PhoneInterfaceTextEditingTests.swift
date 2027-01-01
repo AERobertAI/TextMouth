@@ -80,6 +80,92 @@ final class PhoneInterfaceTextEditingTests: XCTestCase {
 
     // MARK: - Saving
 
+    /// Adding Spanish to a full file should neither rewrite the original
+    /// on open nor lose edits in another language on Save. Exercise the
+    /// same path with an existing file already too large for the editor.
+    func testAddingALanguageAtTheLimitKeepsBothLanguagesAccessible() async throws {
+        let (service, file, _) = try makeService()
+        let limit = PhoneFileEditorLimits.largestTextBytes
+        let header = #"{"version":1,"languages":{"en":{"lines":{"common.sleepTimer":{"text":"First"}}}},"extra":""#
+        let suffix = #""}"#
+        let full = header + String(repeating: "x", count: limit - header.utf8.count - suffix.utf8.count) + suffix
+        try Data(full.utf8).write(to: file)
+        let document = try await open(service)
+        XCTAssertEqual(document.kind, .interfaceLanguage("es"))
+        XCTAssertTrue(document.text.contains("Temporizador de apagado"))
+        XCTAssertFalse(document.text.contains("First"))
+        XCTAssertEqual(document.notice, PhoneFileEditorWording.oneLanguage)
+        XCTAssertEqual(try Data(contentsOf: file), Data(full.utf8), "Opening wrote an oversized file")
+
+        // A later edit to an invisible language must survive.
+        let later = full.replacingOccurrences(of: "First", with: "Later")
+        try Data(later.utf8).write(to: file)
+        let saved = await document.save(Self.oneLine)
+        XCTAssertEqual(saved, .saved(announcement: InterfaceTextOverridesWording.inUse(2)))
+        let stored = try Data(contentsOf: file)
+        XCTAssertGreaterThan(stored.count, limit)
+        let reopened = try await open(service)
+        XCTAssertTrue(reopened.text.contains("Reloj de sueño"))
+        let english = try await PhoneInterfaceTextEditing.open(service: service, language: "en").get()
+        XCTAssertTrue(english.text.contains("Later"))
+        XCTAssertFalse(english.text.contains("Reloj de sueño"))
+        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: stored) as? [String: Any])
+        XCTAssertEqual((object["extra"] as? String)?.utf8.count, limit - header.utf8.count - suffix.utf8.count)
+
+        // Even a syntactically valid paste cannot change a hidden language.
+        let wrong = await reopened.save(#"{"languages":{"en":{"lines":{}}}}"#)
+        guard case .refused = wrong else { return XCTFail("Accepted a different language") }
+        XCTAssertEqual(try Data(contentsOf: file), stored)
+    }
+
+    /// A valid whole file one UTF-8 byte too large must be refused before
+    /// the service, which accepts larger files, can replace the original.
+    func testDirectSaveCannotStrandAnOversizedText() async throws {
+        let (service, file, _) = try makeService()
+        try Data(Self.oneLine.utf8).write(to: file)
+        let limit = PhoneFileEditorLimits.largestTextBytes
+        let text = Self.oneLine + String(repeating: " ", count: limit + 1 - Self.oneLine.utf8.count)
+        let outcome = await PhoneInterfaceTextEditing.save(text, to: service)
+        XCTAssertEqual(outcome, .refused(PhoneFileEditorWording.tooLarge(bytes: limit + 1, limit: limit)))
+        XCTAssertEqual(try Data(contentsOf: file), Data(Self.oneLine.utf8))
+    }
+
+    /// A file can shrink between sessions. Even then a pending Spanish
+    /// draft cannot become a whole-file replacement or use a French draft.
+    func testRelaunchRespectsTheScopeOfEachDraft() async throws {
+        let (service, file, _) = try makeService()
+        let directory = file.deletingLastPathComponent().appendingPathComponent("drafts")
+        let drafts = PhoneFileEditorDrafts(folder: { directory })
+        let hub = PhoneFileEditorHub()
+        hub.drafts = drafts
+        hub.announce = { _ in }
+        hub.announceAfterClosing = { _ in }
+        let saved = #"{"languages":{"en":{"lines":{"common.sleepTimer":{"text":"Alarm"}}}}}"#
+        try Data(saved.utf8).write(to: file)
+        XCTAssertNil(drafts.keepNow(Self.oneLine, openedDigest: "prior", for: .interfaceLanguage("es")))
+        XCTAssertNil(drafts.keepNow("French", openedDigest: "prior", for: .interfaceLanguage("fr")))
+        XCTAssertNil(drafts.keepNow("Whole file", openedDigest: "prior", for: .interfaceText))
+
+        await hub.editInterfaceText(service: service, language: "es")
+        let whole = try XCTUnwrap(hub.screen)
+        XCTAssertEqual(whole.document.kind, .interfaceText)
+        XCTAssertEqual(whole.openingText, "Whole file")
+        XCTAssertEqual(whole.document.text, saved)
+        await whole.discard()
+        await hub.editInterfaceText(service: service, language: "es")
+        let spanish = try XCTUnwrap(hub.screen)
+        XCTAssertEqual(spanish.document.kind, .interfaceLanguage("es"))
+        XCTAssertEqual(spanish.openingText, Self.oneLine)
+        XCTAssertTrue(spanish.notice?.contains(PhoneFileEditorWording.oneLanguage) == true)
+        await spanish.save(spanish.openingText)
+        XCTAssertNil(hub.screen)
+        let result = try String(contentsOf: file, encoding: .utf8)
+        XCTAssertTrue(result.contains("Alarm"))
+        XCTAssertTrue(result.contains("Reloj de sueño"))
+        let french = await drafts.draft(for: .interfaceLanguage("fr"))
+        XCTAssertEqual(french?.text, "French")
+    }
+
     /// A save with a line of the person's own writes the file and puts the
     /// line in force, as a save in the Mac's editor does, and says how many
     /// lines are in use.

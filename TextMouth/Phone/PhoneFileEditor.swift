@@ -41,6 +41,8 @@ struct PhoneFileEditorDocument {
         case manifest(UUID)
         /// The person's own interface lines (Edit Interface Text…).
         case interfaceText
+        /// Only this language of a large interface file.
+        case interfaceLanguage(String)
         /// The person's copy of the transcript cleanup's rules (Edit Rules…).
         case cleanupRules
     }
@@ -539,7 +541,7 @@ struct PhoneFileEditorClosing: Equatable, Sendable {
         guard origin == .library else { return nil }
         switch kind {
         case .bookText(let bookID), .manifest(let bookID): return bookID
-        case .interfaceText, .cleanupRules: return nil
+        case .interfaceText, .interfaceLanguage, .cleanupRules: return nil
         }
     }
 }
@@ -698,10 +700,23 @@ final class PhoneFileEditorHub: ObservableObject {
         }
     }
 
-    /// Edit Interface Text…: opens the person's own interface lines.
-    func editInterfaceText() async {
-        await open(from: .settings, recovering: .init(kind: .interfaceText, title: PhoneFileEditorWording.interfaceTextTitle)) {
-            await PhoneInterfaceTextEditing.open()
+    /// Recover a whole file first. A language draft can only be opened
+    /// in an editor that saves just that language, even if the whole
+    /// file now fits.
+    func editInterfaceText(
+        service: InterfaceTextOverrides = .shared, language: String = InterfaceLanguage.current.language
+    ) async {
+        let scope: InterfaceTextOverrides.EditScope
+        if await drafts?.hasDraft(for: .interfaceText) == true {
+            scope = .whole
+        } else if await drafts?.hasDraft(for: .interfaceLanguage(language)) == true {
+            scope = .languageOnly
+        } else {
+            scope = .automatic
+        }
+        let kind: PhoneFileEditorDocument.Kind = scope == .languageOnly ? .interfaceLanguage(language) : .interfaceText
+        await open(from: .settings, recovering: .init(kind: kind, title: PhoneFileEditorWording.interfaceTextTitle)) {
+            await PhoneInterfaceTextEditing.open(service: service, language: language, scope: scope)
         }
     }
 

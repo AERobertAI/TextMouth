@@ -158,7 +158,7 @@ struct PhoneEditInterfaceTextButton: View {
         .accessibilityHint(PhoneFileEditorWording.editInterfaceTextHint)
         .accessibilityFocused($isFocused)
         .onReceive(PhoneFileEditorHub.shared.closed) { closing in
-            guard closing.kind == .interfaceText else { return }
+            guard closing.origin == .settings else { return }
             PhoneListFocus.focus($isFocused)
         }
     }

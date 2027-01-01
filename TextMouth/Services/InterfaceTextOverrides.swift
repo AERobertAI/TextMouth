@@ -302,14 +302,21 @@ final class InterfaceTextOverrides: ObservableObject {
 
     // MARK: - Writing for Edit Interface Text…
 
+    /// An unsaved draft must reopen with the same scope, even when the
+    /// saved file has since grown or shrunk across the editor's limit.
+    enum EditScope: Sendable { case automatic, whole, languageOnly }
+
     /// What filling the file for editing came to.
-    enum FillResult: Equatable {
+    enum FillResult: Equatable, Sendable {
         /// The file was made, or the interface language was added to it.
         case written
         /// The file was left as it is: it has the language, or the person is mending it.
         case leftAsItIs
         /// The file's `version` is not one this TextMouth knows, so it was left as it is.
         case unknownVersion
+        /// A bounded editor gets a single language in memory. The file
+        /// on disk has not changed.
+        case languageOnly(Data)
         /// The file could not be written; the system's reason, in English, for the log.
         case failed(String)
     }
@@ -322,11 +329,13 @@ final class InterfaceTextOverrides: ObservableObject {
     /// (`InterfaceTextOverridesWriter.filled`); otherwise it is left as it is. A file only in the cloud is never written
     /// over: it is left as it is, for the editor to download; neither is a file whose `version` is not known. The reading,
     /// the checking, and the writing of a file of about 2 MB run on a background queue.
-    func fillFileForEditing(language: String = InterfaceLanguage.current.language) async -> FillResult {
+    func fillFileForEditing(
+        language: String = InterfaceLanguage.current.language, limit: Int? = nil, scope: EditScope = .automatic
+    ) async -> FillResult {
         guard !isUnavailable() else { return .failed("the data directory is not available") } // l10n: no (debug log text)
         let url = fileURL()
         let engine = engine
-        let result = await OffMainWork.run { Self.fill(url, language: language, engine: engine) }
+        let result = await OffMainWork.run { Self.fill(url, language: language, engine: engine, limit: limit, scope: scope) }
         if result == .written {
             // The watcher is told at once, and the file read again, so what was written shows as the lines in force (none,
             // since every line equals its base).
@@ -337,7 +346,9 @@ final class InterfaceTextOverrides: ObservableObject {
     }
 
     /// The work of `fillFileForEditing`, off the main thread.
-    private nonisolated static func fill(_ url: URL, language: String, engine: InterfaceTextEngine) -> FillResult {
+    private nonisolated static func fill(
+        _ url: URL, language: String, engine: InterfaceTextEngine, limit: Int?, scope: EditScope
+    ) -> FillResult {
         var existing: Data?
         // Never written over: a folder, a pipe, or a link (to nothing too) is not a file TextMouth made or may replace.
         if kind(of: url) == .other { return .failed("what the file's name holds is not a regular file") } // l10n: no (debug log text)
@@ -348,10 +359,29 @@ final class InterfaceTextOverrides: ObservableObject {
             if DatalessFiles.isDownloadRefusal(error) { return .leftAsItIs }
             guard isMissingFile(error) else { return .failed(error.logSummary) }
         }
+        // A whole-file draft already contains the lines it was edited
+        // against. Adding another language now would change its baseline.
+        if scope == .whole, let existing {
+            return InterfaceTextOverridesWriter.hasUnknownVersion(existing) ? .unknownVersion : .leftAsItIs
+        }
+        guard let reference = engine.reference(language: language) else { return .leftAsItIs }
+        if scope == .languageOnly || (existing?.count ?? 0) > (limit ?? .max) {
+            guard let existing, let page = InterfaceTextOverridesWriter.languageOnly(in: existing, reference: reference)
+            else { return .failed("the language could not be read for the editor") } // l10n: no (debug log text)
+            return .languageOnly(page)
+        }
         if let existing, InterfaceTextOverridesWriter.hasUnknownVersion(existing) { return .unknownVersion }
-        guard let reference = engine.reference(language: language),
-              let data = InterfaceTextOverridesWriter.filled(existing: existing, reference: reference)
-        else { return .leftAsItIs }
+        guard let data = InterfaceTextOverridesWriter.filled(existing: existing, reference: reference) else { return .leftAsItIs }
+        // Check before writing. Even opening a new language for the first
+        // time must leave all previously editable languages reachable.
+        if let limit, data.count > limit {
+            // Project the original where possible, retaining the person's
+            // regional spelling of the language without adding a duplicate.
+            guard let existing, !InterfaceTextOverridesFile.isBlank(existing) else { return .languageOnly(data) }
+            guard let page = InterfaceTextOverridesWriter.languageOnly(in: existing, reference: reference)
+            else { return .leftAsItIs }
+            return .languageOnly(page)
+        }
         do {
             try SavedFile.write(data, to: url)
         } catch {
@@ -386,11 +416,13 @@ final class InterfaceTextOverrides: ObservableObject {
     /// Lines ignored one by one are written with the rest, and Settings lists them, as on the Mac. A file written is read
     /// again at once, so its lines take effect as a save in the Mac's editor does. The checking and the writing run on a
     /// background queue.
-    func saveEdited(_ data: Data) async -> SaveResult {
+    func saveEdited(
+        _ data: Data, replacingLanguage language: String? = nil, limit: Int = InterfaceTextOverridesFile.largestSize
+    ) async -> SaveResult {
         guard !isUnavailable() else { return .failed("the data directory is not available") } // l10n: no (debug log text)
         let url = fileURL()
         let engine = engine
-        let result = await OffMainWork.run { Self.saveEdited(data, to: url, engine: engine) }
+        let result = await OffMainWork.run { Self.saveEdited(data, to: url, engine: engine, language: language, limit: limit) }
         if case .saved = result {
             watcher.rearm()
             reload()
@@ -398,17 +430,31 @@ final class InterfaceTextOverrides: ObservableObject {
         return result
     }
 
-    /// The work of `saveEdited(_:)`, off the main thread.
-    private nonisolated static func saveEdited(_ data: Data, to url: URL, engine: InterfaceTextEngine) -> SaveResult {
+    /// The work of `saveEdited`, off the main thread.
+    private nonisolated static func saveEdited(
+        _ edit: Data, to url: URL, engine: InterfaceTextEngine, language: String?, limit: Int
+    ) -> SaveResult {
         // Never written over: a folder, a pipe, or a link (to nothing too) is not a file TextMouth made or may replace.
         if kind(of: url) == .other { return .failed("what the file's name holds is not a regular file") } // l10n: no (debug log text)
         // Checked as every read checks the file, against the pack's English.
         guard let reference = engine.reference(language: "en", withNotes: false) else {
             return .failed("there is no pack to check the lines against") // l10n: no (debug log text)
         }
-        let checked = InterfaceTextOverridesFile.read(data, reference: reference)
+        var data = edit
+        var checked = InterfaceTextOverridesFile.read(edit, reference: reference)
         if let problem = checked.fileProblem { return .refused(problem) }
         do {
+            // Read the other languages at Save, so a change made to one
+            // of them while this language was open survives. Validate the
+            // combined file too, including the service's own size bound.
+            if let language {
+                guard let current = try bytes(at: url) else { return .refused(.tooLarge) }
+                guard let merged = InterfaceTextOverridesWriter.replacingLanguage(language, in: current, with: edit, limit: limit)
+                else { return .refused(.notThisShape) }
+                data = merged
+                checked = InterfaceTextOverridesFile.read(data, reference: reference)
+                if let problem = checked.fileProblem { return .refused(problem) }
+            }
             try SavedFile.write(data, to: url)
         } catch {
             return .failed(error.logSummary)

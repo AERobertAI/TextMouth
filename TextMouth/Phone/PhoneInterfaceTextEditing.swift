@@ -25,14 +25,23 @@ enum PhoneInterfaceTextEditing {
     ///   words: the file could not be made, or could not be opened.
     static func open(
         service: InterfaceTextOverrides = .shared,
-        language: String = InterfaceLanguage.current.language
+        language: String = InterfaceLanguage.current.language,
+        scope: InterfaceTextOverrides.EditScope = .automatic
     ) async -> Result<PhoneFileEditorDocument, PhoneFileEditorRefusal> {
-        let filled = await service.fillFileForEditing(language: language)
+        let filled = await service.fillFileForEditing(language: language, limit: PhoneFileEditorLimits.largestTextBytes, scope: scope)
         if case .failed(let reason) = filled {
             InterfaceTextOverrides.logEditFailure(reason)
             return .failure(PhoneFileEditorRefusal(InterfaceTextOverridesWording.editFailed))
         }
-        guard let data = await service.fileDataForEditing() else {
+        let data: Data
+        let editing: String?
+        if case .languageOnly(let page) = filled {
+            data = page
+            editing = language
+        } else if scope != .languageOnly, let file = await service.fileDataForEditing() {
+            data = file
+            editing = nil
+        } else {
             InterfaceTextOverrides.logEditFailure("the file could not be read for the editor") // l10n: no (debug log text)
             return .failure(PhoneFileEditorRefusal(InterfaceTextOverridesWording.editOpenFailed))
         }
@@ -47,13 +56,14 @@ enum PhoneInterfaceTextEditing {
             return .failure(PhoneFileEditorRefusal(InterfaceTextOverridesWording.editOpenFailed))
         }
         return .success(PhoneFileEditorDocument(
-            kind: .interfaceText,
+            kind: editing.map(PhoneFileEditorDocument.Kind.interfaceLanguage) ?? .interfaceText,
             title: PhoneFileEditorWording.interfaceTextTitle,
             text: text,
             // A file of a version this TextMouth does not know opens as it is, and the screen says it was left alone,
             // as the Mac says it.
-            notice: filled == .unknownVersion ? InterfaceTextOverridesWording.editVersionUnknown : nil,
-            save: { text in await save(text, to: service) },
+            notice: editing != nil ? PhoneFileEditorWording.oneLanguage
+                : (filled == .unknownVersion ? InterfaceTextOverridesWording.editVersionUnknown : nil),
+            save: { text in await save(text, to: service, language: editing) },
             close: {}
         ))
     }
@@ -62,8 +72,12 @@ enum PhoneInterfaceTextEditing {
     /// came of it: how many of the person's lines are in use, and how many
     /// are ignored when any is, in the words Settings shows; or, for a text
     /// with a problem of the whole file, that problem, with nothing written.
-    static func save(_ text: String, to service: InterfaceTextOverrides) async -> PhoneFileEditorSaveOutcome {
-        switch await service.saveEdited(Data(text.utf8)) {
+    static func save(_ text: String, to service: InterfaceTextOverrides, language: String? = nil) async -> PhoneFileEditorSaveOutcome {
+        let limit = PhoneFileEditorLimits.largestTextBytes
+        guard text.utf8.count <= limit else {
+            return .refused(PhoneFileEditorWording.tooLarge(bytes: text.utf8.count, limit: limit))
+        }
+        switch await service.saveEdited(Data(text.utf8), replacingLanguage: language, limit: limit) {
         case .saved(let outcome):
             var sentences = [InterfaceTextOverridesWording.inUse(outcome.inUse.count)]
             if !outcome.ignored.isEmpty {

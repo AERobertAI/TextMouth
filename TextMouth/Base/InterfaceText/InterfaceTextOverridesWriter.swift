@@ -40,15 +40,48 @@ package enum InterfaceTextOverridesWriter {
               let languages = parsed["languages"] as? [String: Any],
               languages[reference.language] == nil
         else { return nil }
-        // Every other part of the file as it was: its other top-level keys, and each other language's lines.
+        return combined(parsed, languages: languages, adding: (reference.language, added))
+    }
+
+    /// A bounded editor can show the current language on its own. Include
+    /// all spellings the reader resolves to it, so an alias such as es-MX
+    /// cannot shadow a line outside the part being edited.
+    package static func languageOnly(in existing: Data, reference: InterfaceTextReference) -> Data? {
+        guard let parsed = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
+              !hasUnknownVersion(parsed), let languages = parsed["languages"] as? [String: Any] else { return nil }
+        let visible = languages.filter { InterfaceLanguage.carriedLanguage($0.key) == reference.language }
+        if visible.isEmpty { return filled(existing: nil, reference: reference) }
+        return combined([:], languages: visible)
+    }
+
+    /// Replace only what a one-language editor showed, in the file as it
+    /// stands at Save. A blank edit clears just that language. Refuse an
+    /// edit with unrelated keys, or one whose ordered form cannot reopen.
+    package static func replacingLanguage(_ language: String, in existing: Data, with edit: Data, limit: Int) -> Data? {
+        guard let parsed = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
+              !hasUnknownVersion(parsed), let languages = parsed["languages"] as? [String: Any] else { return nil }
+        var merged = languages.filter { InterfaceLanguage.carriedLanguage($0.key) != language }
+        if !InterfaceTextOverridesFile.isBlank(edit) {
+            guard let page = (try? JSONSerialization.jsonObject(with: edit)) as? [String: Any],
+                  !hasUnknownVersion(page), page.keys.allSatisfy({ $0 == "version" || $0 == "languages" }),
+                  let changed = page["languages"] as? [String: Any],
+                  changed.keys.allSatisfy({ InterfaceLanguage.carriedLanguage($0) == language }),
+                  combined([:], languages: changed).count <= limit else { return nil }
+            merged.merge(changed) { _, latest in latest }
+        }
+        return combined(parsed, languages: merged)
+    }
+
+    /// Retain the file's other top-level keys and the reader-friendly
+    /// field order of every existing language, on both fill and Save.
+    private static func combined(_ parsed: [String: Any], languages: [String: Any], adding: (String, Node)? = nil) -> Data {
         var kept = parsed
         kept["languages"] = nil
         kept["version"] = nil
         let others = kept.keys.sorted().map { ($0, Node(any: kept[$0] ?? NSNull())) }
-        // Each other language keeps its lines, in the fixed order of a line (a person's editor may have put `base` first).
-        let all = (languages.keys.sorted().map { ($0, Node.existingLanguage(languages[$0] ?? NSNull(), code: $0)) } + [(reference.language, added)])
-            .sortedStably { $0.0 < $1.0 }
-        return root(languages: all, others: others).rendered
+        var all = languages.map { ($0.key, Node.existingLanguage($0.value, code: $0.key)) }
+        if let adding { all.append(adding) }
+        return root(languages: all.sortedStably { $0.0 < $1.0 }, others: others).rendered
     }
 
     /// Whether the file's `version` is one this TextMouth does not read: Edit leaves such a file as it is, and says so.

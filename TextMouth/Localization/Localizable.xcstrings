@@ -616933,6 +616933,162 @@
         }
       }
     },
+    "phoneFileEditor.oneLanguage" : {
+      "comment" : "iPhone editor shows just the current language of a large file of custom interface lines. Saving preserves all other languages.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تظهر هذه اللغة فقط. عند الحفظ، تبقى اللغات الأخرى كما هي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "শুধু এই ভাষাটি দেখানো হচ্ছে। সেভ করলে আপনার অন্য ভাষাগুলি অপরিবর্তিত থাকবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nur diese Sprache wird angezeigt. Beim Sichern bleiben Ihre anderen Sprachen erhalten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Only this language is shown. Saving keeps your other languages."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solo se muestra este idioma. Al guardar se conservan los demás idiomas."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فقط این زبان نمایش داده می‌شود. با ذخیره کردن، زبان‌های دیگرتان حفظ می‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seule cette langue est affichée. L’enregistrement conserve vos autres langues."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "רק השפה הזו מוצגת. השמירה משאירה את השפות האחרות שלך ללא שינוי."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "केवल यही भाषा दिखाई जा रही है। सहेजने पर आपकी अन्य भाषाएँ जस की तस रहेंगी।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hanya bahasa ini yang ditampilkan. Saat Anda menyimpan, bahasa lainnya tetap dipertahankan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Viene mostrata solo questa lingua. Quando salvi, le altre lingue rimangono invariate."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この言語だけを表示しています。保存してもほかの言語はそのまま残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 언어만 표시됩니다. 저장해도 다른 언어는 그대로 유지됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alleen deze taal wordt weergegeven. Bij het bewaren blijven je andere talen behouden."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wyświetlany jest tylko ten język. Po zapisaniu pozostałe języki pozostaną bez zmian."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Somente este idioma é exibido. Os outros idiomas são mantidos ao salvar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Показан только этот язык. При сохранении остальные языки останутся без изменений."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Endast det här språket visas. Dina andra språk behålls när du sparar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แสดงเฉพาะภาษานี้ เมื่อบันทึก ภาษาอื่นของคุณจะยังคงอยู่ตามเดิม"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yalnızca bu dil gösterilir. Kaydettiğinizde diğer dilleriniz korunur."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Показано лише цю мову. Після збереження інші мови залишаться без змін."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صرف یہی زبان دکھائی جا رہی ہے۔ محفوظ کرنے پر آپ کی دوسری زبانیں برقرار رہیں گی۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chỉ ngôn ngữ này được hiển thị. Khi bạn lưu, các ngôn ngữ khác vẫn được giữ nguyên."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "只显示当前语言。存储时会保留其他语言。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "只顯示目前的語言。儲存時會保留其他語言。"
+          }
+        }
+      }
+    },
     "phoneFileEditor.oversizedDraft" : {
       "comment" : "iPhone editor draft recovery. First %@: byte count. Second %@: maximum byte count.",
       "extractionState" : "manual",

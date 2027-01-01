@@ -224,6 +224,7 @@ final class PhoneFileEditorDrafts: Sendable {
         case .bookText(let bookID): return "text-\(bookID.uuidString)" // l10n: no (a file name)
         case .manifest(let bookID): return "manifest-\(bookID.uuidString)" // l10n: no (a file name)
         case .interfaceText: return "interface-text" // l10n: no (a file name)
+        case .interfaceLanguage(let language): return "interface-text-\(InterfaceLanguage.resolve(language))" // l10n: no (a file name)
         case .cleanupRules: return "cleanup-rules" // l10n: no (a file name)
         }
     }

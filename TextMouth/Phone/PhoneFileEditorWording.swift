@@ -60,6 +60,12 @@ enum PhoneFileEditorWording {
         InterfaceText.line("phoneFileEditor.interfaceTextTitle", "Interface Text")
     }
 
+    /// The rest of a large interface file stays on disk throughout editing.
+    static var oneLanguage: String {
+        // Translators: iPhone editor shows just the current language of a large file of custom interface lines. Saving preserves all other languages.
+        InterfaceText.line("phoneFileEditor.oneLanguage", "Only this language is shown. Saving keeps your other languages.")
+    }
+
     /// The editor's title over the user's copy of the transcript cleanup's
     /// rules.
     static var cleanupRulesTitle: String {
