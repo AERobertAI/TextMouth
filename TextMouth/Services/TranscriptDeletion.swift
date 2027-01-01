@@ -1,5 +1,5 @@
 import Foundation
-import TextMouthSearch
+import TextMouthBase
 
 /// What deleting a book's transcript did (`TranscriptStore.delete(for:)`).
 struct TranscriptDeletion: Sendable {
@@ -16,15 +16,17 @@ struct TranscriptDeletion: Sendable {
     }
 
     /// The files the question covered. A stat checks a cloud placeholder
-    /// without downloading it and notices saves with the same date and size.
+    /// without downloading it, and notices another file with the same date
+    /// and size. The status time is left out: the link kept of a transcript
+    /// that can't be read changes that alone, and so does a cloud's mark.
     struct Review: Equatable, Sendable {
-        private var files: [String: ContentFileIdentity] = [:]
+        private var files: [String: OriginalFileStamp] = [:]
 
         /// Take the stamps before reading the transcript for the question.
         /// Keep only names, since the library can move meanwhile.
         init(in folder: URL) {
             for url in [TextMouthPaths.transcriptPath(in: folder)] + Self.companions(in: folder) {
-                files[url.lastPathComponent] = ContentFileIdentity(of: url)
+                files[url.lastPathComponent] = OriginalFileStamp(of: url)
             }
         }
 
@@ -37,7 +39,7 @@ struct TranscriptDeletion: Sendable {
         /// a directory in a file's place, needs another confirmation.
         func check(_ url: URL) throws {
             guard FileManager.default.fileExists(atPath: url.path) else { return }
-            guard let before = files[url.lastPathComponent], ContentFileIdentity(of: url) == before else {
+            guard let before = files[url.lastPathComponent], OriginalFileStamp(of: url) == before else {
                 throw OutsideTranscriptError.changedMeanwhile
             }
         }

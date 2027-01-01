@@ -288,6 +288,28 @@ final class TranscriptDeletionTests: XCTestCase {
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .found(changed))
     }
 
+    /// A transcript that can't be read is deleted at the first yes. Reading
+    /// it for the question keeps a link beside it, which changes the file's
+    /// status time and nothing that it holds.
+    func testATranscriptThatCannotBeReadIsDeletedAtTheFirstYes() async throws {
+        let world = try makeIntegrationWorld("Delete an unreadable transcript")
+        let book = try world.makeSilentAudioBook(title: "Receipts", trackDurations: [3, 2])
+        try TranscriptStore.install(TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.twoTracks), for: book)
+        let url = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: url.path)
+        let presenter = TranscriptionPresenter(services: {
+            var services = self.makeSheetServices()
+            services.readTranscript = { TranscriptStore.review(from: $0.tmbDirectory) }
+            return services
+        })
+
+        await presenter.confirmDeletion(of: book, library: world.library, window: nil)
+        await presenter.deleteConfirmed(try XCTUnwrap(presenter.deletion))
+
+        XCTAssertNil(presenter.notice)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
     /// Another device can delete the old transcript during the hours that
     /// Retranscribe takes. Nobody's words are replaced then, so the new
     /// transcript is saved rather than thrown away.
