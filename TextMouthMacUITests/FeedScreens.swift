@@ -1,0 +1,62 @@
+import XCTest
+
+/// Feeds: the sheets that add them, their rows in the Library, and what opens from a feed and an episode. The feed comes from a
+/// web site that `runner_mac_ui.py` serves on the same computer.
+final class FeedScreens: ScreenWalk {
+    /// The feed's title and its newest episode's, as the site's feed.xml says them.
+    private static let feed = "The Harbor Bulletin"
+    private static let episode = "Ropes and ladders"
+
+    override func walk() throws {
+        try read("Add Feed", showing: "Feed or web page address") { key("f", [.command, .shift]) }
+        try read("Add Feed with a choice", showing: "Feeds on this page") { try subscribe(to: "feeds.html") }
+        try read("Feed over plain http", showing: "This Feed Uses Plain http") { try subscribe(to: "feed.xml") }
+        try readFrontWindow("Library with a feed")
+        try readFrontWindow("Feed") { openFeed() }
+        try read("Feed Settings", showing: "This Feed's Settings") {
+            openFeed()
+            menu("Library", "Folder or Feed Settings")
+        }
+        try read("Episode description", showing: "Description of \(Self.episode)") {
+            openFeed()
+            contextMenu(of: row(Self.episode), "Show Description…")
+        }
+        try read("Unsubscribe", showing: "Unsubscribe from", partly: true, closing: .escape(2)) {
+            openFeed()
+            menu("Library", "Folder or Feed Settings")
+            press("Unsubscribe", partly: true)
+        }
+        once("a download") {
+            openFeed()
+            contextMenu(of: row(Self.episode), "Download")
+            pause(10)
+        }
+        try readFrontWindow("Feed with a download") { openFeed() }
+        try read("Move to Library", showing: "Destination folder") {
+            openFeed()
+            row(Self.episode).doubleClick()
+            XCTAssertTrue(reader(of: app).waitForExistence(timeout: Self.patience), "No reader of the episode")
+            menu("Book", "Move to Library…")
+        }
+        try read("Import Subscriptions", showing: "Folder to hold the imported feeds' folders") {
+            menu("Library", "Import OPML…")
+            choose(Self.sample("feeds/opml-subscriptions.opml").path)
+        }
+    }
+
+    /// Gives Add Feed the address of a page of the site.
+    private func subscribe(to name: String) throws {
+        key("f", [.command, .shift])
+        enter(try page(name), into: "Feed or web page address")
+        key(.return)
+    }
+
+    /// Shows the feed's episodes in the Library.
+    private func openFeed() {
+        if row(Self.episode).exists { return }
+        key("1", .command)
+        pause(1)
+        row(Self.feed).doubleClick()
+        XCTAssertTrue(row(Self.episode).waitForExistence(timeout: 20), "The feed's folder doesn't show \(Self.episode)")
+    }
+}
