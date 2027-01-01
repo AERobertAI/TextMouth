@@ -15,12 +15,18 @@ final class PhoneMediaCommandsTests: XCTestCase {
     /// its destination, including a second Play for an already playing book.
     @MainActor
     private final class Call {
-        let media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+        /// Keep accepted commands until the test chooses to deliver them.
+        var commands: [@MainActor @Sendable () -> Void] = []
+        lazy var media = NowPlayingService(
+            installsSystemIntegrations: false, diagnosticSink: { _ in },
+            scheduleRemoteCommandAction: { [weak self] in self?.commands.append($0) }
+        )
         let first = UUID()
         let second = UUID()
         var policy = PhoneAudioEventPolicy()
         var playing: UUID?
         var plays: [UUID] = []
+        var pauses: [UUID] = []
 
         /// A book waiting for speech counts as playing even before it
         /// tells Now Playing that playback started.
@@ -41,7 +47,10 @@ final class PhoneMediaCommandsTests: XCTestCase {
                     self?.plays.append(id)
                     self?.playing = id
                 },
-                onPause: { [weak self] in self?.playing = nil },
+                onPause: { [weak self] in
+                    self?.pauses.append(id)
+                    self?.playing = nil
+                },
                 onAudioRouteInvalidated: {}, onAudioRouteChangePause: {},
                 onTogglePlayPause: {}, onSkipForward: {}, onSkipBackward: {},
                 isCurrentlyPlaying: { [weak self] in self?.playing == id },
@@ -128,6 +137,37 @@ final class PhoneMediaCommandsTests: XCTestCase {
         XCTAssertNil(call.playing)
         call.send(.interruptionEnded(shouldResume: true))
         XCTAssertEqual(call.plays, [])
+    }
+
+    /// B489: an accepted Pause already tells the call's end to stay quiet.
+    /// Its reader callback still waits for the scheduled turn.
+    func testPauseAcceptedBeforeTheCallEndsPreventsResumeBeforeDelivery() throws {
+        let call = Call()
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        let deliver = try XCTUnwrap(call.commands.first)
+        XCTAssertEqual(call.pauses, [call.first], "Only the interruption has paused the reader so far")
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.plays, [], "The call ended before the queued Pause arrived")
+        deliver()
+        XCTAssertEqual(call.pauses, [call.first, call.first])
+        XCTAssertNil(call.playing)
+    }
+
+    /// A Pause accepted for the interrupted book must never be redirected
+    /// to another book started before its deferred delivery.
+    func testDeferredPauseDuringACallLeavesANewerReaderAlone() throws {
+        let call = Call()
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        let deliver = try XCTUnwrap(call.commands.first)
+        call.open(call.second)
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.media.dispatchNow(.play, isSuppressed: false), .success)
+        deliver()
+        XCTAssertEqual(call.pauses, [call.first], "Only the interruption should have paused a reader")
+        XCTAssertEqual(call.plays, [call.second])
+        XCTAssertEqual(call.playing, call.second)
     }
 
     // MARK: - The Audio Editor (FU18)
