@@ -305,7 +305,8 @@ targetTemplates:
   # keep the bundle's languages for the system. They hold no entry yet (pack.py's
   # info_plist_entries is where the Info.plist strings will come from). The phase passes
   # --remove-apple-tables: Xcode never cleans a product, so an incremental build would keep the
-  # Localizable tables an earlier build wrote; without the flag pack.py deletes nothing.
+  # Localizable tables an earlier build wrote; without the flag pack.py deletes only files of its
+  # own, the InfoPlist.strings of a language that has left the catalog.
   #
   # A Debug build, the app every hosted and interface test runs in, is named "TextMouth Test"
   # (TEXTMOUTH_TEST_DISPLAY_NAME, the user's request of November 22, 2026), so the Dock, the app
@@ -2007,6 +2008,7 @@ targets:
       - TextMouthProductionTests/SyncConnectionTests.swift
       - TextMouthProductionTests/SyncEngineTests.swift
       - TextMouthProductionTests/SyncFeedTests.swift
+      - TextMouthProductionTests/SyncFolderHistoryTests.swift
       - TextMouthProductionTests/SyncFolderIOTests.swift
       - TextMouthProductionTests/SyncFolderTests.swift
       - TextMouthProductionTests/SyncFormatTests.swift

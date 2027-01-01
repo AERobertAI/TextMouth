@@ -204,10 +204,17 @@ help:
 ## phases out in another order each run, so the script puts the committed order
 ## back when the phases mean the same. build and install come through here, and
 ## set-version and the bumps run the same script, so none leaves such noise.
+## make check generates the project in its first step, and sets
+## TEXTMOUTH_PROJECT_GENERATED=1 for the targets it runs after that, so that one
+## check builds one project.
 generate:
+ifeq ($(TEXTMOUTH_PROJECT_GENERATED),1)
+	@echo "==> The Xcode project is the one that make check generated."
+else
 	@echo "==> Generating Xcode project..."
 	@python3 -I -B Scripts/agents/regenerate-project.py
 	@echo "==> Done."
+endif
 
 ## Set the app's version number, MARKETING_VERSION in project.yml, and
 ## regenerate the Xcode project, committing nothing: make set-version
@@ -318,8 +325,8 @@ full-build-note:
 install: SIZE_PROFILE = full
 install: full-build-note build
 	@echo "==> Installing to $(INSTALL_DIR)/$(APP_NAME).app..."
-	@rm -rf "$(INSTALL_DIR)/$(APP_NAME).app"
-	cp -R "$(APP_BUNDLE)" "$(INSTALL_DIR)/$(APP_NAME).app"
+	@# The app that is there stays until the new one is whole (TL137)
+	python3 -I -B Scripts/install-app.py "$(APP_BUNDLE)" "$(INSTALL_DIR)/$(APP_NAME).app"
 	@# Register the app with Launch Services so Open With menus update
 	"$(LSREGISTER)" -f "$(INSTALL_DIR)/$(APP_NAME).app"
 	@Scripts/keep-installed-dsym.sh "$(INSTALL_DIR)/$(APP_NAME).app" "$(BUILT_APP).dSYM" \

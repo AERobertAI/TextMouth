@@ -14,6 +14,7 @@ package class DAISYDTBookHeadParser: DAISYSAXParser {
     /// What the file says, from its `head` and from its front matter.
     private var metaTitle = ""
     private var metaCreators = DublinCoreAuthors()
+    private var publication = DublinCoreDetails()
     private var docTitle = ""
     private var docAuthors = DublinCoreAuthors()
 
@@ -33,7 +34,7 @@ package class DAISYDTBookHeadParser: DAISYSAXParser {
         try parseDocument()
         return DAISYMetadata(
             title: metaTitle.isEmpty ? docTitle : metaTitle,
-            authors: metaCreators.names.isEmpty ? docAuthors.names : metaCreators.names
+            authors: metaCreators.names.isEmpty ? docAuthors.names : metaCreators.names, publication: publication
         )
     }
 
@@ -90,6 +91,7 @@ package class DAISYDTBookHeadParser: DAISYSAXParser {
     private func readMeta(_ attributes: [String: String]) {
         let content = (attributes["content"] ?? "").whitespaceCollapsed
         guard !content.isEmpty else { return }
+        publication.record(attributes["name"] ?? "", content, role: attributes["role"] ?? "")
         switch (attributes["name"] ?? "").lowercased() {
         case "dc:title" where metaTitle.isEmpty: metaTitle = content
         case "dc:creator": metaCreators.append(content)

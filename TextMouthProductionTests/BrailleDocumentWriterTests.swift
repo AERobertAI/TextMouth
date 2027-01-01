@@ -18,7 +18,7 @@ final class BrailleDocumentWriterTests: XCTestCase {
     /// What the PEF sample says about its book.
     private let sampleMetadata = PEFMetadata(
         title: "Pride and Prejudice, Chapter I (Grade 1 UEB sample)",
-        author: "Jane Austen",
+        authors: ["Jane Austen"],
         language: "en",
         identifier: "urn:uuid:5b0a3f6e-6c1d-4a35-9d57-0e2f6a1b7c10",
         date: "2026-10-17"

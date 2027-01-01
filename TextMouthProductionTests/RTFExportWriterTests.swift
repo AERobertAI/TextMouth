@@ -65,7 +65,7 @@ final class RTFExportWriterTests: XCTestCase {
     func testTheWholeTextOfAFullDocument() throws {
         let text = try RTFExportWriter.rtf(of: fullDocument())
         let expected = joined([
-            #"{\rtf1\ansi\ansicpg1252\deff0\uc1"#,
+            #"{\rtf1\ansi\ansicpg1252\deff0\uc1\deflang2057"#,
             #"{\fonttbl{\f0\fswiss\fcharset0 Helvetica;}{\f1\fmodern\fcharset0 Courier New;}}"#,
             #"{\stylesheet"#,
             #"{\s0\sa120\f0\fs24 Normal;}"#,
@@ -113,6 +113,17 @@ final class RTFExportWriterTests: XCTestCase {
     }
 
     // MARK: - Outline Levels
+
+    /// Keep a description containing braces in the info group and a
+    /// language in the document header where a screen reader can use it.
+    func testRTFLanguageDescriptionAndSubjects() throws {
+        var book = ExportBookDetails(title: "Roads", language: "fr-CA")
+        book.named.subjects = ["Maps, early", "Travel"]
+        book.named.bookDescription = "With {plans}."
+        let text = try RTFExportWriter.rtf(of: ExportDocument(book: book, blocks: []))
+        XCTAssertTrue(text.contains(#"\deflang3084"#))
+        XCTAssertTrue(text.contains(#"{\subject Maps, early; Travel}{\doccomm With \{plans\}.}"#))
+    }
 
     /// The style sheet and the heading paragraphs carry `\sN` and `\outlinelevel(N-1)` for each level.
     func testEachLevelCarriesItsStyleAndOutlineLevel() throws {

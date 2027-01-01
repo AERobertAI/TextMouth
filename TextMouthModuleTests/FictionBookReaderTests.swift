@@ -89,9 +89,13 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(metadata.publicationDate, "2026")
         XCTAssertEqual(metadata.isbn, "978-0-00-000000-2")
         XCTAssertEqual(metadata.identifier, "textmouth-sample-tariff")
-        XCTAssertEqual(metadata.details, NamedDetails(
+        var details = NamedDetails(
             series: "Harbour Tales", number: "2", authors: ["Odile P. Banerjee", "Quayside"]
-        ))
+        )
+        details.translators = ["Bram Oyelaran"]
+        details.subjects = ["prose_contemporary"]
+        details.bookDescription = "Two clerks and a crate that nobody will sign for."
+        XCTAssertEqual(metadata.details, details)
 
         let book = try FictionBookParser.prepareBook(url: url)
         XCTAssertEqual(book.title, metadata.title)
@@ -101,6 +105,27 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(direct.title, metadata.title)
         XCTAssertEqual(direct.author, metadata.author)
         XCTAssertEqual(direct.chapters.map(\.text), book.chapters.map(\.chapter.text))
+    }
+
+    /// Inline emphasis must not cut off the start of a paragraph. A
+    /// translator can have a nickname containing a comma, just as an author can.
+    func testAnnotationAndTranslatorsSurviveASequenceAfterThem() throws {
+        let text = fictionBook(titleInfo: """
+            <book-title>Ropes</book-title>
+            <genre>history</genre><genre>history</genre><keywords>ropes, knots</keywords>
+            <annotation><p>Eight <emphasis>knots</emphasis> &amp; a splice.</p>
+            <p><![CDATA[How to make them.]]></p></annotation>
+            <translator><nickname>Leclerc, F.</nickname></translator>
+            <translator><first-name>R.</first-name><last-name>Das</last-name></translator>
+            <sequence name="Aboard" number="2"/>
+            """, "<body/>")
+        let metadata = try FictionBookParser.readMetadata(url: file(Data(text.utf8)))
+        XCTAssertEqual(metadata.details.translators, ["Leclerc, F.", "R. Das"])
+        XCTAssertEqual(metadata.details.subjects, ["history", "ropes, knots"])
+        XCTAssertEqual(metadata.details.bookDescription, "Eight knots & a splice.\n\nHow to make them.")
+        XCTAssertEqual(metadata.details.series, "Aboard")
+        XCTAssertEqual(metadata.details.seriesNumber, "2")
+        XCTAssertTrue(metadata.author.isEmpty)
     }
 
     /// A book that names nothing is listed by its file's name, and one whose

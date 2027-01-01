@@ -21,13 +21,17 @@ class HostedTestClassesTests(unittest.TestCase):
 
     def classes(self, **files):
         """hosted_test_classes of a folder holding `files` ({name: Swift source}), as {class: test count}."""
+        return {name: found.test_count for name, found in self.found(**files).items()}
+
+    def found(self, **files):
+        """hosted_test_classes of a folder holding `files` ({name: Swift source})."""
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         tests = Path(folder.name) / testkit.TESTS_FOLDER
         tests.mkdir()
         for name, source in files.items():
             (tests / f"{name}.swift").write_text(source, encoding="utf-8")
-        return {name: found.test_count for name, found in testkit.hosted_test_classes(Path(folder.name)).items()}
+        return testkit.hosted_test_classes(Path(folder.name))
 
     def test_an_attribute_on_the_class_line_declares_the_class(self):
         found = self.classes(A="@MainActor final class ATests: XCTestCase {\n    func testA() {}\n    func testB() {}\n}\n",
@@ -43,6 +47,30 @@ class HostedTestClassesTests(unittest.TestCase):
         found = self.classes(A="final class ATests: XCTestCase {\n    func testA() {}\n}\n"
                                "extension ATests {\n@MainActor\n    func testMore() {}\n}\n")
         self.assertEqual(found, {"ATests": 2})
+
+    def test_a_method_is_looked_up_in_its_class_not_in_its_file(self):
+        """xcodebuild runs nothing for a method named under another class of its file, and a class's tests may be in the
+        extension of another file or in a base class (TL131)."""
+        classes = self.found(
+            A="class BaseTests: XCTestCase {\n    func testShared() {}\n}\n"
+              "final class ATests: BaseTests {\n    func testOwn() {}\n}\n"
+              "final class NeighborTests: XCTestCase {\n    func testOfTheNeighbor() {}\n}\n",
+            B="extension ATests {\n    func testElsewhere() throws {}\n}\n")
+        for method in ("testOwn", "testElsewhere", "testShared"):
+            self.assertEqual(testkit.resolve_names([f"ATests/{method}"], [], classes), [f"ATests/{method}"])
+        for name in ("ATests/testOfTheNeighbor", "NeighborTests/testElsewhere", "BaseTests/testOwn"):
+            with self.subTest(name), self.assertRaisesRegex(testkit.UnknownName, "no test method"):
+                testkit.resolve_names([name], [], classes)
+
+    def test_every_test_method_of_the_mac_belongs_to_a_class(self):
+        """A plain search of each bundle and the finder agree, so no test there is refused by its name."""
+        plain = re.compile(r"^[ \t]*(?:@[^\n]*\s)?(?:\w+[ \t]+)*func[ \t]+(test\w*)[ \t]*\([ \t]*\)", re.M)
+        for folder in testkit.MAC_TEST_FOLDERS:
+            written = {name for path in (ROOT / folder).glob("*.swift")
+                       for name in plain.findall(path.read_text(encoding="utf-8", errors="replace"))}
+            self.assertGreater(len(written), 1000, "the search found almost no test: it is broken")
+            known = {method for found in testkit.hosted_test_classes(ROOT, folder).values() for method in found.methods}
+            self.assertEqual(sorted(written - known), [], folder)
 
     def test_every_class_declared_in_the_mac_test_folder_is_found(self):
         """A plain search of the folder and the finder agree on the top-level classes: a class the finder misses is

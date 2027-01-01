@@ -129,8 +129,11 @@ struct BookSettingsLayout: Equatable, Sendable {
         typealias Words = MetadataEditorWording
         /// What every book has: who wrote it, the feed it is in, its series,
         /// and its narrator.
-        func common(author: BookInfoDetail, _ details: NamedDetails) -> [BookInfoDetail] {
-            [
+        func common(author: BookInfoDetail, _ details: NamedDetails, _ publication: BookPublication) -> [BookInfoDetail] {
+            let contributors = details.creditedContributors.map {
+                $0.role.isEmpty ? $0.name : SentenceWording.labelled($0.name, $0.role)
+            }
+            return [
                 BookInfoDetail(label: Words.titleField, value: book.title),
                 BookInfoDetail(label: author.label, value: Book.displayAuthor(
                     Book.authorCredit(first: author.value, listed: details.authors, full: true)
@@ -139,20 +142,33 @@ struct BookSettingsLayout: Equatable, Sendable {
                 BookInfoDetail(label: BookDetailsWording.seriesField, value: details.series),
                 BookInfoDetail(label: BookDetailsWording.seriesNumberField, value: details.seriesNumber),
                 BookInfoDetail(label: BookDetailsWording.narratorField, value: details.narrator),
+                BookInfoDetail(label: BookDetailsWording.translator, value: CountWording.list(details.translators ?? [])),
+                BookInfoDetail(label: Words.publisherField, value: publication.publisher),
+                BookInfoDetail(label: Words.publicationDateField, value: publication.publicationDate),
+                BookInfoDetail(label: BookDetailsWording.description, value: details.bookDescription ?? ""),
+                BookInfoDetail(label: Words.languageRow, value: publication.language),
+                BookInfoDetail(label: Words.isbnRow, value: publication.isbn),
+                BookInfoDetail(label: BookDetailsWording.subject, value: CountWording.list(details.subjects ?? [])),
+                BookInfoDetail(label: BookDetailsWording.editor, value: CountWording.list(details.editors ?? [])),
+                BookInfoDetail(label: BookDetailsWording.contributor, value: CountWording.list(contributors)),
             ]
+        }
+        // A sheet may still hold the plain file's metadata just as its
+        // protected replacement arrives. Use only the two public names.
+        if book.isProtectedForDisplay {
+            return [
+                BookInfoDetail(label: Words.titleField, value: book.title),
+                BookInfoDetail(label: Words.authorField, value: Book.displayAuthor(book.author)),
+            ].filter { !$0.value.isEmpty }
         }
         let facts: [BookInfoDetail] = switch info {
         case .epub(let metadata, _):
-            common(author: .init(label: Words.authorField, value: metadata.author), metadata.details) + [
-                BookInfoDetail(label: Words.publisherField, value: metadata.publisher),
-                BookInfoDetail(label: Words.publicationDateField, value: metadata.publicationDate),
-                BookInfoDetail(label: Words.isbnRow, value: metadata.isbn),
-                BookInfoDetail(label: Words.languageRow, value: metadata.language),
+            common(author: .init(label: Words.authorField, value: metadata.author), metadata.details, metadata.publication) + [
                 BookInfoDetail(label: Words.identifierRow, value: metadata.identifier),
                 BookInfoDetail(label: Words.epubVersionRow, value: metadata.epubVersion),
             ]
         case .audio(let metadata, _):
-            common(author: .init(label: Words.artistField, value: metadata.artist), metadata.details) + [
+            common(author: .init(label: Words.artistField, value: metadata.artist), metadata.details, metadata.publication) + [
                 BookInfoDetail(label: Words.albumField, value: metadata.album),
                 BookInfoDetail(label: Words.genreField, value: metadata.genre),
                 BookInfoDetail(label: Words.yearField, value: metadata.year),
@@ -160,7 +176,7 @@ struct BookSettingsLayout: Equatable, Sendable {
                 BookInfoDetail(label: TranscriptionWording.bookInfoLabel, value: transcriptLine ?? ""),
             ]
         case .simple:
-            common(author: .init(label: Words.authorField, value: book.author), book.namedDetails)
+            common(author: .init(label: Words.authorField, value: book.author), book.namedDetails, book.publication)
         }
         return facts.filter { !$0.value.isEmpty }
     }

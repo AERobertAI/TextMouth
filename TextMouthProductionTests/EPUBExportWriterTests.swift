@@ -257,6 +257,34 @@ final class EPUBExportWriterTests: XCTestCase {
         XCTAssertEqual(EPUBParser.namedDetails(in: index).authors, names)
     }
 
+    /// Converting another format to EPUB supplies one field for each
+    /// publication detail and one credit per narrator, in reading order.
+    func testPublicationAndNarratorsSurviveAnExport() throws {
+        var book = Book(title: "Reading list", author: "A. Diaz", format: .txt, filePath: "list.txt", md5Hash: "sample")
+        var named = NamedDetails(narrators: ["B. Leung", "Quinn, F."])
+        named.bookDescription = "Maps & plans.\n\nIncludes <notes>."
+        named.subjects = ["Maps, French", "Atlases"]
+        named.setContributors([
+            .init("C. Leduc", role: "trl"), .init("B. Leung", role: "edt"),
+            .init("D. Pereira", role: "Charts & maps"), .init("R. Holt"),
+        ])
+        book.details = BookDetails(named)
+        book.epubPublisher = "Carr & Cie"
+        book.epubPublicationDate = "1983-05"
+        book.epubLanguage = "fr-CA"
+        book.epubISBN = "0-8044-2957-X"
+        let xml = try package(of: export("Words.", book: ExportBookDetails(book)))
+        let read = try EPUBParser.parseMetadata(xml, file: "content.opf")
+        XCTAssertEqual(read.publisher, book.epubPublisher)
+        XCTAssertEqual(read.publicationDate, book.epubPublicationDate)
+        XCTAssertEqual(read.language, book.epubLanguage)
+        XCTAssertEqual(read.isbn, book.epubISBN)
+        XCTAssertEqual(read.identifier, "urn:uuid:\(book.id.uuidString.lowercased())")
+        XCTAssertEqual(read.details.narratorNames, book.namedDetails.narratorNames)
+        XCTAssertEqual(read.details, named)
+        XCTAssertEqual(read.author, book.author)
+    }
+
     /// A book with no author states no creator.
     func testABookWithNoAuthorStatesNoCreator() throws {
         let package = try package(of: export("Words.", book: ExportBookDetails(title: "T", language: "en")))

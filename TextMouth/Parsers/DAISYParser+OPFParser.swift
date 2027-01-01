@@ -17,9 +17,7 @@ package struct DAISYOPFResult {
     /// Ordered list of manifest item IDs defining the reading sequence
     package var spineItemRefs: [String] = []
     /// The Dublin Core fields beyond the title and author, each the first
-    /// non-empty text the package gives it (empty when it gives none). A
-    /// DAISY book keeps none of them; an NLS BARD braille book's package
-    /// does (`BardBraillePackage`, FMT56).
+    /// non-empty text the DAISY or BARD package gives it.
     package var description: String = ""
     package var publisher: String = ""
     package var date: String = ""
@@ -27,6 +25,7 @@ package struct DAISYOPFResult {
     package var identifier: String = ""
     /// Every `dc:subject`, in the order the package lists them.
     package var subjects: [String] = []
+    var credits: [NamedDetails.Contributor] = []
     /// The `<meta name="…" content="…"/>` elements, by name in lowercase,
     /// the first of a name kept. A BARD package's `brl:` series is here.
     package var metas: [String: String] = [:]
@@ -52,6 +51,7 @@ package class DAISYOPFParser: DAISYSAXParser {
     /// A creator may be identified as an illustrator, translator or
     /// narrator instead of an author. Keep only author and untyped credits.
     private var authorRole = false
+    private var creditRole = ""
     /// A book with no untyped or author credit keeps its old first name.
     private var fallbackCreator: String?
 
@@ -75,9 +75,9 @@ package class DAISYOPFParser: DAISYSAXParser {
         currentText = ""
 
         switch localName.lowercased() {
-        case "creator":
-            let role = (attributes["role"] ?? attributes["opf:role"] ?? "")
-                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        case "creator", "contributor":
+            creditRole = (attributes["role"] ?? attributes["opf:role"] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            let role = creditRole.lowercased()
             authorRole = role.isEmpty || role == "aut" || role == "author"
         case "item":
             // Manifest item
@@ -118,8 +118,9 @@ package class DAISYOPFParser: DAISYSAXParser {
             if result.title.isEmpty && !text.isEmpty { result.title = text }
         case "creator" where authorRole:
             result.creators.append(text)
-        case "creator" where fallbackCreator == nil && !AuthorPlaceholder.isUnknownAuthor(text):
-            fallbackCreator = text
+        case "creator", "contributor":
+            result.credits.append(DublinCoreDetails.credit(text, role: creditRole))
+            if localName == "creator", fallbackCreator == nil, !AuthorPlaceholder.isUnknownAuthor(text) { fallbackCreator = text }
         case "description":
             if result.description.isEmpty && !text.isEmpty { result.description = text }
         case "publisher":

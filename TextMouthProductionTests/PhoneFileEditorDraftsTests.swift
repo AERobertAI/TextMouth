@@ -499,7 +499,7 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
                 XCTAssertEqual(heard, [])
             } else {
                 XCTAssertEqual(heard.count, 2)
-                XCTAssertTrue(heard[0].hasPrefix(TextInputWording.draftFailed), heard[0])
+                XCTAssertEqual(heard.first?.hasPrefix(TextInputWording.draftFailed), true, heard.first ?? "nothing said")
                 XCTAssertEqual(heard.last, "Invalid line")
                 XCTAssertEqual(model.notice, SentenceWording.joined(heard))
             }

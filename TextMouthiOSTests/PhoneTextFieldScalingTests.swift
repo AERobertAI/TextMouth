@@ -171,8 +171,8 @@ final class PhoneTextFieldScalingTests: XCTestCase {
     /// hosted from `make`, has a font made from a text style and that the font
     /// grows at least `leastGrowth` times when the text size changes under the
     /// open sheet. Every shortfall of every input is reported at once.
-    private func assertEveryInputGrows<Sheet: View>(_ sheet: String, expected: Int, make: () -> Sheet) throws {
-        let controller = try host(make())
+    private func assertEveryInputGrows<Sheet: View>(_ sheet: String, expected: Int, height: CGFloat = 844, make: () -> Sheet) throws {
+        let controller = try host(make(), height: height)
         let inputs = textInputs(in: controller.view)
         XCTAssertEqual(inputs.count, expected, "\(sheet) has \(inputs.count) text inputs, expected \(expected)")
 
@@ -264,14 +264,23 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         }
     }
 
-    /// Edit Details' title, author, series, and number in the series,
-    /// fields that grow to several lines (a UITextView, where a one-line field
-    /// is a UITextField).
+    /// A book without optional credits has title, author, series and
+    /// number, publisher, publication date, description, language and ISBN.
+    private let basicFields = 9
+
+    /// Include every kind of credit and both positions of a byline. Give
+    /// the form room to create even its bottom rows at the largest size.
     func testEditDetailsFieldsGrowWithTheTextSize() throws {
-        let book = makeBook()
+        var book = makeBook()
+        book.author = "Jo Duval"
+        var named = NamedDetails(narrators: ["E. Soto", "J. Lee"], authors: [book.author, "H. Ortiz"])
+        named.subjects = ["Reference"]
+        named.setContributors([.init("B. Webb", role: "trl"), .init("J. Das", role: "edt"), .init("N. Patel", role: "ill")])
+        book.details = BookDetails(named)
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
-        try assertEveryInputGrows("Edit Details", expected: 4) {
+        // One coauthor, two narrators, translator, subject, editor, contributor and role.
+        try assertEveryInputGrows("Edit Details", expected: basicFields + 8, height: 5_000) {
             PhoneBookDetailsEditor(book: book, library: library, info: .simple)
         }
     }
@@ -284,20 +293,24 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         audiobook.format = .audio
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [audiobook])
-        let recording = try host(PhoneBookDetailsEditor(book: audiobook, library: library, info: .audio(AudioMetadata(title: "Night trams"), isCloudOnly: false)))
-        XCTAssertEqual(textInputs(in: recording.view).count, 8, "The audiobook's fields")
+        let recording = try host(PhoneBookDetailsEditor(
+            book: audiobook, library: library, info: .audio(AudioMetadata(title: "Night trams"), isCloudOnly: false)
+        ), height: 2_000)
+        XCTAssertEqual(textInputs(in: recording.view).count, basicFields + 4, "An audiobook adds narrator, album, genre and year")
 
         let books = ownBookAndFeedArticle()
         guard case .epub(var metadata, let isCloudOnly) = books.info else { return XCTFail("The fixture is an EPUB") }
-        let text = try host(PhoneBookDetailsEditor(book: books.own, library: books.library, info: books.info))
-        XCTAssertEqual(textInputs(in: text.view).count, 6, "The fields of an EPUB that names no narrator")
+        let text = try host(PhoneBookDetailsEditor(book: books.own, library: books.library, info: books.info), height: 2_000)
+        XCTAssertEqual(textInputs(in: text.view).count, basicFields, "The fields of an EPUB that names no narrator")
         metadata.details.narrator = "Ute Halvorsen"
-        let narrated = try host(PhoneBookDetailsEditor(book: books.own, library: books.library, info: .epub(metadata, isCloudOnly: isCloudOnly)))
-        XCTAssertEqual(textInputs(in: narrated.view).count, 7, "The fields of an EPUB that names one")
+        let narrated = try host(PhoneBookDetailsEditor(
+            book: books.own, library: books.library, info: .epub(metadata, isCloudOnly: isCloudOnly)
+        ), height: 2_000)
+        XCTAssertEqual(textInputs(in: narrated.view).count, basicFields + 1, "The fields of an EPUB that names one")
     }
 
     /// A reader can read an EPUB's own details after Edit Details… has opened
-    /// over it, which Book Settings then draws again: the editor keeps the four
+    /// over it, which Book Settings then draws again: the editor keeps the
     /// fields it opened with, and so what was typed in them.
     func testDetailsReadMeanwhileDoNotReplaceTheFields() throws {
         /// What is known of the book's file.
@@ -313,12 +326,17 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         }
         let books = ownBookAndFeedArticle()
         let known = Known()
-        let editor = try host(Redrawn(known: known, book: books.own, library: books.library))
-        XCTAssertEqual(textInputs(in: editor.view).count, 4, "The fields while the file isn't read")
+        let editor = try host(Redrawn(known: known, book: books.own, library: books.library), height: 2_000)
+        XCTAssertEqual(textInputs(in: editor.view).count, basicFields, "The fields while the file isn't read")
 
-        known.info = books.info
+        // The two forms now share publication fields. Distinguish the
+        // later reading by its two narrators and the write-back switch.
+        guard case .epub(var metadata, _) = books.info else { return XCTFail("The fixture is an EPUB") }
+        metadata.details.setNarrators(["E. Soto", "J. Lee"])
+        known.info = .epub(metadata, isCloudOnly: false)
         settle(editor.view, passes: 4, of: 0.15)
-        XCTAssertEqual(textInputs(in: editor.view).count, 4, "Other fields took the place of those typed in")
+        XCTAssertEqual(textInputs(in: editor.view).count, basicFields, "Other fields took the place of those typed in")
+        XCTAssertTrue(switches(in: editor.view).isEmpty)
     }
 
     /// What the FU62 tests host: an EPUB of the listener's own, the same EPUB

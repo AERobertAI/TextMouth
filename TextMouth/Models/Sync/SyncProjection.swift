@@ -83,8 +83,10 @@ enum SyncBookValues {
 
     /// The same of a shared value, which one or more fields of the row hold.
     static func canSync(_ shared: BookSharedValue, in book: Book) -> Bool {
-        // Coauthors use the hand-edit note kept beside the primary name.
-        if shared.detail == .author, !canSync(.author, in: book) { return false }
+        // Coauthors, language and ISBN keep their notes in the row's hand edits.
+        if let field = shared.detail, !Book.MetadataField.details.contains(field), book.unreadableFields["handEdits"] != nil {
+            return false
+        }
         return !shared.rowKeys.contains { book.unreadableFields[$0] != nil }
     }
 
@@ -135,7 +137,12 @@ enum SyncBookValues {
             book.author = text
             // Older devices can rename or clear the primary author
             // without sending anything under the new coauthors key.
-            if !book.hasUnreadableDetails { book.normalizeAuthorList() }
+            if !book.hasUnreadableDetails {
+                book.details.authors = book.details.authors.map { names in
+                    names.prefix(1) + Book.furtherAuthors(Array(names.dropFirst()), beside: text)
+                }
+                book.normalizeAuthorList()
+            }
         case .publisher: return setText(value) { book.epubPublisher = $0 }
         case .publicationDate: return setText(value) { book.epubPublicationDate = $0 }
         case .album: return setText(value) { book.audioAlbum = $0 }
@@ -520,8 +527,15 @@ struct SyncProjection: Equatable, Sendable {
     /// baseline: each key's value, whether a person made it, and, for a
     /// removal mark, the removal. A removed book or folder takes all its
     /// keys with it.
-    mutating func absorb(_ entries: [SyncEntry]) {
-        for entry in entries { absorb(entry) }
+    ///
+    /// Where a merge brought them (`ofAMerge`), a row keeps its note that a person typed a value here, whatever value it has
+    /// now. Forgotten, the next record would send a value nobody typed as one typed now, over what was typed elsewhere since.
+    mutating func absorb(_ entries: [SyncEntry], ofAMerge: Bool = false) {
+        for entry in entries {
+            let keepsNote = ofAMerge && byHand.contains(entry.key)
+            absorb(entry)
+            if keepsNote { byHand.insert(entry.key) }
+        }
     }
 
     /// Takes the winning entries of `keys` from `winners`, which an apply
@@ -546,7 +560,7 @@ struct SyncProjection: Equatable, Sendable {
             }
         }
         // Removal marks last: a removed book or folder takes all its keys with it, its place on the list too.
-        for entry in landed where !entry.key.marksRemoval(entry.value) { absorb(entry) }
+        absorb(landed.filter { !$0.key.marksRemoval($0.value) }, ofAMerge: true)
         for entry in landed where entry.key.marksRemoval(entry.value) { absorb(entry) }
         // What a new row holds under a key whose winner could not land.
         for (key, value) in own where !keys.contains(key) { values[key] = value }
@@ -761,6 +775,10 @@ extension SyncProjection {
             }
             // The shared values (FU25): a key only for a choice or a detail the book holds.
             for shared in BookSharedValues.all where SyncBookValues.canSync(shared, in: book) {
+                // Only send ISBN edits. An edition's own ISBN could give
+                // false duplicate matches on a different device. The live
+                // row still needs to see it while merging the first edit.
+                if shared.detail == .isbn, !book.fieldsEditedByHand.contains(.isbn) { continue }
                 guard let value = shared.value(book) else { continue }
                 let key = SyncKey.bookValue(book.id, name: shared.name)
                 values[key] = value
@@ -1277,7 +1295,7 @@ extension SyncMerge {
     ///
     /// The merge made of `library` again tells them apart: whatever it leaves as it is, it can have put there.
     /// - Parameters:
-    ///   - isByHand: whether a person edited the value under a key by hand.
+    ///   - isByHand: whether a person has edited the value under a key by hand since the baseline.
     ///   - isNewRow: whether a key is about a row that the store has and the baseline doesn't. What such a row lacks is
     ///     what could not land: a voice this device doesn't have, a folder that has yet to arrive.
     /// - Returns: what the baseline is to take. Where the library's reading list is the store's, that is the store's

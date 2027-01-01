@@ -469,6 +469,28 @@ final class BookManifestEditTests: XCTestCase {
         XCTAssertEqual(written.tracks?.count, 2)
     }
 
+    /// A description belongs to the row and its record. It must neither
+    /// create a manifest nor overwrite a user's unrelated key of that name.
+    func testLibraryCreditsLeaveTheTrackManifestAlone() async throws {
+        let world = try makeIntegrationWorld("Library Credit and Manifest")
+        for manifest in [nil, #"{"bookDescription":"Notes for the producer"}"#] {
+            let book = try world.makeSilentAudioBook(
+                title: manifest == nil ? "First session" : "Second session",
+                trackDurations: [0.2, 0.2],
+                manifest: manifest
+            )
+            let before = try AudioManifestLocation.find(in: book.bookFileURL).map { try Data(contentsOf: $0.url) }
+            world.library.updateBookMetadata(
+                Book.MetadataEdit(opened: [.bookDescription: ""], saved: [.bookDescription: "A rehearsal diary"]),
+                of: book.id
+            )
+            await waitForManifestWrites(of: .shared)
+            let after = try AudioManifestLocation.find(in: book.bookFileURL).map { try Data(contentsOf: $0.url) }
+            XCTAssertEqual(after, before)
+            XCTAssertEqual(world.library.bookByID(book.id)?.details[.bookDescription], "A rehearsal diary")
+        }
+    }
+
     // MARK: - Series, Number and Narrator (FU100)
 
     /// An edited manifest's series, number and narrator become the book's; a
@@ -1670,7 +1692,7 @@ final class BookManifestEditTests: XCTestCase {
         /// The row's title, series, number and narrator.
         func shown() -> [String] {
             guard let row = world.library.bookByID(book.id) else { return [] }
-            return [row.title] + Book.MetadataField.details.map { row.details[$0] ?? "" }
+            return [row.title] + ManifestOwedFields.details.map { row.details[$0] ?? "" }
         }
 
         let first = await launch(world, editor: editor, preferences: preferences)
