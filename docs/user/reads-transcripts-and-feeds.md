@@ -82,10 +82,12 @@ You might hear a dedication before the recording starts, or a footnote between t
 - TextMouth itself still runs on macOS 14 and 15, which can't transcribe: there Transcribe Audio… only says that transcription needs macOS 26 or later.
 
 ## Podcasts and article feeds
-<!-- id: podcasts-article-feeds; keys: RSS, Atom, JSON Feed, iTunes namespace, podcast namespace, OPML; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift -->
+<!-- id: podcasts-article-feeds; keys: RSS, Atom, JSON Feed, iTunes namespace, podcast namespace, OPML; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift -->
 
 - TextMouth reads podcasts and article feeds in RSS 2.0, RSS 1.0, Atom, or JSON Feed (1.0 and 1.1), with Apple's podcast elements and Podcasting 2.0's.
   The iPhone reads the same feeds (see [Feeds on the iPhone](feeds-on-iphone.md)).
+- A download keeps the authors the episode or article names separately.
+  If it names none, TextMouth uses the feed's authors or, if those too are missing, the feed's title.
 
 ### Subscribing to a feed
 <!-- id: subscribing-feed; keys: feed:, pcast:, itpc:, discovery, podcast directory, search; src: TextMouth/Feeds/FeedDiscovery.swift, TextMouth/Services/Feeds/FeedDirectory.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Views/Feeds/AddFeedSheet.swift -->
@@ -102,6 +104,7 @@ You might hear a dedication before the recording starts, or a footnote between t
 - Feeds refresh when TextMouth opens and every hour while it runs, unless the Feeds tab of Settings says otherwise, skipping an hour in Low Power Mode.
 - A feed you unsubscribed from is never refreshed, at launch, every hour, or by Refresh All Feeds, until you choose Resubscribe (see [A feed's commands](feed-commands.md#a-feeds-commands)).
 - Each feed's List and download choice decides which of its episodes and articles are listed and which download by themselves.
+  If a publisher moves an episode and gives its old address to another, TextMouth checks the episode identifiers across the list before matching downloads by address.
   Unless you choose otherwise, every one the feed lists is listed, and those of the newest 5 not yet played are kept downloaded (see [Listing and downloading](feed-downloads.md#listing-and-downloading)).
 - Those refreshes, and the episodes TextMouth downloads by itself, never use a network with data limits, such as Low Data Mode or a phone's hotspot.
   Such an episode waits, its row saying "Waiting to Download, it downloads once this Mac is on a network without data limits" (or "this iPhone"), and is asked for again after the next refresh TextMouth makes by itself on a network without them.

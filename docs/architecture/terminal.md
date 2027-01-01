@@ -61,6 +61,8 @@ Only a complete subscription list or a complete feed reaches the output.
 <!-- id: terminal-data; keys: read, info, list, search, bookmarks, data directory, password, staging; src: TextMouth/Platform/macOS/Terminal/TMouthReading.swift, TextMouth/Platform/macOS/Terminal/TMouthLibrary.swift, TextMouth/Platform/macOS/Terminal/TMouthWriting.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Parsers/WorkingFolder.swift, TextMouth/Archives/ArchiveStandIn.swift, TextMouth/Parsers/SealedFile.swift, TextMouth/Services/Protection/SealedBook.swift -->
 
 `MarkdownCacheService.standaloneText` calls the same extraction as import below the code that saves a cache.
+`info` and `convert` take separate author names from the document's metadata or the record inside an unlocked package.
+`Book.authorNames(first:listed:)` applies the saved first name without splitting a credit at its commas.
 `finishedText` applies the same table marks and picture notes in both paths.
 An unpacked publication goes through `FileImportService.packPublication` in a temporary folder, with the importer's size and checksum checks.
 For an exported mailbox, `FileImportService.mailboxLink` gives Mail's extensionless message file the folder's name in private scratch space.
@@ -77,9 +79,10 @@ Package paths come from that root and the library row, ignoring old absolute sou
 `DatalessFiles.withoutDownloading` leaves unavailable cloud files alone.
 A `bookInfo.json` can already hold a bookmark that the next index save will include.
 If its book ID differs from the row's, `info` and a search of that package refuse to attribute it to that row.
-`Shelf.locked` checks the record's source before using saved text, headings or bookmarks.
+`Shelf.locked` checks the record's source before using saved text, headings, bookmarks or coauthors.
 If the source is missing it checks for a wrapper ahead of the record or the exact name of an offline wrapper for this ID.
-Title and author can still match.
+A protected file can reach a device before the index loses the private names, so `list` and `search` drop those names before showing the row or checking it for a match.
+The title and first author can still match.
 Text headings and pages come from `content.md` when available.
 For audio, that file is a searchable transcript.
 The recording's headings, printed pages and any missing duration come from a current content index validated without opening a track.

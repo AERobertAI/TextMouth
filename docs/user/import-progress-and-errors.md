@@ -256,6 +256,7 @@ The Book Imported alert says what is missing:
 - "3 pictures are missing from the book."
 - "The book's own contents list could not be read, so TextMouth made one."
 
+If none of the versions supplied for a chapter can be read, the import report lists that chapter once.
 An EPUB with no chapter that can be read is refused.
 TextMouth looks for damaged pictures only when it finds damage in a chapter, the contents list, or the ZIP's own list of files.
 So nothing is said of an EPUB that lost pictures and nothing else.

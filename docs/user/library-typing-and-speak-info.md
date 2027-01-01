@@ -81,7 +81,7 @@ Its first search after a new installation may take several seconds while TextMou
 
 Speak Info, Shift-Command-I or Library menu, Speak Info (in a reader window the same key speaks that window's book, as [Reader windows](reader-windows.md) says), speaks the selected row's brief summary in TextMouth's own voice.
 It uses the voice and speed set in the Voice tab of Settings, as Where Am I? speaks a position in a reader, so it works with VoiceOver off too.
-A book's summary gives its title, its author unless none is known, its format, its folder or "Not in a folder", or, for a feed's episode or article, its feed, as in "In The Digital Antiquarian, a feed".
+A book's summary gives its title, the [authors its row names](library-window.md#where-a-books-author-comes-from), its format, its folder or "Not in a folder", or, for a feed's episode or article, its feed, as in "In The Digital Antiquarian, a feed".
 It also gives its place in the reading list, for a book in it, in every view, as in "In reading list, 3 of 12", its progress and time left as its row says them, and "Unopened" for a book never opened, as in "Middlemarch.
 By George Eliot.
 EPUB.
@@ -157,7 +157,7 @@ In a library in the cloud, a chapter whose files arrive while Where Am I? speaks
 ### What the full summary adds
 <!-- id: what-full-summary-adds; keys: date added, last opened, bookmarks, braille code, file size, Text encoding sentence; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift -->
 
-A book's full summary adds:
+A book's full summary includes all the authors and these details.
 - its series (with its number, as "Series: Harbour Tales, number 2") and its narrator ("Narrated by Ines Vale"), right after the author (or title when the author is unknown), each only when the book has one
 - when it was added and last opened
 - its bookmarks

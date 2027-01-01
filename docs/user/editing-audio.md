@@ -62,6 +62,7 @@ Selecting and marking:
 - C selects the chapter the cursor is in, Command-A selects everything, and Escape clears the selection.
 - Shift-W says where the selection starts and ends, and how long it is; P plays it.
 - A pause is at least 0.4 seconds, longer than a breath between words, quieter than a level 15 decibels above the recording's background (the level of its quietest tenth), that level kept between minus 60 and minus 30 decibels.
+  The editor measures each pause by the number of samples it read, so a jump to a pause stays in time even late in a long recording.
 - M drops a marker at the cursor, even while playing.
   Shift-M lists the markers, the chapter markers, and the pauses, each row read whole, once, as in "Marker 3, Intro, at 1 minute, 4 seconds".
   Each button names its row, as in "Delete Marker 3".

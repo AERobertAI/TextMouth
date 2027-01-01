@@ -17,7 +17,11 @@ An older file is discarded and the book parsed again.
   ReadingTextCache.removeExpired removes files unused for a day (by modification time, which each use refreshes), at startLibrary and after each store.
 - How others observe it: used instead of parsing when the fingerprints verify, the saved index validates and was measured from the same content.md, and the key matches.
   The key is the record's content.md digest, its ContentFileIdentity of size, modification time, inode, and status-change time, and the book title, together with the producer (BookContentIndex.currentVersion and the build identity) and the layout.
-  The chapters must pass alignmentFailure(with:countingWords: false).
+  Before restoring a chapter, both the ordinary cache and [the sealed copy](protected-books.md) check each picture against the chapter's UTF-16 length.
+  Check that the offset lies within the text before subtracting it from the length.
+  A picture must span at least one unit and fit in the remainder.
+  Adding a damaged offset and length could overflow before the chapter could be rejected.
+  The chapters must pass `alignmentFailure(with:countingWords:)` with word counting off.
   Otherwise the book is parsed; a damaged or mismatched file is logged as READING_TEXT_CACHE_REJECTED and removed. content.md is read only for a digest or a parse.
 
 ## Reading a book again in another encoding

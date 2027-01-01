@@ -335,9 +335,11 @@ Rules you added or changed will be lost."
 While sync is on, it adds that what you remove is also deleted on your other devices.
 Text rules find "timetable" even across a [soft hyphen](what-textmouth-reads.md#soft-hyphens).
 A pattern containing the mark still looks for it.
-A plain text rule accepts any kind of apostrophe, double quotation mark, or space.
-One with no letter or space, such as 6" for inches, otherwise matches exactly.
-In a regular expression rule's replacement, $1, $2, and so on put back what each group of the pattern matched, as the replacement field's hint says, naming the dollar sign in words.
+A plain rule accepts different apostrophes, double quotes and spaces in words.
+Hyphens stay distinct.
+With Case sensitive off, "2x" finds "2X" but leaves a superscript 2 alone.
+A rule like 6" for inches matches exactly.
+In a regular expression replacement, $1, $2 and so on put back what each group matched.
 The iPhone's Text screen asks the same question, and VoiceOver then says the new count, as in "15 rules (15 enabled)".
 
 A rule you changed on two devices before they synced stands in the list in both versions.

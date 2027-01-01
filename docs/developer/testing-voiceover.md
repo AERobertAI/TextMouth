@@ -56,7 +56,7 @@ The usual rate is still needed:
 In a [list of parts](testing-github-list.md), the parts at the usual rate come before the fast ones, until a result has shown that the rate is put back between two parts.
 
 ## Testing where VoiceOver lands
-<!-- id: testing-voiceover-arrival; keys: B104, VoiceOverArrivalTests, VoiceOverLandingTests, PhoneValueRowTests, focus, retry, silent landing; src: TextMouthProductionTests/VoiceOverArrivalTests.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthiOSTests/PhoneValueRowTests.swift, TextMouth/Services/VoiceOverArrival.swift, Scripts/test/areas.conf, project.yml -->
+<!-- id: testing-voiceover-arrival; keys: B104, VoiceOverArrivalTests, VoiceOverLandingTests, PhoneValueRowTests, focus, retry, silent landing; src: TextMouthProductionTests/VoiceOverArrivalTests.swift, TextMouthProductionTests/VoiceOverLandingTests.swift, TextMouthProductionTests/SheetKeysTests.swift, TextMouthProductionTests/BookSettingsSheetTests.swift, TextMouthProductionTests/KeptCopiesSheetTests.swift, TextMouthiOSTests/PhoneValueRowTests.swift, TextMouth/Services/VoiceOverArrival.swift, TextMouth/Platform/macOS/Views/VoiceOverFocus.swift, Scripts/test/areas.conf, project.yml -->
 
 A landing tells the app where VoiceOver went.
 It does not prove that VoiceOver spoke.
@@ -71,6 +71,16 @@ The [arrival rules](../architecture/state/voiceover-landing.md#where-voiceover-l
 - On the Mac, `VoiceOverLandingTests` uses windows that never appear.
   It checks Play in a background reader, a return to a sheet's opener and repeated landings on the same segment through different AppKit objects.
   The Mac's `accessibility` area includes both classes.
+- `SheetKeysTests` checks the return from Bookmarks and Search in Book to the reader's speed label.
+  An offscreen window never loses the keyboard, so the test posts `NSWindow.didResignKeyNotification` to end the previous page's claim on landings.
+  It records `arrivalCount(of:)` before hosting each panel and waits for an increase.
+  A positive count alone can belong to an earlier arrival, before this panel has registered where to return.
+  Separate cases start with that earlier arrival or with a previous reader's page in front.
+  Each checks the landing on the speed label and then in the sheet before testing the return.
+- `BookSettingsSheetTests` and `KeptCopiesSheetTests` find the sheet after it opens, when the current arrival may already have been counted.
+  Waiting for another increase could time out.
+  Before pressing Done they check that the sheet has asked `VoiceOverLanding` for a return and its parent has registered it for this closing.
+  When AppKit reuses a sheet, the previous request can survive after the parent has used its registration.
 - On the iPhone, `PhoneValueRowTests` checks that the right sheet is in front, that Back cannot pass for a list row and that a paragraph counts as a landing in its web view.
 
 On a GitHub runner, check the words separately from the destination.

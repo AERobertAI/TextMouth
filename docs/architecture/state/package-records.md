@@ -116,21 +116,22 @@ Analysis-owned fields.
   `TextExtractionProgress.redo` also runs manual extraction for both apps, holding background time on the phone and keeping the result in `lastRedo` across Settings presentations.
 
 ## Metadata reader version
-<!-- id: metadata-reader-version; keys: EPUB author, Unknown author, launch refresh, outdated metadata; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/SemanticVersion.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/MaintenanceFileAccess.swift -->
+<!-- id: metadata-reader-version; keys: EPUB author, Unknown author, launch refresh, outdated metadata; src: TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/BookDetails.swift, TextMouth/Parsers/NamedDetails.swift, TextMouth/Models/SemanticVersion.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/MaintenanceFileAccess.swift -->
 
 The metadata reader's version: which reader last read a book's file for its title and author.
 
 - Owner: ImportedFileMetadata.readerVersion(for:), the version of the reader every import uses, by format, so that a better reader of one format reads only that format's books again.
-  It is "1.1.0" for the formats that may name a series or a narrator (`detailsReaderVersion`: EPUB, FictionBook, comics, DAISY, and audio) and "1.0.0" for the others.
-  Braille's is "1.2.0" (`brailleReaderVersion`), for a BRF's braille title page and an eBraille book's details.
-  ImportedFileMetadata.read opens EPUB, Word, PDF, DAISY, and audio files, and, through TextMouth's own readers, rich text, RTFD, Word 6 to Word 2003, OpenDocument, and Word 2003 XML documents and KFX books.
-  It reads a PEF braille file's head (BrailleFileReader.pefMetadata(of:)) and a BRF's braille title page (BrailleTitlePage.names(ofFileAt:table:fileCode:)); a BRL names neither title nor author, so it is read for nothing.
+  Braille uses 1.3.0, EPUB, DAISY and FictionBook use 1.2.0, and MOBI, KFX, comics and audio use 1.1.0.
+  The remaining formats use 1.0.0.
+  `ImportedFileMetadata.read` uses each format's own reader for documents, comics, audio and e-books.
+  For braille it reads [the PEF head or BRF title page](imports-braille.md#names) and the package metadata of BARD braille books and eBraille.
   It never reads a plain text, Markdown, HTML, web archive, or SSML file (readsFile(of:)).
   The version is stamped on the row as Book.metadataReaderVersion and, with the book's next save, in its record (BookMetadata.metadataReaderVersion), so a library rebuilt from its records reads again only the books saved before that.
   SemanticVersion.isOutdated(stored:current:) judges it as it judges the text cache's format version, so a stamp a newer TextMouth left in a shared library is never undone.
-  An EPUB's author is EPUBParser.authorName(in:): the dc:creator with the author role (EPUB 2 opf:role, EPUB 3 a meta refining it), else the first dc:creator naming anyone, else a dcterms:creator meta element, else a dc:contributor with the author role.
-  The name is trimmed, and an element holding only the placeholder Book.unknownAuthor names no one.
-  All of parseOPF, readMetadata, and the editor's write (updateOPFMetadata, which writes into that creator or adds one) share the choice.
+  For several authors, `NamedDetails.authors` and `BookDetails.authors` hold the whole list, including the first name.
+  The first name stays in `Book.author` for sorting and for older readers.
+  `Book.authorNames` takes that field first, so an edit there can change or clear the credit without reviving a name from the stored list.
+  The EPUB reader and both writers use [the same author credits](../shared-helpers-parsers.md#xmlelementindex).
 - Who may write it: an import stamps the row it makes (importFileWithReport).
   The launch's metadata refresh (LibraryViewModel.refreshOutdatedMetadata, in LibraryViewModel+MetadataRefresh.swift) reads the file of every row an older reader stamped, or none, but a feed item's (FR11), whose title and author come from its feed.
   It reads off the main thread with the same reader, each read as storage work a data-directory move waits for (StorageWork.metadataRefresh), and stamps every row read.
@@ -139,9 +140,10 @@ The metadata reader's version: which reader last read a book's file for its titl
   The values a row takes are decided on the main actor, of the row as it is then, so a field edited by hand while the pass ran stays (refreshedValues(of:from:)).
   A row takes no field its record of hand edits names (hand edits, below).
   A row whose record has been kept since its import (Book.HandEdits.sinceImport) takes every other refreshable field whose value differs.
-  Any other row, whose unrecorded fields may hold edits nothing recorded, takes only an author still at the placeholder, and only with a name.
+  On an older row the reader leaves the title and any known author alone, since either may be an unrecorded edit.
   The details, a series, its number, and a narrator (`MetadataField.details`), are taken on every row unless typed by hand, since their edits were recorded from the first; the number goes with its series.
-  FileImportService.importFileWithReport begins such a record on every book it makes (hand edits, below); every other row can take nothing but an author in the placeholder's place.
+  The row can take the full list even when the first name hasn't changed.
+  After refreshing the other fields, `applyMetadataReadings` checks that the first name still matches, the author wasn't edited by hand and the stored details are readable.
   The refresh records no edit of its own, and a row with a field replaced has its record written as any edit of it would.
   A book whose files are in the cloud is left unstamped and counted in the pass's CloudSkips (MaintenancePass.metadataRefresh; see [Maintenance in a cloud library](cloud-state.md)).
   A book whose format keeps no metadata in its file, or whose content is an RTFD's folder, is stamped without a look.

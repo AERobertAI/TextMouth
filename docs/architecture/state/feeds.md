@@ -6,7 +6,9 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 ## Feed records
 <!-- id: feed-records; keys: FeedRecord, FeedEvent, Feeds/<id>.json, podcast, subscription store, FeedPaths; src: TextMouth/Models/Feed.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/LibraryViewModel+DeleteFeed.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/ViewModels/LibraryViewModel+FeedDownloadReturn.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift -->
 
-Feed records (FR03): each subscription and the episodes and articles it keeps.
+A `Feed` and each `FeedItem` keep the joined `author` and, for several names, the ordered `authors`.
+A fresh listing supplies the separate names for an older record.
+A refresh that omits the feed's own credit leaves both of its fields alone.
 
 - Owner: FeedStore, on the main actor, inside FeedCenter.shared.
   Each subscription's record (FeedRecord, in format FeedRecord.currentFormatVersion, 1) holds the Feed:
@@ -133,7 +135,9 @@ Unsubscribe writes a record and keeps the feed.
 ## Downloads
 <!-- id: downloads; keys: FeedDownloadManager, episode, enclosure, quit, Command-Q, partial download, queue; src: TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/Feeds/FeedDownloadManager+PartialDownloads.swift, TextMouth/Feeds/FeedTransfer.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouth/Models/FeedBookLink.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/ImportStaging.swift, TextMouth/App/QuitFinisher.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift -->
 
-Downloads.
+On a new download `FeedEpisodeImporter` keeps the separate names.
+A kept download can gain the list on its return if the joined names still match its unedited credit exactly.
+A comma in an older name never splits it.
 
 - Owner: FeedDownloadManager, inside FeedCenter.shared, which downloads items one at a time:
   - in the order asked,

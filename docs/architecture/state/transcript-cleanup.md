@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The transcript itself, and who may write it, are in [Transcripts](package-records-places-and-files.md#transcripts); how one is made is in [Transcription](transcription.md).
 
 ## A transcript's cleanup
-<!-- id: transcript-cleanup; keys: Clean Up Transcript, preview, corrections, Apply, find and replace; src: TextMouth/ViewModels/TranscriptCleanupSheetModel.swift, TextMouth/Views/Transcription/TranscriptCleanupSheet.swift, TextMouth/Views/Transcription/TranscriptCleanupCommands.swift, TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouth/Services/TranscriptCleanup.swift, TextMouth/Services/TranscriptCleanupStore.swift, TextMouth/Models/TranscriptCleanupWording.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/Services/TranscriptCleanupRuleFile.swift, TextMouth/ViewModels/TranscriptionJobCenter.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/LibraryBookUpdates.swift -->
+<!-- id: transcript-cleanup; keys: Clean Up Transcript, preview, corrections, Apply, find and replace; src: TextMouth/ViewModels/TranscriptCleanupSheetModel.swift, TextMouth/Views/Transcription/TranscriptCleanupSheet.swift, TextMouth/Views/Transcription/TranscriptCleanupCommands.swift, TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouth/Services/TranscriptCleanup.swift, TextMouth/Services/TextSubstitutionService.swift, TextMouth/Services/TranscriptCleanupStore.swift, TextMouth/Models/TranscriptCleanupWording.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/Services/TranscriptCleanupRuleFile.swift, TextMouth/ViewModels/TranscriptionJobCenter.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/LibraryBookUpdates.swift -->
 
 A transcript's cleanup (FR05, experimental): the Clean Up sheet, and what it would change.
 
@@ -16,7 +16,10 @@ A transcript's cleanup (FR05, experimental): the Clean Up sheet, and what it wou
     TranscriptCleanup applies the rules in order to each sentence.
     A whole-word rule matches whole words, in any case and with any apostrophe, keeping the punctuation around them and a possessive after them.
     Any other rule matches inside words too, the replacement taking the case of what it replaces.
-    It reads and writes nothing.
+    For matches inside words, `LiteralRuleSearch` checks numbers the same way as plain text rules.
+    When the pattern mixes numbers and letters with case, it compares the match again ignoring only case, since Foundation can treat a superscript as an ordinary digit.
+    A rejected match advances by one character so a real match starting inside it can still be found.
+    `TranscriptCleanup` reads and writes nothing.
     A sentence a rule would leave with no text keeps its text, and none of its corrections is counted or listed, since the install would refuse a sentence with no text after Apply was offered.
     TranscriptCleanupServices is everything the sheet asks of the app, which tests replace.
 - Who may write it: TranscriptionPresenter.cleanUp(_:library:window:), for a row's command or the Book menu's, opens one sheet at a time in a window, for any transcribed audiobook, a feed's episode included.
