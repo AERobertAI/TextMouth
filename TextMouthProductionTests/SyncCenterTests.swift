@@ -1498,6 +1498,29 @@ final class SyncCenterTests: XCTestCase {
         XCTAssertEqual(world.spoken.lines.count, 1)
     }
 
+    /// Sync Now names the devices whose changes came, not one that it only heard from (B417).
+    func testSyncNowNamesTheDevicesWhoseChangesCame() async throws {
+        let (world, _) = try await makeDriveWorld()
+        var others: [(engine: SyncEngine, folder: SyncFolder, name: String, id: String)] = []
+        for name in ["Phone", "Tablet"] {
+            let (engine, folder) = try anotherDevice(in: world, named: name)
+            _ = try await engine.exchange(in: folder)
+            others.append((engine, folder, name, await engine.deviceID))
+        }
+        // The device whose ID came first used to be named, whoever wrote. Here the other one writes.
+        others.sort { $0.id < $1.id }
+        for writers in [others.suffix(1), others[...]] {
+            for writer in writers {
+                try await writer.engine.recordKeep(true, for: [UUID()])
+                _ = try await writer.engine.exchange(in: writer.folder)
+            }
+            world.center.syncNow()
+            await world.center.waitUntilIdle()
+            let names = CountWording.list(writers.map(\.name).sorted())
+            XCTAssertEqual(world.spoken.lines.last, SyncWording.announceSynced(changes: writers.count, from: names))
+        }
+    }
+
     // MARK: - As the Mac's TextMouth quits (B299)
 
     /// Joins a drive that the test can take away or make read-only after the first exchange.

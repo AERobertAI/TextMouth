@@ -1209,9 +1209,11 @@ struct SyncCenterEnvironment {
             return SyncWording.shortOfRoom(books: status.updatesShortOfRoom, device: SyncWording.thisDevice(isPhone: environment.isPhone))
         }
         if result.changedKeys.isEmpty { return SyncWording.announceNothingNew }
-        // The device the changes came from is the one that wrote them, never an old identity of this one.
-        let device = result.read.names.min { $0.key < $1.key }?.value ?? ""
-        return SyncWording.announceSynced(changes: result.changedKeys.count, from: device)
+        // Each device whose changes came, and none that was only heard from (B417). Where no writer is known by name, its
+        // changes came in the files of one that is.
+        var senders = Set(result.changedKeys.compactMap { writers[$0] })
+        if senders.isEmpty { senders = Set(result.read.names.values) }
+        return SyncWording.announceSynced(changes: result.changedKeys.count, from: CountWording.list(senders.sorted()))
     }
 
     /// Has `host` find `places`, which other devices saved in the texts of books that are recordings here, and records where
