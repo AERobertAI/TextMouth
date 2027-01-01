@@ -37,7 +37,7 @@ extension ExportBookDetails {
     var audioPublicationTags: [AudiobookTags.Tag] {
         let fields: [(String, String?)] = [
             ("PUBLISHER", publisher), ("PUBLISHDATE", publicationDate), ("LANGUAGE", knownLanguage), // l10n: no (audio tag names)
-            ("ISBN", isbn.flatMap(ISBN.displayValue)), // l10n: no (audio tag name)
+            ("ISBN", isbn.flatMap(ISBN.displayValue)), ("DESCRIPTION", bookDescription), // l10n: no (audio tag names)
         ]
         return fields.compactMap { key, text in text?.nonBlank.map { (key, $0) } }
     }

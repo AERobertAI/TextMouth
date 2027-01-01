@@ -39,7 +39,6 @@ struct FLACTag: Equatable, Sendable {
         for tag in AudiobookTags.customTags(for: details) { add(tag.name, tag.value) }
         if let publication {
             for tag in publication.audioPublicationTags { add(tag.name, tag.value) }
-            add("DESCRIPTION", publication.bookDescription ?? "") // l10n: no (FLAC tag)
             for subject in publication.named.subjects ?? [] { add("SUBJECT", subject) } // l10n: no (FLAC tag)
             for person in publication.named.translators ?? [] { add("TRANSLATOR", person) } // l10n: no (FLAC tag)
             for person in publication.named.editors ?? [] { add("EDITOR", person) } // l10n: no (FLAC tag)

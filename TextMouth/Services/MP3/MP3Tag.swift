@@ -106,7 +106,6 @@ struct MP3Tag: Equatable, Sendable {
                     tags.append(tag)
                 }
             }
-            if let text = publication.bookDescription { tags.append(("DESCRIPTION", text)) } // l10n: no (ID3 tag)
         }
         for tag in tags {
             // TXXX: encoding 1, UTF-16, then the name, two zero bytes, and the value.
