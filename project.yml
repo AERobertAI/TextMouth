@@ -314,11 +314,18 @@ targetTemplates:
   # make build and make install make, sets no name and stays "TextMouth"; make check fails a
   # Release app that a test name reached.
   #
+  # INTERFACE_TEXT_PROGRAM, which only the iPhone's Release build sets, is the linked program whose lines
+  # alone go in, so the lines that only the Mac app shows stay out (TL127). The Mac's pack keeps every line:
+  # its Export Interface Text… still gives a translator both apps'. So does a Debug build's, which the
+  # tests compare with the catalog. The program is an input, so the phase waits for the linker.
+  #
   # Script sandboxing is off: the script reads the repository and writes into the product.
   PackInterfaceText:
     postBuildScripts:
       - name: Pack interface text
-        script: /usr/bin/python3 -I -B "$SRCROOT/Scripts/l10n/pack.py" build --catalog "$SRCROOT/TextMouth/Localization/Localizable.xcstrings" --out "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Strings.pack" --remove-apple-tables --display-name "$TEXTMOUTH_TEST_DISPLAY_NAME" --stamp "$DERIVED_FILE_DIR/Strings.pack.stamp" --platform "$PLATFORM_NAME"
+        script: /usr/bin/python3 -I -B "$SRCROOT/Scripts/l10n/pack.py" build --catalog "$SRCROOT/TextMouth/Localization/Localizable.xcstrings" --out "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/Strings.pack" --remove-apple-tables --display-name "$TEXTMOUTH_TEST_DISPLAY_NAME" --stamp "$DERIVED_FILE_DIR/Strings.pack.stamp" --platform "$PLATFORM_NAME" --program "$INTERFACE_TEXT_PROGRAM"
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)
         basedOnDependencyAnalysis: false
     settings:
       base:
@@ -1260,6 +1267,8 @@ targets:
           # modules, and stripping leaves it as it is.
           STRIPFLAGS: -N
           LD_EXPORT_SYMBOLS: NO
+          # The pack holds only the interface lines this program can show (PackInterfaceText).
+          INTERFACE_TEXT_PROGRAM: $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)
     dependencies:
       - package: ZIPFoundation
       - target: SwiftSoup_iOS

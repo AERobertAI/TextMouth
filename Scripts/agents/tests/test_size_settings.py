@@ -145,7 +145,7 @@ class SizeSettingsTests(unittest.TestCase):
             self.assertEqual(command[command.index("-configuration"):][:len(flags)], flags)
             for flag in [*expected, "SWIFT_OPTIMIZATION_LEVEL=-Osize", "ENABLE_TESTABILITY=YES", "LD_EXPORT_SYMBOLS=YES",
                          "DEAD_CODE_STRIPPING=NO", "DEPLOYMENT_POSTPROCESSING=NO", "STRIP_INSTALLED_PRODUCT=NO",
-                         "CLANG_COVERAGE_MAPPING=NO"]:
+                         "CLANG_COVERAGE_MAPPING=NO", "INTERFACE_TEXT_PROGRAM="]:
                 self.assertIn(flag, flags)
 
     def test_only_the_app_under_test_is_optimized_at_link_time(self):
