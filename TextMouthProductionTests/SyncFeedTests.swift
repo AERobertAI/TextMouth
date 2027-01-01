@@ -255,6 +255,157 @@ final class SyncFeedTests: XCTestCase {
         XCTAssertEqual(record.feed.seenItemDigests?.count, 3)
     }
 
+    /// A publisher can add a guid to a previously unnumbered listing.
+    private func entry(_ title: String, _ url: String, guid: String? = nil) -> String {
+        let tag = guid.map { "<guid>\($0)</guid>" } ?? ""
+        return """
+            <item><title>\(title)</title>\(tag)
+            <enclosure url="\(url)" type="audio/mpeg" length="40"/></item>
+            """
+    }
+
+    /// Read only the entries in the fixture, including any repeated ones.
+    private func parsed(_ entries: [String]) throws -> ParsedFeed {
+        let rss = "<rss version=\"2.0\"><channel><title>Show</title>\(entries.joined())</channel></rss>"
+        return try FeedParser.parse(Data(rss.utf8), baseURL: nil)
+    }
+
+    /// B486. Two devices learned the same guid after a download. The old
+    /// sync key still names that episode when its first URL is used again.
+    func testAcquiredGUIDKeepsTheOriginalLinkAndLeavesTheNewEpisodeItsOwnSyncKey() throws {
+        let show = feed(folderID: UUID())
+        let now = show.subscribedDate
+        let oldURL = "https://show.example/x.mp3"
+        let movedURL = "https://show.example/y.mp3"
+        let oldID = "enclosure:" + oldURL
+        let original = SyncEpisode(feedID: show.id, itemID: oldID)
+        let row = download(oldID, of: show)
+        let library = Fixtures.library(books: [row])
+        var cache = FeedTextCache()
+
+        var prior = FeedRecord(feed: show)
+        FeedReconciler.merge(try parsed([entry("A", oldURL)]), into: &prior, keepEntries: -1, now: now, texts: &cache)
+        let slot = try XCTUnwrap(prior.index(of: oldID))
+        prior.items[slot].state = .downloaded(bookID: row.id)
+        prior.items[slot].playedDate = now
+        let numbered = try parsed([entry("A", oldURL, guid: "a")])
+        FeedReconciler.merge(numbered, into: &prior, keepEntries: -1, now: now, texts: &cache)
+        let moved = entry("A", movedURL, guid: "a")
+        let newcomer = entry("B", oldURL)
+        let otherDate = now.addingTimeInterval(10)
+        var otherID: FeedItem.ID?
+        for deleted in [false, true] {
+            for entries in [[newcomer, moved, moved], [moved, newcomer, newcomer]] {
+                var record = prior
+                if deleted {
+                    let index = try XCTUnwrap(record.index(of: oldID))
+                    record.items[index].state = .notDownloaded
+                    record.items[index].deletedDate = now
+                }
+                // A waiting date for B must reach B on the other device.
+                var waiting = [original: SyncEpisodeState(mark: .deleted(now))]
+                if let otherID {
+                    waiting[SyncEpisode(feedID: show.id, itemID: otherID)] = SyncEpisodeState(mark: .setPlayedDate(otherDate))
+                }
+                let result = FeedReconciler.merge(
+                    try parsed(entries), into: &record, keepEntries: -1, now: now, texts: &cache, waiting: waiting
+                )
+                let fresh = try XCTUnwrap(record.items.first { $0.title == "B" })
+                XCTAssertNotEqual(fresh.id, oldID)
+                XCTAssertEqual(result.addedItemIDs, [fresh.id])
+                if let otherID { XCTAssertEqual(fresh.id, otherID) }
+                XCTAssertNil(fresh.deletedDate)
+                XCTAssertEqual(fresh.playedDate, otherID == nil ? nil : otherDate)
+                XCTAssertEqual(fresh.state, .notDownloaded)
+                otherID = fresh.id
+
+                // The fourth refresh starts from disk, with the opposite order.
+                let data = try FeedRecordCoding.encoder().encode(record)
+                record = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: data)
+                let again = FeedReconciler.merge(
+                    try parsed(entries.reversed()), into: &record, keepEntries: -1, now: now, texts: &cache
+                )
+                XCTAssertTrue(again.addedItemIDs.isEmpty)
+                XCTAssertEqual(record.items.count, 2)
+                XCTAssertEqual(record.item(fresh.id)?.title, "B")
+                let kept = try XCTUnwrap(record.item(oldID))
+                XCTAssertEqual(kept.guid, "a")
+                XCTAssertEqual(kept.enclosure?.url.absoluteString, movedURL)
+                XCTAssertEqual(kept.playedDate, now)
+                XCTAssertEqual(kept.deletedDate, deleted ? now : nil)
+                XCTAssertEqual(kept.state.bookID, deleted ? nil : row.id)
+                if !deleted {
+                    let values = projected(record, library).values
+                    let other = SyncEpisode(feedID: show.id, itemID: fresh.id)
+                    XCTAssertNotNil(values[.feedItem(original, .position)])
+                    XCTAssertNil(values[.feedItem(other, .position)])
+                }
+            }
+        }
+    }
+
+    /// B430 and B486. The model knows episodes by name alone. Change
+    /// addresses only after the publisher has supplied a stable guid.
+    func testReorderedAndRepeatedListingsKeepEachEpisodesDownloadMarkAndPlace() throws {
+        for seed in 0..<12 {
+            var random = SyncSeededGenerator(seed: UInt64(seed))
+            let show = feed(folderID: UUID())
+            var record = FeedRecord(feed: show)
+            var cache = FeedTextCache()
+            var books: [String: Book] = [:]
+            var played: [String: Date] = [:]
+            var names: [String] = []
+            for step in 0..<18 {
+                let context = "seed \(seed), step \(step)"
+                let now = show.subscribedDate.addingTimeInterval(Double(step))
+                let adding = step.isMultiple(of: 2)
+                if adding {
+                    // The index is the file address. The new episode often
+                    // takes over a file used in several earlier listings.
+                    names.shuffle(using: &random)
+                    names.insert("show-\(step)", at: 0)
+                }
+                var entries = names.enumerated().map { index, name in
+                    let unnamed = adding && index == 0 && Bool.random(using: &random)
+                    return entry(name, "https://show.example/\(index).mp3", guid: unnamed ? nil : name)
+                }
+                entries += entries.prefix(Int.random(in: 0...entries.count, using: &random))
+                entries.shuffle(using: &random)
+                let listing = try parsed(entries)
+                if Bool.random(using: &random) {
+                    // A refresh prepared off the main actor failed before
+                    // publication. Retry from the last successful save.
+                    let saved = try FeedRecordCoding.encoder().encode(record)
+                    FeedReconciler.merge(listing, into: &record, keepEntries: -1, now: now, texts: &cache)
+                    record = try FeedRecordCoding.decoder().decode(FeedRecord.self, from: saved)
+                }
+                let result = FeedReconciler.merge(listing, into: &record, keepEntries: -1, now: now, texts: &cache)
+                XCTAssertEqual(result.addedItemIDs.count, adding ? 1 : 0, context)
+                XCTAssertEqual(record.items.count, names.count, context)
+                XCTAssertEqual(Set(record.items.map(\.id)).count, names.count, context)
+                let values = projected(record, Fixtures.library(books: Array(books.values))).values
+                for name in names {
+                    let item = try XCTUnwrap(record.items.first { $0.title == name }, context)
+                    let book = books[name]
+                    XCTAssertEqual(item.state.bookID, book?.id, context)
+                    XCTAssertEqual(item.playedDate, played[name], context)
+                    let episode = SyncEpisode(feedID: show.id, itemID: item.id)
+                    let expected = book?.readingPosition.map { SyncValueCoding.json($0) }
+                    XCTAssertEqual(values[.feedItem(episode, .position)], expected, context)
+                }
+                // Change a random mark and save a new place after the check.
+                let name = try XCTUnwrap(names.randomElement(using: &random))
+                let slot = try XCTUnwrap(record.items.firstIndex { $0.title == name })
+                var book = books[name] ?? download(record.items[slot].id, of: show)
+                book.readingPosition = ReadingPosition(characterOffset: step + 1)
+                books[name] = book
+                played[name] = Bool.random(using: &random) ? now : nil
+                record.items[slot].state = .downloaded(bookID: book.id)
+                record.items[slot].playedDate = played[name]
+            }
+        }
+    }
+
     /// A newer file at the same guid and newest-N removing the download are both local.
     /// Even with no row at all, the saved baseline still holds the place and mark.
     func testRefreshMovingAnEnclosureAndLosingTheDownloadWriteNoEpisodeChanges() throws {
