@@ -123,7 +123,10 @@ package struct EPUBNarration {
             archive: archive, opfPath: opfPath, opfData: opfData, onlyFirstSource: true
         )
         // Paths are compared as the archive spells them (ST09).
-        let targets = navigation.map { (path: archive.file(at: $0.path)?.path, target: $0) }
+        let targets = navigation.map { target in
+            let path = opfData.fallbackPaths[target.path] ?? target.path
+            return (path: archive.file(at: path)?.path, target: target)
+        }
 
         // The documents of the reading order, then any other the overlays read.
         // A SMIL target can be a note in an appendix outside the reading

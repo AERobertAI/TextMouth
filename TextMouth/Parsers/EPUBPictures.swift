@@ -145,11 +145,7 @@ package struct EPUBPictures: BookPictureSource {
     /// - Throws: `EPUBParserError` when the container or the package document
     ///   cannot be read.
     package func firstDocumentOfEachFolder() throws -> [String] {
-        let container = try EPUBParser.extractString(archive: archive, path: EPUBParser.containerPath)
-        let packagePath = try EPUBParser.parseContainerForOPFPath(container)
-        let package = try EPUBParser.parseOPF(
-            EPUBParser.extractString(archive: archive, path: packagePath), file: packagePath
-        )
+        let (packagePath, package) = try EPUBParser.readPackage(in: archive)
         var folders = Set<String>()
         return package.spineItemRefs
             .compactMap { package.manifest[$0]?.href }

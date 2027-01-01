@@ -342,9 +342,18 @@ package enum EPUBParser {
     ///   missing or cannot be read.
     static func openPackage(at url: URL) throws -> (archive: IndexedArchive, opfPath: String, opfData: OPFData) {
         let archive = IndexedArchive(try openArchive(at: url))
-        let opfPath = try parseContainerForOPFPath(try extractString(archive: archive, path: containerPath))
-        let opfData = try parseOPF(try extractString(archive: archive, path: opfPath), file: opfPath)
+        let (opfPath, opfData) = try readPackage(in: archive)
         return (archive, opfPath, opfData)
+    }
+
+    /// Resolve EPUB alternatives once, so the text, pictures, equations and
+    /// narration all use the same documents. Other users of the package
+    /// format, such as eBraille, still read the spine exactly as written.
+    static func readPackage(in archive: IndexedArchive) throws -> (path: String, data: OPFData) {
+        let opfPath = try parseContainerForOPFPath(try extractString(archive: archive, path: containerPath))
+        var opfData = try parseOPF(try extractString(archive: archive, path: opfPath), file: opfPath)
+        resolveSpineFallbacks(in: &opfData, opfPath: opfPath, archive: archive)
+        return (opfPath, opfData)
     }
 
     /// Open the EPUB at `url` for reading.
@@ -1120,6 +1129,9 @@ package enum EPUBParser {
         package var authors: [String]? = nil
         package var manifest: [String: ManifestItem]  // id -> item
         package var spineItemRefs: [String]  // ordered manifest IDs
+        /// A contents or page link to an item replaced in the reading
+        /// order now leads to its chosen document, by archive path.
+        var fallbackPaths: [String: String] = [:]
         /// Positions marked linear="no". The same document may occur more
         /// than once, with a different place in the reading order each time.
         package var supplementaryItems = IndexSet()
@@ -1137,6 +1149,8 @@ package enum EPUBParser {
         /// The ID of the item's Media Overlay, the SMIL file that reads it
         /// aloud (EPUB 3.3, 9.3.5.1); empty for an item without one (FMT46).
         package var mediaOverlay: String = ""
+        /// The manifest ID of the next alternative for this item (B442).
+        var fallback: String?
     }
 
     /// - Parameter file: The package document's path inside the book, which a
@@ -1162,7 +1176,8 @@ package enum EPUBParser {
                 manifest[id] = ManifestItem(
                     href: href, mediaType: mediaType,
                     properties: element.attribute(forName: "properties")?.stringValue ?? "",
-                    mediaOverlay: element.attribute(forName: mediaOverlayAttribute)?.stringValue ?? ""
+                    mediaOverlay: element.attribute(forName: mediaOverlayAttribute)?.stringValue ?? "",
+                    fallback: element.attribute(forName: "fallback")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
                 )
             }
 
