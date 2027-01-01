@@ -515,7 +515,7 @@ final class LibrarySearchModel: ObservableObject {
             return
         }
         guard case .searching(let tally) = status, let running else { return }
-        let batch = running.inbox.take()
+        let batch = running.inbox.take(atTheEnd: true)
         publish(batch, generation: generation, foundWith: running.found)
         dropTheRowsNotListedAgain()
         let reached = batch.tally ?? tally
@@ -1263,13 +1263,14 @@ final class LibrarySearchInbox: Sendable {
         }
     }
 
-    /// Takes everything waiting, as one batch.
-    func take() -> LibrarySearchModel.Batch {
+    /// Takes everything waiting, as one batch. The last one of a search that is stopped (`atTheEnd`) counts as the first
+    /// when none came before it, though it is empty, so the rows of an older search never stay under its words (B411).
+    func take(atTheEnd: Bool = false) -> LibrarySearchModel.Batch {
         state.withLock { state in
             let batch = LibrarySearchModel.Batch(
                 results: state.results,
                 tally: state.tally,
-                isFirst: !state.taken && (!state.results.isEmpty || state.tally != nil)
+                isFirst: !state.taken && (atTheEnd || !state.results.isEmpty || state.tally != nil)
             )
             if batch.isFirst { state.taken = true }
             state.results = []

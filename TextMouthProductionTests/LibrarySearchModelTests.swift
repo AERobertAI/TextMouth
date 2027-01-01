@@ -1235,6 +1235,32 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertEqual(announcements.messages.count, 1, "Still one announcement; actual: \(announcements.messages)")
     }
 
+    /// A search stopped before its first report leaves no matches: the ones listed until then were another search's, and the
+    /// status speaks of this one (B411).
+    func testStopBeforeTheFirstReportLeavesNoOlderMatches() async {
+        let log = RunLog()
+        let book = makeBook(0)
+        let model = makeModel(BookList([book]), AnnouncementLog()) { query, options, books, limits, isCancelled, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            guard query == "needle" else {
+                log.recordCancellation(waitOnSearchThread(isCancelled))
+                return .cancelled
+            }
+            return reportEach([makeResult(book, order: 0, kept: 3)], given: books.count, report: report)
+        }
+        await searchAndWait(model)
+        XCTAssertEqual(model.groups.count, 1)
+
+        model.query = "thread"
+        let started = await eventually { log.queries == ["needle", "thread"] }
+        XCTAssertTrue(started, "\(log.queries)")
+        model.stopSearch()
+
+        XCTAssertEqual(model.groups, [], "the older search's matches stayed")
+        XCTAssertEqual(model.foundQuery, "thread")
+        XCTAssertEqual(model.status, .finished("Stopped after 0 of 1 book: No matches"))
+    }
+
     /// Stop does nothing while typing pauses, before the runner is called,
     /// and when nothing is typed.
     func testStopDoesNothingBeforeTheSearchRuns() async {
