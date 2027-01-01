@@ -312,13 +312,19 @@ final class FeedItemRecordTests: XCTestCase {
     func testRowsWhoseFilesCannotBeRemovedGoBackAmongTheBooks() async throws {
         let world = try FeedTestWorld(self, label: "FeedRecordRemovalFails")
         let (feed, books) = try await downloadedEpisodes(2, in: world)
-        let opened = try listen(to: books[0], in: world)
-        let unopened = books[1]
+        let opened = try listen(to: try XCTUnwrap(books.first), in: world)
+        let unopened = try XCTUnwrap(books.last)
+        world.library.setReadingListRemovesFinished(false)
         world.library.addToReadingList([opened.id, unopened.id])
+        let skip = !world.library.readingList.skipsFinished
         var indexedAtRemoval: [UUID: Bool] = [:]
 
         let outcome = try world.library.removeFeedFiles(of: [opened, unopened], keepingPackages: true) { removal in
             indexedAtRemoval[removal.row.id] = try indexedRows(of: feed.id).contains { $0.id == removal.row.id }
+            // B454. Editing the list while both rows are hidden used to
+            // prune them, even though neither file could be removed.
+            XCTAssertTrue(world.library.readingListBooks.isEmpty)
+            world.library.setReadingListSkipsFinished(skip)
             throw CocoaError(.fileWriteNoPermission)
         }
 
@@ -329,6 +335,8 @@ final class FeedItemRecordTests: XCTestCase {
         XCTAssertNotNil(world.library.bookByID(unopened.id))
         XCTAssertEqual(world.library.library.feedShelf.rows, [])
         XCTAssertEqual(world.library.readingList.bookIDs, [opened.id, unopened.id])
+        XCTAssertEqual(world.library.readingList.skipsFinished, skip)
+        XCTAssertTrue(world.library.library.feedShelf.pendingFileRemovals.isEmpty)
         for book in books {
             XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath), book.title)
         }

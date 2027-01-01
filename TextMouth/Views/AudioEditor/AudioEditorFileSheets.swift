@@ -132,10 +132,13 @@ struct AudioEditorExportSheet: View {
         panel.nameFieldStringValue = model.exportFileName(for: format)
         panel.allowedContentTypes = UTType(filenameExtension: format.fileExtension).map { [$0] } ?? []
         panel.canCreateDirectories = true
+        let choice = AudioEditorReplacement(fileExtension: format.fileExtension)
+        panel.delegate = choice
         guard panel.runModal() == .OK, let url = panel.url else { return }
+        let approved = choice.replacement(at: url)
         let chosen = format
         model.sheet = nil
-        Task { await model.export(as: chosen, to: url) }
+        Task { await model.export(as: chosen, to: url, replacing: approved) }
         #else
         #if DEBUG
         // A UI test names the folder at launch, since no test can drive the
@@ -149,6 +152,47 @@ struct AudioEditorExportSheet: View {
     }
 }
 
+#if os(macOS)
+/// Looks at what has the chosen name as Save is pressed, before the panel
+/// asks whether to replace it: a file that arrives during the question isn't
+/// the one it is about (B469).
+@MainActor
+final class AudioEditorReplacement: NSObject, NSOpenSavePanelDelegate {
+    /// The format's extension, which the panel adds only after the look.
+    private let fileExtension: String
+    /// What was there, by path: nil for a name that was free.
+    private var seen: [String: BookExportService.ItemIdentity?] = [:]
+
+    init(fileExtension: String) {
+        self.fileExtension = fileExtension
+    }
+
+    /// Looks at each press of Save, not at every letter typed.
+    func panel(_ sender: Any, userEnteredFilename filename: String, confirmed: Bool) -> String? {
+        if confirmed, let folder = (sender as? NSSavePanel)?.directoryURL { look(at: filename, in: folder) }
+        return filename
+    }
+
+    /// Looks at `filename` in `folder`, as typed and with the extension.
+    func look(at filename: String, in folder: URL) {
+        let typed = folder.appendingPathComponent(filename)
+        seen = [:]
+        for url in [typed, typed.appendingPathExtension(fileExtension)] {
+            seen.updateValue(BookExportService.ItemIdentity(ofItemAt: url), forKey: url.path)
+        }
+    }
+
+    /// The file that the export may replace at `url`, the panel's answer;
+    /// nil for a free name, a folder, or a link. A name the panel made up
+    /// after the look, such as one with its extension changed, counts as it
+    /// is now: the panel has asked about that one itself.
+    func replacement(at url: URL) -> BookExportService.ItemIdentity? {
+        let file = seen[url.path] ?? BookExportService.ItemIdentity(ofItemAt: url)
+        return file?.stamp == nil ? nil : file
+    }
+}
+#endif
+
 /// Where an export goes when a folder was chosen for it and not a file (the
 /// iPhone, whose folder picker asks nothing about a file already there): a
 /// new file in the folder, so an export never replaces anything.
@@ -160,7 +204,7 @@ enum AudioEditorExportDestination {
     static func file(
         named name: String,
         in folder: URL,
-        exists: (URL) -> Bool = { FileManager.default.fileExists(atPath: $0.path) }
+        exists: (URL) -> Bool = { BookExportService.ItemIdentity(ofItemAt: $0) != nil }
     ) -> URL {
         let plain = folder.appendingPathComponent(name)
         guard exists(plain) else { return plain }

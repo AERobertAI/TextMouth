@@ -311,6 +311,9 @@ final class InterfaceTextShippedPackTests: XCTestCase {
         for language in host.languages {
             let reference = try XCTUnwrap(engine.reference(language: language))
             let fill = try XCTUnwrap(InterfaceTextOverridesWriter.filled(existing: nil, reference: reference), "no fill for \(language)")
+            // The iPhone must be able to edit every language separately
+            // when the combined file grows beyond the editor's limit.
+            XCTAssertLessThanOrEqual(fill.count, PhoneFileEditorLimits.largestTextBytes, language)
             let filled = InterfaceTextOverridesFile.read(fill, reference: english)
             if filled.fileProblem != nil || !filled.ignored.isEmpty || !filled.inUse.isEmpty || filled.unchanged != host.ids.count {
                 wrong.append("fill \(language): problem \(String(describing: filled.fileProblem)), \(filled.ignored.count) ignored, \(filled.inUse.count) in use, \(filled.unchanged) unchanged")

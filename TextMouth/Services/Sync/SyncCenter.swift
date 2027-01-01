@@ -126,7 +126,10 @@ struct SyncCenterEnvironment {
     private var dataDirectory: URL?
     /// The engine, opened off the main actor: `engineTask` makes it, `readyEngine()` waits for it.
     private var engine: SyncEngine?
-    private var engineTask: Task<SyncEngine?, Never>?
+    private var engineTask: Task<SyncEngine, any Error>?
+    /// Makes `engineTask`, and why the last one could not open the engine, until the next try (B419).
+    private var openEngine: (() -> Task<SyncEngine, any Error>)?
+    private var openingFailure: (any Error)?
     private var access: (any SyncFolderAccess)?
     /// The bookmark of the sync folder in use, kept in `SyncPreferences`.
     private var bookmark: Data?
@@ -194,6 +197,8 @@ struct SyncCenterEnvironment {
     private var waitingForRoom = (updates: 0, repairs: 0)
     /// Books whose copy is made and whose upload is awaited, with what they hold.
     private var awaitingUpload: [UUID: AwaitingBook] = [:]
+    /// The bytes of them all, kept as they come and go: a first backup asks before each book (FU149).
+    private var bytesAwaitingUpload: Int64 = 0
     /// Books refused by the backup (a symbolic link, an error), not tried again this launch.
     private var refusedBackups: Set<UUID> = []
     /// Books whose turn in the last backup came to nothing, though the library shows no reason: replaced here before all
@@ -318,6 +323,8 @@ struct SyncCenterEnvironment {
         wakeTask = nil
         backupTask = nil
         engineTask = nil
+        openEngine = nil
+        openingFailure = nil
         recorder?.cancel()
         recorder = nil
         keepTask = nil
@@ -327,6 +334,7 @@ struct SyncCenterEnvironment {
         storeID = nil
         bookmark = nil
         awaitingUpload = [:]
+        bytesAwaitingUpload = 0
         // Deferred work belongs only to this engine. The next one starts
         // with its own launch apply, even when the host object is reused.
         pendingReason = nil
@@ -363,13 +371,17 @@ struct SyncCenterEnvironment {
         let identity = SyncDeviceIdentity(name: environment.deviceName, platform: environment.platform, appVersion: environment.appVersion, installID: installID)
         let now = environment.now
         // The engine reads the device's files, megabytes of JSON for a large library: not on the main actor (R2).
-        engineTask = Task { [weak self] in
-            guard let engine = try? await SyncEngine.open(local: files, identity: identity, now: now, started: started) else { return nil }
-            let episodes = await engine.waitingEpisodes()
-            guard !Task.isCancelled else { return nil }
-            self?.host?.setWaitingEpisodes(episodes)
-            return engine
+        let open = { [weak self] in
+            Task {
+                let engine = try await SyncEngine.open(local: files, identity: identity, now: now, started: started)
+                let episodes = await engine.waitingEpisodes()
+                try Task.checkCancellation()
+                self?.host?.setWaitingEpisodes(episodes)
+                return engine
+            }
         }
+        openEngine = open
+        engineTask = open()
         engine = nil
         local = files
         access = environment.makeAccess(bookmark)
@@ -388,14 +400,25 @@ struct SyncCenterEnvironment {
         return true
     }
 
-    /// The engine, once it has opened; nil when it couldn't, or sync is off.
+    /// The engine, once it has opened; nil when it couldn't, or sync is off. One that couldn't, as on a full disk, is tried
+    /// again each time it is asked for, and the status says so until then (B419).
     private func readyEngine() async -> SyncEngine? {
         if let engine { return engine }
+        if openingFailure != nil {
+            openingFailure = nil
+            engineTask = openEngine?()
+        }
         guard let task = engineTask else { return nil }
-        let opened = await task.value
+        let opened = await task.result
         // Sync may have stopped, or another folder been joined, while it opened.
         guard engineTask == task else { return nil }
-        engine = opened
+        do {
+            engine = try opened.get()
+        } catch {
+            DiagnosticLog.event(.storage, "SYNC_RUN: the sync's own files can't be opened (\(error.logSummary))") // l10n: no (debug log text)
+            openingFailure = error
+            status.problem = .cannotOpen
+        }
         return engine
     }
 
@@ -479,7 +502,7 @@ struct SyncCenterEnvironment {
             guard installs == installed, host?.isLibraryMoving != true else { continue }
             if isReady { break }
             stop()
-            throw SyncProblem.folderMissing
+            throw SyncProblem.cannotOpen
         }
         requestRun(.launch)
     }
@@ -614,21 +637,41 @@ struct SyncCenterEnvironment {
         if let booksShortOfRoom, status.booksShortOfRoom != booksShortOfRoom { status.booksShortOfRoom = booksShortOfRoom }
     }
 
-    /// Stamps Keep on All Devices on or off for `bookIDs`, as a person chose.
+    /// Stamps Keep on All Devices on or off for `bookIDs`, as a person chose. The command has said so already: where the
+    /// choice couldn't be saved, the listener hears that it wasn't, and the rows show what holds (B416).
     func setKeep(_ keep: Bool, for bookIDs: [UUID]) {
         guard status.isOn, !bookIDs.isEmpty else { return }
         // A quit can follow before the task starts. Make the send due at the command itself (B299).
         scheduler.noteChange(at: environment.now())
         rearm()
-        let previous = keepTask, target = engineTask
+        // The same store of the same library, though its engine may have been opened again meanwhile.
+        let previous = keepTask, target = local?.root
         keepTask = Task { [weak self] in
             await previous?.value
-            guard let self, engineTask == target, let engine = await readyEngine() else { return }
-            try? await engine.recordKeep(keep, for: bookIDs)
-            let kept = await engine.keptBookIDs()
-            guard self.engine === engine else { return }
-            keptBookIDs = kept
+            guard let self, local?.root == target else { return }
+            var failure: (any Error)?
+            if let engine = await readyEngine() {
+                do { try await engine.recordKeep(keep, for: bookIDs) } catch { failure = error }
+                let kept = await engine.keptBookIDs()
+                guard self.engine === engine else { return }
+                keptBookIDs = kept
+            } else {
+                failure = openingFailure
+            }
+            // What the outbox has is sent, even if a save after it failed.
+            if let failure, bookIDs.contains(where: { keptBookIDs.contains($0) != keep }) { sayUnsavedKeep(of: bookIDs, failure) }
         }
+    }
+
+    /// Takes back the shown choice of `bookIDs`, which couldn't be saved, and says why.
+    private func sayUnsavedKeep(of bookIDs: [UUID], _ failure: any Error) {
+        host?.syncDidApply(keptBookIDs: keptBookIDs, mayDownload: false)
+        guard let first = bookIDs.firstResult({ host?.bookByID($0) }) else { return }
+        let reason = PersistenceFailure.sentence(failure.localizedDescription)
+        environment.announce(SentenceWording.joined([
+            PersistenceFailure.Subject.bookRecord(bookID: first.id, title: first.title).sentence(reason: reason),
+            PersistenceSubsystem.bookRecord.othersSentence(count: bookIDs.count - 1)
+        ].compactMap { $0 }))
     }
 
     // MARK: Timers
@@ -926,7 +969,10 @@ struct SyncCenterEnvironment {
     /// One sync: record, open the folder, copy and read, merge, apply, and let the backup go on.
     private func run(_ reason: SyncReason, confirming keys: Set<SyncKey>) async {
         // The engine may still be opening; nothing is checked before it has, so two requests meet below.
-        guard let engine = await readyEngine() else { return refuseRun() }
+        guard let engine = await readyEngine() else {
+            if reason == .syncNow, openingFailure != nil { environment.announce(SyncStatusLine.text(for: status, isPhone: environment.isPhone)) }
+            return refuseRun()
+        }
         // Two requests made before either began meet here: the later waits for the earlier.
         guard !queued(reason, confirming: keys) else { return }
         guard await renewBookmarkIfStale() else {
@@ -1166,9 +1212,11 @@ struct SyncCenterEnvironment {
             return SyncWording.shortOfRoom(books: status.updatesShortOfRoom, device: SyncWording.thisDevice(isPhone: environment.isPhone))
         }
         if result.changedKeys.isEmpty { return SyncWording.announceNothingNew }
-        // The device the changes came from is the one that wrote them, never an old identity of this one.
-        let device = result.read.names.min { $0.key < $1.key }?.value ?? ""
-        return SyncWording.announceSynced(changes: result.changedKeys.count, from: device)
+        // Each device whose changes came, and none that was only heard from (B417). Where no writer is known by name, its
+        // changes came in the files of one that is.
+        var senders = Set(result.changedKeys.compactMap { writers[$0] })
+        if senders.isEmpty { senders = Set(result.read.names.values) }
+        return SyncWording.announceSynced(changes: result.changedKeys.count, from: CountWording.list(senders.sorted()))
     }
 
     /// Has `host` find `places`, which other devices saved in the texts of books that are recordings here, and records where
@@ -1265,7 +1313,7 @@ struct SyncCenterEnvironment {
         var filesWereAway = false
         do {
             filesWereAway = try await access.withFolder { root in
-                var queue = scanned, filesWereAway = false
+                var filesWereAway = false
                 let folder = SyncFolder(root: root, access: access)
                 let backup = StoreBackup(folder: folder, storeID: storeID, staging: staging)
                 let fetch = StoreFetch(folder: folder, storeID: storeID, staging: staging)
@@ -1273,10 +1321,9 @@ struct SyncCenterEnvironment {
                 for (bookID, waiting) in await self.awaitingUpload {
                     await self.finishUpload(of: bookID, waiting, backup: backup, engine: engine)
                 }
-                while !Task.isCancelled {
-                    let held = await self.awaitingUpload.values.reduce(Int64(0)) { $0 + $1.bytes }
-                    guard !queue.isEmpty else { break }
-                    let next = queue.removeFirst()
+                for next in scanned {
+                    if Task.isCancelled { break }
+                    let held = await self.bytesAwaitingUpload
                     // A book over what is left of the local budget waits, unless nothing is held: then it goes alone.
                     if held > 0, held + next.bytes > budget { break }
                     // Replaced, moved or in use since the scan: the next run looks at the book as it is then.
@@ -1382,8 +1429,9 @@ struct SyncCenterEnvironment {
         queued.contains(bookID) || awaiting.contains(bookID) || !recordedContent.contains(bookID)
     }
 
-    /// Remembers a copied book while its upload is awaited.
-    private func noteCopied(_ id: UUID, _ waiting: AwaitingBook) {
+    /// Remembers a copied book while its upload is awaited, or forgets it for nil.
+    private func noteCopied(_ id: UUID, _ waiting: AwaitingBook?) {
+        bytesAwaitingUpload += (waiting?.bytes ?? 0) - (awaitingUpload[id]?.bytes ?? 0)
         awaitingUpload[id] = waiting
     }
 
@@ -1606,7 +1654,7 @@ struct SyncCenterEnvironment {
 
     /// Stops awaiting the upload of the book `id`, whose copy is not recorded after all.
     private func forgetAwaiting(_ id: UUID) {
-        awaitingUpload[id] = nil
+        noteCopied(id, nil)
     }
 
     /// Says a backup problem in the status.
@@ -1620,7 +1668,7 @@ struct SyncCenterEnvironment {
     /// for the version (B250).
     private func bookBackedUp(_ id: UUID, isFirstCopy: Bool, with engine: SyncEngine) {
         guard self.engine === engine else { return }
-        awaitingUpload[id] = nil
+        noteCopied(id, nil)
         if isFirstCopy {
             // The row can already be in the folder when its first content entry is written. Send that at quit too.
             needsCopy = true

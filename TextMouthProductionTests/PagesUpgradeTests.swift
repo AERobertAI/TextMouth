@@ -166,13 +166,13 @@ final class PagesUpgradeTests: XCTestCase {
         for previous in ["1.1.0+failed-once", "1.1.0+pages-unread"] {
             XCTAssertEqual(PageReaderVersions.stamp(for: .pdf, pageRunFailed: true, previous: previous), "1.1.1+failed")
         }
-        // An EPUB's is 1.0.7. Its text and the source's MathML tell whether
-        // versions 1.0.3 to 1.0.6 need a new reading or just the new stamp.
+        // An EPUB's is 1.0.8. Its text, the source's MathML and its package tell
+        // whether versions 1.0.3 to 1.0.7 need a new reading or just the new stamp.
         let epub = Book(title: "Outdated", format: .epub, filePath: "/tmp/outdated.epub", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(epub), "no page reader recorded")
         for (stored, outdated) in [
             ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", true),
-            ("1.0.4", true), ("1.0.5", true), ("1.0.6", true), ("1.0.7", false), ("1.2.0", false),
+            ("1.0.4", true), ("1.0.5", true), ("1.0.6", true), ("1.0.7", true), ("1.0.8", false), ("1.2.0", false),
         ] {
             var book = epub
             book.pageReaderVersion = stored

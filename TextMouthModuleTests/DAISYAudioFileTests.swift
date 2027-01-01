@@ -29,6 +29,24 @@ final class DAISYAudioFileTests: XCTestCase {
         XCTAssertEqual(ncc.pages.map(\.href), ["one.smil#page"])
     }
 
+    /// A hidden heading or page, and those inside a hidden division, are no
+    /// entries. The visible ones beside them still are (B490).
+    func testNCCPassesOverHiddenEntries() throws {
+        let html = """
+        <html><body>
+        <div hidden="hidden"><h1><a href="wrong.smil">Draft</a></h1><span class="page-normal"><a href="wrong.smil">8</a></span></div>
+        <h1 HIDDEN><a href="wrong.smil">Old title</a></h1><h1><a href="one.smil#start">Title</a></h1>
+        <span class="page-normal" hidden=""><a href="wrong.smil">9</a></span>
+        <div><span class="page-normal"><a href="one.smil#page">10</a></span></div>
+        </body></html>
+        """
+        let ncc = try DAISY202NCCParser(html: html, file: "ncc.html").parse()
+        XCTAssertEqual(ncc.headings.map(\.text), ["Title"])
+        XCTAssertEqual(ncc.headings.map(\.href), ["one.smil#start"])
+        XCTAssertEqual(ncc.pages.map(\.label), ["10"])
+        XCTAssertEqual(ncc.pages.map(\.href), ["one.smil#page"])
+    }
+
     /// Page targets share the heading map's vocabulary. Keep the two lists
     /// separate and use the printed label before the numeric fallback.
     func testNCXKeepsPageLabelsAndDestinationsApartFromHeadings() throws {

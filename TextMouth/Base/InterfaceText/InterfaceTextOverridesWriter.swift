@@ -31,24 +31,48 @@ package enum InterfaceTextOverridesWriter {
     ///   - existing: The file's bytes now, nil when there is no file.
     ///   - reference: The pack's lines for the interface language (`reference.language`).
     package static func filled(existing: Data?, reference: InterfaceTextReference) -> Data? {
+        guard let file = parts(of: existing), file.languages[reference.language] == nil else { return nil }
         let added = Node.object([("lines", lines(of: reference, own: [:], forExport: false))])
-        guard let existing, !InterfaceTextOverridesFile.isBlank(existing) else {
-            return root(languages: [(reference.language, added)]).rendered
-        }
-        guard let parsed = (try? JSONSerialization.jsonObject(with: existing)) as? [String: Any],
-              !hasUnknownVersion(parsed),
-              let languages = parsed["languages"] as? [String: Any],
-              languages[reference.language] == nil
-        else { return nil }
-        // Every other part of the file as it was: its other top-level keys, and each other language's lines.
-        var kept = parsed
-        kept["languages"] = nil
-        kept["version"] = nil
-        let others = kept.keys.sorted().map { ($0, Node(any: kept[$0] ?? NSNull())) }
-        // Each other language keeps its lines, in the fixed order of a line (a person's editor may have put `base` first).
-        let all = (languages.keys.sorted().map { ($0, Node.existingLanguage(languages[$0] ?? NSNull(), code: $0)) } + [(reference.language, added)])
-            .sortedStably { $0.0 < $1.0 }
-        return root(languages: all, others: others).rendered
+        return combined(file.others, languages: file.languages, adding: (reference.language, added))
+    }
+
+    /// The interface language alone, for an editor that the whole file is too large for, or nil where `filled` leaves a
+    /// file to be mended. Every key that names the language is there, so that an alias such as es-MX can't shadow a line
+    /// from outside the part being edited.
+    package static func languageOnly(in existing: Data?, reference: InterfaceTextReference) -> Data? {
+        guard let languages = parts(of: existing)?.languages else { return nil }
+        let shown = languages.filter { InterfaceLanguage.carriedLanguage($0.key) == reference.language }
+        return shown.isEmpty ? filled(existing: nil, reference: reference) : combined([:], languages: shown)
+    }
+
+    /// The file with `page`, the text of the editor that shows `language` alone, in that language's place; a blank page
+    /// clears it. All else in the file stays. Nil when the page holds anything more, which would replace what the person
+    /// can't see, or when its ordered form is larger than `limit`, and so could not be opened again.
+    package static func replacingLanguage(_ language: String, in existing: Data?, with page: Data, limit: Int) -> Data? {
+        guard let file = parts(of: existing), let page = parts(of: page), page.others.isEmpty,
+              page.languages.keys.allSatisfy({ InterfaceLanguage.carriedLanguage($0) == language }),
+              combined([:], languages: page.languages).count <= limit else { return nil }
+        let others = file.languages.filter { InterfaceLanguage.carriedLanguage($0.key) != language }
+        return combined(file.others, languages: others.merging(page.languages) { _, edited in edited })
+    }
+
+    /// A file's languages, and its top-level keys besides them and the version: none of either for a file that is missing
+    /// or blank. Nil for a file to be left alone (`filled`).
+    private static func parts(of file: Data?) -> (others: [String: Any], languages: [String: Any])? {
+        guard let file, !InterfaceTextOverridesFile.isBlank(file) else { return ([:], [:]) }
+        guard var others = (try? JSONSerialization.jsonObject(with: file)) as? [String: Any], !hasUnknownVersion(others),
+              let languages = others.removeValue(forKey: "languages") as? [String: Any] else { return nil }
+        others["version"] = nil
+        return (others, languages)
+    }
+
+    /// The file's bytes, with its languages in the order of their codes, and each line's fields in their fixed order (a
+    /// person's editor may have put `base` first).
+    private static func combined(_ others: [String: Any], languages: [String: Any], adding: (String, Node)? = nil) -> Data {
+        var all = languages.map { ($0.key, Node.existingLanguage($0.value, code: $0.key)) }
+        if let adding { all.append(adding) }
+        let kept = others.sorted { $0.key < $1.key }.map { ($0.key, Node(any: $0.value)) }
+        return root(languages: all.sortedStably { $0.0 < $1.0 }, others: kept).rendered
     }
 
     /// Whether the file's `version` is one this TextMouth does not read: Edit leaves such a file as it is, and says so.

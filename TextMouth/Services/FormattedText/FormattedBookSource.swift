@@ -288,6 +288,11 @@ actor FormattedBookFiles {
     /// The document of each chapter, once found, for a book of the number
     /// of chapters it was found for; `paths` nil is a book with no map.
     private var map: (chapterCount: Int, paths: [String]?)?
+    /// The document an EPUB is read from in place of each picture with a
+    /// text alternative, found when a link first names no chapter's document.
+    private lazy var alternatives: [String: String] = source.kind != .epub ? [:] : DatalessFiles.withoutDownloading {
+        (try? EPUBParser.textAlternatives(ofBookAt: source.fileURL)) ?? [:]
+    }
 
     /// The files of the book at `source`, with its map kept in `maps`.
     init(source: FormattedBookSource, maps: FormattedDocumentMapCache = .shared) {
@@ -307,10 +312,12 @@ actor FormattedBookFiles {
     }
 
     /// The chapter read from the document at `path`, or nil when none was,
-    /// or several were (which one a link means is then not known).
+    /// or several were (which one a link means is then not known). A link
+    /// can name the picture that the document is read for too (B491).
     func chapterIndex(forDocument path: String, of chapterCount: Int) -> Int? {
         guard let paths = paths(for: chapterCount) else { return nil }
-        let matches = paths.indices.filter { paths[$0] == path }
+        let document = paths.contains(path) ? path : alternatives[path]
+        let matches = paths.indices.filter { paths[$0] == document }
         return matches.count == 1 ? matches.first : nil
     }
 

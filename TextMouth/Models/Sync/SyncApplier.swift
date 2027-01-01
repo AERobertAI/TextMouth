@@ -498,8 +498,10 @@ private struct SyncApplier {
             }
             // An old hand-typed credit can stand alone. Reading the file
             // on a different device must not add names beside it (B396).
+            // Where the store put a file's own credit over the typed one,
+            // the row still notes the edit, but that credit's names belong.
             if shared.detail == .author, !entry.byHand, book.handEdits?.contains(.author) == true,
-               entry.value != shared.clearedDetail { continue }
+               entries[.book(book.id, .author)]?.byHand != false, entry.value != shared.clearedDetail { continue }
             guard shared.value(book) == entry.value || shared.set(entry.value, &book) else { continue }
             // The primary author's register alone carries its edit note.
             if let detail = shared.detail, detail != .author, entry.byHand, !book.details.editedByHand.contains(detail) {
@@ -730,8 +732,8 @@ private struct SyncApplier {
     /// holds: each behind the last book before it on that list that `order` has, or at the top with none.
     private func withFeedItemsInPlace(_ order: [UUID]) -> [UUID] {
         let feedItems = Set(source.books.filter(\.isFeedItem).map(\.id)).union(source.feedShelf.rows.map(\.id))
-        // Keep the list position of a row this reader cannot display.
-        let localOnly = feedItems.union(source.unreadableBookIDs)
+        // Include an episode awaiting the outcome of a file removal.
+        let localOnly = feedItems.union(source.hiddenReadingListIDs)
         return source.readingList.keeping(localOnly, in: order)
     }
 

@@ -23,10 +23,11 @@
 static const unsigned char *S_lookup(int i, int low, int hi,
                                      const unsigned char *s, int len) {
   int j;
-  int cmp =
-      strncmp((const char *)s, (const char *)cmark_entities[i].entity, len);
-  if (cmp == 0 && cmark_entities[i].entity[len] == 0) {
-    return (const unsigned char *)cmark_entities[i].bytes;
+  /* TextMouth: entity i's name, and after the name's NUL its text (see entities.inc). */
+  const char *entity = cmark_entities + cmark_entity_places[i];
+  int cmp = strncmp((const char *)s, entity, len);
+  if (cmp == 0 && entity[len] == 0) {
+    return (const unsigned char *)entity + len + 1;
   } else if (cmp <= 0 && i > low) {
     j = i - ((i - low) / 2);
     if (j == i)

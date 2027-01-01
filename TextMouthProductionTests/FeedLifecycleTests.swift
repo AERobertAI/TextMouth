@@ -939,6 +939,68 @@ final class FeedLifecycleTests: XCTestCase {
         XCTAssertFalse(center.downloadIsDue(ofBook: book.id), "marked unplayed again")
     }
 
+    /// B453. Pause the storage survey after the rule picked the older
+    /// download. A change before the indexes are written must still count.
+    func testRulesRecheckTheListenersChoiceAfterTheStorageSurvey() async throws {
+        let world = try FeedTestWorld(self, label: "FeedSurvey")
+        let (feed, books) = try await feedWithDownloads(episodes: 2, downloading: 2, in: world)
+        let book = try XCTUnwrap(books.last)
+        let itemID = try XCTUnwrap(book.feedLink?.itemID)
+        await world.center.finishForTest()
+        let storage = CountingBookCloudStorage(world.cloud)
+        var environment = world.environment
+        environment.bookStorage = { storage }
+        let center = world.engine(self, on: environment)
+        world.library.feedEngine = center
+        await center.start(library: world.library)?.value
+
+        /// No fixed delay. Only the background storage read waits, with
+        /// a timeout even when the test ends early.
+        @MainActor
+        func check(_ label: String, newest: Bool = false, change: () -> Void) async {
+            let gate = WorkGate()
+            addTeardownBlock { gate.release() }
+            storage.onRead { gate.pass() }
+            gate.arm()
+            let task = Task {
+                if newest { return await center.applyItemPolicy(to: [feed.id]).removedBookIDs }
+                return await center.sweepPlayedDownloads().deletedBookIDs
+            }
+            await waitFor("survey before \(label)") { gate.wasReached }
+            change()
+            gate.release()
+            let removed = await task.value
+            storage.onRead(nil)
+            XCTAssertTrue(removed.isEmpty, "\(label) lost \(removed)")
+            XCTAssertTrue(FileManager.default.fileExists(atPath: book.filePath), label)
+            XCTAssertEqual(center.store.record(of: feed.id)?.item(itemID)?.state.bookID, book.id, label)
+            XCTAssertNotNil(world.library.bookByID(book.id), label)
+        }
+
+        center.setDeleteDownloadsDaysAfterPlayed(0, of: feed.id)
+        center.markPlayed(itemID, of: feed.id)
+        await check("Mark Unplayed") { center.markUnplayed(itemID, of: feed.id) }
+        center.markPlayed(itemID, of: feed.id)
+        await check("Never") { center.setDeleteDownloadsDaysAfterPlayed(-1, of: feed.id) }
+
+        // The newest-N rule shares the pause. It protects listed books,
+        // and a larger window can include the candidate again.
+        center.store.update(feed.id) { record in
+            record.feed.itemPolicyOverride = FeedItemPolicy(choice: .everyListedNewestDownloaded, newestCount: 1)
+            for index in record.items.indices { record.items[index].downloadOrigin = .window }
+        }
+        await check("Add to Reading List", newest: true) {
+            _ = world.library.library.readingList.append([book.id])
+        }
+        _ = world.library.library.readingList.remove([book.id])
+        await check("keep two", newest: true) {
+            center.setItemPolicy(FeedItemPolicy(choice: .everyListedNewestDownloaded, newestCount: 2), of: feed.id)
+        }
+        center.setDeleteDownloadsDaysAfterPlayed(0, of: feed.id)
+        let due = await center.sweepPlayedDownloads()
+        XCTAssertEqual(due.deletedBookIDs, [book.id])
+    }
+
     /// The listener's own Delete Download is not refused for a download
     /// whose text is being edited: it goes, with the editing session still
     /// open, since a refusal would stand until TextMouth quits.

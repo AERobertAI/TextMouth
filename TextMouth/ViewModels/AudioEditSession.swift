@@ -1,5 +1,6 @@
 import AVFoundation
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 /// One audio file of a book open for editing (FR04): the model the editor
@@ -62,9 +63,8 @@ final class AudioEditSession: ObservableObject {
     private var processor: (any AudioEditProcessing)?
     /// The session's use of the book.
     private let lease: AudioEditActivity.Lease
-    /// The timelines made so far, by the newest applied edit over the base
-    /// ("" for none), so undo and redo need not apply the list again.
-    private var timelines: [String: AudioEditTimeline] = [:]
+    /// What the filters have made, for Undo and Redo (FU163).
+    private var filtered = FilteredStretches()
     /// The way from the book's file, as last saved, to the edited audio as
     /// it is now: what a save moves the book's bookmarks and its saved
     /// reading position along (`LibraryViewModel.saveAudioEdits`). Every
@@ -76,6 +76,9 @@ final class AudioEditSession: ObservableObject {
     /// The editor's markers as last asked to be kept, waiting to be
     /// written; nil once every request is written or being written.
     private var markersToKeep: [AudioEditMarker]?
+    /// The markers in the history, as this session last read or wrote them:
+    /// older than the editor's own after a write that failed.
+    private var storedMarkers: [AudioEditMarker]
     /// The write of markers under way, if any.
     private var markersWrite: Task<Void, Never>?
     /// Whether a save is under way: markers asked to be kept meanwhile wait
@@ -104,6 +107,7 @@ final class AudioEditSession: ObservableObject {
         self.bookID = bookID
         self.audioFile = audioFile
         self.list = list
+        storedMarkers = list.markers
         self.timeline = timeline
         self.savedFileRoute = savedFileRoute
         self.policyOverride = policyOverride
@@ -116,7 +120,6 @@ final class AudioEditSession: ObservableObject {
         self.makeProcessor = makeProcessor
         processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
         self.lease = lease
-        timelines[Self.key(of: list)] = timeline
         refreshSectionMarks()
     }
 
@@ -165,7 +168,8 @@ final class AudioEditSession: ObservableObject {
             let scratch = try AudioEditScratch.folder(for: bookID, home: book.home)
             let makeProcessor = library.audioEditProcessorFactory()
             let processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
-            let (timeline, route) = try await Self.timelineAndRoute(of: list, over: base, processor: processor)
+            let filtered = FilteredStretches()
+            let (timeline, route) = try await Self.timelineAndRoute(of: list, over: base, processor: processor, filtered: filtered)
             let session = AudioEditSession(
                 bookID: bookID,
                 audioFile: file,
@@ -182,6 +186,7 @@ final class AudioEditSession: ObservableObject {
                 makeProcessor: makeProcessor,
                 lease: lease
             )
+            session.filtered = filtered
             // The file holds the edits, but the book's record may not know its
             // length, chapters, and places. Should this fail, the edits show
             // as unsaved, and Save tries again.
@@ -256,7 +261,7 @@ final class AudioEditSession: ObservableObject {
         // A filter over a processed stretch reads its sound.
         try await restorePurgedStretches()
         var next = timeline
-        try await next.apply(edit, processor: processor)
+        let stretch = try await next.apply(edit, processor: processor)
         let file = audioFile
         let before = list
         let length = duration
@@ -268,6 +273,8 @@ final class AudioEditSession: ObservableObject {
             return (list, entry)
         }
         try await follow(list, expecting: next, after: before)
+        // After an edit made elsewhere meanwhile, `follow` made it again.
+        if timeline == next { filtered.stretches[entry.id] = stretch }
         noteMade(entry, from: length)
         return entry
     }
@@ -350,6 +357,52 @@ final class AudioEditSession: ObservableObject {
         return entry
     }
 
+    /// Prepare the original before changing anything. Undo and deletion of
+    /// the editor's markers then take one replacement of edits.json (B463).
+    /// The book's recording stays as it was until the listener chooses Save.
+    func revertToOriginal(deleting markers: [AudioEditMarker]) async throws -> AudioEditComposition {
+        guard canUndo, list.baseCursor == 0 else { throw AudioEditError.originalNeeded }
+        let before = list, original = base.timeline
+        var replayed = original
+        let crossings = try await Self.apply(before.entriesOverBase, to: &replayed, processor: processor, filtered: filtered)
+        let preview = try await AudioEditComposition.make(original, sources: sources)
+        await markersKept()
+        try Task.checkCancellation()
+        let known = [markers, storedMarkers]
+        let reverted: AudioEditList
+        do {
+            reverted = try await Self.changeHistory(place: place) { history in
+                // A second editor may have changed the track or left new
+                // markers since this listener agreed to remove theirs.
+                guard var current = history.list(for: before.audioFile), current.matchesPreview(before),
+                      known.contains(current.markers) else { throw AudioEditError.fileChanged }
+                let now = Date()
+                while current.canUndo { current.undo(at: now) }
+                current.setMarkers([])
+                history.setList(current)
+                return current
+            }
+        } catch {
+            // Cleaning a recording's old origin record can fail *after*
+            // edits.json took its place. Only that committed state counts.
+            guard let stored = try? await Self.changeHistory(place: place, { $0.list(for: before.audioFile) }),
+                  stored.cursor == 0, stored.markers.isEmpty, stored.original?.file == before.original?.file,
+                  stored.file == before.file,
+                  stored.entries.elementsEqual(before.entries, by: { $0.id == $1.id && $0.edit == $1.edit })
+            else { throw error }
+            reverted = stored
+        }
+        // As with individual undos, a new edit cancelled here must not
+        // move a bookmark twice when the original is saved.
+        for crossing in crossings.reversed() {
+            if savedFileRoute?.undo(crossing) == false { savedFileRoute = nil }
+        }
+        storedMarkers = []
+        list = reverted
+        timeline = original
+        return preview
+    }
+
     /// Redoes the oldest undone edit and returns it; nil when none was undone.
     @discardableResult
     func redo() async throws -> AudioEditEntry? {
@@ -421,6 +474,7 @@ final class AudioEditSession: ObservableObject {
                     list.setMarkers(markers)
                     history.setList(list)
                 }
+                storedMarkers = markers
             } catch {
                 // Described by kind, as the editor's other lines are, never
                 // by the markers' names.
@@ -527,7 +581,7 @@ final class AudioEditSession: ObservableObject {
         base = try await Self.loadEditorBase(of: list, place: place)
         baseChecksum = list.original == nil ? list.file.checksum : nil
         processor = makeProcessor(AudioEditComposition.Sources(base: base, package: place.package, scratch: scratch))
-        timelines = [:]
+        filtered = FilteredStretches()
         try await adopt(list)
         return outcome
     }
@@ -559,32 +613,37 @@ final class AudioEditSession: ObservableObject {
     /// LAME built into TextMouth, or, should that be unavailable, by the
     /// installed ffmpeg (`MP3Route`).
     ///
-    /// A render first removes what is at its destination. So a file that the
-    /// save panel was told to replace is replaced only once the new one is
-    /// whole beside it: a stopped or failed export left neither (B253).
-    /// - Returns: what the render wrote, which says whether a WAVE, AIFF, or
-    ///   CAF file was left without its chapter markers.
+    /// Render under a private name, even for a new file. Only a Mac save
+    /// panel can authorize replacement. Nothing found later at the chosen
+    /// name grants permission (B253, B469).
+    /// - Returns: what the render wrote, including any chapter markers it
+    ///   had to leave out.
     /// - Throws: `AudioEditError.mp3NeedsFFmpeg` for MP3 with neither
     ///   encoder, or the render's errors.
     @discardableResult
     func export(
         to url: URL,
         as format: AudioExportFormat,
+        replacing approved: BookExportService.ItemIdentity? = nil,
+        delivery: BookExportDelivery = .standard,
         progress: (@Sendable (Double) -> Void)? = nil
     ) async throws -> AudioEditRenderer.Outcome {
         guard let library, let book = library.bookByID(bookID) else { throw AudioEditError.bookNotInLibrary }
         let ffmpeg = library.audioFilterEngine().ffmpeg
         guard !format.needsFFmpeg || ffmpeg != nil else { throw AudioEditError.mp3NeedsFFmpeg }
         try await restorePurgedStretches()
-        let replaces = FileManager.default.fileExists(atPath: url.path)
-        let written = replaces
-            ? url.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString).\(url.pathExtension)")
-            : url
-        defer {
-            // Still there only when the export didn't get as far as replacing.
-            if replaces { try? FileManager.default.removeItem(at: written) }
+        let (folder, owner) = try await OffMainWork.runThrowing {
+            if approved == nil { try BookExportService.requireUnusedName(at: url) }
+            let folder = try delivery.makeScratchFolder(url)
+            guard let owner = BookExportService.ItemIdentity(ofItemAt: folder) else { throw POSIXError(.EIO) }
+            return (folder, owner)
         }
+        defer { BookExportService.removeItem(at: folder, ifStill: owner) }
+        let written = folder.appendingPathComponent(url.lastPathComponent)
         let cover = await AudioExportCover.read(AudioExportCover.files(in: book.tmbDirectory), in: base, for: format)
+        try Task.checkCancellation()
+        try BookExportService.verifyIdentity(at: folder, made: owner)
+        try BookExportService.requireUnusedName(at: written)
         let outcome = try await AudioEditRenderer.render(
             timeline,
             sources: sources,
@@ -594,11 +653,57 @@ final class AudioEditSession: ObservableObject {
             ffmpeg: ffmpeg,
             progress: progress
         )
-        if replaces {
-            try SavedFile.flushAllToDisk(at: written)
-            _ = try FileManager.default.replaceItemAt(url, withItemAt: written, options: .usingNewMetadataOnly)
+        // The iPhone's file provider can block a coordinated copy. Keep
+        // the main actor free, and forward cancellation through the wait.
+        let cancellation = BookExportCancellation()
+        try await withTaskCancellationHandler {
+            try await OffMainWork.runThrowing {
+                try BookExportService.verifyIdentity(at: folder, made: owner)
+                try SavedFile.flushToDisk(written)
+                try cancellation.checkCancelled()
+                // The file to replace may have been moved away since.
+                if let approved, BookExportService.ItemIdentity(ofItemAt: url) != nil {
+                    try Self.replace(approved, at: url, with: written)
+                } else {
+                    try delivery.deliver(written, url, cancellation)
+                }
+            }
+        } onCancel: {
+            cancellation.cancel()
         }
         return outcome
+    }
+
+    /// Puts `written` in the place of the file at `target`, if that is still
+    /// `approved`, the one the listener agreed to lose (B469). The two change
+    /// places in one step, so no moment leaves the name empty, and the file
+    /// that comes back is deleted with the scratch folder only if it is that
+    /// one. The system itself refuses a protected file, and replaces one on
+    /// a volume that can't exchange files (exFAT), in one step too.
+    nonisolated static func replace(
+        _ approved: BookExportService.ItemIdentity, at target: URL, with written: URL,
+        swap: (URL, URL) -> Int32? = SavedFile.swapItems
+    ) throws {
+        typealias Item = BookExportService.ItemIdentity
+        /// Leaves out the status-change time, which the exchange changes, and
+        /// a cloud service that has just uploaded the file.
+        func isApproved(_ item: Item?) -> Bool { item?.file == approved.file && item?.stamp == approved.stamp }
+        let ours = Item(ofItemAt: written)
+        if isApproved(Item(ofItemAt: target)) {
+            guard FileManager.default.isWritableFile(atPath: target.path), swap(written, target) == nil else {
+                _ = try FileManager.default.replaceItemAt(target, withItemAt: written, options: .usingNewMetadataOnly)
+                return
+            }
+            if isApproved(Item(ofItemAt: written)) { return }
+            // A file that arrived since the look gets its name back. One that
+            // can't, or came even later, stays beside it under its own name.
+            _ = swap(written, target)
+            if Item(ofItemAt: written)?.file != ours?.file {
+                let free = AudioEditorExportDestination.file(named: target.lastPathComponent, in: target.deletingLastPathComponent())
+                try BookExportService.moveExclusively(written, to: free)
+            }
+        }
+        throw CocoaError(.fileWriteFileExists, userInfo: [NSFilePathErrorKey: target.path])
     }
 
     /// Ends the session: its use of the book ends, and its scratch folder is
@@ -610,21 +715,37 @@ final class AudioEditSession: ObservableObject {
 
     // MARK: Keeping the Timeline
 
+    /// The stretch each filter and volume change made, by its edit. Undo and
+    /// Redo apply the whole list to the base again: with these at hand, 600
+    /// edits take about 35 ms. Keeping the timeline of each edit instead
+    /// kept all its chapter markers.
+    private final class FilteredStretches {
+        var stretches: [UUID: AudioEditTimeline.Segment] = [:]
+    }
+
+    /// Gives back a stretch already made, with the silence taken from it.
+    private struct FilteredStretch: AudioEditProcessing {
+        let segment: AudioEditTimeline.Segment
+
+        func process(_ stretch: AudioEditTimeline, chain: String) async throws -> AudioEditTimeline.Segment { segment }
+    }
+
     /// Takes `newList`, the list as the history now holds it, with the
     /// timeline it leaves the audio as: `expected`, worked out from `before`,
-    /// when the list is `before` with one edit more; otherwise from the cache
-    /// or by applying the list again.
-    private func adopt(_ newList: AudioEditList, expecting expected: AudioEditTimeline? = nil, after before: AudioEditList? = nil) async throws {
-        let key = Self.key(of: newList)
+    /// when the list is `before` with one edit more; otherwise by applying
+    /// the list again.
+    private func adopt(
+        _ newList: AudioEditList, expecting expected: AudioEditTimeline? = nil, after before: AudioEditList? = nil
+    ) async throws {
         let next: AudioEditTimeline
-        if let expected, let before, Array(newList.entriesOverBase.dropLast()) == Array(before.entriesOverBase) {
+        // The history rounds dates on disk. A matching edit and identity
+        // still describe the audio we just rendered.
+        if let expected, let before,
+           newList.entriesOverBase.dropLast().elementsEqual(before.entriesOverBase, by: { $0.id == $1.id && $0.edit == $1.edit }) {
             next = expected
-        } else if let cached = timelines[key] {
-            next = cached
         } else {
-            next = try await Self.timeline(of: newList, over: base, processor: processor)
+            next = try await Self.timeline(of: newList, over: base, processor: processor, filtered: filtered)
         }
-        timelines[key] = next
         list = newList
         timeline = next
     }
@@ -642,8 +763,8 @@ final class AudioEditSession: ObservableObject {
     /// (a preview, a stretch copied, an export, or a filter over it) rather
     /// than failing. The list is applied again; the processor finds every
     /// stretch it still holds and renders only the missing ones, under the
-    /// names they had (`AudioFilterProcessor`), so the timelines kept for
-    /// undo and redo stay good too.
+    /// names they had (`AudioFilterProcessor`), so those kept for undo and
+    /// redo stay good too.
     ///
     /// Callers at once, as a preview and the level measurement of the one
     /// before it, share one rebuild of the list as it is. A rebuild made for
@@ -669,7 +790,6 @@ final class AudioEditSession: ObservableObject {
             }
             if purgedRebuild?.task == rebuild { purgedRebuild = nil }
             guard Self.key(of: list) == key else { continue }
-            timelines[key] = rebuilt
             timeline = rebuilt
         }
     }
@@ -688,7 +808,9 @@ final class AudioEditSession: ObservableObject {
     /// Takes `newList`, which the history now holds after an edit, an undo,
     /// or a redo, as `adopt` does. When that fails, the history has changed
     /// in a way the route didn't follow, so the route is no longer known.
-    private func follow(_ newList: AudioEditList, expecting expected: AudioEditTimeline? = nil, after before: AudioEditList? = nil) async throws {
+    private func follow(
+        _ newList: AudioEditList, expecting expected: AudioEditTimeline? = nil, after before: AudioEditList? = nil
+    ) async throws {
         do {
             try await adopt(newList, expecting: expected, after: before)
         } catch {
@@ -724,16 +846,11 @@ final class AudioEditSession: ObservableObject {
     private static func timelineAndRoute(
         of list: AudioEditList,
         over base: AudioEditBase,
-        processor: (any AudioEditProcessing)?
+        processor: (any AudioEditProcessing)?,
+        filtered: FilteredStretches
     ) async throws -> (AudioEditTimeline, AudioEditorTimeMap.Route?) {
         var timeline = base.timeline
-        // One crossing for each applied edit over the base, oldest first.
-        var crossings: [AudioEditorTimeMap.Crossing] = []
-        for entry in list.entriesOverBase {
-            let before = timeline.duration
-            try await timeline.apply(entry.edit, processor: processor)
-            crossings.append(AudioEditorTimeMap.Crossing(entry, before: before, after: timeline.duration))
-        }
+        let crossings = try await apply(list.entriesOverBase, to: &timeline, processor: processor, filtered: filtered)
         // The file holds the list's first `saved` entries, and the base
         // those before the first crossing, which the file therefore holds.
         let first = min(list.baseCursor, list.cursor)
@@ -746,15 +863,8 @@ final class AudioEditSession: ObservableObject {
             return (timeline, route)
         }
         var ahead = timeline
-        var held: [AudioEditorTimeMap.Crossing] = []
-        for entry in list.entries[list.cursor..<saved] {
-            let before = ahead.duration
-            do {
-                try await ahead.apply(entry.edit, processor: processor)
-            } catch {
-                return (timeline, nil)
-            }
-            held.append(AudioEditorTimeMap.Crossing(entry, before: before, after: ahead.duration))
+        guard let held = try? await apply(list.entries[list.cursor..<saved], to: &ahead, processor: processor, filtered: filtered) else {
+            return (timeline, nil)
         }
         // Undone newest first. The file's edits are the newest the route has
         // made, if it has made any, so it takes each of them.
@@ -766,17 +876,36 @@ final class AudioEditSession: ObservableObject {
 
     // MARK: Helpers
 
-    /// The timeline `list` leaves `base` as.
+    /// The timeline `list` leaves `base` as. A stretch that macOS purged has
+    /// to be made again, so what does that gives no `filtered`.
     private static func timeline(
         of list: AudioEditList,
         over base: AudioEditBase,
-        processor: (any AudioEditProcessing)?
+        processor: (any AudioEditProcessing)?,
+        filtered: FilteredStretches = FilteredStretches()
     ) async throws -> AudioEditTimeline {
         var timeline = base.timeline
-        for entry in list.entriesOverBase {
-            try await timeline.apply(entry.edit, processor: processor)
-        }
+        _ = try await apply(list.entriesOverBase, to: &timeline, processor: processor, filtered: filtered)
         return timeline
+    }
+
+    /// Applies `entries` to `timeline`, each filter with the stretch it made
+    /// before, if that is in `filtered`, and returns them, oldest first, with
+    /// the lengths around each.
+    private static func apply(
+        _ entries: ArraySlice<AudioEditEntry>,
+        to timeline: inout AudioEditTimeline,
+        processor: (any AudioEditProcessing)?,
+        filtered: FilteredStretches
+    ) async throws -> [AudioEditorTimeMap.Crossing] {
+        var crossings: [AudioEditorTimeMap.Crossing] = []
+        for entry in entries {
+            let before = timeline.duration
+            let made: (any AudioEditProcessing)? = filtered.stretches[entry.id].map(FilteredStretch.init)
+            filtered.stretches[entry.id] = try await timeline.apply(entry.edit, processor: made ?? processor)
+            crossings.append(AudioEditorTimeMap.Crossing(entry, before: before, after: timeline.duration))
+        }
+        return crossings
     }
 
     /// The audio `list`'s edits start from: its original, or the book's file

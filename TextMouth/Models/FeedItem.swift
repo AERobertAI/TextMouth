@@ -19,7 +19,8 @@ struct FeedItem: Codable, Equatable, Identifiable, Sendable {
     /// first seen, so a book downloaded from it stays linked to it
     /// (`FeedBookLink`) even after the feed renumbers its guids.
     let id: String
-    /// The item's guid (an Atom entry's id) as the feed gives it now.
+    /// The most recent guid (an Atom entry's id) the publisher gave
+    /// this item. One listing can omit it before the next moves the file.
     var guid: String?
     /// The item's title, as plain text.
     var title: String

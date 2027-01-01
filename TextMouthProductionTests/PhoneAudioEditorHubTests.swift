@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The iPhone's audio editor as the app holds it (FR53, phase E1): Edit
@@ -386,6 +387,58 @@ final class PhoneAudioEditorHubTests: XCTestCase {
         XCTAssertEqual(tasks.task.finishes, [true])
     }
 
+    /// The listener and the system each hear how Save ended (B464).
+    /// A reader's refusal and Cancel leave the same edit ready to retry.
+    func testFailedCancelledAndRetriedSavesTellTheTaskTheirResults() async throws {
+        let section = AudioSegment(title: "Entry", file: "a.wav", startTime: 0, endTime: 0.25)
+        let fixture = try AudioEditorTestBook.tracks(manifest: AudioManifest(segments: [section]), for: self)
+        let harness = try await EditorHarness.open(fixture, for: self, track: .init(path: "audio/a.wav", title: "a"))
+        let model = harness.model, world = try World(for: self), tasks = RecordedTasks()
+        world.hub.tasking = tasks.tasking
+        world.hub.present(model)
+        try await model.session.perform(.cut(.init(start: 0.05, end: 0.1)))
+
+        fixture.library.openBookIDs = [fixture.book.id]
+        let refused = await model.save()
+        fixture.library.openBookIDs = []
+        XCTAssertFalse(refused)
+        XCTAssertEqual(tasks.task.finishes, [false])
+        XCTAssertEqual(model.lastMessage, AudioEditorWording.saveFailed(AudioEditError.bookIsOpen.localizedDescription))
+
+        let cancel = model.$progress.sink { [weak model] progress in
+            if progress != nil { model?.cancelSectionSave() }
+        }
+        let stopped = await model.save()
+        cancel.cancel()
+        XCTAssertFalse(stopped)
+        XCTAssertEqual(tasks.task.finishes, [false, false])
+        XCTAssertEqual(harness.announcements.sentences.last, AudioEditorWording.saveCancelled)
+        XCTAssertTrue(model.session.hasUnsavedEdits)
+
+        let saved = await model.save()
+        XCTAssertTrue(saved, model.lastMessage)
+        XCTAssertEqual(tasks.task.finishes, [false, false, true])
+        XCTAssertEqual(tasks.begun.count, 3)
+        XCTAssertEqual(model.lastMessage, AudioEditorWording.saved(model.duration, renamedTo: nil))
+    }
+
+    /// The same progress sheet covers exports, including a refused name.
+    func testTaskOnlyReportsAnExportDeliveredToItsFile() async throws {
+        let harness = try await openRamp(seconds: 1)
+        let model = harness.model, world = try World(for: self), tasks = RecordedTasks()
+        world.hub.tasking = tasks.tasking
+        world.hub.present(model)
+        let folder = try makeSandboxDirectory("export-task")
+        let target = folder.appendingPathComponent("Recording.wav")
+        await model.export(as: .wav, to: target)
+        XCTAssertEqual(tasks.task.finishes, [true])
+        XCTAssertEqual(model.lastMessage, AudioEditorWording.exported(file: target.lastPathComponent))
+        await model.export(as: .wav, to: target)
+        XCTAssertEqual(tasks.task.finishes, [true, false])
+        XCTAssertTrue(model.lastMessage.hasPrefix("The audio couldn't be exported."))
+        XCTAssertNil(model.progress)
+    }
+
     /// A task the system ends early, by its expiry or Cancel on the Lock
     /// Screen, is let go once and not asked for again for that save, which
     /// goes on; the next save asks anew.
@@ -413,8 +466,39 @@ final class PhoneAudioEditorHubTests: XCTestCase {
 
         model.progress = AudioEditorProgress(title: AudioEditorWording.exportingTitle, detail: "", fraction: 0)
         XCTAssertEqual(tasks.begun.map(\.title), [AudioEditorWording.savingTitle, AudioEditorWording.exportingTitle])
-        model.progress = nil
+        model.endProgress(success: true)
         XCTAssertEqual(tasks.task.finishes, [false, true])
+    }
+
+    /// An expiry may be waiting for the main actor when a save ends.
+    /// Only the second task can cancel the second section save (B465).
+    func testExpiredTaskCannotCancelTheNextSectionSave() async throws {
+        let harness = try await openRamp(seconds: 1)
+        let model = harness.model, world = try World(for: self)
+        let first = RecordedTasks(), second = RecordedTasks()
+        world.hub.tasking = first.tasking
+        world.hub.present(model)
+        model.progress = AudioEditorProgress(title: "Save", detail: "", fraction: 0.9)
+        first.expire()
+        model.endProgress(success: true)
+
+        world.hub.tasking = second.tasking
+        let stop = ImportCancellation()
+        model.sectionSave = stop
+        model.progress = AudioEditorProgress(title: "Save", detail: "", fraction: 0)
+        await waitForMainQueueTurnAsync()
+        XCTAssertFalse(stop.isCancelled)
+        XCTAssertTrue(model.sectionSave === stop)
+        XCTAssertEqual(first.task.finishes, [true])
+        XCTAssertEqual(second.task.finishes, [])
+
+        second.expire()
+        second.expire()
+        await waitForMainQueueTurnAsync()
+        XCTAssertTrue(stop.isCancelled)
+        XCTAssertNil(model.sectionSave)
+        model.endProgress(success: false)
+        XCTAssertEqual(second.task.finishes, [false])
     }
 
     // MARK: - Keys

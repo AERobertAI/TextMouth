@@ -69,6 +69,11 @@ enum PhoneFileEditorWiring {
             let text = String(repeating: "a", count: PhoneFileEditorLimits.largestTextBytes + 1)
             hub.drafts?.keep(text, openedDigest: "original", for: .interfaceText)
         }
+        // The private test library has no package or receipt for this ID.
+        if PhoneLaunchRequest.runsInSandbox(environment), environment["TEXTMOUTH_UI_ERASED_BOOK_DRAFT"] == "1" {
+            hub.drafts?.keep("Meet at the pier.", openedDigest: "original", for: .bookText(UUID())) // l10n: no (test fixture)
+            model.library.recentlyDeleted?.refresh()
+        }
         #endif
         model.lifeCycle.onDidEnterBackground { PhoneFileEditorHub.shared.keepDraftNow() }
         NewFromTextModel.install(on: model.lifeCycle)
@@ -153,7 +158,7 @@ struct PhoneEditInterfaceTextButton: View {
         .accessibilityHint(PhoneFileEditorWording.editInterfaceTextHint)
         .accessibilityFocused($isFocused)
         .onReceive(PhoneFileEditorHub.shared.closed) { closing in
-            guard closing.kind == .interfaceText else { return }
+            guard closing.origin == .settings else { return }
             PhoneListFocus.focus($isFocused)
         }
     }

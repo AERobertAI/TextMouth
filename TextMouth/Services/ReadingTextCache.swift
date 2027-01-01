@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import TextMouthBase
 import TextMouthParsers
@@ -9,7 +10,7 @@ import TextMouthSearch
 // megabyte in the Release app, 0.7 s for a 25 MB anthology and 0.8 to 1.3 s
 // for a 20 MB book in one chapter, with a transient peak of 5 to 22 times
 // the text. The reading text that parse gives is kept here, so the next open
-// of the same content.md reads it in a hundredth of the time instead.
+// of the same content.md reads it in a few hundredths of the time instead.
 
 // MARK: - The Key
 
@@ -89,15 +90,16 @@ enum ReadingTextLookup {
 /// the header's length, as little-endian 32-bit numbers), a JSON header
 /// (who wrote it, its key, and each chapter's title, UTF-8 length,
 /// headings, pages, pictures, equation marks and columns' names), then every chapter's text as UTF-8, one after
-/// another. It is written to a partial file and renamed into place, so a
-/// reader never finds half a file under a book's name.
+/// another, and last the SHA-256 of all of that. It is written to a partial file and renamed into place, so a
+/// reader never finds half a file under a book's name. Nothing waits for the disk, so a power cut can leave a file
+/// of the right length whose text was never written: the digest finds that, and any other damage (Q92).
 struct ReadingTextCache: Sendable {
     /// The app's cache, in this Mac's Caches folder.
     static let shared = ReadingTextCache(folder: MachineLocalPaths.readingTextCache)
 
     /// The smallest content.md, in bytes, whose reading text is kept: a
     /// megabyte, which the Release app parses in about 30 ms. Kept, the same
-    /// reading text is read in under a millisecond; a smaller book, as the
+    /// reading text is read in about a millisecond; a smaller book, as the
     /// median book of the developer's library (0.7 MB) is, would save too
     /// little to be worth a file.
     static let minimumContentByteCount = 1_048_576
@@ -113,6 +115,10 @@ struct ReadingTextCache: Sendable {
     /// 4: a braille page's optional print name (FR68).
     /// 5: where a chapter says its columns' names (FR25).
     /// 6: the equation marks the voice reads (FR129).
+    /// The digest at the end (Q92) did not raise it. A file without one is
+    /// found damaged, and the number also seals the copy of each protected
+    /// book (`SealedText`): raised, it would have all of them made again from
+    /// their originals, and a scan recognized again.
     static let formatVersion: UInt32 = 6
 
     /// The extension of a book's file.
@@ -224,10 +230,13 @@ struct ReadingTextCache: Sendable {
             }
             guard header.producer == producer, header.key == key else { return .none }
 
+            var digest = SHA256()
+            digest.update(data: prefix)
+            digest.update(data: headerData)
             var chapters: [Chapter] = []
             chapters.reserveCapacity(header.chapters.count)
             for (position, entry) in header.chapters.enumerated() {
-                guard let text = try readText(byteCount: entry.byteCount, from: handle) else {
+                guard let text = try readText(byteCount: entry.byteCount, from: handle, into: &digest) else {
                     return .damaged("chapter \(position)'s text is cut short or is not UTF-8")
                 }
                 guard let chapter = entry.chapter(text: text) else {
@@ -235,8 +244,9 @@ struct ReadingTextCache: Sendable {
                 }
                 chapters.append(chapter)
             }
-            if let extra = try handle.read(upToCount: 1), !extra.isEmpty {
-                return .damaged("it holds more than its chapters")
+            // One byte more than the digest has, so that a longer file is found too.
+            guard let end = try handle.read(upToCount: SHA256.byteCount + 1), end.elementsEqual(digest.finalize()) else {
+                return .damaged("it does not hold what was kept")
             }
             return .found(chapters)
         } catch {
@@ -247,14 +257,14 @@ struct ReadingTextCache: Sendable {
     /// The next `byteCount` bytes `handle` reads, as UTF-8 text, or nil when
     /// fewer are there or they are not UTF-8. Each chapter is read and
     /// decoded on its own, so a read holds at most one chapter's bytes
-    /// beside the text.
-    private static func readText(byteCount: Int, from handle: FileHandle) throws -> String? {
+    /// beside the text. The bytes read go into `digest`.
+    private static func readText(byteCount: Int, from handle: FileHandle, into digest: inout SHA256) throws -> String? {
         guard byteCount > 0 else { return byteCount == 0 ? "" : nil }
         guard let bytes = try handle.read(upToCount: byteCount), bytes.count == byteCount else { return nil }
+        digest.update(data: bytes)
         let text = String(decoding: bytes, as: UTF8.self)
         // Decoding puts U+FFFD in place of what is not UTF-8, which nearly
-        // always changes the byte count; the caller's check against the
-        // index (each chapter's UTF-16 length and headings) comes after.
+        // always changes the byte count; the digest finds the rest.
         return text.utf8.count == byteCount ? text : nil
     }
 
@@ -299,7 +309,7 @@ struct ReadingTextCache: Sendable {
             guard FileManager.default.createFile(atPath: partial.path, contents: start) else {
                 throw CocoaError(.fileWriteUnknown)
             }
-            try Self.append(chapters, toFileAt: partial)
+            try Self.append(chapters, after: start, toFileAt: partial)
             try SavedFile.renameReplacing(partial, url(for: bookID))
         } catch {
             try? FileManager.default.removeItem(at: partial)
@@ -339,14 +349,20 @@ struct ReadingTextCache: Sendable {
         withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
     }
 
-    /// Appends every chapter's text, as UTF-8, to the file at `url`.
-    private static func append(_ chapters: [Chapter], toFileAt url: URL) throws {
+    /// Appends every chapter's text, as UTF-8, to the file at `url`, which
+    /// holds `start`, and then the digest of it all.
+    private static func append(_ chapters: [Chapter], after start: Data, toFileAt url: URL) throws {
+        var digest = SHA256()
+        digest.update(data: start)
         let handle = try FileHandle(forWritingTo: url)
         do {
             try handle.seekToEnd()
             for chapter in chapters {
-                try handle.write(contentsOf: Data(chapter.text.utf8))
+                let text = Data(chapter.text.utf8)
+                digest.update(data: text)
+                try handle.write(contentsOf: text)
             }
+            try handle.write(contentsOf: Data(digest.finalize()))
         } catch {
             try? handle.close()
             throw error
