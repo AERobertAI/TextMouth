@@ -97,6 +97,72 @@ final class AppActionsTests: XCTestCase {
         XCTAssertEqual(words, "No book is loaded.")
     }
 
+    // MARK: - Open Book
+
+    /// A book of the library that the actions find, opened `minutesAgo`, or
+    /// never.
+    private func makeBook(_ title: String, by author: String, opened minutesAgo: Double? = nil) -> Book {
+        Book(
+            title: title, author: author, format: .txt, filePath: "/tmp/\(UUID().uuidString).txt", md5Hash: UUID().uuidString,
+            lastOpened: minutesAgo.map { Date(timeIntervalSinceNow: -60 * $0) }
+        )
+    }
+
+    /// Puts `books` in the library that the actions find, and returns it.
+    private func shelve(_ books: [Book]) -> LibraryViewModel {
+        let shelf = LibraryViewModel(initializeServices: false)
+        shelf.library = Library(books: books)
+        library = shelf
+        return shelf
+    }
+
+    /// A name finds what the Library's search field finds for it: part of a
+    /// title, in capitals or not, or an author.
+    func testABookIsFoundByNameAsInTheLibrary() async throws {
+        let tide = makeBook("The Tide Table", by: "A. Wherry")
+        let tow = makeBook("Towpath", by: "B. Lock")
+        _ = shelve([tide, tow])
+        let byTitle = try await BookQuery().entities(matching: "tide table")
+        XCTAssertEqual(byTitle.map(\.id), [tide.id])
+        XCTAssertEqual(byTitle.first?.title, "The Tide Table")
+        XCTAssertEqual(byTitle.first?.author, "A. Wherry")
+        let byAuthor = try await BookQuery().entities(matching: "lock")
+        XCTAssertEqual(byAuthor.map(\.id), [tow.id])
+        let none = try await BookQuery().entities(matching: "anchor")
+        XCTAssertEqual(none.map(\.id), [])
+    }
+
+    /// With no name, the books opened last are offered, newest first, and none
+    /// that was never opened.
+    func testTheBooksOpenedLastAreOffered() async throws {
+        let older = makeBook("Older", by: "A. Wherry", opened: 90)
+        let newer = makeBook("Newer", by: "B. Lock", opened: 5)
+        _ = shelve([older, makeBook("Unopened", by: "C. Quay"), newer])
+        let offered = try await BookQuery().suggestedEntities()
+        XCTAssertEqual(offered.map(\.title), ["Newer", "Older"])
+    }
+
+    /// A saved shortcut keeps a book's ID, and the book may have gone since.
+    func testOpenBookOpensTheBookAndRefusesOneThatIsGone() async throws {
+        let kept = makeBook("Towpath", by: "B. Lock")
+        let gone = makeBook("Slipway", by: "A. Wherry")
+        let shelf = shelve([kept])
+        var opened: [UUID] = []
+        shelf.readerOpener = { opened.append($0) }
+
+        let found = try await BookQuery().entities(for: [gone.id, kept.id])
+        XCTAssertEqual(found.map(\.id), [kept.id])
+        let action = OpenBookIntent()
+        action.target = BookEntity(kept)
+        _ = try await action.perform()
+        XCTAssertEqual(opened, [kept.id])
+
+        action.target = BookEntity(gone)
+        let words = await refusal { _ = try await action.perform() }
+        XCTAssertEqual(words, "The book is no longer in the library.")
+        XCTAssertEqual(opened, [kept.id])
+    }
+
     // MARK: - Set Sleep Timer
 
     /// Sets a sleep timer of `minutes` as the system does, and returns what the

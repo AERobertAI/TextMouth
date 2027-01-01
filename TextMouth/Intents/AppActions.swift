@@ -71,6 +71,33 @@ enum AppActions {
         }
     }
 
+    // MARK: - Books by Name
+
+    /// How many of the books opened last an action offers to choose from: a
+    /// list that Siri may read aloud.
+    private static let mostOffered = 20
+
+    /// The books that a search of the Library's All Items for `text` finds.
+    static func books(matching text: String) async throws -> [BookEntity] {
+        try await listed(.allItems, matching: text).map(BookEntity.init)
+    }
+
+    /// The books opened last, newest first, as Recently Opened lists them.
+    static func booksOpenedLast() async throws -> [BookEntity] {
+        try await listed(.recent, matching: "").prefix(mostOffered).map(BookEntity.init)
+    }
+
+    /// Those of the books with `ids` that are still in the library.
+    static func books(withIDs ids: [UUID]) async throws -> [BookEntity] {
+        let library = try await library()
+        return ids.compactMap(library.bookByID).map(BookEntity.init)
+    }
+
+    /// The books that the Library shows under `category` for a search.
+    private static func listed(_ category: LibraryCategory, matching text: String) async throws -> [Book] {
+        try await library().displayedBooks(at: LibraryLocation(category: category, folderPath: ""), matching: text)
+    }
+
     // MARK: - The Actions
 
     /// What Where Am I? says of the reader in reach. A book with a password
@@ -92,6 +119,16 @@ enum AppActions {
     /// what the listener wants is so already.
     static func pause() {
         app.pause()
+    }
+
+    /// Opens the book with this ID in its reader, as an import that was asked
+    /// to open its book does.
+    static func open(_ bookID: UUID) async throws {
+        let library = try await library()
+        guard library.bookByID(bookID) != nil else {
+            throw ActionRefusal(words: AudioEditError.bookNotInLibrary.localizedDescription)
+        }
+        library.readerOpener(bookID)
     }
 
     /// The minutes a sleep timer takes, as the field of the app's own sheet.

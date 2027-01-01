@@ -36,6 +36,16 @@ struct TextMouthShortcuts: AppShortcutsProvider {
             systemImageName: "moon.zzz"
         )
         AppShortcut(
+            intent: OpenBookIntent(),
+            phrases: [
+                // Translators: Said to Siri, which then asks which book. %@: TextMouth.
+                "Open a book in \(.applicationName)", // l10n: siri.openBook
+            ],
+            // Translators: Title of an action in Shortcuts and Siri: opens a book of the library. Title case.
+            shortTitle: LocalizedStringResource("action.openBook", defaultValue: "Open Book", table: "Intents"),
+            systemImageName: "book"
+        )
+        AppShortcut(
             intent: WhereAmIIntent(),
             phrases: [
                 // Translators: Asked of Siri aloud, so as people speak. %@: TextMouth.
