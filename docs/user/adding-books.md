@@ -212,14 +212,14 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
 <!-- id: kindle-book-chosen-apnx; keys: .apnx, APNX, page numbers, page file, Kindle, Open Book, Files; src: TextMouth/Parsers/KindlePageFile.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
 
 - A Kindle book's .apnx file holds its printed page numbers ([Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books)).
-  Chosen with its book in Open Book…, it is kept with the book as the book is imported, and is not imported as a book of its own.
+  Chosen with its book in Open Book…, it is kept with the book, not imported as a book of its own.
 - It must have the book's name, with its extension changed (Harbour.apnx beside Harbour.azw3).
   It can also be in the Kindle's folder, as in Harbour.sdr/Harbour.apnx.
   If both copies are available, TextMouth prefers the one beside the book.
 - On the Mac, the book chosen alone finds a downloaded .apnx file beside it.
   Choose both to download the page file from iCloud too.
 - On the iPhone, pick both files in Files: a book picked alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.
-  In the same folder, harbour.APNX goes with Harbour.azw3 even when the case differs, unless a Harbour.apnx is there too.
+  In the same folder, harbour.APNX goes with Harbour.azw3 even when the case differs.
   A book with the same name in a different folder stays separate.
   VoiceOver counts a book and its page file as one book when the import starts.
 - An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
@@ -291,7 +291,7 @@ Playlists, CUE sheets, and audio that TextMouth converts are in [Adding playlist
   Rename a ZIP of pictures to .cbz to read it as a comic, even inside a ZIP of books.
 - Tracks with pictures, comics, spreadsheets, captions or FictionBook files make one audiobook.
   Any other book makes it a batch.
-- Comics, FictionBook files, spreadsheets, other archives, unattached transcripts and .wvc files that fit no track keep an audiobook's ZIP.
+- Comics, FictionBook files, spreadsheets, other archives, unattached transcripts and unused .wvc files keep an audiobook's ZIP.
   With Delete After Import or Ask Each Time, Book Imported says "The original file was kept: TextMouth imported only the audiobook “Harbour Pilots” from the archive “pilots.zip”."
   It names omissions such as “Extras.cbz” and says to unpack the archive for the rest.
   It names a spreadsheet used to order tracks as the [track list](audiobook-manifest.md#a-spreadsheet-as-a-track-list).
