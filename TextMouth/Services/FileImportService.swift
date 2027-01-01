@@ -50,8 +50,9 @@ struct WebImportOrigin: Equatable, Sendable {
     var takesNarration = true
     /// A successful reading can have no title. Only an unread page needs a lookup.
     var page: WebPageText.Reading?
-    /// A reload, whether of one file or of a member of an archive, refuses
-    /// a partial replacement before publishing its staged package.
+    /// True when the new copy replaces one that this device has. Whether it
+    /// is one file or a member of an archive, a partial or locked one is
+    /// then refused before its staged package is published.
     var isReload = false
     /// The book to leave as it is, edits included, when both its file
     /// and its companions in an otherwise changed archive are the same.

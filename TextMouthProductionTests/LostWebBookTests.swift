@@ -125,17 +125,54 @@ final class LostWebBookTests: XCTestCase {
         XCTAssertEqual(model.library.books.map(\.id), [book.id])
     }
 
-    /// A cut leaves an entire paragraph and part of the next. Neither a
-    /// direct download nor a member of a web archive may replace the book.
-    func testReloadKeepsTheWholeWordDocument() async throws {
+    /// A Word document, and one cut off after an entire paragraph and part
+    /// of the next.
+    private func wordDocuments() throws -> (whole: URL, cut: URL) {
         let story = docxDocumentXML(docxParagraph(docxRun("At the desk.")) + docxParagraph(docxRun("Cut the cloth wider.")))
         let cut = try XCTUnwrap(story.range(of: " wider."))
-        let whole = try makeDOCXPackage(document: story)
-        let partial = try makeDOCXPackage(document: String(story[..<cut.lowerBound]))
+        return (try makeDOCXPackage(document: story), try makeDOCXPackage(document: String(story[..<cut.lowerBound])))
+    }
+
+    /// Neither a direct download nor a member of a web archive may replace
+    /// the book with the part of it that is left.
+    func testReloadKeepsTheWholeWordDocument() async throws {
+        let (whole, partial) = try wordDocuments()
         try await checkIncompleteReload(of: whole, with: partial, naming: DOCXParser.Part.document)
         try await checkIncompleteReload(of: whole, with: partial, naming: DOCXParser.Part.document, inArchive: false)
         // An open book takes the in-place re-read path.
         try await checkIncompleteReload(of: whole, with: partial, naming: DOCXParser.Part.document, inArchive: false, open: true)
+    }
+
+    /// A device that has yet to fetch a synced book has no copy to protect.
+    /// It takes the file as far as it can be read, as Add did on the other
+    /// device, whether the address gives the file or an archive of it.
+    func testTheFirstLoadTakesWhatAnIncompleteFileHas() async throws {
+        let partial = try wordDocuments().cut
+        let name = partial.lastPathComponent
+        for inArchive in [false, true] {
+            let model = try makeLibrary()
+            let id = UUID()
+            var source = WebSource(address: Self.address.appendingPathComponent(inArchive ? "Books.zip" : name))
+            source.awaitsFirstLoad = true
+            var bytes = try Data(contentsOf: partial)
+            if inArchive {
+                source.archiveMember = [name]
+                let zip = try makeTemporaryZip(prefix: "First", entries: [name: bytes], compressionMethod: .deflate)
+                defer { try? FileManager.default.removeItem(at: zip) }
+                bytes = try Data(contentsOf: zip)
+            }
+            OnePageServer.page.value = .init(type: inArchive ? "application/zip" : "application/octet-stream", body: "", data: bytes)
+            let waiting = try SyncPlaceholder.makeWebPackage(for: Book(
+                id: id, title: "Patterns", format: .docx, filePath: "", md5Hash: "web-" + id.uuidString.lowercased(), webSource: source
+            ))
+            model.library.books.append(waiting)
+            let refused = await refusal(of: waiting, in: model)
+            XCTAssertNil(refused)
+            let fetched = try row(waiting, in: model)
+            XCTAssertFalse(fetched.awaitsFirstWebLoad, "in an archive: \(inArchive)")
+            let chapters = try openedContent(of: fetched).chapters
+            XCTAssertTrue(chapters.contains { $0.text.contains("At the desk.") }, "in an archive: \(inArchive)")
+        }
     }
 
     /// Model the book's two files independently. A save changes only the

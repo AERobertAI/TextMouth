@@ -522,8 +522,9 @@ extension LibraryViewModel {
         }
         let web = WebImportOrigin(
             source: source, reading: webReading(of: book), takesNarration: book.format.isAudio, page: download.page,
-            isReload: true,
-            // A book this device has yet to fetch holds no file to compare.
+            // A book this device has yet to fetch holds no copy to protect or compare: it
+            // takes what can be read, as the first device did when the address was added.
+            isReload: !isFirstLoad,
             heldBook: isFirstLoad || !download.isArchive ? nil : book
         )
         var copy: Book
