@@ -606,6 +606,19 @@ class ListSenderTests(remote_case.RemoteTestCase):
             github_run.run_list(self.repo, head, listed, self.folder / "results", "Test build: list", progress=print)
         self.assertEqual(self.pushed_refs(), {})
 
+    def test_a_mac_interface_class_is_looked_up_in_its_own_bundle(self):
+        """A hosted class under the interface tests' key, or the other way round, would run nothing either (TL142)."""
+        self.github()
+        self.commit("AppTests/OneTests.swift", "final class OneTests: XCTestCase {}")
+        head = self.commit("TextMouthMacUITests/TreeMacUITests.swift", "final class TreeMacUITests: XCTestCase {}")
+        names = ["TreeMacUITests/testIt", "TreMacUITests", "OneTests"]
+        self.assertEqual(github_run.unknown_classes(self.repo, head, {"mac_ui_classes": names}), ["OneTests", "TreMacUITests"])
+        self.assertEqual(github_run.unknown_classes(self.repo, head, {"classes": names}), ["TreMacUITests", "TreeMacUITests"])
+        listed = {"list": [{"name": "tree", "kind": "mac-tests", "request": {"mac_ui_classes": ["TreMacUITests"]}}]}
+        with self.assertRaisesRegex(github_run.RemoteFailure, "no such test class: TreMacUITests"):
+            github_run.run_list(self.repo, head, listed, self.folder / "results", "Test build: list", progress=print)
+        self.assertEqual(self.pushed_refs(), {})
+
 
 if __name__ == "__main__":
     unittest.main()
