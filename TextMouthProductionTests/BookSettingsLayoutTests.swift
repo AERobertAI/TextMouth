@@ -160,10 +160,12 @@ final class BookSettingsLayoutTests: XCTestCase {
             $0.epubLanguage = "en"
             $0.epubISBN = "9780306406157"
         }
-        let facts = Layout(of: row, info: .simple).facts
-        XCTAssertEqual(Array(facts.map(\.label).suffix(9)), [
-            "Translator", "Publisher", "Publication Date", "Description", "Language", "ISBN", "Subject", "Editor", "Contributor",
+        let layout = Layout(of: row, info: .simple)
+        XCTAssertEqual(names(.details, in: layout), [
+            "Title", "Author", "Translator", "Publisher", "Publication Date", "Description", "Language", "ISBN", "Subject", "Editor",
+            "Contributor",
         ])
+        let facts = layout.facts
         XCTAssertEqual(facts.first { $0.label == "Translator" }?.value, "B. Webb")
         XCTAssertEqual(facts.first { $0.label == "Editor" }?.value, "S. Cole")
         XCTAssertEqual(facts.first { $0.label == "Contributor" }?.value, "J. Das: ill")
