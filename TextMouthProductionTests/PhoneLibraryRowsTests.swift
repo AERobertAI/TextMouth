@@ -436,6 +436,7 @@ final class PhoneLibraryRowsTests: XCTestCase {
         environment.preferences = makeSandboxedPreferences("PhoneFeedReplacement")
         environment.fetchStateFolder = nil
         environment.finishedBooksSource = nil
+        environment.transfers = nil
         let center = makeFeedEngine(on: environment)
         model.feedEngine = center
         let url = try XCTUnwrap(URL(string: "https://example.org/reports"))
@@ -536,6 +537,7 @@ final class PhoneLibraryRowsTests: XCTestCase {
         environment.resumeFolder = sandbox.appendingPathComponent("resume")
         environment.fetchStateFolder = nil
         environment.finishedBooksSource = nil
+        environment.transfers = nil
         environment.preferences = makeSandboxedPreferences("PhoneFeedSearch")
         let center = makeFeedEngine(on: environment)
         library.feedEngine = center
@@ -567,6 +569,17 @@ final class PhoneLibraryRowsTests: XCTestCase {
         await waitForMainQueueTurnAsync()
         XCTAssertEqual(rows.row(.book(download.id)), saved)
         XCTAssertEqual(rows.buildCount, builds)
+
+        // A downloaded book is outside the ordinary Books section, but
+        // a Reading List change must still refresh its label and actions.
+        library.library.readingList = ReadingList(bookIDs: [download.id])
+        await waitForMainQueueTurnAsync()
+        let added = try XCTUnwrap(rows.row(.book(download.id)))
+        XCTAssertTrue(added.commands.contains { $0.action == .removeFromReadingList })
+        XCTAssertFalse(added.commands.contains { $0.action == .addToReadingList })
+        library.library.readingList = ReadingList(bookIDs: [])
+        await waitForMainQueueTurnAsync()
+        XCTAssertEqual(rows.row(.book(download.id)), saved)
     }
 
     /// A search at the top of a library kept in folders finds the books in

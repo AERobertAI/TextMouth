@@ -610,7 +610,7 @@ final class PhoneLibraryRows: ObservableObject {
         guard gathered.signature != publishedSignature else {
             // Two notes of a book change its own row alone: "New", gone once another device has opened it, and what the row says of a
             // web address, "Couldn't be reloaded" after three failures and "Not loaded on this iPhone yet" until it has come (FR69).
-            let noted = zip(publishedContents?.books ?? [], gathered.contents.books).filter { old, new in
+            let noted = zip(publishedContents?.booksForChanges ?? [], gathered.contents.booksForChanges).filter { old, new in
                 old.isUnopened != new.isUnopened || WebSourceWording.rowNote(for: old) != WebSourceWording.rowNote(for: new)
             }
             publishedContents = gathered.contents
@@ -640,6 +640,16 @@ final class PhoneLibraryRows: ObservableObject {
         var folders: [BookFolder] = []
         /// The books listed, in order.
         var books: [Book] = []
+        /// A feed folder already has its downloads in books. In a search
+        /// they appear only under their feed. Apply the same invalidation
+        /// rules to both, keeping the count of ordinary books separate.
+        var booksForChanges: [Book] {
+            var listed = books
+            for match in feeds.matches {
+                for case .book(let book, _) in match.listing.entries { listed.append(book) }
+            }
+            return listed
+        }
         /// The field the books are sorted by, which decides letter sections.
         var sortField: LibrarySortField = .title
         /// Each book's moves through the order the list shows, where the
@@ -664,7 +674,7 @@ final class PhoneLibraryRows: ObservableObject {
             Signature(
                 folders: folders.map { Signature.FolderEntry(id: $0.id, path: $0.fullPath, name: $0.name) },
                 feeds: feeds.signature,
-                books: books.map {
+                books: booksForChanges.map {
                     Signature.BookEntry(
                         id: $0.id, title: $0.title, author: $0.briefAuthor,
                         language: articles.sortsWithoutArticles ? $0.epubLanguage : nil,
