@@ -55,6 +55,11 @@ class CopyPhasesTests(unittest.TestCase):
         self.assertEqual(status, 0, output)
         self.assertEqual(output.strip(), "same by meaning")
 
+    def test_a_phase_that_one_of_two_targets_lost_is_a_difference(self):
+        license_of = [phase(identifier, "Licenses/zstd", ["LICENSE"]) for identifier in ("AAAA1111", "BBBB2222")]
+        status, output = self.compare(project(*license_of), project(license_of[0]))
+        self.assertEqual((status, output.count("only in first: ")), (1, 1), output)
+
     def test_a_phase_whose_files_changed_is_different(self):
         one = project(phase("AAAA1111", "Tables", ["en.ctb", "de.ctb"]))
         two = project(phase("AAAA1111", "Tables", ["en.ctb", "fr.ctb"]))
@@ -98,7 +103,7 @@ class CopyPhasesTests(unittest.TestCase):
 
     def test_phases_reads_the_destination_files_and_kind(self):
         found = copy_phases.phases(project(phase("AAAA1111", '"Licenses/x y"', ["README"], spec=16)))
-        self.assertEqual(found, {("16", "Licenses/x y", "CopyFiles", ("README",))})
+        self.assertEqual(found, {("16", "Licenses/x y", "CopyFiles", ("README",)): 1})
 
     def test_no_arguments_is_refused(self):
         result = self.run_script()

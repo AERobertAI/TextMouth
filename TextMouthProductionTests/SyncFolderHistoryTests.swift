@@ -124,7 +124,7 @@ private final class SyncFolderHistory {
     /// A person types a title with the narrators, or an author with the translators, or changes Keep on All Devices, and the
     /// recorder writes it down.
     private func edit(_ at: Int, _ trouble: Trouble = .none) async {
-        let book = books.randomElement(using: &random) ?? books[0]
+        guard let book = books.randomElement(using: &random) else { return }
         if Int.random(in: 0..<4, using: &random) == 0 {
             if devices[at].engine == nil { open(at) }
             guard let engine = devices[at].engine else { return }
@@ -392,7 +392,8 @@ private final class SyncFolderHistory {
         }
 
         // A device that joins now reads the same from the files there are.
-        devices.append(device(devices.count, root: devices[0].files.root.deletingLastPathComponent(), library: Library()))
+        guard let shared = devices.first?.files.root.deletingLastPathComponent() else { return "no device is left" }
+        devices.append(device(devices.count, root: shared, library: Library()))
         open(devices.count - 1)
         guard let engine = devices.last?.engine else { return "a new device does not open" }
         let read = try await engine.exchange(in: folder).read

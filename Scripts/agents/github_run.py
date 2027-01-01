@@ -54,6 +54,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lock_tickets  # noqa: E402
 import part_archive  # noqa: E402
+import runner_mac_ui  # noqa: E402
 import runner_program  # noqa: E402
 import shared_list  # noqa: E402
 
@@ -1168,14 +1169,21 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     return result
 
 
+# Where the test classes are declared that a request names under each key. The Mac's interface tests are a bundle of their own: it runs
+# no other class, and nothing else runs its classes.
+MAC_UI_SOURCES = [f"{runner_mac_ui.SCHEME}/*.swift"]
+OTHER_TEST_SOURCES = ["*Tests/*.swift", f":(exclude){runner_mac_ui.SCHEME}/*"]
+CLASS_SOURCES = {"classes": OTHER_TEST_SOURCES, "ios_ui_classes": OTHER_TEST_SOURCES, runner_mac_ui.REQUEST_KEY: MAC_UI_SOURCES}
+
+
 def unknown_classes(cwd, commit, request):
     """The test classes that `request`, or a part of its list, names and that no test source of `commit`, or of the part's own version,
-    has. A run with such a name would run nothing for it, or fail after its build, so a sender asks before it sends."""
+    has where such a name belongs (CLASS_SOURCES). A run with such a name would run nothing for it, or fail after its build, so a sender
+    asks before it sends."""
     asked = [(commit, request), *((part.version or commit, part.request) for part in shared_list.parts(request, most=None))]
-    names = sorted({(str(name).split("/")[0], version) for version, each in asked
-                    for name in [*each.get("classes", []), *each.get("ios_ui_classes", [])]})
-    return [name for name, version in names
-            if call(["git", "grep", "-qwF", f"class {name}", version, "--", "*Tests/*.swift"], cwd=cwd).returncode != 0]
+    names = sorted({(str(name).split("/")[0], key, version) for version, each in asked for key in CLASS_SOURCES for name in each.get(key, [])})
+    return list(dict.fromkeys(name for name, key, version in names if call(
+        ["git", "grep", "-qwF", f"class {name}", version, "--", *CLASS_SOURCES[key]], cwd=cwd).returncode != 0))
 
 
 def had_a_mac(result):
@@ -1217,12 +1225,17 @@ def has_sender(destination):
         return True
 
 
+# Old briefs and reviews of translations: more than half of Scripts, and nothing that a script reads to judge a part.
+UNREAD = (":(exclude)Scripts/agents/briefs", ":(exclude)Scripts/l10n/reviews")
+
+
 def export(cwd, source, names, folder):
-    """Puts the files `names` of `source`, a commit or tree, into the empty `folder`."""
-    git(cwd, "archive", "--format=tar", f"--output={folder}/files.tar", source, "--", *names)
-    unpacked = call(["tar", "-xf", "files.tar"], cwd=folder)
-    if unpacked.returncode:
-        raise RemoteFailure(f"the files of {source[:9]} can't be unpacked: {unpacked.stderr.strip()[:300]}")
+    """Copies the files `names` of `source`, a commit or tree, into the empty `folder`, all but UNREAD's. They go from git to tar
+    through a pipe, so that no archive lies beside them (TL140)."""
+    copied = call(["bash", "-o", "pipefail", "-c", 'git archive --format=tar "${@:2}" | tar -xf - -C "$1"', "export", str(folder),
+                   source, "--", *names, *UNREAD], cwd=cwd)
+    if copied.returncode:
+        raise RemoteFailure(f"the files of {source[:9]} can't be copied: {copied.stderr.strip()[:300]}")
 
 
 def check_bench(cwd, source, listed):

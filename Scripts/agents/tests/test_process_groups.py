@@ -7,12 +7,20 @@ import subprocess
 import sys
 import time
 import unittest
+from pathlib import Path
+from unittest import mock
 
 from remote_case import RemoteTestCase  # noqa: F401  (puts the scripts' folder on the path)
 import process_groups  # noqa: E402
 
+AGENTS = Path(process_groups.__file__).resolve().parent
+
 # A command that only a signal ends in time.
 LONG = ["sleep", "60"]
+# A script that runs a shell by process_groups.run. The shell prints its process number once it is at work, and has a child of its own
+# that takes no Ctrl-C, as whatever a shell starts with "&".
+RUNNING_SCRIPT = ("import sys; sys.path.insert(0, sys.argv[1]); import process_groups; "
+                  "sys.exit(process_groups.run(['sh', '-c', 'sleep 60 & echo $$; wait']))")
 
 
 class ProcessGroupTests(unittest.TestCase):
@@ -27,9 +35,13 @@ class ProcessGroupTests(unittest.TestCase):
 
     def wait_until_gone(self, child, seconds=10):
         """Whether nothing of the child's group takes a signal any more, within `seconds`: a killed process ends a moment later."""
+        return self.wait_until_group_gone(child.pid, seconds)
+
+    def wait_until_group_gone(self, leader, seconds=10):
+        """wait_until_gone for the group that the process number `leader` led."""
         until = time.monotonic() + seconds
         while time.monotonic() < until:
-            if not process_groups.signal_group(child.pid, 0):
+            if not process_groups.signal_group(leader, 0):
                 return True
             time.sleep(0.02)
         return False
@@ -93,6 +105,44 @@ class ProcessGroupTests(unittest.TestCase):
         self.assertTrue(self.wait_until_gone(child))
         process_groups.end_group(child, ((signal.SIGTERM, 10), (signal.SIGKILL, 10)))
         self.assertEqual(child.returncode, 0)
+
+    def test_run_returns_the_commands_status_and_gives_the_signals_back(self):
+        before = [signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)]
+        self.assertEqual(process_groups.run(["sh", "-c", "exit 7"]), 7)
+        self.assertEqual(process_groups.run(["sh", "-c", "kill -KILL $$"]), -signal.SIGKILL)
+        self.assertEqual([signal.getsignal(number) for number in (signal.SIGINT, signal.SIGTERM)], before)
+
+    def test_a_script_told_to_end_or_interrupted_ends_the_whole_group_it_runs(self):
+        """Each signal goes to the script alone, as from the GitHub runner's time limit (TL136)."""
+        for sent, status in ((signal.SIGTERM, 128 + signal.SIGTERM), (signal.SIGINT, -signal.SIGINT)):
+            with self.subTest(sent=sent.name):
+                script = subprocess.Popen([sys.executable, "-I", "-B", "-c", RUNNING_SCRIPT, str(AGENTS)], stdout=subprocess.PIPE,
+                                          stderr=subprocess.DEVNULL, text=True)
+                self.addCleanup(script.stdout.close)
+                shell = int(script.stdout.readline())
+                self.addCleanup(process_groups.signal_group, shell, signal.SIGKILL)
+                script.send_signal(sent)
+                self.assertEqual(script.wait(timeout=60), status)
+                self.assertTrue(self.wait_until_group_gone(shell), "the command was left at work")
+
+    def test_a_signal_while_the_command_is_starting_is_kept_until_it_can_end_it(self):
+        """The command is at work before Popen has returned, and would be left alone by an exception out of Popen itself."""
+        started = []
+
+        class SignalledPopen(subprocess.Popen):
+            """A command whose start is interrupted by a SIGTERM to this process, after the command has begun."""
+
+            def __init__(self, *args, **options):
+                super().__init__(*args, **options)
+                started.append(self.pid)
+                process_groups.os.kill(process_groups.os.getpid(), signal.SIGTERM)
+
+        # A stand-in for the default, which would end the tests if `run` didn't take the signal.
+        self.addCleanup(signal.signal, signal.SIGTERM, signal.signal(signal.SIGTERM, lambda *_: None))
+        with mock.patch.object(process_groups.subprocess, "Popen", SignalledPopen), self.assertRaises(SystemExit) as ended:
+            process_groups.run(LONG)
+        self.assertEqual(ended.exception.code, 128 + signal.SIGTERM)
+        self.assertTrue(self.wait_until_group_gone(started[0]), "the command was left at work")
 
 
 if __name__ == "__main__":
