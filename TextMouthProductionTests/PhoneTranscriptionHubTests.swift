@@ -522,6 +522,22 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         XCTAssertNil(replacement.editedAt)
     }
 
+    /// An unreadable arrival can still contain corrections. Even when
+    /// TextMouth can keep a copy aside, a first offer must leave it alone.
+    func testAnOfferWaitsForTranscribeWhenTheNewFileCannotBeRead() async throws {
+        let scene = try makeScene("Unreadable arrival")
+        let book = try scene.world.makeSilentAudioBook(title: "Receipts", trackDurations: [3, 2])
+        let path = TextMouthPaths.transcriptPath(in: book.tmbDirectory)
+        let damaged = Data("{\"version\":1,".utf8)
+        try damaged.write(to: path)
+        scene.hub.presenter.transcribe([book], library: scene.world.library, window: nil, startsAtOnce: true)
+        let sheet = try XCTUnwrap(scene.hub.presenter.sheet)
+        await sheet.load()
+        XCTAssertTrue(sheet.canTranscribe)
+        XCTAssertNil(scene.center.current)
+        XCTAssertEqual(try Data(contentsOf: path), damaged)
+    }
+
     /// The listener agreed to replace only the version the sheet described.
     /// A later edit can keep every displayed date, even down to the second.
     func testAFirstTranscriptionAndARetranscriptionBothKeepNewerWords() async throws {

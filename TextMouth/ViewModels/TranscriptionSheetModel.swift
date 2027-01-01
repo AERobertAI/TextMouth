@@ -364,9 +364,9 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
             busyTitle = job.bookTitle
         }
         phase = .ready
-        // The offer after import asks for a first transcript. If one has
-        // arrived, leave the sheet open for an explicit Retranscribe.
-        if startsAtOnce, !hasTranscript, canTranscribe {
+        // A first offer can fill only an empty place. Even a damaged
+        // arrival needs a fresh choice, since keeping it aside can fail.
+        if startsAtOnce, case .missing = review.lookup, canTranscribe {
             transcribe()
         }
     }
