@@ -293,7 +293,9 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         message = Self.openingNotice(of: document, restoring: editable)
         // Opening a draft over newer saved text is no permission to replace
         // that text. Even an immediate suspension must preserve the warning.
-        if let original = editable?.openedDigest { openedDigest = original }
+        // An empty digest represents an unknown baseline until Save. Never
+        // adopt a changed file just because the original digest was lost.
+        if let editable { openedDigest = editable.openedDigest ?? "" }
     }
 
     /// What the screen says above the text as it opens: that the text is a
@@ -303,7 +305,9 @@ final class PhoneFileEditorModel: ObservableObject, Identifiable {
         var sentences: [String] = []
         if let draft {
             sentences.append(PhoneFileEditorWording.draftRestored)
-            if let openedDigest = draft.openedDigest, openedDigest != PhoneFileEditorDrafts.digest(of: document.text) {
+            if draft.openedDigest == nil {
+                sentences.append(PhoneFileEditorWording.draftUnknownBaseline)
+            } else if draft.openedDigest != PhoneFileEditorDrafts.digest(of: document.text) {
                 sentences.append(PhoneFileEditorWording.draftOverChangedText)
             }
         }

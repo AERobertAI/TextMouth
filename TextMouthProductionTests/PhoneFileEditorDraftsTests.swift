@@ -242,6 +242,38 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         XCTAssertEqual(textOnDisk(of: .interfaceText, in: drafts), desk.text)
     }
 
+    /// The text fit but the baseline did not. A previous baseline equal
+    /// to today's saved text must not make the new edit look safe to apply.
+    /// A second suspension must not silently adopt that saved text either.
+    func testMissingBaselineWarnsAcrossRelaunchesWithAndWithoutAnEarlierDraft() async throws {
+        for earlier in [false, true] {
+            let directory = try makeSandboxDirectory("Draft baseline")
+            let kind = PhoneFileEditorDocument.Kind.interfaceText
+            if earlier {
+                let old = PhoneFileEditorDrafts(folder: { directory })
+                XCTAssertNil(old.keepNow("Prior", openedDigest: PhoneFileEditorDrafts.digest(of: Self.savedText), for: kind))
+            }
+            let interrupted = PhoneFileEditorDrafts(writeFile: { data, url in
+                if url.pathExtension == "opened" { throw CocoaError(.fileWriteOutOfSpace) }
+                try SavedFile.write(data, to: url)
+            }, folder: { directory })
+            XCTAssertNotNil(interrupted.keepNow(Self.editedText, openedDigest: "another baseline", for: kind))
+
+            for _ in 0..<2 {
+                let drafts = PhoneFileEditorDrafts(folder: { directory })
+                let hub = makeHub(drafts: drafts)
+                await hub.open(from: .settings) { .success(self.document(kind, desk: Desk())) }
+                let model = try XCTUnwrap(hub.screen)
+                XCTAssertEqual(model.openingText, Self.editedText)
+                XCTAssertTrue(try XCTUnwrap(model.notice).contains(PhoneFileEditorWording.draftUnknownBaseline))
+                model.currentText = { Self.editedText }
+                hub.keepDraftNow()
+                let kept = await drafts.draft(for: kind)
+                XCTAssertEqual(kept, PhoneFileEditorDraft(text: Self.editedText, openedDigest: nil))
+            }
+        }
+    }
+
     /// A damaged draft is still the person's only copy. Opening, leaving
     /// or sharing it must not replace it with the saved document.
     func testUndecodableDraftStillOffersItsExactBytes() async throws {

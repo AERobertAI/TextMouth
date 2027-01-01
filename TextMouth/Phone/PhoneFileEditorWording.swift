@@ -117,6 +117,12 @@ enum PhoneFileEditorWording {
         InterfaceText.line("phoneFileEditor.draftOverChangedText", "What is saved has changed since then, and Save replaces it with this text.")
     }
 
+    /// A missing baseline cannot establish whether the saved file changed.
+    static var draftUnknownBaseline: String {
+        // Translators: iPhone editor restored a draft without its original file information. Match the Save button.
+        InterfaceText.line("phoneFileEditor.draftUnknownBaseline", "The saved text may have changed since then. Save replaces it with this text.")
+    }
+
     /// Offered even when the saved file has gone away.
     static var recoverDraft: String {
         // Translators: iPhone editor notice when only a draft is available.

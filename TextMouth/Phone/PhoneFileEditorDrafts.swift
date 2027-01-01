@@ -240,14 +240,38 @@ final class PhoneFileEditorDrafts: Sendable {
         folder().appendingPathComponent(Self.fileName(for: kind) + ".opened")
     }
 
-    /// Commit the words first. A full disk must never give an older draft
-    /// a newer baseline, hiding the warning that Save will replace a change.
-    /// If only the small sidecar fails, the new words are still recoverable.
+    /// An absent or empty baseline means the editor cannot verify that
+    /// the saved text is still what the person started with.
+    private func baseline(for kind: PhoneFileEditorDocument.Kind) -> String? {
+        let url = openedDigestURL(for: kind)
+        guard PhoneKeptCopy.regularFile(url) != nil,
+              let data = try? SmallTextFile.data(at: url, byteLimit: 1024), !data.isEmpty else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// A failed write must never pair one draft with another's baseline.
+    /// Usually the baseline is unchanged, and only the text needs writing.
     private func write(_ text: String, openedDigest: String, for kind: PhoneFileEditorDocument.Kind) -> String? {
         do {
             try FileManager.default.createDirectory(at: folder(), withIntermediateDirectories: true)
-            try writeFile(Data(text.utf8), textURL(for: kind))
-            try writeFile(Data(openedDigest.utf8), openedDigestURL(for: kind))
+            let url = openedDigestURL(for: kind)
+            let previous = baseline(for: kind)
+            let backup = url.appendingPathExtension("previous")
+            // Move a different baseline aside first. Even a stop between
+            // any two steps leaves the old or the new text with either
+            // its own baseline or a warning that it could not be checked.
+            let changing = previous != openedDigest && PhoneKeptCopy.regularFile(url) != nil
+            if changing { try SavedFile.renameReplacing(url, backup) }
+            do {
+                try writeFile(Data(text.utf8), textURL(for: kind))
+            } catch {
+                if changing { try? SavedFile.renameReplacing(backup, url) }
+                throw error
+            }
+            if changing || previous == nil { unlink(backup.path) }
+            if previous != openedDigest, !openedDigest.isEmpty {
+                try writeFile(Data(openedDigest.utf8), url)
+            }
             return nil
         } catch {
             DiagnosticLog.event(.storage, "EDITOR_DRAFT_NOT_KEPT: \(Self.fileName(for: kind)): \(error.localizedDescription)") // l10n: no (debug log text)
@@ -259,7 +283,9 @@ final class PhoneFileEditorDrafts: Sendable {
     /// baseline if removing the text failed.
     private func delete(_ kind: PhoneFileEditorDocument.Kind) throws {
         if unlink(textURL(for: kind).path) != 0, errno != ENOENT { throw POSIXError(errno: errno) }
-        unlink(openedDigestURL(for: kind).path)
+        let baseline = openedDigestURL(for: kind)
+        unlink(baseline.path)
+        unlink(baseline.appendingPathExtension("previous").path)
     }
 
     /// Only a regular draft in this folder can be opened or shared.
@@ -277,8 +303,7 @@ final class PhoneFileEditorDrafts: Sendable {
               let bytes = try? SmallTextFile.data(at: textURL(for: kind), byteLimit: limit), bytes.count == file.bytes,
               let text = ContentMarkdown.exactText(of: bytes) else { return .copyOnly(file) }
         // A missing or damaged digest must never cost the person the text.
-        let digest = try? SmallTextFile.data(at: openedDigestURL(for: kind), byteLimit: 1024)
-        return .editable(PhoneFileEditorDraft(text: text, openedDigest: digest.flatMap { String(data: $0, encoding: .utf8) }))
+        return .editable(PhoneFileEditorDraft(text: text, openedDigest: baseline(for: kind)))
     }
 }
 
