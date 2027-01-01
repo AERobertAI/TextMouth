@@ -617089,6 +617089,162 @@
         }
       }
     },
+    "phoneFileEditor.recoverDraft" : {
+      "comment" : "iPhone editor notice when only a draft is available.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يمكنك مشاركة نسخة من مسودتك غير المحفوظة. تبقى المسودة هنا بعد الإغلاق."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনি আপনার সেভ না করা খসড়ার একটি কপি শেয়ার করতে পারেন। বন্ধ করলেও খসড়াটি এখানেই থাকবে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du kannst eine Kopie deines ungesicherten Entwurfs teilen. Beim Schließen bleibt der Entwurf hier."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You can share a copy of your unsaved draft. Closing keeps the draft here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Puedes compartir una copia de tu borrador sin guardar. Al cerrar, el borrador se conserva aquí."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "می‌توانید یک نسخه از پیش‌نویس ذخیره‌نشدهٔ خود را به اشتراک بگذارید. پس از بستن، پیش‌نویس اینجا می‌ماند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vous pouvez partager une copie de votre brouillon non enregistré. Le brouillon reste ici après la fermeture."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ניתן לשתף עותק של הטיוטה שלא נשמרה. הטיוטה תישאר כאן לאחר הסגירה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आप अपने बिना सहेजे गए ड्राफ़्ट की कॉपी शेयर कर सकते हैं। बंद करने पर भी ड्राफ़्ट यहीं रहेगा।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anda dapat membagikan salinan draf yang belum disimpan. Draf tetap ada di sini setelah ditutup."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Puoi condividere una copia della bozza non salvata. Quando chiudi, la bozza rimane qui."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "未保存の下書きのコピーを共有できます。閉じても下書きはここに残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장하지 않은 초안의 복사본을 공유할 수 있습니다. 닫아도 초안은 여기에 남아 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Je kunt een kopie van je onbewaarde concept delen. Na het sluiten blijft het concept hier staan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Możesz udostępnić kopię niezachowanej wersji roboczej. Po zamknięciu wersja robocza pozostanie tutaj."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Você pode compartilhar uma cópia do rascunho não salvo. Ao fechar, o rascunho fica aqui."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вы можете поделиться копией несохранённого черновика. После закрытия черновик останется здесь."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Du kan dela en kopia av ditt osparade utkast. Utkastet finns kvar här när du stänger."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "คุณสามารถแชร์สำเนาฉบับร่างที่ยังไม่ได้บันทึกได้ ฉบับร่างจะยังอยู่ที่นี่เมื่อปิด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kaydedilmemiş taslağınızın bir kopyasını paylaşabilirsiniz. Kapattığınızda taslak burada kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ви можете поділитися копією незбереженої чернетки. Після закриття чернетка залишиться тут."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ اپنے غیر محفوظ شدہ مسودے کی ایک نقل شیئر کر سکتے ہیں۔ بند کرنے پر بھی مسودہ یہیں رہے گا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bạn có thể chia sẻ một bản sao của bản nháp chưa lưu. Khi bạn đóng, bản nháp vẫn ở đây."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你可以共享未保存的草稿的副本。关闭后，草稿会保留在这里。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "你可以分享尚未儲存的草稿副本。關閉後，草稿會保留在這裡。"
+          }
+        }
+      }
+    },
     "phoneFileEditor.textLabel" : {
       "comment" : "Mode choice (book's words by voice). Also VoiceOver label of iPhone editor text field.",
       "extractionState" : "manual",

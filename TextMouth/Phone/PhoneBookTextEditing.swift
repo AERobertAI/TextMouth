@@ -123,7 +123,7 @@ final class PhoneBookTextEditing {
         await close(bookID)
         let sessions = library.textEditSessions
         let bytes: Data
-        switch await beginSession(for: book, in: library, sessions: sessions, shortening: shortening) {
+        switch await beginSession(for: book, in: library, sessions: sessions, purpose: .open(shortening: shortening)) {
         case .failure(let refusal):
             return .failure(refusal)
         case .success(let read):
@@ -169,6 +169,14 @@ final class PhoneBookTextEditing {
     /// its fingerprint and its bytes being read.
     private static let baselineTries = 3
 
+    /// Only opening the editor can shorten a book or refuse it for size.
+    /// A resumed save may need to put back a larger file.
+    private enum SessionPurpose: Equatable {
+        case open(shortening: Bool)
+        case restore
+        case resume
+    }
+
     /// Begins `book`'s session from the text its content.md holds now, and
     /// returns that text's bytes: the baseline is the library's
     /// (`LibraryViewModel.textEditBaseline`), and the bytes read
@@ -178,11 +186,11 @@ final class PhoneBookTextEditing {
     private func beginSession(
         for book: Book,
         in library: LibraryViewModel,
-        sessions: BookTextEditSessions, forRestoration: Bool = false, shortening: Bool = false
+        sessions: BookTextEditSessions, purpose: SessionPurpose = .resume
     ) async -> Result<Data, PhoneFileEditorRefusal> {
         // Only an opening may shorten. Put Back and a resumed Save compare
         // against the package as it is, even for an identical kept copy.
-        let limit = shortening ? PhoneFileEditorLimits.largestTextBytes : nil
+        let limit = purpose == .open(shortening: true) ? PhoneFileEditorLimits.largestTextBytes : nil
         for _ in 0..<Self.baselineTries {
             let baseline: BookTextBaseline
             switch await library.textEditBaseline(of: book, access: sessions.access, shortenUpTo: limit) {
@@ -191,10 +199,17 @@ final class PhoneBookTextEditing {
             case .success(let read):
                 baseline = read
             }
+            // A saved book can outgrow an earlier draft. Refuse it before
+            // allocating the whole file or starting a session (B484).
+            if case .open = purpose, baseline.cache.byteCount > PhoneFileEditorLimits.largestTextBytes {
+                let sizes = PhoneFileEditorWording.tooLarge(bytes: Int(clamping: baseline.cache.byteCount),
+                                                          limit: PhoneFileEditorLimits.largestTextBytes)
+                return .failure(PhoneFileEditorRefusal(BookTextEditWording.openFailed(bookTitle: book.title, reason: sizes)))
+            }
             guard let bytes = await OffMainWork.run({ Self.textBytes(of: book, sessions: sessions) }) else { break }
             guard sessions.access.hasher.digestOfData(bytes) == baseline.cache.digest else { continue }
             let bookID = book.id
-            guard restoring.contains(bookID) == forRestoration else {
+            guard restoring.contains(bookID) == (purpose == .restore) else {
                 return .failure(PhoneFileEditorRefusal(BookTextEditWording.cannotBegin(.unreadable, bookTitle: book.title)))
             }
             sessions.begin(bookID, BookTextEditSessions.Session(
@@ -244,7 +259,7 @@ final class PhoneBookTextEditing {
             return .refused(BookTextEditWording.cannotBegin(.unreadable, bookTitle: book.title))
         }
         guard !isOpen(book.id), !sessions.isEditing(book.id), !library.keptCopyBusy(book) else { return unavailable }
-        switch await beginSession(for: book, in: library, sessions: sessions, forRestoration: true) {
+        switch await beginSession(for: book, in: library, sessions: sessions, purpose: .restore) {
         case .failure(let refusal):
             return .refused(refusal.message)
         case .success(let before):

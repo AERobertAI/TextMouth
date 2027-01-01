@@ -111,6 +111,12 @@ enum PhoneFileEditorWording {
         InterfaceText.line("phoneFileEditor.draftOverChangedText", "What is saved has changed since then, and Save replaces it with this text.")
     }
 
+    /// Offered even when the saved file has gone away.
+    static var recoverDraft: String {
+        // Translators: iPhone editor notice when only a draft is available.
+        InterfaceText.line("phoneFileEditor.recoverDraft", "You can share a copy of your unsaved draft. Closing keeps the draft here.")
+    }
+
     /// State exact sizes so one byte over the limit never sounds like a tie.
     static func oversizedDraft(bytes: Int) -> String {
         let size = bytes.interfaceFormatted()

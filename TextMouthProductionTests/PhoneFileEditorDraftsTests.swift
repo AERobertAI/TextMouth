@@ -398,6 +398,44 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         return hub
     }
 
+    /// A refusal must offer only the right file. An empty draft still
+    /// represents the person's edit, even without any saved text to compare.
+    func testUnavailableFileOffersOnlyItsOwnDraftIncludingAnEmptyEdit() async throws {
+        let drafts = try makeDrafts()
+        let hub = makeHub(drafts: drafts)
+        let bookID = UUID()
+        let failure = PhoneFileEditorRefusal("File unavailable.")
+        let source = PhoneFileEditorDocument.DraftSource(kind: .manifest(bookID), title: "Manifest")
+        drafts.keep("Text", openedDigest: "a", for: .bookText(bookID))
+        var refusals: [String] = []
+        let absent = await hub.open(from: .reader, recovering: source, onRefusal: { refusals.append($0) }) { .failure(failure) }
+        XCTAssertFalse(absent)
+        XCTAssertEqual(refusals, [failure.message])
+
+        drafts.keep("", openedDigest: "b", for: source.kind)
+        await hub.open(from: .reader, recovering: source) { .failure(failure) }
+        let model = try XCTUnwrap(hub.screen)
+        XCTAssertTrue(model.isRecoveringDraft)
+        model.currentText = { "Unrelated" }
+        hub.keepDraftNow()
+        await model.save("Unrelated")
+        await model.cancel(text: "")
+        let kept = await drafts.draft(for: source.kind)
+        XCTAssertEqual(kept, PhoneFileEditorDraft(text: "", openedDigest: "b"))
+
+        hub.isCleanUpSheetOpen = true
+        drafts.keep("Rule", openedDigest: "c", for: .cleanupRules)
+        let refusal = await hub.editCleanupRules { .failure(failure) }
+        XCTAssertNil(refusal)
+        let rules = try XCTUnwrap(hub.screen(overCleanUpSheet: true))
+        XCTAssertTrue(rules.isRecoveringDraft)
+        await rules.discard()
+        let discarded = await drafts.hasDraft(for: .cleanupRules)
+        XCTAssertFalse(discarded)
+        let other = await drafts.draft(for: .bookText(bookID))
+        XCTAssertEqual(other?.text, "Text")
+    }
+
     /// The limit counts UTF-8 bytes. A multibyte character can finish a
     /// draft at the limit, without losing a byte order mark typed into it.
     func testDraftsJustBelowAndAtTheOpeningLimitAreEditable() async throws {
