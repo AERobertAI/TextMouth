@@ -35,8 +35,14 @@ final class PDFExportWriterTests: XCTestCase {
         XCTAssertTrue(xml.contains("<dc:contributor><rdf:Bag><rdf:li>J. &amp; F.</rdf:li>"))
         XCTAssertTrue(xml.contains("<dc:publisher><rdf:Bag><rdf:li>Quay &lt;Books&gt;</rdf:li>"))
         XCTAssertTrue(xml.contains("<dc:date><rdf:Seq><rdf:li>1990-08</rdf:li>"))
-        book.publicationDate = "circa 1900"
-        XCTAssertFalse(packet(book).contains("<dc:date>"))
+        for date in ["1990", "1992-02-29", "1992-02-29T19:45Z", "1992-02-29T19:45:00.2+03:00"] {
+            book.publicationDate = date
+            XCTAssertTrue(packet(book).contains("<dc:date><rdf:Seq><rdf:li>\(date)</rdf:li>"), date)
+        }
+        for date in ["circa 1900", "1990-02-29", "1990-09-11T", "2000-12-01T04:60Z"] {
+            book.publicationDate = date
+            XCTAssertFalse(packet(book).contains("<dc:date>"), date)
+        }
     }
 
     // MARK: - Every Kind of Element

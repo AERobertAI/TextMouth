@@ -77,6 +77,20 @@ package struct PDFExportWriter: TextExportFileWriter {
 /// and language, and, for a file that meets its rules, that it is a PDF/UA-1
 /// file (ISO 14289-1), which is what tools that check accessibility look for.
 enum PDFDocumentMetadata {
+    /// XMP Date permits a year alone, a year and month, a whole day,
+    /// or that day and a time. Never invent a missing day or time zone.
+    private static func isDate(_ value: String) -> Bool {
+        if value.wholeMatch(of: /[0-9]{4}(?:-(?:0[1-9]|1[0-2]))?/) != nil { return true }
+        let parts = value.split(separator: "T", omittingEmptySubsequences: false)
+        guard let day = parts.first, parts.count <= 2,
+              let match = day.wholeMatch(of: /([0-9]{4})-([0-9]{2})-([0-9]{2})/),
+              let year = Int(match.1), let month = Int(match.2), let number = Int(match.3),
+              DateComponents(year: year, month: month, day: number).isValidDate(in: Calendar(identifier: .gregorian))
+        else { return false }
+        guard parts.count == 2, let time = parts.last else { return true }
+        return time.wholeMatch(of: /(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9](?:\.[0-9]+)?)?(?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?/) != nil
+    }
+
     /// Whether a PDF of `book` with the headings `outline` may say it is a
     /// PDF/UA-1 file. The writer sees to the rules of structure itself; these
     /// are the ones that are the book's: it has a title to show, its language
@@ -106,18 +120,19 @@ enum PDFDocumentMetadata {
         /// XMP represents creators and dates as ordered arrays, and the
         /// other Dublin Core lists as unordered ones, even for one value.
         func list(_ name: String, _ values: [String], ordered: Bool = false) {
-            let kind = ordered ? "Seq" : "Bag"
+            let kind = ordered ? "Seq" : "Bag" // l10n: no (RDF container names)
             let items = values.filter(XMLEscaping.hasVisibleText).map { "<rdf:li>\(XMLEscaping.text($0))</rdf:li>" }
             guard !items.isEmpty else { return }
             properties += "<dc:\(name)><rdf:\(kind)>\(items.joined())</rdf:\(kind)></dc:\(name)>\n"
         }
         list("creator", book.authors, ordered: true)
-        list("contributor", book.narrators.filter { !book.authors.contains($0) })
+        let authors = Set(book.authors)
+        list("contributor", book.narrators.filter { !authors.contains($0) })
         if let language = book.knownLanguage { list("language", [language]) }
         if let publisher = book.publisher { list("publisher", [publisher]) }
         // A catalog can say "circa 1900". Only dates that fit the XMP
         // date type belong here. Keep the catalog's own words in the row.
-        if let date = book.publicationDate, date.wholeMatch(of: /[0-9]{4}(-(0[1-9]|1[0-2])(-(0[1-9]|[12][0-9]|3[01]))?)?/) != nil {
+        if let date = book.publicationDate, isDate(date) {
             list("date", [date], ordered: true)
         }
         if meetsAccessibilityStandard(book, outline: outline, everyPictureIsDescribed: everyPictureIsDescribed) {
