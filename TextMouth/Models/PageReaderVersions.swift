@@ -173,7 +173,8 @@ enum PageReaderVersions {
             // is written only where it changed.
             // As in Word 97, WordML, rich text, OpenDocument and slides,
             // the next patch removes Office's localized picture notes (FU118).
-            return equationReaders[format]?.now
+            // After equations, follow Word's own names for its parts (B459).
+            return wordPartsReader.now
         case .rtfd:
             // A rich text package is read as rich text is (below), and from
             // "1.4.0" its attachments too: a picture as a picture, and any
@@ -466,7 +467,9 @@ enum PageReaderVersions {
             // digits or more, which was read as an exponent, and a decimal of
             // more than ten have every digit (FU16).
             // At 1.1.1 the shared writer uses Arabic and Persian digits too (FU127).
-            return "1.1.1"
+            // At 1.1.2 the OpenDocument reader skips hidden groups (B456).
+            // Only a sheet with such a group needs its cells read again.
+            return sheetGroupReader.now
         default:
             return nil
         }
@@ -480,6 +483,11 @@ enum PageReaderVersions {
         .docx: ("1.6.1", "1.6.2"), .odt: ("1.3.1", "1.3.2"), .slides: ("1.1.1", "1.1.2"),
         .kfx: ("1.0.0", "1.0.1"), .mobi: ("1.1.5", "1.1.6"),
     ]
+
+    /// Only the source can say whether text came from a differently named
+    /// part in Word or from a hidden group in an OpenDocument spreadsheet.
+    private static let wordPartsReader = (before: "1.6.2", now: "1.6.3")
+    private static let sheetGroupReader = (before: "1.1.1", now: "1.1.2")
 
     /// EPUB's page reader since it reads a picture's text alternative (B482).
     /// Once only, look in the package: a book without one takes the new stamp.
@@ -686,6 +694,12 @@ enum PageReaderVersions {
         } else if let step = equationReaders[format], version == step.now {
             before = step.before
             isInFile = { EquationSource.contains(in: file, format: format) }
+        } else if format == .docx, version == wordPartsReader.now {
+            before = wordPartsReader.before
+            isInFile = { DOCXParser.usesRenamedParts(at: file) }
+        } else if format == .spreadsheet, version == sheetGroupReader.now {
+            before = sheetGroupReader.before
+            isInFile = { SpreadsheetReader.hasHiddenGroups(in: file) }
         } else {
             return earlierChange(of: book, stamp: stamp, through: version)
         }

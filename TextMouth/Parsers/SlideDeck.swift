@@ -16,6 +16,9 @@ package struct SlideDeck: Equatable {
     package var author = ""
     /// Every slide in the order they are shown, the hidden ones among them.
     package var slides: [Slide] = []
+    /// A listed slide or its text could not be read. The other slides
+    /// still form a readable book, with their original numbers.
+    package var report = ExtractionReport()
     /// Only the equations the reader made for these slides.
     var equations = OfficeEquations()
 }
