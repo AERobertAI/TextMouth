@@ -101,6 +101,27 @@ final class LibraryWindowRouterTests: XCTestCase {
         }
     }
 
+    /// The reader of a book just added waits for a password question, which its window would cover. Up in the other Library
+    /// window, that question is not where the listener is, and the reader opens (FU146).
+    func testAReaderWaitsOnlyForThePasswordAskedInTheListenersWindow() {
+        let harness = RouterHarness()
+        let first = harness.addLibraryWindow(named: "first"), second = harness.addLibraryWindow(named: "second")
+        let library = makeLibrary(knowing: harness)
+        let book = Book(title: "Weir Log", format: .epub, filePath: "/nonexistent/Weir Log.epub", md5Hash: "weir")
+        library.library = Library(books: [book], folders: [])
+        let opened = OpenedBooks(recordingFor: library)
+        harness.keyWindow = first
+        askForAPassword(of: "Sluice Notes", chosenIn: first, in: library)
+        for place in [first, harness.addReaderWindow(named: "reader")] {
+            harness.keyWindow = place
+            library.openReader(afterImportOf: book.id)
+            XCTAssertEqual(opened.ids, [], "It covers the question")
+        }
+        harness.keyWindow = second
+        library.openReader(afterImportOf: book.id)
+        XCTAssertEqual(opened.ids, [book.id])
+    }
+
     /// With the listener in a reader, an alert over a Library window in the Dock would wait unseen: one on screen shows it.
     func testAnAlertPassesOverALibraryWindowInTheDock() {
         /// A window that says it is in the Dock.
