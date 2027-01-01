@@ -136,6 +136,8 @@ write_stubs() {
 #!/bin/bash
 # Stub make for check-selftest.sh: records the call, then imitates a target.
 #   STUB_FAIL_TARGET=<target>   that target prints a compiler-style error and fails
+#   STUB_GENERATIONS=<file>     each call adds to <file> the command that would generate the project, if the sandbox's
+#                               Makefile, asked with REAL_MAKE and -n, runs it for the same target
 #   STUB_CATALOG_UNTIL=<line>   l10n-check goes on until the stubs' log holds
 #                               <line> (10 seconds at most), then says so in
 #                               the log's own "<log>.catalog"
@@ -234,6 +236,9 @@ plant_language_files() {
 
 echo "make $*" >> "$STUB_LOG"
 target=${1:-}
+if [ -n "${STUB_GENERATIONS:-}" ]; then
+  "$REAL_MAKE" -n "$@" | grep -F regenerate-project.py >> "$STUB_GENERATIONS"
+fi
 # The gate removes earlier builds' compiled code before it builds.
 if [ "$target" = build ] && [ -e build/DerivedData/Build ]; then
   echo "make build found build/DerivedData/Build from an earlier build" >> "$STUB_LOG"
@@ -1019,6 +1024,22 @@ profile_cases() {
   expect_report "WARNING: the iPhone app (full build) is more than the $APP_SIZE_WARNING_MB MB limit"
   expect_report "Mac app sizes: light $DEFAULT_APP_TEXT, full 11.0 MB (11,000,000 bytes)"
   expect_report "iPhone app sizes: light $DEFAULT_APP_TEXT, full 35.0 MB (35,000,000 bytes)"
+  end_case
+
+  begin_case "one check generates the project once, in a comparison too, and a target run by itself generates it"
+  copy_makefile
+  local arguments generations target
+  for arguments in --without-tests --compare-sizes; do
+    : > "$sandbox/generations.log"
+    run_gate REAL_MAKE="$REAL_MAKE" STUB_GENERATIONS="$sandbox/generations.log" -- "$arguments"
+    expect_status 0
+    generations=$(grep -c . "$sandbox/generations.log")
+    [[ $generations == 1 ]] || problem "the check with $arguments generated the project $generations times"
+  done
+  for target in resolve-packages build ios-size; do
+    output=$(cd "$sandbox" && "$REAL_MAKE" -n "$target" 2>&1)
+    expect_report "regenerate-project.py"
+  done
   end_case
 
   begin_case "the other profile has the same strict size limit"
