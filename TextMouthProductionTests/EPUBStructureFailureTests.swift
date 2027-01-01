@@ -543,6 +543,85 @@ final class EPUBStructureFailureTests: XCTestCase {
         XCTAssertEqual(plate.chapter.pages.map(\.label), ["8", "9"])
     }
 
+    /// A JPEG and its Word alternative both exist. The text reader and
+    /// the narration must reach the XHTML that follows them (B488).
+    func testOfficePackageInFallbackChainLeadsToNarratedXHTML() throws {
+        let wordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        let package = Self.packageDocument(
+            spine: #"<itemref idref="ch1"/><itemref idref="plate"/>"#,
+            items: """
+            <item id="plate" href="plate.jpg" media-type="image/jpeg" fallback="word"/>
+            <item id="word" href="plate.docx" media-type="\(wordType)" fallback="description"/>
+            <item id="description" href="plate.xhtml" media-type="application/xhtml+xml" media-overlay="read"/>
+            <item id="read" href="read.smil" media-type="application/smil+xml"/>
+            """
+        )
+        // Use compressed Word bytes, since an absent member would be
+        // passed over even if mistaken for a supported document.
+        let document = docxDocumentXML(docxParagraph(docxRun("The Word version.")))
+        let word = try makeTemporaryZip(
+            prefix: "EPUBOfficeFallback", entries: [DOCXParser.Part.document: Data(document.utf8)], compressionMethod: .deflate
+        )
+        defer { try? FileManager.default.removeItem(at: word) }
+        let text = NarratedEPUBFixture.xhtml("<p id=\"tie\">\(Self.secondChapterWords)</p>")
+        let overlay = NarratedEPUBFixture.smil(
+            #"<par><text src="plate.xhtml#tie"/><audio src="read.wav" clipBegin="0s" clipEnd="1s"/></par>"#
+        )
+        let epub = try makeEPUB(container: Self.container(), packageDocument: package, extras: [
+            TestZIPEntry("OEBPS/plate.jpg", Data([0xFF, 0xD8, 0xFF, 0xD9])),
+            TestZIPEntry("OEBPS/plate.docx", try Data(contentsOf: word)),
+            TestZIPEntry("OEBPS/plate.xhtml", Data(text.utf8)),
+            TestZIPEntry("OEBPS/read.smil", Data(overlay.utf8)),
+            TestZIPEntry("OEBPS/read.wav", Data("unused audio".utf8))
+        ])
+
+        let book = try EPUBParser.prepareBook(url: epub)
+        XCTAssertEqual(book.report, ExtractionReport(container: EPUBParser.bookNameInMessages, chapterCount: 2))
+        XCTAssertEqual(book.chapters.map(\.path), ["OEBPS/ch1.xhtml", "OEBPS/plate.xhtml"])
+        XCTAssertEqual(book.chapters.last?.chapter.text, Self.secondChapterWords)
+        let narration = try EPUBNarration(ofBookAt: epub, title: book.title)
+        XCTAssertEqual(narration.phrases.flatMap(\.passages).map(\.text), [Self.secondChapterWords])
+    }
+
+    /// Plain HTML, XML and subtypes ending in +xml still take precedence
+    /// over their alternatives, even in the image family (B488).
+    func testMarkupTypesIncludingSVGStayInReadingOrder() throws {
+        let types = ["Text/HTML; charset=utf-8", "text/xml", "application/xml", "application/example+XML", "image/svg+xml"]
+        let items = types.enumerated().map { index, type in
+            #"<item id="p\#(index)" href="part\#(index)" media-type="\#(type)" fallback="ch1"/>"#
+        }
+        let spine = types.indices.map { #"<itemref idref="p\#($0)"/>"# }
+        let files = types.enumerated().map { index, type in
+            let svg = #"<svg xmlns="http://www.w3.org/2000/svg"><text>Whipping</text></svg>"#
+            let text = type == "image/svg+xml" ? svg : Self.secondChapter
+            return TestZIPEntry("OEBPS/part\(index)", Data(text.utf8))
+        }
+        let package = Self.packageDocument(spine: spine.joined(), items: items.joined())
+        let epub = try makeEPUB(container: Self.container(), packageDocument: package, extras: files)
+
+        let book = try EPUBParser.prepareBook(url: epub)
+        XCTAssertEqual(book.chapters.map(\.path), files.map(\.path))
+        XCTAssertEqual(book.report, ExtractionReport(container: EPUBParser.bookNameInMessages, chapterCount: types.count))
+    }
+
+    /// A subtype containing "html" also needs a real text alternative.
+    /// Without one the report names the unsupported file, even if its
+    /// bytes could pass for markup.
+    func testHTMLWithinAnUnrelatedSubtypeDoesNotMakeAChapter() throws {
+        let package = Self.packageDocument(
+            spine: #"<itemref idref="ch1"/><itemref idref="other"/>"#,
+            items: #"<item id="other" href="other.bin" media-type="application/x-html-cache"/>"#
+        )
+        let epub = try makeEPUB(container: Self.container(), packageDocument: package, extras: [
+            TestZIPEntry("OEBPS/other.bin", Data(Self.secondChapter.utf8))
+        ])
+        let book = try EPUBParser.prepareBook(url: epub)
+        XCTAssertEqual(book.chapters.map(\.path), ["OEBPS/ch1.xhtml"])
+        XCTAssertEqual(book.report.omissions, [
+            ExtractionOmission(chapterNumber: 2, member: "OEBPS/other.bin", reason: .unsupportedMediaType("application/x-html-cache"))
+        ])
+    }
+
     /// Reaching a readable item stops the walk even when it offers a
     /// further version. Sharing part of a chain does not merge entries,
     /// including repetitions with different linear flags.
