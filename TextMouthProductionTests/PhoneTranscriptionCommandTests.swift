@@ -173,6 +173,49 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
         #endif
     }
 
+    // MARK: - Offers After an Import
+
+    /// Two offers can be answered in the import sheet before it ever
+    /// closes. A second dismissal callback must not consume the next one.
+    func testEachAcceptedOfferOpensOnceInOrderAfterTheQuestions() async throws {
+        let first = audiobook("Deposits")
+        let second = audiobook("Withdrawals")
+        let library = PhoneLibraryFixture.model(books: [first, second])
+        let hub = PhoneTranscriptionHub(center: TranscriptionJobCenter(), editor: PhoneFileEditorHub())
+        hub.refreshTranscribed = { _ in }
+        hub.listen(to: library)
+        // A book that left between acceptance and dismissal cannot hold up
+        // the books still in the Library.
+        library.acceptedTranscriptionOffers.send(TranscriptionOfferAcceptance(bookID: UUID(), origin: nil))
+        for book in [first, second] {
+            library.importDecisions.enqueue(TranscriptionOffers.question(for: book, request: ImportRequest()))
+        }
+        for _ in [first, second] {
+            let decision = try XCTUnwrap(library.importDecisions.current)
+            XCTAssertTrue(library.answerImportDecision(decision.id, with: .transcribe).succeeded)
+            hub.showAcceptedOffer(in: library, questionWaiting: true)
+            await waitForMainQueueTurnAsync()
+            XCTAssertNil(hub.presenter.sheet)
+        }
+        for book in [first, second] {
+            hub.showAcceptedOffer(in: library, questionWaiting: false)
+            hub.showAcceptedOffer(in: library, questionWaiting: false)
+            await waitForMainQueueTurnAsync()
+            let sheet = try XCTUnwrap(hub.presenter.sheet)
+            XCTAssertEqual(sheet.book?.id, book.id)
+            XCTAssertTrue(sheet.startsAtOnce)
+            // A callback while the sheet already shows must wait too.
+            hub.showAcceptedOffer(in: library, questionWaiting: false)
+            await waitForMainQueueTurnAsync()
+            XCTAssertTrue(hub.presenter.sheet === sheet)
+            sheet.close()
+            hub.presentationClosed()
+        }
+        hub.showAcceptedOffer(in: library, questionWaiting: false)
+        await waitForMainQueueTurnAsync()
+        XCTAssertNil(hub.presenter.sheet)
+    }
+
     // MARK: - The One Alert
 
     /// The question and the permission it gives describe one read, even

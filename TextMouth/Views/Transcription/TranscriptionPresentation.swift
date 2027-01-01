@@ -68,6 +68,9 @@ struct TranscriptionNotice: Identifiable, Equatable {
 final class TranscriptionPresenter: ObservableObject {
     /// The Transcribe Audio sheet showing, or nil.
     @Published var sheet: TranscriptionSheetModel?
+    /// The listener can accept several offers in one import sheet. Keep
+    /// each for this window until its own Transcribe Audio sheet can open.
+    private var acceptedOfferBookIDs: ArraySlice<UUID> = []
     /// The Clean Up sheet showing, or nil.
     @Published var cleanup: TranscriptCleanupSheetModel?
     /// The confirmation before deleting a transcript, while it shows.
@@ -146,6 +149,31 @@ final class TranscriptionPresenter: ObservableObject {
         guard let bookID = askedBookID.withLock({ $0 }) else { return }
         Task { @MainActor in
             TranscriptAttachments.shared.end(bookID)
+        }
+    }
+
+    /// Take an answer even while another question or sheet is on screen.
+    func acceptOffer(_ acceptance: TranscriptionOfferAcceptance) {
+        acceptedOfferBookIDs.append(acceptance.bookID)
+    }
+
+    /// Let the closing sheet go first. Check again on the presentation
+    /// turn, so two dismissals cannot spend two answers on one sheet.
+    /// Skip books removed in the meantime, looking each up where it is now.
+    func showAcceptedOffer(
+        in library: LibraryViewModel, window: PlatformWindow?,
+        presenting: @escaping @MainActor (UUID) -> Void = { _ in }
+    ) {
+        guard !acceptedOfferBookIDs.isEmpty else { return }
+        DispatchQueue.main.async { [weak self, weak library, weak window] in
+            guard let self, let library, library.importDecisions.isEmpty, !isShowingAny else { return }
+            while let bookID = acceptedOfferBookIDs.popFirst() {
+                if acceptedOfferBookIDs.isEmpty { acceptedOfferBookIDs = [] }
+                guard let book = library.bookByID(bookID) else { continue }
+                presenting(bookID)
+                transcribe([book], library: library, window: window, startsAtOnce: true)
+                return
+            }
         }
     }
 
@@ -688,10 +716,17 @@ struct LibraryTranscriptionSupport: ViewModifier {
         content
             .modifier(TranscriptionPresentation(presenter: presenter))
             .onReceive(library.acceptedTranscriptionOffers) { acceptance in
-                // The offer's own sheet, pressing Transcribe for the user
-                // once it can: the same process as the command's.
-                guard Self.asks(acceptance, in: hostWindow), let book = library.bookByID(acceptance.bookID) else { return }
-                presenter.transcribe([book], library: library, window: hostWindow, startsAtOnce: true)
+                guard Self.asks(acceptance, in: hostWindow) else { return }
+                presenter.acceptOffer(acceptance)
+                presenter.showAcceptedOffer(in: library, window: hostWindow)
+            }
+            // The final answer can be Not Now. Let earlier yeses through
+            // once the questions end, then one after each dialog closes.
+            .onReceive(library.$importDecisions) { questions in
+                if questions.isEmpty { presenter.showAcceptedOffer(in: library, window: hostWindow) }
+            }
+            .onChange(of: presenter.isShowingAny) { _, showing in
+                if !showing { presenter.showAcceptedOffer(in: library, window: hostWindow) }
             }
             // The rows' facts their packages hold: which audiobooks have a
             // transcript (FR05), and which play a folder of tracks, whose
