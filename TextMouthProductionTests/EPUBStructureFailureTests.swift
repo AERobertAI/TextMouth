@@ -504,6 +504,202 @@ final class EPUBStructureFailureTests: XCTestCase {
         )
     }
 
+    // MARK: - Manifest Fallbacks (B442)
+
+    /// The second spine item is a JPEG, but its accessible version is
+    /// XHTML in another folder. The contents link names the JPEG and
+    /// the page list names both versions of the document.
+    func testSpineImageReadsItsTextAlternativeOnceWithNavigation() throws {
+        let package = Self.packageDocument(
+            spine: #"<itemref idref="ch1"/><itemref idref="plate"/>"#,
+            items: """
+            <item id="plate" href="plate.jpg" media-type="image/jpeg" fallback="words"/>
+            <item id="words" href="Text/plate.xhtml" media-type="application/xhtml+xml"/>
+            <item id="toc" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+            """
+        )
+        let text = "<html><body><p>Cut the twine.</p><p id=\"tie\">\(Self.secondChapterWords)</p></body></html>"
+        let nav = """
+        <html xmlns:epub="http://www.idpf.org/2007/ops"><body>
+        <nav epub:type="toc"><ol><li><a href="plate.jpg">Whipping</a></li></ol></nav>
+        <nav epub:type="page-list"><ol><li><a href="plate.jpg">8</a></li>
+        <li><a href="Text/plate.xhtml#tie">9</a></li></ol></nav>
+        </body></html>
+        """
+        let epub = try makeEPUB(container: Self.container(), packageDocument: package, extras: [
+            TestZIPEntry("OEBPS/plate.jpg", Data([0xFF, 0xD8, 0xFF, 0xD9])),
+            TestZIPEntry("OEBPS/Text/plate.xhtml", Data(text.utf8)),
+            TestZIPEntry("OEBPS/nav.xhtml", Data(nav.utf8))
+        ])
+
+        let book = try EPUBParser.prepareBook(url: epub)
+        let paths = ["OEBPS/ch1.xhtml", "OEBPS/Text/plate.xhtml"]
+        XCTAssertEqual(book.report, ExtractionReport(container: EPUBParser.bookNameInMessages, chapterCount: 2))
+        XCTAssertEqual(book.chapters.map(\.path), paths)
+        XCTAssertEqual(try EPUBPictures(url: epub).firstDocumentOfEachFolder(), paths)
+        XCTAssertEqual(try EPUBParser.parse(url: epub).chapters.map(\.title), ["Splicing", "Whipping"])
+        let plate = try XCTUnwrap(book.chapters.last)
+        XCTAssertTrue(plate.chapter.text.contains(Self.secondChapterWords))
+        XCTAssertEqual(plate.chapter.pages.map(\.label), ["8", "9"])
+    }
+
+    /// A JPEG and its Word alternative both exist. The text reader and
+    /// the narration must reach the XHTML that follows them (B488).
+    func testOfficePackageInFallbackChainLeadsToNarratedXHTML() throws {
+        let wordType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        let package = Self.packageDocument(
+            spine: #"<itemref idref="ch1"/><itemref idref="plate"/>"#,
+            items: """
+            <item id="plate" href="plate.jpg" media-type="image/jpeg" fallback="word"/>
+            <item id="word" href="plate.docx" media-type="\(wordType)" fallback="description"/>
+            <item id="description" href="plate.xhtml" media-type="application/xhtml+xml" media-overlay="read"/>
+            <item id="read" href="read.smil" media-type="application/smil+xml"/>
+            """
+        )
+        // Use compressed Word bytes, since an absent member would be
+        // passed over even if mistaken for a supported document.
+        let document = docxDocumentXML(docxParagraph(docxRun("The Word version.")))
+        let word = try makeTemporaryZip(
+            prefix: "EPUBOfficeFallback", entries: [DOCXParser.Part.document: Data(document.utf8)], compressionMethod: .deflate
+        )
+        defer { try? FileManager.default.removeItem(at: word) }
+        let text = NarratedEPUBFixture.xhtml("<p id=\"tie\">\(Self.secondChapterWords)</p>")
+        let overlay = NarratedEPUBFixture.smil(
+            #"<par><text src="plate.xhtml#tie"/><audio src="read.wav" clipBegin="0s" clipEnd="1s"/></par>"#
+        )
+        let epub = try makeEPUB(container: Self.container(), packageDocument: package, extras: [
+            TestZIPEntry("OEBPS/plate.jpg", Data([0xFF, 0xD8, 0xFF, 0xD9])),
+            TestZIPEntry("OEBPS/plate.docx", try Data(contentsOf: word)),
+            TestZIPEntry("OEBPS/plate.xhtml", Data(text.utf8)),
+            TestZIPEntry("OEBPS/read.smil", Data(overlay.utf8)),
+            TestZIPEntry("OEBPS/read.wav", Data("unused audio".utf8))
+        ])
+
+        let book = try EPUBParser.prepareBook(url: epub)
+        XCTAssertEqual(book.report, ExtractionReport(container: EPUBParser.bookNameInMessages, chapterCount: 2))
+        XCTAssertEqual(book.chapters.map(\.path), ["OEBPS/ch1.xhtml", "OEBPS/plate.xhtml"])
+        XCTAssertEqual(book.chapters.last?.chapter.text, Self.secondChapterWords)
+        let narration = try EPUBNarration(ofBookAt: epub, title: book.title)
+        XCTAssertEqual(narration.phrases.flatMap(\.passages).map(\.text), [Self.secondChapterWords])
+    }
+
+    /// Plain HTML, XML and subtypes ending in +xml still take precedence
+    /// over their alternatives, even in the image family (B488).
+    func testMarkupTypesIncludingSVGStayInReadingOrder() throws {
+        let types = ["Text/HTML; charset=utf-8", "text/xml", "application/xml", "application/example+XML", "image/svg+xml"]
+        let items = types.enumerated().map { index, type in
+            #"<item id="p\#(index)" href="part\#(index)" media-type="\#(type)" fallback="ch1"/>"#
+        }
+        let spine = types.indices.map { #"<itemref idref="p\#($0)"/>"# }
+        let files = types.enumerated().map { index, type in
+            let svg = #"<svg xmlns="http://www.w3.org/2000/svg"><text>Whipping</text></svg>"#
+            let text = type == "image/svg+xml" ? svg : Self.secondChapter
+            return TestZIPEntry("OEBPS/part\(index)", Data(text.utf8))
+        }
+        let package = Self.packageDocument(spine: spine.joined(), items: items.joined())
+        let epub = try makeEPUB(container: Self.container(), packageDocument: package, extras: files)
+
+        let book = try EPUBParser.prepareBook(url: epub)
+        XCTAssertEqual(book.chapters.map(\.path), files.map(\.path))
+        XCTAssertEqual(book.report, ExtractionReport(container: EPUBParser.bookNameInMessages, chapterCount: types.count))
+    }
+
+    /// A subtype containing "html" also needs a real text alternative.
+    /// Without one the report names the unsupported file, even if its
+    /// bytes could pass for markup.
+    func testHTMLWithinAnUnrelatedSubtypeDoesNotMakeAChapter() throws {
+        let package = Self.packageDocument(
+            spine: #"<itemref idref="ch1"/><itemref idref="other"/>"#,
+            items: #"<item id="other" href="other.bin" media-type="application/x-html-cache"/>"#
+        )
+        let epub = try makeEPUB(container: Self.container(), packageDocument: package, extras: [
+            TestZIPEntry("OEBPS/other.bin", Data(Self.secondChapter.utf8))
+        ])
+        let book = try EPUBParser.prepareBook(url: epub)
+        XCTAssertEqual(book.chapters.map(\.path), ["OEBPS/ch1.xhtml"])
+        XCTAssertEqual(book.report.omissions, [
+            ExtractionOmission(chapterNumber: 2, member: "OEBPS/other.bin", reason: .unsupportedMediaType("application/x-html-cache"))
+        ])
+    }
+
+    /// Reaching a readable item stops the walk even when it offers a
+    /// further version. Sharing part of a chain does not merge entries,
+    /// including repetitions with different linear flags.
+    func testFallbackChainsKeepPrimaryDocumentsAndExplicitRepetitions() throws {
+        let package = Self.packageDocument(
+            spine: """
+            <itemref idref="scan"/><itemref idref="ch1"/><itemref idref="plate" linear="no"/>
+            <itemref idref="scan"/><itemref idref="ch2"/>
+            """,
+            items: """
+            <item id="scan" href="scan.pdf" media-type="application/pdf" fallback="plate"/>
+            <item id="plate" href="plate.jpg" media-type="image/jpeg" fallback="ch2"/>
+            <item id="ch2" href="ch2.xhtml" media-type="Application/XHTML+XML; charset=utf-8" fallback="ch1"/>
+            """
+        )
+        let epub = try makeEPUB(container: Self.container(), packageDocument: package, extras: [
+            TestZIPEntry("OEBPS/ch2.xhtml", Data(Self.secondChapter.utf8))
+        ])
+
+        let paths = ["ch2", "ch1", "ch2", "ch2", "ch2"].map { "OEBPS/\($0).xhtml" }
+        let book = try EPUBParser.prepareBook(url: epub)
+        XCTAssertEqual(book.chapters.map(\.path), paths)
+        XCTAssertEqual(book.report, ExtractionReport(container: EPUBParser.bookNameInMessages, chapterCount: paths.count))
+        let (archive, path, data) = try EPUBParser.openPackage(at: epub)
+        let order = EPUBParser.readingOrderPaths(archive: archive, opfPath: path, opfData: data)
+        XCTAssertEqual(order.map(\.path), paths)
+        XCTAssertEqual(order.map(\.linear), [true, true, false, true, true])
+    }
+
+    /// A missing file need not lose a chapter when the manifest offers
+    /// another document. A protected one still stops the whole import.
+    func testMissingDocumentCanUseItsFallbackButProtectionStillStopsReading() throws {
+        let package = Self.packageDocument(
+            spine: #"<itemref idref="ch2"/>"#,
+            items: #"<item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml" fallback="ch1"/>"#
+        )
+        let epub = try makeEPUB(container: Self.container(), packageDocument: package)
+        let book = try EPUBParser.prepareBook(url: epub)
+        XCTAssertEqual(book.chapters.map(\.path), ["OEBPS/ch1.xhtml"])
+        XCTAssertTrue(book.report.isComplete)
+
+        let protected = try encryptionBook(
+            Self.encrypted("OEBPS/ch2.xhtml"), packageDocument: package,
+            extras: [TestZIPEntry("OEBPS/ch2.xhtml", Self.ciphertext)]
+        )
+        XCTAssertThrowsError(try EPUBParser.prepareBook(url: protected)) { error in
+            XCTAssertEqual(Thrown(error), .copyProtected)
+        }
+    }
+
+    /// A loop, an unsupported chain and an unknown ID each give one
+    /// omission in spine order. A resource alone remains uncounted.
+    func testUnusableFallbacksReportEachLostChapterOnce() throws {
+        let package = Self.packageDocument(
+            spine: """
+            <itemref idref="ch1"/><itemref idref="plate"/><itemref idref="scan"/>
+            <itemref idref="notes"/><itemref idref="index"/><itemref idref="cover"/>
+            """,
+            items: """
+            <item id="plate" href="plate.jpg" media-type="image/jpeg" fallback="scan"/>
+            <item id="scan" href="scan.pdf" media-type="application/pdf" fallback="plate"/>
+            <item id="notes" href="notes.txt" media-type="text/plain" fallback="cover"/>
+            <item id="index" href="index.png" media-type="image/png" fallback="missing"/>
+            <item id="cover" href="cover.jpg" media-type="image/jpeg"/>
+            """
+        )
+        let epub = try makeEPUB(container: Self.container(), packageDocument: package)
+        let book = try EPUBParser.prepareBook(url: epub)
+        XCTAssertEqual(book.chapters.map(\.path), ["OEBPS/ch1.xhtml"])
+        XCTAssertEqual(book.report.chapterCount, 5)
+        XCTAssertEqual(book.report.omissions, [
+            ExtractionOmission(chapterNumber: 2, member: "OEBPS/plate.jpg", reason: .unsupportedMediaType("image/jpeg")),
+            ExtractionOmission(chapterNumber: 3, member: "OEBPS/scan.pdf", reason: .unsupportedMediaType("application/pdf")),
+            ExtractionOmission(chapterNumber: 4, member: "OEBPS/notes.txt", reason: .unsupportedMediaType("text/plain")),
+            ExtractionOmission(chapterNumber: 5, member: "missing", reason: .unlistedItem)
+        ])
+    }
+
     // MARK: - Assertions
 
     /// The sentence `missingOPF` gives.

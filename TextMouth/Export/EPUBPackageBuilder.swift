@@ -489,7 +489,9 @@ package struct EPUBPackageBuilder {
             "<dc:identifier id=\"book-id\">\(XMLEscaping.text(EPUBExportWriter.identifier(of: book)))</dc:identifier>",
             "<dc:title>\(XMLEscaping.text(bookName))</dc:title>",
         ]
-        if let author = book.author, let creator = Self.name(author) {
+        // One creator per author lets another reader recover name boundaries.
+        for author in book.authors {
+            guard let creator = Self.name(author) else { continue }
             lines.append("<dc:creator>\(XMLEscaping.text(creator))</dc:creator>")
         }
         lines.append("<dc:language>\(languageTag)</dc:language>")

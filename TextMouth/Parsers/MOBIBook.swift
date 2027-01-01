@@ -26,6 +26,9 @@ package struct MOBIBook {
         package var author: String
         /// The language (EXTH 524), such as "en"; nil when it names none.
         package var language: String?
+        /// The separate author fields, when the file supplied several.
+        /// A single display string with commas is never taken apart.
+        package var details = NamedDetails()
     }
 
     /// One part of the book's text, as HTML.
@@ -299,10 +302,13 @@ package struct MOBIBook {
         let language = headersInOrder.lazy
             .map { cleaned($0.exthText(MOBIHeaders.EXTHType.language) ?? "") }
             .first { !$0.isEmpty } ?? ""
+        var details = NamedDetails()
+        let names = details.setAuthors(authors)
         return Metadata(
             title: title,
-            author: authors.joined(separator: ", "),
-            language: language.isEmpty ? nil : language
+            author: names.joined(separator: ", "),
+            language: language.isEmpty ? nil : language,
+            details: details
         )
     }
 

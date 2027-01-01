@@ -493,11 +493,16 @@ private struct SyncApplier {
             // An empty register retires an earlier public detail. It
             // must not override the original inside the protected file.
             if shared.detail != nil, book.isProtectedForDisplay {
-                if entry.value == .string("") { appliedKeys.insert(key) }
+                if entry.value == shared.clearedDetail { appliedKeys.insert(key) }
                 continue
             }
+            // An old hand-typed credit can stand alone. Reading the file
+            // on a different device must not add names beside it (B396).
+            if shared.detail == .author, !entry.byHand, book.handEdits?.contains(.author) == true,
+               entry.value != shared.clearedDetail { continue }
             guard shared.value(book) == entry.value || shared.set(entry.value, &book) else { continue }
-            if let detail = shared.detail, entry.byHand, !book.details.editedByHand.contains(detail) {
+            // The primary author's register alone carries its edit note.
+            if let detail = shared.detail, detail != .author, entry.byHand, !book.details.editedByHand.contains(detail) {
                 book.markEditedByHand([detail])
             }
             appliedKeys.insert(key)

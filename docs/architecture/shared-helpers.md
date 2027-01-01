@@ -406,12 +406,15 @@ SpeechService and the iPhone's PhoneAudioSession keep a helper of their own, eac
 LogWriter and TextMouthPaths.logDestination (Services/LogWriter.swift, Services/TextMouthPaths.swift): the one writer of log files, and the one place that decides each line's folder.
 
 ## BookTextSearch
-<!-- id: booktextsearch; keys: regular expression, canonical equivalence, find; src: TextMouth/Search/BookTextSearch.swift, TextMouth/Base/BuildIdentity.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Search/LibrarySearchText.swift -->
+<!-- id: booktextsearch; keys: regular expression, canonical equivalence, find; src: TextMouth/Search/BookTextSearch.swift, TextMouth/Base/Apostrophes.swift, TextMouth/Base/BuildIdentity.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Search/LibrarySearchText.swift -->
 
-BookTextSearch (Search/BookTextSearch.swift): the one matcher of Search in Book and Search Library (BookTextSearch.Matcher), the one context function (contextSnippet, 30 characters each side), and TextSearchOptions (matchCase, isRegularExpression).
-The matcher is NSString's range(of:options:range:) with .caseInsensitive, or none for Match Case, never .literal, so canonically equivalent spellings match; or an NSRegularExpression, case-insensitive unless case must match.
-Matcher.regexMatch(at:in:) is one attempt anchored at a place ([.anchored, .withTransparentBounds, .withoutAnchoringBounds]), which the reader uses to check where a library search's match is.
-BuildIdentity.cacheProducer (Base/BuildIdentity.swift) is the description of the build, version, build number, commit, and date, that ReadingTextCache and LibrarySearchTextStore both key on.
+Search in Book and Search Library share `BookTextSearch.Matcher`, `TextSearchOptions` and `contextSnippet` (30 characters each side).
+`NSString` matches canonically equivalent spellings, ignoring case unless Match Case is on.
+`foldingMarksInWords(includingHyphens:)` treats U+2010, U+2011 and U+2013 as a keyboard hyphen in queries with letters or numbers.
+This keeps UTF-16 offsets intact.
+A mark on its own and a regular expression bypass this step.
+`Matcher.regexMatch(at:in:)` checks the selected result at its exact offset with transparent bounds.
+`ReadingTextCache` and `LibrarySearchTextStore` both key on `BuildIdentity.cacheProducer` (version, build number, commit and date).
 
 ## Safe file and folder deletion
 <!-- id: safe-file-folder-deletion; keys: FolderContents.removeIfEmpty, rmdir, isGone, removeWithFiles, shared package, ejected disk, B253; src: TextMouth/Base/FolderContents.swift, TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/ViewModels/RecentlyDeletedBooks.swift -->

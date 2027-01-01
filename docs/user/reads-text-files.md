@@ -182,6 +182,7 @@ TextMouth reads tar archives (.tar), tar archives compressed with gzip (.tar.gz,
 <!-- id: html-markdown-plain-text-files; keys: line endings, TXT, .md, .html, .htm, TextFileDecoder; src: TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/Parsers/HTMLParser.swift, TextMouth/Parsers/MarkdownParser.swift -->
 
 - TextMouth reads HTML, Markdown, and plain text files, whatever their text encoding and line endings.
+- See [Pronunciation notes and fallback text in EPUB and HTML](what-textmouth-reads.md#pronunciation-notes-and-fallback-text-in-epub-and-html) for what speech and search skip.
 - A web page or EPUB can give an [equation](what-textmouth-reads.md#equations) in MathML.
   You get `x²` for x squared, or the author's alternative text if TextMouth can't read the equation.
 - In plain text, lines with no empty line between them are one paragraph.

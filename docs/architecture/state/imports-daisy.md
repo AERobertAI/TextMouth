@@ -3,6 +3,22 @@
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
+## Authors in a DAISY package
+<!-- id: daisy-package-authors; keys: repeated creator, NCC, OPF, audio manifest, coauthors; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+NCCParser.swift, TextMouth/Services/FileImportService.swift -->
+
+`DublinCoreAuthors` keeps each distinct creator in order, including any commas within a name.
+An OPF supplies authors and creators without roles, or the first named creator if every credit has another role.
+An NCC supplies each `dc:creator`.
+A talking book's row keeps the list at import, but its audio manifest holds only the first name.
+Once converted to audio, the book may need its original package to recover other names.
+
+## Heading and page links in DAISY 2.02
+<!-- id: daisy-ncc-links; keys: NCC, heading label, page number, SMIL, ruby; src: TextMouth/Parsers/DAISYParser+NCCParser.swift, TextMouth/Parsers/HTMLReadingText.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouthModuleTests/DAISYAudioFileTests.swift -->
+
+`DAISY202NCCParser` skips [elements outside the reading text](text-caches.md#which-html-words-count) when collecting headings and pages.
+It reads each label with `HTMLReadingText.label(of:)` and uses the first link in the reading flow.
+Otherwise a link inside an audio fallback could lead the listener away from the SMIL passage that belongs to the label.
+
 ## DAISY 3 books of several DTBook files
 <!-- id: daisy-3-books-several-dtbook; keys: talking book, NCX, wordless page, reading order, audio clip, WebArchiveReader, SSMLReader, page markers; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Parsers/DocumentHTMLReader.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/SSMLReader.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouthModuleTests/DAISYAudioFileTests.swift -->
 
@@ -101,6 +117,10 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
   What the failed narration's conversion noted in the run (`lacksSound`, `audioNotice`) is dropped, since the text's package holds the whole EPUB (B165).
   Overlays that name no recording, written for a synthesized voice, are no narration, and nothing is told.
 - `EPUBNarration` reads the overlays with `DAISYAudioSMILParser` into phrases: a clip, and the words of the element it reads (`EPUBNarratedDocument`).
+  Each replaced spine entry retains its original overlay ID in case the replacement has no usable clip.
+  A shared overlay plays only once, and its result is reused at later entries.
+  A refused or malformed overlay still stops the narration.
+  A SMIL text link follows the selected document and keeps its fragment.
   A reference out of the book fails the narration, and a clip of a file the book lacks, or holds encrypted, is passed over, its words counted as left out.
 - `readsTheBook` wants half the letters, or no more than 5,000 left out, which is a guess at what title and copyright pages hold.
 - A heading of the navigation starts a section at the first phrase that reads from its place on; one that leads to text nobody reads is left out.

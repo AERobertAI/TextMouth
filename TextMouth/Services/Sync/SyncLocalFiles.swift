@@ -206,12 +206,17 @@ struct SyncLocalFiles: Sendable {
     /// Saves the merge cursors.
     func saveCursors(_ cursors: SyncCursors) throws { try write(cursors, to: cursorsURL) }
 
-    /// The registers, empty before the first merge.
-    func loadRegisters() -> SyncRegisters {
-        let registers = read(SyncRegisters.self, at: registersURL) ?? SyncRegisters()
+    /// Keep a missing or damaged file distinct from valid registers with no entries. Only the latter
+    /// can still vouch for the saved peer cursors (B418).
+    func savedRegisters() -> SyncRegisters? {
+        guard let registers = read(SyncRegisters.self, at: registersURL) else { return nil }
         log(laterItems: registers.laterEntries, in: registersURL)
         return registers
     }
+
+    /// The known entries for callers that don't advance cursors.
+    func loadRegisters() -> SyncRegisters { savedRegisters() ?? SyncRegisters() }
+
     /// Saves the registers.
     func saveRegisters(_ registers: SyncRegisters) throws { try write(registers, to: registersURL) }
 

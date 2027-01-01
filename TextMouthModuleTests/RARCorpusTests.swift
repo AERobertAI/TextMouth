@@ -78,6 +78,7 @@ final class RARCorpusTests: XCTestCase {
         // Last to first, then one in the middle twice: each is unpacked from
         // the start of the run again, and reads the same.
         for index in Array(archive.members.indices.reversed()) + [3, 3, 5, 1] {
+            guard archive.members.indices.contains(index) else { return XCTFail("Missing solid member \(index)") }
             let member = archive.members[index]
             XCTAssertEqual(try archive.contents(ofMemberAt: index, limit: 1 << 20), inOrder[member.name], member.name)
         }
@@ -86,12 +87,15 @@ final class RARCorpusTests: XCTestCase {
     func testAfterAMemberOfASolidRunFailsThoseAfterItAreRefusedWithoutDecodingTheRunAgain() throws {
         var bytes = try RARSamples.bytes("libarchive_solid.rar")
         let sound = try RARSamples.open(volumeBytes: [bytes])
-        XCTAssertEqual(sound.members.count, 7)
+        guard sound.members.count == 7 else { return XCTFail("Expected seven solid members, got \(sound.members.count)") }
         let first = try XCTUnwrap(sound.members[0].blocks.first)
         let second = try XCTUnwrap(sound.members[1].blocks.first)
         // The second member's first block no longer matches its check byte,
         // so the run stops decoding there.
-        bytes[Int(second.offset) + 1] ^= 0xFF
+        guard let offset = Int(exactly: second.offset), bytes.indices.dropLast().contains(offset) else {
+            return XCTFail("Second block has no check byte at offset \(second.offset) plus one")
+        }
+        bytes[offset + 1] ^= 0xFF
         let volume = CountingVolume(data: bytes, watching: first.offset)
         let archive = try RARArchive(volumes: RARVolumeList(volumes: [volume]))
         volume.reads = 0
@@ -119,6 +123,7 @@ final class RARCorpusTests: XCTestCase {
             }
         }
         let archive = try RARSamples.open("libarchive_solid.rar")
+        guard archive.members.indices.contains(3) else { return XCTFail("Missing fourth solid member") }
         assertCancelled(archive, unpacking: 3, "RAR 5")
         // A cancelled import leaves the archive, and its run, readable.
         XCTAssertEqual(try sizes("libarchive_solid.rar")["test6.bin"], 4_096)

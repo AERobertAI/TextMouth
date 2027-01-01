@@ -28,8 +28,10 @@ package struct ParsedFeed: Equatable, Sendable {
     package var siteLink: URL?
     /// What the feed says about itself.
     package var summary: FeedTextSource?
-    /// Who publishes the feed.
-    package var author: String?
+    /// Every publisher named separately, in document order (B390).
+    package var authors: [String]
+    /// The full byline for callers that present the feed as text.
+    package var author: String? { authors.joinedNames }
     /// Whether the feed says it is a serial show (`itunes:type` serial).
     package var isSerial: Bool
     /// The address the feed says it has moved to (`itunes:new-feed-url`).
@@ -63,8 +65,10 @@ package struct ParsedItem: Equatable, Sendable {
     package var enclosure: FeedEnclosure?
     /// How long it plays, in seconds.
     package var duration: TimeInterval?
-    /// Who wrote or presents it.
-    package var author: String?
+    /// Who wrote or presents it, one name per credit (B390).
+    package var authors: [String]
+    /// The full byline for callers that present the item as text.
+    package var author: String? { authors.joinedNames }
     /// Its episode number.
     package var episodeNumber: Int?
     /// Its transcripts.
@@ -481,7 +485,7 @@ package final class FeedDocumentReader {
             title: feedFields.title.map { FeedTextConverter.plainLine($0.text, isHTML: $0.kind == .html) } ?? "",
             siteLink: feedFields.siteLink,
             summary: feedFields.summary ?? feedFields.itunesSummary,
-            author: feedFields.itunesAuthor ?? feedFields.dublinCoreCreator ?? feedFields.atomAuthors.joinedNames,
+            authors: feedFields.authors,
             isSerial: feedFields.isSerial,
             newFeedURL: feedFields.newFeedURL,
             items: items,
@@ -554,15 +558,17 @@ package final class FeedDocumentReader {
         let depth = stack.count
         stack.removeLast()
 
-        if let open = item {
-            if depth == open.depth {
-                if let built = open.fields.build(baseURL: baseURL) {
+        // Keep only the depth here so adding a credit can grow the
+        // stored list in place even when an item names many authors.
+        if let itemDepth = item?.depth {
+            if depth == itemDepth {
+                if let built = item?.fields.build(baseURL: baseURL) {
                     items.append(built)
                 }
                 item = nil
-            } else if depth == open.depth + 1 {
+            } else if depth == itemDepth + 1 {
                 endItemChild(name, text: value)
-            } else if depth == open.depth + 2, name.local == "name", isAtom, stack.last?.local == "author" {
+            } else if depth == itemDepth + 2, name.local == "name", isAtom, stack.last?.local == "author" {
                 item?.fields.atomAuthors.append(value.trimmingCharacters(in: .whitespacesAndNewlines))
             }
         } else if let parent = stack.last, isFeedLevel(parent) {
@@ -676,13 +682,13 @@ package final class FeedDocumentReader {
         case (coreNamespace, "pubDate") where !isAtom:
             item?.fields.pubDate = FeedDates.date(from: trimmed)
         case (coreNamespace, "author") where !isAtom:
-            item?.fields.rssAuthor = trimmed
+            item?.fields.rssAuthors.append(trimmed)
         case (coreNamespace, "published") where isAtom, (coreNamespace, "issued") where isAtom:
             item?.fields.atomPublished = FeedDates.date(from: trimmed)
         case (coreNamespace, "updated") where isAtom, (coreNamespace, "modified") where isAtom:
             item?.fields.atomUpdated = FeedDates.date(from: trimmed)
         case (FeedNamespace.dublinCore, "creator"):
-            item?.fields.dublinCoreCreator = trimmed
+            item?.fields.dublinCoreCreators.append(trimmed)
         case (FeedNamespace.dublinCore, "date"):
             item?.fields.dublinCoreDate = FeedDates.date(from: trimmed)
         case (FeedNamespace.itunes, "duration"):
@@ -692,7 +698,7 @@ package final class FeedDocumentReader {
         case (FeedNamespace.itunes, "title"):
             item?.fields.itunesTitle = trimmed
         case (FeedNamespace.itunes, "author"):
-            item?.fields.itunesAuthor = trimmed
+            item?.fields.itunesAuthors.append(trimmed)
         default:
             break
         }
@@ -732,9 +738,9 @@ package final class FeedDocumentReader {
         case (coreNamespace, "link") where !isAtom:
             feedFields.siteLink = address(trimmed) ?? feedFields.siteLink
         case (FeedNamespace.itunes, "author"):
-            feedFields.itunesAuthor = trimmed
+            feedFields.itunesAuthors.append(trimmed)
         case (FeedNamespace.dublinCore, "creator"):
-            feedFields.dublinCoreCreator = trimmed
+            feedFields.dublinCoreCreators.append(trimmed)
         case (FeedNamespace.itunes, "type"):
             feedFields.isSerial = trimmed.lowercased() == "serial"
         case (FeedNamespace.itunes, "new-feed-url"):
@@ -904,11 +910,17 @@ private struct FeedFields {
     var siteLink: URL?
     var summary: FeedTextSource?
     var itunesSummary: FeedTextSource?
-    var itunesAuthor: String?
-    var dublinCoreCreator: String?
+    var itunesAuthors: [String] = []
+    var dublinCoreCreators: [String] = []
     var atomAuthors: [String] = []
     var isSerial = false
     var newFeedURL: URL?
+
+    /// Keep the feed's usual preference for the show's iTunes credit.
+    /// Each vocabulary supplies a complete list, never extra authors.
+    var authors: [String] {
+        FeedAuthors.names(in: itunesAuthors, dublinCoreCreators, atomAuthors)
+    }
 }
 
 /// One item's fields as they are read, from every element that can give
@@ -932,9 +944,9 @@ private struct ItemFields {
     var mediaContents: [FeedEnclosure] = []
     var duration: TimeInterval?
     var episodeNumber: Int?
-    var dublinCoreCreator: String?
-    var itunesAuthor: String?
-    var rssAuthor: String?
+    var dublinCoreCreators: [String] = []
+    var itunesAuthors: [String] = []
+    var rssAuthors: [String] = []
     var atomAuthors: [String] = []
     var transcripts: [FeedResource] = []
     var chapters: FeedResource?
@@ -978,12 +990,18 @@ private struct ItemFields {
             published: pubDate ?? dublinCoreDate ?? atomPublished ?? atomUpdated,
             enclosure: enclosure,
             duration: duration,
-            author: dublinCoreCreator ?? itunesAuthor ?? atomAuthors.joinedNames ?? rssAuthor.map(Self.authorName),
+            authors: authors,
             episodeNumber: episodeNumber,
             transcripts: transcripts,
             chapters: chapters,
             position: position
         )
+    }
+
+    /// An item's own creators take precedence over the show's credits.
+    /// Read each RSS address separately so a comma in a name stays there.
+    private var authors: [String] {
+        FeedAuthors.names(in: dublinCoreCreators, itunesAuthors, atomAuthors, rssAuthors.map(Self.authorName))
     }
 
     /// The name in an RSS author, which RSS writes as an address and a name
@@ -995,6 +1013,19 @@ private struct ItemFields {
         }
         let name = author[author.index(after: open)..<close].trimmingCharacters(in: .whitespaces)
         return name.isEmpty ? author : name
+    }
+}
+
+/// The feed formats supply several alternative lists of credits (B401).
+enum FeedAuthors {
+    /// Take the first list with a real name. A placeholder in front of
+    /// actual writers would make the book present all of them as unknown.
+    static func names(in sources: [String]...) -> [String] {
+        for source in sources where !source.isEmpty {
+            let names = NamedDetails.names(source).filter { !AuthorPlaceholder.isUnknownAuthor($0) }
+            if !names.isEmpty { return names }
+        }
+        return []
     }
 }
 

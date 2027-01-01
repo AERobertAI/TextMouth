@@ -22,6 +22,9 @@ import TextMouthParsers
 /// Kept in the row and the record, and left out of both while it holds
 /// nothing. A later TextMouth may add details: this one keeps them too.
 struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
+    /// All the names in file order for a multi-author book (B390). The
+    /// first stays in the old author field too, for sorting and older apps.
+    var authors: [String]?
     /// The values, by field; a field nothing has named is absent.
     private var values: Book.MetadataValues = [:]
     /// The names of the fields the person typed, a later TextMouth's
@@ -37,12 +40,13 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// The details a book's file names; one it leaves empty has no value.
     init(_ named: NamedDetails) {
         values = named.values
+        authors = named.authors
     }
 
     /// These details as a row and a record keep them: nil, which writes
     /// nothing, while they hold nothing.
     var stored: BookDetails? {
-        values.isEmpty && typed.isEmpty && unknownKeys.isEmpty ? nil : self
+        authors == nil && values.isEmpty && typed.isEmpty && unknownKeys.isEmpty ? nil : self
     }
 
     /// The value of `field`, or nil when nothing has named it.
@@ -74,6 +78,7 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
         guard let other else { return self }
         guard stored != nil else { return other }
         var filled = self
+        if filled.authors == nil { filled.authors = other.authors }
         for (field, value) in other.values where self[field] == nil {
             if field == .seriesNumber, let series = self[.series], series != other[.series] { continue }
             filled[field] = value
@@ -88,6 +93,7 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
     func over(_ named: NamedDetails) -> NamedDetails {
         let all = filled(from: BookDetails(named))
         var shown = NamedDetails()
+        shown.authors = all.authors
         shown.series = all[.series] ?? ""
         shown.seriesNumber = all[.seriesNumber] ?? ""
         shown.narrator = all[.narrator] ?? ""
@@ -96,11 +102,11 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
 
     // MARK: - Coding
 
-    /// The key of the list of fields the person typed. Every other key is a
-    /// field's own name.
+    /// The two lists stored beside the individual text fields.
+    private static let authorsKey = AnyCodingKey("authors")
     private static let typedKey = AnyCodingKey("editedByHand")
     /// The names of the stored details that this version knows.
-    private static let knownKeyNames = Set(Book.MetadataField.details.map(\.rawValue) + [typedKey.stringValue])
+    private static let knownKeyNames = Set(Book.MetadataField.details.map(\.rawValue) + [typedKey.stringValue, authorsKey.stringValue])
     /// What stored details hold, for the scan that says whether a file can
     /// hold unknown keys (`StoredKeyScan`).
     static let keySchema = StoredKeySchema(names: knownKeyNames)
@@ -110,6 +116,7 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
     /// whole object as it was (`Book.unreadableFields`).
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: AnyCodingKey.self)
+        authors = try container.decodeIfPresent([String].self, forKey: Self.authorsKey)
         for field in Book.MetadataField.details {
             values[field] = try container.decodeIfPresent(String.self, forKey: AnyCodingKey(field.rawValue))
         }
@@ -123,6 +130,7 @@ struct BookDetails: Codable, Hashable, Sendable, KeepsUnknownKeys {
     func encode(to encoder: Encoder) throws {
         try unknownKeys.write(to: encoder)
         var container = encoder.container(keyedBy: AnyCodingKey.self)
+        try container.encodeIfPresent(authors, forKey: Self.authorsKey)
         for field in Book.MetadataField.details {
             try container.encodeIfPresent(values[field], forKey: AnyCodingKey(field.rawValue))
         }
@@ -151,6 +159,42 @@ enum LibraryRowPreferences {
 // MARK: - What a Row Says of Them
 
 extension Book {
+    /// The editor and older devices can change the first name separately.
+    /// Use the current spelling and keep the other names intact. A cleared
+    /// author must never reveal a list from a previous reading of the file.
+    var authorNames: [String] {
+        Self.authorNames(first: author, listed: details.authors)
+    }
+
+    /// Resolve the same names from a library row or the file's metadata.
+    static func authorNames(first author: String, listed: [String]?) -> [String] {
+        guard !Self.isUnknownAuthor(author) else { return [] }
+        guard let names = listed, names.count > 1 else { return [author] }
+        return [author] + names.dropFirst().filter { $0 != author }
+    }
+
+    /// Use the same localized list for speech, braille and the screen.
+    /// Preserve the placeholder until the caller chooses to show or omit it.
+    static func authorCredit(first: String, listed: [String]?, full: Bool) -> String {
+        guard let listed, listed.count > 1 else { return first }
+        let names = authorNames(first: first, listed: listed)
+        guard names.count > 1 else { return first }
+        return full ? CountWording.list(names) : CountWording.firstNames(names, atMost: 2)
+    }
+
+    /// At most two names and the count of the remaining authors (B390).
+    var briefAuthor: String {
+        Self.authorCredit(first: author, listed: details.authors, full: false)
+    }
+
+    /// A search includes every name, even one the row omits. Keep the old
+    /// single-author search, including its placeholder for a missing name.
+    func matchesAuthor(_ matches: (String) -> Bool) -> Bool {
+        if matches(author) { return true }
+        guard let names = details.authors, !Self.isUnknownAuthor(author) else { return false }
+        return names.dropFirst().contains(where: matches)
+    }
+
     /// The narrator an audiobook's Library row shows and says while rows
     /// show narrators (`shown`, FR121); nil for any other book, for one
     /// that names none, and while they don't, when nothing is looked up.

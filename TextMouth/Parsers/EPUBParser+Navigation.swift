@@ -46,17 +46,21 @@ extension EPUBParser {
     private struct NavigationTargets {
         private var targetsByPath: [String: [NavigationTarget]] = [:]
         private var seenFragmentsByPath: [String: Set<String>] = [:]
+        private let fallbackPaths: [String: String]
 
-        /// The destinations `targets` names.
-        init(_ targets: [NavigationTarget]) {
+        /// Apply the spine's substitutions to both the navigation files
+        /// and any linked contents found later in a chapter.
+        init(_ targets: [NavigationTarget], fallbackPaths: [String: String]) {
+            self.fallbackPaths = fallbackPaths
             add(targets)
         }
 
         /// Add the destinations `targets` names that are not named already.
         mutating func add(_ targets: [NavigationTarget]) {
             for target in targets {
-                guard seenFragmentsByPath[target.path, default: []].insert(target.fragment).inserted else { continue }
-                targetsByPath[target.path, default: []].append(target)
+                let path = fallbackPaths[target.path] ?? target.path
+                guard seenFragmentsByPath[path, default: []].insert(target.fragment).inserted else { continue }
+                targetsByPath[path, default: []].append(target)
             }
         }
 
@@ -92,8 +96,8 @@ extension EPUBParser {
         let hasPageList: Bool
 
         /// The page list `targets`, in the publisher's order.
-        init(_ targets: [PageTarget]) {
-            targetsByPath = Dictionary(grouping: targets, by: \.path)
+        init(_ targets: [PageTarget], fallbackPaths: [String: String]) {
+            targetsByPath = Dictionary(grouping: targets) { fallbackPaths[$0.path] ?? $0.path }
             hasPageList = !targets.isEmpty
         }
 
@@ -144,8 +148,8 @@ extension EPUBParser {
     private enum SpineItemRole {
         /// An HTML or XML document, read as a chapter.
         case document
-        /// A resource the book uses, such as an image or a stylesheet, which
-        /// is not a chapter: it is neither counted nor reported.
+        /// A resource such as an image or a stylesheet. On its own it
+        /// names no chapter, but the book can supply a text alternative.
         case resource
         /// A document of a type that cannot be read as text, such as plain
         /// text or PDF: a chapter that is left out and reported.
@@ -162,8 +166,9 @@ extension EPUBParser {
     /// the other chapters are still read. A document that converts to no
     /// text at all, such as a cover page whose image comes from its
     /// stylesheet, is counted as blank and is not a problem. Resources in
-    /// the spine, such as images, are not chapters. The pictures and the
-    /// contents list a damaged book lost are recorded too (`addLosses`).
+    /// the spine, such as images, are not chapters unless the book gives
+    /// them a fallback. The report also records the pictures and contents
+    /// list a damaged book lost (`addLosses`).
     ///
     /// With `includesPages` the book's pages are written as page markers
     /// (PG05): those its page list names, or else its page-break elements,
@@ -188,10 +193,11 @@ extension EPUBParser {
     ) throws -> (chapters: [PreparedChapter], report: ExtractionReport) {
         // Prefer EPUB 3 navigation, then the declared NCX, then visible contents.
         let listedTargets = readNavigation(archive: archive, opfPath: opfPath, opfData: opfData)
-        var navigation = NavigationTargets(listedTargets)
+        var navigation = NavigationTargets(listedTargets, fallbackPaths: opfData.fallbackPaths)
         // The page list is read only when pages are wanted.
         let pageTargets = PageTargets(
-            includesPages ? readPageList(archive: archive, opfPath: opfPath, opfData: opfData) : []
+            includesPages ? readPageList(archive: archive, opfPath: opfPath, opfData: opfData) : [],
+            fallbackPaths: opfData.fallbackPaths
         )
         var documents: [SpineDocument] = []
         var report = ExtractionReport(container: bookNameInMessages)
@@ -206,7 +212,9 @@ extension EPUBParser {
                 continue
             }
             let role = spineRole(ofMediaType: item.mediaType)
-            guard role != .resource else { continue }
+            // A resource still here despite a declared alternative has
+            // exhausted its chain. Report that lost chapter once (B442).
+            guard role != .resource || item.fallback != nil else { continue }
             report.chapterCount += 1
 
             let path = archivePath(of: item.href, opfPath: opfPath)
@@ -318,12 +326,15 @@ extension EPUBParser {
     }
 
     /// The role of a spine item whose declared media type is `mediaType`.
-    /// HTML and XML types are documents, as they always were; images, sound,
-    /// video, fonts, stylesheets, and scripts are resources; anything else
-    /// is a document that cannot be read.
+    /// Match HTML and XML by MIME essence or structured syntax suffix
+    /// (WHATWG MIME Sniffing, §4.6). An Office ZIP has "openxmlformats" in
+    /// its subtype but holds no markup at the top level (B488). Check
+    /// "+xml" before the resource families so SVG remains a document.
     private static func spineRole(ofMediaType mediaType: String) -> SpineItemRole {
         let essence = essence(ofMediaType: mediaType)
-        if essence.contains("html") || essence.contains("xml") { return .document }
+        if essence == "text/html" || essence == "text/xml" || essence == "application/xml" || essence.hasSuffix("+xml") {
+            return .document
+        }
 
         let resourceFamilies = ["image/", "audio/", "video/", "font/", "application/font-", "application/x-font"]
         let resourceTypes: Set<String> = [
@@ -334,6 +345,55 @@ extension EPUBParser {
             return .resource
         }
         return .unsupportedDocument
+    }
+
+    /// Use the first supported document in each manifest fallback chain
+    /// (EPUB Reading Systems 3.3, §§5.4–5.5). Replace IDs in place so every
+    /// explicit occurrence keeps its number and its own linear flag.
+    ///
+    /// An ID is visited once for the whole book. Reaching it again either
+    /// reuses its known destination or ends a cycle or a dead end. Walking
+    /// iteratively bounds the stack even for a long chain, and remembering
+    /// shared tails keeps the work linear in the manifest and spine.
+    static func resolveSpineFallbacks(in package: inout OPFData, opfPath: String, archive: IndexedArchive) {
+        var visited = Set<String>()
+        var destinations: [String: String] = [:]
+        for (index, primary) in package.spineItemRefs.enumerated() {
+            guard package.manifest[primary]?.fallback != nil else { continue }
+            var id = primary
+            var chain: [String] = []
+            while visited.insert(id).inserted {
+                guard let item = package.manifest[id] else {
+                    // Keep the unlisted ID for the usual missing-item report.
+                    destinations[id] = id
+                    break
+                }
+                if spineRole(ofMediaType: item.mediaType) == .document,
+                   item.fallback == nil || archive.file(at: archivePath(of: item.href, opfPath: opfPath)) != nil {
+                    destinations[id] = id
+                    break
+                }
+                guard let next = item.fallback, !next.isEmpty else { break }
+                chain.append(id)
+                id = next
+            }
+            // With no supported version, keep the primary for its diagnostic.
+            guard let selected = destinations[id] else { continue }
+            // A missing chapter's recording can still play. Keep it per
+            // occurrence, including when another entry resolved this chain.
+            if selected != primary, let overlay = package.manifest[primary]?.mediaOverlay, !overlay.isEmpty {
+                package.originalOverlays[index] = overlay
+            }
+            package.spineItemRefs[index] = selected
+            guard !chain.isEmpty else { continue }
+            let target = package.manifest[selected].map { archivePath(of: $0.href, opfPath: opfPath) }
+            for alternate in chain {
+                destinations[alternate] = selected
+                if let target, let original = package.manifest[alternate] {
+                    package.fallbackPaths[archivePath(of: original.href, opfPath: opfPath)] = target
+                }
+            }
+        }
     }
 
     /// Read the spine document at `path`, the `number`th in reading order,
@@ -600,11 +660,11 @@ extension EPUBParser {
             guard let html = try? extractString(archive: archive, path: path),
                   let doc = try? MarkupGuard.parse(html) else { continue }
             for list in pageListContainers(in: doc) {
-                for link in elements(in: list, pruning: { _ in false }) where link.tagName() == "a" {
+                for link in elements(in: list, pruning: isUnread) where link.tagName() == "a" {
                     guard link.hasAttr("href") else { continue }
                     entryCount += 1
                     let href = (try? link.attr("href")) ?? ""
-                    let text = (try? link.text()) ?? ""
+                    let text = HTMLReadingText.label(of: link)
                     if let target = pageTarget(
                         href: href, labels: [text], entryID: link.id(), ordinal: entryCount, relativeTo: path
                     ) {
@@ -650,6 +710,7 @@ extension EPUBParser {
         var lists: [Element] = []
         var stack = childElementsLastFirst(of: node)
         while let element = stack.popLast() {
+            guard !isUnread(element) else { continue }
             if PublicationSemantics.isPageList(element) {
                 lists.append(element)
             } else {
@@ -759,9 +820,10 @@ extension EPUBParser {
 
     /// EPUB 3 TOCs are `nav` elements typed `toc` (or given the `doc-toc` role).
     /// They remain navigation data even when hidden from the rendered page
-    /// (EPUB 3.3 §7.5), so only page lists and landmarks are pruned here.
+    /// (EPUB 3.3 §7.5). A TOC in a template or media fallback, however,
+    /// belongs to neither the book's navigation nor the reading text.
     private static func tableOfContentsNavigations(in node: Node) -> [Element] {
-        elements(in: node, pruning: PublicationSemantics.isSupplementaryNavigation).filter {
+        elements(in: node, pruning: { isUnread($0) || PublicationSemantics.isSupplementaryNavigation($0) }).filter {
             $0.tagName() == "nav" && PublicationSemantics.isTableOfContents($0)
         }
     }
@@ -860,7 +922,7 @@ extension EPUBParser {
         while let (element, listLevel, parentInsideTOC) = stack.popLast() {
             let withinTOC = parentInsideTOC || PublicationSemantics.isTableOfContents(element)
             // A skipped element is skipped together with everything inside it.
-            guard !PublicationSemantics.isSupplementaryNavigation(element),
+            guard !isUnread(element), !PublicationSemantics.isSupplementaryNavigation(element),
                   withinTOC || !readingFlow.isHidden(element) else { continue }
             let tag = element.tagName()
             if tag == "a", let href = try? element.attr("href"),
@@ -917,6 +979,12 @@ extension EPUBParser {
         if PublicationSemantics.isTableOfContents(element) { return true }
         let id = ((try? element.attr("id")) ?? "").lowercased()
         return ["toc", "contents", "table-of-contents"].contains(id) || id.hasSuffix("-toc")
+    }
+
+    /// Fallbacks and pronunciation notes are never navigation, even
+    /// where EPUB allows a hidden table of contents or page list.
+    private static func isUnread(_ element: Element) -> Bool {
+        PublicationSemantics.unreadTags.contains(element.tagName().lowercased())
     }
 
     /// The elements among `node`'s children, last first: pushed onto a

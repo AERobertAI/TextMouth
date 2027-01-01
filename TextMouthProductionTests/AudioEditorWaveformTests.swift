@@ -36,20 +36,20 @@ final class AudioEditorWaveformTests: XCTestCase {
         // in the first.
         var decibels = Array(repeating: Float(-50), count: 40_960)
         decibels[5] = -3
-        let levels = AudioEditorLevels(decibels: decibels, duration: 409.6)
+        let levels = AudioEditorLevels(decibels: decibels, frames: 40_960 * 80, sampleRate: 8_000)
 
         XCTAssertEqual(levels.overview.count, AudioEditorLevels.overviewCount)
         XCTAssertEqual(levels.overview.first, -3, "a loud window went missing from its stretch")
         XCTAssertEqual(levels.overview[checked: 1], -50)
         XCTAssertEqual(levels.envelope(2), [-3, -50])
-        XCTAssertEqual(AudioEditorLevels(decibels: [-20, -10], duration: 0.02).overview, [-20, -10])
+        XCTAssertEqual(AudioEditorLevels(decibels: [-20, -10], frames: 160, sampleRate: 8_000).overview, [-20, -10])
         XCTAssertEqual(AudioEditorLevels.loudest(of: [-20, -10], in: 4), [-20, -20, -10, -10])
     }
 
     /// VoiceOver meets nothing of the waveform: it holds no element of its
     /// own, wherever hosted windows expose their elements.
     func testTheWaveformIsHiddenFromVoiceOver() throws {
-        let levels = AudioEditorLevels(decibels: Array(repeating: -20, count: 500), duration: 5)
+        let levels = AudioEditorLevels(decibels: Array(repeating: -20, count: 500), frames: 40_000, sampleRate: 8_000)
         let waveform = AudioEditorWaveform(
             levels: levels,
             duration: 5,

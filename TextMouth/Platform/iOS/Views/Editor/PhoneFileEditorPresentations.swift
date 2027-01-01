@@ -46,13 +46,9 @@ extension View {
 
 // MARK: - Joining the Hub to the App
 
-/// Gives the editor's hub what the iPhone app has for it, once, at launch
-/// (FR84): the session's readers, to pause the book that plays; the
-/// reader's focus registry, to give VoiceOver's focus back to Book Actions;
-/// the device's drafts, with the moment TextMouth goes to the background, to
-/// keep an edit's unsaved changes through iOS ending the app; and, for a
-/// manifest edited elsewhere, whether TextMouth is active, so that what a
-/// look found is said only to someone there to hear it.
+/// Joins the editor to the reader's focus registry, the device's drafts
+/// and the app's life cycle at launch (FR84). The book's pause comes from
+/// `PhoneSession.installEditorPauses`, as it does for the audio editor.
 @MainActor
 enum PhoneFileEditorWiring {
     /// The subscription to the editors that close, kept for the app's life.
@@ -62,12 +58,18 @@ enum PhoneFileEditorWiring {
     static func install(on model: PhoneAppModel) {
         let hub = PhoneFileEditorHub.shared
         hub.confirmations = model.screenConfirmations
-        let session = model.session
-        // Paused and left paused: nobody types while a book speaks, and an edit taken would start its speech again.
-        hub.pausePlayingBook = { [weak session] in _ = session?.pauseBookForPreview() }
         // Unsaved changes are kept on this device, and written before the app is in the background, where iOS may end
         // it without a word: the scene delegate holds a background task around these handlers.
         hub.drafts = .shared
+        #if DEBUG
+        // The interface test interrupts a large paste without asking a
+        // keyboard to type megabytes. Only its private launch can do this.
+        let environment = ProcessInfo.processInfo.environment
+        if PhoneLaunchRequest.runsInSandbox(environment), environment["TEXTMOUTH_UI_LARGE_EDITOR_DRAFT"] == "1" {
+            let text = String(repeating: "a", count: PhoneFileEditorLimits.largestTextBytes + 1)
+            hub.drafts?.keep(text, openedDigest: "original", for: .interfaceText)
+        }
+        #endif
         model.lifeCycle.onDidEnterBackground { PhoneFileEditorHub.shared.keepDraftNow() }
         NewFromTextModel.install(on: model.lifeCycle)
         // What a look at a manifest edited elsewhere found is said while TextMouth is active, and kept until then

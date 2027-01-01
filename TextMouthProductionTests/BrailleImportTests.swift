@@ -262,6 +262,41 @@ final class BrailleImportTests: XCTestCase {
         }
     }
 
+    /// Author lists require one new metadata pass for the braille and
+    /// DAISY readers. Other readers of series and narrators stay current.
+    func testCoauthorRefreshIsLimitedToTheReadersThatChanged() {
+        let braille = ImportedFileMetadata.readerVersion(for: .braille)
+        let daisy = ImportedFileMetadata.readerVersion(for: .daisy)
+        XCTAssertTrue(SemanticVersion.isOutdated(stored: "1.2.0", current: braille))
+        XCTAssertTrue(SemanticVersion.isOutdated(stored: "1.1.0", current: daisy))
+        XCTAssertFalse(SemanticVersion.isOutdated(stored: braille, current: braille))
+        for format in [BookFormat.audio, .comic] {
+            XCTAssertEqual(ImportedFileMetadata.readerVersion(for: format), ImportedFileMetadata.detailsReaderVersion)
+        }
+    }
+
+    /// Multiple PEF creators survive both the short metadata read at
+    /// import and the whole-file read, in the same order (B390).
+    func testThePEFKeepsEachCreatorInTheRowAndTheRecord() throws {
+        let sample = try sampleText("pef/pride-and-prejudice-ch1-grade1.pef")
+        let creators = """
+            <dc:creator>Unknown</dc:creator>
+            <dc:creator>García, Tomás</dc:creator>
+            <dc:creator>F. Hassan</dc:creator>
+            <dc:creator> García,   Tomás </dc:creator>
+            """
+        let changed = sample.replacingOccurrences(of: "<dc:creator>Jane Austen</dc:creator>", with: creators)
+        let url = try file(named: "Authors.pef", holding: Data(changed.utf8))
+        let names = ["García, Tomás", "F. Hassan"]
+        let pages = try BrailleFileReader.read(url, as: .pef)
+        XCTAssertEqual(pages.authors, names)
+        XCTAssertEqual(BrailleFileReader.pefMetadata(of: url).author, names.first)
+        let book = try BraillePreferences.$tableForImports.withValue(grade1) { try importedForTest(url).book }
+        XCTAssertEqual(book.author, names.first)
+        XCTAssertEqual(book.authorNames, names)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.details?.authors, names)
+    }
+
     // MARK: - The BRL
 
     /// The BRL has no layout: its 14 lines are 14 paragraphs of the same

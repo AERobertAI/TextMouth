@@ -107,7 +107,8 @@ EPUB, Word, and OpenDocument exports are written through ExportZIPFile.write(to:
   - OEBPS/content.opf:
     - Only chapter files containing MathML have `properties="mathml"`, even when a chapter spans files.
     - The identifier: urn:uuid and the book's library identity in lower case, or a new UUID for a book without one.
-    - The title and creator.
+    - The title and a separate `dc:creator` for each entry of `ExportBookDetails.authors`.
+      Writers that accept only one field get the names joined by commas through `ExportBookDetails.author`.
     - The language: "und" and dir="auto" on every block when the book names none or says "und".
     - The modified date.
     - The accessibility metadata, which the summary follows by the entries written.

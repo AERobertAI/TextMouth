@@ -491,6 +491,13 @@ final class LibrarySearchJumpTests: XCTestCase {
         XCTAssertTrue(holds(request(chapter: 0, offset: 5, query: "don't", text: "don\u{2019}t"), curly), "another apostrophe")
         XCTAssertFalse(holds(request(chapter: 0, offset: 4, query: "don't", text: "don\u{2019}t"), curly), "one character back")
 
+        // Revisit the later result first. Either way the original offset
+        // and mark in the book are the ones to check.
+        let hyphenated = ["🙂 co\u{2010}op co\u{2011}op"]
+        XCTAssertTrue(holds(request(chapter: 0, offset: 9, query: "co-op", text: "co\u{2011}op"), hyphenated))
+        XCTAssertTrue(holds(request(chapter: 0, offset: 3, query: "co-op", text: "co\u{2010}op"), hyphenated))
+        XCTAssertFalse(holds(request(chapter: 0, offset: 3, query: "co-op", text: "co\u{2011}op"), hyphenated))
+
         // A search for "window" finds the book's word with a soft hyphen in it, at its place.
         let divided = ["🙂 A win\u{AD}dow."]
         XCTAssertTrue(holds(request(chapter: 0, offset: 5, query: "window", text: "win\u{AD}dow"), divided), "a soft hyphen in the word")

@@ -25,6 +25,25 @@ final class NamedDetailsTests: XCTestCase {
         XCTAssertEqual(details.narrator, "Odile Przybylski, Benedikt Vandersloot")
     }
 
+    /// Older details need no authors key. A single name stays in the old
+    /// author field, and the complete list survives coding and filling.
+    func testOnlyMultipleAuthorsNeedAnotherField() throws {
+        let older = Data(#"{"series":"","seriesNumber":"","narrator":""}"#.utf8)
+        let empty = try JSONDecoder().decode(NamedDetails.self, from: older)
+        XCTAssertTrue(empty.isEmpty)
+        let one = NamedDetails(authors: ["Unknown", " ", "  Morin, Claire ", "Morin,\nClaire"])
+        XCTAssertEqual(one, empty)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(one), as: UTF8.self).contains("authors"))
+
+        let names = ["Morin, Claire", "V. Abadi", "Duarte and Sons"]
+        let several = NamedDetails(authors: names + [" Morin, Claire ", "Unknown"])
+        XCTAssertEqual(several.authors, names)
+        XCTAssertFalse(several.isEmpty)
+        XCTAssertEqual(try JSONDecoder().decode(NamedDetails.self, from: JSONEncoder().encode(several)), several)
+        XCTAssertEqual(empty.filling(from: several), several)
+        XCTAssertEqual(several.filling(from: NamedDetails(authors: ["A", "B"])), several)
+    }
+
     /// A number without a series is dropped; one written with a decimal
     /// point and only zeros after it is the whole number; and any other
     /// keeps the file's form.

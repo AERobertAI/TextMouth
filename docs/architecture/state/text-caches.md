@@ -28,6 +28,19 @@ An eBraille book's `EBrailleReader.markdown(of:table:)` writes both its cache an
   In a temporary copy for reading and export, empty links mark the references and the first nonempty definition of each cited note begins a numbered item.
   No generated address is saved.
 
+## Which HTML words count
+<!-- id: html-words-reading-flow; keys: ruby, fallback text, media player, headings, page lists, EPUB navigation; src: TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/HTMLReadingText.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/EPUBMediaOverlayText.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouthProductionTests/ParserContentFidelityTests.swift, TextMouthProductionTests/EPUBHeadingRecoveryTests.swift, TextMouthModuleTests/EPUBMediaOverlayTests.swift -->
+
+The direct HTML reader, the Markdown converter and a narrated EPUB's timed text share the exclusions in `PublicationSemantics`.
+They skip `script`, `style`, `template`, `noscript`, `audio` and `video` with all their children.
+Inside `ruby` they keep the base text and skip `rt`, `rp` and `rtc`.
+Otherwise a repeated pronunciation can shift every following heading and add words that a recording never spoke.
+
+An EPUB's contents and page list can supply destinations even when hidden from the printed page.
+An entry inside one of the skipped elements supplies neither a label nor a destination.
+[Formatted Text](../formatted-text-own.md#lining-the-words-up) uses the same exclusions to align a spoken word with the page.
+These rules apply on extraction and leave the existing text cache version unchanged.
+
 ## Encoding a text file is read in
 <!-- id: encoding-text-file-read; keys: character set, charset, mojibake, wrong characters, decoding failure, code page, UTF-8; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Models/Book.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Models/BookInfo.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 

@@ -94,7 +94,8 @@ final class SealedBookTests: XCTestCase {
         book.setSkippedHeadings([SkippedHeading(level: 1, label: "Skipped93", chapterIndex: 0, characterOffset: 3, anchor: anchor)])
         book.details[.series] = "PrivateSeries90"
         book.details[.narrator] = "PrivateNarrator91"
-        book.markEditedByHand([.series])
+        book.details.authors = [book.author, "PrivateCoauthor94"]
+        book.markEditedByHand([.series, .author])
         try book.makeBookInfo().save(to: book.tmbDirectory)
         let local = SyncLocalFiles(root: try makeSandboxDirectory("PrivateRegisters"))
         let device = SyncDeviceIdentity(name: "Desk", platform: "macos", appVersion: "0.6.20", installID: "desk")
@@ -103,11 +104,13 @@ final class SealedBookTests: XCTestCase {
         let place = SyncKey.book(book.id, .position)
         let series = SyncKey.bookValue(book.id, name: Book.MetadataField.series.rawValue)
         let narrator = SyncKey.bookValue(book.id, name: Book.MetadataField.narrator.rawValue)
+        let coauthors = SyncKey.bookValue(book.id, name: "coauthors")
         let delayed = local.loadRegisters()
         let previous = delayed.entries
         XCTAssertNotNil(previous[place]?.value["anchor"])
         XCTAssertEqual(previous[series]?.byHand, true)
         XCTAssertEqual(previous[narrator]?.value, .string("PrivateNarrator91"))
+        XCTAssertEqual(previous[coauthors]?.value, .array([.string("PrivateCoauthor94")]))
 
         // A stop after the book save makes this the first record of a new launch.
         let result = try BookProtection.apply(.protect(password), to: book)
@@ -123,7 +126,7 @@ final class SealedBookTests: XCTestCase {
         XCTAssertNil(moved.epubPublisher)
         XCTAssertNil(moved.skippedHeadings)
         let bytes = try LibraryPersistenceService.encodedIndex(received.library)
-        for word in ["Adjacent88", "PrivatePublisher92", "Skipped93"] {
+        for word in ["Adjacent88", "PrivatePublisher92", "Skipped93", "PrivateCoauthor94"] {
             XCTAssertNil(bytes.range(of: Data(word.utf8)), word)
         }
 
@@ -135,15 +138,18 @@ final class SealedBookTests: XCTestCase {
             XCTAssertEqual(values[place], SyncValueCoding.json(safePlace))
             XCTAssertEqual(values[series], .string(""))
             XCTAssertEqual(values[narrator], .string(""))
+            XCTAssertEqual(values[coauthors], .array([]))
         }
         XCTAssertEqual(registers.entries[series]?.byHand, true)
         XCTAssertEqual(registers.entries[narrator]?.byHand, false)
+        XCTAssertEqual(registers.entries[coauthors]?.byHand, true)
         let again = try await next.record(library: protected)
         XCTAssertEqual(again.recorded, 0)
 
         // Receiving the cleared registers cannot erase the values
         // waiting in the encrypted copy for Remove Password.
         let applied = SyncMerge.apply(registers, to: protected, voices: nil)
+        XCTAssertTrue(applied.appliedKeys.contains(coauthors))
         let row = try XCTUnwrap(applied.library.books.first)
         let file = try XCTUnwrap(result.file)
         let restored = try BookProtection.apply(.remove(file), to: row).book
@@ -151,6 +157,38 @@ final class SealedBookTests: XCTestCase {
         XCTAssertEqual(restored.epubPublisher, book.epubPublisher)
         XCTAssertEqual(restored.skippedHeadings, book.skippedHeadings)
         XCTAssertEqual(restored.readingPosition?.anchor, anchor)
+    }
+
+    /// A merge computed before Protect can land after it, while sync
+    /// makes another book's placeholder. A field that was empty both
+    /// before and after Protect must still stay out of the plain index.
+    func testProtectWhileAMergeIsPendingKeepsNewDetailsPrivate() throws {
+        let book = try makeBook()
+        let start = Library(books: [book])
+        let series = SyncKey.bookValue(book.id, name: "series")
+        let coauthors = SyncKey.bookValue(book.id, name: "coauthors")
+        let winners = SyncTestFixtures.registers(SyncTestFixtures.presence(of: book, wall: 1) + [
+            SyncTestFixtures.entry(series, .string("PrivateSeries87"), wall: 2),
+            SyncTestFixtures.entry(coauthors, .array([.string("PrivateCoauthor86")]), wall: 2),
+            SyncTestFixtures.entry(.book(book.id, .rate), .integer(230), wall: 2),
+        ])
+        let pending = SyncMerge.apply(winners, to: start, voices: nil)
+        XCTAssertTrue(pending.appliedKeys.contains(series))
+        XCTAssertTrue(pending.appliedKeys.contains(coauthors))
+        let wrapped = try BookProtection.apply(.protect(password), to: book).book
+        let current = Library(books: [wrapped])
+        let result = SyncRowMerge.make(applying: pending, start: start, current: current, added: [])
+        XCTAssertEqual(result.library.books.first, wrapped)
+        XCTAssertTrue(result.staleBookIDs.contains(book.id))
+        XCTAssertTrue(result.appliedKeys(of: pending, failed: []).isEmpty)
+        let retry = SyncMerge.apply(winners, to: result.library, voices: nil)
+        XCTAssertEqual(retry.library.books.first?.localWPM, 230)
+        for library in [result.library, retry.library] {
+            let bytes = try LibraryPersistenceService.encodedIndex(library)
+            for word in ["PrivateSeries87", "PrivateCoauthor86"] {
+                XCTAssertNil(bytes.range(of: Data(word.utf8)), word)
+            }
+        }
     }
 
     /// Return every byte under the same name, without dropping empty

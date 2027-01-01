@@ -77,6 +77,26 @@ final class SubstitutionCompositionTests: XCTestCase {
         XCTAssertEqual(text("3D and 3d", under: SubstitutionRule(pattern: "3d", replacement: "solid")), "solid and solid")
     }
 
+    /// A number beside a letter keeps its spelling even when the letter
+    /// changes case. Other allowances for accents and typeset spaces stand.
+    func testDigitsDoNotChangeWithTheCaseOfFollowingLetters() throws {
+        let typed = SubstitutionRule(pattern: "2x", replacement: "twice")
+        let book = "📝 ²x ②x ２x 2X 2x next"
+        let result = TextSubstitutionService(rules: [typed]).transform(book)
+        XCTAssertEqual(result.modifiedText, "📝 ²x ②x ２x twice twice next")
+        let after = try XCTUnwrap(result.modifiedText.range(of: "next"))
+        let before = try XCTUnwrap(book.range(of: "next"))
+        XCTAssertEqual(result.toOriginalOffset(result.modifiedText.utf16Offset(of: after.lowerBound)), book.utf16Offset(of: before.lowerBound))
+
+        let exact = SubstitutionRule(pattern: "2x", replacement: "*", caseSensitive: true)
+        XCTAssertEqual(text("²x 2X 2x", under: exact), "²x 2X *")
+        let quoted = SubstitutionRule(pattern: "(2 café)", replacement: "*")
+        XCTAssertEqual(text("(² café) (2\u{A0}CAFE\u{301})", under: quoted), "(² café) *")
+        // A rejected candidate can overlap the first real match.
+        let repeated = SubstitutionRule(pattern: "2x2x", replacement: "*")
+        XCTAssertEqual(text("²x2x2X", under: repeated), "²x*")
+    }
+
     /// The literal matcher still distinguishes the two spellings. The editor
     /// tests a rule on the same joined digits that speech hands to it.
     func testOnlySpeechPreparationJoinsDigitsAcrossASoftHyphen() throws {

@@ -37,8 +37,9 @@ package struct TextSearchOptions: Equatable, Hashable, Sendable, Codable {
 ///   `.caseInsensitive` unless case must match, and never `.literal`: a
 ///   precomposed letter and the same letter written with a combining mark
 ///   match each other, as they always did in Search in Book. The apostrophe
-///   or double quotation mark of a word is any of its kinds, and a space between words any that a
-///   typesetter puts there, since a keyboard types one and a book has
+///   or double quotation mark of a word is any of its kinds, and a space
+///   or hyphen between words or numbers any that a typesetter puts there,
+///   since a keyboard types one and a book has
 ///   another; a mark or a space on its own is looked for as typed. A soft
 ///   hyphen, which only says where a word may be divided, counts for nothing
 ///   in the text or the query, unless the query is nothing else.
@@ -74,8 +75,8 @@ package enum BookTextSearch {
         private enum Pattern: Sendable {
             /// Text to find with NSString's search, the compare options that
             /// search takes, and whether it looks in a text whose apostrophes
-            /// and quotation marks are all straight and whose spaces are all
-            /// plain, as those of the text to find then are.
+            /// and quotation marks are straight and whose spaces and hyphens
+            /// are plain, as those of the text to find then are.
             case literal(String, NSString.CompareOptions, folds: Bool)
             /// A compiled regular expression.
             case regex(NSRegularExpression)
@@ -105,13 +106,13 @@ package enum BookTextSearch {
                 let regexOptions: NSRegularExpression.Options = options.matchCase ? [] : [.caseInsensitive]
                 pattern = .regex(try NSRegularExpression(pattern: query, options: regexOptions))
             } else {
-                let folds = query.hasApostropheOrSpaceInWords
                 let words = query.replacingOccurrences(of: BookTextSearch.softHyphen, with: "", options: .literal)
                 let sought = words.isEmpty ? query : words
+                let folded = sought.foldingMarksInWords(includingHyphens: true)
                 pattern = .literal(
-                    folds ? sought.foldingApostrophesAndSpaces() : sought,
+                    folded ?? sought,
                     Self.compareOptions(matchCase: options.matchCase),
-                    folds: folds
+                    folds: folded != nil
                 )
             }
         }
@@ -234,7 +235,7 @@ package enum BookTextSearch {
     }
 
     /// The part of a text that a literal search looks through, copied because it must read otherwise than the text does:
-    /// with its apostrophes and spaces plain, which keeps their offsets, or without its soft hyphens, which doesn't. Only
+    /// with its marks and spaces plain, which keeps their offsets, or without its soft hyphens, which doesn't. Only
     /// the part is copied, so a look at one place of a long chapter stays short.
     private struct SearchedCopy {
         /// What the search looks through.
@@ -258,7 +259,7 @@ package enum BookTextSearch {
                 }
                 part = String(decoding: units, as: UTF16.self)
             }
-            text = (folds ? part.foldingApostrophesAndSpaces() : part) as NSString
+            text = (folds ? part.foldingApostrophesAndSpaces(includingHyphens: true) : part) as NSString
             start = range.location
             self.softHyphens = softHyphens
         }

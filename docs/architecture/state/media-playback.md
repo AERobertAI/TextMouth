@@ -149,11 +149,16 @@ Audiobook playback and its failures are in [Audiobook pitch and playback](media-
 ## Now Playing and media keys
 <!-- id: now-playing-media-keys; keys: MPRemoteCommandCenter, Control Center, AirPods, headphones, Bluetooth, remote commands; src: TextMouth/Services/NowPlayingService.swift, TextMouth/Services/MediaGestureDetector.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Navigation.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/App/MenuCommands.swift -->
 
-Now Playing and media keys.
+Now Playing uses `Book.briefAuthor` so the shortened list of authors stays the same during playback, after a metadata save and when the speed changes.
 
 - Owner: NowPlayingService.shared, the one coordinator of the system's remote commands and Now Playing information for the whole process.
   It also blocks the play command macOS sends by mistake when Bluetooth headphones disconnect, and feeds the experimental restart-timer gesture (MediaGestureDetector).
   Each reader talks to it through its own NowPlayingSession, whose owner is the reader's readerID, as the sleep timer's is.
+  On iPhone the reader that a call paused can resume when the call ends only if it still holds the controls.
+  Switching readers, releasing the controls or opening an editor cancels that request.
+  If a remote Pause is waiting for delivery, automatic resume waits for the gesture detector.
+  A Pause that completes the sleep timer gesture only restarts the timer.
+  An ordinary Pause cancels automatic resume.
   It takes part in the system's media session (MediaPlayer's command targets, the system's Now Playing center, and CoreAudio's device listeners) only outside a process hosting tests (installsSystemIntegrations(in:); the system's media session, below).
   A reader made with a coordinator of its own (ReaderViewModel's nowPlaying parameter) talks to that one instead, as the tests' readers do.
 

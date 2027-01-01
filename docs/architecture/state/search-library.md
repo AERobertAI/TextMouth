@@ -17,6 +17,7 @@ The Search Library window (libsearch): the one window that searches the text of 
   Cancelling is asked before each book and chapter, inside each lookup (a regular expression through .reportProgress), while a book waits at the preparing gate, and once its content.md is read, so only a parse already under way runs to its end.
   The engine decides every match with BookTextSearch.Matcher over whole chapters, after LibrarySearchPrefilter (with LibrarySearchSpecials) has passed over the chapters that cannot hold one.
   An ASCII anchor taken from the query, matched by bytes, or a few non-ASCII characters Foundation matches against ASCII, which a sweep of all 1,111,936 scalars found, or a soft hyphen, which the matcher leaves out.
+  If the anchor includes a hyphen, any of `typesetHyphens` in the chapter lets the chapter through to the matcher.
   A regular expression, a query holding a line end, and a query with no ASCII anchor have no prefilter.
   A chapter the prefilter cannot pass over is searched whole, never line by line, because Foundation's case-insensitive search does not answer a range as it answers the same text inside a longer one.
   The model's showAllMatches(in:) lists up to 500 of a book's matches (Search in Book's limit) and takes the book's own count only when it saw every match.

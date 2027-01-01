@@ -131,8 +131,14 @@ package struct ExportContentsItem: Equatable, Sendable {
 package struct ExportBookDetails: Equatable, Sendable {
     /// The book's title, as the library lists it.
     package var title: String
-    /// The book's author, or nil when the library does not know it.
-    package var author: String?
+    /// Each author's name as supplied, for formats with repeated credits.
+    package var authors: [String] = []
+    /// Writers with a single field get every name. Never split a name on
+    /// its punctuation when a caller supplies that field directly (B390).
+    package var author: String? {
+        get { authors.isEmpty ? nil : authors.joined(separator: ", ") }
+        set { authors = newValue.map { [$0] } ?? [] }
+    }
     /// The book's language as a language tag, such as "en" or "fr-CA", or
     /// nil when the book names none or names one that is not a tag
     /// (`languageTag(_:)`).
@@ -158,7 +164,7 @@ package struct ExportBookDetails: Equatable, Sendable {
         series: String? = nil, seriesNumber: String? = nil
     ) {
         self.title = title
-        self.author = author
+        self.authors = author.map { [$0] } ?? []
         self.language = language
         self.identifier = identifier
         self.series = series

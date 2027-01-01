@@ -82,6 +82,8 @@ final class ConflictCopyTests: XCTestCase {
         let findings = ConflictCopyFinder(itemStatus: drive).findAll(in: library.root)
 
         XCTAssertEqual(findings.map(\.subject), [.libraryIndex, .feedRecord, .bookRecord])
+        // A failed subject comparison still returns to this test. Only inspect the three reports if all exist.
+        guard findings.count == 3 else { return }
         XCTAssertEqual(
             findings[0].sentence,
             "Google Drive set aside a conflicting copy of the library index, library.json: “library (1).json”, in "
@@ -142,8 +144,9 @@ final class ConflictCopyTests: XCTestCase {
         let findings = ConflictCopyFinder(itemStatus: FakeDrive()).findAll(in: library.root)
 
         XCTAssertEqual(findings.map(\.subject), [.feedIndex])
-        XCTAssertTrue(findings[0].sentence.hasPrefix("Google Drive set aside a conflicting copy of a feed's index of its episodes, library.json: “library (1).json”"))
-        XCTAssertTrue(findings[0].sentence.contains("It holds 0 episodes; the index holds 1 episode."), findings[0].sentence)
+        let sentence = try XCTUnwrap(findings.first).sentence
+        XCTAssertTrue(sentence.hasPrefix("Google Drive set aside a conflicting copy of a feed's index of its episodes, library.json: “library (1).json”"))
+        XCTAssertTrue(sentence.contains("It holds 0 episodes; the index holds 1 episode."), sentence)
     }
 
     /// iCloud Drive syncs a book's package as one item, so a conflict sits on
@@ -159,7 +162,8 @@ final class ConflictCopyTests: XCTestCase {
         let findings = finder.findAll(in: library.root)
 
         XCTAssertEqual(findings.count, 1)
-        XCTAssertTrue(findings[0].sentence.hasPrefix("iCloud Drive holds a conflicting version of a book's record, Moby-Dick.tmb, saved on “Study iMac”"), findings[0].sentence)
+        let sentence = try XCTUnwrap(findings.first).sentence
+        XCTAssertTrue(sentence.hasPrefix("iCloud Drive holds a conflicting version of a book's record, Moby-Dick.tmb, saved on “Study iMac”"), sentence)
     }
 
     /// A library that is not in a cloud location has none found, though a
@@ -180,7 +184,8 @@ final class ConflictCopyTests: XCTestCase {
 
         let findings = ConflictCopyFinder(itemStatus: drive).findAll(in: library.root)
 
-        XCTAssertTrue(findings[0].sentence.contains("Its contents aren't on this Mac yet, so TextMouth hasn't looked inside it."))
+        let sentence = try XCTUnwrap(findings.first).sentence
+        XCTAssertTrue(sentence.contains("Its contents aren't on this Mac yet, so TextMouth hasn't looked inside it."))
         XCTAssertEqual(drive.reads.withLock { $0 }, [], "nothing was fetched")
     }
 
@@ -200,7 +205,7 @@ final class ConflictCopyTests: XCTestCase {
 
         XCTAssertEqual(findings.count, 1)
         XCTAssertEqual(
-            findings[0].sentence,
+            try XCTUnwrap(findings.first).sentence,
             "iCloud Drive holds a conflicting version of the library index, library.json, saved on “Study iMac” on "
                 + "\(saved.formatted(date: .abbreviated, time: .shortened)). TextMouth hasn't merged it or removed it."
         )
@@ -269,8 +274,13 @@ final class ConflictCopyTests: XCTestCase {
         let reports = OSAllocatedUnfairLock<[[ConflictCopyFinding]]>(initialState: [])
         let first = expectation(description: "reported once")
         let present: @MainActor ([ConflictCopyFinding]) -> Void = { findings in
-            reports.withLock { $0.append(findings) }
-            first.fulfill()
+            // Count even a second report so the final assertion catches it,
+            // but signal the wait for the first report only once.
+            let isFirst = reports.withLock { received in
+                received.append(findings)
+                return received.count == 1
+            }
+            if isFirst { first.fulfill() }
         }
 
         model.reportConflictCopiesInBackground(finder: ConflictCopyFinder(itemStatus: FakeDrive()), memory: memory, present: present)
@@ -280,8 +290,9 @@ final class ConflictCopyTests: XCTestCase {
         model.reportConflictCopiesInBackground(finder: ConflictCopyFinder(itemStatus: FakeDrive()), memory: memory, present: present)
         try await Task.sleep(nanoseconds: 500_000_000)
 
-        XCTAssertEqual(reports.withLock { $0 }.count, 1, "the second look reports nothing new")
-        XCTAssertEqual(reports.withLock { $0 }.first?.map(\.subject), [.libraryIndex])
+        let received = reports.withLock { $0 }
+        XCTAssertEqual(received.count, 1, "the second look reports nothing new")
+        XCTAssertEqual(received.first?.map(\.subject), [.libraryIndex])
     }
 
     /// A report is remembered only after it was shown: while the library is

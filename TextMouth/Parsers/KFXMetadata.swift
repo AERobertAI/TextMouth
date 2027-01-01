@@ -71,11 +71,14 @@ package struct KFXMetadata {
         if entries[Self.auditCategory]?["file_creator"]?.compactMap(\.stringValue).first == Self.flippingCreator {
             authors = authors.map(Self.unflipped)
         }
-        let author = authors.isEmpty ? (flat?[KFXSymbol.flatAuthor]?.stringValue ?? "") : authors.joined(separator: ", ")
+        var details = NamedDetails()
+        let names = details.setAuthors(authors)
+        let author = names.isEmpty ? (flat?[KFXSymbol.flatAuthor]?.stringValue ?? "") : names.joined(separator: ", ")
         return MOBIBook.Metadata(
             title: (text("title") ?? flat?[KFXSymbol.flatTitle]?.stringValue ?? "").whitespaceCollapsed,
             author: author.whitespaceCollapsed,
-            language: (text("language") ?? flat?[KFXSymbol.flatLanguage]?.stringValue ?? "").whitespaceCollapsed.nonEmpty
+            language: (text("language") ?? flat?[KFXSymbol.flatLanguage]?.stringValue ?? "").whitespaceCollapsed.nonEmpty,
+            details: details
         )
     }
 

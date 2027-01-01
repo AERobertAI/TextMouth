@@ -92,6 +92,11 @@ final class PhoneAudioSession {
 
         let nowPlaying = NowPlayingService.shared
         audio.carryOut = { nowPlaying.perform($0) }
+        // Editors and remote Pause must both reach a book paused by a call.
+        nowPlaying.onListenerPause = { [weak audio] in audio?.listenerPaused() }
+        session.installEditorPauses(text: .shared, audio: .shared) {
+            nowPlaying.cancelInterruptionResume()
+        }
         // A killed app the system wakes for a Play opens the book last open
         // and plays it, as the magic tap does with no book open.
         nowPlaying.noOwnerPlayHandler = { [weak session] in
@@ -111,7 +116,7 @@ final class PhoneAudioSession {
             let book = reopened.book
             // Shown paused at once, so the app stays the Now Playing app, as
             // the engineer's review (F1) asks of every pause.
-            reopened.nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.author, isPlaying: false)
+            reopened.nowPlayingService.updateNowPlayingInfo(title: book.title, author: book.briefAuthor, isPlaying: false)
         }
 
         // Each reader is attached once as the session makes it, whichever slot
@@ -324,9 +329,10 @@ final class PhoneAudioSession {
         }
     }
 
-    /// A Pause from the listener while the session is interrupted: the
-    /// interruption's end leaves the book paused.
+    /// The listener paused, switched books, opened an editor or let go of the controls.
+    /// The interruption still holds the audio, but its end starts nothing.
     func listenerPaused() {
+        guard policy.interruptedReaderID != nil else { return }
         policy.listenerPaused()
     }
 
@@ -488,12 +494,18 @@ final class PhoneAudioSession {
             configure()
         }
         let nowPlaying = NowPlayingService.shared
-        let response = policy.respond(
-            to: event,
-            bookCountsAsPlaying: nowPlaying.anyReaderCountsAsPlaying,
+        let response = nowPlaying.phoneAudioResponse(
+            to: event, using: &policy,
             isFadingToSleep: session?.reader?.sleepTimerService.isFadingOut == true
         )
-        DiagnosticLog.event(.playback, "AUDIO_SESSION_EVENT: \(detail) response=\(response)")
+        // Keep the full reader ID out of the log, as Now Playing does.
+        let result: String
+        if case .resumeReader(let readerID) = response {
+            result = "resume owner=\(readerID.logTag)" // l10n: no (a debug-log line)
+        } else {
+            result = String(describing: response)
+        }
+        DiagnosticLog.event(.playback, "AUDIO_SESSION_EVENT: \(detail) response=\(result)")
         if response == .rebuildAudioObjects {
             // Every voice the system had loaded went with its services.
             SpeechRenderCoordinator.shared.forgetWarmedVoices()

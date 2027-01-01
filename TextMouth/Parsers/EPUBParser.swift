@@ -13,6 +13,15 @@ private enum EPUBProtectionWording {
     }
 }
 
+/// Explain why the writer kept a credit that serves more than one purpose.
+private enum EPUBAuthorWording {
+    /// A shared name, for example an author who also narrates the book.
+    static var sharedCredit: String {
+        // Translators: EPUB save error. Editing the author would overwrite another book detail.
+        InterfaceText.line("epubParserError.sharedAuthorCredit", "Changing the author in this EPUB would also change other book details.")
+    }
+}
+
 package enum EPUBParserError: LocalizedError, LogDescribing {
     case invalidArchive
     /// A chapter of the reading order is encrypted (B28): the book's
@@ -24,6 +33,8 @@ package enum EPUBParserError: LocalizedError, LogDescribing {
     case missingOPF
     case invalidOPF
     case missingSpine
+    /// Editing this credit would also overwrite other metadata.
+    case sharedAuthorCredit
     case writeFailed(String)
     /// A file in the package is present but unusable: its data could not be
     /// decompressed, it does not match the checksum the archive stores for
@@ -63,6 +74,8 @@ package enum EPUBParserError: LocalizedError, LogDescribing {
         case .missingSpine:
             // Translators: EPUB import error; "spine" is EPUB's term for reading order.
             return InterfaceText.line("epubParserError.missingSpine", "The EPUB has no reading order (spine).")
+        case .sharedAuthorCredit:
+            return EPUBAuthorWording.sharedCredit
         case .writeFailed(let msg):
             // Translators: EPUB metadata save error. %@: reason phrase in English.
             return InterfaceText.line("epubParserError.writeFailed", "Failed to write EPUB metadata: \(msg)")
@@ -102,6 +115,7 @@ package enum EPUBParserError: LocalizedError, LogDescribing {
         case .missingOPF: return "The EPUB is missing its package document (OPF file)." // l10n: no (debug log)
         case .invalidOPF: return "The EPUB package document could not be parsed." // l10n: no (debug log)
         case .missingSpine: return "The EPUB has no reading order (spine)." // l10n: no (debug log)
+        case .sharedAuthorCredit: return "Changing the author in this EPUB would also change other book details." // l10n: no (debug log)
         case .writeFailed(let msg): return "Failed to write EPUB metadata: \(msg)" // l10n: no (debug log)
         case .unsafeFile(let file, let problem):
             return XMLInputGuard.logRefusalSentence(for: problem, file: file, in: .epubBook) ?? ""
@@ -272,6 +286,8 @@ package enum EPUBParser {
     package struct PreparedBook {
         package var title: String
         package var author: String
+        /// The complete byline when the package names several authors.
+        package var authors: [String]?
         package var chapters: [PreparedChapter]
         package var report: ExtractionReport
     }
@@ -312,6 +328,7 @@ package enum EPUBParser {
         return PreparedBook(
             title: opfData.title,
             author: opfData.author,
+            authors: opfData.authors,
             chapters: prepared.chapters,
             report: prepared.report
         )
@@ -325,9 +342,18 @@ package enum EPUBParser {
     ///   missing or cannot be read.
     static func openPackage(at url: URL) throws -> (archive: IndexedArchive, opfPath: String, opfData: OPFData) {
         let archive = IndexedArchive(try openArchive(at: url))
-        let opfPath = try parseContainerForOPFPath(try extractString(archive: archive, path: containerPath))
-        let opfData = try parseOPF(try extractString(archive: archive, path: opfPath), file: opfPath)
+        let (opfPath, opfData) = try readPackage(in: archive)
         return (archive, opfPath, opfData)
+    }
+
+    /// Resolve EPUB alternatives once, so the text, pictures, equations and
+    /// narration all use the same documents. Other users of the package
+    /// format, such as eBraille, still read the spine exactly as written.
+    static func readPackage(in archive: IndexedArchive) throws -> (path: String, data: OPFData) {
+        let opfPath = try parseContainerForOPFPath(try extractString(archive: archive, path: containerPath))
+        var opfData = try parseOPF(try extractString(archive: archive, path: opfPath), file: opfPath)
+        resolveSpineFallbacks(in: &opfData, opfPath: opfPath, archive: archive)
+        return (opfPath, opfData)
     }
 
     /// Open the EPUB at `url` for reading.
@@ -377,7 +403,7 @@ package enum EPUBParser {
             let index = XMLElementIndex(doc)
             func firstText(of name: String) -> String { index.elements(named: name).first?.stringValue ?? "" }
             let title = firstText(of: "title")
-            let author = authorName(in: doc, index: index) ?? ""
+            let authors = authorNames(in: index)
             let publisher = firstText(of: "publisher")
             let date = firstText(of: "date")
             var language = firstText(of: "language")
@@ -416,7 +442,7 @@ package enum EPUBParser {
 
             return EPUBMetadata(
                 title: title,
-                author: author,
+                author: authors.first ?? "",
                 publisher: publisher,
                 publicationDate: date,
                 isbn: isbn,
@@ -426,7 +452,7 @@ package enum EPUBParser {
                 hasMediaOverlays: index.elements(named: "item").contains {
                     $0.attribute(forName: mediaOverlayAttribute)?.stringValue?.isEmpty == false
                 },
-                details: namedDetails(in: index)
+                details: namedDetails(in: index, authors: authors)
             )
         }
     }
@@ -735,14 +761,16 @@ package enum EPUBParser {
                 titleNode.stringValue = metadata.title
             }
 
-            // The author goes into the creator that names the author, or else
-            // into the first creator, which named no one. A package without any
-            // creator gets one, unless the author is the placeholder, which
-            // names no one and is not worth an element.
-            if let creator = creatorElement(in: doc) ?? elements(in: doc, matching: creatorPath).first {
-                creator.stringValue = metadata.author
-            } else if !AuthorPlaceholder.isUnknownAuthor(metadata.author), let metadataNode = metadataElement(in: doc) {
-                metadataNode.addChild(newDublinCoreElement("creator", holding: metadata.author, for: metadataNode))
+            // Use the same credits as the byte-preserving writer (B393).
+            switch try authorEdit(in: XMLElementIndex(doc), to: metadata.author) {
+            case .leave:
+                break
+            case .replace(let credits, let text):
+                for credit in credits { credit.stringValue = text }
+            case .add:
+                if let metadataNode = metadataElement(in: doc) {
+                    metadataNode.addChild(newDublinCoreElement("creator", holding: metadata.author, for: metadataNode))
+                }
             }
 
             // Update publisher
@@ -764,7 +792,9 @@ package enum EPUBParser {
                 apply(seriesEdits(for: series, in: XMLElementIndex(doc)), to: doc, metadata: metadataElement(in: doc))
             }
 
-            return doc.xmlString(options: [.nodePrettyPrint])
+            // Indenting the tree can insert a line break into the text
+            // after an inline comment in an untouched description (B406).
+            return doc.xmlString(options: [])
         }
     }
 
@@ -801,11 +831,61 @@ package enum EPUBParser {
 
     // MARK: - The Author a Package Names
 
-    /// The XPath naming every `dc:creator` element of a package document.
-    private static let creatorPath = "//*[local-name()='creator']"
+    /// One decision for the tree and byte writers. The same author can
+    /// occur several times, in elements of different kinds (B394).
+    enum AuthorEdit {
+        case leave
+        case replace([XMLElement], String)
+        case add
+    }
 
-    /// The author the package document `doc` names, or nil when it names
-    /// no one.
+    /// Leave an unchanged author where the package names them (B393).
+    /// Adding a creator for a name read from a meta or a contributor
+    /// would hide that source's other authors on the next read. An edit
+    /// of the spelling alone, including an accent's form, still counts.
+    static func authorEdit(in index: XMLElementIndex, to value: String) throws -> AuthorEdit {
+        let typed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clearing = AuthorPlaceholder.isUnknownAuthor(typed)
+        let refined = refinements("role", in: index)
+        let credits = authorCredits(in: index, refinedRoles: refined, includingFallbacks: clearing)
+        let targets: [XMLElement]
+        if let first = credits.first, let name = name(of: first) {
+            let read = credits.count > 1 ? NamedDetails.oneLine(name) : name
+            if read.hasSameSpelling(as: typed) { return .leave }
+            // Clearing just one name would promote the next one, even in a
+            // lower-priority source. Renaming changes only the first name
+            // and its repetitions in the source the reader used.
+            let firstName = NamedDetails.oneLine(read)
+            targets = clearing ? credits : credits.filter { NamedDetails.oneLine($0.stringValue ?? "") == firstName }
+        } else {
+            guard !clearing else { return .leave }
+            // Never fill an empty illustrator's or narrator's credit.
+            let creators = index.elements(named: "creator")
+            guard let empty = creators.first(where: { hasRole("aut", $0, refinedRoles: refined) })
+                    ?? creators.first(where: { roles(of: $0, refinedRoles: refined).isEmpty }) else { return .add }
+            targets = [empty]
+        }
+
+        // Refuse the whole save before changing a name shared with another
+        // role (such as author and narrator) or replacing nested metadata.
+        for target in targets {
+            guard roles(of: target, refinedRoles: refined, includingAllRoles: true).allSatisfy({ $0 == "aut" }),
+                  refinedID(of: target) == nil, !(target.children ?? []).contains(where: { $0 is XMLElement }) else {
+                throw EPUBParserError.sharedAuthorCredit
+            }
+        }
+        return .replace(targets, clearing ? AuthorPlaceholder.unknownAuthor : value)
+    }
+
+    /// The first author, also the name the existing single-field editor
+    /// reads and writes. Use the caller's element index when available.
+    package static func authorName(in doc: XMLDocument, index: XMLElementIndex? = nil) -> String? {
+        authorNames(in: index ?? XMLElementIndex(doc)).first
+    }
+
+    /// All the names in the first source that names anyone (B390).
+    /// Fallbacks can repeat the same author in other forms, so they never
+    /// extend a higher-priority list.
     ///
     /// Most packages name the author in a `dc:creator` element, read first
     /// (`creatorElement(in:refinedRoles:)`). Packages written by some EPUB
@@ -818,25 +898,38 @@ package enum EPUBParser {
     /// read by `name(of:)`, so an element holding only the placeholder
     /// "Unknown", which calibre writes for a book with no author, names no
     /// one, and the next place is read.
-    ///
-    /// `index` is the walk of `doc`'s elements (`XMLElementIndex`) when the
-    /// caller made one for its own use; it is made here when not given, from
-    /// `doc` as it stands.
-    package static func authorName(in doc: XMLDocument, index: XMLElementIndex? = nil) -> String? {
-        let index = index ?? XMLElementIndex(doc)
-        let roles = refinements("role", in: index)
-        if let creator = creatorElement(in: doc, refinedRoles: roles, index: index) {
-            return name(of: creator)
-        }
-        // `//*[local-name()='meta'][@property='dcterms:creator']`
-        let termMetas = index.elements(named: "meta").filter {
+    static func authorNames(in index: XMLElementIndex) -> [String] {
+        let names = authorCredits(in: index, refinedRoles: refinements("role", in: index)).compactMap(name(of:))
+        // Keep a single name exactly as older imports read it. With a
+        // list, the author field and the first entry must always agree.
+        return names.count > 1 ? NamedDetails.names(names) : names
+    }
+
+    /// The elements the reader and both writers use. The first source
+    /// naming anyone wins, unless every source is needed for a clear.
+    private static func authorCredits(
+        in index: XMLElementIndex, refinedRoles roles: [String: [String]], includingFallbacks: Bool = false
+    ) -> [XMLElement] {
+        let creators = authorCreators(in: index, refinedRoles: roles, allowOtherRoles: false)
+        if !includingFallbacks && !creators.isEmpty { return creators }
+
+        let termSlots = index.elements(named: "meta").filter {
             $0.attribute(forName: "property")?.stringValue == "dcterms:creator"
         }
-        if let named = termMetas.firstResult(name(of:)) {
-            return named
+        let terms = termSlots.filter { name(of: $0) != nil }
+        if !includingFallbacks && !terms.isEmpty { return terms }
+        let contributorSlots = index.elements(named: "contributor").filter {
+            hasRole("aut", $0, refinedRoles: roles)
         }
-        let contributors = index.elements(named: "contributor")
-        return contributors.first { name(of: $0) != nil && hasRole("aut", $0, refinedRoles: roles) }.flatMap(name(of:))
+        let credits = creators + terms + contributorSlots.filter { name(of: $0) != nil }
+        if !credits.isEmpty { return credits }
+
+        // An illustrator is a last resort only when no source has an
+        // author. Leave a cleared author blank on the next read (B402).
+        if (termSlots + contributorSlots).contains(where: {
+            $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) == AuthorPlaceholder.unknownAuthor
+        }) { return [] }
+        return authorCreators(in: index, refinedRoles: roles, allowOtherRoles: true)
     }
 
     /// The `dc:creator` element of `doc` that names the author, when one
@@ -850,10 +943,36 @@ package enum EPUBParser {
         in doc: XMLDocument, refinedRoles: [String: [String]]? = nil, index: XMLElementIndex? = nil
     ) -> XMLElement? {
         let index = index ?? XMLElementIndex(doc)
-        let roles = refinedRoles ?? refinements("role", in: index)
-        let named = index.elements(named: "creator").filter { name(of: $0) != nil }
-        return named.first { hasRole("aut", $0, refinedRoles: roles) }
-            ?? named.first { !hasRole("nrt", $0, refinedRoles: roles) } ?? named.first
+        return authorCreators(in: index, refinedRoles: refinedRoles ?? refinements("role", in: index)).first
+    }
+
+    /// Prefer an explicit author, then an unqualified creator. Only fall
+    /// back to another role if there are no author slots to read. Take all
+    /// other authors and unqualified creators in document order, leaving
+    /// out people credited only as translators, narrators or illustrators.
+    private static func authorCreators(
+        in index: XMLElementIndex, refinedRoles: [String: [String]], allowOtherRoles: Bool = true
+    ) -> [XMLElement] {
+        let creators = index.elements(named: "creator")
+        let named = creators.filter { name(of: $0) != nil }
+        // Once the author slots say Unknown, an illustrator or narrator
+        // left beside them must not become the author. Still try the meta
+        // and contributor sources, and keep the historical fallback for
+        // a package whose only creator has another role (B394).
+        func authorSlot(_ creator: XMLElement) -> Bool {
+            let credits = roles(of: creator, refinedRoles: refinedRoles)
+            return credits.isEmpty || credits.contains("aut")
+        }
+        if !named.contains(where: authorSlot) {
+            guard allowOtherRoles, !creators.contains(where: {
+                $0.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines) == AuthorPlaceholder.unknownAuthor && authorSlot($0)
+            }) else { return [] }
+        }
+        guard let first = named.first(where: { hasRole("aut", $0, refinedRoles: refinedRoles) })
+                ?? named.first(where: authorSlot)
+                ?? named.first(where: { !hasRole("nrt", $0, refinedRoles: refinedRoles) }) ?? named.first else { return [] }
+        let others = named.filter { $0 !== first && authorSlot($0) }
+        return [first] + others
     }
 
     /// The name `element` holds: its text without the spaces and line
@@ -869,9 +988,25 @@ package enum EPUBParser {
     /// element refining it (EPUB 3, `refinedRoles`), where one person may
     /// have several roles.
     static func hasRole(_ role: String, _ element: XMLElement, refinedRoles: [String: [String]]) -> Bool {
-        let written = element.attribute(forName: "opf:role")?.stringValue ?? element.attribute(forName: "role")?.stringValue
-        let roles = written.map { [$0] } ?? element.attribute(forName: "id")?.stringValue.flatMap { refinedRoles[$0] } ?? []
-        return roles.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == role }
+        roles(of: element, refinedRoles: refinedRoles).contains(role)
+    }
+
+    /// Read the direct role in preference to refinements, as before. For
+    /// write safety also check roles that the direct one would hide, such
+    /// as an EPUB 3 narrator refinement beside an EPUB 2 author attribute.
+    private static func roles(
+        of element: XMLElement, refinedRoles: [String: [String]], includingAllRoles: Bool = false
+    ) -> [String] {
+        let prefixed = element.attribute(forName: "opf:role")?.stringValue
+        let plain = element.attribute(forName: "role")?.stringValue
+        let roles: [String]
+        if !includingAllRoles, let written = prefixed ?? plain {
+            roles = [written]
+        } else {
+            let refined = element.attribute(forName: "id")?.stringValue.flatMap { refinedRoles[$0] } ?? []
+            roles = [prefixed, plain].compactMap { $0 } + refined
+        }
+        return roles.map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }.filter { !$0.isEmpty }
     }
 
     /// What the EPUB 3 meta elements of a package say of other elements
@@ -990,8 +1125,16 @@ package enum EPUBParser {
     package struct OPFData {
         package var title: String
         package var author: String
+        /// Several authors in the same order as Book Settings reads them.
+        package var authors: [String]? = nil
         package var manifest: [String: ManifestItem]  // id -> item
         package var spineItemRefs: [String]  // ordered manifest IDs
+        /// A contents or page link to an item replaced in the reading
+        /// order now leads to its chosen document, by archive path.
+        var fallbackPaths: [String: String] = [:]
+        /// The overlay IDs of replaced spine entries. Two entries may
+        /// share a text alternative but have different recordings (B492).
+        var originalOverlays: [Int: String] = [:]
         /// Positions marked linear="no". The same document may occur more
         /// than once, with a different place in the reading order each time.
         package var supplementaryItems = IndexSet()
@@ -1009,6 +1152,8 @@ package enum EPUBParser {
         /// The ID of the item's Media Overlay, the SMIL file that reads it
         /// aloud (EPUB 3.3, 9.3.5.1); empty for an item without one (FMT46).
         package var mediaOverlay: String = ""
+        /// The manifest ID of the next alternative for this item (B442).
+        var fallback: String?
     }
 
     /// - Parameter file: The package document's path inside the book, which a
@@ -1021,7 +1166,7 @@ package enum EPUBParser {
             // Metadata
             let title = index.elements(named: "title").first?.stringValue ?? "Untitled" // l10n: no (stored id: the placeholder title a book is saved with, question 9)
 
-            let author = authorName(in: doc, index: index) ?? AuthorPlaceholder.unknownAuthor
+            let authors = authorNames(in: index)
 
             // Manifest
             var manifest: [String: ManifestItem] = [:]
@@ -1034,7 +1179,8 @@ package enum EPUBParser {
                 manifest[id] = ManifestItem(
                     href: href, mediaType: mediaType,
                     properties: element.attribute(forName: "properties")?.stringValue ?? "",
-                    mediaOverlay: element.attribute(forName: mediaOverlayAttribute)?.stringValue ?? ""
+                    mediaOverlay: element.attribute(forName: mediaOverlayAttribute)?.stringValue ?? "",
+                    fallback: element.attribute(forName: "fallback")?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines)
                 )
             }
 
@@ -1063,7 +1209,8 @@ package enum EPUBParser {
             }
             return OPFData(
                 title: title,
-                author: author,
+                author: authors.first ?? AuthorPlaceholder.unknownAuthor,
+                authors: authors.count > 1 ? authors : nil,
                 manifest: manifest,
                 spineItemRefs: spineItemRefs,
                 supplementaryItems: supplementaryItems,

@@ -7,8 +7,8 @@ package struct EPUBMetadata {
     package var author: String
     package var publisher: String
     package var publicationDate: String
-    /// The book's series, its number there, and who narrates it (FR110,
-    /// FR114).
+    /// The book's series, its number there, who narrates it, and the
+    /// complete credits when it has several authors (FR110, FR114, B390).
     package var details: NamedDetails
     /// The series a save writes into the file (FU100); nil leaves the file's
     /// as it is, as when nothing has said which series the book is in.

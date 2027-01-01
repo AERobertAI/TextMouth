@@ -23,7 +23,7 @@ struct AudioEditorPause: Equatable, Hashable, Sendable, Identifiable {
 
 // MARK: - The Audio's Levels
 
-/// How loud the edited audio is, a level for every hundredth of a second
+/// How loud the edited audio is, a level about every hundredth of a second
 /// (FR04): what the editor finds pauses in, as the research's level search
 /// did (10-millisecond windows quiet for long enough), and what its
 /// waveform draws for sighted helpers.
@@ -33,7 +33,7 @@ struct AudioEditorPause: Equatable, Hashable, Sendable, Identifiable {
 /// its own, mixed to one channel; a pass streams the audio a buffer at a
 /// time, so memory stays small whatever the audio's length.
 struct AudioEditorLevels: Equatable, Sendable {
-    /// The seconds each level stands for.
+    /// The target length of a window in seconds, rounded to whole frames.
     static let window: TimeInterval = 0.01
     /// The level that stands for digital silence, in dBFS: lower than any
     /// sound, so a window of zeros is never mistaken for a quiet sound.
@@ -45,8 +45,11 @@ struct AudioEditorLevels: Equatable, Sendable {
     /// The level of each window, in decibels relative to full scale, of its
     /// root mean square: 0 at most, `silence` at least.
     let decibels: [Float]
+    /// The preview's length and rate, including any partial final window.
+    private let frames: Int64
+    private let sampleRate: Double
     /// How long the audio measured lasts, in seconds.
-    let duration: TimeInterval
+    var duration: TimeInterval { sampleRate > 0 ? Double(frames) / sampleRate : 0 }
     /// The loudest level of each of `overviewCount` equal stretches, made
     /// once as the levels are measured, so the waveform draws from a few
     /// thousand values however long the audio, and redraws cheaply as the
@@ -56,11 +59,18 @@ struct AudioEditorLevels: Equatable, Sendable {
     /// How many stretches the overview has: more than any window is wide.
     static let overviewCount = 4_096
 
-    /// The levels `decibels` of audio lasting `duration` seconds.
-    init(decibels: [Float], duration: TimeInterval) {
+    /// The levels of a preview with `frames` frames at its own rate.
+    init(decibels: [Float], frames: Int64, sampleRate: Double) {
         self.decibels = decibels
-        self.duration = duration
+        self.frames = frames
+        self.sampleRate = sampleRate
         overview = Self.loudest(of: decibels, in: min(Self.overviewCount, decibels.count))
+    }
+
+    /// The meter and the pause search must use the same whole frames.
+    /// At 22,050 Hz a window takes 221 frames, slightly over 10 ms (B471).
+    private static func framesPerWindow(at sampleRate: Double) -> Int {
+        max(1, Int((sampleRate * window).rounded()))
     }
 
     // MARK: Pauses
@@ -80,8 +90,9 @@ struct AudioEditorLevels: Equatable, Sendable {
     /// seconds, in order, each ending where the sound after it begins (the
     /// end of the audio for a pause that reaches it).
     func pauses(shortest: TimeInterval = AudioEditorLevels.shortestPause) -> [AudioEditorPause] {
+        guard !decibels.isEmpty, sampleRate > 0 else { return [] }
         let threshold = pauseThreshold
-        let minimumWindows = max(1, Int((shortest / Self.window).rounded()))
+        let width = Int64(Self.framesPerWindow(at: sampleRate))
         var found: [AudioEditorPause] = []
         var runStart: Int?
         /// Ends the quiet run under way at window `index`, keeping it when
@@ -89,12 +100,13 @@ struct AudioEditorLevels: Equatable, Sendable {
         func closeRun(at index: Int) {
             guard let start = runStart else { return }
             runStart = nil
-            guard index - start >= minimumWindows else { return }
-            let end = min(duration, Double(index) * Self.window)
-            let begin = Double(start) * Self.window
-            if end > begin {
-                found.append(AudioEditorPause(start: begin, end: end))
-            }
+            // Count only frames the final window has. Subtract in frames
+            // so rounding two distant times can't lose a pause of exactly
+            // the minimum length.
+            let begin = Int64(start) * width
+            let end = min(frames, Int64(index) * width)
+            guard end > begin, Double(end - begin) / sampleRate >= shortest else { return }
+            found.append(AudioEditorPause(start: Double(begin) / sampleRate, end: Double(end) / sampleRate))
         }
         for (index, level) in decibels.enumerated() {
             if level < threshold {
@@ -154,7 +166,7 @@ struct AudioEditorLevels: Equatable, Sendable {
     static func measure(_ preview: sending AudioEditComposition) async throws -> AudioEditorLevels {
         let rate = preview.sampleRate
         let tracks = try await preview.composition.loadTracks(withMediaType: .audio)
-        guard !tracks.isEmpty, rate > 0 else { return AudioEditorLevels(decibels: [], duration: 0) }
+        guard !tracks.isEmpty, rate > 0 else { return AudioEditorLevels(decibels: [], frames: 0, sampleRate: rate) }
         let reader: AVAssetReader
         do {
             reader = try AVAssetReader(asset: preview.composition)
@@ -247,7 +259,7 @@ struct AudioEditorLevels: Equatable, Sendable {
             }
 
             let rate = preview.sampleRate
-            var meter = WindowMeter(framesPerWindow: max(1, Int((rate * window).rounded())))
+            var meter = WindowMeter(sampleRate: rate)
             // Each buffer's samples are copied out, since a block buffer need
             // not hold them in one piece; the copy is reused buffer to buffer.
             var samples: [Float] = []
@@ -280,7 +292,7 @@ struct AudioEditorLevels: Equatable, Sendable {
             guard reader.status == .completed else {
                 return .failure(AudioEditorLevels.failure(of: reader, otherwise: "the reader stopped")) // l10n: no (a technical reason for the debug log (AudioEditError.renderFailed); the listener hears its fixed sentence)
             }
-            return .success(AudioEditorLevels(decibels: meter.finish(), duration: Double(preview.frames) / rate))
+            return .success(AudioEditorLevels(decibels: meter.finish(), frames: preview.frames, sampleRate: rate))
         }
 
         /// Adds `buffer`'s samples to `meter`, as many as `remaining` allows,
@@ -321,8 +333,9 @@ struct AudioEditorLevels: Equatable, Sendable {
         /// How many samples it holds so far.
         private var count = 0
 
-        init(framesPerWindow: Int) {
-            self.framesPerWindow = framesPerWindow
+        /// Group samples by the same frame count that dates each pause.
+        init(sampleRate: Double) {
+            framesPerWindow = AudioEditorLevels.framesPerWindow(at: sampleRate)
         }
 
         /// Adds `samples` to the windows.

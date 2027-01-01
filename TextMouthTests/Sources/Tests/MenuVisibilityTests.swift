@@ -57,12 +57,7 @@ test("applyVisibility: reader window shows reader menus, hides library menus") {
 
     MenuVisibilityManager.applyVisibility(for: .reader, to: menu)
 
-    try assertTrue(!menu.items[0].isHidden, "Playback should be visible for reader")
-    try assertTrue(!menu.items[1].isHidden, "Navigate should be visible for reader")
-    try assertTrue(!menu.items[2].isHidden, "Bookmarks should be visible for reader")
-    try assertTrue(menu.items[3].isHidden, "Library should be hidden for reader")
-    try assertTrue(!menu.items[4].isHidden, "File should remain visible")
-    try assertTrue(!menu.items[5].isHidden, "Book should be visible for reader")
+    try assertEqual(menu.items.map(\.isHidden), [false, false, false, true, false, false], "Hidden states for Playback, Navigate, Bookmarks, Library, File, Book")
 }
 
 test("applyVisibility: library window shows library menus, hides reader menus") {
@@ -75,11 +70,7 @@ test("applyVisibility: library window shows library menus, hides reader menus") 
 
     MenuVisibilityManager.applyVisibility(for: .library, to: menu)
 
-    try assertTrue(menu.items[0].isHidden, "Playback should be hidden for library")
-    try assertTrue(menu.items[1].isHidden, "Navigate should be hidden for library")
-    try assertTrue(menu.items[2].isHidden, "Bookmarks should be hidden for library")
-    try assertTrue(!menu.items[3].isHidden, "Library should be visible for library")
-    try assertTrue(menu.items[4].isHidden, "Book should be hidden for library")
+    try assertEqual(menu.items.map(\.isHidden), [true, true, true, false, true], "Hidden states for Playback, Navigate, Bookmarks, Library, Book")
 }
 
 test("applyVisibility: nil window type hides all context menus") {
@@ -93,12 +84,7 @@ test("applyVisibility: nil window type hides all context menus") {
 
     MenuVisibilityManager.applyVisibility(for: nil, to: menu)
 
-    try assertTrue(menu.items[0].isHidden, "Playback should be hidden for nil")
-    try assertTrue(menu.items[1].isHidden, "Navigate should be hidden for nil")
-    try assertTrue(menu.items[2].isHidden, "Bookmarks should be hidden for nil")
-    try assertTrue(menu.items[3].isHidden, "Library should be hidden for nil")
-    try assertTrue(!menu.items[4].isHidden, "Edit should remain visible for nil")
-    try assertTrue(menu.items[5].isHidden, "Book should be hidden for nil")
+    try assertEqual(menu.items.map(\.isHidden), [true, true, true, true, false, true], "Hidden states for Playback, Navigate, Bookmarks, Library, Edit, Book")
 }
 
 test("applyVisibility: nil menu is safe no-op") {
@@ -136,23 +122,19 @@ test("applyVisibility: switching window type toggles visibility correctly") {
 
     // Start with reader
     MenuVisibilityManager.applyVisibility(for: .reader, to: menu)
-    try assertTrue(!menu.items[0].isHidden, "Playback visible for reader")
-    try assertTrue(menu.items[1].isHidden, "Library hidden for reader")
+    try assertEqual(menu.items.map(\.isHidden), [false, true], "Hidden states for Playback, Library")
 
     // Switch to library
     MenuVisibilityManager.applyVisibility(for: .library, to: menu)
-    try assertTrue(menu.items[0].isHidden, "Playback hidden after switch to library")
-    try assertTrue(!menu.items[1].isHidden, "Library visible after switch to library")
+    try assertEqual(menu.items.map(\.isHidden), [true, false], "Hidden states for Playback, Library")
 
     // Switch to nil (no window)
     MenuVisibilityManager.applyVisibility(for: nil, to: menu)
-    try assertTrue(menu.items[0].isHidden, "Playback hidden for nil")
-    try assertTrue(menu.items[1].isHidden, "Library hidden for nil")
+    try assertEqual(menu.items.map(\.isHidden), [true, true], "Hidden states for Playback, Library")
 
     // Switch back to reader
     MenuVisibilityManager.applyVisibility(for: .reader, to: menu)
-    try assertTrue(!menu.items[0].isHidden, "Playback visible again after back to reader")
-    try assertTrue(menu.items[1].isHidden, "Library hidden again after back to reader")
+    try assertEqual(menu.items.map(\.isHidden), [false, true], "Hidden states for Playback, Library")
 }
 
 // MARK: - detectWindowType logic

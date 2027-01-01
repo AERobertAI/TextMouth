@@ -35,6 +35,42 @@ final class BookDetailsTests: XCTestCase {
 
     // MARK: - What They Hold
 
+    /// A peer can send the new name before a list. Do not manufacture an
+    /// empty credit for a book that has never had other authors (B395).
+    func testNormalizingTheFirstNameKeepsAnAbsentListAbsent() {
+        var book = Self.book()
+        book.author = "Jo Duval"
+        book.normalizeAuthorList()
+        XCTAssertNil(book.details.stored)
+        book.details.authors = ["J. Duval", "Jo Duval", "Paola Conti"]
+        book.normalizeAuthorList()
+        XCTAssertEqual(book.details.authors, ["Jo Duval", "Paola Conti"])
+    }
+
+    /// A list alone is enough to keep the details. The single author used
+    /// by older apps is still the first name and a comma belongs to a name.
+    func testAuthorListSurvivesSavingAndEditingTheFirstName() throws {
+        let names = ["Duval, Jo", "Paola Conti", "Lars Lund"]
+        let named = NamedDetails(authors: names)
+        var book = Self.book(BookDetails(named))
+        book.author = "Duval, Jo"
+        let read = try Self.decode(Book.self, from: Self.object(of: book))
+        XCTAssertEqual(read.author, "Duval, Jo")
+        XCTAssertEqual(read.authorNames, names)
+        XCTAssertEqual(read.namedDetails, named)
+        XCTAssertEqual(Self.details.filled(from: read.details).authors, names)
+        XCTAssertNil(Self.details.authors)
+        book.applyMetadataEdit(Book.MetadataEdit(opened: [.author: book.author], saved: [.author: "Jo Duval"]))
+        XCTAssertEqual(book.authorNames, ["Jo Duval", "Paola Conti", "Lars Lund"])
+        XCTAssertEqual(read.authorNames, names)
+        XCTAssertEqual(book.details.authors, book.authorNames)
+        book.applyMetadataEdit(Book.MetadataEdit(opened: [.author: book.author], saved: [.author: Book.unknownAuthor]))
+        XCTAssertTrue(book.authorNames.isEmpty)
+        XCTAssertEqual(book.details.filled(from: read.details).authors, [])
+        book.applyMetadataEdit(Book.MetadataEdit(opened: [.author: book.author], saved: [.author: "New credit"]))
+        XCTAssertEqual(book.authorNames, ["New credit"])
+    }
+
     /// What a file names becomes values, and what it leaves empty has none,
     /// so that a later source can still name it. A book nothing has named
     /// anything of stores nothing.

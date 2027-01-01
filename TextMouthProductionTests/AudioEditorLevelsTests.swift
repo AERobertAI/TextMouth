@@ -46,6 +46,75 @@ final class AudioEditorLevelsTests: XCTestCase {
         }
     }
 
+    // MARK: - Pause Boundaries
+
+    /// Frames in a rounded 10 ms window and in exactly 0.4 seconds.
+    /// The first two rates round in opposite directions, the others
+    /// have a whole number of frames in every hundredth.
+    private static let pauseRates: [(rate: Double, width: Int, minimum: Int)] = [
+        (11_025, 110, 4_410),
+        (22_050, 221, 8_820),
+        (44_100, 441, 17_640),
+        (48_000, 480, 19_200),
+    ]
+
+    /// After 360,000 windows the nominal clock can be eight seconds off,
+    /// enough to lose a pause near the end (B471). Use levels directly so
+    /// an hour costs only a few hundred thousand values. A single loud
+    /// window separates two pauses, the second ending one frame into its
+    /// final window.
+    func testPauseBoundariesFollowTheFramesAfterAnHour() {
+        var decibels = Array(repeating: Float(-12), count: 359_950)
+        decibels.append(contentsOf: repeatElement(AudioEditorLevels.silence, count: 50))
+        decibels.append(-12)
+        decibels.append(contentsOf: repeatElement(AudioEditorLevels.silence, count: 42))
+
+        for (rate, width, _) in Self.pauseRates {
+            let frames = 360_042 * width + 1
+            let levels = AudioEditorLevels(decibels: decibels, frames: Int64(frames), sampleRate: rate)
+            XCTAssertEqual(levels.pauses(), [
+                AudioEditorPause(start: Double(359_950 * width) / rate, end: Double(360_000 * width) / rate),
+                AudioEditorPause(start: Double(360_001 * width) / rate, end: Double(frames) / rate),
+            ], "Pause boundaries at \(rate) Hz")
+        }
+    }
+
+    /// Forty complete windows fall just short of the default minimum at
+    /// 11,025 Hz and exceed it at 22,050 Hz. Check a custom minimum too.
+    func testAnInteriorPauseMustLastAtLeastTheRequestedTime() {
+        let decibels = Array(repeating: AudioEditorLevels.silence, count: 40) + [-12]
+        for (rate, width, minimum) in Self.pauseRates {
+            let levels = AudioEditorLevels(decibels: decibels, frames: Int64(41 * width), sampleRate: rate)
+            let pause = AudioEditorPause(start: 0, end: Double(40 * width) / rate)
+            XCTAssertEqual(levels.pauses(), 40 * width >= minimum ? [pause] : [], "Forty windows at \(rate) Hz")
+            XCTAssertEqual(levels.pauses(shortest: pause.end), [pause], "Exact minimum at \(rate) Hz")
+            XCTAssertEqual(levels.pauses(shortest: pause.end + 1 / rate), [], "One frame short at \(rate) Hz")
+        }
+    }
+
+    /// Meter synthetic samples through the partial final window. At
+    /// 11,025 Hz the minimum needs part of a 41st window, at 22,050 Hz
+    /// only part of the 40th. One frame less must fail at every rate.
+    func testTheMinimumPauseCountsOnlyTheFramesActuallyInTheFinalWindow() {
+        for (rate, width, minimum) in Self.pauseRates {
+            let lead = 100 * width
+
+            /// A loud lead followed by the requested number of quiet frames.
+            func measured(quietFrames: Int) -> AudioEditorLevels {
+                var meter = AudioEditorLevels.WindowMeter(sampleRate: rate)
+                var samples = Array(repeating: Float(0.5), count: lead)
+                samples.append(contentsOf: repeatElement(0, count: quietFrames))
+                samples.withUnsafeBufferPointer { meter.add($0) }
+                return AudioEditorLevels(decibels: meter.finish(), frames: Int64(samples.count), sampleRate: rate)
+            }
+
+            let exact = measured(quietFrames: minimum)
+            let pause = AudioEditorPause(start: Double(lead) / rate, end: Double(lead + minimum) / rate)
+            XCTAssertEqual(exact.pauses(), [pause], "Exactly 0.4 seconds at \(rate) Hz")
+            XCTAssertEqual(measured(quietFrames: minimum - 1).pauses(), [], "One frame short at \(rate) Hz")
+        }
+    }
+
     // MARK: - The Cooperative Pool
 
     /// More measurements than the Mac has cores, each held where its reader

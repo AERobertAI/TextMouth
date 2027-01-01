@@ -465,7 +465,7 @@ enum DuplicateFinderWording {
     /// (`ownWork(in:isTranscribed:)`).
     static func bookLabel(_ book: Book, isTranscribed: Bool) -> String {
         // Translators: Duplicate book row label in Find Duplicate Books. %1$@: title. %2$@: author. %3$@: format. %4$@: folder. %5$@: date added.
-        let row = InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(Book.displayAuthor(book.author)), \(book.originalReadingFormat.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
+        let row = InterfaceText.line("duplicateFinder.bookLabel", "\(book.title), by \(Book.displayAuthor(book.briefAuthor)), \(book.originalReadingFormat.displayName), in \(book.folderPath.isEmpty ? libraryRoot : book.folderPath), added \(book.dateAdded.interfaceFormatted(date: .long, time: .omitted))")
         return SentenceWording.commaJoined([row] + ownWork(in: book, isTranscribed: isTranscribed))
     }
 
@@ -944,7 +944,7 @@ struct DuplicateBookLabel: View {
                     .fontWeight(.medium)
 
                 HStack(spacing: 8) {
-                    Text(Book.displayAuthor(book.author)).secondaryCaption()
+                    Text(Book.displayAuthor(book.briefAuthor)).secondaryCaption()
 
                     Text(book.originalReadingFormat.displayName)
                         .font(.caption2)

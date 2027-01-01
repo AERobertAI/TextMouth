@@ -51,8 +51,8 @@ package enum HTMLReadingBoundary: Equatable {
 /// converter reads with it every part it writes as plain text rather than
 /// as Markdown structure: heading labels, code spans, and preformatted
 /// blocks. So both readings follow the same rules:
-/// - `script` and `style`, and content outside the rendered reading flow
-///   (`PublicationSemantics.isExcludedFromReadingFlow`), contribute nothing.
+/// - Content outside the reading flow, including media fallback text and
+///   ruby notes (`PublicationSemantics.isExcludedFromReadingFlow`), contributes nothing.
 /// - An element the caller leaves out (`leavingOut`) contributes no words
 ///   either, though it keeps the words on either side apart as any element
 ///   of its kind does. The converter leaves out, from a heading's label, the
@@ -202,7 +202,7 @@ package struct HTMLReadingText {
             if let text = node as? TextNode { run.read(node, text: text.getWholeText(), write: write); continue }
             guard let element = node as? Element else { continue }
             let tag = element.tagName().lowercased()
-            guard tag != "script", tag != "style", !flow.excludes(element) else { continue }
+            guard !flow.excludes(element, tag: tag) else { continue }
             // DTBook's own rules, not HTML's, which keep the spaces of
             // a title, apply to its recording. An absent xml:space
             // leaves the element's default in force.
@@ -344,6 +344,16 @@ package struct HTMLReadingText {
 
     // MARK: - Reading Nodes
 
+    /// What remains of one element after its opening boundary. Keep an
+    /// iterator so a wide paragraph needs no second copy of its child list.
+    private struct OpenElement {
+        var children: IndexingIterator<[Node]>
+        let boundary: HTMLReadingBoundary
+        let preservesWhitespace: Bool
+        let flattens: Bool
+        let outerColumns: [ObjectIdentifier: String]?
+    }
+
     /// Read every child of `node` in document order.
     package mutating func appendChildren(of node: Node) {
         for child in node.getChildNodes() {
@@ -351,18 +361,40 @@ package struct HTMLReadingText {
         }
     }
 
-    /// Read one node and everything inside it.
+    /// Read one node and everything inside it. A DAISY heading can wrap
+    /// its link in thousands of spans (Q89). Keep the unfinished elements
+    /// here so each span costs no additional worker stack.
     package mutating func append(_ node: Node) {
+        guard var current = begin(node) else { return }
+        var ancestors: [OpenElement] = []
+        while true {
+            if let child = current.children.next() {
+                guard let nested = begin(child) else { continue }
+                ancestors.append(current)
+                current = nested
+            } else {
+                preservedWhitespaceDepth -= current.preservesWhitespace ? 1 : 0
+                flattenedDepth -= current.flattens ? 1 : 0
+                separate(at: current.boundary)
+                if let outer = current.outerColumns { columnNames = outer }
+                guard let parent = ancestors.popLast() else { return }
+                current = parent
+            }
+        }
+    }
+
+    /// Read a leaf immediately. For a container, start the element and
+    /// leave its children and closing boundary to the walk.
+    private mutating func begin(_ node: Node) -> OpenElement? {
         if let textNode = node as? TextNode {
             appendText(textNode.getWholeText())
-            return
+            return nil
         }
         // Comments, doctypes, and the data inside script and style elements
         // are never read.
-        guard let element = node as? Element else { return }
+        guard let element = node as? Element else { return nil }
         let tag = element.tagName().lowercased()
-        guard tag != "script", tag != "style",
-              !PublicationSemantics.isExcludedFromReadingFlow(element) else { return }
+        guard !PublicationSemantics.ReadingFlow.unknownSource.excludes(element, tag: tag) else { return nil }
         // An element left out adds no words, nor does anything it holds, but
         // it still keeps the words on either side apart as the converter
         // keeps them apart around an element it does not read: a block is a
@@ -372,7 +404,7 @@ package struct HTMLReadingText {
         // for them.
         if !leftOut.isEmpty, leftOut.contains(ObjectIdentifier(element)) {
             separate(at: tag == "br" ? .none : HTMLReadingBoundary.of(element, tag: tag))
-            return
+            return nil
         }
         switch tag {
         case "br":
@@ -387,20 +419,20 @@ package struct HTMLReadingText {
                 if writesLabel { text += equation.marker }
             }
             separate(at: boundary)
-        case "table" where namedFlow != nil && flattenedDepth == 0:
-            // Those of the table this one stands in go on after it.
-            let outer = columnNames
-            columnNames = namedFlow.map { HTMLTableNames(of: element, flow: $0).labels } ?? [:]
-            appendElement(element, tag: tag)
-            columnNames = outer
         default:
-            appendElement(element, tag: tag)
+            return appendElement(element, tag: tag)
         }
+        return nil
     }
 
-    /// Read an element between its boundaries, recording it first when it
-    /// is a heading of this reading.
-    private mutating func appendElement(_ element: Element, tag: String) {
+    /// Open an element, recording it first when it is a heading of this reading.
+    private mutating func appendElement(_ element: Element, tag: String) -> OpenElement {
+        // The enclosing table's names resume when this one closes.
+        var outerColumns: [ObjectIdentifier: String]?
+        if tag == "table", let namedFlow, flattenedDepth == 0 {
+            outerColumns = columnNames
+            columnNames = HTMLTableNames(of: element, flow: namedFlow).labels
+        }
         let boundary = HTMLReadingBoundary.of(element, tag: tag)
         separate(at: boundary)
         // Inside a heading, `pre`, or `code` the converter writes a block as
@@ -424,14 +456,17 @@ package struct HTMLReadingText {
         flattenedDepth += flattens ? 1 : 0
         // Inside text whose whitespace is kept (a `pre`), a row reads as the
         // converter writes that text, its preformatted words (B26).
+        let children: [Node]
         if tag == "tr", TableExtraction.current != nil, layout == .flowing, preservedWhitespaceDepth == 0 {
             appendRow(element)
+            children = []
         } else {
-            appendChildren(of: element)
+            children = element.getChildNodes()
         }
-        preservedWhitespaceDepth -= preservesWhitespace ? 1 : 0
-        flattenedDepth -= flattens ? 1 : 0
-        separate(at: boundary)
+        return OpenElement(
+            children: children.makeIterator(), boundary: boundary,
+            preservesWhitespace: preservesWhitespace, flattens: flattens, outerColumns: outerColumns
+        )
     }
 
     /// Apply the same cell boundaries to direct HTML text as to its

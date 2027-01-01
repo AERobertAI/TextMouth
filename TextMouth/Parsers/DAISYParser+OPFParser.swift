@@ -5,7 +5,9 @@ import Foundation
 /// Parsed OPF package data
 package struct DAISYOPFResult {
     package var title: String = ""
-    package var author: String = ""
+    /// Keep all authors. The audio manifest still names the first.
+    var creators = DublinCoreAuthors()
+    package var author: String { creators.names.first ?? "" }
     package var manifest: [String: DAISYManifestItem] = [:]
     /// The manifest items' IDs in the order the file lists them (a dictionary
     /// has no order, and one that changes from launch to launch must never
@@ -47,6 +49,11 @@ package class DAISYOPFParser: DAISYSAXParser {
     // Parsing state
     private var elementStack: [String] = []
     private var currentText = ""
+    /// A creator may be identified as an illustrator, translator or
+    /// narrator instead of an author. Keep only author and untyped credits.
+    private var authorRole = false
+    /// A book with no untyped or author credit keeps its old first name.
+    private var fallbackCreator: String?
 
     /// Parse the package's metadata, manifest, and spine.
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
@@ -54,6 +61,9 @@ package class DAISYOPFParser: DAISYSAXParser {
     ///   silently drop content files from the book.
     package func parse() throws -> DAISYOPFResult {
         try parseDocument()
+        if result.creators.names.isEmpty, let fallbackCreator {
+            result.creators.append(fallbackCreator)
+        }
         return result
     }
 
@@ -65,6 +75,10 @@ package class DAISYOPFParser: DAISYSAXParser {
         currentText = ""
 
         switch localName.lowercased() {
+        case "creator":
+            let role = (attributes["role"] ?? attributes["opf:role"] ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            authorRole = role.isEmpty || role == "aut" || role == "author"
         case "item":
             // Manifest item
             if let id = attributes["id"], let href = attributes["href"],
@@ -102,8 +116,10 @@ package class DAISYOPFParser: DAISYSAXParser {
         switch localName {
         case "title":
             if result.title.isEmpty && !text.isEmpty { result.title = text }
-        case "creator":
-            if result.author.isEmpty && !text.isEmpty { result.author = text }
+        case "creator" where authorRole:
+            result.creators.append(text)
+        case "creator" where fallbackCreator == nil && !AuthorPlaceholder.isUnknownAuthor(text):
+            fallbackCreator = text
         case "description":
             if result.description.isEmpty && !text.isEmpty { result.description = text }
         case "publisher":

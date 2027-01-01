@@ -1705,6 +1705,12 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         if let epubPublisher { merged.publisher = epubPublisher }
         if let epubPublicationDate { merged.publicationDate = epubPublicationDate }
         merged.details = details.over(extracted.details)
+        // As at launch, the file cannot supply names beside a hand edit.
+        // An old row that predates edit tracking can also disagree with
+        // the file. Only use that file's list beside its own first name.
+        if fieldsEditedByHand.contains(.author) || author != extracted.author || hasUnreadableDetails {
+            merged.details.authors = details.authors
+        }
         // A save writes the series only once the row says something of it: a
         // book whose series nothing has read keeps its file's (FU100).
         if let series = details[.series] ?? (details[.seriesNumber] == nil ? nil : merged.details.series.nonBlank) {
@@ -2671,6 +2677,15 @@ extension Book {
         handEdits = record
     }
 
+    /// The editor or an older device may change just the first name.
+    /// Clearing it clears the whole credit. An explicit empty list keeps
+    /// an older package from supplying those names again (B394, B395).
+    mutating func normalizeAuthorList() {
+        guard details.authors != nil else { return }
+        let names = authorNames
+        details.authors = names.count > 1 ? names : []
+    }
+
     /// Applies `edit`, one save of a metadata editor, to this book: each
     /// field the user changed (`MetadataEdit.changes`) takes the value
     /// saved and is recorded as edited by hand; every other field keeps the
@@ -2686,6 +2701,7 @@ extension Book {
         for (field, value) in changes {
             field.set(value, in: &self)
         }
+        if changes[.author] != nil { normalizeAuthorList() }
         if changes[.series]?.isEmpty == false, details[.seriesNumber] == nil,
            let number = edit.saved[.seriesNumber], !number.isEmpty {
             details[.seriesNumber] = number

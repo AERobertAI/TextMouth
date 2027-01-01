@@ -73,6 +73,20 @@ final class TranscriptCleanupTests: XCTestCase {
         XCTAssertEqual(cleaned.corrections, [2])
     }
 
+    /// A correction inside words ignores letter case but leaves a superscript
+    /// or a circled digit alone. The same comparison checks the rule file.
+    func testACorrectionInsideWordsKeepsDigitFormsApart() {
+        var correction = TranscriptCleanupRule(pattern: "2x", replacement: "twice", wholeWord: false, evidence: 0, note: nil)
+        let cleanup = TranscriptCleanup(rules: [correction])
+        let cleaned = cleanup.cleaned("📝 ²x, ②x, A2xB and 2X.")
+        XCTAssertEqual(cleaned.text, "📝 ²x, ②x, AtwiceB and Twice.")
+        XCTAssertEqual(cleaned.corrections, [2])
+        correction.replacement = "²x"
+        XCTAssertNil(correction.validationFailure())
+        correction.replacement = "2X"
+        XCTAssertNotNil(correction.validationFailure())
+    }
+
     // MARK: - Rules in Order
 
     /// The rules apply in order, each to what the ones before it left, and

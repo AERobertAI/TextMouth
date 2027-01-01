@@ -237,11 +237,14 @@ A chapter with no heading of its own gets its title as a level-1 heading, as the
 The book's title becomes a level-1 heading, written first, only when the text has no level-1 heading, and never in the Markdown.
 
 ### Titles, authors, and links
-<!-- id: titles-authors-links; keys: http https mailto, percent-encoded, EPUB checker, metadata; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBLinkAddress.swift -->
+<!-- id: titles-authors-links; keys: http https mailto, percent-encoded, EPUB checker, metadata; src: TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Export/EPUBLinkAddress.swift, TextMouth/Export/EPUBPackageBuilder.swift, TextMouth/Export/ExportDocument.swift -->
 
-Each file but a BRF and the Markdown carries the book's title, and its author when the library has one (a BRF has no place for them, and the Markdown is only the book's text).
+Except for BRF and Markdown, each file carries the title and all known authors.
+EPUB lists each author separately.
+A single author field holds all the names separated by commas.
 In Markdown, HTML, RTF, Word (.docx), OpenDocument, EPUB, and PDF, only http, https, and mailto addresses become links; any other link is plain text.
-An EPUB, a Word (.docx), an OpenDocument file, and a PDF write the address so that an EPUB checker accepts it (a character outside ASCII is percent-encoded), and a link it cannot write that way, one with a port past 65535, say, or a host with letters outside ASCII, is written as its words alone.
+EPUB, Word, OpenDocument and PDF use percent encoding for characters outside ASCII.
+An address they can't write, such as one with a port above 65535 or a host outside ASCII, becomes plain text.
 So is a link in a .docx with an address longer than 2,083 characters.
 
 ### How Markdown is written

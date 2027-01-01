@@ -77,7 +77,7 @@ Snapshots omit them until a version understands them.
 <!-- id: library-sync-outbox; keys: Outbox, outbox.json, written, copied, uploaded, retireUploaded, offline, unconfirmedStay; src: TextMouth/Services/Sync/SyncOutbox.swift, TextMouth/Services/Sync/SyncEngine.swift -->
 
 A change leaves its device only through the outbox.
-1. The recorder writes each batch of stamped entries to `Outbox/<seq>.changes.json`, atomically, and then saves the clock, the registers, and the baseline.
+1. The recorder writes each batch to `Outbox/<seq>.changes.json` atomically, then follows [the save order](#the-save-order).
 2. Each run that reaches the folder copies every outbox file still `written`, or `copied` but now missing there, into `Devices/<id>/`.
    The copy is local, needs no network, and iCloud Drive uploads it when it can.
    A file already there with the outbox's bytes is left alone; one with other bytes is another writer's (`SyncOutboxConflict`).
@@ -86,7 +86,9 @@ A change leaves its device only through the outbox.
 5. Where no upload state is reported, a copy counts as sent, not uploaded.
 6. `pendingChanges` is the entries of every change file whose copy hasn't uploaded; snapshots hold no new change.
 
-A file sent again keeps its name and bytes, and an entry merged twice changes nothing: nothing is lost or doubled.
+A retry keeps the name and bytes, and merging twice changes nothing.
+If the index is ahead of the saved sequence, TextMouth checks the later files' device ID and incarnation before using their numbers.
+It rechecks their shared copies at the next sync.
 After a crash, outbox files past `throughSeq` go back into the registers when the engine opens, and a change in library.json that is in no outbox file is found by the next recording.
 A snapshot is due for a new device, after 100 files, or after a day.
 
@@ -172,21 +174,26 @@ A folded folder keeps local listening options under the survivor's ID and sort s
 ## A book's data and its shared values
 <!-- id: library-sync-book-data; keys: BookDataTravel, BookSharedValues, bookValue, FU25, textEncoding, EditedTextTravel, policyAtLastEdit; src: TextMouth/Models/Sync/BookDataTravel.swift, TextMouth/Models/Sync/BookSharedValues.swift, TextMouth/Services/Sync/EditedTextTravel.swift, TextMouth/Models/AudioOriginalPolicy.swift, research/SYNC-BOOK-DATA-2026-11-30.md -->
 
-`BookDataTravel` is the one table of what travels and what stays: every key of a library row, of a package's record, and every file at the top of a package has a verdict: a `Carrier` (a typed register, the bookmarks, a shared value, the content, or the files), or a reason to stay.
-A reason is a path, a cache each device makes again, or this device's own history.
-A key or file the table does not name fails `BookDataTravelTests`, so no one adds per-book data without deciding.
-- A shared value has the key `bookValue/<book id>/<name>` and an entry in `BookSharedValues.all`.
-  A book that holds none projects no key.
-  A name this TextMouth does not know is kept in the registers and applied to nothing, as a later TextMouth's.
-- `BookSharedValues.rowValues` update the row without reading the book again.
-  The shared value `headingPause` carries the row's `localHeadingPause` in seconds.
-  Zero turns off the listener's pause, while −0.25 explicitly returns another device to its own Settings.
-  An older row with no key leaves the other device's choice alone.
-- A book new to a device takes the winners as its first reading (`setSharedValues`).
+`BookDataTravel` covers every row key, record key and top-level package file.
+Each has a `Carrier` (register, bookmarks, shared value, content or files) or a reason to stay.
+Paths, caches and device history stay local.
+`BookDataTravelTests` fails on an unlisted key or file.
+- `BookSharedValues.all` lists the keys `bookValue/<book id>/<name>`.
+  Absent values send no key.
+  The registers keep unknown keys for later versions.
+- `BookSharedValues.rowValues` update a row without a re-read.
+  The first author keeps the `book/<id>/author` register.
+  `coauthors` lists the remaining names in order, even for a placeholder.
+  A missing key preserves them, an empty array clears them, and clearing the first author on an older device clears them too.
+  If someone edits the author during sync, the incoming list waits for the next merge.
+  `headingPause` carries `localHeadingPause` in seconds.
+  Zero disables the pause and −0.25 restores the device's own Settings.
+  No key leaves the choice alone.
+- `setSharedValues` starts a new book with the winning values.
   A book this device has read is read again for a person's change to `BookSharedValues.choices` (`SyncApplication.sharedValueUpdates`, `SyncLibraryHost.syncApplySharedValue`, through `readTextAgain`).
-  An import's guess changes no book already read, and a value this device can't use leaves the book as it is.
+  An import's guess or an unusable value leaves an existing book alone.
   [Column names before table cells](table-column-names.md) never replace a text edited on this device, and a book being edited waits.
-  The key is applied only once the book follows it, and a busy book is tried at the next sync.
+  Only a successful change marks the key applied, so sync retries a busy book.
   A re-read that failed for a passing reason, such as a full disk (B93), retries after 10 minutes, then 20, up to a day, or at once with Sync Now.
   A device's first recording of its books stamps no shared value as a fresh choice (`hasRecordedSharedValues`).
 - Edit Text's edit travels as the file `.editedText.json` (`EditedTextEnvelope`: the whole text, its digest, when it was taken, and the edits it was written over; a drop when Redo Text Extraction or a re-read in another encoding replaced it).
@@ -286,7 +293,7 @@ Applying a merge, on the main actor:
 2. A book the merge adds that this iPhone had removed comes back from Recently Deleted with its own files (`returnRemovedBooks`), and the merge is made again from its row.
    Recovering a book by hand records its values as old as they are, so what another device changed meanwhile wins.
 3. `LibraryViewModel.applySync` makes a placeholder for each other new book, off the main thread, and changes folders and moves packages first, through `performLibraryTransition`.
-4. It then sets each field the merge changed onto the library as it is now, only where the person has not changed it since (`SyncRowMerge`); a row with such a field is left alone and offered again at the next sync.
+4. `SyncRowMerge` applies each change unless the person changed that field meanwhile, in which case the row comes up again at the next sync.
 5. Records are written by `LibraryPersistenceService.saveBookInfo(for:asMerged:)`, which skips `takeStandingReadingState`, so a record's older place can't stand over the merged one.
    Then the readers of books whose place changed hear of it (`syncedReadingStates`): one at rest goes to the place's words, Go Back leading back, or leaves them to the next opening when it can't find them for certain (`takeSyncedReadingState(_:)`).
    A reader whose book's bookmarks or skipped headings changed takes those too, with or without a later place, moving neither its cursor nor playback (`takeSyncedMarks(of:)`); a reader whose text still loads takes nothing before it is here.
@@ -365,10 +372,13 @@ TextMouth 0.6.12 and earlier apply every place at once.
 ## Reading other devices' files
 <!-- id: library-sync-reader-cursor; keys: SyncReader, cursor, seq, snapshot, notArrived, 30 seconds, two minutes; src: TextMouth/Services/Sync/SyncReader.swift, TextMouth/Services/Sync/SyncEngine.swift -->
 
-iCloud Drive promises no order, so `SyncReader` never takes a listing to hold every file.
-A device's cursor moves only to the next `seq`: a `seq` that is missing or not readable yet holds it, unless a later snapshot that reads covers it, and then the cursor jumps to that snapshot.
-The newest `seq` a device expects is the highest it lists or its `device.json` says.
-A device read for the first time starts at its newest readable snapshot.
+iCloud Drive can deliver files out of order.
+`SyncReader` advances a device's cursor one `seq` at a time.
+A missing or unreadable file holds it unless a later readable snapshot covers the gap.
+The expected end is the highest `seq` in the listing or `device.json`.
+The first read starts at the newest readable snapshot.
+If the registers are missing or unreadable, the engine clears the cursors before any offline edit.
+It rebuilds from the outbox and rereads peers when available.
 
 Reading is bounded (R2): 30 seconds a file and two minutes a moment (`SyncReadLimits`).
 A device whose newest files hadn't arrived is named in `notArrived`, which says "Some changes from another device haven't downloaded yet"; a later TextMouth's file is left alone and said; a read refused at once for want of a network sets `sawOffline`.
@@ -376,12 +386,16 @@ A device whose newest files hadn't arrived is named in `notArrived`, which says 
 ## The save order
 <!-- id: library-sync-save-order; keys: crash, SyncStep, registers before cursors, clock, throughSeq, atomic; src: TextMouth/Services/Sync/SyncEngine.swift, TextMouth/Services/Sync/SyncLocalFiles.swift -->
 
-The order is chosen so that a crash between two saves re-reads, never loses:
-1. Recording: the outbox file is written first.
-   The registers and baseline take the entries in memory at once, before any save that can fail, so a snapshot made after a failed save still holds them.
-   Then the clock, the registers, and the baseline are saved.
-2. An exchange: publish `device.json`, copy the outbox, read the upload states, retire uploaded files, and read other devices' files.
+The save order allows replay after a crash.
+1. Write the outbox file and immediately update the registers and baseline in memory so snapshots include those entries even if a later save fails.
+   Save the device sequence, outbox index, clock, registers and baseline in order.
+   A copy retries a failed sequence save before writing the index.
+2. Verify shared copies, rechecking a changed listing once.
+   A conflict changes the writer's ID.
+   Copy the outbox before publishing the pre-snapshot sequence in `device.json`.
+   A busy folder waits for the next sync.
+   Check uploads, retire files and read peers.
 3. The merge into the registers, then the registers, the clock, and last the cursors.
 4. Apply, save the library, then save the baseline.
 
-`SyncStep` names these steps, and `SyncInterruptionTests` stops the engine after each in turn, restarts it on the same files, and checks that nothing is lost, doubled, or different between devices.
+`SyncInterruptionTests` stops after each `SyncStep`, reopens the same files and checks for loss, duplicates and differences between devices.

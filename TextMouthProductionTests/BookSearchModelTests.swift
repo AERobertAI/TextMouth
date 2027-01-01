@@ -240,6 +240,34 @@ final class BookTextSearchMatcherTests: XCTestCase {
         XCTAssertEqual(try BookTextSearch.ranges(in: "10\u{202F}000", query: "10 0", useRegex: false).count, 1, "Numbers are words too")
     }
 
+    /// Typing either spelling finds the other, in either case. An em dash
+    /// or a mathematical minus is distinct. A mark on its own and a regular
+    /// expression still find only the mark that was typed.
+    func testHyphensInWordsAndNumbersKeepTheBooksOffsets() throws {
+        let marks = ["-", "\u{2010}", "\u{2011}", "\u{2013}"]
+        let text = "🙂 " + (marks + ["\u{2014}", "\u{2212}"]).map { "Co\($0)op" }.joined(separator: " ")
+        let every = marks.indices.map { NSRange(location: 3 + $0 * 6, length: 5) }
+        for (mark, own) in zip(marks, every) {
+            let query = "co\(mark)op"
+            XCTAssertEqual(try BookTextSearch.ranges(in: text, query: query, useRegex: false), every)
+            XCTAssertEqual(try BookTextSearch.ranges(in: text, query: query, useRegex: true), [own])
+            XCTAssertEqual(try BookTextSearch.ranges(in: text, query: query, useRegex: false, matchCase: true), [])
+            XCTAssertEqual(
+                try BookTextSearch.ranges(in: text, query: mark, useRegex: false),
+                [NSRange(location: own.location + 2, length: 1)]
+            )
+        }
+        XCTAssertEqual(
+            try BookTextSearch.ranges(in: "📖 12\u{2013}15", query: "12-15", useRegex: false),
+            [NSRange(location: 3, length: 5)]
+        )
+        // An omitted soft hyphen and a combining accent both count in the book.
+        XCTAssertEqual(
+            try BookTextSearch.ranges(in: "📝 Ca\u{AD}fe\u{301}\u{2011}bar", query: "Café-bar", useRegex: false, matchCase: true),
+            [NSRange(location: 3, length: 10)]
+        )
+    }
+
     /// A word is found through its soft hyphens, and each match runs from its first letter to its last in the text itself:
     /// with the marks inside it, and without one that stands beside it. Match Case, a folded apostrophe, and a look at one
     /// part of the text keep to that, and a mark alone is looked for as it is.

@@ -122,10 +122,18 @@ package enum PublicationSemantics {
         element.hasAttr("hidden")
     }
 
-    /// Hidden elements, page lists, and landmarks contribute no words, headings,
-    /// or navigation destinations to a book's reading text.
+    /// Subtrees that never contribute words or destinations, including to
+    /// the word map of the book's own page in Formatted Text (FU146).
+    /// Keep the base of a ruby annotation. Its pronunciation, optional
+    /// parentheses and second line of notes would repeat the same word.
+    package static let unreadTags: Set<String> = [
+        "script", "style", "noscript", "template", "audio", "video", "rt", "rp", "rtc",
+    ]
+
+    /// Non-content elements, hidden elements, page lists and landmarks
+    /// contribute no words, headings or navigation destinations.
     package static func isExcludedFromReadingFlow(_ element: Element) -> Bool {
-        isHidden(element) || isSupplementaryNavigation(element)
+        ReadingFlow.unknownSource.excludes(element)
     }
 
     // MARK: - One Document
@@ -216,7 +224,15 @@ package enum PublicationSemantics {
         /// `PublicationSemantics.isExcludedFromReadingFlow(_:)`, for an
         /// element of this document.
         package func excludes(_ element: Element) -> Bool {
-            isHidden(element) || PublicationSemantics.isSupplementaryNavigation(element, typeNames: typeNames)
+            excludes(element, tag: element.tagName().lowercased())
+        }
+
+        /// Reuse the lowercase name the caller already looked up. Only a
+        /// navigation container needs the checks for special lists.
+        func excludes(_ element: Element, tag: String) -> Bool {
+            if unreadTags.contains(tag) || isHidden(element) { return true }
+            return navigationContainerTags.contains(tag)
+                && PublicationSemantics.isSupplementaryNavigation(element, typeNames: typeNames)
         }
 
         /// `PublicationSemantics.isPageBreak(_:)`, for an element of this document.

@@ -112,7 +112,7 @@ extension ReaderViewModel {
                 speechService.pause()
             }
             nowPlayingService.updateNowPlayingInfo(
-                title: book.title, author: book.author, isPlaying: false
+                title: book.title, author: book.briefAuthor, isPlaying: false
             )
             savePosition()
         }
@@ -774,7 +774,7 @@ extension ReaderViewModel {
         }
         isPlayHeldByWhereAmI = false
         nowPlayingService.updateNowPlayingInfo(
-            title: book.title, author: book.author, isPlaying: true
+            title: book.title, author: book.briefAuthor, isPlaying: true
         )
     }
 
@@ -848,7 +848,7 @@ extension ReaderViewModel {
         let position = currentHeadingPosition
         return Self.readingPositionSummary(
             bookTitle: book.title,
-            author: book.author,
+            author: book.briefAuthor,
             locationTitle: locationTitle(for: position, chapterIndex: currentChapterIndex),
             headingPosition: position,
             percentComplete: percentComplete,

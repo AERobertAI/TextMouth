@@ -30,7 +30,9 @@ Kindle KFX books (FMT52): DRM-free KFX books, read by TextMouth's own reader, th
   KFXIon reads binary Ion from the public specification, with an explicit stack and a budget of values, never recursion.
   KFXSymbols knows the shared table by number and the container's local symbols, which start after the import's max_id (860 when max_id is 859).
   KFXFragments indexes the fragments of all a book's containers by type and name.
-  KFXMetadata reads the title, author (a book made by Kindle Previewer spells every name "Last, First", which is flipped back for that tool alone), and language.
+  `KFXMetadata` keeps each author separately beside the joined names, title and language.
+  For KFX, MOBI and FictionBook, `NamedDetails.setAuthors` removes repeated names, blanks and placeholders before joining the names, even if only one remains.
+  Only for books from Kindle Previewer does it reverse each name from “Last, First”.
   It also reads the capability marks that say a book has no flowing text (fixed layout, textbook, publisher panels, facing page, double-page spread, text popups, dictionary, a magazine's content type, a comic's panel mode, a notebook).
   They throw KFXError.noFlowingText, as does a book whose every section is fixed layout or only pictures.
   KFXError.partOfABook is a container with no sections, storylines, or document data.
@@ -227,8 +229,10 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
 ### Names, limits, and files
 <!-- id: mobi-names-limits-files; keys: metadata, EXTH 503, title and author, foliate-js, limits, hostile files, MIT licence, readMetadata; src: TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/MOBIPalmDatabase.swift, TextMouth/Parsers/MOBIHeaders.swift, TextMouth/Parsers/MOBIText.swift, TextMouth/Parsers/MOBIHuffman.swift, TextMouth/Parsers/MOBIIndex.swift, TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/Resources/Info.plist -->
 
-Names: MOBIBook.Metadata takes the title from EXTH 503, else the MOBI header's full name, else the database's name; the author from EXTH 100, the names joined with commas; and the language from EXTH 524.
-FileImportService adopts the title and author through MOBIParser.readMetadata, which never fails an import, so a book that is then refused is refused by its own reading.
+`MOBIBook.Metadata` takes the title from EXTH 503, else the MOBI header's full name, else the database's name.
+Each EXTH 100 record supplies one author and EXTH 524 supplies the language.
+`MOBIParser.readMetadata` returns the joined credit for direct readers and keeps separate names for the Library.
+A metadata failure leaves the book's reader to decide whether to refuse it.
 
 - Limits, besides DocumentByteLimit for the file and the declared text: 10,000 EXTH records, 100,000 index entries, 32 string records, 64 tags, HUFF tables of at most 256 records and 2^20 entries with an entry coded at most 8 levels deep, and 500,000 filepos targets, past which no anchor is put.
 - MOBIText, MOBIIndex, MOBIHuffman, and KF8Layout follow foliate-js's mobi.js (MIT) closely; its licence ships in the app (see [Third-party code](../../developer/third-party-code.md)).
@@ -241,6 +245,7 @@ FileImportService adopts the title and author through MOBIParser.readMetadata, w
   A `.fb2.zip` or `.fbz` opens as a ZIP of books, with the same checks and limits (`ArchiveInspection`).
   TextMouth 0.2.1 to 0.6.10 opens a library that holds one without it.
 - `FictionBookContentReader`, written from the schema (FictionBook 2.21), reads the XML in one pass into HTML sections.
+  It keeps the `author` elements of `title-info` separate for the Library before joining the names for a direct read.
   `MOBIParser.preparedBook` makes chapters of them, as of a Kindle book's parts, so the direct reader and the text cache read one `PreparedBook` (its `content`).
 - Only Describe Pictures and a read that has saved descriptions collect the base64 text of `binary` elements, within the book's 64 MB limit.
   `FictionBookPictures` decodes one local `#id` at a time, ignoring external links, duplicate IDs and invalid base64.

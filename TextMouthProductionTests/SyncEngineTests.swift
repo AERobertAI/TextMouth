@@ -683,7 +683,9 @@ final class SyncEngineTests: XCTestCase {
         XCTAssertTrue(names.contains(SyncNames.changeFile(seq: 2, kind: .snapshot)), "a new device publishes a snapshot")
         // The device file says who this is.
         let data = try Data(contentsOf: folder.deviceFolder(id).appendingPathComponent(SyncNames.deviceFile))
-        XCTAssertEqual((try? SyncFormats.decodeDeviceFile(data))?.name, "Mac")
+        let published = try SyncFormats.decodeDeviceFile(data)
+        XCTAssertEqual(published.name, "Mac")
+        XCTAssertEqual(published.lastSeq, 1, "the device still advertises the sequence from before its first snapshot")
     }
 
     /// Once uploaded, nothing waits.
@@ -1284,6 +1286,373 @@ final class SyncEngineTests: XCTestCase {
         let cursors = phoneFiles.loadCursors()
         XCTAssertFalse(cursors.merged.isEmpty)
         XCTAssertNotNil(phoneFiles.loadRegisters().entries[.book(book, .keep)])
+    }
+
+    /// Both snapshots predate the Keep and the removal. The peer sends nothing further, so the only way to
+    /// recover either entry after losing the registers is to read past its old snapshot again (B418).
+    func testMissingRegistersRecoverKeepAndRemovalFromAnUnchangedPeer() async throws {
+        let sandbox = try makeSandboxDirectory("sync-missing-registers")
+        let (_, folder) = makeDrive(sandbox)
+        let sender = local(sandbox, "mac")
+        let receiver = local(sandbox, "phone")
+        let mac = try SyncEngine(local: sender, identity: identity())
+        let phoneID = identity("iPhone", install: "p")
+        let phone = try SyncEngine(local: receiver, identity: phoneID)
+        let removed = SyncTestFixtures.book()
+        let library = SyncTestFixtures.library(books: [removed])
+        try await mac.record(library: library)
+        try await phone.record(library: library)
+        _ = try await mac.exchange(in: folder)
+        _ = try await phone.exchange(in: folder)
+        let oldSnapshot = try XCTUnwrap(sender.loadDevice()?.lastSnapshotSeq)
+        let localSnapshot = try XCTUnwrap(receiver.loadDevice()?.lastSnapshotSeq)
+
+        try await mac.recordKeep(true, for: [book])
+        try await mac.record(library: SyncTestFixtures.library())
+        _ = try await mac.exchange(in: folder)
+        _ = try await phone.exchange(in: folder)
+        let original = receiver.loadRegisters()
+        let cursors = receiver.loadCursors()
+        let peer = await mac.deviceID
+        XCTAssertGreaterThan(try XCTUnwrap(cursors.merged[peer]), oldSnapshot)
+        XCTAssertEqual(sender.loadDevice()?.lastSnapshotSeq, oldSnapshot)
+        XCTAssertEqual(receiver.loadDevice()?.lastSnapshotSeq, localSnapshot)
+        XCTAssertEqual(original.entries[.book(book, .keep)]?.value, .bool(true))
+        XCTAssertEqual(original.entries[.book(removed.id, .presence)]?.value, .null)
+
+        // Only the receiving registers disappear. In particular its peer cursor survives the loss.
+        try FileManager.default.removeItem(at: receiver.registersURL)
+        let reopened = try SyncEngine(local: receiver, identity: phoneID)
+        let recovered = try await reopened.exchange(in: folder)
+        XCTAssertTrue(recovered.changedKeys.contains(.book(book, .keep)))
+        XCTAssertEqual(receiver.loadRegisters(), original)
+        XCTAssertEqual(receiver.loadCursors(), cursors)
+        let again = try SyncEngine(local: receiver, identity: phoneID)
+        let next = try await again.exchange(in: folder)
+        XCTAssertTrue(next.read.entries.isEmpty, "a sound register file keeps its cursors")
+    }
+
+    /// An offline edit can save rebuilt registers before any read of the peer. Even a restart at that point
+    /// must still retry the missing file, without sending the library again or losing the local edit (B418).
+    func testDamagedRegistersStillRetryAfterAnOfflineEditAndRestart() async throws {
+        let sandbox = try makeSandboxDirectory("sync-damaged-registers")
+        let (drive, folder) = makeDrive(sandbox)
+        let receiver = local(sandbox, "phone")
+        let phoneID = identity("iPhone", install: "p")
+        let phone = try SyncEngine(local: receiver, identity: phoneID)
+        let mac = try SyncEngine(local: local(sandbox, "mac"), identity: identity())
+        let library = SyncTestFixtures.library(books: [SyncTestFixtures.book()])
+        try await phone.record(library: library)
+        _ = try await phone.exchange(in: folder)
+        _ = try await mac.exchange(in: folder)
+        try await mac.recordKeep(true, for: [book])
+        _ = try await mac.exchange(in: folder)
+        _ = try await phone.exchange(in: folder)
+        let peer = await mac.deviceID
+        XCTAssertEqual(receiver.loadCursors().merged[peer], 2)
+        let baseline = receiver.loadBaseline()
+
+        try Data([0]).write(to: receiver.registersURL)
+        let change = SyncNames.changeFile(seq: 2, kind: .changes)
+        drive.setNotDownloaded(change)
+        drive.setOffline(true)
+        let offline = try SyncEngine(local: receiver, identity: phoneID)
+        let mine = UUID()
+        try await offline.recordKeep(true, for: [mine])
+        XCTAssertEqual(receiver.loadRegisters().entries[.book(mine, .keep)]?.value, .bool(true))
+        XCTAssertEqual(receiver.loadBaseline(), baseline)
+        let restarted = try SyncEngine(local: receiver, identity: phoneID)
+        let unchanged = try await restarted.record(library: library)
+        XCTAssertEqual(unchanged.recorded, 0)
+        let waiting = try await restarted.exchange(in: folder)
+        XCTAssertTrue(waiting.read.sawOffline)
+        XCTAssertEqual(receiver.loadCursors().merged[peer], 1)
+
+        drive.setOffline(false)
+        drive.setNotDownloaded(change, false)
+        _ = try await restarted.exchange(in: folder)
+        let kept = await restarted.keptBookIDs()
+        XCTAssertEqual(kept, [book, mine])
+        XCTAssertEqual(receiver.loadCursors().merged[peer], 2)
+    }
+
+    /// Only this metadata save fails. A directory at its name refuses atomic replacement while the change file
+    /// can still be written. Put back the previous metadata as a failed write would leave it (B415).
+    private func failKeepSave(on engine: SyncEngine, at url: URL) async throws {
+        let previous = try Data(contentsOf: url)
+        let manager = FileManager.default
+        try manager.removeItem(at: url)
+        try manager.createDirectory(at: url, withIntermediateDirectories: false)
+        do {
+            try await engine.recordKeep(true, for: [book])
+            XCTFail("the outbox metadata write should have failed")
+        } catch {
+            let pending = await engine.pendingChanges()
+            XCTAssertEqual(pending, 1, "the change reached the outbox before the failure")
+        }
+        try manager.removeItem(at: url)
+        try previous.write(to: url)
+    }
+
+    /// A new reader starts at the snapshot and skips the earlier file. The same sender must include the Keep
+    /// even when the index failed before the engine's usual interruption hook (B415).
+    func testSnapshotIncludesKeepAfterOutboxIndexWriteFails() async throws {
+        let sandbox = try makeSandboxDirectory("sync-index-write-failure")
+        let (_, folder) = makeDrive(sandbox)
+        let files = local(sandbox, "mac")
+        let mac = try SyncEngine(local: files, identity: identity())
+        try await failKeepSave(on: mac, at: files.outboxIndexURL)
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 1)
+        let change = files.outboxFolder.appendingPathComponent(SyncNames.changeFile(seq: 1, kind: .changes))
+        let entry = try XCTUnwrap(files.read(SyncChangeFile.self, at: change)?.entries.first)
+        XCTAssertEqual(entry.key, .book(book, .keep))
+        XCTAssertEqual(entry.value, .bool(true))
+
+        _ = try await mac.exchange(in: folder)
+        XCTAssertEqual(files.loadDevice()?.lastSnapshotSeq, 2)
+        let phone = try SyncEngine(local: local(sandbox, "phone"), identity: identity("iPhone", install: "p"))
+        let received = try await phone.exchange(in: folder)
+        XCTAssertEqual(received.read.entries, [entry])
+        let kept = await phone.keptBookIDs()
+        XCTAssertEqual(kept, [book])
+    }
+
+    /// A copy can retry the metadata without a new snapshot. The saved sequence must catch up with the
+    /// index before a restart can reuse the number of the change that just went out (B415).
+    func testCopyAfterDeviceWriteFailsPreservesKeepAndSequence() async throws {
+        let sandbox = try makeSandboxDirectory("sync-device-write-failure")
+        let (_, folder) = makeDrive(sandbox)
+        let files = local(sandbox, "mac")
+        let mac = try SyncEngine(local: files, identity: identity())
+        _ = try await mac.exchange(in: folder)
+        try await failKeepSave(on: mac, at: files.deviceURL)
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 1)
+        let kept = await mac.keptBookIDs()
+        XCTAssertEqual(kept, [book])
+
+        _ = try await mac.exchange(in: folder)
+        XCTAssertEqual(files.loadDevice()?.lastSnapshotSeq, 1)
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 2)
+        XCTAssertEqual(files.loadRegisters().entries[.book(book, .keep)]?.value, .bool(true))
+        let restarted = try SyncEngine(local: files, identity: identity())
+        try await restarted.recordKeep(false, for: [book])
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 3)
+    }
+
+    /// Simulate a copy made before B415. The first snapshot's device file survived a write failure,
+    /// while the index and the shared folder both recorded the next Keep at sequence two (B487).
+    private func olderDeviceFile() async throws -> (files: SyncLocalFiles, folder: SyncFolder, old: SyncDeviceState, shared: URL) {
+        let sandbox = try makeSandboxDirectory("sync-older-device")
+        let (_, folder) = makeDrive(sandbox)
+        let files = local(sandbox, "mac")
+        let mac = try SyncEngine(local: files, identity: identity())
+        _ = try await mac.exchange(in: folder)
+        let old = try XCTUnwrap(files.loadDevice())
+        XCTAssertEqual(old.lastSeq, 1)
+        try await mac.recordKeep(true, for: [book])
+        _ = try await mac.exchange(in: folder)
+        let shared = folder.deviceFolder(old.deviceID).appendingPathComponent(SyncNames.changeFile(seq: 2, kind: .changes))
+        let index = try XCTUnwrap(files.read(SyncOutboxIndex.self, at: files.outboxIndexURL))
+        XCTAssertEqual(index.items.first { $0.seq == 2 }?.state, .uploaded)
+        try files.saveDevice(old)
+        return (files, folder, old, shared)
+    }
+
+    /// Repair the sequence before recording, even if the device has yet to reach the cloud. The
+    /// new Keep must travel under the same ID without replacing either copy of the old one (B487).
+    func testOlderDeviceFileCannotReuseAnIndexedSequence() async throws {
+        let (files, folder, old, shared) = try await olderDeviceFile()
+        let original = try Data(contentsOf: shared)
+        let mac = try SyncEngine(local: files, identity: identity())
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 2)
+        try await mac.recordKeep(false, for: [book])
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 3)
+        XCTAssertEqual(try Data(contentsOf: files.outboxFolder.appendingPathComponent(shared.lastPathComponent)), original)
+        let result = try await mac.exchange(in: folder)
+        XCTAssertFalse(result.tookNewIdentity)
+        XCTAssertEqual(files.loadDevice()?.deviceID, old.deviceID)
+        XCTAssertEqual(try Data(contentsOf: shared), original)
+
+        let phoneFiles = local(files.root.deletingLastPathComponent(), "phone")
+        let phone = try SyncEngine(local: phoneFiles, identity: identity("iPhone", install: "p"))
+        _ = try await phone.exchange(in: folder)
+        let received = await phone.entry(for: .book(book, .keep))
+        XCTAssertEqual(received?.value, .bool(false))
+        XCTAssertEqual(received?.stamp.device, old.deviceID)
+    }
+
+    /// Add a pending change to the restored copy before it learns of the conflict. Advertising its
+    /// sequence under the original ID would leave every reader waiting for a file that never comes (B496).
+    private func checkConflictingPublication(
+        _ mac: SyncEngine, files: SyncLocalFiles, folder: SyncFolder, keptByOriginal: UUID, retryAfterBusy: Bool = false
+    ) async throws {
+        let originalID = await mac.deviceID
+        let originalFolder = folder.deviceFolder(originalID)
+        let device = originalFolder.appendingPathComponent(SyncNames.deviceFile)
+        let before = try Data(contentsOf: device)
+        XCTAssertEqual(try SyncFormats.decodeDeviceFile(before).lastSeq, 2)
+        try await mac.recordKeep(false, for: [book])
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 3)
+
+        // A conflict first visible to the copy plan is identified on the next exchange. Even
+        // between the two runs no reader may be told to wait for the unsent change (B499).
+        if retryAfterBusy {
+            do {
+                _ = try await mac.exchange(in: folder, readsOthers: false)
+                XCTFail("the changed listing should have stopped copying")
+            } catch SyncProblem.folderBusy {}
+            XCTAssertEqual(files.loadDevice()?.deviceID, originalID)
+            XCTAssertEqual(try Data(contentsOf: device), before)
+            let pending = await mac.pendingChanges()
+            XCTAssertGreaterThan(pending, 0)
+        }
+
+        let result = try await mac.exchange(in: folder, readsOthers: false)
+        XCTAssertTrue(result.tookNewIdentity)
+        let replacementID = await mac.deviceID
+        XCTAssertNotEqual(replacementID, originalID)
+        XCTAssertEqual(try Data(contentsOf: device), before)
+        let sent = try folder.access.list(originalFolder).map(\.name)
+        XCTAssertFalse(sent.contains(SyncNames.changeFile(seq: 3, kind: .changes)))
+
+        // The restored copy under its new ID and a third device both see the original writer's
+        // choice. Neither this run nor the third device's next one waits for sequence three.
+        let reading = try await mac.exchange(in: folder)
+        XCTAssertTrue(reading.read.notArrived.isEmpty)
+        XCTAssertEqual(reading.read.cursors.merged[originalID], 2)
+        let onMac = await mac.keptBookIDs()
+        XCTAssertEqual(onMac, [keptByOriginal])
+        let thirdFiles = local(files.root.deletingLastPathComponent(), "third")
+        let third = try SyncEngine(local: thirdFiles, identity: identity("iPhone", install: "third"))
+        let received = try await third.exchange(in: folder)
+        XCTAssertTrue(received.read.notArrived.isEmpty)
+        XCTAssertEqual(received.read.cursors.merged[originalID], 2)
+        XCTAssertEqual(received.read.cursors.merged[replacementID], 1)
+        let onThird = await third.keptBookIDs()
+        XCTAssertEqual(onThird, onMac)
+        let next = try await third.exchange(in: folder)
+        XCTAssertTrue(next.read.notArrived.isEmpty)
+        XCTAssertTrue(next.read.entries.isEmpty)
+    }
+
+    /// The uploaded flag of a recovered sequence cannot vouch for a different file of the same
+    /// incarnation on the drive. The comparison must survive a restart after repair (B487).
+    func testRecoveredSequenceWithDifferentSharedBytesTakesANewIdentity() async throws {
+        let (files, folder, old, shared) = try await olderDeviceFile()
+        var conflict = try SyncFormats.decodeChangeFile(Data(contentsOf: shared), named: shared.lastPathComponent)
+        let otherBook = UUID()
+        conflict.entries = [SyncTestFixtures.entry(.book(otherBook, .keep), .bool(true), wall: 1, device: old.deviceID)]
+        let theirs = try SyncFormats.encode(conflict)
+        try folder.access.write(theirs, to: shared, replacing: true)
+        _ = try SyncEngine(local: files, identity: identity())
+        let mac = try SyncEngine(local: files, identity: identity())
+        try await checkConflictingPublication(mac, files: files, folder: folder, keptByOriginal: otherBook)
+        XCTAssertEqual(try Data(contentsOf: shared), theirs)
+    }
+
+    /// A different writer can use the recovered number for a snapshot instead. Publishing a change
+    /// of that number beside the snapshot would leave peers with two choices for one sequence (B487).
+    func testRecoveredChangeConflictsWithSharedSnapshotOfSameNumber() async throws {
+        try await checkConflictingSnapshot(arriving: .beforeRead)
+    }
+
+    /// The second snapshot first appears while verification is reading the first one (B498).
+    func testSnapshotArrivingDuringVerificationConflictsBeforePublication() async throws {
+        try await checkConflictingSnapshot(arriving: .duringRead)
+    }
+
+    /// The second snapshot arrives at the listing that decides what to copy. The old device's
+    /// sequence must stay at two through the refusal, the retry and a third reader's next run (B499).
+    func testSnapshotArrivingAtCopyPlanningLeavesTheOriginalSequenceAlone() async throws {
+        try await checkConflictingSnapshot(arriving: .atCopyPlan)
+    }
+
+    /// When the simulated drive makes the other writer's snapshot visible.
+    private enum SnapshotArrival: Sendable { case beforeRead, duringRead, atCopyPlan }
+
+    /// All arrival times must protect the writer's device record and prevent a competing
+    /// changes file of the same sequence.
+    private func checkConflictingSnapshot(arriving: SnapshotArrival) async throws {
+        let (files, folder, old, shared) = try await olderDeviceFile()
+        var snapshot = try SyncFormats.decodeChangeFile(Data(contentsOf: shared), named: shared.lastPathComponent)
+        snapshot.kind = .snapshot
+        let name = SyncNames.changeFile(seq: snapshot.seq, kind: .snapshot)
+        let url = folder.deviceFolder(old.deviceID).appendingPathComponent(name)
+        try FileManager.default.removeItem(at: shared)
+        let theirs = try SyncFormats.encode(snapshot)
+        if arriving == .beforeRead {
+            try folder.access.write(theirs, to: url, replacing: false)
+        } else {
+            let drive = try XCTUnwrap(folder.access as? SyncTestDrive)
+            let deliver: @Sendable () -> Void = {
+                do {
+                    try drive.write(theirs, to: url, replacing: false)
+                } catch {
+                    XCTFail("Could not deliver the second snapshot: \(error)")
+                }
+            }
+            drive.atNextRead(of: SyncNames.changeFile(seq: 1, kind: .snapshot)) {
+                if arriving == .duringRead {
+                    deliver()
+                } else {
+                    // The first listing finishes verification. Make the file visible to the
+                    // following listing, when the engine is about to copy the pending changes.
+                    drive.atNextListing(of: old.deviceID) {
+                        drive.atNextListing(of: old.deviceID, deliver)
+                    }
+                }
+            }
+        }
+        let mac = try SyncEngine(local: files, identity: identity())
+        try await checkConflictingPublication(
+            mac, files: files, folder: folder, keptByOriginal: book, retryAfterBusy: arriving == .atCopyPlan
+        )
+        XCTAssertFalse(FileManager.default.fileExists(atPath: shared.path))
+        XCTAssertEqual(try Data(contentsOf: url), theirs)
+    }
+
+    /// An unreadable copy is neither proof of another writer nor permission to publish the next
+    /// sequence. When verification succeeds later the original writer can send its pending Keep (B496).
+    func testUnverifiedSequenceHoldsPublicationUntilItCanBeCompared() async throws {
+        let (files, folder, old, shared) = try await olderDeviceFile()
+        let drive = try XCTUnwrap(folder.access as? SyncTestDrive)
+        let device = folder.deviceFolder(old.deviceID).appendingPathComponent(SyncNames.deviceFile)
+        let before = try Data(contentsOf: device)
+        let mac = try SyncEngine(local: files, identity: identity())
+        try await mac.recordKeep(false, for: [book])
+        drive.setBusy(shared.lastPathComponent)
+        do {
+            _ = try await mac.exchange(in: folder)
+            XCTFail("the busy copy could not be verified")
+        } catch SyncProblem.folderBusy {}
+        XCTAssertEqual(try Data(contentsOf: device), before)
+        let pending = SyncNames.changeFile(seq: 3, kind: .changes)
+        XCTAssertFalse(try drive.list(folder.deviceFolder(old.deviceID)).map(\.name).contains(pending))
+
+        drive.setBusy(shared.lastPathComponent, false)
+        let retried = try await mac.exchange(in: folder)
+        XCTAssertFalse(retried.tookNewIdentity)
+        XCTAssertEqual(retried.pendingChanges, 0)
+        XCTAssertEqual(try SyncFormats.decodeDeviceFile(Data(contentsOf: device)).lastSeq, 3)
+        XCTAssertTrue(try drive.list(folder.deviceFolder(old.deviceID)).map(\.name).contains(pending))
+    }
+
+    /// A device ID alone cannot establish ownership of a restored outbox. Another incarnation
+    /// must keep its own files and cannot supply this install's next sequence (B487).
+    func testRecoveredSequenceFromAnotherIncarnationIsSetAside() async throws {
+        let (files, _, old, shared) = try await olderDeviceFile()
+        var other = old
+        other.incarnation = UUID()
+        try files.saveDevice(other)
+        let mac = try SyncEngine(local: files, identity: identity())
+        XCTAssertNotEqual(files.loadDevice()?.deviceID, old.deviceID)
+        XCTAssertEqual(files.loadDevice()?.lastSeq, 0)
+        let kept = await mac.keptBookIDs()
+        XCTAssertTrue(kept.isEmpty)
+        let names = try FileManager.default.contentsOfDirectory(atPath: files.root.path)
+        let name = try XCTUnwrap(names.first { $0.hasPrefix("Outbox." + old.deviceID + ".") })
+        let saved = files.root.appendingPathComponent(name).appendingPathComponent(shared.lastPathComponent)
+        XCTAssertEqual(try Data(contentsOf: saved), try Data(contentsOf: shared))
     }
 
     /// A save that fails after the outbox file was written does not make the next snapshot leave the change out: the

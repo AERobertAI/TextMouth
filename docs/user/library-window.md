@@ -143,12 +143,16 @@ Sort Descending or Sort Ascending reverses the order and is dimmed in manual ord
 Whether leading articles count in the Title and Series sorts, and in title ties, is set by Leading articles in Settings (see [Settings: the Library tab](settings-library.md)); by default they count, so The Hobbit sorts under T.
 
 ## Where a book's author comes from
-<!-- id: where-book-author-comes-from; keys: creator, Unknown author, EPUB metadata, contributor, Book Info; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/BookInfo.swift -->
+<!-- id: where-book-author-comes-from; keys: coauthors, Unknown author, EPUB metadata, contributor, Book Info; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Models/BookDetails.swift, TextMouth/Models/BookSettingsLayout.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Models/LibraryViewFilterEvaluator.swift, TextMouth/ViewModels/LibraryViewModel+FolderManagement.swift -->
 
-A book's author comes from its file.
-An EPUB names its author in a creator element, or, in files some converters write, only in a dcterms:creator meta element or in a contributor marked as the author.
-TextMouth reads them all, preferring a creator marked as the author to one listed before it, such as an illustrator, and reading a creator that says only Unknown as naming no one.
-A book whose file names no one is listed under Unknown, and [Edit Details…](editing-book-details.md) in Book Settings lets you type an author in, which is kept whatever the file says.
+Sort by Author uses the first author.
+A row names up to two authors and says how many more there are.
+Book Settings and Speak Full Info give all the names.
+You can filter the Library or a saved view by any of them.
+An EPUB's author credit takes priority over an illustrator.
+If the author says Unknown, TextMouth checks other author credits and skips the illustrator.
+If it finds none, the row says Unknown.
+You can [edit the author](editing-book-details.md).
 
 ## Moving books in manual order
 <!-- id: moving-books-manual-order; keys: reorder, drag to reorder, Move Book Up, Move Book Down, manual sort; src: TextMouth/ViewModels/LibraryViewModel+SortAndOrder.swift, TextMouth/Models/LibrarySortState.swift, TextMouth/App/MenuCommands.swift -->

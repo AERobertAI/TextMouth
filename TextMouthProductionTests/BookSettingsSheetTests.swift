@@ -145,6 +145,38 @@ final class BookSettingsSheetTests: XCTestCase {
         }
     }
 
+    /// A prior arrival can outlive a return. Wait for both the sheet's
+    /// request and its parent's registration, even if AppKit reuses the
+    /// sheet and the mark was already counted when the test found it (Q87).
+    func testAnEarlierArrivalDoesNotRegisterASheetReturn() {
+        let runs = VoiceOverLanding.voiceOverRuns
+        defer { VoiceOverLanding.voiceOverRuns = runs }
+        VoiceOverLanding.voiceOverRuns = { false }
+        let landing = VoiceOverLanding.shared
+        let window = makeShortcutWindow(.reader)
+        let sheet = makeShortcutSheet(on: window)
+        let other = makeShortcutSheet(on: window)
+
+        landing.sheetBegins(over: window)
+        landing.markedElementAppeared(in: sheet)
+        let count = landing.arrivalCount(of: sheet)
+        XCTAssertGreaterThan(count, 0)
+        XCTAssertFalse(landing.hasRegisteredReturn(afterSheet: sheet))
+        landing.voiceOverReturns(afterSheet: sheet)
+        XCTAssertTrue(landing.hasRegisteredReturn(afterSheet: sheet))
+        XCTAssertFalse(landing.hasRegisteredReturn(afterSheet: other))
+        landing.sheetEnded(over: window)
+
+        // The sheet still asks for a return. The parent needs to learn
+        // of this presentation before closing can send VoiceOver back.
+        landing.sheetBegins(over: window)
+        XCTAssertFalse(landing.hasRegisteredReturn(afterSheet: sheet))
+        landing.noteSheet(sheet, over: window)
+        XCTAssertTrue(landing.hasRegisteredReturn(afterSheet: sheet))
+        XCTAssertEqual(landing.arrivalCount(of: sheet), count)
+        landing.sheetEnded(over: window)
+    }
+
     /// As the sheet closes, VoiceOver is asked back to the button it was opened
     /// from, if it comes back elsewhere. A recorder stands in for what moves
     /// VoiceOver.
@@ -177,12 +209,12 @@ final class BookSettingsSheetTests: XCTestCase {
             XCTAssertTrue(waitUntil(timeout: 10) { window.attachedSheet?.contentView != nil }, "Book Settings never opened")
             let sheet = try XCTUnwrap(window.attachedSheet)
             let content = try XCTUnwrap(sheet.contentView)
-            // The mark is there a turn before the app has heard of it, and only then does the app know that VoiceOver should go back as the
-            // sheet closes. A test can press Done in between, as no listener could.
+            // The mark can appear a turn before the return is registered.
             XCTAssertTrue(waitUntil(timeout: 10) {
                 !self.accessibilityElements(labelled: "Done", in: content).isEmpty && VoiceOverLanding.markedElement(in: sheet) != nil
-                    && VoiceOverLanding.shared.arrivalCount(of: sheet) > 0
             }, "The voice has no mark")
+            XCTAssertTrue(waitUntil(timeout: 10) { VoiceOverLanding.shared.hasRegisteredReturn(afterSheet: sheet) },
+                          "Book Settings never registered a return to the opener")
             VoiceOverLanding.shared.voiceOverLanded(on: try XCTUnwrap(VoiceOverLanding.markedElement(in: sheet) as? NSObject))
             asked = []
 

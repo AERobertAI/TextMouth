@@ -88,6 +88,20 @@ enum FeedEpisodeImporter {
         item.author ?? feed.author ?? feed.title
     }
 
+    /// Use the first credit for sorting and the entire list for book
+    /// details (B390). A download from an older version can gain the
+    /// separate names on its return if its byline still matches exactly.
+    /// A comma in the saved byline alone tells us nothing about the names.
+    static func adoptAuthors(of item: FeedItem, from feed: Feed, into book: inout Book) {
+        guard let names = item.author == nil ? feed.authors : item.authors,
+              names.count > 1, let first = names.first,
+              names.joinedNames == book.author, book.details.authors == nil,
+              !book.fieldsEditedByHand.contains(.author), !book.hasUnreadableDetails,
+              !book.isProtectedForDisplay else { return }
+        book.author = first
+        book.details.authors = names
+    }
+
     /// The name a file of the item titled `title` gets in its package: the
     /// title's letters, digits, spaces, hyphens, and underscores, at most 80
     /// characters, then `fileExtension`.
@@ -268,7 +282,7 @@ enum FeedEpisodeImporter {
             let file = try stageFile(named: fileName, in: staging, run: &run, chapters: chapters, of: link, placeFile: placeFile)
             // A feed item's row names its feed and item and no library folder
             // (FR11); while staged, its package is the staged one.
-            let staged = Book(
+            var staged = Book(
                 id: bookID,
                 title: item.title,
                 author: author,
@@ -283,6 +297,7 @@ enum FeedEpisodeImporter {
                 audioYear: format.isAudio ? item.published.map { String(Calendar(identifier: .gregorian).component(.year, from: $0)) } : nil,
                 feedLink: link
             )
+            adoptAuthors(of: item, from: feed, into: &staged)
             // A new download is a new book: an article's tables are read
             // with a comma between cells, as a file's the listener adds are
             // (B26). A restored one keeps its book's reading (`restoreBook`).
@@ -360,6 +375,7 @@ enum FeedEpisodeImporter {
 
             let file = try stageFile(named: fileName, in: staging, run: &run, chapters: chapters, of: link, placeFile: placeFile)
             var staged = kept
+            adoptAuthors(of: item, from: feed, into: &staged)
             staged.format = format
             staged.filePath = file.url.path
             staged.md5Hash = file.md5Hash

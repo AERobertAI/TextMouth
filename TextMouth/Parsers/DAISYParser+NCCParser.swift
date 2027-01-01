@@ -6,7 +6,9 @@ import SwiftSoup
 /// Parsed NCC (Navigation Control Center) data from a DAISY 2.02 book
 package struct DAISY202NCCResult {
     package var title: String = ""
-    package var author: String = ""
+    /// The first creator names the audio manifest. The row keeps them all.
+    var creators = DublinCoreAuthors()
+    package var author: String { creators.names.first ?? "" }
     /// The book's `dc:language`, as the NCC writes it ("en", "en-US"); empty
     /// when it gives none.
     package var language: String = ""
@@ -111,6 +113,9 @@ package struct DAISY202NCCParser {
         var stack = childElementsLastFirst(of: node)
         while let element = stack.popLast() {
             let tag = element.tagName().lowercased()
+            // A heading or page entry inside a media fallback or template
+            // is not a destination in the talking book (B404).
+            guard !PublicationSemantics.unreadTags.contains(tag) else { continue }
             if tag == "meta" {
                 recordMetadata(from: element, into: &result)
             } else if let level = headingLevels[tag] {
@@ -173,21 +178,21 @@ package struct DAISY202NCCParser {
     /// its place in the NCC gives it its ordinal label.
     private static func page(from element: Element) -> NCCPage {
         NCCPage(
-            label: normalizedWhitespace((try? element.text()) ?? ""),
+            label: normalizedWhitespace(HTMLReadingText.label(of: element)),
             href: firstLinkDestination(in: element) ?? ""
         )
     }
 
-    /// Keep the first non-empty `dc:title`, `dc:creator`, and `dc:language` values, and
-    /// every `ncc:narrator`. Meta names match regardless of case, as DAISY producers vary.
+    /// Keep the first non-empty title and language, and each creator and
+    /// narrator. Meta names match regardless of case, as DAISY producers vary.
     private static func recordMetadata(from meta: Element, into result: inout DAISY202NCCResult) {
         let name = ((try? meta.attr("name")) ?? "").lowercased()
         let content = normalizedWhitespace((try? meta.attr("content")) ?? "")
         switch name {
         case "dc:title" where result.title.isEmpty:
             result.title = content
-        case "dc:creator" where result.author.isEmpty:
-            result.author = content
+        case "dc:creator":
+            result.creators.append(content)
         case "dc:language" where result.language.isEmpty:
             result.language = content
         case "ncc:narrator":
@@ -200,7 +205,7 @@ package struct DAISY202NCCParser {
     /// The navigation entry for a heading: its words, and the destination of
     /// its first link. A heading without words is no destination at all.
     private static func heading(from element: Element, level: Int) -> NCCHeading? {
-        let text = normalizedWhitespace((try? element.text()) ?? "")
+        let text = normalizedWhitespace(HTMLReadingText.label(of: element))
         guard !text.isEmpty else { return nil }
         return NCCHeading(level: level, text: text, href: firstLinkDestination(in: element) ?? "")
     }
@@ -212,6 +217,8 @@ package struct DAISY202NCCParser {
     private static func firstLinkDestination(in node: Node) -> String? {
         var stack = childElementsLastFirst(of: node)
         while let element = stack.popLast() {
+            // Follow only links that belong to the label we just read.
+            guard !PublicationSemantics.isExcludedFromReadingFlow(element) else { continue }
             if element.tagName().lowercased() == "a",
                let href = try? element.attr("href"), !href.isEmpty {
                 return href

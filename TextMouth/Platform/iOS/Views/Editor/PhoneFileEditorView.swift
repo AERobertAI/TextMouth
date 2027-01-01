@@ -16,7 +16,8 @@ import UIKit
 /// nothing assigns its text after it is made.
 ///
 /// Cancel asks before it throws changes away; the escape gesture (a
-/// two-finger scrub) is Cancel.
+/// two-finger scrub) is Cancel. An oversized draft has no text field or
+/// Save button. Done and the scrub both leave it available for recovery.
 struct PhoneFileEditorView: View {
     /// The screen's model.
     @ObservedObject var model: PhoneFileEditorModel
@@ -32,15 +33,22 @@ struct PhoneFileEditorView: View {
                 if let notice = model.notice {
                     noticeArea(notice)
                 }
-                PhoneEditableTextArea(model: model, label: PhoneFileEditorWording.textLabel, box: textBox)
-                    .accessibilityIdentifier(PhoneFileEditorView.textIdentifier)
+                if model.isRecoveringDraft {
+                    PhoneDraftRecovery(model: model)
+                } else {
+                    PhoneEditableTextArea(model: model, label: PhoneFileEditorWording.textLabel, box: textBox)
+                        .accessibilityIdentifier(PhoneFileEditorView.textIdentifier)
+                }
             }
             .onAppear { textBox.connect(to: model) }
             .navigationTitle(model.document.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                PhoneSheetButton(title: CommonWording.cancel, isEnabled: !model.isSaving) { cancel() }
-                PhoneSheetButton(title: CommonWording.save, isEnabled: !model.isSaving) { save() }
+                PhoneSheetButton(title: model.isRecoveringDraft ? CommonWording.done : CommonWording.cancel,
+                                 isEnabled: !model.isSaving) { cancel() }
+                if !model.isRecoveringDraft {
+                    PhoneSheetButton(title: CommonWording.save, isEnabled: !model.isSaving) { save() }
+                }
             }
             .alert(PhoneFileEditorWording.discardTitle, isPresented: .droppingRepeats(model, \.isAskingToDiscard)) {
                 Button(AudioEditorWording.discardButton, role: .destructive) {
@@ -92,6 +100,45 @@ struct PhoneFileEditorView: View {
     /// opened on, which holds changes when it is a draft's.
     private func cancel() {
         Task { await model.cancel(text: textBox.view?.text ?? model.openingText) }
+    }
+}
+
+/// Recover a copy without putting the draft into TextKit. Sharing or
+/// cancelling a share leaves the original in place. Only the editor's
+/// existing confirmation can authorize removing it.
+private struct PhoneDraftRecovery: View {
+    @ObservedObject var model: PhoneFileEditorModel
+    @State private var shareFiles: [URL] = []
+    @State private var sharing = false
+    @AccessibilityFocusState private var shareFocused: Bool
+
+    var body: some View {
+        List {
+            PhoneActionButton(title: PhoneExportWording.share) {
+                Task {
+                    guard let copy = await model.shareDraft() else { return }
+                    shareFiles = [copy]
+                    sharing = true
+                }
+            }
+            .accessibilityFocused($shareFocused)
+            PhoneActionButton(title: AudioEditorWording.discardButton, role: .destructive) {
+                model.isAskingToDiscard = true
+            }
+        }
+        .disabled(model.isSaving)
+        .sheet(isPresented: $sharing, onDismiss: finishSharing) {
+            PhoneShareSheet(files: shareFiles) { sharing = false }
+        }
+    }
+
+    /// Also runs after a swipe that did not call the activity handler.
+    private func finishSharing() {
+        if let file = shareFiles.first {
+            Task { await OffMainWork.run { KeptCopyShares.current.finish(file) } }
+        }
+        shareFiles = []
+        PhoneListFocus.focus($shareFocused)
     }
 }
 

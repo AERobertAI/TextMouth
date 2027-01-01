@@ -264,8 +264,9 @@ extension EPUBParser {
     }
 #endif
 
-    /// The series, the book's number there, and the narrators that the
-    /// package document `index` lists names (FR110, FR114).
+    /// The series, the book's number there, the narrators and the authors
+    /// named by the package (FR110, FR114, B390). Reuse the authors when
+    /// the caller has already read them for the primary author field.
     ///
     /// - Series: EPUB 3's `belongs-to-collection` (EPUB 3.3, D.3.4) whose
     ///   `collection-type` is `series`, with its `group-position`; else the
@@ -277,7 +278,7 @@ extension EPUBParser {
     /// - Narrators: every creator and contributor of the role `nrt`, the MARC
     ///   relator for a narrator; without one, the names a book with recorded
     ///   speech gives as `media:narrator` (D.8.3).
-    static func namedDetails(in index: XMLElementIndex) -> NamedDetails {
+    static func namedDetails(in index: XMLElementIndex, authors: [String]? = nil) -> NamedDetails {
         let metas = index.elements(named: "meta")
         /// What the meta element called `name` holds, as EPUB 2 writes one.
         func content(_ name: String) -> String? {
@@ -299,9 +300,12 @@ extension EPUBParser {
         let roles = refinements("role", in: index)
         let narrators = (index.elements(named: "creator") + index.elements(named: "contributor"))
             .filter { hasRole("nrt", $0, refinedRoles: roles) }.compactMap(name(of:))
-        return NamedDetails(
+        var details = NamedDetails(
             series: series?.name, number: series?.number,
             narrators: narrators.isEmpty ? properties("media:narrator").compactMap(\.stringValue) : narrators
         )
+        let names = authors ?? authorNames(in: index)
+        if names.count > 1 { details.authors = names }
+        return details
     }
 }

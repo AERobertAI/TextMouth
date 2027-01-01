@@ -606,7 +606,7 @@ final class PhoneLibraryRows: ObservableObject {
                 feeds: feeds.signature,
                 books: books.map {
                     Signature.BookEntry(
-                        id: $0.id, title: $0.title, author: $0.author,
+                        id: $0.id, title: $0.title, author: $0.briefAuthor,
                         language: articles.sortsWithoutArticles ? $0.epubLanguage : nil,
                         inReadingList: inReadingList.contains($0.id),
                         narrator: $0.rowNarrator(shown: showsNarrator)
@@ -923,7 +923,7 @@ final class PhoneLibraryRows: ObservableObject {
             title: shownTitle ?? book.title,
             // What the label says of the cloud and, for a book from a web address, of its loading (FR69), shown too.
             detail: SentenceWording.commaJoined(
-                [Book.displayAuthor(book.author), book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
+                [Book.displayAuthor(book.briefAuthor), book.rowNarrator(shown: contents.showsNarrator).map(BookDetailsWording.narratedBy), progress,
                  macRow.cloudNoteState?.visibleNote, lockedNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
                     .compactMap { $0 }
             ),

@@ -9,6 +9,223 @@ final class PhoneMediaCommandsTests: XCTestCase {
     /// Whether the test's audio editor is open.
     private var editorIsOpen = false
 
+    // MARK: - Interruption ownership (B481)
+
+    /// Two silent readers and the app's media routing. Each Play records
+    /// its destination, including a second Play for an already playing book.
+    @MainActor
+    private final class Call {
+        /// Keep accepted commands until the test chooses to deliver them.
+        var commands: [@MainActor @Sendable () -> Void] = []
+        lazy var media = NowPlayingService(
+            installsSystemIntegrations: false, diagnosticSink: { _ in },
+            now: { Date(timeIntervalSinceReferenceDate: 100) },
+            scheduleRemoteCommandAction: { [weak self] in self?.commands.append($0) }
+        )
+        let first = UUID()
+        let second = UUID()
+        var policy = PhoneAudioEventPolicy()
+        var playing: UUID?
+        var plays: [UUID] = []
+        var pauses: [UUID] = []
+
+        /// A book waiting for speech counts as playing even before it
+        /// tells Now Playing that playback started.
+        init(waitingForSpeech: Bool = false) {
+            media.onListenerPause = { [weak self] in self?.policy.listenerPaused() }
+            open(first)
+            playing = first
+            if !waitingForSpeech {
+                media.updateNowPlayingInfo(ownerID: first, title: "First", author: "", isPlaying: true)
+            }
+        }
+
+        /// Opening a reader gives it focus without asking it to play.
+        func open(_ id: UUID) {
+            media.setup(
+                ownerID: id,
+                onPlay: { [weak self] in
+                    self?.plays.append(id)
+                    self?.playing = id
+                },
+                onPause: { [weak self] in
+                    self?.pauses.append(id)
+                    self?.playing = nil
+                },
+                onAudioRouteInvalidated: {}, onAudioRouteChangePause: {},
+                onTogglePlayPause: {}, onSkipForward: {}, onSkipBackward: {},
+                isCurrentlyPlaying: { [weak self] in self?.playing == id },
+                bluetoothMonitoring: false
+            )
+            media.focus(ownerID: id)
+        }
+
+        /// Send a system event through both the policy and the reader
+        /// callbacks without installing any audio session observers.
+        func send(_ event: PhoneAudioEvent) {
+            let response = media.phoneAudioResponse(to: event, using: &policy, isFadingToSleep: false)
+            media.perform(response)
+        }
+    }
+
+    /// A call that interrupts the book heard behind another book can
+    /// still resume it. The on-screen reader did not play.
+    func testACallResumesOnlyTheBookItPaused() {
+        let call = Call()
+        call.open(call.second)
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertNil(call.playing)
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.plays, [call.first])
+    }
+
+    /// Opening a new book during the interruption leaves both quiet.
+    /// An explicit Play still reaches the newly opened book.
+    func testSwitchingBooksDuringACallWaitsForPlay() {
+        let call = Call()
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertNil(call.playing)
+        call.open(call.second)
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.plays, [])
+        XCTAssertEqual(call.media.dispatchNow(.play, isSuppressed: false), .success)
+        XCTAssertEqual(call.plays, [call.second])
+    }
+
+    /// An end that arrives after the listener has started and paused
+    /// another book must not replay it.
+    func testPlayAndPauseOfAnotherBookDuringACallStand() {
+        let call = Call()
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        call.open(call.second)
+        XCTAssertEqual(call.media.dispatchNow(.play, isSuppressed: false), .success)
+        XCTAssertEqual(call.playing, call.second)
+        XCTAssertEqual(call.media.dispatchNow(.pause, isSuppressed: false), .success)
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertNil(call.playing)
+        XCTAssertEqual(call.plays, [call.second])
+    }
+
+    /// Neither returning to the first reader nor still having its focus
+    /// after Pause or Release Media Controls renews automatic resume.
+    func testListenerChoicesDuringACallCancelResume() {
+        let choices: [(String, (Call) -> Void)] = [
+            ("switch and return", { call in
+                call.open(call.second)
+                call.media.focus(ownerID: call.first)
+            }),
+            ("remote Pause", { call in
+                XCTAssertEqual(call.media.dispatchNow(.pause, isSuppressed: false), .success)
+            }),
+            ("release controls", { call in call.media.clearNowPlaying(ownerID: call.first) })
+        ]
+        for (choice, act) in choices {
+            let call = Call()
+            call.send(.interruptionBegan(becauseRouteDisconnected: false))
+            act(call)
+            XCTAssertTrue(call.policy.isInterrupted, choice)
+            call.send(.interruptionEnded(shouldResume: true))
+            XCTAssertEqual(call.plays, [], choice)
+        }
+    }
+
+    /// A pending play in the background has no claim on the focused
+    /// reader. A call cancels the wait without starting the silent book.
+    func testWaitingForSpeechDoesNotLendResumeToAnotherReader() {
+        let call = Call(waitingForSpeech: true)
+        call.open(call.second)
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertNil(call.playing)
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.plays, [])
+    }
+
+    /// B489: an accepted Pause already tells the call's end to stay quiet.
+    /// Its reader callback still waits for the scheduled turn.
+    func testPauseAcceptedBeforeTheCallEndsPreventsResumeBeforeDelivery() throws {
+        let call = Call()
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        let deliver = try XCTUnwrap(call.commands.first)
+        XCTAssertEqual(call.pauses, [call.first], "Only the interruption has paused the reader so far")
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.plays, [], "The call ended before the queued Pause arrived")
+        deliver()
+        XCTAssertEqual(call.pauses, [call.first, call.first])
+        XCTAssertNil(call.playing)
+    }
+
+    /// A Pause accepted for the interrupted book must never be redirected
+    /// to another book started before its deferred delivery.
+    func testDeferredPauseDuringACallLeavesANewerReaderAlone() throws {
+        let call = Call()
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        let deliver = try XCTUnwrap(call.commands.first)
+        call.open(call.second)
+        call.send(.interruptionEnded(shouldResume: true))
+        XCTAssertEqual(call.media.dispatchNow(.play, isSuppressed: false), .success)
+        deliver()
+        XCTAssertEqual(call.pauses, [call.first], "Only the interruption should have paused a reader")
+        XCTAssertEqual(call.plays, [call.second])
+        XCTAssertEqual(call.playing, call.second)
+    }
+
+    /// B497: the Pause that completes the timer gesture belongs only to
+    /// the timer, whether the call ends before or after command delivery.
+    func testTimerGesturePauseLetsTheInterruptedReaderResume() throws {
+        for endBeforeDelivery in [false, true] {
+            let call = Call()
+            call.media.updateGestureSettings(enabled: true, pattern: "pause", window: 2)
+            call.send(.interruptionBegan(becauseRouteDisconnected: false))
+            XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+            let deliver = try XCTUnwrap(call.commands.first)
+            if endBeforeDelivery { call.send(.interruptionEnded(shouldResume: true)) }
+            XCTAssertEqual(call.plays, [])
+            deliver()
+            if !endBeforeDelivery { call.send(.interruptionEnded(shouldResume: true)) }
+            XCTAssertEqual(call.pauses, [call.first], "Only the interruption paused the reader")
+            XCTAssertEqual(call.plays, [call.first])
+        }
+    }
+
+    /// The first Pause ends a gesture. A second Pause in the same burst
+    /// still asks to stay quiet. Nothing should start between the two.
+    func testRealPauseQueuedBehindATimerGesturePreventsResume() {
+        let call = Call()
+        call.media.updateGestureSettings(enabled: true, pattern: "skipForward,pause", window: 2)
+        call.send(.interruptionBegan(becauseRouteDisconnected: false))
+        XCTAssertEqual(call.media.acceptRemoteCommand(.skipForward), .success)
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+        call.send(.interruptionEnded(shouldResume: true))
+        for deliver in call.commands { deliver() }
+        XCTAssertEqual(call.pauses, [call.first, call.first])
+        XCTAssertEqual(call.plays, [])
+    }
+
+    /// After the call ends, the queued gesture must still respect a
+    /// listener opening an editor, switching books, or losing the route.
+    func testTimerGestureCannotRestoreWithdrawnResume() throws {
+        let changes: [(String, (Call) -> Void)] = [
+            ("editor", { $0.media.cancelInterruptionResume() }),
+            ("book", { $0.open($0.second) }),
+            ("route", { $0.send(.routeChanged(.oldDeviceUnavailable)) }),
+            ("another call", { $0.send(.interruptionBegan(becauseRouteDisconnected: false)) })
+        ]
+        for (change, act) in changes {
+            let call = Call()
+            call.media.updateGestureSettings(enabled: true, pattern: "pause", window: 2)
+            call.send(.interruptionBegan(becauseRouteDisconnected: false))
+            XCTAssertEqual(call.media.acceptRemoteCommand(.pause), .success)
+            let deliver = try XCTUnwrap(call.commands.first)
+            call.send(.interruptionEnded(shouldResume: true))
+            act(call)
+            deliver()
+            XCTAssertEqual(call.plays, [], change)
+        }
+    }
+
     // MARK: - The Audio Editor (FU18)
 
     /// While the audio editor is open the commands are its ten seconds, over a

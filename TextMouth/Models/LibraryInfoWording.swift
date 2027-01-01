@@ -917,7 +917,7 @@ enum LibraryInfoWording {
         switch subject {
         case .book(let book):
             return sentences(
-                briefParts(of: book, details: detailParts(of: book))
+                briefParts(of: book, details: detailParts(of: book), fullAuthors: true)
                     + fullParts(of: book, now: now, calendar: calendar, locale: locale)
             )
         case .folder(let folder):
@@ -941,10 +941,10 @@ enum LibraryInfoWording {
     /// Herbert. EPUB. In Classics. Finished." (TODO P07).
     ///
     /// The full summary passes `details`, said right after the author.
-    static func briefParts(of book: BookInfoFacts, details: [String] = []) -> [String] {
+    static func briefParts(of book: BookInfoFacts, details: [String] = [], fullAuthors: Bool = false) -> [String] {
         var parts = [book.title]
         if !Book.isUnknownAuthor(book.author) {
-            let author = book.author
+            let author = Book.authorCredit(first: book.author, listed: book.details.authors, full: fullAuthors)
             // Translators: Speak Info book summary: author. %@: author's name.
             parts.append(InterfaceText.line("libraryInfo.briefParts", "By \(author)"))
         }

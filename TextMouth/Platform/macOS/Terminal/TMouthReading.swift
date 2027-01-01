@@ -10,6 +10,9 @@ extension TMouth {
     struct Info {
         var title: String
         var author: String
+        /// Separate credits, including the first name kept in `author`.
+        /// A single name can contain a comma, so never split it (B403).
+        var authors: [String]?
         var format: BookFormat
         var language: String?
         var headings: [Heading]
@@ -18,6 +21,12 @@ extension TMouth {
         var duration: String?
         var id: UUID?
         var bookmarks: [Bookmark]?
+
+        /// A saved primary name can have changed since the file was read.
+        /// A cleared author must still suppress every previous credit.
+        var authorNames: [String] {
+            Book.authorNames(first: author, listed: authors)
+        }
     }
 
     /// The writer needs the original markup, the reader its spoken text.
@@ -29,10 +38,12 @@ extension TMouth {
 
         /// Standalone documents and saved reading text go through the
         /// same chapter parser, including its nesting limit and page marks.
-        static func text(_ markdown: String, title: String, author: String, format: BookFormat, language: String?) throws -> Self {
+        static func text(
+            _ markdown: String, title: String, author: String, authors: [String]? = nil, format: BookFormat, language: String?
+        ) throws -> Self {
             try DocumentByteLimit.check(byteCount: Int64(markdown.utf8.count))
             let content = try ContentMarkdown.parseMultiChapterMarkdownRefusing(markdown, bookTitle: title, bookAuthor: author)
-            let info = Info(title: title, author: author, format: format, language: language,
+            let info = Info(title: title, author: author, authors: authors, format: format, language: language,
                             headings: content.allHeadings, pages: content.pages.count)
             return Reading(info: info, chapters: content.chapters, markdown: markdown)
         }
@@ -98,7 +109,7 @@ extension TMouth {
                         let names = try BookInfo.decodeRecordFile(DocumentByteLimit.contents(of: record)).metadata
                         let markdown = try ContentMarkdown.cacheText(from: DocumentByteLimit.contents(of: text), at: text,
                                                                     tables: names.tableReading)
-                        return try Reading.text(markdown, title: names.title, author: names.author,
+                        return try Reading.text(markdown, title: names.title, author: names.author, authors: names.details?.authors,
                                                 format: plan.format, language: names.language)
                     }
                 }
@@ -148,7 +159,8 @@ extension TMouth {
     /// already decoded from a pipe. All share the same chapter reader.
     private static func document(at url: URL, format: BookFormat, suppliedText: DecodedText? = nil) throws -> Reading {
         let (markdown, names) = try MarkdownCacheService.standaloneText(at: url, format: format, suppliedText: suppliedText)
-        let reading = try Reading.text(markdown, title: names.title, author: names.author, format: format, language: names.language)
+        let reading = try Reading.text(markdown, title: names.title, author: names.author, authors: names.details.authors,
+                                       format: format, language: names.language)
         guard reading.chapters.contains(where: \.holdsText) else { throw FileImportError.noTextToRead }
         return reading
     }
@@ -230,16 +242,19 @@ extension TMouth {
     /// Localize field names only in the human-readable form. Preserve
     /// nulls in JSON so a missing field never means a measured zero.
     func show(_ info: Info, json: Bool) throws {
-        let author = Book.isUnknownAuthor(info.author) ? nil : info.author
+        let names = info.authorNames
         if json {
             let headings: [[String: Any]] = info.headings.map {
                 ["chapter": $0.chapterIndex + 1, "level": $0.level, "offset": $0.characterOffset, "text": $0.text]
             }
             var values: [String: Any] = [
-                "title": info.title, "author": author as Any, "format": info.format.rawValue,
+                "title": info.title, "author": names.first as Any, "format": info.format.rawValue,
                 "language": info.language as Any, "duration": info.duration as Any, "pages": info.pages as Any,
                 "pictures": info.pictures as Any, "headings": headings
             ]
+            // Keep the old JSON shape for a single or missing author,
+            // just as list and search do.
+            if names.count > 1 { values["authors"] = names }
             values["id"] = info.id?.uuidString
             values["bookmarks"] = info.bookmarks?.map {
                 ["number": $0.number, "chapter": $0.chapterIndex + 1, "offset": $0.characterOffset, "label": $0.label] as [String: Any]
@@ -249,7 +264,8 @@ extension TMouth {
         }
         let unknown = Book.displayAuthor(Book.unknownAuthor)
         let labels = MetadataEditorWording.self
-        let fields = [(labels.titleField, info.title), (labels.authorField, author ?? unknown),
+        let byline = names.count > 1 ? CountWording.list(names) : names.first ?? unknown
+        let fields = [(labels.titleField, info.title), (labels.authorField, byline),
                       (labels.formatRow, info.format.displayName), (labels.languageRow, info.language ?? unknown),
                       (BookExportWording.pagesHeading, info.pages.map(String.init) ?? unknown),
                       (PictureWording.countRow, info.pictures.map(String.init) ?? unknown),

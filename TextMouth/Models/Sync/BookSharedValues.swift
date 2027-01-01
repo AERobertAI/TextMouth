@@ -37,6 +37,9 @@ struct BookSharedValue: Sendable {
     /// The detail of the book the value is (FR110, FR114), whose note that the person typed it travels
     /// as the entry's `byHand`; nil for a choice of how the book is read.
     var detail: Book.MetadataField? = nil
+    /// How a protected book retires this detail from the public registers.
+    /// A list, unlike a text field, is cleared with an empty array.
+    var clearedDetail: JSONValue = .string("")
 }
 
 /// The shared values, and their look-ups.
@@ -49,7 +52,7 @@ enum BookSharedValues {
     /// The values the row alone holds: another device's is written to it, and nothing is read again.
     static let rowValues: [BookSharedValue] = details + [formattedTextScope, headingPause]
     /// The details any book may have.
-    static let details: [BookSharedValue] = Book.MetadataField.details.map(value(of:))
+    static let details: [BookSharedValue] = Book.MetadataField.details.map(value(of:)) + [coauthors]
 
     /// The shared value named `name`, or nil for a name this TextMouth does not know (a later
     /// TextMouth's, whose entries are kept in the registers and applied to nothing).
@@ -282,7 +285,40 @@ enum BookSharedValues {
         isUsableHere: { value in value.stringValue != nil }
     )
 
-    // MARK: The series and the narrator (FR110, FR114)
+    // MARK: Coauthors, series and narrator (B395, FR110, FR114)
+
+    /// The primary author already travels under its own key, which an
+    /// older device can edit. Carry only the remaining names here, in
+    /// order. An absent key leaves previous values alone. An empty list
+    /// explicitly clears them even when a package still holds older names.
+    static let coauthors = BookSharedValue(
+        name: "coauthors", rowKeys: ["details"],
+        value: { book in
+            guard let names = book.details.authors else { return nil }
+            if Book.isUnknownAuthor(book.author) { return .array([]) }
+            return .array(names.dropFirst().map(JSONValue.string))
+        },
+        set: { value, book in
+            guard let names = coauthorNames(in: value),
+                  names.isEmpty || !Book.isUnknownAuthor(book.author) else { return false }
+            book.details.authors = names.isEmpty ? [] : [book.author] + names
+            return true
+        },
+        comparable: { $0 },
+        reread: { _ in nil },
+        isUsableHere: { coauthorNames(in: $0) != nil },
+        detail: .author, clearedDetail: .array([])
+    )
+
+    /// Do not apply a partial list if a later version wrote a different
+    /// shape for even one name. A comma within a name is ordinary text.
+    private static func coauthorNames(in value: JSONValue) -> [String]? {
+        guard case .array(let values) = value else { return nil }
+        let names = values.compactMap(\.stringValue)
+        guard names.count == values.count,
+              names.allSatisfy({ !Book.isUnknownAuthor($0.trimmingCharacters(in: .whitespacesAndNewlines)) }) else { return nil }
+        return names
+    }
 
     /// A detail any book may have, by its field's name: the series, the book's number there, or the
     /// narrator, as text, `""` once a person cleared it. Each is a value of its own, so a narrator typed

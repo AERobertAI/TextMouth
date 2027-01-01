@@ -31,6 +31,108 @@ final class SyncProjectionTests: XCTestCase {
         XCTAssertTrue(projection.byHand.isEmpty)
     }
 
+    /// The names beyond the first reach both an existing row and a new
+    /// placeholder without downloading the EPUB. The same registers need
+    /// no second change, and hand edits retain their priority (B395).
+    func testCoauthorsTravelBesideTheFirstName() throws {
+        var sent = Fixtures.book(author: "Duval, Jo")
+        let others = ["Olive Dias", "Ramos, Eric"]
+        sent.details.authors = [sent.author] + others
+        let key = SyncKey.bookValue(sent.id, name: "coauthors")
+        XCTAssertTrue(key.isReadFromFile)
+        for typed in [false, true] {
+            if typed {
+                sent.applyMetadataEdit(Book.MetadataEdit(opened: [.author: sent.author], saved: [.author: "Jo Duval"]))
+            }
+            let projection = SyncProjection.of(Fixtures.library(books: [sent]), contents: [sent.id: Fixtures.content(of: sent)])
+            XCTAssertEqual(projection.values[.book(sent.id, .author)], .string(sent.author))
+            XCTAssertEqual(projection.values[key], .array(others.map(JSONValue.string)))
+            XCTAssertEqual(projection.byHand.contains(key), typed)
+            let winners = Fixtures.registers(projection.values.map {
+                Fixtures.entry($0.key, $0.value, wall: 1, byHand: projection.byHand.contains($0.key))
+            })
+            let initial = Fixtures.library(books: [Fixtures.book(id: sent.id)])
+            let application = SyncMerge.apply(winners, to: initial, voices: nil)
+            let landed = SyncRowMerge.make(applying: application, start: initial, current: initial, added: [])
+            let placeholder = SyncMerge.apply(winners, to: Fixtures.library(), voices: nil)
+            XCTAssertTrue(application.appliedKeys.contains(key))
+            XCTAssertTrue(placeholder.appliedKeys.contains(key))
+            for book in [landed.library.books.first, placeholder.booksToAdd.first?.book] {
+                let row = try XCTUnwrap(book)
+                XCTAssertEqual(row.authorNames, [sent.author] + others)
+                XCTAssertEqual(row.fieldsEditedByHand.contains(.author), typed)
+                XCTAssertTrue(row.matchesAuthor { $0 == "Ramos, Eric" })
+                let again = SyncMerge.apply(winners, to: Fixtures.library(books: [row]), voices: nil)
+                XCTAssertEqual(again.library.books.first, row)
+                XCTAssertTrue(again.sharedValueUpdates.isEmpty)
+            }
+        }
+    }
+
+    /// Older peers can send the primary author alone. A missing list or
+    /// an unreadable one must not clear names. An explicit clear must,
+    /// even if the old list is still in a separate register.
+    func testAnOlderPeerCanClearButDoesNotLoseCoauthorsOnRename() throws {
+        var mine = Fixtures.book(author: "Jo Duval")
+        mine.details.authors = [mine.author, "Nadia Sato"]
+        let key = SyncKey.bookValue(mine.id, name: "coauthors")
+        let author = SyncKey.book(mine.id, .author)
+        let old = Fixtures.entry(key, .array([.string("Nadia Sato")]), wall: 1)
+        let renamed = Fixtures.entry(author, .string("Duval, Jo"), wall: 2, byHand: true)
+        let cleared = Fixtures.entry(author, .string(Book.unknownAuthor), wall: 3, byHand: true)
+        let library = Fixtures.library(books: [mine])
+        let base = Fixtures.presence(of: mine, wall: 1)
+        let changed = SyncMerge.apply(Fixtures.registers(base + [renamed]), to: library, voices: nil)
+        XCTAssertEqual(changed.library.books.first?.authorNames, ["Duval, Jo", "Nadia Sato"])
+        XCTAssertEqual(changed.library.books.first?.details.authors, ["Duval, Jo", "Nadia Sato"])
+        let empty = SyncMerge.apply(Fixtures.registers(base + [cleared, old]), to: library, voices: nil)
+        let merged = SyncRowMerge.make(applying: empty, start: library, current: library, added: [])
+        let row = try XCTUnwrap(merged.library.books.first)
+        XCTAssertTrue(row.authorNames.isEmpty)
+        XCTAssertEqual(row.details.authors, [])
+        XCTAssertEqual(SyncProjection.of(merged.library, contents: [:]).values[key], .array([]))
+        let again = SyncMerge.apply(Fixtures.registers(base + [cleared, old]), to: merged.library, voices: nil)
+        XCTAssertEqual(again.library.books.first, row)
+
+        let invalid = Fixtures.entry(key, .array([.string("Other"), .integer(7)]), wall: 4)
+        let kept = SyncMerge.apply(Fixtures.registers(base + [invalid]), to: library, voices: nil)
+        XCTAssertEqual(kept.library.books.first?.details, mine.details)
+        XCTAssertFalse(kept.appliedKeys.contains(key))
+
+        var typed = Fixtures.book(id: mine.id, author: "Jo Duval")
+        typed.markEditedByHand([.author])
+        let own = SyncMerge.apply(Fixtures.registers(base + [old]), to: Fixtures.library(books: [typed]), voices: nil)
+        XCTAssertNil(own.library.books.first?.details.authors)
+    }
+
+    /// A name typed while sync reads the other device's file wins even
+    /// when the book had no coauthors on this device to begin with.
+    func testCoauthorsDoNotLandBesideAnAuthorTypedDuringSync() throws {
+        let book = Fixtures.book(author: "Jo Duval")
+        let initial = Fixtures.library(books: [book])
+        let key = SyncKey.bookValue(book.id, name: "coauthors")
+        let winners = Fixtures.registers(Fixtures.presence(of: book, wall: 1) + [
+            Fixtures.entry(key, .array([.string("Nadia Sato")]), wall: 2),
+            Fixtures.entry(.bookValue(book.id, name: "series"), .string("Reports"), wall: 2),
+        ])
+        let arrived = SyncMerge.apply(winners, to: initial, voices: nil)
+        XCTAssertEqual(arrived.library.books.first?.authorNames, ["Jo Duval", "Nadia Sato"])
+        for typed in ["J. Duval", book.author] {
+            var current = initial
+            current.edit(book.id) { row in
+                row.author = typed
+                row.markEditedByHand([.author])
+            }
+            let merge = SyncRowMerge.make(applying: arrived, start: initial, current: current, added: [])
+            let row = try XCTUnwrap(merge.library.books.first)
+            XCTAssertEqual(row.authorNames, [typed])
+            XCTAssertEqual(row.details[.series], "Reports")
+            XCTAssertTrue(merge.staleBookIDs.contains(book.id))
+            let retry = SyncMerge.apply(winners, to: merge.library, voices: nil)
+            XCTAssertEqual(retry.library.books.first?.authorNames, [typed])
+        }
+    }
+
     /// Content is projected for the books that have it.
     func testProjectionHoldsTheContentGiven() {
         let book = Fixtures.book()

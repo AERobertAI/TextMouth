@@ -87,7 +87,7 @@ SSMLReader.html(from:) is a PackageSAXParser that
 
 The file is never handed to the speech engine as SSML, since AVSpeechUtterance(ssmlRepresentation:) ignores the book's rate and crashed on an emphasis element.
 - A DTBook on its own goes to DAISYParser through SingleFileProvider, which lists that file alone, held to the byte limit;
-- DAISYDTBookHeadParser takes its title and author (the dc:Title and dc:Creator metas, else doctitle and docauthor) when no OPF is there; and
+- Without an OPF, `DAISYDTBookHeadParser` takes the title from `dc:Title` or `doctitle`, and the authors from all `dc:Creator` entries or, failing those, all `docauthor` elements.
 - findDTBookXML finds a DTBook inside a package by the same sniffer, whatever its encoding, prolog, or name, and when no file is one it throws the first damaged .xml file's error.
 
 ### Office Math and MathML

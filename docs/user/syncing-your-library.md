@@ -18,7 +18,8 @@ Nothing exists until you choose a folder: with sync off, TextMouth makes no file
 Both ways, each device keeping the latest change of each thing:
 - the books you add, [protected ones](book-passwords.md) too, and those you remove;
 - each book's place, bookmarks, and skipped headings;
-- each book's details, such as title, author, series, and narrator, and its own voice and speed settings; a device that doesn't have the voice reads the book with its usual one, and the book keeps the voice where you chose it;
+- the title, authors, series, narrator, voice and speed for each book.
+  If a voice is missing, the device uses its usual voice and leaves your choice on the original device.
 - how each book is read: its text encoding, braille code and braille file characters, Article only or Whole page for HTML, and column names before the cells of its tables (0.6.17 or older: only in a spreadsheet);
 - whether you hear a document's headers, footers, and comments, and a presentation's slide numbers;
 - [how much of a book's formatted text shows at once](reader-pages.md#one-page-at-a-time-in-formatted-text);
@@ -48,8 +49,9 @@ A feed you subscribe to on one device appears on the other with its folder and c
 Delete Feed… on one device deletes the feed on the other, including a copy that device subscribed to separately, and its downloads there go where that device's own removal setting sends them.
 A copy made there since the last sync stays, and brings the feed back.
 
-A book you add on one device reaches the other as a row marked In Cloud, once its files have uploaded to iCloud Drive; opening the row, or Download Now, brings the files in.
-A book's files are on a device only where it is downloaded or kept; every other book there is a placeholder.
+Once the files reach iCloud Drive, the other device lists the book as In Cloud.
+You can filter by any author shown in Book Settings before downloading.
+Open the row or choose Download Now to get the files.
 
 ### When a book changes later
 <!-- id: sync-book-changes-later; keys: changed book, transcript, Edit Text, encoding choice, column names, own copy, Wi-Fi, reload from web; src: TextMouth/Services/Sync/SyncCenter.swift, TextMouth/Models/Sync/BookSharedValues.swift -->

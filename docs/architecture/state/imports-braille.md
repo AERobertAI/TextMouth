@@ -125,7 +125,7 @@ Book.bookInfo(replacing:) keeps the stored record's version only when the row na
 ### Names
 <!-- id: names; keys: title page, braille title, metadata refresh, Unknown author, reader stamp; src: TextMouth/Parsers/BrailleTitlePage.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/BraillePageAnalyzer.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouthProductionTests/BraillePageAnalyzerTests.swift, TextMouthProductionTests/MetadataRefreshTests.swift -->
 
-Names: ImportedFileMetadata.read takes a PEF's title and author from its head (BrailleFileReader.pefMetadata(of:), the first 65,536 bytes: dc:title and dc:creator).
+`BrailleFileReader.pefCredits(of:)` reads the first 65,536 bytes of a PEF for `dc:title`, each `dc:creator` and the language.
 A BRL names neither, so the book keeps its file's name and the unknown author, and a BRF names them on its title page (BrailleTitlePage).
 BraillePageAnalyzer.centeredRowsOfFirstPage(of:) gives the centered rows of the first page with anything on it, as Unicode braille, an empty string between two stretches that rows of another kind (blank, a rule, or not centered) part, and whether a centered rule row stands there (hasRule).
 BrailleTitlePage.names(inRows:hasRule:) reads at most maxRowsLooked (8) rows of the first two stretches:
@@ -139,8 +139,8 @@ ImportedFileMetadata.read takes brailleReading, the book's table and file charac
 (the setting's table or the guessed one, and the file's own characters).
 So a guessed book's title page is read with the table the book is.
 Where a caller gives none, ImportedFileMetadata.read decides the same way itself, and adding a book back from its removal marker passes the marker's table and characters (a marker with no table, the setting's), so it runs no guess.
-A braille row is stamped with ImportedFileMetadata.brailleReaderVersion, "1.2.0", read through readerVersion(for:), so the launch refresh reads each braille book once and no other format's book.
-The refresh (refreshedValues(of:from:)) replaces, as for every format, any unedited value of a row whose hand edits have been recorded since its import, and in any other row only an author at the placeholder, and never a field edited by hand.
+Braille books share [one metadata reader version](package-records.md#metadata-reader-version).
+When the PEF or BARD reader gains a field, BRF and BRL rows also get one refresh.
 
 ### The reader version
 <!-- id: reader-version; keys: page reader version, launch re-read, version bump, re-read once, stamp; src: TextMouth/Models/PageReaderVersions.swift, TextMouthProductionTests/PagesUpgradeTests.swift, TextMouthProductionTests/OnDiskContractTests.swift, TextMouth/Parsers/BritishBraille.swift -->
@@ -211,7 +211,8 @@ The files are reached through the DAISY file providers (ZIP, folder, or a packag
 - `PagedTranslation` writes `# Volume N` (`volumeHeading(number:)`, English and never translated) after the marker of the volume's first page, so Go to Page lands on it, and writes every other heading at `min(level + 1, 6)`.
 - The table comes from `brl:brailleCode` and `brl:contractionLevel` (`tableID(brailleCode:contractionLevel:)`): EBAE at level 2 is `BrailleTableGuess.ebaeTableID` (en_US.tbl), EBAE at 1 en-us-g1.ctb, UEB at 2 en-ueb-g2.ctb, UEB at 1 en-ueb-g1.ctb.
   `FileImportService.brailleReading(ofImported:)` stamps it with no origin, so it is never a guess; for any other code, or a table the catalog lacks, the book is read as a plain BRF is.
-- The title and author are the package's (the first creator; "Unknown" is none), and its publisher, date, language ("und" is none), and identifier become the row's EPUB metadata.
+- The package supplies the title and each author in order, skipping "Unknown".
+  Publisher, date, language (unless `und`) and identifier go into the row's EPUB metadata.
 - `contentHash()` is made by `DAISYPackageInventory.contentHash(entryDigest:files:)`, so a ZIP and its folder have one checksum and the second added is a duplicate.
 - The [iOS plist](../platforms.md#the-ios-infoplist) and `FileImportService.supportedTypes` offer `.bopf` so the picker and Open In can explain how to bring the volumes along.
   `indexFileAction` directs a loose package file to Import Folder…

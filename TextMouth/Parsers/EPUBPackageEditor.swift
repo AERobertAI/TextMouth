@@ -286,17 +286,15 @@ package enum EPUBPackageEditor {
     /// nothing returns `document` itself.
     ///
     /// The rules are the Mac's (`EPUBParser.updateOPFMetadata`): the title
-    /// goes into the first `title` element; the author into the `creator`
-    /// that names the author, or else the first one, or a new `dc:creator`
-    /// when there is none and the author is no placeholder; the publisher
+    /// goes into the first `title` element; the author into the credit
+    /// that named the first author, or a new creator when none did.
+    /// A cleared author leaves no other author to take its place. The publisher
     /// and the date into the first element of their name, or a new one when
     /// there is none and the value is not empty. A new element goes at the
     /// end of the `metadata` element, on a line of its own, indented as the
     /// element before it.
     ///
-    /// Where no `creator` names anyone, the Mac's writer still writes the
-    /// author it was given: into the first creator, or a new one. This one
-    /// writes an author only when the package reads as another, so a save
+    /// Both writers change the author only when the package reads as another, so a save
     /// that changed nothing changes nothing: an author the package names in
     /// a `dcterms:creator` meta or a contributor stays where it is, and a
     /// package that names no one is not given the placeholder.
@@ -311,7 +309,7 @@ package enum EPUBPackageEditor {
     package static func edited(_ document: Data, file: String, taking metadata: EPUBMetadata) throws -> Data {
         let text = TextFileDecoder.markupText(document)
         let (changes, series) = try EPUBParser.readingXML(text, file: file) { tree in
-            (plan(for: metadata, in: tree),
+            (try plan(for: metadata, in: tree),
              metadata.seriesToWrite.map { EPUBParser.seriesEdits(for: $0, in: XMLElementIndex(tree)) } ?? [])
         }
         guard !changes.isEmpty || !series.isEmpty else { return document }
@@ -328,11 +326,23 @@ package enum EPUBPackageEditor {
         let readsBack = try EPUBParser.readingXML(resultText, file: file) { document in
             let index = XMLElementIndex(document)
             if let wanted = metadata.seriesToWrite, !series.isEmpty, !EPUBParser.packageNames(wanted, in: index) { return false }
+            // Series removal can renumber the meta elements. Compare the
+            // credits by their new ordinals after excluding removed metas.
+            let removedMetas = series.compactMap { edit -> Int? in
+                if case .remove(let place) = edit, place.name == "meta" { return place.ordinal }
+                return nil
+            }
+            var byName: [String: [XMLElement]] = [:]
             return written.allSatisfy { change in
-                let elements = index.elements(named: change.name)
+                if byName[change.name] == nil { byName[change.name] = index.elements(named: change.name) }
+                guard let elements = byName[change.name] else { return false }
                 // A new element is the last of its name; a changed one is
-                // where it was.
-                let place = change.ordinal ?? elements.count - 1
+                // where it was less the elements taken out before it.
+                var place = change.ordinal ?? elements.count - 1
+                if change.name == "meta" {
+                    let dropped = removedMetas.filter { $0 < place }.count
+                    place -= dropped
+                }
                 guard elements.indices.contains(place) else { return false }
                 return (elements[place].stringValue ?? "") == writing.readBack(change.value)
             }
@@ -347,7 +357,7 @@ package enum EPUBPackageEditor {
 
     /// The changes that give `document` the title, author, publisher, and
     /// publication date of `metadata`: none for a value it already reads as.
-    static func plan(for metadata: EPUBMetadata, in document: XMLDocument) -> [Change] {
+    static func plan(for metadata: EPUBMetadata, in document: XMLDocument) throws -> [Change] {
         let index = XMLElementIndex(document)
         var changes: [Change] = []
 
@@ -370,31 +380,20 @@ package enum EPUBPackageEditor {
         // A package with no title element gets none, as on the Mac.
         plan(metadata.title, forFirst: "title", addingWhenMissing: false)
 
-        // The author changes only when the package reads as another: one
-        // that names this author already, in a creator or another way (a
-        // `dcterms:creator` meta), is left as written, and so is one that
-        // names no one when the author typed is the placeholder, which
-        // names no one either.
-        let author = trimmed(metadata.author)
-        let namesNoOne = AuthorPlaceholder.isUnknownAuthor(author)
-        let readsAsTyped: Bool
-        if let read = EPUBParser.authorName(in: document, index: index) {
-            readsAsTyped = trimmed(read).hasSameSpelling(as: author)
-        } else {
-            readsAsTyped = namesNoOne
-        }
-        if !readsAsTyped {
-            // It goes into the creator reading takes the author from, or
-            // else into the first creator, which named no one, or else into
-            // a new creator, which the placeholder is not worth.
-            let creators = index.elements(named: "creator")
-            if let creator = EPUBParser.creatorElement(in: document, index: index) ?? creators.first {
-                if let ordinal = creators.firstIndex(where: { $0 === creator }) {
-                    changes.append(Change(name: "creator", ordinal: ordinal, value: metadata.author))
+        // Each credit is identified by its place among elements of its
+        // own name. Walk each list once even when clearing many authors.
+        switch try EPUBParser.authorEdit(in: index, to: metadata.author) {
+        case .leave:
+            break
+        case .replace(let credits, let text):
+            let targets = Set(credits.map(ObjectIdentifier.init))
+            for name in ["creator", "meta", "contributor"] {
+                for (ordinal, element) in index.elements(named: name).enumerated() where targets.contains(ObjectIdentifier(element)) {
+                    changes.append(Change(name: name, ordinal: ordinal, value: text))
                 }
-            } else if !namesNoOne {
-                changes.append(Change(name: "creator", ordinal: nil, value: metadata.author))
             }
+        case .add:
+            changes.append(Change(name: "creator", ordinal: nil, value: metadata.author))
         }
 
         plan(metadata.publisher, forFirst: "publisher", addingWhenMissing: true)
@@ -512,10 +511,12 @@ package enum EPUBPackageEditor {
         // Those of `series`, already written out.
         var addedMetas: [[UInt8]] = []
 
+        // Cache each list so clearing all authors takes one scan per name.
+        var namedElements: [String: [(index: Int, element: PackageMarkup.Element)]] = [:]
         /// The element at `place`.
         func element(at place: ElementPlace) throws -> PackageMarkup.Element {
-            let named = markup.elements(named: place.name)
-            guard named.indices.contains(place.ordinal) else {
+            if namedElements[place.name] == nil { namedElements[place.name] = markup.elements(named: place.name) }
+            guard let named = namedElements[place.name], named.indices.contains(place.ordinal) else {
                 throw EPUBParserError.writeFailed("The package document's elements could not be located") // l10n: no (a parser's damage reason)
             }
             return named[place.ordinal].element

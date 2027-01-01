@@ -262,8 +262,9 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
 
     // MARK: - Closing
 
-    /// The text view still takes keys while Save checks a book. Even
-    /// undoing back to the opening words is now an unsaved change.
+    /// The text view still takes keys while Save checks a restored draft.
+    /// Even undoing back to the previous saved words is now an unsaved
+    /// change, measured against the save just taken.
     func testTypingWhileSaveChecksABookKeepsTheNewerDraft() async throws {
         let drafts = try makeDrafts()
         let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
@@ -279,7 +280,8 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
             close: {}
         )
         var said: [String] = []
-        let model = PhoneFileEditorModel(document: document, drafts: drafts, announce: { said.append($0) },
+        let restored = PhoneFileEditorDraft(text: Self.editedText, openedDigest: "older")
+        let model = PhoneFileEditorModel(document: document, draft: .editable(restored), drafts: drafts, announce: { said.append($0) },
                                          finished: { _, _ in desk.closings += 1 })
         model.currentText = { desk.text }
         await model.save(Self.editedText)
@@ -299,8 +301,8 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         XCTAssertNil(gone)
     }
 
-    /// A Save pressed before the timer fires must already have put the
-    /// submitted text on disk when the document starts checking it.
+    /// Save keeps the latest edit before checking it. A refusal must not
+    /// replace a restored draft's baseline with the newer file's digest.
     func testBookSaveKeepsTheLatestDraftBeforeChecking() async throws {
         let drafts = try makeDrafts()
         let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
@@ -313,11 +315,13 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
             },
             close: {}
         )
-        let model = PhoneFileEditorModel(document: document, drafts: drafts, announce: { _ in }, finished: { _, _ in })
+        let hub = makeHub(drafts: drafts)
+        await hub.open(from: .reader) { .success(document) }
+        let model = try XCTUnwrap(hub.screen)
         await model.save(Self.editedText)
         let draft = await drafts.draft(for: kind)
         XCTAssertEqual(draft?.text, Self.editedText)
-        XCTAssertEqual(draft?.openedDigest, PhoneFileEditorDrafts.digest(of: Self.savedText))
+        XCTAssertEqual(draft?.openedDigest, "old")
     }
 
     /// A save taken removes the draft: its text is the saved text now.
@@ -394,6 +398,91 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         return hub
     }
 
+    /// The limit counts UTF-8 bytes. A multibyte character can finish a
+    /// draft at the limit, without losing a byte order mark typed into it.
+    func testDraftsJustBelowAndAtTheOpeningLimitAreEditable() async throws {
+        let drafts = try makeDrafts()
+        let desk = Desk()
+        let limit = PhoneFileEditorLimits.largestTextBytes
+        for size in [limit - 1, limit] {
+            let prefix = "\u{FEFF}"
+            let suffix = "é"
+            let padding = max(0, size - prefix.utf8.count - suffix.utf8.count)
+            let text = prefix + String(repeating: "a", count: padding) + suffix
+            drafts.keep(text, openedDigest: PhoneFileEditorDrafts.digest(of: Self.savedText), for: .interfaceText)
+            let hub = makeHub(drafts: drafts)
+            await hub.open(from: .settings) { .success(self.document(.interfaceText, desk: desk)) }
+            let model = try XCTUnwrap(hub.screen)
+            XCTAssertFalse(model.isRecoveringDraft)
+            XCTAssertEqual(model.openingText.utf8.count, size)
+            XCTAssertTrue(model.openingText.utf8.elementsEqual(text.utf8))
+            XCTAssertEqual(model.notice, PhoneFileEditorWording.draftRestored)
+        }
+    }
+
+    /// Paste over a small book, suspend and relaunch. No part of the
+    /// oversized draft should reach TextKit, and saving, suspending or
+    /// closing recovery must not overwrite it. Share gets an independent
+    /// byte-for-byte copy. Only a confirmed Discard removes the original.
+    func testOversizedDraftSurvivesRecoveryUntilExplicitlyDiscarded() async throws {
+        let drafts = try makeDrafts()
+        let desk = Desk()
+        let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
+        let limit = PhoneFileEditorLimits.largestTextBytes
+        let pasted = String(repeating: "a", count: limit - 1) + "é"
+        let initial = makeModel(kind, drafts: drafts, gate: Gate(), desk: desk)
+        desk.text = pasted
+        initial.keepDraftNow()
+
+        let exists = await drafts.hasDraft(for: kind)
+        XCTAssertTrue(exists, "A large draft must still prevent Markdown shortening")
+        let editable = await drafts.draft(for: kind)
+        XCTAssertTrue(editable == nil, "The store decoded an oversized draft")
+        let hub = makeHub(drafts: drafts)
+        await hub.open(from: .reader) { .success(self.document(kind, desk: desk)) }
+        let recovery = try XCTUnwrap(hub.screen)
+        XCTAssertTrue(recovery.isRecoveringDraft)
+        XCTAssertEqual(recovery.openingText.utf8.count, Self.savedText.utf8.count)
+        XCTAssertEqual(recovery.notice, PhoneFileEditorWording.oversizedDraft(bytes: limit + 1))
+        // Even a stale text view feeding the model cannot replace the file.
+        recovery.currentText = { "Unrelated text" }
+        hub.keepDraftNow()
+        await recovery.save("Unrelated text")
+        XCTAssertTrue(desk.saved.isEmpty)
+
+        let original = drafts.textURL(for: kind)
+        // A regular file in place of the share folder simulates a failed
+        // copy without changing permissions or touching the source file.
+        let blocked = try makeSandboxDirectory("Unavailable share").appendingPathComponent("file")
+        try Data().write(to: blocked)
+        let unavailable = await recovery.shareDraft(using: KeptCopyShares(temporary: blocked))
+        XCTAssertNil(unavailable)
+        XCTAssertFalse(recovery.isSaving)
+        XCTAssertEqual(recovery.notice, KeptCopyWording.unavailable)
+        let shares = KeptCopyShares(temporary: try makeSandboxDirectory("Draft share"))
+        let shared = await recovery.shareDraft(using: shares)
+        let copy = try XCTUnwrap(shared)
+        XCTAssertEqual(recovery.notice, PhoneFileEditorWording.oversizedDraft(bytes: limit + 1))
+        XCTAssertNotEqual(copy, original)
+        XCTAssertTrue(try Data(contentsOf: copy).elementsEqual(pasted.utf8))
+        shares.finish(copy)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path))
+        await recovery.cancel(text: recovery.openingText)
+        XCTAssertNil(hub.screen)
+        XCTAssertTrue(try Data(contentsOf: original).elementsEqual(pasted.utf8))
+        let beside = original.deletingPathExtension().appendingPathExtension("opened")
+        XCTAssertEqual(try String(contentsOf: beside, encoding: .utf8), PhoneFileEditorDrafts.digest(of: Self.savedText))
+
+        let reopened = makeHub(drafts: drafts)
+        await reopened.open(from: .reader) { .success(self.document(kind, desk: desk)) }
+        let again = try XCTUnwrap(reopened.screen)
+        XCTAssertTrue(again.isRecoveringDraft)
+        await again.discard()
+        let remains = await drafts.hasDraft(for: kind)
+        XCTAssertFalse(remains)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: beside.path))
+    }
+
     /// An editor opened where a draft was kept opens on the draft's text
     /// and says so above it, before the document's own explanation. Its
     /// changes are still measured against what is saved, so Cancel asks, and
@@ -425,21 +514,27 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
     }
 
     /// When what is saved is no longer the text the draft's changes were
-    /// made to, the screen says that too, since Save will replace it.
+    /// made to, every restoration warns that Save will replace it. Neither
+    /// an immediate suspension nor further typing accepts the newer file.
     func testADraftOverTextChangedSinceSaysSaveReplacesIt() async throws {
         let drafts = try makeDrafts()
         let desk = Desk()
-        drafts.keep(Self.editedText, openedDigest: PhoneFileEditorDrafts.digest(of: "An older saved text."), for: .interfaceText)
-        let hub = makeHub(drafts: drafts)
-
-        await hub.open(from: .settings) { .success(self.document(.interfaceText, desk: desk)) }
-
-        let screen = try XCTUnwrap(hub.screen)
-        XCTAssertEqual(screen.openingText, Self.editedText)
-        XCTAssertEqual(
-            screen.notice,
-            SentenceWording.joined([PhoneFileEditorWording.draftRestored, PhoneFileEditorWording.draftOverChangedText])
-        )
+        let original = PhoneFileEditorDrafts.digest(of: "An older saved text.")
+        drafts.keep(Self.editedText, openedDigest: original, for: .interfaceText)
+        let warning = SentenceWording.joined([PhoneFileEditorWording.draftRestored, PhoneFileEditorWording.draftOverChangedText])
+        let later = Self.editedText + " A second boat arrives."
+        for (opening, leaving) in [(Self.editedText, Self.editedText), (Self.editedText, later), (later, later)] {
+            let hub = makeHub(drafts: drafts)
+            await hub.open(from: .settings) { .success(self.document(.interfaceText, desk: desk)) }
+            let screen = try XCTUnwrap(hub.screen)
+            XCTAssertEqual(screen.openingText, opening)
+            XCTAssertEqual(screen.notice, warning)
+            screen.currentText = { leaving }
+            hub.keepDraftNow()
+            let kept = await drafts.draft(for: .interfaceText)
+            XCTAssertEqual(kept?.openedDigest, original)
+        }
+        XCTAssertTrue(desk.saved.isEmpty)
     }
 
     /// A draft that holds exactly what is saved is nothing unsaved: the

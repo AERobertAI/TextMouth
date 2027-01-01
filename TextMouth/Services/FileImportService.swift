@@ -351,11 +351,19 @@ struct ImportedFileMetadata {
     /// author are read from its braille title page (`BrailleTitlePage`), so
     /// each braille book is read again once at launch, and no other format's
     /// book is (`readerVersion(for:)`). 1.2.0: as `detailsReaderVersion`, for
-    /// an eBraille book.
-    static let brailleReaderVersion = "1.2.0"
+    /// an eBraille book. 1.3.0: keep all PEF and BARD creators (B390).
+    static let brailleReaderVersion = "1.3.0"
     /// The version of the reader of the formats that may name a series or a
     /// narrator, which 1.1.0 reads (`details`; FR110, FR114).
     static let detailsReaderVersion = "1.1.0"
+    /// EPUBs read before 1.2.0 kept only the first creator (B390).
+    static let epubReaderVersion = "1.2.0"
+    /// The DAISY text reader now keeps repeated creators (B390).
+    static let daisyReaderVersion = "1.2.0"
+    /// The version that keeps repeated names from a FictionBook (B390).
+    static let fictionBookReaderVersion = "1.2.0"
+    /// MOBI and KFX files may each name several authors separately.
+    static let kindleReaderVersion = "1.1.0"
 
     /// The version of the reader of `format`'s metadata: what a row of that
     /// format is stamped with, and what the launch refresh compares its stamp
@@ -364,7 +372,11 @@ struct ImportedFileMetadata {
     static func readerVersion(for format: BookFormat) -> String {
         switch format {
         case .braille: return brailleReaderVersion
-        case .epub, .fictionBook, .comic, .daisy, .audio: return detailsReaderVersion
+        case .epub: return epubReaderVersion
+        case .daisy: return daisyReaderVersion
+        case .fictionBook: return fictionBookReaderVersion
+        case .mobi, .kfx: return kindleReaderVersion
+        case .comic, .audio: return detailsReaderVersion
         default: return readerVersion
         }
     }
@@ -442,7 +454,10 @@ struct ImportedFileMetadata {
         /// names, keeping the defaults for any it leaves empty.
         func adopt(title: String, author: String, details: NamedDetails = NamedDetails()) {
             if !title.isEmpty { metadata.title = title }
-            if !author.isEmpty { metadata.author = author }
+            // A direct reader can give its full credit line as a string.
+            // The library has a separate field for the remaining names.
+            if let first = details.authors?.first { metadata.author = first }
+            else if !author.isEmpty { metadata.author = author }
             metadata.details = details
         }
 
@@ -470,7 +485,7 @@ struct ImportedFileMetadata {
             // date, language, and identifier in its package (FMT56), which a
             // BRF's title page is no match for.
             if let named = try bard?.metadata ?? BardBraillePackage.readMetadata(from: url) {
-                adopt(title: named.title, author: named.author)
+                adopt(title: named.title, author: named.author, details: named.epub.details)
                 metadata.epub = named.epub
             }
         case .braille where BrailleBookReader.isEBrailleSource(url):
@@ -492,8 +507,9 @@ struct ImportedFileMetadata {
             // unknown author, as does a BRF whose title page names none.
             switch BrailleBookReader.kind(of: url) {
             case .pef:
-                let named = BrailleFileReader.pefMetadata(of: url)
-                adopt(title: named.title ?? "", author: named.author ?? "")
+                let named = BrailleFileReader.pefCredits(of: url)
+                adopt(title: named.title ?? "", author: named.authors.first ?? "",
+                      details: NamedDetails(authors: named.authors))
             case .brf:
                 // The reading a caller gave, else the import's own decision,
                 // made only when none was given (it reads the whole file).
@@ -519,7 +535,7 @@ struct ImportedFileMetadata {
             // that is protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try MOBIParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author)
+                adopt(title: named.title, author: named.author, details: named.details)
             }
         case .kfx:
             // Title and author from the book's metadata fragment (FMT52).
@@ -527,7 +543,7 @@ struct ImportedFileMetadata {
             // protected or cannot be read keeps the defaults and the
             // import's own reading of the text fails with its sentence.
             if let named = try ImportCancellation.attempt({ try KFXParser.readMetadata(url: url) }) {
-                adopt(title: named.title, author: named.author)
+                adopt(title: named.title, author: named.author, details: named.details)
             }
         case .email:
             // A single message names its book. A mailbox keeps its filename.
@@ -562,11 +578,12 @@ struct ImportedFileMetadata {
             let named = try SlideBookReader.readMetadata(from: url)
             adopt(title: named.title, author: named.author)
         case .daisy:
-            // Title, author, and narrator from the OPF or ncc.html.
+            // Text and audio imports share the same authors and narrators.
             if let daisy = try ImportCancellation.attempt({
                 try DAISYParser.readMetadata(in: daisyProvider ?? DAISYParser.makeFileProvider(from: url))
             }) {
-                adopt(title: daisy.title, author: daisy.author, details: NamedDetails(narrators: daisy.narrators))
+                adopt(title: daisy.title, author: daisy.author,
+                      details: NamedDetails(narrators: daisy.narrators, authors: daisy.authors))
             }
         case .audio:
             let tags = audioTags(of: url)

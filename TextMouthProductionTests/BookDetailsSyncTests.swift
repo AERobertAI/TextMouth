@@ -81,12 +81,15 @@ final class BookDetailsSyncTests: XCTestCase {
         XCTAssertFalse(SyncProjection.of(Fixtures.library(books: [later]), contents: [:]).values.keys.contains(where: \.isSharedValue))
 
         let narrator = key(plain.id, .narrator)
+        let coauthors = SyncKey.bookValue(plain.id, name: "coauthors")
         let winners = Fixtures.registers(Fixtures.presence(of: plain, wall: 1) + [
             Fixtures.entry(narrator, .string("Benedikt Vandersloot"), wall: 5),
+            Fixtures.entry(coauthors, .array([.string("Nadia Sato")]), wall: 5),
         ])
         let left = SyncMerge.apply(winners, to: Fixtures.library(books: [later]), voices: nil)
         XCTAssertEqual(left.library.books.first?.unreadableFields["details"], later.unreadableFields["details"])
         XCTAssertFalse(left.appliedKeys.contains(narrator))
+        XCTAssertFalse(left.appliedKeys.contains(coauthors))
 
         let mine = detailedBook(id: plain.id)
         for value in [JSONValue.null, .integer(4)] {
@@ -354,7 +357,8 @@ final class BookDetailsSyncTests: XCTestCase {
     /// it doesn't know, as "series" is one to TextMouth 0.6.5 to 0.6.10.
     func testAnOlderTextMouthKeepsTheDetailsAndPassesThemOn() async throws {
         var world = try SyncTwoDevices(sandbox: try makeSandboxDirectory("book-details-older"))
-        let sent = detailedBook()
+        var sent = detailedBook()
+        sent.details.authors = [sent.author, "Dias, Olive"]
         let plain = Fixtures.book(id: sent.id)
         _ = try await world.sync(world.mac.engine, holding: Fixtures.library(books: [sent]))
 
@@ -392,7 +396,7 @@ final class BookDetailsSyncTests: XCTestCase {
         var renamed = 0
         for case let file as URL in files where file.pathExtension == "json" {
             var text = try String(contentsOf: file, encoding: .utf8)
-            for name in Book.MetadataField.details.map(\.rawValue) {
+            for name in BookSharedValues.details.map(\.name) {
                 // The end of a key: `bookValue/<book id>/<name>`.
                 let parts = text.components(separatedBy: "/\(old)\(name)\"")
                 renamed += parts.count - 1
@@ -400,6 +404,6 @@ final class BookDetailsSyncTests: XCTestCase {
             }
             try Data(text.utf8).write(to: file)
         }
-        XCTAssertGreaterThanOrEqual(renamed, 3, "the folder's files held no detail to rename")
+        XCTAssertGreaterThanOrEqual(renamed, 4, "the folder's files held no detail to rename")
     }
 }

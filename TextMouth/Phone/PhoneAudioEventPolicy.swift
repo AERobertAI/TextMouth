@@ -48,8 +48,8 @@ enum PhoneAudioResponse: Equatable, Sendable {
     case nothing
     /// The book counts as paused where it stopped, and the place is saved.
     case pauseAndSave
-    /// The interruption that paused the book is over: it plays on.
-    case resume
+    /// Only the reader paused by the interruption may play on.
+    case resumeReader(readerID: UUID)
     /// The book's output went away as it played: it pauses through the Mac's
     /// own `pauseForAudioRouteChange()`, so that the Mac's rewind on resume
     /// applies, and the next Play starts cold.
@@ -90,13 +90,9 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     /// run logs the order.
     static let engineRestartDelay: TimeInterval = 0.25
 
-    /// Whether the book was playing when the interruption under way began, so
-    /// that the interruption itself paused it, and no end, route loss, reset,
-    /// activation, or Pause from the listener has since said it shouldn't play
-    /// on. A book the listener had paused before a call never starts by itself
-    /// as the call ends (the engineer's review, F24), nor does one that a sleep
-    /// timer was fading out.
-    private(set) var wasPlayingWhenInterrupted = false
+    /// The reader the interruption paused, while it may still play on. A
+    /// reader has its own ID even when it opens the same book again (B481).
+    private(set) var interruptedReaderID: UUID?
 
     /// Whether the system has taken the audio away and not given it back:
     /// from an interruption's beginning or a media reset until the
@@ -119,11 +115,13 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     ///   - event: What the system did.
     ///   - bookCountsAsPlaying: Whether the book is playing, or about to,
     ///     as the reader counts it for the system's media commands.
+    ///   - readerID: The playing reader at the start of an interruption and
+    ///     the current media owner at its end. Without one, never resume.
     ///   - isFadingToSleep: Whether a sleep timer is fading the book out. An
     ///     interruption's pause ends that timer, so the book played on after a
     ///     call with none, all night.
     mutating func respond(
-        to event: PhoneAudioEvent, bookCountsAsPlaying: Bool, isFadingToSleep: Bool = false
+        to event: PhoneAudioEvent, bookCountsAsPlaying: Bool, readerID: UUID? = nil, isFadingToSleep: Bool = false
     ) -> PhoneAudioResponse {
         switch event {
         case .interruptionBegan(let becauseRouteDisconnected):
@@ -133,14 +131,18 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
                 return respondToLostRoute(bookCountsAsPlaying: bookCountsAsPlaying)
             }
             guard bookCountsAsPlaying else { return .nothing }
-            wasPlayingWhenInterrupted = !isFadingToSleep
+            interruptedReaderID = isFadingToSleep ? nil : readerID
             return .pauseAndSave
 
         case .interruptionEnded(let shouldResume):
             isInterrupted = false
-            let plays = shouldResume && wasPlayingWhenInterrupted && !bookCountsAsPlaying
-            wasPlayingWhenInterrupted = false
-            return plays ? .resume : .nothing
+            // Even a refused end consumes the request, so a late second
+            // end cannot start a book the listener has since returned to.
+            defer { interruptedReaderID = nil }
+            guard shouldResume, !bookCountsAsPlaying, let readerID, readerID == interruptedReaderID else {
+                return .nothing
+            }
+            return .resumeReader(readerID: readerID)
 
         case .routeChanged(let reason):
             switch reason {
@@ -162,7 +164,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
         case .mediaServicesReset:
             isInterrupted = true
             isActive = false
-            wasPlayingWhenInterrupted = false
+            interruptedReaderID = nil
             return .rebuildAudioObjects
         }
     }
@@ -171,7 +173,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     /// can: Apple's guide says to keep track of those, and the book then waits
     /// for Play when the interruption ends.
     mutating func listenerPaused() {
-        wasPlayingWhenInterrupted = false
+        interruptedReaderID = nil
     }
 
     /// The session became active, so the audio is the app's again, whether or
@@ -179,7 +181,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     mutating func activationSucceeded() {
         isActive = true
         isInterrupted = false
-        wasPlayingWhenInterrupted = false
+        interruptedReaderID = nil
     }
 
     /// The session became active for a sound's preview, mixing with another
@@ -201,7 +203,7 @@ struct PhoneAudioEventPolicy: Equatable, Sendable {
     /// the speaker. Apple's guide says to pause here, and only Play starts
     /// the book.
     private mutating func respondToLostRoute(bookCountsAsPlaying: Bool) -> PhoneAudioResponse {
-        wasPlayingWhenInterrupted = false
+        interruptedReaderID = nil
         return bookCountsAsPlaying ? .pauseForLostRoute : .noteLostRoute
     }
 }

@@ -137,7 +137,10 @@ The iPhone edits content.md, manifest.json, interface_text.json, and the [transc
   TextMouth tries to restore the previous file at once and, if needed, again at close, only while its digest still matches the refused save.
 - A session `pauseEditing(of:)` ended begins again at the next Save; a replaced book refuses it with `BookTextEditWording.stoppedBookReplaced`.
 - The iPhone's `BookManifestEditor.handle(_:for:in:)` gives the library an edit found outside the editor, as the Mac's does (FR18).
-- `PhoneFileEditorDrafts` keeps unsaved changes in `MachineLocalPaths.editorDrafts`, never synced; a save taken or Discard removes them, and a failed write logs `EDITOR_DRAFT_NOT_KEPT`.
+- `PhoneFileEditorDrafts` keeps unsaved changes in `MachineLocalPaths.editorDrafts`, never synced.
+  The editor keeps the restored digest until Save succeeds so a later background save of the draft cannot hide an intervening change to the original.
+  The draft store checks the byte count before decoding and offers an independent copy of an oversized draft for sharing.
+  A successful save or Discard removes the draft, and a failed write logs `EDITOR_DRAFT_NOT_KEPT`.
 - Clearing the model starts dismissal, while the editor still covers the control that opened it.
   Once the cover has gone, `PhoneFileEditorHub.screenDismissed()` notifies the opener to [return VoiceOver](voiceover-landing.md#where-voiceover-lands) and queues any words from Save.
   Leaving that screen ends a pending save confirmation.

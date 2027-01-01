@@ -102,6 +102,14 @@ package struct EPUBNarration {
         var element: String
     }
 
+    /// What an overlay supplied the first time a chapter named it.
+    /// A shared recording plays only once, but it still takes precedence
+    /// over the original recording at every later occurrence (B494).
+    private struct OverlayResult {
+        var played = false
+        var missing = false
+    }
+
     /// Reads the narration of the EPUB at `url`, the book `title`, which
     /// names what is heard before the first heading. No audio is read.
     ///
@@ -123,7 +131,10 @@ package struct EPUBNarration {
             archive: archive, opfPath: opfPath, opfData: opfData, onlyFirstSource: true
         )
         // Paths are compared as the archive spells them (ST09).
-        let targets = navigation.map { (path: archive.file(at: $0.path)?.path, target: $0) }
+        let targets = navigation.map { target in
+            let path = opfData.fallbackPaths[target.path] ?? target.path
+            return (path: archive.file(at: path)?.path, target: target)
+        }
 
         // The documents of the reading order, then any other the overlays read.
         // A SMIL target can be a note in an appendix outside the reading
@@ -195,21 +206,27 @@ package struct EPUBNarration {
     private mutating func readings(
         in archive: IndexedArchive, opfPath: String, opfData: EPUBParser.OPFData, encryptedMembers: Set<String>
     ) throws -> [Reading] {
-        /// The file that `reference`, made in the file at `path`, names, or
-        /// nil when it names none that the book holds.
-        func file(_ reference: String, in path: String) throws -> ArchiveEntry? {
-            try ParserUtilities.packagePath(of: reference, in: path, outside: EPUBNarrationError.referenceOutsideBook)
-                .flatMap(archive.file(at:))
+        /// Check the reference against the package boundary before
+        /// redirecting a text link. Audio and SMIL keep their own paths.
+        func file(_ reference: String, in path: String, textFallbacks: [String: String] = [:]) throws -> ArchiveEntry? {
+            guard let named = try ParserUtilities.packagePath(
+                of: reference, in: path, outside: EPUBNarrationError.referenceOutsideBook
+            ) else { return nil }
+            return archive.file(at: textFallbacks[named] ?? named)
         }
 
         var readings: [Reading] = []
-        var played: Set<String> = []
-        for document in opfData.spineItemRefs.compactMap({ opfData.manifest[$0] }) where !document.mediaOverlay.isEmpty {
-            guard let item = opfData.manifest[document.mediaOverlay], let overlay = try file(item.href, in: opfPath) else {
-                lacksRecordings = true
-                continue
+        var results: [String: OverlayResult] = [:]
+
+        /// Append the usable clips of this overlay once. An overlay for a
+        /// synthesized voice may hold only text. A refusal or a parse error
+        /// must still stop the narration, even if another overlay exists.
+        func readOverlay(_ id: String) throws -> OverlayResult {
+            guard let item = opfData.manifest[id], let overlay = try file(item.href, in: opfPath) else {
+                return OverlayResult(missing: true)
             }
-            guard played.insert(overlay.path).inserted else { continue }
+            if let result = results[overlay.path] { return result }
+            var result = OverlayResult()
             let parser = DAISYAudioSMILParser(
                 data: try EPUBParser.data(of: overlay, in: archive.archive), file: overlay.path,
                 malformedXMLError: EPUBParserError.damagedFile, refusedXMLError: EPUBParserError.unsafeFile
@@ -217,16 +234,36 @@ package struct EPUBNarration {
             for clip in try parser.parse() {
                 namesRecordings = true
                 guard let audio = try file(clip.file, in: overlay.path), !encryptedMembers.contains(audio.path) else {
-                    lacksRecordings = true
+                    result.missing = true
                     continue
                 }
-                let text = try file(clip.textSource, in: overlay.path)
+                let text = try file(clip.textSource, in: overlay.path, textFallbacks: opfData.fallbackPaths)
                 guard !clip.hasNoLength else { continue }
                 readings.append(Reading(
                     clip: DAISYPlaybackSequence.Clip(audioPath: audio.path, startTime: clip.startTime, endTime: clip.endTime),
                     document: text?.path, element: ParserUtilities.splitFragment(clip.textSource).fragment
                 ))
+                result.played = true
             }
+            results[overlay.path] = result
+            return result
+        }
+
+        for (index, id) in opfData.spineItemRefs.enumerated() {
+            // Use one overlay per entry, preferring the replacement's.
+            // Report losses from the one that plays, or from either
+            // attempt if neither can supply a recording (B492, B494).
+            var missing = false
+            for candidate in [opfData.manifest[id]?.mediaOverlay, opfData.originalOverlays[index]] {
+                guard let candidate, !candidate.isEmpty else { continue }
+                let result = try readOverlay(candidate)
+                if result.played {
+                    missing = result.missing
+                    break
+                }
+                missing = missing || result.missing
+            }
+            if missing { lacksRecordings = true }
         }
         return readings
     }

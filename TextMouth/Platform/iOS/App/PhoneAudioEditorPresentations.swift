@@ -94,13 +94,10 @@ enum PhoneAudioEditorWiring {
     /// Joins the app's hub to `model`.
     static func install(on model: PhoneAppModel) {
         let hub = PhoneAudioEditorHub.shared
-        let session = model.session
         // The reader's screen is left too when it showed the book, as when
         // Edit Audio… was chosen in the reader's Book Actions (FR61).
         hub.closeReader = { [weak model] bookID in model?.closeReader(ofBook: bookID) }
-        // Paused and left paused: an editing session is long, and a book that
-        // played on by itself as the editor closed would startle.
-        hub.pausePlayingBook = { [weak session] in _ = session?.pauseBookForPreview() }
+        // PhoneSession.installEditorPauses supplies both editors' pause.
         hub.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
         hub.audioEnded = { PhoneAudioSession.shared.deactivateIfIdle() }
         hub.beginHold = { [lifeCycle = model.lifeCycle] name in lifeCycle.beginHold(name) }

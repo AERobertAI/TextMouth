@@ -258,7 +258,7 @@ test("parseHTML: nav with duplicate headings strips nav") {
     </html>
     """
     let content = try parseHTML(html: html, title: "Test")
-    let text = content.chapters.first!.text
+    let text = try requireScenarioValue(content.chapters.first, "Expected an HTML chapter").text
     let count = text.components(separatedBy: "Introduction").count - 1
     try assertEqual(count, 1,
         "parseHTML should also strip nav when headings exist outside it")
@@ -277,7 +277,7 @@ test("parseHTML: heading only in nav is preserved") {
     </html>
     """
     let content = try parseHTML(html: html, title: "Test")
-    let text = content.chapters.first!.text
+    let text = try requireScenarioValue(content.chapters.first, "Expected an HTML chapter").text
     try assertTrue(text.contains("Guide Overview"),
         "parseHTML must preserve heading when it only exists in nav")
 }

@@ -32,6 +32,9 @@ struct Feed: Codable, Equatable, Identifiable, Sendable {
     /// Who publishes the feed (`itunes:author`, or the Atom feed's author),
     /// when it says.
     var author: String?
+    /// Separate credits for a feed naming several publishers (B390).
+    /// Older records have only the joined byline above.
+    var authors: [String]?
     /// The library folder the feed's downloads go to, by its ID, which
     /// survives renaming and moving the folder.
     var folderID: UUID

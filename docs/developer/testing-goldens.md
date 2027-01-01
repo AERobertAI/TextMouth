@@ -183,7 +183,10 @@ The classes, each placed in an area of `Scripts/test/areas.conf`:
 - `PlainTextLinesTests`: every edge of the line split by name, and 20,000 random texts;
 - `RTFSizeHeadingsTests`: the 120 and 121 character boundary, kinds of white space, CJK, emoji, accents, and bold, against the old expressions;
 - `EPUBBlankChapterTests`: named and long chapters, and 20,000 random texts against the old regular expression;
-- `EPUBXMLIndexTests`: the index against the old XPath on 1,000 random packages, the container, an NCX, and a 2,000-deep document;
+- `EPUBXMLIndexTests` compares the index with XPath on 1,000 random packages, the container, an NCX and a 2,000-deep document.
+  The XPath reading independently looks for a creator with the author role, then one without a role.
+  It checks the metadata and contributor credits before falling back to an illustrator or narrator.
+  An author explicitly cleared to "Unknown" prevents that fallback.
 - `PublicationSemanticsTypeNamesTests`: the type names against the full attribute search.
 
 Harnesses that mirror the tests, run on a copy with a deliberate fault (an off-by-one length, a missing last line, a wrong white space set), showed that the byte searches, line split, prefix strip, blank test, index, and white space set fail them.

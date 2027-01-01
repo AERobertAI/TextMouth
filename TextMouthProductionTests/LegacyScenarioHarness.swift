@@ -43,6 +43,17 @@ func test(_ name: String, _ block: () throws -> Void) {
     }
 }
 
+/// Stop only the current scenario when an expected result is absent, just as a failed comparison does.
+func requireScenarioValue<T>(_ value: T?, _ message: String) throws -> T {
+    guard let value else { throw TestError.assertionFailed(message) }
+    return value
+}
+
+/// A shortcut may explicitly have no keys. Distinguish that entry from a missing one.
+func requiredDefaultBindings(for action: ShortcutAction) throws -> [KeyBinding] {
+    try requireScenarioValue(ShortcutAction.defaultBindings[action], "Missing default entry for \(action.rawValue)")
+}
+
 func assertEqual<T: Equatable>(_ actual: T, _ expected: T, _ message: String = "") throws {
     guard actual == expected else {
         throw TestError.assertionFailed(

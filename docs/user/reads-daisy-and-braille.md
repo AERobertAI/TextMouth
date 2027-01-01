@@ -7,9 +7,10 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## DAISY books
 <!-- id: daisy-books; keys: DAISY 2.02, DAISY 3, ncc.html, OPF, SMIL, clock value, reading order; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService+IndexFiles.swift -->
 
-- TextMouth reads DAISY books, versions 2.02 and 3, from the book's folder or a ZIP holding the book.
-  On the Mac you can also open the navigation file (ncc.html or ncc.htm) or the package file (.opf) in the book's folder.
-  On the iPhone, opening just the navigation file asks you to choose the folder with Import Folder… instead.
+- TextMouth opens DAISY 2.02 and 3 books from a folder or ZIP.
+  It keeps each author in order and sorts by the first.
+  On the Mac you can also open the navigation file (ncc.html or ncc.htm) or package file (.opf).
+  On the iPhone, opening the navigation file asks you to choose the folder with Import Folder… instead.
 - If TextMouth can't unpack a text, SMIL or audio file of the book, or the text or audio doesn't match the ZIP's checksum, it refuses the book.
   It names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
   Get a fresh copy of the book, then import it again."
@@ -21,12 +22,13 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
     A file of the same name in another folder may play different words, so TextMouth leaves it alone.
 - A DTBook file on its own (.xml) imports as a book too, and so does a NIMAS package, which is a DTBook with its package file.
 - In DAISY 3 and DTBook, a MathML [equation](what-textmouth-reads.md#equations) keeps its place in the text, so you get `1/2` for one half.
-- A DAISY 3 book that holds several DTBook files is read in one order every time (since version 0.4.7): the package's reading order, else the order its SMIL files point at the files, else the order the package lists them.
+- For several DTBook files, TextMouth follows the package's reading order, else the SMIL references, else the package's file list.
   A file that none of these places comes last.
 - In a DAISY 3 book a picture is read by its description or [the note that it has none](describing-pictures.md#where-a-description-shows), a link by its words, and a caption as a paragraph of its own.
 - A DAISY 3 book's words are read as its file has them, so a number or a sign at the start of a paragraph is there.
   A numbered list reads each item's number, letter, or Roman numeral.
 - In a DAISY 2.02 book a word stays whole where its type changes inside it, and the cells of a table's row stay apart.
+  Headings and page numbers leave out [pronunciation notes](what-textmouth-reads.md#pronunciation-notes-and-fallback-text-in-epub-and-html) and skip links meant for a missing media player.
   Where the recording goes from sentence to sentence, the text still has the book's paragraphs and headings.
 - Where a line of the file ends inside a Chinese or Japanese sentence, no space is read, also beside a quotation mark, a dash, or a page's number.
   A space that the book itself puts there stays.
@@ -34,7 +36,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A line break begins a new line, in DAISY 2.02 too, and a DAISY 2.02 sentence keeps the number it begins with.
 - A DAISY book's audio times may be written as clock values, as 0:02:43.650, as seconds, or, as SMIL allows, with a unit: "500ms", "38.228s", "2min", or "1h".
   Each unit reads as the time it names.
-  A book's audio times are measured when it is imported, so a DAISY book gains them when it is imported again.
+  Reimport from the original to recover audio times or other authors missing from an older copy of a talking book.
 
 ## XML files
 <!-- id: xml-files; keys: DTBook, Word 2003 XML, PEF, root element, sniffing, refused; src: TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Services/FileImportService.swift -->
@@ -275,8 +277,8 @@ Uncontracted British braille is read the same way, with the uncontracted America
 ### Titles and authors of PEF, BRF, and BRL files
 <!-- id: titles-authors-pef-brf-brl; keys: title page, by, Unknown author, metadata refresh, first 64 KB; src: TextMouth/Parsers/BrailleTitlePage.swift, TextMouth/Parsers/BrailleFileReader.swift -->
 
-- A PEF names its book's title and author in its head, and the import reads them from the first 64 KB of the file.
-- A BRL names neither, so its book is titled by its file's name without the extension, and its author is Unknown.
+- TextMouth reads a PEF's title and authors from its first 64 KB.
+- A BRL takes its title from its filename without the extension and its author is Unknown.
 - A BRF names them on its title page, if it has one, and the import and the launch read them there:
   - The title page is the first page with anything on it, and TextMouth reads its centered lines.
   - A line that holds the word "by" divides the title from the author: "Life of Pi" above "by Yann Martel", or "Life of Pi by Yann Martel" on one line.
@@ -301,7 +303,7 @@ Uncontracted British braille is read the same way, with the uncontracted America
   If you choose the .bopf alone or send it from another app, TextMouth asks for the folder because the package file holds no volumes.
 - The volumes are read in the order the package gives, and each begins with a level-1 heading, "Volume 1", "Volume 2", and so on, in English whatever the book's language.
   The book's own headings sit one level below, so its level-1 headings are level 2, and none is deeper than level 6.
-- Its title and author come from the package, not from a title page, and its publisher, date, language, and identifier are kept with the book, as an EPUB's are.
+- The package supplies the title, authors, publisher, date, language and identifier.
 - Its braille code comes from the package, whatever the Braille tab says, and is never said to be guessed.
   - English Braille, American Edition, contracted (Grade 2) or uncontracted (Grade 1).
   - Unified English Braille, contracted (Grade 2) or uncontracted (Grade 1).

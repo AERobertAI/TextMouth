@@ -188,7 +188,8 @@ So phase 0 added a portable tree that has the part of the interface those reader
   A scan test confirms every XPath string in them is one the comparison makes, and that at least 4 remain (the package, NCX, and page list no longer use XPath).
   The trees agree except where `knownDifferences` lists a difference, 16 in all, each with its reason and an evidence fragment the reported difference must contain; a listed difference that goes away fails the test.
   Some differences are accepted and hidden on purpose: attribute order within an element, `*` selecting a processing instruction in Foundation, the DTD node and XML declaration not being nodes, and the depth bound.
-- The portable tree does not write, so the Mac's `EPUBParser.updateOPFMetadata`, which has Foundation's pretty printer write a book's details into its package document, is inside `#if os(macOS)`.
+- The portable tree does not write, so the Mac's `EPUBParser.updateOPFMetadata` is inside `#if os(macOS)`.
+  Foundation writes the edited package document without adding line breaks to its text.
   The iPhone writes them with [EPUBPackageEditor](shared-helpers-parsers.md#epubpackageeditor), which edits the document's own bytes.
 
 ## Where the iPhone differs

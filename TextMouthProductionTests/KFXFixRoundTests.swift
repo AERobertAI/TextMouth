@@ -389,12 +389,29 @@ final class KFXFixRoundTests: XCTestCase {
             ]))]))
         }
         XCTAssertEqual(try KFXBook(bytes: bytes).metadata.author, "Lewis Carroll, Plain Name, Smith")
+        let file = try makeSandboxDirectory("KFX credits").appendingPathComponent("Names.kfx")
+        try Data(bytes).write(to: file)
+        let read = ImportedFileMetadata.read(from: file, format: .kfx)
+        XCTAssertEqual(read.author, "Lewis Carroll")
+        XCTAssertEqual(read.details.authors, ["Lewis Carroll", "Plain Name", "Smith"])
+    }
+
+    /// Once only one credit remains there is no list to override a
+    /// repeated name in the joined field (B401).
+    func testOneUsableAuthorAfterDeduplication() throws {
+        var book = single([.text("Words.")])
+        book.authors = ["Unknown", "Carroll, Lewis", "Carroll, Lewis"]
+        let metadata = try KFXBook(bytes: book.build()).metadata
+        XCTAssertEqual(metadata.author, "Carroll, Lewis")
+        XCTAssertNil(metadata.details.authors)
     }
 
     func testAnotherToolsNamesAreLeftAlone() throws {
         var book = single([.text("Words.")])
         book.authors = ["Carroll, Lewis"]
-        XCTAssertEqual(try KFXBook(bytes: book.build()).metadata.author, "Carroll, Lewis")
+        let metadata = try KFXBook(bytes: book.build()).metadata
+        XCTAssertEqual(metadata.author, "Carroll, Lewis")
+        XCTAssertTrue(metadata.details.isEmpty)
     }
 
     // MARK: - Finding 14, 17, 18, 19, 20

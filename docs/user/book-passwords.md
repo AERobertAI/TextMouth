@@ -70,10 +70,10 @@ Turning the Storage switch back on keeps your exceptions.
 A password you set in TextMouth covers the book's own file, its original name, edits, kept copies and any picture descriptions or transcripts in the package.
 TextMouth encrypts your notes and the words beside bookmarks.
 A note saved by an older TextMouth can remain readable until you unlock the book in this version.
-The title and author remain readable when known.
+The title and first author remain readable when known.
 A protected document that hides them can appear under its file name with author Unknown.
 The package name, format, sizes, dates, reading position and bookmark locations can still identify a book.
-The book's series, narrator and skipped headings go inside the protected file and return when you remove the password.
+The other authors, series, narrator and skipped headings go inside the protected file and return when you remove the password.
 
 To read some formats TextMouth unpacks files temporarily on this device.
 It clears them after reading or, after an interruption, at a later start.

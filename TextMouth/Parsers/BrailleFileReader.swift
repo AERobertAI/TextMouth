@@ -29,7 +29,9 @@ package struct BrailleFilePages: Equatable, Sendable {
     /// A PEF's dc:title, dc:creator, and dc:language; nil for BRF and
     /// BRL, and for a PEF that names none.
     package var title: String? = nil
-    package var author: String? = nil
+    /// Every creator in the PEF head. A single name serves older callers.
+    package var authors: [String] = []
+    package var author: String? { authors.first }
     package var language: String? = nil
     /// The line width a PEF declares in its volume's `cols` attribute, when
     /// that is a whole number from 18 to 80; nil for BRF and BRL, and for a
@@ -798,7 +800,7 @@ package enum BrailleFileReader {
         // Every page of a PEF is a page element of its own.
         result.marksItsPages = true
         result.title = collector.title
-        result.author = collector.author
+        result.authors = collector.creators.names
         result.language = collector.language
         result.lineWidth = collector.lineWidth
         return result
@@ -808,19 +810,26 @@ package enum BrailleFileReader {
     /// from its first 65,536 bytes only, for the import's title and author.
     /// It never throws: a file that cannot be read gives three nils.
     package static func pefMetadata(of url: URL) -> (title: String?, author: String?, language: String?) {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return (nil, nil, nil) }
+        let read = pefCredits(of: url)
+        return (read.title, read.authors.first, read.language)
+    }
+
+    /// Read the same bounded prefix once for the Library, which also
+    /// needs every author beyond the first (B390).
+    package static func pefCredits(of url: URL) -> (title: String?, authors: [String], language: String?) {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return (nil, [], nil) }
         defer { try? handle.close() }
         guard let prefix = try? handle.read(upToCount: metadataByteCount), !prefix.isEmpty else {
-            return (nil, nil, nil)
+            return (nil, [], nil)
         }
-        guard XMLInputGuard.problem(with: prefix) == nil else { return (nil, nil, nil) }
+        guard XMLInputGuard.problem(with: prefix) == nil else { return (nil, [], nil) }
         let collector = PEFCollector(stopsAfterHead: true)
         let parser = XMLParser.untrusted(prefix, delegate: collector, namespaces: true)
         // The parse ends in an error, either the abort at the end of the
         // head or the cut that ends the prefix: once the head is read, the
         // error is moot.
         _ = parser.parse()
-        return (collector.title, collector.author, collector.language)
+        return (collector.title, collector.creators.names, collector.language)
     }
 
     /// The namespace of PEF 2008-1 elements.
@@ -840,7 +849,7 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
     /// The pages read so far (their kind is PEF; the metadata is kept apart).
     private(set) var pages = BrailleFilePages(kind: .pef)
     private(set) var title: String?
-    private(set) var author: String?
+    private(set) var creators = DublinCoreAuthors()
     private(set) var language: String?
     /// The first valid `cols` of a volume (see `BrailleFilePages.lineWidth`).
     private(set) var lineWidth: Int?
@@ -925,13 +934,13 @@ private final class PEFCollector: NSObject, XMLParserDelegate {
             inPage = false
             do { try pages.endPage() } catch { refuse(error, parser) }
         } else if let text = metadataText, namespaceURI == BrailleFileReader.dublinCoreNamespace {
-            // Only the first of each is kept, and only if it says something.
+            // Take every creator, but only the first title and language.
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             metadataText = nil
             if !trimmed.isEmpty {
                 switch elementName {
                 case "title": title = title ?? trimmed
-                case "creator": author = author ?? trimmed
+                case "creator": creators.append(trimmed)
                 case "language": language = language ?? trimmed
                 default: break
                 }

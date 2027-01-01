@@ -13,6 +13,23 @@ final class EPUBAuthorNameTests: XCTestCase {
         XCTAssertEqual(try author(metadata: "<dc:creator>Wilhelmina Achterberg</dc:creator>"), "Wilhelmina Achterberg")
     }
 
+    /// A real archive, read for the text cache and for import, must keep
+    /// the complete list as well as the familiar first name (B390).
+    func testThirteenCreatorsSurviveBothReadingsAndImport() throws {
+        let names = (1...13).map { "Author \($0), A." }
+        let credits = names.map { "<dc:creator>\($0)</dc:creator>" }.joined()
+        let file = try writtenEPUB(opf: package(metadata: "<dc:title>Contributions</dc:title>" + credits))
+        let direct = try EPUBParser.prepareBook(url: file)
+        let read = try EPUBParser.readMetadata(url: file)
+        let imported = ImportedFileMetadata.read(from: file, format: .epub)
+        XCTAssertEqual(direct.author, names.first)
+        XCTAssertEqual(direct.authors, names)
+        XCTAssertEqual(read.author, names.first)
+        XCTAssertEqual(read.details.authors, names)
+        XCTAssertEqual(imported.author, names.first)
+        XCTAssertEqual(imported.details.authors, names)
+    }
+
     /// The name is read without the line breaks and indentation a
     /// pretty-printed package puts around it.
     func testTheNameIsReadWithoutTheSpaceAroundIt() throws {
@@ -101,9 +118,8 @@ final class EPUBAuthorNameTests: XCTestCase {
 
     // MARK: - Writing an Edited Author
 
-    /// An author saved into a package with no `dc:creator` gets one, which
-    /// names the author from then on, for the reader as for Book Settings.
-    func testSavingAnAuthorIntoAPackageWithoutACreatorAddsOne() throws {
+    /// A name held in a meta is edited there, and both readers see it.
+    func testSavingAnAuthorNamedByAMetaEditsThatMeta() throws {
         let metadata = "<dc:title>Century Rain</dc:title><meta property=\"dcterms:creator\">Alastair Reynolds</meta>"
         let file = try writtenEPUB(opf: package(metadata: metadata))
         var edited = try EPUBParser.readMetadata(url: file)
@@ -112,7 +128,43 @@ final class EPUBAuthorNameTests: XCTestCase {
         _ = try EPUBParser.writeMetadata(edited, to: file)
 
         XCTAssertEqual(try EPUBParser.readMetadata(url: file).author, "A. Reynolds")
+        XCTAssertTrue(try packageDocument(of: file).contains(">A. Reynolds</meta>"))
         XCTAssertEqual(try EPUBParser.parseOPF(try packageDocument(of: file)).author, "A. Reynolds")
+    }
+
+    /// An earlier illustrator must neither take the first author's place
+    /// nor block a safe change to that author's name (B400).
+    func testUnqualifiedAuthorsBeforeAndAfterEditingWithAnIllustratorFirst() throws {
+        let metadata = """
+        <dc:creator opf:role="ill">Pieter Vandenbroucke</dc:creator>
+        <dc:creator>Wilhelmina Achterberg</dc:creator>
+        <dc:creator>Pilar Solís</dc:creator>
+        """
+        let file = try writtenEPUB(opf: package(metadata: metadata))
+        var edited = try EPUBParser.readMetadata(url: file)
+        XCTAssertEqual(edited.details.authors, ["Wilhelmina Achterberg", "Pilar Solís"])
+        edited.author = "W. Achterberg"
+        _ = try EPUBParser.writeMetadata(edited, to: file)
+        XCTAssertEqual(try EPUBParser.readMetadata(url: file).details.authors, ["W. Achterberg", "Pilar Solís"])
+        XCTAssertTrue(try packageDocument(of: file).contains(">Pieter Vandenbroucke<"))
+    }
+
+    /// Both alternate author sources outrank an illustrator, even after
+    /// the user explicitly clears the last author in the file (B402).
+    func testAuthorOutsideCreatorsOutranksIllustrator() throws {
+        for source in [
+            "<meta property=\"dcterms:creator\">Pilar Solís</meta>",
+            "<dc:contributor opf:role=\"aut\">Pilar Solís</dc:contributor>"
+        ] {
+            let metadata = "<dc:creator opf:role=\"ill\">Koh, Lin</dc:creator>" + source
+            let file = try writtenEPUB(opf: package(metadata: metadata))
+            var edited = try EPUBParser.readMetadata(url: file)
+            XCTAssertEqual(edited.author, "Pilar Solís")
+            edited.author = Book.unknownAuthor
+            _ = try EPUBParser.writeMetadata(edited, to: file)
+            XCTAssertEqual(try EPUBParser.readMetadata(url: file).author, "")
+            XCTAssertTrue(try packageDocument(of: file).contains(">Koh, Lin<"))
+        }
     }
 
     /// An author saved into a package listing its illustrator first goes

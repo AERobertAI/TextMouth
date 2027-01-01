@@ -83,13 +83,13 @@ The unit shifts the audio as it plays, at the player's speed, by the cents `Audi
 - The reader keeps the pitch in `audioPitch`; `setAudioPitch(_:)` stores it in `Book.localPitch`, as a text book's voice pitch is, and the voice takes it only for [timed words](../reading-a-book.md#timed-words-in-place-of-the-recording), never for Where Am I? and other words.
 
 ## What the unit holds back
-<!-- id: audio-pitch-latency; keys: 93 ms, 4096 frames, heardTime, placeToPlayOnFrom, endOnceHeard, AirPlay, AirPods, Bluetooth; status: incomplete; issues: FU47; src: TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift -->
+<!-- id: audio-pitch-latency; keys: 93 ms, 4096 frames, heardTime, placeToPlayOnFrom, endOnceHeard, AirPlay, AirPods, Bluetooth; src: TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, Scripts/agents/probes/player-tap/player-tap.swift -->
 
 The unit gives each moment of sound later than it takes it, by the latency it reports: 4,096 frames at 44.1 and 48 kHz, 93 and 85 ms, and 512 at 8 kHz, 64 ms (measured).
 A tap cannot fetch ahead to make up for that: one that asked for more than the call wanted, the most a call may take, got none, and the player's clock never started (measured).
 The unit renders after the player's speed, so those are milliseconds of listening: at speed 2, 93 ms hold 186 ms of the recording.
 Only an item with a tap has the delay, which is a book at a pitch other than 1.
-Each start, by a play, a jump, a resume, or a change of speed, has that much more silence before it, and nothing of the recording is lost:
+The player allows for this delay at a start, a jump, a resume and a change of speed.
 
 - What is heard runs `AudioPitchTap.delay` behind the player's clock, and `AudioPlaybackService.heardTime(atClock:)` is the one place that allows for it.
   So the place the service reports is the sound's: the saved place, Where Am I?, bookmarks, the chapter shown, the transcript following, a chapter mark, the sleep timer's fade and the lock screen's time all come from it.
@@ -99,16 +99,14 @@ Each start, by a play, a jump, a resume, or a change of speed, has that much mor
 - The player starts the tap's time at the target or before it, and gives the tap silence until it gets there, so nothing from before the target is heard again.
   A seek at 44.1 kHz starts it 35 ms before, on GitHub's Mac and over Bluetooth headphones on the development Mac alike; in the tests' 8 kHz files it started up to 0.14 s before there.
 - Over those headphones the tap ran 0.23 to 0.25 s ahead of the clock, against 0.10 to 0.19 s on GitHub's Mac.
-  So the clock seems to count a device's own delay, and the place to be the ear's there too, which only a recording could prove.
+  The [measurements after a pause or speed change](#where-playing-goes-on-and-how-a-file-ends) use marks in the recorded sound to check the place the listener hears.
 
 These were measured on GitHub's Mac by what was heard, at 44.1 kHz and speed 1 (`Scripts/agents/probes/player-tap/`).
 The sound ran 87 to 94 ms behind the clock there.
 At speeds 0.5, 2 and 3 it was up to 17 ms of listening off what the delay says, as the player's own change of speed is with no tap.
 
-Not checked:
-- whether the sound plays on after a pause on every device for as long as the player then leaves out, which only a recording can tell;
-- a route change such as an AirPods switch (read as restarting the unit, which skips up to 93 ms and adds 93 ms of silence), and AirPlay (read as rendering on the Mac, so the tap runs);
-- how much of the recording is left out as a first pitch is set while a file plays, where the player is held and run on.
+The measurements cover playback on a Mac, including Bluetooth headphones.
+AirPlay, a switch to or from AirPods, a live iPhone player and the first change from pitch 1 during playback still need recordings.
 
 ### Where playing goes on, and how a file ends
 <!-- id: audio-pitch-goes-on; keys: returnToHeardPlace, runningSpeed, adoptFollowingFile, forwardPlaybackEndTime, settleActionAtFileEnd, FU47; src: TextMouth/Services/AudioPlaybackService.swift -->
@@ -134,7 +132,7 @@ Not checked:
 - A player that moves on into the next file by itself cuts off the last 75 ms of the one it leaves.
   With a tap it runs on past the end instead (`actionAtItemEnd` `.none`, `settleActionAtFileEnd()`), until the service moves it (`adoptFollowingFile()`).
   Should the end notice be lost, the clock finishes the file once it is past the end by the delay, and the progress check finishes a last file, whose clock stops.
-  The silence between two files is 0.07 s longer for that, 0.36 s against 0.30.
+  In the probe, the silence between files grew from 0.30 s to 0.36 s.
 - With a tap each clip of a chain ends in the player itself (`forwardPlaybackEndTime`), so what follows it in its file does not reach the tap.
 
 ## Between two files, and at a change of speed

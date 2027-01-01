@@ -1,9 +1,9 @@
 import Foundation
 
 /// The details of a book beside its title and author that any kind of file
-/// may name (FR110, FR114): the series it belongs to, its number there, and
-/// who reads it aloud. Each format's reader fills in what its files say, and
-/// an editor shows and changes them; one that nothing names is empty.
+/// may name (FR110, FR114, B390): the series it belongs to, its number
+/// there, who reads it aloud, and the full list of authors when several
+/// wrote it. Each format's reader fills in what its files say.
 ///
 /// Where each format keeps them, by its specification or, where that has no
 /// place for them, by the custom its programs share:
@@ -26,6 +26,9 @@ package struct NamedDetails: Codable, Equatable, Sendable {
     package var seriesNumber = ""
     /// Who reads the book aloud: one name, or several with a comma between.
     package var narrator = ""
+    /// Every author, including the first, in reading order. A single name
+    /// already has the book's author field. Older files omit this key.
+    package var authors: [String]?
 
     /// The details a file's reader found, each on one line and without the
     /// blanks around it. A number is kept only beside a series, since alone
@@ -35,14 +38,28 @@ package struct NamedDetails: Codable, Equatable, Sendable {
     ///   - number: The book's number in it.
     ///   - narrators: Everyone named as reading the book, in the file's order;
     ///     a name given twice counts once.
-    package init(series: String? = nil, number: String? = nil, narrators: [String] = []) {
+    ///   - authors: One entry per author. A comma can be part of a name.
+    package init(series: String? = nil, number: String? = nil, narrators: [String] = [], authors: [String] = []) {
         self.series = Self.oneLine(series ?? "")
         if !self.series.isEmpty { seriesNumber = Self.shortNumber(Self.oneLine(number ?? "")) }
-        var names: [String] = []
-        for name in narrators.map(Self.oneLine) where !name.isEmpty && !names.contains(name) {
-            names.append(name)
-        }
-        narrator = names.joined(separator: ", ")
+        narrator = Self.names(narrators).joined(separator: ", ")
+        setAuthors(authors)
+    }
+
+    /// Keep only a list of two or more. Return all usable names, even
+    /// a single one, for formats that also publish a joined credit (B401).
+    @discardableResult
+    mutating func setAuthors(_ entries: [String]) -> [String] {
+        let writers = Self.names(entries).filter { !AuthorPlaceholder.isUnknownAuthor($0) }
+        authors = writers.count > 1 ? writers : nil
+        return writers
+    }
+
+    /// Keep the first occurrence of each name, even when a second credit
+    /// breaks the name across lines or gives it different indentation.
+    package static func names(_ entries: [String]) -> [String] {
+        var seen = Set<String>()
+        return entries.map(oneLine).filter { !$0.isEmpty && seen.insert($0).inserted }
     }
 
     /// Whether nothing is named.
@@ -58,6 +75,7 @@ package struct NamedDetails: Codable, Equatable, Sendable {
             filled.seriesNumber = other.seriesNumber
         }
         if filled.narrator.isEmpty { filled.narrator = other.narrator }
+        if filled.authors == nil { filled.authors = other.authors }
         return filled
     }
 

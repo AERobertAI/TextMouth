@@ -56,8 +56,11 @@ enum FormattedOwnBookFixtures {
     <p>A steward carried cups of tea along the row without spilling one.</p>
     """
 
-    /// Writes the EPUB into `folder` and returns its file.
-    static func makeEPUB(in folder: URL) throws -> URL {
+    /// Writes the EPUB into `folder`. For an older reader's incomplete map,
+    /// the second chapter can be the text alternative of the picture.
+    static func makeEPUB(in folder: URL, secondIsFallback: Bool = false) throws -> URL {
+        let alternative = secondIsFallback ? " fallback=\"ch2\"" : ""
+        let second = secondIsFallback ? "dot" : "ch2"
         let package = """
         <?xml version="1.0" encoding="UTF-8"?>
         <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
@@ -70,9 +73,9 @@ enum FormattedOwnBookFixtures {
         <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
         <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
         <item id="css" href="css/book.css" media-type="text/css"/>
-        <item id="dot" href="images/dot.png" media-type="image/png"/>
+        <item id="dot" href="images/dot.png" media-type="image/png"\(alternative)/>
         </manifest>
-        <spine><itemref idref="cover"/><itemref idref="ch1"/><itemref idref="ch2"/></spine>
+        <spine><itemref idref="cover"/><itemref idref="ch1"/><itemref idref="\(second)"/></spine>
         </package>
         """
         let container = """
@@ -101,11 +104,11 @@ enum FormattedOwnBookFixtures {
     private static let inlineTags: Set<String> = [
         "a", "abbr", "b", "bdi", "bdo", "big", "br", "cite", "code", "del", "dfn", "em", "font", "i", "img", "ins",
         "kbd", "label", "mark", "math", "mi", "mn", "mo", "mrow", "q", "s", "samp", "small", "span", "strike",
-        "strong", "sub", "sup", "svg", "time", "tt", "u", "var",
+        "ruby", "rb", "strong", "sub", "sup", "svg", "time", "tt", "u", "var",
     ]
 
     /// The elements whose text is never read.
-    private static let unreadTags: Set<String> = ["head", "noscript", "script", "style", "template", "title"]
+    private static let unreadTags = PublicationSemantics.unreadTags.union(["head", "title"])
 
     /// The text nodes of `html` with a letter or a digit, each with a
     /// number for the nearest element around it that is not set inside a
@@ -351,6 +354,28 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(found, [true, true])
     }
 
+    /// Formatted Text must map the visible base words, even when a media
+    /// fallback or a pronunciation before them repeats the next word.
+    @MainActor
+    func testOwnPageSkipsMediaFallbacksAndRubyNotes() async throws {
+        let page = FormattedTextPage(rules: nil)
+        defer { page.takeDown() }
+        let html = """
+            <html><body><video>Platform</video><audio>Change</audio>
+            <noscript>Station</noscript><template>Exit</template>
+            <p><ruby>東京<rp>(</rp><rt>とうきょう</rt><rp>)</rp></ruby>駅</p>
+            <p>Platform change</p></body></html>
+            """
+        let prepared = try await prepare(html, in: page)
+        let texts = try XCTUnwrap(prepared?["texts"] as? [String])
+        let blocks = try XCTUnwrap(prepared?["blocks"] as? [Int])
+        XCTAssertEqual(texts.joined(), "東京駅Platform change")
+        let aligned = FormattedTextAlignment.align(chapter: "東京駅\n\nPlatform change", page: .init(texts: texts, blocks: blocks))
+        XCTAssertTrue(aligned.isGood)
+        let hidden = await page.script("return document.querySelector('rt').getAttribute('aria-hidden')") as? String
+        XCTAssertEqual(hidden, "true")
+    }
+
     /// What the reading text leaves out is no copy for its words: a title that the book hides before the one that shows, or an
     /// entry of its landmarks. The words lined up with the first copy, which was then shown and highlighted.
     @MainActor
@@ -594,6 +619,32 @@ final class FormattedBookSourceTests: XCTestCase {
         cache.store(["OEBPS/ch2.xhtml", "OEBPS/ch1.xhtml"], for: source.bookID, key: key)
         let again = await FormattedBookFiles(source: source, maps: cache).document(forChapter: 0, of: 2)
         XCTAssertEqual(again?.path, "OEBPS/ch2.xhtml", "the kept map was not used")
+    }
+
+    /// Redo Text Extraction can add a chapter without touching the archive.
+    /// A map kept before the reader followed text alternatives must give way
+    /// to the same two documents the new reader extracted (B483).
+    func testAnEPUBsEarlierMapGivesWayToTheRecoveredChapter() async throws {
+        let epub = try Fixtures.makeEPUB(in: makeSandboxDirectory("EarlierMap"), secondIsFallback: true)
+        let source = FormattedBookSource(kind: .epub, fileURL: epub)
+        let cache = try mapCache()
+        let key = try XCTUnwrap(FormattedDocumentMapCache.Key(file: epub))
+
+        // Write the earlier file directly so the test stays at version 1
+        // even as the app's cache format changes.
+        struct EarlierMap: Encodable {
+            let version = 1
+            let key: FormattedDocumentMapCache.Key
+            let paths = ["OEBPS/ch1.xhtml"]
+        }
+        let data = try JSONEncoder().encode(EarlierMap(key: key))
+        try data.write(to: cache.url(for: source.bookID))
+
+        let files = FormattedBookFiles(source: source, maps: cache)
+        let recovered = await files.document(forChapter: 1, of: 2)
+        XCTAssertEqual(recovered?.path, "OEBPS/ch2.xhtml")
+        XCTAssertEqual(cache.paths(for: source.bookID, key: key), ["OEBPS/ch1.xhtml", "OEBPS/ch2.xhtml"])
+        XCTAssertEqual(FormattedDocumentMapCache.Key(file: epub), key)
     }
 
     /// An EPUB's documents, style sheets, and pictures are served with

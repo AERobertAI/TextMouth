@@ -52,6 +52,15 @@ final class InterfaceTextReportLog: Sendable {
     /// The closure an engine reports to.
     var sink: @Sendable (String) -> Void { { [lines] message in lines.withLock { $0.append(message) } } }
     var messages: [String] { lines.withLock { $0 } }
+
+    /// Check one snapshot so a missing diagnostic is an assertion failure, even if the engine reports nothing.
+    func assertReportedOnce(_ fragment: String, file: StaticString = #filePath, line: UInt = #line) {
+        let reported = messages
+        XCTAssertEqual(reported.count, 1, "\(reported)", file: file, line: line)
+        if let message = reported.first {
+            XCTAssertTrue(message.contains(fragment), message, file: file, line: line)
+        }
+    }
 }
 
 /// A plural entry as the pack writes it: U+0001, then the forms joined by U+0001.
@@ -530,8 +539,7 @@ extension InterfaceTextTests {
         let log = InterfaceTextReportLog()
         let engine = makeInterfaceTextEngine(["greeting.hello": ["es": "Hola"]], log: log)
         for _ in 0..<3 { XCTAssertEqual(interfaceLine(engine, "nobody.knows", "Never seen"), "Never seen") }
-        XCTAssertEqual(log.messages.count, 1)
-        XCTAssertTrue(log.messages[0].contains("nobody.knows"), log.messages[0])
+        log.assertReportedOnce("nobody.knows")
     }
 
     /// The entry point for an ID that is not a literal (tools and tests) answers as the `StaticString` one does: the
@@ -549,8 +557,7 @@ extension InterfaceTextTests {
         engine.setOverrides(["es": ["greeting.hello": .plain("Buenas")]])
         XCTAssertEqual(engine.text(runtimeID: "greeting.hello", english: "Hello", language: "es", locale: locale), "Buenas")
         for _ in 0..<2 { XCTAssertEqual(engine.text(runtimeID: "nobody.knows", english: "Never seen", language: "es", locale: locale), "Never seen") }
-        XCTAssertEqual(log.messages.count, 1)
-        XCTAssertTrue(log.messages[0].contains("nobody.knows"), log.messages[0])
+        log.assertReportedOnce("nobody.knows")
     }
 
     func testALanguageThePackLacksShowsEnglishAndReportsOnce() {
@@ -572,8 +579,7 @@ extension InterfaceTextTests {
         let log = InterfaceTextReportLog()
         let engine = InterfaceTextEngine(open: { throw InterfaceTextFailure("damaged") }, report: log.sink)
         for _ in 0..<3 { XCTAssertEqual(interfaceLine(engine, "greeting.hello", "Hello"), "Hello") }
-        XCTAssertEqual(log.messages.count, 1)
-        XCTAssertTrue(log.messages[0].contains("damaged"))
+        log.assertReportedOnce("damaged")
     }
 
     /// A table with a malformed entry is refused whole: English, reported once.

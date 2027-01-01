@@ -46,6 +46,8 @@ Previous in Folder and Next in Folder are the Mac's commands of those names, and
 A book opened from the Reading List also has Previous in Reading List and Next in Reading List, whose value says where the book stands, as in "Next in Reading List, Reading list, book 3 of 12, button" (see [The Reading List](reader-book-end.md#the-reading-list)).
 
 - The book moved to shows on the same screen in place of the book you leave, and VoiceOver's focus stays on the button you pressed, so pressing it again goes one further.
+- If you open another book during a phone call, neither book starts when the call ends.
+  Press Play when you're ready.
 - VoiceOver says which book, once: "Starting: Dune" from a book that was playing, which then plays, or "Opening: Dune" from one that wasn't.
 - With no book that way nothing changes, and VoiceOver says why, as in "No more books in folder." or "No next book in the reading list."
 - The book you leave is saved at its place and closed, and its row in the Library shows that place.
@@ -145,23 +147,28 @@ For an audiobook it holds the transcript, once there is one, from the sentence b
 ## The editor
 <!-- id: iphone-file-editor; keys: Edit Text…, Edit Manifest…, Edit Interface Text…, Edit Rules…, Save, Cancel, Discard your changes?, too large; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneFileEditorWording.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Phone/PhoneInterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorView.swift, TextMouth/Platform/iOS/Views/Editor/PhoneFileEditorPresentations.swift, TextMouth/Phone/PhoneCleanupRulesEditing.swift -->
 
-The Mac opens a book's text, a book's manifest, your own interface lines, and your cleanup rules in another app and reads back what you save.
-No iPhone app can edit another app's file and hand it back, so the iPhone has one editor of its own for the four, which covers the screen until you save or cancel.
-Edit Text… and Edit Manifest… are in the reader's Book Actions menu and among a book's row's commands in the Library, after Export…; Edit Interface Text… is in Settings, and Edit Rules… in the Clean Up Transcript sheet.
-When the editor closes, VoiceOver's focus returns to where you opened it: Book Actions, the book's row, or the button.
+The Mac reads back what you save in another app.
+On the iPhone the same four commands open TextMouth's full-screen editor.
+Find Edit Text… and Edit Manifest… after Export… in Book Actions or on the book's Library row.
+Edit Interface Text… is in Settings and Edit Rules… in Clean Up Transcript.
+When the editor closes, VoiceOver returns to the menu, row or button that opened it.
 - VoiceOver passes, in order: the title, which names what you edit ("Text of" or "Manifest of" and the book's title, "Interface Text", or "Cleanup Rules"); Cancel; Save; a note, when there is one; and the text, a text field labeled "Text".
-- The text field types what you type: no autocorrection, no capitals of its own, and straight quotation marks and plain hyphens, since a manifest, the interface text, and the rules are JSON.
-- The book that plays is paused as the editor opens, and stays paused.
+- The field uses straight quotes and plain hyphens for JSON, with autocorrection and automatic capitals off.
+- Opening the editor pauses playback until you press Play.
+  If you open it during a call, the book stays paused when the call ends.
 - Edit Text… can [remove needless backslashes](editing-book-text.md#the-text-is-markdown) before showing a book's text.
   If you save it unchanged, the editor closes without saying "Text updated".
-- The first time you edit a book's text, and the first time you edit a manifest, the note is the Mac's explanation of what the file holds and what saving does.
+- The first time you edit text or a manifest, the note explains the file and what Save does, as on the Mac.
 - Save checks the text as the Mac checks a file you save.
   A text it takes closes the editor, and VoiceOver then says what the Mac says: "Text updated", "Manifest updated", or the count of your own lines in use.
   If you go on typing while TextMouth is still taking the text, the editor stays open on the newer text, and the note above it, which VoiceOver says once, is "Some changes are not saved."
   A text it can't take stays in the editor as you left it: the reason, in the Mac's words, takes the note's place above the text, and VoiceOver says it once.
-- iOS may end TextMouth while it is in the background, so the editor keeps your unsaved changes on the iPhone within about 10 seconds of a change, and as TextMouth goes to the background.
-  The next time you open the same text, the editor opens on them, and the note above the text says they were not saved, and, when what is saved has changed since, that Save replaces it.
-  A save that is taken, or Discard, removes them.
+- The editor keeps a draft on your iPhone within about 10 seconds of an edit and when TextMouth goes into the background.
+  When you reopen the same text, a note above your draft says the changes were never saved.
+  If the saved text has changed, the warning that Save will replace it returns each time you reopen the draft.
+  If the draft is too large to open, Share… gives you a copy.
+  Done and Escape keep that draft on your iPhone.
+  A successful save or a confirmed Discard removes the draft.
   If they can't be kept, the debug log says so with EDITOR_DRAFT_NOT_KEPT (see [The diagnostic logs](library-logs.md)).
 - Cancel closes the editor.
   With changes, it first asks "Discard your changes?", with Discard and Cancel; the two-finger scrub is Cancel.
@@ -171,8 +178,7 @@ When the editor closes, VoiceOver's focus returns to where you opened it: Book A
 - A text larger than 8 MB is not opened: VoiceOver says its size and the largest the editor takes.
 - What Edit Text… and Edit Manifest… do to a book is on [Editing a book's text](editing-book-text.md) and [Editing an imported book's manifest](audiobook-manifest.md#editing-an-imported-books-manifest).
   Edit Interface Text… is on [Your own words for the interface](settings.md#your-own-words-for-the-interface), and Edit Rules… on [Transcribing an audiobook](transcribing.md#on-the-iphone).
-- Not on the iPhone: the Mac's Edit Text With… and Edit Manifest With…, which choose the app to edit in.
-  The iPhone has one editor, so there is nothing to choose.
+- Only the Mac offers Edit Text With… and Edit Manifest With… to choose another editor.
 
 ## Show text as
 <!-- id: iphone-reader-show-text-as; keys: Formatted text, Plain text, Hidden, web view, paragraph, Go to Spoken Passage, page language; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->

@@ -179,14 +179,17 @@ Edit Rules… opens your own copy, transcript-cleanup.json in the data directory
 A name the recognizer always spells another way in a series is the case a rule fits.
 For British spelling, choose English (United Kingdom) as the transcription language instead: the recognizer then writes it without any rule.
 ## The fields of a rule
-<!-- id: fields-rule; keys: wholeWord, evidence, pattern, replacement, unreadable copy; src: TextMouth/Models/TranscriptCleanupRules.swift, TextMouth/Services/TranscriptCleanupRuleFile.swift -->
+<!-- id: fields-rule; keys: wholeWord, evidence, pattern, replacement, unreadable copy; src: TextMouth/Models/TranscriptCleanupRules.swift, TextMouth/Services/TranscriptCleanupRuleFile.swift, TextMouth/Services/TranscriptCleanup.swift -->
 
 A rule has a pattern and a replacement;
 - wholeWord, true unless set, which matches whole words only, keeping the punctuation around them and a possessive "'s" after them, as "Bennett's" becomes "Bennet's", where false matches inside words too;
 - evidence, how many places it was right in, 0 for a rule of your own;
 - and an optional note.
 
-Matching ignores case and the kind of apostrophe, the replacement takes the case of the words it replaces, and the rules apply in order.
+The rules apply in order and each replacement takes the case of the words it replaces.
+Whole words match with any apostrophe.
+With `wholeWord` set to false, a rule for "2x" also finds "2X" and the "2x" inside "A2xB".
+It leaves "²x" alone because the 2 is a superscript.
 
 Your copy can't be used when TextMouth can't read it in that format,
 - or when its version is below 1, its date isn't a day written as `2026-10-04`,

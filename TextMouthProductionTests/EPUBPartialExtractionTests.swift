@@ -323,7 +323,8 @@ final class EPUBPartialExtractionTests: XCTestCase {
 
         XCTAssertEqual(book.report, ExtractionReport(container: "this EPUB book", chapterCount: 3))
         XCTAssertEqual(book.chapters.count, 3)
-        XCTAssertTrue(book.chapters[1].chapter.text.contains("Tighten the spoke opposite the wobble"))
+        let second = try XCTUnwrap(book.chapters.dropFirst().first, "The second chapter is missing")
+        XCTAssertTrue(second.chapter.text.contains("Tighten the spoke opposite the wobble"))
     }
 
     /// The bundled book, a real EPUB, is complete: its fifteen spine

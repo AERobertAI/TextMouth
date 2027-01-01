@@ -267,6 +267,19 @@ final class LibrarySearchEngineTests: XCTestCase {
         }
     }
 
+    /// A typeset hyphen can be the only clue to an ASCII query in a chapter's
+    /// bytes. Looking the other way, a pasted word finds a plain hyphen too.
+    func testAHyphenatedWordIsFoundAsTheBookPrintedIt() throws {
+        let words = ["co-op", "co\u{2010}op", "co\u{2011}op", "co\u{2013}op"]
+        let library = try makeLibrary(words.enumerated().map { ("Book \($0.offset)", "A \($0.element) opens.") })
+        for word in words {
+            let options = TextSearchOptions(matchCase: true, isRegularExpression: false)
+            let found = search(word, options, in: library)
+            let matches = library.books.flatMap { found.results[$0.id]?.matches.map(\.matchedText) ?? [] }
+            XCTAssertEqual(matches, words, word)
+        }
+    }
+
     /// A word is found through the soft hyphens an EPUB's publisher put inside it, though the chapter holds the word's bytes
     /// nowhere in one piece.
     func testAWordIsFoundThroughItsSoftHyphens() throws {

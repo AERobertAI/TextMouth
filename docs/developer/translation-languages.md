@@ -101,13 +101,14 @@ One neutral Spanish (`es`) serves every region, until the user says otherwise.
 - Plural categories `one` and `other`; `one` covers 0 and 1 and keeps the number.
 
 ## Arabic
-<!-- id: translation-arabic; keys: ar, right-to-left, RTL, Modern Standard Arabic, mirrored layout, Apple's Arabic; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py; status: incomplete; issues: Q18 -->
+<!-- id: translation-arabic; keys: ar, right-to-left, RTL, Modern Standard Arabic, mirrored layout, Apple's Arabic; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py, TextMouth/Base/SentenceWording.swift -->
 
 - Modern Standard Arabic as Apple's Arabic interface writes it: commands in Apple's form, hints in the third person, and the punctuation (، ؛ ؟) and quotation marks Apple's Arabic uses.
-- Arabic is the app's first right-to-left language, with Hebrew, Urdu, and Persian.
-  A string holds no direction marks: Foundation lays the text out, SwiftUI mirrors the layout, and a Latin name or a placeholder stays as it is inside the text.
+- Arabic, Hebrew, Urdu and Persian read from right to left.
+  Leave direction marks out of translations.
+  SwiftUI mirrors the interface and TextMouth keeps names and shortcuts in their own direction when it puts a sentence together.
+  See [Checking a right-to-left interface](translation.md#checking-a-right-to-left-interface).
 - Plural categories `zero` (0), `one` (1), `two` (2), `few` (3 to 10), `many` (11 to 99, by the last two digits), and `other`; every form keeps the number.
-- No test yet looks at a mirrored window of any of the four right-to-left languages, so the layout is unchecked.
 
 ## Bengali
 <!-- id: translation-bengali; keys: bn, Bengali script, আপনি, Apple's Bengali; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py -->
@@ -175,10 +176,10 @@ One neutral Spanish (`es`) serves every region, until the user says otherwise.
 - Plural categories `one` and `other`.
 
 ## Hebrew
-<!-- id: translation-hebrew; keys: he, right-to-left, RTL, gendered forms, Apple's Hebrew; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py; status: incomplete; issues: Q18 -->
+<!-- id: translation-hebrew; keys: he, right-to-left, RTL, gendered forms, Apple's Hebrew; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py -->
 
 - Apple's Hebrew: commands in the forms its interface uses, hints in the third person, a gendered form avoided where Apple avoids it, and its quotation marks and punctuation.
-- Right to left, with no direction marks; the mirrored layout is unchecked (see Arabic).
+- For text direction and layout checks, see [Arabic](#arabic).
 - Plural categories `one` (exactly 1), `two` (exactly 2), and `other`.
 
 ## Urdu
@@ -186,7 +187,7 @@ One neutral Spanish (`es`) serves every region, until the user says otherwise.
 
 - Urdu's own letters ک, ی, and ہ (and ے and ھ where Urdu writes them), never the Arabic look-alikes ك, ي, and ه, which a screen reader and a braille table read as Arabic.
 - Address the listener as "آپ"; commands in the polite imperative ("کھولیں", "چلائیں", "منسوخ کریں"); hints in the third person ("کتاب چلاتا ہے۔"); sentences end with "۔" and the comma is "،".
-- Right to left, with no direction marks; the mirrored layout is unchecked (see Arabic).
+- For text direction and layout checks, see [Arabic](#arabic).
 - Plural categories `one` (exactly 1) and `other`; both keep the number.
 - macOS has no Urdu interface, so the glossary uses Apple's word where the translators knew it, and otherwise the word Windows and Android use.
   The doubtful ones (the braille contraction words, "ہدایت" for Hint, "چھوڑیں" for Quit) are marked `"check": true`.
@@ -198,7 +199,7 @@ One neutral Spanish (`es`) serves every region, until the user says otherwise.
 - Persian's own letters ک and ی, never the Arabic look-alikes ك, ي, and ى.
 - The zero-width non-joiner (U+200C) goes where Persian spells one ("می‌کند", "کتاب‌ها"), never a plain space or a joined form.
 - Address the listener as "شما" in sentences ("یک پوشه انتخاب کنید"); menu items and buttons as verbal nouns ("باز کردن", "پخش", "لغو"); hints in the third person; sentences end with "." and quotation marks are «…».
-- Right to left, with no direction marks; the mirrored layout is unchecked (see Arabic).
+- For text direction and layout checks, see [Arabic](#arabic).
 - Plural categories `one` (0 and 1, as in Hindi) and `other`; a noun after a number stays singular, so the two forms are usually the same text.
 - macOS has no Persian interface, so the glossary uses Apple's word where the translators knew it, and otherwise the word Windows and Android use.
   The doubtful ones (Feed "فید", Track "تراک", Import and Export "وارد کردن" and "صادر کردن", Remove "برداشتن" against Delete "حذف") are marked `"check": true`.

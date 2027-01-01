@@ -89,7 +89,9 @@ final class FictionBookReaderTests: XCTestCase {
         XCTAssertEqual(metadata.publicationDate, "2026")
         XCTAssertEqual(metadata.isbn, "978-0-00-000000-2")
         XCTAssertEqual(metadata.identifier, "textmouth-sample-tariff")
-        XCTAssertEqual(metadata.details, NamedDetails(series: "Harbour Tales", number: "2"))
+        XCTAssertEqual(metadata.details, NamedDetails(
+            series: "Harbour Tales", number: "2", authors: ["Odile P. Banerjee", "Quayside"]
+        ))
 
         let book = try FictionBookParser.prepareBook(url: url)
         XCTAssertEqual(book.title, metadata.title)
@@ -106,6 +108,9 @@ final class FictionBookReaderTests: XCTestCase {
     func testMissingNamesFallBack() throws {
         let body = "<body>\(section(nil, "<p>Words</p>"))</body>"
         let unnamed = try read(fictionBook(titleInfo: "<author><first-name> </first-name><last-name/></author><book-title/>", body))
+        let repeated = "<author><nickname>Koh, Lin</nickname></author>"
+        let single = try read(fictionBook(titleInfo: repeated + repeated, body))
+        XCTAssertEqual(single.author, "Koh, Lin")
         XCTAssertEqual(unnamed.title, "Ropes")
         XCTAssertEqual(unnamed.author, AuthorPlaceholder.unknownAuthor)
         let nicknamed = try read(fictionBook(
