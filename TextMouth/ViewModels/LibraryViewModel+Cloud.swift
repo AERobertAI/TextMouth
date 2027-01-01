@@ -601,8 +601,8 @@ final class LibraryCloudCommands {
     /// says nothing more.
     private var booksToldOfReadingListDownload: Set<UUID> = []
     /// The books that the plans left out for want of room, until they next
-    /// start: each is logged once (`noteShortOfRoom`), and under "All books"
-    /// the sync's status line counts them (`reportShortOfRoom`).
+    /// start: each is logged once (`noteShortOfRoom`), and the sync's status
+    /// line counts them (`reportShortOfRoom(in:)`).
     private var booksShortOfRoom: Set<UUID> = []
 
     /// Commands that record into `states` and act through `storage`.
@@ -870,15 +870,13 @@ final class LibraryCloudCommands {
     /// only in the cloud, one at a time, quietly, as many as the free space allows (`downloadWhatFits`), the
     /// rows saying "Downloading 40%". Never removes one. A book short of room is left, and the sync's status
     /// line says how many (`roomNotice`); a book whose download failed waits `keptBookRetryDelay`.
-    /// Does nothing while sync is off; under the other choice it only tells the status that no book is short of room.
+    /// Does nothing while sync is off; under the other choice it only brings the status up to date.
     /// - Returns: The task running the downloads, which tests await; nil when none needed to start.
     @discardableResult
     func downloadMissingBooks(in library: LibraryViewModel) -> Task<Void, Never>? {
         guard states.syncIsOn, !pathIsCostly() else { return nil }
-        guard booksChoice() == .allBooks else {
-            reportShortOfRoom()
-            return nil
-        }
+        reportShortOfRoom(in: library)
+        guard booksChoice() == .allBooks else { return nil }
         let time = now()
         // A book a person freed stays freed until it is opened again: the next sync does not undo their command.
         let freed = freedOnPurpose()
@@ -887,9 +885,6 @@ final class LibraryCloudCommands {
                 && (keptBookRetryTimes[book.id].map { $0 <= time } ?? true)
                 && !freed.isHeld(book)
         }
-        // One that is here by now, or has left the library, is no longer short of room.
-        booksShortOfRoom.formIntersection(missing.map(\.id))
-        reportShortOfRoom()
         return downloadWhatFits(of: missing, in: library, from: nil, origin: .allBooks)
     }
 
@@ -1198,7 +1193,7 @@ final class LibraryCloudCommands {
                 noteShortOfRoom(plan.short, origin: origin)
                 let downloads = download(starting, in: library, from: window, origin: origin)
                 turnEnd.finish()
-                reportShortOfRoom()
+                reportShortOfRoom(in: library)
                 await downloads?.value
                 pending = waiting
                 isFirstPass = false
@@ -1295,12 +1290,16 @@ final class LibraryCloudCommands {
         }
     }
 
-    /// Tells the sync's status how many books "All books" leaves in the cloud for want of room (FR45): all that are short
-    /// now, whichever plan left them out, a kept book's too, and not only those of the latest pass (B445). None under the
-    /// other choice, which misses no book.
-    private func reportShortOfRoom() {
+    /// Tells the sync's status how many books stay in the cloud for want of room (FR45): all that are short now, whichever
+    /// plan left them out, and not only those of the latest pass (B445). One that came here another way, left the library,
+    /// or is neither kept nor asked for by "All books" any more is short no longer.
+    private func reportShortOfRoom(in library: LibraryViewModel) {
         guard states.syncIsOn else { return }
-        roomNotice(booksChoice() == .allBooks ? booksShortOfRoom.count : 0)
+        let wantsAll = booksChoice() == .allBooks
+        booksShortOfRoom = booksShortOfRoom.filter { id in
+            library.bookByID(id) != nil && states.listedState(of: id) == .inCloud && (wantsAll || kept.isKept(id))
+        }
+        roomNotice(booksShortOfRoom.count)
     }
 
     /// Tells the listener, once for each book, that the reading list's books

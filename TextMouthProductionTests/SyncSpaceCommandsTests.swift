@@ -421,8 +421,8 @@ final class SyncSpaceCommandsTests: XCTestCase {
     }
 
     /// The status goes on saying that a book waits for room while smaller ones download in later passes, one of unknown size
-    /// first. A kept book left out counts too, though another plan left it out. Each goes from the count once it fits, and
-    /// all do under "Books you open or keep" (B445).
+    /// first. A kept book left out counts too, though another plan left it out, and it alone does under "Books you open or
+    /// keep". Each goes from the count once it fits (B445).
     func testBooksShortOfRoomAreCountedUntilTheyFit() async {
         let large = cloudTestBook("Large"), unknown = cloudTestBook("Unknown"), small = cloudTestBook("Small")
         let kept = cloudTestBook("Kept")
@@ -442,15 +442,17 @@ final class SyncSpaceCommandsTests: XCTestCase {
         await keptBooks?.value
         XCTAssertEqual(fixture.rooms.counts.last, 2)
 
+        fixture.choice.value = .openedOrKept
+        XCTAssertNil(fixture.commands.downloadMissingBooks(in: fixture.model))
+        XCTAssertEqual(fixture.rooms.counts.last, 1, "only the kept book is still wanted")
         fixture.space.free = ArchiveLimits.standard.freeSpaceReserve + 850_000_000
         await fixture.commands.downloadEvictedKeptBooks(in: fixture.model, afterSync: true)?.value
         XCTAssertEqual(fixture.fake.downloadsStarted.last, kept.id)
-        XCTAssertEqual(fixture.rooms.counts.last, 1)
-
-        fixture.choice.value = .openedOrKept
-        XCTAssertNil(fixture.commands.downloadMissingBooks(in: fixture.model))
         XCTAssertEqual(fixture.rooms.counts.last, 0)
+
         fixture.choice.value = .allBooks
+        await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
+        XCTAssertEqual(fixture.rooms.counts.last, 1)
         fixture.space.free = ArchiveLimits.standard.freeSpaceReserve + 950_000_000
         await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
         XCTAssertEqual(fixture.fake.downloadsStarted.last, large.id)
@@ -487,7 +489,8 @@ final class SyncSpaceCommandsTests: XCTestCase {
 
         let keptBooks = fixture.commands.downloadEvictedKeptBooks(in: fixture.model, afterSync: true)
         await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
-        XCTAssertEqual(fixture.fake.downloadsStarted, [kept.id])
+        let keptBegan = await eventually(timeout: 10) { fixture.fake.downloadsStarted == [kept.id] }
+        XCTAssertTrue(keptBegan, "\(fixture.fake.downloadsStarted.count) began")
         XCTAssertEqual(fixture.rooms.counts.last, 1)
 
         // 45 MB of the kept book have come. 55 MB are free, and 30 of them are still promised.
@@ -500,9 +503,11 @@ final class SyncSpaceCommandsTests: XCTestCase {
         fixture.fake.finishHeldDownload(of: kept.id, failingWith: .offline)
         await keptBooks?.value
         fixture.fake.setBytesToDownload(75_000_000, of: kept.id)
+        fixture.fake.setState(.inCloud, of: kept.id)
         fixture.space.free = ArchiveLimits.standard.freeSpaceReserve + 100_000_000
         fixture.fake.scriptDownload(of: kept.id, steps: [], holdsOpen: true)
         let asked = fixture.commands.download([kept], in: fixture.model, from: nil)
+        XCTAssertNotNil(asked)
         await fixture.commands.downloadMissingBooks(in: fixture.model)?.value
         XCTAssertEqual(fixture.fake.downloadsStarted.filter { $0 == other.id }, [], "the listener's own download needs the room")
 
