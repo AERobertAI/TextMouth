@@ -185,6 +185,43 @@ final class PhonePassagePolicyTests: XCTestCase {
         XCTAssertEqual(try checkTurns(in: paragraph + "\n\n", limit: 20_000), [0, 19_999])
         try checkFromEnd(of: "\n\n" + paragraph, limit: 20_000)
         XCTAssertEqual(try checkTurns(in: "Four words at noon\n\n", limit: 18), [0, 14])
+        // Moving the whole word to either page would leave the other blank.
+        let onlyWord = "\n\n" + String(repeating: "ب", count: 19_998) + "\n\n"
+        XCTAssertEqual(try checkTurns(in: onlyWord, limit: 20_000), [0, 19_999])
+        try checkFromEnd(of: onlyWord, limit: 20_000)
+        // A single composed character cannot be split across two pages.
+        let onlyCharacter = "\n\n👨‍👧‍👦\n\n"
+        let limit = onlyCharacter.utf16Length - 2
+        let whole = 0..<onlyCharacter.utf16Length
+        XCTAssertEqual(PhonePassagePolicy.passage(in: onlyCharacter, at: 0, maximumLength: limit), whole)
+        var turns = PhonePassagePolicy.Paging()
+        let last = turns.turn(from: .init(chapter: 1, range: 0..<1), forward: false, chapters: [onlyCharacter, "Z"], maximumLength: limit)
+        XCTAssertEqual(last?.range, whole)
+    }
+
+    /// A jump to 100 percent can land on the space after a sentence too
+    /// long for a single passage. There must still be a word to read.
+    func testTheLastSpaceOfALongSentenceShowsItsEnding() {
+        let text = String(repeating: "alpha ", count: 10_000)
+        for offset in [text.utf16Length - 1, text.utf16Length, Int.max] {
+            let range = PhonePassagePolicy.passage(in: text, at: offset, maximumLength: 20_000)
+            XCTAssertEqual(range.upperBound, text.utf16Length)
+            checkPassage(range, in: text, limit: 20_000)
+        }
+    }
+
+    /// Both directions must leave words for VoiceOver, with neither edge
+    /// of the passage inside a composed character.
+    private func checkPassage(_ range: Range<Int>, in text: String, limit: Int) {
+        guard !range.isEmpty, range.lowerBound >= 0, range.upperBound <= text.utf16Length else {
+            return XCTFail("Invalid passage \(range) in \(text.utf16Length) units")
+        }
+        let start = text.index(atUTF16Offset: range.lowerBound)
+        let end = text.index(atUTF16Offset: range.upperBound)
+        XCTAssertLessThanOrEqual(range.count, limit)
+        XCTAssertEqual(text.utf16Offset(of: start), range.lowerBound)
+        XCTAssertEqual(text.utf16Offset(of: end), range.upperBound)
+        XCTAssertTrue(ReaderViewModel.hasSpeakableText(text[start..<end]), "Blank passage \(range)")
     }
 
     /// Enter the chapter from its end, without first learning its edges by
@@ -198,8 +235,7 @@ final class PhonePassagePolicyTests: XCTestCase {
             guard let prior = turns.turn(from: page, forward: false, chapters: chapters, maximumLength: limit) else { break }
             XCTAssertEqual(prior.chapter, 0)
             XCTAssertEqual(prior.range.upperBound, end)
-            XCTAssertLessThanOrEqual(prior.range.count, limit)
-            XCTAssertEqual(text.index(atUTF16Offset: prior.range.lowerBound).utf16Offset(in: text), prior.range.lowerBound)
+            checkPassage(prior.range, in: text, limit: limit)
             guard prior.range.lowerBound < end else { return XCTFail("No progress before \(page)") }
             XCTAssertEqual(turns.turn(from: prior, forward: true, chapters: chapters, maximumLength: limit), page)
             page = try XCTUnwrap(turns.turn(from: page, forward: false, chapters: chapters, maximumLength: limit))
@@ -227,10 +263,7 @@ final class PhonePassagePolicyTests: XCTestCase {
             page = next
         }
         XCTAssertEqual(page.range.upperBound, text.utf16Length)
-        for item in pages {
-            XCTAssertLessThanOrEqual(item.range.count, limit)
-            XCTAssertEqual(text.index(atUTF16Offset: item.range.lowerBound).utf16Offset(in: text), item.range.lowerBound)
-        }
+        for item in pages { checkPassage(item.range, in: text, limit: limit) }
         for expected in pages.dropLast().reversed() {
             let back = try XCTUnwrap(turns.turn(from: page, forward: false, chapters: [text], maximumLength: limit))
             XCTAssertEqual(back, expected)

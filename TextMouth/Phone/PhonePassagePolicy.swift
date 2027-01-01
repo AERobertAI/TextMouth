@@ -173,12 +173,17 @@ enum PhonePassagePolicy {
     ) -> Range<Int> {
         let length = text.utf16Length
         guard length > 0, maximumLength > 0 else { return 0..<0 }
-        let place = text.utf16Offset(of: text.index(atUTF16Offset: min(offset, length - 1)))
+        let index = text.index(atUTF16Offset: min(offset, length - 1))
+        let place = text.utf16Offset(of: index)
         let start = transcriptStart(place) ?? ReaderViewModel.sentenceStart(in: text, before: place)
         let shown = passage(in: text, from: start, maximumLength: maximumLength, transcriptStart: transcriptStart)
-        return place >= shown.upperBound
-            ? passage(in: text, from: place, maximumLength: maximumLength, transcriptStart: transcriptStart)
-            : shown
+        guard place >= shown.upperBound else { return shown }
+        // A jump to the end of a long sentence may land past its last word.
+        // Show the same ending Previous would find from the chapter after.
+        guard ReaderViewModel.hasSpeakableText(text[index...]) else {
+            return passage(in: text, endingAt: length, maximumLength: maximumLength)
+        }
+        return passage(in: text, from: place, maximumLength: maximumLength, transcriptStart: transcriptStart)
     }
 
     /// The passage of `text` that begins at `start`.
@@ -208,27 +213,50 @@ enum PhonePassagePolicy {
         if let entry = transcriptStart(boundary), entry > start, entry < boundary {
             return start..<entry
         }
-        let share = sharingWord(
+        guard let share = sharingWord(
             with: text[edge...], room: maximumLength - (length - boundary), from: text[sliceStart..<edge].reversed()
-        )
+        ) else { return start..<length }
         return start..<(boundary - share)
+    }
+
+    /// Fit a window against the end of a chapter or the start of the page
+    /// shown. Only the preceding page and one extra character are needed.
+    private static func passage(in text: String, endingAt edge: Int, maximumLength: Int) -> Range<Int> {
+        guard edge > maximumLength else { return 0..<edge }
+        let start = text.index(atUTF16Offset: edge - maximumLength - 1)
+        let end = text.index(atUTF16Offset: edge)
+        let slice = String(text[start..<end])
+        let window = VisibleTextWindowPolicy.bounds(in: slice, around: slice.utf16Length, maximumLength: maximumLength)
+        let raw = text.utf16Offset(of: start) + window.lowerBound
+        let first = min(text.index(atUTF16Offset: raw), text.index(before: end))
+        let offset = text.utf16Offset(of: first)
+        guard let share = sharingWord(
+            with: text[..<first], room: maximumLength - offset, from: text[first..<end]
+        ) else { return 0..<edge }
+        return (offset + share)..<edge
     }
 
     /// A cut at the very last word can leave only line breaks or spaces on
     /// the far side. Give them a word so Read All can reach them without a
-    /// blank page. Count from the cut inward, in either direction. If one
-    /// unbroken word is too long, keep a whole character with the breaks.
-    private static func sharingWord(with rest: Substring, room: Int, from page: some Sequence<Character>) -> Int {
+    /// blank page. Count from the cut inward, in either direction. Share
+    /// a whole word only if another remains. A lone word gives one character,
+    /// and nil keeps a lone character with the breaks on both sides.
+    private static func sharingWord(with rest: Substring, room: Int, from page: some Sequence<Character>) -> Int? {
         guard room > 0, !rest.isEmpty, !ReaderViewModel.hasSpeakableText(rest) else { return 0 }
         var units = 0
         var oneCharacter = 0
+        var pastWord = false
         for character in page {
-            if character.isWhitespace, oneCharacter > 0 { return units }
+            if character.isWhitespace, oneCharacter > 0 {
+                pastWord = true
+                continue
+            }
+            if pastWord { return units }
             units += character.utf16.count
-            if units > room { break }
+            if units > room { return oneCharacter }
             if !character.isWhitespace, oneCharacter == 0 { oneCharacter = units }
         }
-        return oneCharacter
+        return oneCharacter == units ? nil : oneCharacter
     }
 
     /// Just the position, never a copy of the words, for a page already seen.
@@ -283,18 +311,7 @@ enum PhonePassagePolicy {
                 let range = passage(in: text, from: edge, maximumLength: maximumLength) { transcriptStart(chapter, $0) }
                 return Page(chapter: chapter, range: range)
             }
-            // Going back for the first time, fit a window to the preceding
-            // text. Only its last page and one extra character are needed.
-            guard edge > maximumLength else { return Page(chapter: chapter, range: 0..<edge) }
-            let start = text.index(atUTF16Offset: edge - maximumLength - 1)
-            let end = text.index(atUTF16Offset: edge)
-            let slice = String(text[start..<end])
-            let window = VisibleTextWindowPolicy.bounds(in: slice, around: slice.utf16Length, maximumLength: maximumLength)
-            let raw = text.utf16Offset(of: start) + window.lowerBound
-            let first = min(text.index(atUTF16Offset: raw), text.index(before: end))
-            let offset = text.utf16Offset(of: first)
-            let share = sharingWord(with: text[..<first], room: maximumLength - offset, from: text[first..<end])
-            return Page(chapter: chapter, range: (offset + share)..<edge)
+            return Page(chapter: chapter, range: passage(in: text, endingAt: edge, maximumLength: maximumLength))
         }
     }
 
