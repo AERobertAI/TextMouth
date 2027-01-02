@@ -58,6 +58,18 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         return page
     }
 
+    /// Ends the process of the `page` that `text` shows. It loads again only once the closure returned has been called.
+    private func endProcess(of page: WKWebView, shownBy text: FormattedTextCoordinator) -> () -> Void {
+        let rules = text.ruleList
+        let (held, hold) = AsyncStream.makeStream(of: Void.self)
+        text.ruleList = {
+            for await _ in held {}
+            return await rules()
+        }
+        text.webViewWebContentProcessDidTerminate(page)
+        return { hold.finish() }
+    }
+
     /// Tells the app that VoiceOver has landed. The app can read no element here, which it takes for the text, unless
     /// another screen covers the reader.
     private func landVoiceOver() {
@@ -83,14 +95,8 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
     func testAListenerReadsOnInThePlainTextUntilTheyLeaveIt() throws {
         let (window, text) = try openBook(voiceOverRuns: true)
         let page = try waitForThePage(in: window, of: text)
-        // The page loads again only when the test says so.
-        let formatted = try XCTUnwrap(text()), rules = formatted.ruleList
-        let (held, hold) = AsyncStream.makeStream(of: Void.self)
-        formatted.ruleList = {
-            for await _ in held {}
-            return await rules()
-        }
-        formatted.webViewWebContentProcessDidTerminate(page)
+        let formatted = try XCTUnwrap(text())
+        let loadAgain = endProcess(of: page, shownBy: formatted)
         XCTAssertTrue(eventually { plainText(in: window) != nil }, "Nothing stood in for a page that went")
         XCTAssertTrue(page.accessibilityElementsHidden)
         XCTAssertTrue(bookContent === plainText(in: window))
@@ -99,7 +105,7 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         XCTAssertTrue(
             eventually { formatted.focusIsInView() }, "VoiceOver counts as elsewhere, with \(String(describing: window.frontController)) in front"
         )
-        hold.finish()
+        loadAgain()
         XCTAssertTrue(eventually(within: Self.patience) { formatted.isReady })
         letTheMainQueueRun(for: 0.5)
         XCTAssertNotNil(plainText(in: window), "The text went from under VoiceOver")
@@ -108,6 +114,22 @@ final class PhoneFormattedTextStandInTests: XCTestCase {
         window.rootViewController?.present(UIViewController(), animated: false)
         landVoiceOver()
         XCTAssertTrue(try waitForThePage(in: window, of: text) === page)
+    }
+
+    /// One screen can still be closing as the next one opens. What it makes last goes with it, and a request for focus on Book
+    /// content finds the next one's text.
+    func testAScreenThatClosesLeavesBookContentToTheNext() throws {
+        let (closing, text) = try openBook(voiceOverRuns: true)
+        let page = try waitForThePage(in: closing, of: text)
+        let (next, nextText) = try openBook(voiceOverRuns: true)
+        let nextPage = try waitForThePage(in: next, of: nextText)
+
+        let loadAgain = endProcess(of: page, shownBy: try XCTUnwrap(text()))
+        defer { loadAgain() }
+        XCTAssertTrue(eventually { plainText(in: closing) != nil }, "Nothing stood in for a page that went")
+        closing.isHidden = true
+        closing.rootViewController = nil
+        XCTAssertTrue(bookContent === nextPage, "Book content is \(String(describing: bookContent))")
     }
 
     /// Without VoiceOver nobody sees the plain text in the page's place, nor when VoiceOver comes on later.
