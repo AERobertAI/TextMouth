@@ -316,12 +316,12 @@ final class PhoneMediaCommandsTests: XCTestCase {
             isKept = false
             guard playingOn, playing == nil else { return stayQuiet() }
             endWaits = stopped != nil
-            playOnIfNothingWaits()
+            goOnIfNothingWaits()
             if playing != nil { throwPressesAway() }
         }
 
         /// Plays the stopped book on once no Pause is left in line.
-        mutating func playOnIfNothingWaits() {
+        mutating func goOnIfNothingWaits() {
             guard endWaits, let stopped, playing == nil, !presses.contains(.pause) else { return }
             (playing, shown) = (stopped, stopped)
             stayQuiet()
@@ -340,7 +340,7 @@ final class PhoneMediaCommandsTests: XCTestCase {
                     stayQuiet()
                 }
             }
-            playOnIfNothingWaits()
+            goOnIfNothingWaits()
         }
     }
 
