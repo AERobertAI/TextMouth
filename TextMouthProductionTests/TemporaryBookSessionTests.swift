@@ -3,6 +3,7 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// An open temporary book (FR131): the registry that knows its library, the reader on that library, and what the reader
 /// leaves out of the listener's own records.
