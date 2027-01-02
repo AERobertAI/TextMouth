@@ -14,6 +14,11 @@ final class PhoneLibraryScreens: PhoneScreenWalk {
     override func walk() throws {
         let row = "\(Self.folder), 0 books"
         try read("Library with a folder", showing: row, partly: false, showsAlready: true, opening: {}, closing: nil)
+        try read("Views of the Library", showing: "Cancel", leavingBy: "Cancel") { try tap("Library view") }
+        try read("Orders of the Library", showing: "Cancel", leavingBy: "Cancel") {
+            try found(button(beginning: "Sort books by", in: app), "Sort books by").tap()
+        }
+        try read("New Folder", showing: "New Folder", leavingBy: "Cancel") { try tap("Create new folder") }
         try read("Rename Folder", showing: "Rename Folder", leavingBy: "Cancel") { try choose("Rename Folder...", of: Self.folder) }
         try read("Move Folder", showing: "Move Folder: \(Self.folder)", leavingBy: "Cancel") {
             try choose("Move Folder...", of: Self.folder)
@@ -60,6 +65,13 @@ final class PhoneFolderScreens: PhoneScreenWalk {
         try read("Delete Folder", showing: "Move Contents Out", partly: true, leavingBy: "Cancel") {
             try choose("Delete Folder...", of: Self.folder)
         }
+        try read("Move Contents Out", showing: "Destination for folder contents", partly: false, opening: {
+            try choose("Delete Folder...", of: Self.folder)
+            try tap("Move Contents Out")
+        }, closing: {
+            self.app.navigationBars.buttons.element(boundBy: 0).tap()
+            try self.tap("Cancel")
+        })
         // The folder's name alone is the title of its own screen.
         try read("Folder", showing: Self.folder, partly: false, opening: { try tap("\(Self.folder), 1 book") }, closing: nil)
     }
@@ -68,7 +80,10 @@ final class PhoneFolderScreens: PhoneScreenWalk {
 /// The iPhone's Settings from top to bottom, and the pages and sheets of it that no other test reads whole.
 final class PhoneSettingsScreens: PhoneScreenWalk {
     override func launchTheGroup() throws -> XCUIApplication {
-        let app = try launch(sendingTheBook: false)
+        // The file that Import OPML… would have been given by the system's picker.
+        let feed = "<outline text=\"Interviews\" type=\"rss\" xmlUrl=\"\(StandInFeed.address)\"/>"
+        let list = try writeFileToSend(named: "Feeds.opml", data: Data("<opml version=\"2.0\"><body>\(feed)</body></opml>".utf8))
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_OPML": list])
         openSettings(in: app)
         return app
     }
@@ -78,9 +93,19 @@ final class PhoneSettingsScreens: PhoneScreenWalk {
         try read("Shortcuts", showing: "Try a Double Press", partly: false, opening: {
             try pressInSettings("Shortcuts", until: app.navigationBars["Shortcuts"], in: app)
         }, closing: { try self.goBack(to: "Settings") })
+        try read("Keys of a command", showing: "Add shortcut", partly: true, opening: {
+            try pressInSettings("Shortcuts", until: app.navigationBars["Shortcuts"], in: app)
+            try found(button(beginning: "Play / Pause", in: app), "Play / Pause").tap()
+        }, closing: {
+            try self.goBack(to: "Shortcuts")
+            try self.goBack(to: "Settings")
+        })
         try read("Reading Statistics", showing: "Listening Time", partly: true, opening: {
             try pressInSettings("Reading Statistics", until: app.navigationBars["Reading Statistics"], in: app)
         }, closing: { try self.goBack(to: "Settings") })
+        try read("Import Subscriptions", showing: "Folder to hold the imported feeds' folders", leavingBy: "Cancel") {
+            try pressInSettings("Import OPML…", until: app.navigationBars["Import Subscriptions"], in: app)
+        }
         try read("Views", showing: "New View…", leavingBy: "Close") { try openViews() }
         try read("New View", showing: "Add Condition", leavingBy: "Cancel", "Close") {
             try openViews()
@@ -97,6 +122,30 @@ final class PhoneSettingsScreens: PhoneScreenWalk {
     private func openViews() throws { try pressInSettings("Views", until: app.buttons["New View…"], in: app) }
 }
 
+/// The lists of choices that the iPhone's Settings opens, each by its row's spoken name.
+final class PhoneChoiceScreens: PhoneScreenWalk {
+    override func launchTheGroup() throws -> XCUIApplication {
+        let app = try launch(sendingTheBook: false)
+        openSettings(in: app)
+        return app
+    }
+
+    override func walk() throws {
+        try readChoices(leavingBy: "Done", of: ["Navigation unit for text books", "Navigation unit for audiobooks"])
+        try readChoices(leavingBy: "Cancel", of: [
+            "Voice language", "Select voice", "Rewind on resume unit", "End of book behavior", "Book content height", "Braille code",
+            "Braille file characters", "Transcription language", "Original audio", "Interface Language",
+        ])
+    }
+
+    /// Reads what each of `rows` opens, which `button` alone closes.
+    private func readChoices(leavingBy button: String, of rows: [String]) throws {
+        for row in rows {
+            try read(row, showing: button, leavingBy: button) { try pressInSettings(row, until: app.buttons[button], in: app) }
+        }
+    }
+}
+
 /// A feed's episodes on the iPhone, and an episode's description.
 final class PhoneFeedScreens: PhoneScreenWalk {
     override func launchTheGroup() throws -> XCUIApplication {
@@ -110,6 +159,22 @@ final class PhoneFeedScreens: PhoneScreenWalk {
         try read("Episode description", showing: "Description of \(StandInFeed.newestEpisode)", leavingBy: "Close") {
             try choose("Show Description…", of: StandInFeed.newestEpisode)
         }
+    }
+}
+
+/// A bookmark's note on the iPhone, and the list of the keys that the reader answers to.
+final class PhoneReaderScreens: PhoneScreenWalk {
+    override func launchTheGroup() throws -> XCUIApplication {
+        try launchIntoTheReader(environment: ["TEXTMOUTH_UI_KEYBOARD": "1"])
+    }
+
+    override func walk() throws {
+        try read("Bookmark note", showing: "Bookmark note", leavingBy: "Cancel", "Done") {
+            _ = try openReaderSheet("Bookmarks", titled: "Bookmarks", waitingFor: "Done", in: app)
+            try tap("Add Bookmark")
+        }
+        // With Command held, a slash lists the keys.
+        try read("Keys of the reader", showing: "Shortcuts", leavingBy: "Close") { typeCommandKey("/", in: app) }
     }
 }
 
