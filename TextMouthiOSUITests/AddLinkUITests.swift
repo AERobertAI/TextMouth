@@ -10,7 +10,9 @@ final class AddLinkUITests: TextMouthUITestCase {
         (app.navigationBars["Add from URL"], app.textFields["Web address"])
     }
 
-    /// Launches into the empty Library, and hands the app the link written as `text`.
+    /// Launches into the empty Library, and hands the app the link written as `text`. `XCUIApplication.open(_:)` ends
+    /// the app that runs and starts it anew with the link (measured on January 2, 2027, part link-iphone-b4-r2), so the
+    /// sheet that comes up is that of a launch for a link.
     private func launch(opening text: String) throws -> XCUIApplication {
         let app = try launch(sendingTheBook: false)
         XCTAssertTrue(app.buttons["Add to Library"].becomesHittable(within: Self.patience), "No Library:\n\(app.debugDescription)")
@@ -18,7 +20,19 @@ final class AddLinkUITests: TextMouthUITestCase {
         return app
     }
 
-    /// The address is filled in, Add waits for a press, and a second link leaves the open sheet as it is.
+    /// Hands the link written as `text` to the app that runs, as the system does for a shortcut or a web page, without
+    /// starting it anew.
+    private func send(_ text: String) throws {
+        XCUIDevice.shared.system.open(try link(text))
+    }
+
+    /// The link written as `text`.
+    private func link(_ text: String) throws -> URL {
+        try XCTUnwrap(URL(string: text), text)
+    }
+
+    /// The address is filled in, Add waits for a press, and a second link to the running app leaves the open sheet as
+    /// it is.
     func testALinkFillsInAddFromURLAndAddsNothingByItself() throws {
         let app = try launch(opening: "textmouth://add?url=https%3A%2F%2Fnews.example%2Fdaily%3Fpart%3D2")
         let (bar, field) = sheet(in: app)
@@ -27,7 +41,8 @@ final class AddLinkUITests: TextMouthUITestCase {
         XCTAssertEqual(field.value as? String, "https://news.example/daily?part=2")
         XCTAssertTrue(app.buttons["Add"].isEnabled)
 
-        app.open(try XCTUnwrap(URL(string: "textmouth://add?url=https%3A%2F%2Fother.example%2F")))
+        try send("textmouth://add?url=https%3A%2F%2Fother.example%2F")
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: Self.patience), "TextMouth left the screen")
         // Long enough for a fetch of either address to fail and say so, or for a second sheet to come up.
         XCTAssertFalse(bar.waitForNonExistence(timeout: 5), "The sheet closed by itself")
         XCTAssertEqual(field.value as? String, "https://news.example/daily?part=2", "A second link changed the open sheet")
@@ -52,6 +67,18 @@ final class AddLinkUITests: TextMouthUITestCase {
 
         app.buttons["Add"].tap()
         XCTAssertTrue(row.appears(within: Self.patience), "The page was never listed:\n\(app.debugDescription)")
+    }
+
+    /// A link to the app that runs, with no sheet open, fills in the sheet there: the app is not started anew, so the
+    /// book that is open stays open behind it.
+    func testALinkToTheRunningAppOpensItsSheetOverTheReader() throws {
+        let app = try launchIntoTheReader()
+        try send("textmouth://add?url=https%3A%2F%2Fnews.example%2Fdaily")
+        let (bar, field) = sheet(in: app)
+        XCTAssertTrue(bar.appears(within: Self.patience), "The link opened no sheet:\n\(app.debugDescription)")
+        XCTAssertEqual(field.value as? String, "https://news.example/daily")
+        closeSheet(titled: "Add from URL", with: "Cancel", in: app)
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is gone:\n\(app.debugDescription)")
     }
 
     /// A link whose address is a file's opens the sheet empty, which says why, and Add can't be pressed.
