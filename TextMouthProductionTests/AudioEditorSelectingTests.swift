@@ -258,6 +258,35 @@ final class AudioEditorSelectingTests: XCTestCase {
         XCTAssertEqual(try keptMarkers(of: harness.fixture).map(\.time), [2, 4, 7], "a save waits for the markers asked to be kept")
     }
 
+    /// A marker dropped on a stale preview must not put back the other
+    /// editor's deleted marker. The next edit takes the new set along.
+    func testAnOlderWindowCannotReplaceAnotherWindowsMarkers() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        model.move(to: 8)
+        model.addMarker()
+        await model.session.markersKept()
+        let other = AudioEditMarker(id: UUID(), time: 7, name: "Other")
+        try harness.fixture.changeEdits {
+            $0.record(.cut(.init(start: 0, end: 1)), at: Date())
+            $0.setMarkers([other])
+        }
+        model.move(to: 3)
+        model.addMarker()
+        await model.session.markersKept()
+        XCTAssertEqual(try keptMarkers(of: harness.fixture), [other])
+        XCTAssertEqual(model.lastMessage, AudioEditError.anotherFile.localizedDescription)
+        model.select(.init(start: 4, end: 6))
+        await model.cut()
+        XCTAssertEqual(model.markers.map(\.id), [other.id])
+        XCTAssertEqual(model.markers.map(\.time), [5])
+        XCTAssertEqual(try keptMarkers(of: harness.fixture), model.markers)
+        await model.undo()
+        XCTAssertEqual(model.markers, [other])
+        await model.redo()
+        XCTAssertEqual(model.markers.map(\.time), [5])
+    }
+
     /// Markers waiting behind a write of markers still under way are written
     /// before a save starts, not after it has returned (Q58). The save is
     /// asked for in the same turn as the two markers, so the first marker's

@@ -70,6 +70,15 @@ struct AudioEditedFile: Codable, Hashable, Sendable {
     var renderedCursor: Int?
     /// When it was rendered; nil for a file no edit was ever rendered into.
     var renderedAt: Date?
+    /// How the sound comes back from it to the entries it shares with the list, where it holds edits the list no longer
+    /// has (B503). An earlier TextMouth leaves it out, and then nobody can tell.
+    var wayBack: WayBack?
+
+    /// The way from the file to the list's first `count` entries.
+    struct WayBack: Codable, Hashable, Sendable {
+        let count: Int
+        let route: AudioEditorTimeMap.Route
+    }
 }
 
 /// A save of the edits that isn't finished (B260): the file it puts in the
@@ -296,11 +305,16 @@ struct AudioEditList: Hashable, Sendable {
     /// Records `edit`, made at `date`, as the newest applied edit, after
     /// discarding any undone edits, and returns its entry. The original, when
     /// kept, counts as edited at `date`.
-    /// - Parameter checksum: The checksum of the audio file the edit was made
-    ///   on, which a list that names none yet keeps.
+    /// - Parameters:
+    ///   - checksum: The checksum of the audio file the edit was made
+    ///     on, which a list that names none yet keeps.
+    ///   - route: The way from the book's file to the audio the edit was made
+    ///     on, kept when the file holds one of the edits discarded.
     @discardableResult
-    mutating func record(_ edit: AudioEdit, id: UUID = UUID(), at date: Date, madeOn checksum: String? = nil) -> AudioEditEntry {
-        discardUndoneEdits()
+    mutating func record(
+        _ edit: AudioEdit, id: UUID = UUID(), at date: Date, madeOn checksum: String? = nil, along route: AudioEditorTimeMap.Route? = nil
+    ) -> AudioEditEntry {
+        discardUndoneEdits(leaving: route)
         if file.checksum == nil { file.checksum = checksum }
         let entry = AudioEditEntry(id: id, madeAt: date, edit: edit)
         entries.append(entry)
@@ -310,12 +324,15 @@ struct AudioEditList: Hashable, Sendable {
     }
 
     /// Discards the undone edits. A file holding one of them is left holding
-    /// edits the list no longer has.
-    private mutating func discardUndoneEdits() {
+    /// edits the list no longer has, and `route` leads from it to those left,
+    /// unless the book's record still describes the file before it.
+    private mutating func discardUndoneEdits(leaving route: AudioEditorTimeMap.Route?) {
         entries.removeSubrange(cursor...)
+        let count = cursor, wayBack = unfinishedSave == nil ? route.map { AudioEditedFile.WayBack(count: count, route: $0) } : nil
         func forgetting(_ file: AudioEditedFile) -> AudioEditedFile {
+            guard let held = file.renderedCursor ?? file.wayBack?.count, held > count else { return file }
             var file = file
-            if let rendered = file.renderedCursor, rendered > cursor { file.renderedCursor = nil }
+            (file.renderedCursor, file.wayBack) = (nil, wayBack)
             return file
         }
         file = forgetting(file)
@@ -363,6 +380,7 @@ struct AudioEditList: Hashable, Sendable {
     ) {
         // Another file than the one the list means may hold anything.
         if !continues(from: replaced) { file.renderedCursor = nil }
+        if file.checksum != replaced { file.wayBack = nil }
         file.checksum = replaced
         var rendered = rendered
         rendered.renderedAt = date
@@ -433,7 +451,7 @@ struct AudioEditList: Hashable, Sendable {
     /// library's conversion wrote it in a format of another extension, as an
     /// Ogg book's file becomes an .m4a one: the same sound in other bytes.
     mutating func renameFile(to path: String) {
-        file = AudioEditedFile(path: path, renderedCursor: renderedCursor, renderedAt: lastRenderedAt)
+        file = AudioEditedFile(path: path, renderedCursor: renderedCursor, renderedAt: lastRenderedAt, wayBack: file.wayBack)
         unfinishedSave = nil
     }
 
@@ -484,6 +502,26 @@ struct AudioEditList: Hashable, Sendable {
             && markers.map(\.time) == other.markers.map(\.time) && markers.map(\.name) == other.markers.map(\.name)
             && original?.file == other.original?.file
             && (original != nil || file.checksum == other.file.checksum && renderedCursor == other.renderedCursor)
+    }
+
+    /// Whether nobody has saved since the list was `known`, here or on another device (B503): the file in place and the
+    /// original are the same. A checksum measured since doesn't count.
+    func hasSameAudio(as known: AudioEditList) -> Bool {
+        file.path == known.file.path && file.renderedAt == known.file.renderedAt
+            && (known.file.checksum ?? file.checksum) == file.checksum && original?.file == known.original?.file
+    }
+
+    /// Whether nobody has changed the sound since the list was `known`: nobody has saved, and the edits made and undone are
+    /// the same. Markers don't count.
+    func isUnchanged(since known: AudioEditList) -> Bool {
+        hasSameAudio(as: known) && renderedCursor == known.renderedCursor && cursor == known.cursor
+            && entries.elementsEqual(known.entries) { $0.id == $1.id }
+    }
+
+    /// How the sound moved on its way into the file in place, from the audio that the book's record may still describe: along
+    /// the route noted while the save that put the file there isn't finished (B260), otherwise not at all.
+    var wayIntoFile: AudioEditorTimeMap.Route? {
+        isSavedOnlyInFile ? unfinishedSave?.move?.route : .init()
     }
 
     /// The list with each take its edits use in the file that `path` gives for it.
@@ -539,7 +577,8 @@ struct AudioEditList: Hashable, Sendable {
 /// repaired, since a wrong cursor would apply edits the user undid.
 extension AudioEditList: Codable {
     private enum CodingKeys: String, CodingKey {
-        case audioFile, audioChecksum, original, originalDeletedAt, entries, cursor, renderedCursor, lastRenderedAt, markers, unfinishedSave
+        case audioFile, audioChecksum, original, originalDeletedAt, entries, cursor, renderedCursor, lastRenderedAt, wayBack, markers
+        case unfinishedSave
     }
 
     init(from decoder: Decoder) throws {
@@ -548,7 +587,8 @@ extension AudioEditList: Codable {
             path: try container.decode(String.self, forKey: .audioFile),
             checksum: try container.decodeIfPresent(String.self, forKey: .audioChecksum),
             renderedCursor: try container.decodeIfPresent(Int.self, forKey: .renderedCursor),
-            renderedAt: try container.decodeIfPresent(Date.self, forKey: .lastRenderedAt)
+            renderedAt: try container.decodeIfPresent(Date.self, forKey: .lastRenderedAt),
+            wayBack: try container.decodeIfPresent(AudioEditedFile.WayBack.self, forKey: .wayBack)
         )
         unfinishedSave = try container.decodeIfPresent(AudioEditUnfinishedSave.self, forKey: .unfinishedSave)
         original = try container.decodeIfPresent(AudioOriginal.self, forKey: .original)
@@ -563,7 +603,8 @@ extension AudioEditList: Codable {
                 debugDescription: "cursor \(cursor) is outside 0 to \(entries.count)" // l10n: no (a decoding error's debug text, English like a parser's damage reasons)
             )
         }
-        let rendered = [renderedCursor, unfinishedSave?.before.renderedCursor, unfinishedSave?.after.renderedCursor].compactMap(\.self)
+        let files = [file, unfinishedSave?.before, unfinishedSave?.after].compactMap(\.self)
+        let rendered = files.flatMap { [$0.renderedCursor, $0.wayBack?.count] }.compactMap(\.self)
         if let outside = rendered.first(where: { !(0...entries.count).contains($0) }) {
             throw DecodingError.dataCorruptedError(
                 forKey: .renderedCursor,
@@ -583,6 +624,7 @@ extension AudioEditList: Codable {
         try container.encode(cursor, forKey: .cursor)
         try container.encodeIfPresent(renderedCursor, forKey: .renderedCursor)
         try container.encodeIfPresent(lastRenderedAt, forKey: .lastRenderedAt)
+        try container.encodeIfPresent(file.wayBack, forKey: .wayBack)
         if !markers.isEmpty {
             try container.encode(markers, forKey: .markers)
         }

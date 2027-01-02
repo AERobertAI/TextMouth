@@ -478,6 +478,8 @@ final class AudioEditListTests: XCTestCase {
         XCTAssertThrowsError(try JSONDecoder().decode(AudioEditList.self, from: Data(json.utf8)))
         let rendered = #"{"audioFile":"Ferry.m4a","entries":[],"cursor":0,"renderedCursor":5}"#
         XCTAssertThrowsError(try JSONDecoder().decode(AudioEditList.self, from: Data(rendered.utf8)))
+        let wayBack = #"{"audioFile":"Ferry.m4a","entries":[],"cursor":0,"wayBack":{"count":1,"route":{"undone":[],"made":[]}}}"#
+        XCTAssertThrowsError(try JSONDecoder().decode(AudioEditList.self, from: Data(wayBack.utf8)))
         let unfinished = #"""
             {"audioFile":"Ferry.m4a","entries":[],"cursor":0,"renderedCursor":0,
              "unfinishedSave":{"before":{"path":"Ferry.m4a"},"after":{"path":"Ferry.m4a","renderedCursor":1}}}

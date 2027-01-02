@@ -129,7 +129,7 @@ extension AudioEditorModel {
         case .editorSave:
             return session.hasUnsavedEdits && !isWorking
         case .editorUndo, .editorRedo, .editorInsertSilence, .editorInsertChapter, .editorApplyFilter, .editorPunchIn,
-             .editorExport, .editorInfo:
+             .editorExport, .editorInfo, .editorAddMarker:
             return !isWorking
         default:
             return true
