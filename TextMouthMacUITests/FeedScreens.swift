@@ -21,10 +21,11 @@ final class FeedScreens: ScreenWalk {
             try openFeed()
             try contextMenu(of: Self.episode, "Show Description…")
         }
-        try read("Unsubscribe", showing: "Unsubscribe from", partly: true, closing: .escape(2)) {
+        // Unsubscribe asks only when it would delete what TextMouth kept of a removed download, and unsubscribes at once otherwise.
+        try read("Delete Feed", showing: "Delete the feed", partly: true, closing: .escape(2)) {
             try openFeed()
             try menu("Library", "Folder or Feed Settings")
-            try press("Unsubscribe", partly: true)
+            try press("Delete Feed…")
         }
         try once("a download") {
             try openFeed()
@@ -42,6 +43,7 @@ final class FeedScreens: ScreenWalk {
             try menu("Book", "Move to Library…")
         }
         try read("Import Subscriptions", showing: "Folder to hold the imported feeds' folders") {
+            try closeReader()
             try menu("Library", "Import OPML…")
             choose(Self.sample("feeds/opml-subscriptions.opml").path)
         }

@@ -39,7 +39,7 @@ final class ReaderScreens: ScreenWalk {
 
     /// The panels that list the book's places, and the Sleep Timer.
     private func readLists() throws {
-        try read("Headings", showing: "Headings") {
+        try read("Headings", showing: "Back to Book") {
             try openBook()
             key("h", [.command, .shift])
         }
@@ -48,7 +48,7 @@ final class ReaderScreens: ScreenWalk {
             key("b", .command)
             pause(1)
         }
-        try read("Bookmarks", showing: "Bookmarks") { try showBookmarks() }
+        try read("Bookmarks", showing: "Add Bookmark") { try showBookmarks() }
         try read("Add Bookmark", showing: "Bookmark note", closing: .escape(2)) {
             try showBookmarks()
             try press("Add Bookmark")
@@ -79,7 +79,7 @@ final class ReaderScreens: ScreenWalk {
             key("i", .command)
             try press("Edit Details…")
         }
-        try read("Export", showing: "Choose Folder…") {
+        try read("Export", showing: "Share or save") {
             try openBook()
             try menu("File", "Export…")
             try checkEveryBox()
@@ -98,10 +98,13 @@ final class ReaderScreens: ScreenWalk {
             for field in ["New password", "Repeat new password"] {
                 try enter(Self.password, into: field)
             }
+            // The box is checked, and TextMouth opens a book whose password it remembers without asking.
+            try press("Remember this password")
             key(.return)
             pause(5)
         }
-        try read("Change Password", showing: "Current password") {
+        // An open book is unlocked, so it isn't asked for the password it has.
+        try read("Change Password", showing: "Repeat new password") {
             try openBook()
             try menu("Book", "Change Password…")
         }

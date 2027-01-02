@@ -16,7 +16,7 @@ final class AudioScreens: ScreenWalk {
     /// The audiobook's window, its chapters, and the sheets that differ from a text book's.
     private func readBook() throws {
         try readFrontWindow("Audiobook") { try openBook() }
-        try read("Chapters of an audiobook", showing: "Headings") {
+        try read("Chapters of an audiobook", showing: "Back to Book") {
             try openBook()
             key("h", [.command, .shift])
         }
@@ -29,7 +29,7 @@ final class AudioScreens: ScreenWalk {
             key("i", .command)
             try press("Edit Details…")
         }
-        try read("Export an audiobook", showing: "Choose Folder…") {
+        try read("Export an audiobook", showing: "Share or save") {
             try openBook()
             try menu("File", "Export…")
             try checkEveryBox()
@@ -42,6 +42,12 @@ final class AudioScreens: ScreenWalk {
         try read("Transcribe Audio", showing: "Transcribe \(title)") {
             try openBook()
             try menu("Book", "Transcribe Audio…")
+        }
+        try once("a transcript") {
+            try showReader(of: Self.transcribed)
+            // The file beside the audio is attached once the book is in the library, and the row says so then.
+            let transcribed = library.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Transcribed'"))
+            try found(transcribed.firstMatch, "row that says Transcribed", within: Self.patience)
         }
         try readFrontWindow("Audiobook with a transcript") { try showReader(of: Self.transcribed) }
         try read("Clean Up Transcript", showing: "Clean Up the Transcript of", partly: true) {
