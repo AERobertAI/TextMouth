@@ -373,6 +373,16 @@ extension ReaderViewModel {
         cloudSession.location?.provider
     }
 
+    /// The book came into another library while it was open (`turn(to:)`): looks up where that one is, off the main thread,
+    /// so that a chapter whose file goes to the cloud later is downloaded before it plays.
+    func cloudLocationMayHaveChanged() {
+        let storage = cloudServices.storage
+        loadQueue.async { [weak self] in
+            let location = storage.libraryLocation()
+            DispatchQueue.main.async { self?.cloudSession.location = location }
+        }
+    }
+
     // MARK: Opening
 
     /// Goes on opening the book once `loadContent()` has found, off the main

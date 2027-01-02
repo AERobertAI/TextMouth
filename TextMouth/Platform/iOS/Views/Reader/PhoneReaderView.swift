@@ -436,7 +436,7 @@ struct PhoneReaderView: View {
         // on playing if it plays.
         if !menu.book.belongsToSharedLibrary, TemporaryBookSessions.shared.offersSave {
             items.insert(menu.action(TemporaryBookWording.saveToLibrary) { book in
-                _ = await TemporaryBookSessions.shared.save(book.id, goesOn: true)
+                _ = await TemporaryBookSessions.shared.save(book.id)
             }, at: 0)
         }
         let isTranscribed = TranscribedBooks.shared.contains(menu.book.id)

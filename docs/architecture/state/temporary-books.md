@@ -110,20 +110,22 @@ A reader of such a book credits no listening, counts no finished book and is nev
 ## Saving a temporary book to the library
 <!-- id: temporary-book-save; keys: FR131, Save to Library, TemporaryBookSaveDialogs, Keep Both, listOnceSaved, finishSaved, saver, cut-off save; src: TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/TemporaryBookSessions.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Platform/macOS/Views/Reader/TemporaryBookCloseReview.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/PhoneTemporaryBookPresentations.swift, TextMouthProductionTests/TemporaryBookSaveTests.swift; issues: FR131 -->
 
-`LibraryViewModel.saveTemporaryBook(_:)` makes the book the library's, and `TemporaryBookSessions.save(_:goesOn:)` calls it once for a book.
+`LibraryViewModel.saveTemporaryBook(_:)` makes the book the library's, and `TemporaryBookSessions.save(_:)` calls it once for a book.
 A second call, as from a window that closes or a quit, waits for the save under way, and the book has its mark until that ends.
 If the library has a copy of the same file, `TemporaryBookSaveDialogs` asks first whether to keep both, over the book's window or the iPhone's screen.
 The library's own import of a package copies the private one with the same ID, and never takes back a package that the library kept.
 `listOnceSaved(_:)` writes the index before the row shows.
-`finishSaved(_:)` then tells `saves`: a Mac window that stays makes a new reader on the library's book in place, and the iPhone's session puts one where the old reader was.
-The private copy loses its mark and goes when its last reader has closed.
+The open reader then turns to the library's book (`ReaderViewModel.turn(to:)`), as it follows a book that the library moved.
+So speech, the sleep timer, the media keys, a selection, VoiceOver's place and the window go on as they are, a recording from the library's file.
+From then on listening counts for the statistics, and everything that the reader saves goes into the library's row.
+The private copy loses its mark (`finishSaved(_:in:)`) and goes when that reader has closed, which may still read a picture from it.
 A failure at any step leaves the book temporary and the library without it, and the same dialogs say why.
 
 - **A save that was cut off** leaves the book in one place.
   If the library has it at the next start, what was done meanwhile goes into the library's row, and the private copy goes (`bringBackTemporaryBooks(_:)`).
   If not, a copy without a row is removed (`removeUnfinishedSave(of:)`), and the temporary book comes back.
 - **It is offered** once the library that started has set `TemporaryBookSessions.shared.saver`: as a button at the end of the Mac reader's toolbar, the first command of the iPhone's Book Actions, and a button of the question.
-  From the toolbar and the menu the book stays open, and one that plays goes on playing: the reader that gives way leaves a request to play for the one that takes over.
+  From the toolbar and the menu the book stays open, and the Mac's button stays too, dimmed.
   From the question the book closes.
 
 ## What a temporary book can't do yet

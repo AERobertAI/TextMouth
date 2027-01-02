@@ -1301,8 +1301,8 @@ extension LibraryViewModel {
     }
 
     /// Save to Library (FR131): makes the open temporary book `id` a book of this library, with its place, its bookmarks
-    /// and everything else that was done in it, and turns its readers to the library's book. Only
-    /// `TemporaryBookSessions.save(_:goesOn:)` calls it, which sees to it that a book is saved once.
+    /// and everything else that was done in it, and turns its readers to the library's book, where what is read aloud goes
+    /// on. Only `TemporaryBookSessions.save(_:)` calls it, which sees to it that a book is saved once.
     ///
     /// The library's own import of a TextMouth package copies the private package, keeping the book's ID, so the copy is
     /// checked and published as every import's. The row is in the index on the disk before anything else happens
@@ -1330,17 +1330,8 @@ extension LibraryViewModel {
         let readers = own.openReaders.readers(of: id)
         readers.forEach { $0.savePositionIfMoved() }
         if let latest = own.bookByID(id) { takeOver(latest, since: start) }
-        // A Mac's window that stays goes on to the library's book in place, as it goes on to a next book, and sees to its
-        // focus.
-        for reader in readers where sessions.goesOnAfterSave(id) && reader.nextBookWindowSwitcher != nil {
-            // What plays goes on playing: the window's new reader starts once it has loaded, as a book starts that
-            // another one went on to. The temporary book asks as a book of no library, since a book that asks for
-            // itself is taken for its sleep timer's.
-            if reader.isPlaybackActivelyAdvancing { reader.autoplayRequests.request(for: id, from: UUID()) }
-            reader.hasSwitchedWindow = true
-            reader.windowSwitchRequests.request(for: id)
-        }
-        sessions.finishSaved(id)
+        readers.forEach { $0.turn(to: self) }
+        sessions.finishSaved(id, in: self)
         VoiceOverAnnouncer.announce(TemporaryBookWording.saved)
         return true
     }

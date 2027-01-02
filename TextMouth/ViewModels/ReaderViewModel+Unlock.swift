@@ -42,7 +42,7 @@ extension ReaderViewModel {
                     return
                 }
                 if opened {
-                    self.holdsUnlockedBook = true
+                    self.takeHold(on: book)
                     self.unlockPrompt = nil
                     self.loadContent()
                 } else {
@@ -53,6 +53,13 @@ extension ReaderViewModel {
                 }
             }
         }
+    }
+
+    /// The attempt that began with `opened`, this reader's book as it was then, has unlocked it. The library may have moved
+    /// the book meanwhile, or Save to Library copied it (FR131), and then the hold goes along to where its file is now.
+    private func takeHold(on opened: Book) {
+        holdsUnlockedBook = true
+        followMove(from: opened)
     }
 
     /// Opens `book` with a password given before, if one fits: the one typed
@@ -145,7 +152,7 @@ extension ReaderViewModel {
         }
         switch outcome {
         case .success:
-            holdsUnlockedBook = true
+            takeHold(on: book)
             unlockPrompt = nil
             // The library's row stops saying "Locked".
             libraryViewModel.objectWillChange.send()

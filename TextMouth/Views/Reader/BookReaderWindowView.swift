@@ -14,12 +14,6 @@ final class WindowSleepTimerHolder: ObservableObject {
     let timer = SleepTimerService()
 }
 
-/// What gives the view of a reader window's book its identity: the book, and whether it is a temporary one (FR131).
-private struct ReaderWindowBook: Hashable {
-    let id: UUID
-    let isTemporary: Bool
-}
-
 /// A reader window's content, above the book it shows (November 13, 2026):
 /// the window's own sleep timer lives here, made once for the window, and
 /// each book the window shows is a `BookReaderWindowView` below it, with an
@@ -40,9 +34,8 @@ struct ReaderWindowContent: View {
     /// (`WindowSleepTimerHolder`), so a tick of the timer does not run this
     /// body.
     @StateObject private var sleepTimerHolder = WindowSleepTimerHolder()
-    /// Counts the temporary books saved to the library since the window opened (FR131), except those whose save closes
-    /// them. Each one runs the body again, which then finds the window's book in the listener's library, if it was
-    /// this one.
+    /// Counts the temporary books saved to the library since the window opened (FR131). Each one runs the body again, which
+    /// then gives the window's sheets the listener's library, if the book was this window's.
     @State private var savedBooks = 0
 
     var body: some View {
@@ -52,8 +45,7 @@ struct ReaderWindowContent: View {
             // A temporary book is in a library of its own (FR131), which its reader and every sheet below get in place of
             // the listener's.
             let _ = savedBooks
-            let temporary = TemporaryBookSessions.shared.library(ofBook: shownBookID)
-            let library = temporary ?? libraryViewModel
+            let library = TemporaryBookSessions.shared.library(ofBook: shownBookID) ?? libraryViewModel
             BookReaderWindowView(
                 bookID: shownBookID,
                 libraryViewModel: library,
@@ -66,13 +58,12 @@ struct ReaderWindowContent: View {
             )
             // Without an identity of its own for each book, SwiftUI would
             // keep the old view and its reader, and the window would go on
-            // showing the old book.
-            // A temporary book that was saved to the library keeps its ID, and still needs a new reader, on the library.
-            .id(ReaderWindowBook(id: shownBookID, isTemporary: temporary != nil))
+            // showing the old book. A temporary book that was saved to the
+            // library keeps its ID and so its reader, which has turned to the
+            // library's book.
+            .id(shownBookID)
             .environmentObject(library)
-            .onReceive(TemporaryBookSessions.shared.saves) { id in
-                if TemporaryBookSessions.shared.goesOnAfterSave(id) { savedBooks += 1 }
-            }
+            .onReceive(TemporaryBookSessions.shared.saves) { _ in savedBooks += 1 }
         }
     }
 }

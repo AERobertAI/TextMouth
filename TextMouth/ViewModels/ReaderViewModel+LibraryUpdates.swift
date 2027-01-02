@@ -97,11 +97,7 @@ extension ReaderViewModel {
         if missingFiles == .pageTexts, MissingBookFiles.pageNote(for: book) == .pagesNeedRedo {
             missingFiles = .pagesNeedRedo
         }
-        if book.filePath != previous.filePath {
-            // The plain form of a protected book is held by its file's path.
-            if holdsUnlockedBook { UnlockedSources.moveHold(from: previous.bookFileURL, to: book.bookFileURL) }
-            followMovedFiles()
-        }
+        if book.filePath != previous.filePath { followMove(from: previous) }
         if book.folderPath != previous.folderPath {
             // The new folder's own voice, speed, and pitch count now (FR23).
             followPlaybackPlaces()
@@ -112,6 +108,16 @@ extension ReaderViewModel {
     }
 
     // MARK: - Moved Files
+
+    /// The book's files are where `book` says now, and no longer where `previous` has them.
+    func followMove(from previous: Book) {
+        // The plain form of a protected book is held by its file's path. A book comes into another home only as a copy
+        // (Save to Library, FR131).
+        if holdsUnlockedBook {
+            UnlockedSources.moveHold(from: previous.bookFileURL, to: book.bookFileURL, isCopy: previous.home != book.home)
+        }
+        followMovedFiles()
+    }
 
     /// Points everything the reader plays from at the book's files where
     /// they are now, after the library moved them: a move to another

@@ -5,10 +5,10 @@ import XCTest
 @testable import TextMouthBase
 @testable import TextMouthParsers
 
-/// What a test's stand-in for Save to Library was asked, in order.
+/// The books that a test's stand-in for Save to Library was asked to save, in order.
 @MainActor
 private final class SaveRequests {
-    var all: [String] = []
+    var all: [UUID] = []
 }
 
 /// An open temporary book (FR131): the registry that knows its library, the reader on that library, and what the reader
@@ -240,30 +240,28 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         XCTAssertTrue(PhoneBookActionCommand.commands(for: theirs).contains(.editAudio))
     }
 
-    /// Save to Library is offered once something can save, and whoever asks says whether the book stays open. Until
-    /// then a save does nothing, and so does one of a book that isn't open here. No password of one's own is offered for a
-    /// temporary book.
+    /// Save to Library is offered once something can save. Until then a save does nothing, and so does one of a book that
+    /// isn't open here. One that failed can be tried again. No password of one's own is offered for a temporary book.
     @MainActor
     func testSaveToLibraryIsOfferedOnceSomethingSaves() async throws {
         let sessions = TemporaryBookSessions()
         let owner = try TemporaryBook.make(from: note())
         let id = try XCTUnwrap(sessions.begin(owner))
         XCTAssertFalse(sessions.offersSave)
-        let unsaved = await sessions.save(id, goesOn: true)
+        let unsaved = await sessions.save(id)
         XCTAssertFalse(unsaved)
 
         let asked = SaveRequests()
-        sessions.saver = { [unowned sessions] id in
-            let goesOn = sessions.goesOnAfterSave(id)
-            asked.all.append("\(id) \(goesOn)")
-            return goesOn
+        sessions.saver = { id in
+            asked.all.append(id)
+            return asked.all.count == 2
         }
         XCTAssertTrue(sessions.offersSave)
-        let stays = await sessions.save(id, goesOn: true)
-        let closes = await sessions.save(id, goesOn: false)
-        let elsewhere = await sessions.save(UUID(), goesOn: true)
-        XCTAssertEqual([stays, closes, elsewhere], [true, false, false])
-        XCTAssertEqual(asked.all, ["\(id) true", "\(id) false"])
+        let first = await sessions.save(id)
+        let second = await sessions.save(id)
+        let elsewhere = await sessions.save(UUID())
+        XCTAssertEqual([first, second, elsewhere], [false, true, false])
+        XCTAssertEqual(asked.all, [id, id])
 
         XCTAssertNil(BookPasswordRequest(owner.imported.book))
         XCTAssertNotNil(BookPasswordRequest(Book(title: "Theirs", format: .txt, filePath: "", md5Hash: "")))

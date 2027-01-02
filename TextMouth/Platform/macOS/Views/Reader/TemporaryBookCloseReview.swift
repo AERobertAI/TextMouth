@@ -33,14 +33,13 @@ enum TemporaryBookCloseReview {
 
     /// Asks about `book` with `ask`, and saves it when that is the answer. A book that is being saved has its answer, and
     /// only the end of that save is waited for.
-    /// - Parameter goesOn: Whether a saved book stays open.
     /// - Returns: What came of it. A save that failed has said why, and counts as Cancel.
     static func settle(
-        _ book: Book, in sessions: TemporaryBookSessions, on window: NSWindow?, goesOn: Bool, asking ask: TemporaryBookAsker
+        _ book: Book, in sessions: TemporaryBookSessions, on window: NSWindow?, asking ask: TemporaryBookAsker
     ) async -> TemporaryBookCloseChoice {
         let choice = sessions.isSaving(book.id) ? .save : await ask(book, sessions, window)
         guard choice == .save else { return choice }
-        return await sessions.save(book.id, goesOn: goesOn) ? .save : .cancel
+        return await sessions.save(book.id) ? .save : .cancel
     }
 }
 
@@ -85,7 +84,7 @@ final class TemporaryBookQuitReview {
     private func settleEach() async -> Bool {
         while let book = sessions.booksToAskAboutAtQuit.first {
             // A saved book stays open: another question can still cancel the quit.
-            switch await TemporaryBookCloseReview.settle(book, in: sessions, on: nil, goesOn: true, asking: ask) {
+            switch await TemporaryBookCloseReview.settle(book, in: sessions, on: nil, asking: ask) {
             case .cancel: return false
             case .delete: sessions.noteDeleteAtQuit([book.id])
             case .save: break
@@ -187,7 +186,7 @@ final class TemporaryBookWindowGuard: NSObject, NSWindowDelegate {
         guard sessions.asksBeforeClosingWindow(of: bookID),
               let book = sessions.library(ofBook: bookID)?.bookByID(bookID) else { return true }
         review = Task { [weak self, sessions, ask, weak sender] in
-            let choice = await TemporaryBookCloseReview.settle(book, in: sessions, on: sender, goesOn: false, asking: ask)
+            let choice = await TemporaryBookCloseReview.settle(book, in: sessions, on: sender, asking: ask)
             self?.review = nil
             if choice != .cancel { sender?.close() }
         }

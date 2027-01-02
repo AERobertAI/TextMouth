@@ -149,7 +149,13 @@ enum PlaybackCheckpointPolicy {
 @MainActor
 final class ReaderViewModel: ObservableObject {
     @Published var book: Book
-    let libraryViewModel: LibraryViewModel
+    /// The library that holds the book: the listener's, or the one-book library of a temporary book (FR131) until Save to
+    /// Library turns the reader to the listener's (`turn(to:)`). Every use asks for it anew.
+    private(set) var libraryViewModel: LibraryViewModel
+    /// Whether the book was a temporary one that became the listener's library's in this reader (`turn(to:)`).
+    private(set) var wasTemporary = false
+    /// What the reader hears from `libraryViewModel`, and no longer once it has another (`turn(to:)`).
+    private var libraryFollowers = Set<AnyCancellable>()
     let settingsViewModel: SettingsViewModel
     /// The app's sounds, which the reader's speech shares.
     var soundEffectService: SoundEffectService? {
@@ -1090,11 +1096,7 @@ final class ReaderViewModel: ObservableObject {
         self.libraryJumpRequests = libraryJumpRequests ?? .shared
         self.bookmarks = book.readerBookmarks
 
-        // A timer held for this book is this reader's to take, or to release
-        // on every way it can fail, for as long as it is open: the library's
-        // registry says so (`bookIsOpenCheck`).
-        libraryViewModel.registerOpenBook(book.id)
-        libraryViewModel.openReaders.add(self)
+        joinLibrary()
 
         // Restore reading position
         if let pos = book.readingPosition {
@@ -1105,15 +1107,11 @@ final class ReaderViewModel: ObservableObject {
         setupCallbacks()
         setupNotifications()
         observeSpokenAudioSettings()
-        observeLibraryUpdates()
         observeReadingList()
         // Once the list is claimed, whose own settings may count.
-        libraryViewModel.playbackScopes.$places
-            .sink { [weak self] in self?.followPlaybackPlaces($0) }
-            .store(in: &cancellables)
+        followLibrary()
         // Apply per-book voice/speed/pitch overrides (never an audio multiplier)
         applyLocalSpeechOverrides()
-        observeSyncedReadingStates()
         observeLibrarySearchJumps()
         observeSleepTimerHandOvers()
         forwardSpeechState()
@@ -1187,6 +1185,51 @@ final class ReaderViewModel: ObservableObject {
             .store(in: &cancellables)
     }
 
+    // MARK: - The Reader's Library
+
+    /// Counts this reader among those that `libraryViewModel` has open. A
+    /// timer held for this book is this reader's to take, or to release on
+    /// every way it can fail, for as long as it is open: the library's
+    /// registry says so (`bookIsOpenCheck`).
+    private func joinLibrary() {
+        libraryViewModel.registerOpenBook(book.id)
+        libraryViewModel.openReaders.add(self)
+    }
+
+    /// Hears nothing more from `libraryViewModel`, which no longer counts this reader among its open ones.
+    private func leaveLibrary() {
+        libraryFollowers = []
+        libraryViewModel.bookUpdates.unwatch(book.id)
+        libraryViewModel.unregisterOpenBook(book.id)
+        libraryViewModel.openReaders.remove(self)
+    }
+
+    /// Hears from `libraryViewModel` what concerns this reader's book.
+    private func followLibrary() {
+        let bookID = book.id
+        observeLibraryUpdates()
+        // Published as each change is made, with the library as it will be.
+        libraryViewModel.libraryPublisher
+            .sink { [weak self] library in self?.followReadingList(in: library) }
+            .store(in: &libraryFollowers)
+        // The book marked played by hand (a feed item) while it is read from
+        // the list: this reader rests on it, so it stays until this reader
+        // moves on or closes (`restOnBookMarkedPlayedByHand()`).
+        libraryViewModel.bookMarkedPlayedByHand
+            .filter { $0 == bookID }
+            .sink { [weak self] _ in self?.restOnBookMarkedPlayedByHand() }
+            .store(in: &libraryFollowers)
+        libraryViewModel.playbackScopes.$places
+            .sink { [weak self] in self?.followPlaybackPlaces($0) }
+            .store(in: &libraryFollowers)
+        // A sync merge giving this book another reading state is weighed
+        // (`takeSyncedReadingState(_:)`, FR43).
+        libraryViewModel.syncedReadingStates
+            .filter { $0.bookID == bookID }
+            .sink { [weak self] synced in self?.takeSyncedReadingState(synced) }
+            .store(in: &libraryFollowers)
+    }
+
     /// Keep this reader's copy of its book current while the library edits,
     /// renames, or moves the book from another window (TODO P10). The reader
     /// watches its book until it closes, and applies every update newer than
@@ -1199,17 +1242,25 @@ final class ReaderViewModel: ObservableObject {
         updates.watch(book)
         updates.events(for: book.id)
             .sink { [weak self] event in self?.handleLibraryEvent(event) }
-            .store(in: &cancellables)
+            .store(in: &libraryFollowers)
     }
 
-    /// Listens for a sync merge giving this book another reading state, and
-    /// weighs it (`takeSyncedReadingState(_:)`, FR43).
-    private func observeSyncedReadingStates() {
-        let bookID = book.id
-        libraryViewModel.syncedReadingStates
-            .filter { $0.bookID == bookID }
-            .sink { [weak self] synced in self?.takeSyncedReadingState(synced) }
-            .store(in: &cancellables)
+    /// Save to Library has made this reader's temporary book one of `library`'s (FR131). The reader goes on with that book,
+    /// as it does with one whose package the library moved: it keeps reading aloud, and its sleep timer, the media keys,
+    /// the selected text, VoiceOver's place and an open panel stay as they are, since nothing is made anew.
+    func turn(to library: LibraryViewModel) {
+        guard !hasClosed, library !== libraryViewModel, let row = library.bookByID(book.id) else { return }
+        leaveLibrary()
+        libraryViewModel = library
+        wasTemporary = true
+        joinLibrary()
+        let previous = book
+        book = row
+        followLibrary()
+        followMove(from: previous)
+        cloudLocationMayHaveChanged()
+        // From here on, listening counts for the listener's statistics.
+        if isPlaybackActivelyAdvancing { startListeningSession() }
     }
 
     /// Listens for the Search Library window asking this reader to move to a
@@ -1240,17 +1291,6 @@ final class ReaderViewModel: ObservableObject {
         readingListRequests.requestsMade
             .filter { $0 == bookID }
             .sink { [weak self] _ in self?.claimReadingListRequest() }
-            .store(in: &cancellables)
-        // Published as each change is made, with the library as it will be.
-        libraryViewModel.libraryPublisher
-            .sink { [weak self] library in self?.followReadingList(in: library) }
-            .store(in: &cancellables)
-        // The book marked played by hand (a feed item) while it is read from
-        // the list: this reader rests on it, so it stays until this reader
-        // moves on or closes (`restOnBookMarkedPlayedByHand()`).
-        libraryViewModel.bookMarkedPlayedByHand
-            .filter { $0 == bookID }
-            .sink { [weak self] _ in self?.restOnBookMarkedPlayedByHand() }
             .store(in: &cancellables)
         claimReadingListRequest()
     }
@@ -2081,6 +2121,9 @@ final class ReaderViewModel: ObservableObject {
     /// failed. A closed reader has nothing left to show.
     private func finishLoading(_ result: Result<LoadedContent, Error>, readFrom filePath: String) {
         guard !hasClosed else { return }
+        // Save to Library gave the book to the library while its private copy was read (FR131). What this read found, or
+        // brought up to date, is the copy's, so the library's own is read.
+        guard !wasTemporary || filePath == book.filePath else { return loadContent() }
         switch result {
         case .success(let loaded):
             showLoadedContent(loaded, readFrom: filePath)
@@ -2939,9 +2982,7 @@ final class ReaderViewModel: ObservableObject {
         // Playback has stopped, so nothing reads the working copy any more
         // (FR02).
         removeWorkingCopy()
-        libraryViewModel.bookUpdates.unwatch(book.id)
-        libraryViewModel.unregisterOpenBook(book.id)
-        libraryViewModel.openReaders.remove(self)
+        leaveLibrary()
         // A finished book the reading list is to drop, which this reader held
         // on the list, leaves it now.
         releaseFinishedBookOnReadingList()

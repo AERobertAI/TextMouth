@@ -46,8 +46,8 @@ final class TemporaryBookSessions {
     nonisolated static let changedMarkName = "Changed" // l10n: no (a file's name on disk)
 
     /// Makes the open temporary book with the given ID a book of the library, and says whether it did; it tells the
-    /// listener itself why not (`LibraryViewModel.saveTemporaryBook(_:sessions:)`). Only `save(_:goesOn:)` calls it. The
-    /// library that started sets it; until then nothing offers Save to Library (`offersSave`).
+    /// listener itself why not (`LibraryViewModel.saveTemporaryBook(_:sessions:)`). Only `save(_:)` calls it. The library
+    /// that started sets it; until then nothing offers Save to Library (`offersSave`).
     var saver: (@MainActor (_ id: UUID) async -> Bool)?
     /// What a save asks and tells. The app sets it as it starts.
     var dialogs: TemporaryBookSaveDialogs?
@@ -63,24 +63,18 @@ final class TemporaryBookSessions {
     private var sessions: [UUID: Session] = [:]
     /// The books whose question at a quit was answered with Delete (`noteDeleteAtQuit(_:)`).
     private var deletesAtQuit: Set<UUID> = []
-    /// The books that were saved to the library and whose private copies wait for their readers to close
-    /// (`finishSaved(_:)`), by their IDs.
-    private var saved: [UUID: Session] = [:]
-    /// A save under way.
-    private struct Save {
-        let task: Task<Bool, Never>
-        /// Whether the book stays open where it is shown.
-        var goesOn: Bool
-    }
+    /// The private copies of books that were saved to the library, by the books' IDs, each with the library that has the
+    /// book now. A copy waits for the readers that had it open to close (`finishSaved(_:in:)`).
+    private var saved: [UUID: (owner: TemporaryBook, library: LibraryViewModel)] = [:]
     /// The saves under way by the IDs of their books.
-    private var saving: [UUID: Save] = [:]
+    private var saving: [UUID: Task<Bool, Never>] = [:]
     /// The books that this run saved to the library, by their IDs, which they keep there.
     private var savedIDs: Set<UUID> = []
     /// The books that went off the disk in this run (`end(_:)`), so that a window which still names one shows nothing in
     /// its last moments, and never looks for the book in the listener's library.
     private var ended: Set<UUID> = []
-    /// Tells of each book that was saved to the library, by its ID, which the library's book has too. Whoever shows the
-    /// book's reader turns to the library's.
+    /// Tells of each book that was saved to the library, by its ID, which the library's book has too. Its readers have
+    /// turned to the library's book by then (`ReaderViewModel.turn(to:)`).
     let saves = PassthroughSubject<UUID, Never>()
 
     /// A registry with no book.
@@ -174,7 +168,8 @@ final class TemporaryBookSessions {
     /// The reader of `id` has closed: once no reader has the book open, the book goes, with all that was done in it. Any
     /// other ID does nothing, and so does a second call. A book that is being saved stays until the save has ended.
     func readerClosed(ofBook id: UUID) {
-        // The private copy of a book that was saved goes without a word: the library has the book.
+        // The private copy of a book that was saved goes without a word: the library has the book. A reader that had it
+        // open may hold files of it to the end.
         if let left = saved[id], !left.library.isBookOpenNow(id) {
             saved[id] = nil
             left.owner.end()
@@ -203,15 +198,10 @@ final class TemporaryBookSessions {
     /// A book is saved once. Another call while a save is under way, as from a window that is closed meanwhile, waits for
     /// that save and has its result, since two at a time would leave two packages of the book in the library. While it
     /// lasts the book has its mark, changed or not: the listener wants to keep it, so a crash on the way brings it back.
-    /// - Parameter goesOn: Whether the book stays open where it is shown (`goesOnAfterSave(_:)`). One call that closes the
-    ///   book decides it for the others.
     /// - Returns: Whether the library has the book. Otherwise the book is as it was, and the listener knows why.
-    func save(_ id: UUID, goesOn: Bool) async -> Bool {
+    func save(_ id: UUID) async -> Bool {
         if savedIDs.contains(id) { return true }
-        if let underWay = saving[id] {
-            if !goesOn { saving[id]?.goesOn = false }
-            return await underWay.task.value
-        }
+        if let underWay = saving[id] { return await underWay.value }
         guard let saver, let session = sessions[id] else { return false }
         mark(session)
         let task = Task { @MainActor in
@@ -221,27 +211,23 @@ final class TemporaryBookSessions {
             return isSaved
         }
         // The task begins once this function waits for it.
-        saving[id] = Save(task: task, goesOn: goesOn)
+        saving[id] = task
         return await task.value
     }
 
     /// Whether the temporary book `id` is being saved to the library.
     func isSaving(_ id: UUID) -> Bool { saving[id] != nil }
 
-    /// Whether the temporary book `id` stays open where it is shown once the save under way has ended.
-    func goesOnAfterSave(_ id: UUID) -> Bool { saving[id]?.goesOn ?? true }
-
-    /// The open temporary book `id` is in the library now. The registry lets go of it at once and tells (`saves`), so
-    /// that nothing asks about it any more and its readers turn to the library's book. Its private copy loses its mark, so
-    /// that no later start brings it back beside the library's book, and goes off the disk when the last reader of it has
-    /// closed.
-    func finishSaved(_ id: UUID) {
+    /// The open temporary book `id` is in `library` now, and its readers have turned to it. The registry lets go of the
+    /// book at once and tells (`saves`), so that nothing asks about it any more. Its private copy loses its mark, so that no
+    /// later start brings it back beside the library's book, and goes off the disk when the last of those readers closes.
+    func finishSaved(_ id: UUID, in library: LibraryViewModel) {
         deletesAtQuit.remove(id)
         guard let session = sessions.removeValue(forKey: id) else { return }
         session.changes = nil
         unmark(session)
         savedIDs.insert(id)
-        saved[id] = session
+        saved[id] = (session.owner, library)
         saves.send(id)
         readerClosed(ofBook: id)
     }

@@ -1,7 +1,9 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What the saves of a test asked and told, and the test's answer.
 @MainActor
@@ -90,8 +92,8 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
     // MARK: - A save that works
 
     /// The book comes into the library with its ID, its place and its bookmark, in the index on the disk, and its
-    /// reader is told to turn to it. The file it was opened from stays as it is, and the private copy goes once its
-    /// last reader has closed.
+    /// reader turns to it. The file it was opened from stays as it is, and the private copy goes once its last reader
+    /// has closed.
     @MainActor
     func testTheBookBecomesTheLibrarysWithWhatWasDoneInIt() async throws {
         let source = try note()
@@ -111,7 +113,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         own.persistReadingPosition(bookID: id, position: ReadingPosition(chapterIndex: 0, characterOffset: 9))
         XCTAssertTrue(sessions.isChanged(id))
 
-        let saved = await sessions.save(id, goesOn: true)
+        let saved = await sessions.save(id)
         XCTAssertTrue(saved, "\(talk.reasons)")
         let row = try XCTUnwrap(library.bookByID(id))
         XCTAssertTrue(row.belongsToSharedLibrary)
@@ -127,6 +129,9 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         )), ["the second ferry"])
 
         XCTAssertEqual(told, [id])
+        XCTAssertTrue(reader.libraryViewModel === library)
+        XCTAssertTrue(reader.book.belongsToSharedLibrary)
+        XCTAssertFalse(own.isBookOpenNow(id))
         XCTAssertFalse(sessions.holds(id))
         XCTAssertFalse(sessions.asksBeforeClosing(id))
         XCTAssertEqual(sessions.booksToAskAboutAtQuit.map(\.id), [])
@@ -138,7 +143,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertFalse(isThere(folder))
         XCTAssertEqual(try ItemOnDisk.all(in: sources), files)
         // Saved once, it is saved: another save copies nothing, and there is no temporary book left to copy.
-        let again = await sessions.save(id, goesOn: true)
+        let again = await sessions.save(id)
         XCTAssertTrue(again)
         let copied = await library.saveTemporaryBook(id, sessions: sessions)
         XCTAssertFalse(copied)
@@ -146,41 +151,151 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertEqual(try packages(of: id).count, 1)
     }
 
-    /// A book that plays in a window goes on playing after a save: its window's reader is told to give way, and the
-    /// request to play waits for the reader that takes over. A save that closes the window leaves it alone, and leaves no
-    /// such request, which would start the book the next time anybody opened it.
+    /// A recording that plays goes on in the same reader, from the library's file, with its sleep timer and the media
+    /// keys. From then on listening counts for the statistics, and what the listener does goes into the library's book and
+    /// no longer into the private copy. Once the reader closes, the copy goes.
     @MainActor
-    func testAPlayingBookGoesOnInItsWindowUnlessTheSaveClosesIt() async throws {
+    func testARecordingGoesOnInTheSameReader() async throws {
         let world = try makeIntegrationWorld("TemporarySavePlaying")
         let (sessions, talk) = makeSessions(savingTo: world.library)
-        for goesOn in [true, false] {
-            // Two lengths, so that the library doesn't take the second book for the first and ask about it.
-            let owner = try TemporaryBook.make(from: track("Long Evening \(goesOn).wav", seconds: goesOn ? 30 : 31))
-            let id = try XCTUnwrap(sessions.begin(owner))
-            let reader = world.openReader(for: owner.imported.book, in: try XCTUnwrap(sessions.library(ofBook: id)))
-            // A window's reader can show another book in its window; it is never asked to for a book that keeps its ID.
-            var shown: [UUID] = []
-            reader.nextBookWindowSwitcher = { shown.append($0) }
-            await waitForReaderToLoadYielding(reader)
-            reader.playOrResume()
-            let played = await eventually(timeout: 30) { reader.isPlaybackActivelyAdvancing }
-            XCTAssertTrue(played, "the book never played")
+        let owner = try TemporaryBook.make(from: track("Long Evening.wav", seconds: 60))
+        let folder = try directory(of: owner.imported.book)
+        let id = try XCTUnwrap(sessions.begin(owner))
+        let own = try XCTUnwrap(sessions.library(ofBook: id))
+        let media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
+        let timer = SleepTimerService(userDefaults: makeSandboxedPreferences("TemporarySaveTimer"), registry: SleepTimerRegistry())
+        let reader = world.openReader(for: owner.imported.book, in: own, nowPlaying: media, sleepTimer: timer)
+        await waitForReaderToLoadYielding(reader)
+        reader.playOrResume()
+        let played = await eventually(timeout: 30) { reader.isPlaybackActivelyAdvancing && reader.audioPlaybackService.loadedURL != nil }
+        XCTAssertTrue(played, "the book never played")
+        reader.startSleepTimer(duration: .minutes(20))
+        XCTAssertFalse(reader.readingStatsService.hasActiveSession, "a temporary book is counted nowhere")
 
-            let saved = await sessions.save(id, goesOn: goesOn)
-            XCTAssertTrue(saved, "\(talk.reasons)")
-            XCTAssertNotNil(world.library.bookByID(id))
-            XCTAssertEqual(reader.hasSwitchedWindow, goesOn)
-            XCTAssertEqual(reader.windowSwitchRequests.consume(for: id) != nil, goesOn)
-            XCTAssertEqual(shown, [], "goes on: \(goesOn)")
-            XCTAssertEqual(world.autoplayRequests.hasRequest(for: id), goesOn)
-            world.autoplayRequests.discard(for: id)
-            reader.close()
-            sessions.readerClosed(ofBook: id)
+        let saved = await sessions.save(id)
+        XCTAssertTrue(saved, "\(talk.reasons)")
+        let row = try XCTUnwrap(world.library.bookByID(id))
+        XCTAssertTrue(reader.libraryViewModel === world.library)
+        XCTAssertFalse(reader.hasClosed)
+        XCTAssertTrue(reader.isPlaybackActivelyAdvancing)
+        let file = row.bookFileURL.resolvingSymlinksInPath()
+        let plays = await eventually(timeout: 30) {
+            reader.audioPlaybackService.isPlaying && reader.audioPlaybackService.loadedURL?.resolvingSymlinksInPath() == file
         }
+        XCTAssertTrue(plays, "plays \(reader.audioPlaybackService.loadedURL?.path ?? "nothing")")
+        XCTAssertTrue(timer.isActive)
+        XCTAssertEqual(timer.ownerID, reader.readerID)
+        XCTAssertEqual(media.activeOwnerID, reader.readerID)
+        XCTAssertTrue(reader.readingStatsService.hasActiveSession, "the listening didn't count")
+        XCTAssertFalse(own.isBookOpenNow(id))
+
+        XCTAssertNotNil(reader.addBookmark(at: TextPlace(chapter: 0, offset: 0), label: "after the save"))
+        XCTAssertEqual(notes(of: world.library.bookByID(id)), ["after the save"])
+        XCTAssertEqual(notes(of: own.bookByID(id)), [])
+        XCTAssertTrue(isThere(folder))
+        reader.close()
+        sessions.readerClosed(ofBook: id)
+        XCTAssertFalse(timer.isActive)
+        TemporaryBook.waitForRemovals()
+        XCTAssertFalse(isThere(folder))
     }
 
-    /// A window that is closed while its book is saved waits for that save and has its result: one copy is made, and the
-    /// window goes at the end, whoever pressed Save to Library first.
+    /// The speech of a text isn't stopped or begun anew, and nothing is loaded again: the text, the place and the headings
+    /// stay as they are. Speech is marked as under way without a voice, as `ReaderRefreshTests` does, so a stop or a new
+    /// start would change the mark. Then the library edits the book, and the reader follows, as any reader of the library.
+    @MainActor
+    func testSpeechGoesOnAndNothingIsLoadedAgain() async throws {
+        let world = try makeIntegrationWorld("TemporarySaveSpeech")
+        let (sessions, talk) = makeSessions(savingTo: world.library)
+        let owner = try TemporaryBook.make(from: note())
+        let id = try XCTUnwrap(sessions.begin(owner))
+        let reader = world.openReader(for: owner.imported.book, in: try XCTUnwrap(sessions.library(ofBook: id)))
+        await waitForReaderToLoadYielding(reader)
+        reader.navigateTo(chapterIndex: 0, characterOffset: 6)
+        var loadingStates: [Bool] = []
+        reader.$isLoading.dropFirst().sink { loadingStates.append($0) }.store(in: &subscriptions)
+        let generation = reader.chapterPlaybackGeneration
+        reader.speechService.isSpeaking = true
+        defer { reader.speechService.isSpeaking = false }
+
+        let saved = await sessions.save(id)
+        XCTAssertTrue(saved, "\(talk.reasons)")
+        XCTAssertTrue(reader.speechService.isSpeaking, "the speech was stopped")
+        XCTAssertEqual(reader.chapterPlaybackGeneration, generation, "the speech was begun anew")
+        XCTAssertEqual(reader.currentCharacterOffset, 6)
+        XCTAssertEqual(loadingStates, [])
+        XCTAssertEqual(world.library.bookByID(id)?.readingPosition?.characterOffset, 6)
+        XCTAssertEqual(reader.book.filePath, world.library.bookByID(id)?.filePath)
+
+        world.library.updateBookMetadata(
+            Book.MetadataEdit(opened: [.title: reader.book.title], saved: [.title: "Harbour Notes, Revised"]), of: id
+        )
+        XCTAssertEqual(reader.book.title, "Harbour Notes, Revised")
+    }
+
+    /// A book that is saved while its reader still loads it is read from the library's copy in the end, and opens at its
+    /// place.
+    @MainActor
+    func testABookThatStillLoadsOpensFromTheLibrary() async throws {
+        let world = try makeIntegrationWorld("TemporarySaveLoading")
+        let (sessions, talk) = makeSessions(savingTo: world.library)
+        let owner = try TemporaryBook.make(from: note())
+        let id = try XCTUnwrap(sessions.begin(owner))
+        let own = try XCTUnwrap(sessions.library(ofBook: id))
+        own.persistReadingPosition(bookID: id, position: ReadingPosition(chapterIndex: 0, characterOffset: 9))
+        let loads = DispatchQueue(label: "TemporaryBookSaveTests.loads")
+        loads.suspend()
+        let reader = world.openReader(for: try XCTUnwrap(own.bookByID(id)), in: own, loadQueue: loads)
+        let saved = await sessions.save(id)
+        XCTAssertTrue(reader.isLoading)
+        loads.resume()
+        XCTAssertTrue(saved, "\(talk.reasons)")
+        await waitForReaderToLoadYielding(reader)
+        XCTAssertNil(reader.errorMessage)
+        XCTAssertTrue(reader.libraryViewModel === world.library)
+        XCTAssertEqual(reader.currentCharacterOffset, 9)
+        XCTAssertEqual(reader.content?.chapters.first?.text.hasPrefix("The tide turns"), true)
+        XCTAssertEqual(world.library.bookByID(id)?.readingPosition?.characterOffset, 9)
+    }
+
+    /// A locked book that its reader has unlocked stays unlocked there, as the library's file, which is the same one, and
+    /// is locked again once the reader closes. Its password is remembered nowhere.
+    @MainActor
+    func testAnUnlockedBookStaysUnlocked() async throws {
+        let store = InMemoryCredentialStore()
+        let restore = CredentialStores.use(store)
+        defer { restore() }
+        let library = makeLibrary()
+        let (sessions, talk) = makeSessions(savingTo: library)
+        let owner = try TemporaryBook.make(from: makeLockedPDF())
+        let id = try XCTUnwrap(sessions.begin(owner))
+        let reader = openReader(on: owner.imported.book, in: try XCTUnwrap(sessions.library(ofBook: id)))
+        let isAsked = await eventually { reader.unlockPrompt != nil }
+        XCTAssertTrue(isAsked)
+        reader.submitUnlock(UnlockChoice(password: Secret("secret"), remember: false, removePassword: false))
+        let opens = await eventually { reader.content != nil && !reader.isLoading }
+        XCTAssertTrue(opens, reader.errorMessage ?? "")
+        let before = owner.imported.book.bookFileURL
+        let digest = try XCTUnwrap(UnlockedSources.nativeSourceDigest(for: before))
+
+        let saved = await sessions.save(id)
+        XCTAssertTrue(saved, "\(talk.reasons)")
+        let file = try XCTUnwrap(library.bookByID(id)).bookFileURL
+        XCTAssertNotEqual(file, before)
+        XCTAssertFalse(UnlockedSources.isUnlocked(before))
+        XCTAssertTrue(UnlockedSources.isUnlocked(file))
+        XCTAssertEqual(UnlockedSources.nativeSourceDigest(for: file), digest, "the copy was taken for another file")
+        reader.loadContent()
+        let opensAgain = await eventually { reader.content != nil && !reader.isLoading }
+        XCTAssertTrue(opensAgain, reader.errorMessage ?? "")
+        XCTAssertNil(reader.unlockPrompt)
+        reader.close()
+        XCTAssertFalse(UnlockedSources.isUnlocked(file))
+        XCTAssertEqual(store.rememberedPasswords(), [])
+    }
+
+    /// A window that is closed while its book is saved waits for that save and has its result: one copy is made, whoever
+    /// pressed Save to Library first.
     @MainActor
     func testTwoSavesAtOnceMakeOneBook() async throws {
         let library = makeLibrary()
@@ -194,17 +309,20 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
             _ = gate.wait(timeout: .now() + 30)
         }
 
-        let first = Task { await sessions.save(id, goesOn: true) }
+        let first = Task { await sessions.save(id) }
         let underWay = await eventually { sessions.isSaving(id) }
         XCTAssertTrue(underWay)
-        XCTAssertTrue(sessions.goesOnAfterSave(id))
         XCTAssertTrue(sessions.asksBeforeClosingWindow(of: id), "its window would close, and the book be deleted, while it is saved")
         // Nothing takes the book away meanwhile, however its reader goes.
         sessions.readerClosed(ofBook: id)
         XCTAssertTrue(sessions.holds(id))
-        let second = Task { await sessions.save(id, goesOn: false) }
-        let closes = await eventually { !sessions.goesOnAfterSave(id) }
-        XCTAssertTrue(closes, "the window that closes was forgotten")
+        let isAskedAgain = LockedValue(false)
+        let second = Task { @MainActor in
+            isAskedAgain.value = true
+            return await sessions.save(id)
+        }
+        let waits = await eventually { isAskedAgain.value }
+        XCTAssertTrue(waits)
         gate.signal()
         let results = await [first.value, second.value]
 
@@ -232,7 +350,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertTrue(own.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 2, label: "mine"))
         let folder = try inLibraryFolder()
 
-        let cancelled = await sessions.save(id, goesOn: true)
+        let cancelled = await sessions.save(id)
         XCTAssertFalse(cancelled)
         XCTAssertEqual(talk.askedAbout, [theirs.title])
         XCTAssertEqual(talk.reasons, [], "a Cancel is no failure")
@@ -243,7 +361,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertEqual(try inLibraryFolder(), folder)
 
         talk.keepsBoth = true
-        let kept = await sessions.save(id, goesOn: true)
+        let kept = await sessions.save(id)
         XCTAssertTrue(kept, "\(talk.reasons)")
         XCTAssertFalse(sessions.holds(id))
         XCTAssertEqual(library.library.books.map(\.id), [theirs.id, id])
@@ -267,7 +385,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         let own = try XCTUnwrap(sessions.library(ofBook: id))
         XCTAssertTrue(own.addBookmark(bookID: id, chapterIndex: 0, characterOffset: 2, label: "mine"))
 
-        let saved = await sessions.save(id, goesOn: false)
+        let saved = await sessions.save(id)
         XCTAssertTrue(saved, "\(talk.reasons)")
         XCTAssertEqual(talk.askedAbout, [], "the library lists no such book")
         XCTAssertEqual(library.library.books.map(\.id), [id])
@@ -287,7 +405,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         away.noteDataDirectoryUnavailable(.driveNotConnected(volume: "Spare Disk", folder: "/Volumes/Spare Disk/TextMouth"))
         let (sessions, talk) = makeSessions(savingTo: away)
         let id = try XCTUnwrap(sessions.begin(try TemporaryBook.make(from: note())))
-        var saved = await sessions.save(id, goesOn: true)
+        var saved = await sessions.save(id)
         XCTAssertFalse(saved)
         XCTAssertEqual(talk.reasons, [away.reasonIndexWasNotSaved])
 
@@ -295,7 +413,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         connect(sessions, to: library)
         let obstruction = try WriteObstruction.place(at: TextMouthPaths.libraryIndexFile)
         defer { obstruction.clear() }
-        saved = await sessions.save(id, goesOn: true)
+        saved = await sessions.save(id)
         XCTAssertFalse(saved)
         XCTAssertEqual(talk.reasons.count, 2)
         XCTAssertFalse(talk.reasons.contains { $0.contains(".tmb") }, "\(talk.reasons)")
@@ -304,7 +422,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertTrue(sessions.holds(id))
 
         obstruction.clear()
-        saved = await sessions.save(id, goesOn: true)
+        saved = await sessions.save(id)
         XCTAssertTrue(saved, "\(talk.reasons)")
         XCTAssertEqual(library.library.books.map(\.id), [id])
     }
@@ -326,7 +444,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
                 wasMarked.value = FileManager.default.fileExists(atPath: mark.path)
                 throw CocoaError(.fileWriteOutOfSpace)
             }
-            let saved = await sessions.save(id, goesOn: true)
+            let saved = await sessions.save(id)
             XCTAssertFalse(saved)
             XCTAssertTrue(wasMarked.value, "a crash during the save would have lost the book")
             XCTAssertEqual(isThere(mark), isChanged)
@@ -447,7 +565,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
 
                 talk.keepsBoth = true
                 if !isListed {
-                    let saved = await next.save(id, goesOn: false)
+                    let saved = await next.save(id)
                     XCTAssertTrue(saved, "\(story): \(talk.reasons)")
                 }
                 XCTAssertEqual(library.library.books.filter { $0.id == id }.count, 1, story)
@@ -537,7 +655,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
                         if reached == failing { throw CocoaError(.fileWriteOutOfSpace) }
                     }
                     let failures = talk.reasons.count
-                    let saved = await sessions.save(id, goesOn: true)
+                    let saved = await sessions.save(id)
                     library.importOperationQueue.stepObserver = nil
                     XCTAssertFalse(saved, "round \(round): \(log)")
                     XCTAssertEqual(talk.reasons.count, failures + 1, "round \(round): \(log)")
@@ -571,7 +689,7 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
 
             if sessions.holds(id) {
                 let (open, last) = (sessions, talk)
-                let saves = [true, false].map { goesOn in Task { await open.save(id, goesOn: goesOn) } }
+                let saves = (0..<2).map { _ in Task { await open.save(id) } }
                 for save in saves {
                     let isSaved = await save.value
                     XCTAssertTrue(isSaved, "round \(round): \(log): \(last.reasons)")

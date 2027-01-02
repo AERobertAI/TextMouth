@@ -492,12 +492,17 @@ package enum UnlockedSources {
 
     /// Takes one hold on the book at `old` along to `new`, where its file is
     /// now. Each window of the book calls this as it hears of the move.
-    package static func moveHold(from old: URL, to new: URL) {
+    /// - Parameter isCopy: Whether the file at `new` is no moved file but a
+    ///   copy that TextMouth has just made of the one at `old`, which has a
+    ///   stamp of its own.
+    package static func moveHold(from old: URL, to new: URL, isCopy: Bool = false) {
+        let copied = isCopy ? OriginalFileStamp(of: new) : nil
         entries.withLock { all in
             guard key(old) != key(new), var entry = all.removeValue(forKey: key(old)) else { return }
             entry.holders -= 1
             if entry.holders > 0 { all[key(old)] = entry }
             entry.holders = 0
+            if let copied { entry.stamp = copied }
             all[key(new), default: entry].holders += 1
         }
     }

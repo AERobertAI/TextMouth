@@ -195,6 +195,41 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
         }
     }
 
+    /// Save to Library for the book on screen: its reader stays, and works on the library's book. To keep a book is to
+    /// have opened it, so it counts as opened though it never played, and the next launch can open it again. Closed, it
+    /// stays in the library without a question, and its private copy goes.
+    @MainActor
+    func testASavedBookStaysOpenInItsReader() async throws {
+        let world = try makeIntegrationWorld("TemporaryPhoneSaved")
+        let temporary = TemporaryBookSessions()
+        let (session, preferences) = makeSession(in: world, temporary: temporary)
+        connect(temporary, to: world)
+        let owner = try TemporaryBook.make(from: note())
+        let folder = try directory(of: owner.imported.book)
+        let id = try XCTUnwrap(temporary.begin(owner))
+        world.library.readerOpener(id)
+        let reader = try XCTUnwrap(session.reader)
+        await waitForReaderToLoadYielding(reader)
+        XCTAssertNil(preferences.string(forKey: PhoneSession.reopenBookKey))
+
+        let isSaved = await temporary.save(id)
+        XCTAssertTrue(isSaved)
+        XCTAssertTrue(session.reader === reader)
+        XCTAssertFalse(reader.hasClosed)
+        XCTAssertTrue(reader.libraryViewModel === world.library)
+        XCTAssertEqual(session.bookInReach?.id, id)
+        XCTAssertNotNil(world.library.bookByID(id)?.lastOpened)
+        session.noteAppLeavingForeground(readerScreenShowing: true)
+        XCTAssertEqual(preferences.string(forKey: PhoneSession.reopenBookKey), id.uuidString)
+
+        session.closeReader()
+        XCTAssertTrue(reader.hasClosed)
+        XCTAssertEqual(session.temporaryBookQuestions.map(\.id), [])
+        XCTAssertNotNil(world.library.bookByID(id)?.lastOpened, "the book was left as one that nobody opened")
+        TemporaryBook.waitForRemovals()
+        XCTAssertFalse(isThere(folder))
+    }
+
     /// Save to Library in the question after Back, with a copy of the same file in the library: whether to keep both is
     /// asked over whichever screen shows. Cancel there, and a save that fails, which says why, bring the question about the
     /// book again. Once the library has the book, nothing is asked and no reader opens.
@@ -271,7 +306,7 @@ final class TemporaryBookPhoneTests: TemporaryBookTestCase {
                 if !works { throw CocoaError(.fileWriteOutOfSpace) }
             }
 
-            let saving = Task { await temporary.save(id, goesOn: true) }
+            let saving = Task { await temporary.save(id) }
             let underWay = await eventually { temporary.isSaving(id) }
             XCTAssertTrue(underWay)
             session.leaveReader()

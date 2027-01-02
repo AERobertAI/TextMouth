@@ -51,17 +51,18 @@ private final class Answers {
 @MainActor
 private final class SavesAndQuits {
     var works = true
-    /// Whether each save was told that the book stays open.
-    private(set) var saves: [Bool] = []
+    private(set) var saves = 0
     private(set) var quits = 0
+    /// Stands in for the listener's library.
+    let library = LibraryViewModel(initializeServices: false)
 
     func quit() { quits += 1 }
 
     /// Takes the place of the app's save in `sessions`.
     func stand(in sessions: TemporaryBookSessions) {
         sessions.saver = { [self, unowned sessions] id in
-            saves.append(sessions.goesOnAfterSave(id))
-            if works { sessions.finishSaved(id) }
+            saves += 1
+            if works { sessions.finishSaved(id, in: library) }
             return works
         }
     }
@@ -149,7 +150,7 @@ final class TemporaryBookWindowGuardTests: TemporaryBookTestCase {
             XCTAssertNil(installed.review, story)
             XCTAssertEqual(answers.asked.count, 1, story)
             XCTAssertEqual(answers.hadWindow, [true], story)
-            XCTAssertEqual(saver.saves, answer == .save ? [false] : [], "\(story): a window that closes has nothing to go on with")
+            XCTAssertEqual(saver.saves, answer == .save ? 1 : 0, story)
             let closes = answer == .delete || (answer == .save && works)
             XCTAssertEqual(inner.closes, closes ? 1 : 0, story)
             if !closes {
@@ -201,7 +202,7 @@ final class TemporaryBookWindowGuardTests: TemporaryBookTestCase {
         await quit.review?.value
         XCTAssertEqual(answers.asked, ["Anchorage", "Breakwater"])
         XCTAssertEqual(answers.hadWindow, [false, false])
-        XCTAssertEqual(saver.saves, [true], "a later Cancel would find the saved book's window gone")
+        XCTAssertEqual(saver.saves, 1)
         XCTAssertEqual(saver.quits, 1)
         XCTAssertTrue(isThere(folder), "a book went before the app ended")
         XCTAssertFalse(quit.holdQuit(then: saver.quit))
@@ -257,12 +258,12 @@ final class TemporaryBookWindowGuardTests: TemporaryBookTestCase {
             let (release, gate) = AsyncStream<Void>.makeStream()
             sessions.saver = { [unowned sessions] id in
                 for await _ in release { break }
-                if works { sessions.finishSaved(id) }
+                if works { sessions.finishSaved(id, in: saver.library) }
                 return works
             }
             let answers = Answers()
             let quit = TemporaryBookQuitReview(sessions: sessions, ask: answers.ask)
-            let saving = Task { await sessions.save(id, goesOn: true) }
+            let saving = Task { await sessions.save(id) }
             let underWay = await eventually { sessions.isSaving(id) }
             XCTAssertTrue(underWay)
 

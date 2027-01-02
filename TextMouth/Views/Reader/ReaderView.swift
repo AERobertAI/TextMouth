@@ -175,16 +175,18 @@ struct ReaderView: View {
                 panels.bookSettings = true
             }
 
-            // A temporary book can be kept (FR131): the button is there for no other book.
-            if !viewModel.book.belongsToSharedLibrary, TemporaryBookSessions.shared.offersSave {
+            // A temporary book can be kept (FR131): the button is there for no other book. Once the library has the
+            // book, the button stays in this window, dimmed, so that VoiceOver isn't left without the button it is on.
+            let isTemporary = !viewModel.book.belongsToSharedLibrary
+            if isTemporary || viewModel.wasTemporary, TemporaryBookSessions.shared.offersSave {
                 toolbarButton(
                     TemporaryBookWording.saveToLibrary, systemImage: "tray.and.arrow.down",
                     spokenLabel: TemporaryBookWording.saveToLibrary
                 ) {
                     let id = viewModel.book.id
-                    // The book stays open, and goes on playing if it plays.
-                    Task { @MainActor in _ = await TemporaryBookSessions.shared.save(id, goesOn: true) }
+                    Task { @MainActor in _ = await TemporaryBookSessions.shared.save(id) }
                 }
+                .disabled(!isTemporary)
             }
 
             speedCaption
