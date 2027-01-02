@@ -30,6 +30,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Books that share a package](docs/architecture/state/shared-packages.md): two rows of one package.
 - [Package records](docs/architecture/state/package-records.md)
   - [Package records: places, transcripts, origin, manifests](docs/architecture/state/package-records-places-and-files.md)
+- [Temporary books](docs/architecture/state/temporary-books.md): a book opened without adding it to the library.
 - [Audio edits](docs/architecture/state/audio-edits.md)
 - [Audio edits in books of sections](docs/architecture/state/audio-edits-sections.md)
 - [Audio edits set aside](docs/architecture/state/audio-edits-set-aside.md)

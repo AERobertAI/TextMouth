@@ -271,7 +271,7 @@ Files several Macs write: reading_stats.json and substitutions.json, which TextM
     And what a crash, or a quit with editors open, left in either folder is removed at the next launch, off the main thread, never a folder in use (AudioEditCaches.removeStale, from startLibrary, logged as AUDIO_EDIT_CACHES_SWEPT).
     A folder in use is a book's while it is being edited or saved, looked at and set aside under the lock its folder is made under, and a window's while the window is open;
   - and imports, through ImportScratchSpace, which stages packages and extracts archives here while the data directory is on this folder's volume (the startup disk, where iCloud Drive's and File Provider's folders are too).
-    Otherwise it stages beside each package's destination and extracts in the data directory's Archive Extraction folder, so publishing stays one rename on one volume; a temporary book's import does both in [its own home](package-records.md#importing-into-a-separate-home).
+    Otherwise it stages beside each package's destination and extracts in the data directory's Archive Extraction folder, so publishing stays one rename on one volume; a temporary book's import does both in [its own home](temporary-books.md#importing-into-a-separate-home).
 
   ImportScratchSpace never creates a folder inside a data directory that vanished.
 - How others observe it: at launch, ArchiveExtractionDirectory.removeLeftovers sweeps both Archive Extraction folders, listing the data directory's with dataless files left in the cloud, and removes the data directory's once it is empty while this Mac's is in use.
