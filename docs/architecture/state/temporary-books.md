@@ -77,7 +77,7 @@ It also compares the item, the library and the private folder before and after a
 `TemporaryBookHomeTests` covers the owner's states.
 
 ## An open temporary book
-<!-- id: temporary-book-sessions; keys: FR131, TemporaryBookSessions, Changed mark, close question, Save to Library, leftovers, window guard; src: TextMouth/Services/TemporaryBookSessions.swift, TextMouth/Models/TemporaryBookWork.swift, TextMouth/Models/TemporaryBookWording.swift, TextMouth/Services/LibraryHome.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/Platform/macOS/Views/Reader/TemporaryBookCloseReview.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/PhoneTemporaryBookPresentations.swift, TextMouthProductionTests/TemporaryBookSessionTests.swift, TextMouthProductionTests/TemporaryBookChangeTests.swift, TextMouthProductionTests/TemporaryBookSaveTests.swift, TextMouthProductionTests/TemporaryBookPhoneTests.swift -->
+<!-- id: temporary-book-sessions; keys: FR131, TemporaryBookSessions, Changed mark, close question, Save to Library, leftovers, window guard; src: TextMouth/Services/TemporaryBookSessions.swift, TextMouth/Models/TemporaryBookWork.swift, TextMouth/Models/TemporaryBookWording.swift, TextMouth/Services/LibraryHome.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/Platform/macOS/Views/Reader/TemporaryBookCloseReview.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/PhoneTemporaryBookPresentations.swift, TextMouthProductionTests/TemporaryBookSessionTests.swift, TextMouthProductionTests/TemporaryBookChangeTests.swift, TextMouthProductionTests/TemporaryBookSaveTests.swift, TextMouthProductionTests/TemporaryBookPhoneTests.swift; status: incomplete; issues: FR131 -->
 
 `TemporaryBookSessions` holds each open temporary book by its ID, with its owner and its one-book library.
 `LibraryViewModel.openTemporaryBook(from:)` imports, registers and asks `readerOpener` for the reader.
@@ -110,3 +110,7 @@ A reader of such a book credits no listening, counts no finished book and is nev
   The Mac counts its starts in the folder's file named Reopening, and after two without a clean end the book stays on the disk unopened.
   A folder that is no book stays as it is, and a process that hosts tests opens none by itself.
 - `TemporaryBookSessions.shared.saver` is set by the library that started, so the question offers Save to Library.
+- **Not offered yet** for a temporary book: Edit Text, the audio editor, the transcript commands and Describe Pictures.
+  They save through the library's own writer, which takes nothing for a book in a home of its own.
+  `BookTextEditSessions.canEditText`, `LibraryAudioCommand.isTranscribable` and `LibraryViewModel.canDescribePictures` say no until each has a way through that home.
+- **A locked book** is never remembered in the Keychain, and it leaves the password typed for the library's book of the same file where it waits (`ReaderViewModel.openWithRememberedPassword`).
