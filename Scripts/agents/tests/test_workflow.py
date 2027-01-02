@@ -829,6 +829,22 @@ class GateTests(unittest.TestCase):
         self.assertRegex(self.code, r"(?m)^permissions:\n  contents: read\n")
         self.assertNotIn("secrets", self.code)
 
+    def test_every_action_is_githubs_own_and_pinned_or_the_repositorys_own(self):
+        for used in re.findall(r"uses: (\S+)", self.code):
+            self.assertRegex(used, r"^(actions/[a-z-]+@[0-9a-f]{40}|\./\.github/.+)$")
+
+    def test_the_app_the_gate_built_is_used_on_the_oldest_macos_of_githubs(self):
+        # The gate's own app, whole: a second build would be another app, and an artifact's ZIP drops links and permissions.
+        gate, older = job_of(self.code, "gate"), job_of(self.code, "older")
+        self.assertIn("needs: gate\n    runs-on: macos-15\n", older)
+        self.assertLess(gate.index("make check CHECK_ARGS"), gate.index("ditto -c -k --keepParent build/TextMouth.app build/gate-app/TextMouth.zip"))
+        for job in (gate, older):
+            self.assertIn("name: gate-app\n", job)
+        self.assertIn("ditto -x -k build/gate-app/TextMouth.zip build/older-mac\n", older)
+        self.assertIn("probes/older-mac/run.py build/older-mac-results 25 build/older-mac/TextMouth.app", older)
+        self.assertNotIn("xcodebuild", older)
+        self.assertNotIn("setup-xcode", older, "that macOS has no Xcode 27")
+
 
 class SetupActionTests(unittest.TestCase):
     """The local action every macOS job sets up its toolchain with."""

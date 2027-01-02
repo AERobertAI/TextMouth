@@ -9,7 +9,6 @@ command, all it said and how long it took, and the app's own logs come back besi
 It adds books to the library of the user it runs as, removes them, and ends TextMouth by force. So it runs on a GitHub
 Actions runner only, and there only in the home folder of GitHub's own user.
 """
-import json
 import os
 import pty
 import select
@@ -18,50 +17,20 @@ import subprocess
 import sys
 import tempfile
 import time
-import uuid
 from collections import namedtuple
 from pathlib import Path
 
 sys.dont_write_bytecode = True
 AGENTS = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(AGENTS))
-import runner_settings  # noqa: E402  (the one check that a step runs on a GitHub runner)
+from app_probe import COMMAND_SECONDS, AppProbe, may_run  # noqa: E402
 import runner_voiceover_probe  # noqa: E402  (the command that builds the Mac app as its interface tests need it)
 
-# The name of the home folder of the user that GitHub's Macs run as.
-RUNNER_HOME = "runner"
-# A command gives up by itself after 60 seconds.
-COMMAND_SECONDS = 90
-# How long the app has to open and to add the books.
-APP_SECONDS = 180
-
-Book = namedtuple("Book", "title id package")
 Answer = namedtuple("Answer", "status said errors")
 
 
-def wait_for(condition, seconds):
-    """Asks `condition` twice a second until it holds, for at most `seconds`; returns whether it did."""
-    end = time.monotonic() + seconds
-    while not condition():
-        if time.monotonic() > end:
-            return False
-        time.sleep(0.5)
-    return True
-
-
-class Probe:
-    """One go through all the cases, with the app at `app`, its command linked at `command`, and the user's folder `home`."""
-
-    def __init__(self, app, command, home):
-        self.app, self.command, self.home = app, command, home
-        self.data = home / ".TextMouth"
-        self.checks = self.failed = 0
-
-    def check(self, what, good):
-        """Counts and prints whether `good` holds."""
-        self.checks += 1
-        self.failed += not good
-        print(f"{'ok' if good else 'FAILED'}: {what}", flush=True)
+class Probe(AppProbe):
+    """One go through all the cases."""
 
     # The command
 
@@ -106,30 +75,6 @@ class Probe:
 
     # The app and its library
 
-    def books(self):
-        """The books of the library's saved list, by their titles."""
-        try:
-            rows = json.loads((self.data / "library.json").read_text(encoding="utf-8"))["books"]
-        except (OSError, ValueError, KeyError):
-            return {}
-        return {row["title"]: Book(row["title"], row["id"], self.data / "Library" / row.get("folderPath", "") / row["tmbDirectoryName"])
-                for row in rows}
-
-    def add(self, names, folder):
-        """Opens a new text of each name in TextMouth, behind the app in front, and returns the books once all are in the list."""
-        mark = uuid.uuid4().hex[:6]
-        files = [Path(folder) / f"{name} {mark}.txt" for name in names]
-        for file in files:
-            file.write_text(f"{file.stem}\n\nA short text for the test of a command, number {uuid.uuid4()}.\n", encoding="utf-8")
-        subprocess.run(["open", "-g", "-a", str(self.app), *map(str, files)], check=True, timeout=COMMAND_SECONDS)
-        titles = [file.stem for file in files]
-        if not wait_for(lambda: set(titles) <= set(self.books()), APP_SECONDS):
-            print(f"in the library: {sorted(self.books())}", flush=True)
-            return None
-        # Each book opens in a reader once it is added.
-        time.sleep(10)
-        return [self.books()[title] for title in titles]
-
     def stays(self, book):
         """Whether the library still lists `book` and has its files."""
         return book.title in self.books() and book.package.is_dir()
@@ -149,22 +94,12 @@ class Probe:
             return None
 
     @staticmethod
-    def running():
-        """The process IDs of the TextMouths that run, asked while no command does: that is a process of the same name."""
-        return subprocess.run(["pgrep", "-x", "TextMouth"], capture_output=True, text=True, timeout=COMMAND_SECONDS).stdout.split()
-
-    @staticmethod
     def front():
         """The name of the app in front, which the system gives between quotation marks."""
         def ask(*arguments):
             return subprocess.run(["lsappinfo", *arguments], capture_output=True, text=True, timeout=COMMAND_SECONDS).stdout.strip()
         said = ask("info", "-only", "name", ask("front"))
         return said.split('"')[1] if said.startswith('"') else said
-
-    def end(self):
-        """Ends TextMouth by force, as a crash does, so that the file of its socket stays behind."""
-        subprocess.run(["pkill", "-KILL", "-x", "TextMouth"], timeout=COMMAND_SECONDS)
-        wait_for(lambda: not self.running(), 30)
 
     # The cases
 
@@ -238,7 +173,7 @@ class Probe:
 def run(out, limit_minutes, *, environment=None, home=None, run_command=subprocess.run):
     """Builds the app and goes through the cases, or refuses where it may not run. Returns the exit status."""
     home = home or Path.home()
-    if not runner_settings.on_github_runner(os.environ if environment is None else environment) or home.name != RUNNER_HOME:
+    if not may_run(os.environ if environment is None else environment, home):
         print("tmouth-delete: removes books from a real library, so it runs only on GitHub's runners", file=sys.stderr)
         return 1
     with tempfile.TemporaryDirectory(prefix="tmouth-delete-") as scratch:
@@ -255,8 +190,7 @@ def run(out, limit_minutes, *, environment=None, home=None, run_command=subproce
         probe.run(scratch)
         if (probe.data / "Logs").is_dir():
             shutil.copytree(probe.data / "Logs", Path(out) / "app-logs", dirs_exist_ok=True)
-        print(f"Checks: {probe.checks}, failed: {probe.failed}", flush=True)
-        return 1 if probe.failed else 0
+        return probe.verdict()
 
 
 def main(argv):

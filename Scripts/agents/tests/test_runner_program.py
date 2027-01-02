@@ -1,4 +1,5 @@
-"""Tests of runner_program.py, shared-list program checks, and the probes app-sizes (TL124) and tmouth-delete (FR132)."""
+"""Tests of runner_program.py, shared-list program checks, and the probes app-sizes (TL124), tmouth-delete (FR132) and
+older-mac (Q108)."""
 import contextlib
 import gzip
 import importlib.util
@@ -326,6 +327,84 @@ class TerminalDeleteProbeTests(unittest.TestCase):
                                     run_command=lambda command, **_: subprocess.CompletedProcess(command, 65, stdout="error: no\n"))
         self.assertEqual((status, runner_program.parse_checks(out.getvalue())), (1, (1, 1)))
         self.assertIn("error: no", out.getvalue())
+
+
+class OlderMacProbeTests(unittest.TestCase):
+    """Scripts/agents/probes/older-mac/run.py uses the real app on GitHub's oldest macOS, and never on anyone's own Mac (Q108)."""
+
+    # Stands in for the command: its help ends as the real one's, it knows three formats, and the lines in the middle can spoil one.
+    COMMAND = """#!/bin/sh
+case "$1 $2" in "convert -h") printf "%%s\\n" "tmouth convert FILE" "txt, md, epub" "- [--from txt|md|html]" "--to, --out"; exit ;; esac
+%s
+case "$1" in convert) cp "$2" "$6" ;; read) cat "$2" ;; esac
+"""
+
+    def setUp(self):
+        self.probe = load_module("older_mac_probe", ROOT / "Scripts/agents/probes/older-mac/run.py")
+
+    def converted(self, spoiled=""):
+        """What the cases of the command print, and how many were checked and failed, when the command does `spoiled` first."""
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(out):
+            command = Path(folder) / "tmouth"
+            command.write_text(self.COMMAND % spoiled, encoding="utf-8")
+            command.chmod(0o755)
+            probe = self.probe.Probe(None, command, Path(folder))
+            probe.run_command(Path(folder))
+        return out.getvalue(), probe.checks, probe.failed
+
+    def test_refuses_off_a_runner_and_in_anyone_elses_home(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for environment, home in (({}, "runner"), (RUNNER_ENV, "reader")):
+                err = io.StringIO()
+                with self.subTest(environment=environment, home=home), contextlib.redirect_stderr(err):
+                    status = self.probe.run(folder, 30, Path(folder), environment=environment, home=Path(folder) / home,
+                                            run_command=lambda *a, **k: self.fail("should not run"))
+                self.assertEqual(status, 1)
+                self.assertIn("GitHub", err.getvalue())
+
+    def test_an_app_that_is_not_there_is_one_failed_check(self):
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(out):
+            status = self.probe.run(folder, 30, Path(folder) / "TextMouth.app", environment=RUNNER_ENV, home=Path(folder) / "runner",
+                                    run_command=lambda command, **_: subprocess.CompletedProcess(command, 0, stdout="15.7"))
+        self.assertEqual((status, runner_program.parse_checks(out.getvalue())), (1, (1, 1)))
+
+    def test_an_app_that_cannot_be_opened_is_a_failure_that_keeps_the_logs(self):
+        def refuses(probe, folder, epub):
+            (probe.data / "Logs").mkdir(parents=True)
+            (probe.data / "Logs/app.log").write_text("the last words", encoding="utf-8")
+            raise subprocess.CalledProcessError(1, ["open"])
+
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder, contextlib.redirect_stdout(out):
+            folder = Path(folder)
+            program = folder / "TextMouth.app/Contents/MacOS/TextMouth"
+            program.parent.mkdir(parents=True)
+            program.touch()
+            with mock.patch.object(self.probe.Probe, "run_command", lambda *_: None), \
+                 mock.patch.object(self.probe.Probe, "run_app", refuses):
+                status = self.probe.run(folder, 30, folder / "TextMouth.app", environment=RUNNER_ENV, home=folder / "runner",
+                                        run_command=lambda command, **_: subprocess.CompletedProcess(command, 0, stdout="15.7"))
+            kept = (folder / "app-logs/app.log").read_text(encoding="utf-8")
+        self.assertEqual((status, runner_program.parse_checks(out.getvalue()), kept), (1, (1, 1), "the last words"))
+
+    def test_every_format_the_command_names_is_written_and_read_back(self):
+        said, checks, failed = self.converted()
+        self.assertEqual((checks, failed), (8, 0), said)
+        for form in ("txt", "md", "epub"):
+            self.assertIn(f"ok: the {form} is read back", said)
+
+    def test_an_empty_file_an_error_and_lost_words_are_failures(self):
+        for spoiled, what in (
+            ('case "$4" in epub) : > "$6"; exit ;; esac', "the book is converted to epub"),
+            ('case "$4" in epub) exit 1 ;; esac', "the book is converted to epub"),
+            ('case "$2" in *.epub) echo "nothing"; exit ;; esac', "the epub is read back"),
+        ):
+            said, _, failed = self.converted(spoiled)
+            with self.subTest(spoiled=spoiled):
+                self.assertEqual(failed, 1, said)
+                self.assertIn(f"FAILED: {what}", said)
 
 
 class AppIntentsProbeTests(unittest.TestCase):
