@@ -375,7 +375,8 @@ final class LostOutputTests: XCTestCase {
         // The load finds no file; the book's words are given after it.
         XCTAssertTrue(eventually(within: 10) { !reader.isLoading })
         let sentence = "The barge lay below the lock all morning. "
-        let length = waitingForItsSpeech ? SpeechRenderCoordinator.maximumTextLength / sentence.count + 1 : 20
+        // Well past the length up to which Play prepares a chapter at once.
+        let length = waitingForItsSpeech ? SpeechRenderCoordinator.maximumTextLength / sentence.count + 100 : 20
         let chapter = Chapter(title: "One", text: String(repeating: sentence, count: length))
         reader.content = DocumentContent(title: book.title, author: "", chapters: [chapter])
         reader.errorMessage = nil
