@@ -1033,7 +1033,7 @@ final class BrailleEbaeFixesTests: BrailleReadingTestCase {
             ("7OLD #AHDG7--OLD", "(old 1847) -- old"), ("7OLD #AHDG7-OLD", "(old 1847)-old"), ("7OLD #AHDG71--OLD", "(old 1847), -- old"),
             ("7OLD #AHDG78--OLD", "(old 1847)? -- old"), ("7OLD #AHDG7'''OLD", "(old 1847). . .old"), ("7OLD #AHDG7_/OLD", "(old 1847)/old"),
             ("7OLD #E799", "(old 5)*"), ("7OLD #DG7#A77--OLD", "(old 47(1)) -- old"), ("77#E7-OLD", "((5)-old"), ("787#JBJ7", "(\"(020)"),
-            ("7'#FJ;S OLD7", "('60s old)"),
+            ("7'#FJ;S OLD7", "('60s old)"), ("7OLD #DG7#A77-OLD", "(old 47(1))-old"), ("77;X77-OLD", "((x))-old"),
         ]
         for table in [contracted, uncontracted] {
             XCTAssertEqual(try readings(samples.map(\.0), table).map(\.text), samples.map(\.1), table)

@@ -4387,6 +4387,17 @@ is_note_sign(const widechar *cells, int i, int end) {
 			(cells[i] == CELL_6 && cells[i + 1] == CELL_2356 && (i == 0 || cells[i - 1] != CELL_6)));
 }
 
+/* Whether nothing but closing marks stands from `cells[i]` to the end of its word at `end`, or to a dash, a slash, or a hyphen. One
+   with a number after it may be the minus of "(-5)", and tells nothing. */
+static int
+closes_word(const widechar *cells, int i, int end) {
+	for (; i < end; i++) {
+		if (dash_or_slash(cells, i, end) || (cells[i] == CELL_36 && !is_number_at(cells, i + 1, end))) return 1;
+		if (!is_closing_mark(cells[i])) return 0;
+	}
+	return 1;
+}
+
 /*
  * Whether a sign that no letter begins is at `cells[i]`, after the marks at the end of a word in `cells[start..end)`, a part of
  * the text that begins at `cells[0]`: an asterisk, "[", "(" ⠶, a number ⠼, or its dollar sign ⠲. "ea", "bb", "cc", "dd", "ff",
@@ -4398,7 +4409,8 @@ static int
 is_sign_after_word(const widechar *cells, int start, int i, int end) {
 	widechar before = cells[i - 1];
 	int is_note = is_note_sign(cells, i, end);
-	int is_bracket = cells[i] == CELL_2356 && !only_trailing_marks(cells, i + 1, end) && !is_note_sign(cells, i + 1, end);
+	/* One before a dash or a hyphen closes, as the last of "(old 47(1)) -- old" and "((x))-old" (B147). */
+	int is_bracket = cells[i] == CELL_2356 && !closes_word(cells, i + 1, end) && !is_note_sign(cells, i + 1, end);
 	int is_number = is_number_at(cells, i, end);
 	int is_dollar = cells[i] == CELL_256 && is_number_at(cells, i + 1, end);
 	int after = i + 1;
