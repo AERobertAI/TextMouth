@@ -179,7 +179,7 @@ extension LibraryViewModel {
     /// FR69). An audiobook open in a reader does, and a book out of an
     /// archive, except on the iPhone, which closes the reader itself once a
     /// changed copy is here: a played book stays open behind the Library
-    /// there (`replaceBook(_:with:whileOpenInReader:prepare:)`, B192).
+    /// there (`replaceBook(_:with:for:whileOpenInReader:prepare:)`, B192).
     func webReloadRefusal(of book: Book) -> String? {
         let refusal = replacementRefusal(of: book)
         if case .storageBusy(let held)? = refusal {
@@ -222,7 +222,7 @@ extension LibraryViewModel {
     /// it only once the listener says so (`.asks`). The reason the copy was
     /// kept is recorded for Book Settings (`WebSource.lastProblem`).
     ///
-    /// A replacement is Replace Existing's (`replaceBook(_:with:whileOpenInReader:prepare:)`):
+    /// A replacement is Replace Existing's (`replaceBook(_:with:for:whileOpenInReader:prepare:)`):
     /// the places move to the new text, an Edit Text change is kept beside
     /// it as a copy, and no earlier version is kept. A text book open in a
     /// reader is reloaded in place instead (`reloadInPlace`, FR69).

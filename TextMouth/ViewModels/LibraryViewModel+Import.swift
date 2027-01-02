@@ -1183,7 +1183,7 @@ extension LibraryViewModel {
 
     /// Imports `download` as a copy that is not added to the library: the
     /// new copy a reload puts in the place of the book it reloads
-    /// (`replaceBook(_:with:prepare:)`), published in a package of its own
+    /// (`replaceBook(_:with:for:whileOpenInReader:prepare:)`), published in a package of its own
     /// in `folderPath` as a duplicate's new copy is, and read as `web`
     /// says. It runs on the import queue, after whatever waits there, with
     /// the import's progress; the download's folder is removed when it ends.
