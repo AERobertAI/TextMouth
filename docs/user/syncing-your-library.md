@@ -369,8 +369,8 @@ A book that leaves the list returns to its own choice.
 After each sync, TextMouth downloads the books that are kept on all devices or on a reading list it keeps, and that are only in the cloud here; under All books, every book that is only in the cloud, except one you freed.
 It downloads one at a time, only as many as fit in the free space less 1 GB.
 An automatic sync waits for Wi-Fi or Ethernet unless Automatic syncing uses is Any connection.
-Low Data Mode holds automatic downloads back with either choice.
-A book that doesn't fit is left, and under All books the status line says how many.
+Low Data Mode holds automatic downloads back with either choice, and stops the books still in line.
+A book that doesn't fit is left, and under All books the status line says how many until they fit.
 Choosing [Sync Now](#sync-now) allows downloads over any connection, even in Low Data Mode.
 A book you open downloads on any network, and offline nothing starts.
 Kept books download quietly, their rows saying "Downloading 40%"; the reading list's books are announced once, as "Downloading 12 reading list books".
