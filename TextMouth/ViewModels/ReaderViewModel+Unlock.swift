@@ -58,9 +58,12 @@ extension ReaderViewModel {
     /// Opens `book` with a password given before, if one fits: the one typed
     /// as it was added, which serves this once, then its own remembered one,
     /// then every other. Nothing is asked and nothing is said.
+    ///
+    /// A temporary book (FR131) tries what is remembered and takes nothing: the password typed as a book was added
+    /// waits for that book, which can be the same file in the library.
     /// - Returns: Whether the book is now unlocked for this reader, holding it once.
     nonisolated static func openWithRememberedPassword(_ book: Book) -> Bool {
-        let typed = CredentialStores.takeTyped(forBook: book.md5Hash).map { [$0] } ?? []
+        let typed = book.belongsToSharedLibrary ? CredentialStores.takeTyped(forBook: book.md5Hash).map { [$0] } ?? [] : []
         let remembered = ArchiveKeyBudget.forAttempt()
         for var candidate in typed + CredentialStores.current.candidates(forBook: book.md5Hash) {
             defer { candidate.wipe() }
@@ -112,9 +115,10 @@ extension ReaderViewModel {
 
     /// What follows an attempt: on success, the password is remembered when
     /// asked (unless it is being taken off the book), off the main thread
-    /// since the Keychain may be slow, and the book goes on to open.
+    /// since the Keychain may be slow, and the book goes on to open. A temporary book's password is never remembered
+    /// (FR131): the book leaves nothing behind, in the Keychain either.
     private func finishUnlock(_ outcome: Result<Void, UnlockFailure>, choice: UnlockChoice, book: Book) {
-        guard case .success = outcome, choice.remember, !hasClosed else {
+        guard case .success = outcome, choice.remember, !hasClosed, book.belongsToSharedLibrary else {
             return takeUnlockOutcome(outcome, choice: choice, book: book, kept: true)
         }
         let store = CredentialStores.current

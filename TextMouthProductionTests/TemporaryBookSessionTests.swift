@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthBase
 
 /// An open temporary book (FR131): the registry that knows its library, the reader on that library, and what the reader
@@ -145,6 +146,50 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         usual.finishAtTheEnd(replayingAFinishedEnd: false)
         XCTAssertEqual(stats.stats.finishedBooks.last?.bookID, theirs.id.uuidString)
         XCTAssertEqual(finished.withLock { $0 }, [theirs.id])
+    }
+
+    /// A locked temporary book leaves the remembered passwords as they are: its own is never kept, though the panel's
+    /// choice asks for it, and the password typed for the same file in the library still waits for that book. The same
+    /// steps on the library's book keep the one and take the other, so the comparison fails if a guard goes.
+    @MainActor
+    func testALockedBookKeepsAndTakesNoPassword() throws {
+        let store = InMemoryCredentialStore()
+        let restore = CredentialStores.use(store)
+        defer { restore() }
+        let source = try makeLockedPDF()
+        let sessions = TemporaryBookSessions()
+        let owner = try TemporaryBook.make(from: source)
+        let book = owner.imported.book
+        let id = try XCTUnwrap(sessions.begin(owner))
+        let theirs = try LibraryViewModel.importSource(
+            source, asksIfIndexFile: true, toFolder: shelf, observer: nil, chapterNames: nil
+        ).book
+        XCTAssertEqual(theirs.md5Hash, book.md5Hash, "the two are the same file")
+        let model = LibraryViewModel(initializeServices: false)
+        model.library.books.append(theirs)
+        /// What the panel's Unlock hands over once the password fitted, with Remember on.
+        func unlocked(_ reader: ReaderViewModel) throws {
+            let choice = UnlockChoice(password: Secret("secret"), remember: true, removePassword: false)
+            try UnlockedSources.unlock(fileAt: reader.book.bookFileURL, format: reader.book.format, password: choice.password)
+            ReaderViewModel.unlockEnded(.success(()), choice: choice, book: reader.book, for: reader)
+            CredentialStores.waitForWrites()
+            waitForMainQueueTurn()
+        }
+
+        // The temporary book: a wrong password waits for the library's book of the same file.
+        CredentialStores.keepUntilOpened(Secret("not this one"), forBook: book.md5Hash)
+        XCTAssertFalse(ReaderViewModel.openWithRememberedPassword(book))
+        try unlocked(openReader(on: book, in: try XCTUnwrap(sessions.library(ofBook: id))))
+        XCTAssertEqual(store.rememberedPasswords(), [])
+        XCTAssertNotNil(CredentialStores.takeTyped(forBook: book.md5Hash), "the typed password was taken from the library's book")
+
+        // The library's book, for comparison.
+        CredentialStores.keepUntilOpened(Secret("not this one"), forBook: theirs.md5Hash)
+        XCTAssertFalse(ReaderViewModel.openWithRememberedPassword(theirs))
+        XCTAssertNil(CredentialStores.takeTyped(forBook: theirs.md5Hash))
+        try unlocked(openReader(on: theirs, in: model))
+        XCTAssertEqual(store.rememberedPasswords(), [Secret("secret")])
+        sessions.endAll()
     }
 
     /// The command's one call imports the item apart from the library and asks for a reader of the book, which the
