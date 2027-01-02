@@ -279,7 +279,7 @@ The `RETRIED` and `ITERATIONS` lines say how many failed tries had unreadable re
 A final try missing its result fails if an assertion failed.
 Otherwise the Mac omits it (a lost pass or a crash reported under `CRASH`), and the iPhone counts a failure and says "started and never finished" unless it has an earlier error.
 The runner omits tests on its skip list, but investigate other intermittent failures on this Mac if they occur twice in a row on a quiet change.
-To check a fix, set `test_iterations` to 2 through 100 to repeat the selected Mac, Mac interface and iPhone tests without retries, each repeat counted by the time check (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
+To check a fix, set `test_iterations` to 2 through 100 (a list refuses any other number) to repeat the selected Mac, Mac interface and iPhone tests without retries, each repeat counted by the time check (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
 The iPhone reads the request and the Mac looks under `Command line invocation:` in the log for `-test-iterations` above 1 without `-retry-tests-on-failure`.
 Only absent or conflicting commands make the Mac infer repetition from a pass immediately followed by try 2 or later.
 Each try counts in the `Executed` and bundle totals, and any failure fails the test.
