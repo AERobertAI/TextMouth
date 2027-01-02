@@ -117,8 +117,12 @@ package enum CompanionFiles {
     /// volume. Elsewhere list just this folder, without a download.
     private static func siblings(in folder: URL) -> [String]? {
         DatalessFiles.withoutDownloading {
+            // In the simulator a lookup tells capitals apart, as on an iPhone,
+            // though the Mac's disk under it says that it doesn't.
+            #if !targetEnvironment(simulator)
             let volume = try? folder.resourceValues(forKeys: [.volumeSupportsCaseSensitiveNamesKey])
             guard volume?.volumeSupportsCaseSensitiveNames != false else { return nil }
+            #endif
             return try? FileManager.default.contentsOfDirectory(atPath: folder.path)
         }
     }

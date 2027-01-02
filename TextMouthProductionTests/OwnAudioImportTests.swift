@@ -750,8 +750,8 @@ final class OwnAudioImportTests: XCTestCase {
             let correction = audio.appendingPathComponent("cue.wvc")
             try Data([1]).write(to: first)
             try Data([2]).write(to: correction)
-            let distinct = !FileManager.default.fileExists(atPath: second.path)
-            if distinct { try Data([3]).write(to: second) }
+            // Only the write can tell: in the simulator a lookup finds no second file where the disk refuses one.
+            let distinct = (try? Data([3]).write(to: second, options: .withoutOverwriting)) != nil
             let sources = distinct ? [first, second] : [first]
             let conversions = sources.map {
                 ImportAudioConverter.Conversion(
