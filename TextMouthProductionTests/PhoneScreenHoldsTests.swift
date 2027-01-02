@@ -74,19 +74,23 @@ final class PhoneScreenHoldsTests: XCTestCase {
         let transcriptions = TranscribedBooks()
         library.textRereads = TextRereads()
         var background: [String] = [], awake: [String] = []
-        library.beginHold = { name in
+        let hold: LibraryWorkPower.Hold = { name in
             background.append(name)
             return { background.removeAll { $0 == name } }
         }
+        library.beginHold = hold
         let keeper = LibraryWorkPower { name in
             awake.append(name)
             return { awake.removeAll { $0 == name } }
         }
         // Its subscriptions end with it.
         defer { withExtendedLifetime(keeper) {} }
-        keeper.attach(to: library, pictures: pictures, transcriptions: transcriptions)
+        let temporaryBooks = TemporaryBookSessions()
+        temporaryBooks.equip = { $0.beginHold = hold }
         // Each of the Mac's Library windows attaches the one library.
-        keeper.attach(to: library, pictures: pictures, transcriptions: transcriptions)
+        for _ in 0..<2 {
+            keeper.attach(to: library, pictures: pictures, transcriptions: transcriptions, temporaryBooks: temporaryBooks)
+        }
         XCTAssertEqual(awake, [], "An idle library kept the device awake")
 
         library.isImporting = true
@@ -141,9 +145,24 @@ final class PhoneScreenHoldsTests: XCTestCase {
             end()
             XCTAssertEqual(awake, [])
         }
-        let end = library.beginHold("Moving books")
-        XCTAssertEqual(background, ["Moving books"])
-        end()
-        XCTAssertEqual(background, [])
+        // The own library of a temporary book (FR131) has what the app gave it as well.
+        let own = LibraryViewModel(initializeServices: false)
+        temporaryBooks.equip(own)
+        for begin in [library.beginHold, own.beginHold] {
+            let end = begin("Naming chapters")
+            XCTAssertEqual(background, ["Naming chapters"])
+            XCTAssertEqual(awake, ["Naming chapters"])
+            end()
+            XCTAssertEqual(background + awake, [])
+        }
+        let book = UUID()
+        own.oggConversion.begin(bookID: book, title: "Canal Survey", tracks: 1)
+        #if os(macOS)
+        XCTAssertEqual(awake, ["Converting a book's audio"])
+        #else
+        XCTAssertEqual(awake, [])
+        #endif
+        own.oggConversion.end(bookID: book)
+        XCTAssertEqual(awake, [])
     }
 }

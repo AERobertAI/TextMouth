@@ -170,19 +170,25 @@ final class PhoneAppModel: ObservableObject {
             }
         }
         #endif
-        // A book's audio being converted, which does the same (B146), and,
-        // when somebody pressed Play for it, goes on under the system's
-        // continued task, with the iPhone locked or another app in front.
-        library.oggConversion.beginHold = hold
-        let conversionTask = PhoneConversionTask(tasking: .platform) { [weak library] bookID in
-            library?.cancelConversion(ofBook: bookID, saying: OggConversionWording.stoppedBySystem(title:))
+        // What a temporary book's own library (FR131) has like the listener's.
+        let equip: @MainActor (LibraryViewModel) -> Void = { library in
+            // A book's audio being converted, which does the same (B146), and,
+            // when somebody pressed Play for it, goes on under the system's
+            // continued task, with the iPhone locked or another app in front.
+            library.oggConversion.beginHold = hold
+            let conversionTask = PhoneConversionTask(tasking: .platform) { [weak library] bookID in
+                library?.cancelConversion(ofBook: bookID, saying: OggConversionWording.stoppedBySystem(title:))
+            }
+            library.oggConversion.onAskedStep = { [weak library] step in
+                guard let library else { return }
+                conversionTask.follow(step, of: library.oggConversion)
+            }
+            // A move of books between folders, whose index is saved last, and
+            // the naming of chapters.
+            library.beginHold = hold
         }
-        library.oggConversion.onAskedStep = { [weak library] step in
-            guard let library else { return }
-            conversionTask.follow(step, of: library.oggConversion)
-        }
-        // A move of books between folders, whose index is saved last.
-        library.beginHold = hold
+        equip(library)
+        session.temporaryBooks.equip = equip
         // Files from other apps go to the library once it has started. The
         // import slice replaces this with its holding and its copying: a file
         // opened in place is security-scoped, and must be copied in its scope.

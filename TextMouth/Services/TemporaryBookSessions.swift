@@ -65,6 +65,10 @@ final class TemporaryBookSessions {
     /// Whether Save to Library can be offered.
     var offersSave: Bool { saver != nil }
 
+    /// Gives a book's own library, before any reader sees it, what the app gives the listener's for long work: what keeps the
+    /// device awake, and on the iPhone what lets work go on behind the lock.
+    var equip: @MainActor (LibraryViewModel) -> Void = { _ in }
+
     /// What the setting for closing says now: config.json's, unless a test gives its own. No control of Settings
     /// changes it yet.
     var closing: @MainActor () -> TemporaryBookClosing = { ConfigService.shared.config.temporaryBookClosing }
@@ -94,11 +98,10 @@ final class TemporaryBookSessions {
     var bookIDs: Set<UUID> { Set(sessions.keys) }
 
     /// Takes over the book of `owner`, which nobody has claimed, so that a reader can be opened for the ID it returns.
-    /// - Parameter configure: Gives the book's own library what the app gives the listener's, before any reader sees it.
     /// - Returns: The book's ID, or nil for a book that was claimed or has ended.
-    func begin(_ owner: TemporaryBook, configure: (LibraryViewModel) -> Void = { _ in }) -> UUID? {
+    func begin(_ owner: TemporaryBook) -> UUID? {
         guard let library = owner.claim() else { return nil }
-        configure(library)
+        equip(library)
         let id = owner.imported.book.id
         let session = Session(owner: owner, library: library)
         sessions[id] = session

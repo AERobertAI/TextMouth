@@ -116,7 +116,7 @@ final class PhoneSession: ObservableObject {
     /// The library the books come from.
     let library: LibraryViewModel
     /// The open temporary books, each in a library of its own that the listener's never holds (FR131).
-    private let temporaryBooks: TemporaryBookSessions
+    let temporaryBooks: TemporaryBookSessions
     /// Plays each reader's sounds.
     private let soundEffects: SoundEffectService
     /// Makes each reader.

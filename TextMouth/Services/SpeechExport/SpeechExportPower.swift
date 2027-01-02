@@ -104,13 +104,25 @@ final class LibraryWorkPower {
         self.begin = begin
     }
 
-    /// Keeps the device awake for the long work of `library` from now on.
+    /// Keeps the device awake for the long work of `library` from now on, and
+    /// for that of each temporary book (FR131), which has a library of its own.
     /// Each of the Mac's Library windows attaches the app's one library as it
     /// appears.
     func attach(
-        to library: LibraryViewModel, pictures: PictureDescriptionJobs = .shared, transcriptions: TranscribedBooks = .shared
+        to library: LibraryViewModel, pictures: PictureDescriptionJobs = .shared, transcriptions: TranscribedBooks = .shared,
+        temporaryBooks: TemporaryBookSessions = .shared
     ) {
         guard subscriptions.isEmpty else { return }
+        let equip = temporaryBooks.equip
+        temporaryBooks.equip = { [weak self] own in
+            equip(own)
+            guard let self else { return }
+            own.beginHold = self.awake(during: own.beginHold)
+            #if os(macOS)
+            // Nothing is converted there that nobody asked for.
+            own.oggConversion.beginHold = self.awake(during: own.oggConversion.beginHold)
+            #endif
+        }
         library.beginHold = awake(during: library.beginHold)
         library.textExtraction.beginHold = awake(during: library.textExtraction.beginHold)
         library.textRereads.beginHold = awake(during: library.textRereads.beginHold)

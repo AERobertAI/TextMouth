@@ -21,11 +21,12 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         let sessions = TemporaryBookSessions()
         let owner = try TemporaryBook.make(from: note())
         let book = owner.imported.book
-        var configured: LibraryViewModel?
-        let id = try XCTUnwrap(sessions.begin(owner) { configured = $0 })
+        var equipped: LibraryViewModel?
+        sessions.equip = { equipped = $0 }
+        let id = try XCTUnwrap(sessions.begin(owner))
         XCTAssertEqual(id, book.id)
         let library = try XCTUnwrap(sessions.library(ofBook: id))
-        XCTAssertTrue(configured === library)
+        XCTAssertTrue(equipped === library)
         XCTAssertEqual(library.library.books.map(\.id), [id])
         XCTAssertEqual(library.home, book.home)
         XCTAssertTrue(sessions.holds(id))
