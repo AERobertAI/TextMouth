@@ -1481,7 +1481,8 @@ enum MarkdownCacheService {
                 )
             }
         case .daisy:
-            markdown = try DAISYParser.extractMarkdown(from: url, includesPages: includesPages)
+            let document = try DAISYParser.extract(from: url, includesPages: includesPages)
+            return ExtractedCache(markdown: document.markdown, report: document.report)
         case .mobi:
             return extractFromKindle(try MOBIParser.prepareBook(
                 url: url, includesPages: includesPages, hybrid: kindleHalf ?? MOBIBook.hybridChoice))
