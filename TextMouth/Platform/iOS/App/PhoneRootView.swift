@@ -103,6 +103,10 @@ private struct PhoneLibraryErrorAlert: ViewModifier {
 /// inside a sheet already have the screen through that sheet.
 private struct PhoneAlertTurn<Content: View>: View {
     @Binding var requested: Bool
+    /// What the alert is about, where the next question can follow an
+    /// answer at once. Each then has a turn of its own, so that none is
+    /// asked for while the alert before it still closes.
+    var subject: AnyHashable?
     @ViewBuilder let content: (Binding<Bool>) -> Content
     @State private var id = UUID()
     @State private var hasTurn = false
@@ -126,6 +130,11 @@ private struct PhoneAlertTurn<Content: View>: View {
         .onChange(of: requested) { _, showing in
             if isVisible { library.requestPhoneAlert(id, showing: showing) }
         }
+        .onChange(of: subject) { answered, next in
+            guard isVisible, answered != nil, next != nil else { return }
+            library.requestPhoneAlert(id, showing: false)
+            library.requestPhoneAlert(id, showing: true)
+        }
         .onDisappear {
             isVisible = false
             library.requestPhoneAlert(id, showing: false)
@@ -135,12 +144,14 @@ private struct PhoneAlertTurn<Content: View>: View {
 
 extension View {
     /// A root alert whose buttons and message use the original payload.
+    /// One that asks question after question says what each is about
+    /// (`PhoneAlertTurn.subject`).
     func phoneAlert<Item, Actions: View, Message: View>(
-        _ title: String, isPresented: Binding<Bool>, presenting item: Item?,
+        _ title: String, isPresented: Binding<Bool>, presenting item: Item?, about subject: AnyHashable? = nil,
         @ViewBuilder actions: @escaping (Item) -> Actions,
         @ViewBuilder message: @escaping (Item) -> Message
     ) -> some View {
-        PhoneAlertTurn(requested: isPresented) { turn in
+        PhoneAlertTurn(requested: isPresented, subject: subject) { turn in
             self.alert(title, isPresented: turn, presenting: item, actions: actions, message: message)
         }
     }
