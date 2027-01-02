@@ -73,8 +73,9 @@ final class TemporaryBookSessions {
         let session = Session(owner: owner, library: library)
         sessions[id] = session
         // Each value of the library, from the next one on, is looked at for the listener's work.
-        session.changes = library.libraryPublisher.dropFirst().sink { [weak self] library in
-            guard let self, let row = library.books.first(where: { $0.id == id }) else { return }
+        // The session holds what follows it, so that holds neither the session nor the registry.
+        session.changes = library.libraryPublisher.dropFirst().sink { [weak self, weak session] library in
+            guard let self, let session, let row = library.books.first(where: { $0.id == id }) else { return }
             self.compare(row, in: session)
         }
         return id
