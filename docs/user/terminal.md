@@ -238,6 +238,8 @@ The command doesn't ask about those that your library has, but leaves them out a
 With `--keep-both` or `--replace` they come in too.
 A TextMouth package (.tmb) of a book that your library has stays out with any flag.
 
+Two offers of the window aren't made in Terminal: a new folder for the books of an archive, and [transcribing an audiobook](duplicate-books.md#offer-to-transcribe-after-importing).
+
 ## Opening a book
 <!-- id: terminal-open; keys: tmouth open, reader, bring to front, Finder, double-click, several books; src: TextMouth/Platform/macOS/Terminal/TMouthOpen.swift, TextMouth/Platform/macOS/Terminal/AppCaller.swift -->
 

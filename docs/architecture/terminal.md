@@ -172,7 +172,7 @@ The app answers `importing` at once, and after that `ImportTalk` carries its `Im
 How far the import is, the app says only when the command asks (`howFar`), which it does where a terminal shows the answer.
 
 `TerminalImport` takes its turn on the app's import queue and reads the books in with the functions that the app's own imports call.
-It passes no original on to After Importing a Book, and puts no question and no alert in the app's window.
+It passes no original on to After Importing a Book, offers no folder and no transcript, and puts no question and no alert in the app's window.
 While it waits for an answer the import overlay says "Waiting for an answer in Terminal...", and `waitsForTerminal` lets an idle Mac sleep.
 Each import has a cancellation of its own, so Control-C ends no other, while Cancel Import in the window reaches it too.
 A command that has gone counts as Control-C.
