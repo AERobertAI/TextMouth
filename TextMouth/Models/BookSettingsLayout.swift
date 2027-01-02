@@ -131,7 +131,8 @@ struct BookSettingsLayout: Equatable, Sendable {
         /// and its narrator.
         func common(author: BookInfoDetail, _ details: NamedDetails, _ publication: BookPublication) -> [BookInfoDetail] {
             let contributors = details.creditedContributors.map {
-                $0.role.isEmpty ? $0.name : SentenceWording.labelled($0.name, $0.role)
+                let work = BookDetailsWording.work(of: $0.role)
+                return work.isEmpty ? $0.name : SentenceWording.labelled($0.name, work)
             }
             return [
                 BookInfoDetail(label: Words.titleField, value: book.title),
