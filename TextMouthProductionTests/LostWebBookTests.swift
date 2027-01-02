@@ -143,6 +143,31 @@ final class LostWebBookTests: XCTestCase {
         try await checkIncompleteReload(of: whole, with: partial, naming: DOCXParser.Part.document, inArchive: false, open: true)
     }
 
+    /// Rich text is one piece, with no parts to miss. Its reader says that the
+    /// file ends in the middle of its text (B505).
+    func testReloadKeepsTheWholeRichTextDocument() async throws {
+        let (whole, partial) = try wholeAndCut("rtf", #"{\rtf1\ansi\deff0 At the desk.\par Cut the cloth"#, rest: #" wider.\par}"#)
+        let problem = "breaks off before its end"
+        try await checkIncompleteReload(of: whole, with: partial, naming: problem)
+        try await checkIncompleteReload(of: whole, with: partial, naming: problem, inArchive: false)
+        try await checkIncompleteReload(of: whole, with: partial, naming: problem, inArchive: false, open: true)
+    }
+
+    /// Nor has a web page parts to miss. It ends inside a tag.
+    func testReloadKeepsTheWholePage() async throws {
+        let (whole, partial) = try wholeAndCut("html", "<html><body><p>At the desk.</p><p", rest: ">Cut the cloth wider.</p></body></html>")
+        try await checkIncompleteReload(of: whole, with: partial, naming: "breaks off before its end")
+    }
+
+    /// A file of `start` and `rest`, and one of `start` alone.
+    private func wholeAndCut(_ fileExtension: String, _ start: String, rest: String) throws -> (whole: URL, cut: URL) {
+        let folder = try makeSandboxDirectory("Breaks off")
+        let whole = folder.appendingPathComponent("Patterns.\(fileExtension)"), cut = folder.appendingPathComponent("Cut.\(fileExtension)")
+        try Data((start + rest).utf8).write(to: whole)
+        try Data(start.utf8).write(to: cut)
+        return (whole, cut)
+    }
+
     /// A device that has yet to fetch a synced book has no copy to protect.
     /// It takes the file as far as it can be read, as Add did on the other
     /// device, whether the address gives the file or an archive of it.

@@ -104,6 +104,21 @@ final class PagesUpgradeTests: XCTestCase {
         }
     }
 
+    /// The text of an OpenDocument book can't say whether a table hid a row or
+    /// a column, so its file is asked once, and only one that did is read again
+    /// (B506).
+    func testOnlyOpenDocumentTextsThatHideCellsAreReadAgain() throws {
+        for (isHidden, attribute) in [(false, ""), (true, #"table:visibility="collapse""#)] {
+            let cells = "<table:table><table:table-row \(attribute)><table:table-cell><text:p>Cost</text:p></table:table-cell></table:table-row></table:table>"
+            let file = try makeODT(body: cells + "<text:p>Finished length</text:p>")
+            for stamp in ["1.3.0", "1.3.1", "1.3.2"] {
+                let book = Book(title: "Stock", format: .odt, filePath: file.path, md5Hash: "m", pageReaderVersion: stamp)
+                XCTAssertTrue(PageReaderVersions.isOutdated(book))
+                XCTAssertEqual(try XCTUnwrap(PageReaderVersions.changeToldByText(of: book))("Cost\n\nFinished length"), isHidden, stamp)
+            }
+        }
+    }
+
     /// The words must be part of a picture and end its description.
     /// Neither the same words in prose nor another picture is a reason
     /// to open a file again for Office's automatic descriptions.
@@ -1600,7 +1615,8 @@ final class PagesUpgradeTests: XCTestCase {
     /// Keynote presentations are read again once for their new readers (FU16,
     /// B258): each place stays on its words around what changed, no copy of the
     /// old text is kept, since TextMouth wrote it, and no later launch reads the
-    /// book again, one whose text is as before included.
+    /// book again, one whose text is as before included. So is an OpenDocument
+    /// text whose table hides a row (B506).
     func testSheetsAndIWorkDocumentsReadAgainKeepTheirPlaces() async throws {
         let card = "<row r=\"1\">\(xlsxText("A1", "Card"))\(xlsxText("B1", "Holder"))</row>"
             + "<row r=\"2\">\(xlsxNumber("A2", "4111111111111111"))\(xlsxText("B2", "Odile Marchetti"))</row>"
@@ -1615,9 +1631,16 @@ final class PagesUpgradeTests: XCTestCase {
             + #"<table:table-row-group table:display="false">"# + odsRow(odsCell("Cost")) + "</table:table-row-group>"
             + odsRow(odsCell("Finished length"))
         let outline = try makeODSPackage(content: odsContentXML(odsTable("Stock", stock)))
+        let letter = try makeODT(body: """
+            <text:h text:outline-level="1">Stock</text:h><text:p>Cut length</text:p>\
+            <table:table><table:table-row table:visibility="collapse"><table:table-cell><text:p>Cost</text:p></table:table-cell></table:table-row>\
+            </table:table><text:p>Finished length</text:p>
+            """)
+        /// What the earlier readers wrote of the hidden row.
+        let earlierCost: @Sendable (String) -> String = { $0.replacingOccurrences(of: "Finished length", with: "Cost\n\nFinished length") }
+        let stockPlaces = FixturePlaces(position: "Cut length", bookmark: "Finished length", skippedHeading: "Stock")
         let cases: [(file: URL, stamp: String?, places: FixturePlaces, earlier: (@Sendable (String) -> String)?)] = [
-            (outline, "1.1.1", FixturePlaces(position: "Cut length", bookmark: "Finished length", skippedHeading: "Stock"),
-             { $0.replacingOccurrences(of: "Finished length", with: "Cost\n\nFinished length") }),
+            (outline, "1.1.1", stockPlaces, earlierCost), (letter, "1.3.2", stockPlaces, earlierCost),
             (workbook, nil, FixturePlaces(position: "Marchetti", bookmark: "Lindqvist", skippedHeading: "Cards"),
              { $0.replacingOccurrences(of: "4111111111111111", with: "4.111111111E+15") }),
             (try copyOfFormatSample("pages/allotment-minutes.pages"), nil,

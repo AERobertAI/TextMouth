@@ -527,6 +527,39 @@ final class PhoneMediaCommandsTests: XCTestCase {
         return session
     }
 
+    /// Headphones that leave take back a press that waits for its book to
+    /// load (B508). The next press waits again.
+    func testHeadphonesThatLeaveTakeBackAPressThatWaitsForTheLoad() throws {
+        let session = try session(loading: true)
+        defer { session.closeReader() }
+        let reader = try XCTUnwrap(session.reader)
+        session.togglePlayPause()
+        XCTAssertTrue(session.playWhenLoaded)
+        reader.withdrawPlaysForLostOutput()
+        XCTAssertFalse(session.playWhenLoaded, "The book would begin on the speaker as its load ends")
+        session.togglePlayPause()
+        XCTAssertTrue(session.playWhenLoaded)
+    }
+
+    /// A book paused for a voice's preview goes on after it, unless the
+    /// headphones left meanwhile (B508).
+    func testABookPausedForAPreviewStaysPausedOnceTheHeadphonesLeave() throws {
+        let session = try session(loading: false)
+        defer { session.closeReader() }
+        let reader = try XCTUnwrap(session.reader)
+        reader.silenceSpeechForTesting()
+        reader.phoneHooks.audioMayStart = { true }
+        for leave in [false, true] {
+            reader.playOrResume()
+            XCTAssertTrue(reader.isPlaybackUnderWay)
+            let goOn = try XCTUnwrap(session.pauseBookForPreview())
+            XCTAssertFalse(reader.isPlaybackUnderWay)
+            if leave { reader.withdrawPlaysForLostOutput() }
+            goOn()
+            XCTAssertEqual(reader.isPlaybackUnderWay, !leave)
+        }
+    }
+
     /// While a local book loads, K queues and cancels exactly like the Play
     /// button. A covered screen or a text field still keeps the key.
     func testPlayAndAppCommandsReachALoadingReader() throws {

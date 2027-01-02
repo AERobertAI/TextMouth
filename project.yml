@@ -1830,6 +1830,7 @@ targets:
       - TextMouthProductionTests/LogLocationTests.swift
       - TextMouthProductionTests/LogTestSupport.swift
       - TextMouthProductionTests/LongBookSupport.swift
+      - TextMouthProductionTests/LostOutputTests.swift
       - TextMouthProductionTests/LostPackageTests.swift
       - TextMouthProductionTests/LostWebBookTests.swift
       - TextMouthProductionTests/MOBIBookStructureTests.swift
@@ -2052,6 +2053,7 @@ targets:
       - TextMouthProductionTests/ToneMeasurement.swift
       - TextMouthProductionTests/ToneWriting.swift
       - TextMouthProductionTests/TranscriptTestSupport.swift
+      - TextMouthProductionTests/ConvertedTranscriptTests.swift
       - TextMouthModuleTests/UndescribedPictureTests.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/UnmarkedUnicodeTests.swift

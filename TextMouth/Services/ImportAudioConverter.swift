@@ -153,6 +153,17 @@ enum ImportAudioConverter {
         /// Whether the source is the only copy of something: of sound that
         /// was not decoded (B165), or of chapters left out.
         var isIncomplete: Bool { partlyDecoded || chaptersLeftOut > 0 }
+        /// What a transcript knows the source and the converted file by, once
+        /// the library has read both (`readyToCommit()`, B509). An import's
+        /// book has no transcript yet, so its conversions have none.
+        var fingerprints: Fingerprints?
+
+        /// The fingerprints of a conversion's two files. The converted one
+        /// keeps its own under every name it is given.
+        struct Fingerprints: Equatable, Sendable {
+            let source: FileFingerprint
+            let converted: FileFingerprint
+        }
         #if os(iOS)
         /// Preserve what the decoder learned before the staged source goes away.
         var missingCorrection = false

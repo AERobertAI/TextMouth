@@ -797,7 +797,7 @@ final class PhoneSession: ObservableObject {
     private func playOnceLoaded(goingWithTimer: Bool = false) {
         guard let current else { return }
         waitingPlay = WaitingPlay(
-            timer: current.reader.sleepTimerService, goesWithTimer: goingWithTimer, madeAt: autoplayRequests.currentDate
+            for: current.reader, goesWithTimer: goingWithTimer, madeAt: autoplayRequests.currentDate
         )
         engage(current)
     }
@@ -910,10 +910,12 @@ final class PhoneSession: ObservableObject {
             return !seen.contains(id)
         }
         return PhonePreviewPause.pause(readers.map { reader in
-            PhonePreviewPause.Reader(
+            let outputsLost = reader.outputsLost
+            return PhonePreviewPause.Reader(
                 isPlaying: { reader.isPlaybackActivelyAdvancing },
                 pause: { reader.pause(playingPauseSound: false) },
-                resume: { reader.playOrResume() }
+                // Headphones that left meanwhile leave the book paused (B508).
+                resume: { if reader.outputsLost == outputsLost { reader.playOrResume() } }
             )
         })
     }
@@ -1209,9 +1211,15 @@ private final class OpenReader {
 /// was. A timer that has run out since, or begun to fade out, has ended
 /// listening, as before the next book of a move starts: the listener may be
 /// asleep by the time the book has loaded, which then must not play. Nor must
-/// it when the book took too long (`ReaderAutoplayRequest.longestWaitForABook`).
+/// it when the book took too long (`ReaderAutoplayRequest.longestWaitForABook`),
+/// or when the headphones have gone since, as it would play on the speaker
+/// (B508).
 @MainActor
 private struct WaitingPlay {
+    /// The reader whose book loads.
+    private weak var reader: ReaderViewModel?
+    /// How often its output had gone (`ReaderViewModel.outputsLost`).
+    private let outputsLost: Int
     /// The timer, which the phone's readers share.
     private let timer: SleepTimerService
     /// When it had last ended by itself.
@@ -1226,9 +1234,11 @@ private struct WaitingPlay {
     /// When it was made.
     private let madeAt: Date
 
-    /// A press made now, at `madeAt`.
-    init(timer: SleepTimerService, goesWithTimer: Bool, madeAt: Date) {
-        self.timer = timer
+    /// A press made now, at `madeAt`, for the book `reader` loads.
+    init(for reader: ReaderViewModel, goesWithTimer: Bool, madeAt: Date) {
+        self.reader = reader
+        outputsLost = reader.outputsLost
+        timer = reader.sleepTimerService
         timerGeneration = goesWithTimer ? timer.generation : nil
         self.madeAt = madeAt
         endedBefore = timer.endedByItselfAt
@@ -1237,7 +1247,8 @@ private struct WaitingPlay {
 
     /// Whether the press still is to play the book at `date`.
     func isWanted(at date: Date) -> Bool {
-        guard abs(date.timeIntervalSince(madeAt)) <= ReaderAutoplayRequest.longestWaitForABook else { return false }
+        guard reader?.outputsLost == outputsLost,
+              abs(date.timeIntervalSince(madeAt)) <= ReaderAutoplayRequest.longestWaitForABook else { return false }
         if let timerGeneration {
             return timer.isActive && !timer.isFadingOut && timer.generation == timerGeneration
         }

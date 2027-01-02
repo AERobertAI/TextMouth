@@ -633,13 +633,16 @@ final class PhoneReaderModel {
 
     /// A sheet or gesture may wait several seconds for VoiceOver. Only the
     /// timer just announced may start its book, even when a replacement
-    /// has the same owner and duration (B414).
+    /// has the same owner and duration (B414), and none once the headphones
+    /// have gone, as the book would play on the speaker (B508).
     static func actionForCurrentTimer(
         in reader: ReaderViewModel, perform: @escaping @MainActor () -> Void
     ) -> @MainActor () -> Void {
         let generation = reader.sleepTimerService.generation
+        let outputsLost = reader.outputsLost
         return { [weak reader] in
-            guard reader?.canPlayForSleepTimer(generation: generation) == true else { return }
+            guard let reader, reader.outputsLost == outputsLost,
+                  reader.canPlayForSleepTimer(generation: generation) else { return }
             perform()
         }
     }

@@ -858,7 +858,7 @@ final class OnDiskContractTests: XCTestCase {
                 // B459 checks Word's part names. B456 checks for hidden groups in sheets.
                 let raised = [
                     "epub": "1.0.8", "html": "1.0.10", "rtf": "1.4.1", "rtfd": "1.5.1", "doc": "1.4.2",
-                    "docx": "1.6.3", "odt": "1.3.2", "wordml": "1.4.1", "slides": "1.1.2",
+                    "docx": "1.6.3", "odt": "1.3.3", "wordml": "1.4.1", "slides": "1.1.2",
                     // Plain text went to 1.0.1 with the text decoder's steps for unmarked Unicode, and to
                     // 1.1.0 (December 22, 2026) when a line in a script without capitals stopped being a
                     // heading (B198) and a text with a paragraph on each line got its paragraphs (B210).
