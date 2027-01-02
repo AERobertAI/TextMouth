@@ -208,14 +208,29 @@ final class RTFHostileReaderTests: XCTestCase {
 
     // MARK: - Samples, cut and flipped
 
-    /// Every sample cut at many lengths is read or refused, never trapped.
+    /// Every sample cut at many lengths is read or refused, never trapped. The
+    /// whole one is never said to break off, and its cuts nearly always are:
+    /// only one right after a paragraph or a group looks like a file whose
+    /// program left out the last brace (B505).
     func testSamplesTruncatedAtManyLengths() throws {
         for (name, bytes) in try sampleBytes() {
+            /// Whether the reader says that `data` breaks off.
+            func breaksOff(_ data: Data) -> Bool {
+                var isCut = false
+                _ = try? RTFDocumentReader.html(from: data, includesPages: true) { isCut = true }
+                return isCut
+            }
+            XCTAssertFalse(breaksOff(bytes), name)
             // Every length for a small file; a stride for a larger one.
             let stride = max(1, bytes.count / 400)
+            var cuts = 0, told = 0
             for length in Swift.stride(from: 0, through: bytes.count, by: stride) {
                 read(bytes: bytes.prefix(length), "\(name) cut at \(length)")
+                guard (6..<bytes.count - 2).contains(length) else { continue }
+                cuts += 1
+                if breaksOff(bytes.prefix(length)) { told += 1 }
             }
+            XCTAssertGreaterThan(Double(told), 0.93 * Double(cuts), name)
         }
     }
 

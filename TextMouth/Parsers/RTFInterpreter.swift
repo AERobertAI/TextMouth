@@ -11,7 +11,8 @@ import TextMouthBase
 /// untrusted input, so the group stack is the interpreter's own array (no
 /// recursion on a depth the file controls), the depth is capped, the text
 /// is held to a budget, and every number read from the file is checked.
-/// A document that ends before its groups do still yields its text so far.
+/// A document that ends before its groups do still yields its text so far,
+/// and says whether it broke off (`mayEndDocument(_:)`).
 package struct RTFInterpreter {
 
     // MARK: Limits
@@ -244,10 +245,12 @@ package struct RTFInterpreter {
         // A read that begins cancelled reads nothing.
         try checkCancellation()
         var tokensRead = 0
+        var last: RTFToken?
         while !isFinished, let token = tokenizer.next() {
             tokensRead += 1
             if tokensRead % Self.tokensBetweenCancellationChecks == 0 { try checkCancellation() }
             try handle(token)
+            if !isBlank(token) { last = token }
         }
         flushBytes()
         flushLoneSurrogate()
@@ -266,12 +269,32 @@ package struct RTFInterpreter {
         document.title = title
         document.author = author
         document.pageBreaks = builder.pageBreaks
+        document.breaksOff = !isFinished && !Self.mayEndDocument(last)
         if !hasNamedHeading {
             // No heading is named by a style or an outline level: guess
             // them as textutil's reading does, from size and weight.
             document.blocks = RTFSizeHeadings.apply(to: document.blocks)
         }
         return document
+    }
+
+    /// Whether `token` is only blanks, or the byte that ends a DOS file.
+    private func isBlank(_ token: RTFToken) -> Bool {
+        guard case .text(let range) = token else { return false }
+        return tokenizer.bytes[range].allSatisfy { $0 <= 0x20 }
+    }
+
+    /// Whether `token` may be the last of a whole document although its groups
+    /// are still open: the end of a group, or of a paragraph or what holds it.
+    /// Some programs leave out the last brace, or one before it. A file that
+    /// broke off ends so only by chance: 1 or 2 in a hundred cuts of the sample
+    /// documents do (B505).
+    private static func mayEndDocument(_ token: RTFToken?) -> Bool {
+        switch token {
+        case .groupEnd: true
+        case .controlWord(let name, _): ["par", "pard", "sect", "page", "cell", "row"].contains(name)
+        default: false
+        }
     }
 
     // MARK: Tokens

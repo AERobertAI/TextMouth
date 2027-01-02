@@ -143,6 +143,20 @@ final class LostWebBookTests: XCTestCase {
         try await checkIncompleteReload(of: whole, with: partial, naming: DOCXParser.Part.document, inArchive: false, open: true)
     }
 
+    /// Rich text is one piece, with no parts to miss. Its reader says that the
+    /// file ends in the middle of its text (B505).
+    func testReloadKeepsTheWholeRichTextDocument() async throws {
+        let folder = try makeSandboxDirectory("Rich text")
+        let whole = folder.appendingPathComponent("Patterns.rtf"), partial = folder.appendingPathComponent("Cut.rtf")
+        let text = #"{\rtf1\ansi\deff0 At the desk.\par Cut the cloth wider.\par}"#
+        try Data(text.utf8).write(to: whole)
+        try Data(text.dropLast(" wider.\\par}".count).utf8).write(to: partial)
+        let problem = "breaks off before its end"
+        try await checkIncompleteReload(of: whole, with: partial, naming: problem)
+        try await checkIncompleteReload(of: whole, with: partial, naming: problem, inArchive: false)
+        try await checkIncompleteReload(of: whole, with: partial, naming: problem, inArchive: false, open: true)
+    }
+
     /// A device that has yet to fetch a synced book has no copy to protect.
     /// It takes the file as far as it can be read, as Add did on the other
     /// device, whether the address gives the file or an archive of it.

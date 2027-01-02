@@ -1464,7 +1464,7 @@ enum MarkdownCacheService {
             // HTML holds.
             let extraction = try DocumentHTMLReader.extract(from: url, bookFormat: format, includesPages: includesPages)
             return ExtractedCache(
-                markdown: extraction.markdown, title: extraction.title, author: extraction.author
+                markdown: extraction.markdown, report: extraction.report, title: extraction.title, author: extraction.author
             )
         case .braille:
             let table = brailleTable ?? BrailleTableCatalog.defaultTableID

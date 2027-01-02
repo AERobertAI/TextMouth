@@ -248257,6 +248257,162 @@
         }
       }
     },
+    "extractionReport.breaksOff" : {
+      "comment" : "Import warning: the file was cut short. Its text so far was imported.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هذا الملف غير مكتمل: ينقطع قبل نهايته. احصل على نسخة جديدة، ثم استورده مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই ফাইলটি অসম্পূর্ণ: এটি শেষ হওয়ার আগেই থেমে গেছে। একটি নতুন কপি সংগ্রহ করুন, তারপর আবার আমদানি করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Diese Datei ist unvollständig: Sie bricht vor dem Ende ab. Besorge dir eine neue Kopie und importiere sie dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This file is incomplete: it breaks off before its end. Get a fresh copy, then import it again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este archivo está incompleto: se corta antes del final. Consigue una copia nueva e impórtalo de nuevo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این فایل ناقص است: پیش از پایان قطع می‌شود. نسخه تازه‌ای بگیرید، سپس دوباره وارد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce fichier est incomplet : il s’interrompt avant la fin. Procurez-vous une nouvelle copie, puis importez-le à nouveau."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הקובץ הזה חלקי: הוא נקטע לפני סופו. השג עותק חדש, ואז ייבא אותו שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह फ़ाइल अधूरी है: यह अंत से पहले ही कट जाती है। नई प्रति प्राप्त करें, फिर उसे दोबारा आयात करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File ini tidak lengkap: isinya terputus sebelum akhir. Dapatkan salinan baru, lalu impor lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo file è incompleto: si interrompe prima della fine. Procurati una copia nuova, poi importalo di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このファイルは不完全です：途中で切れています。新しいコピーを入手してから、もう一度読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 파일은 불완전합니다: 끝나기 전에 중간에서 끊깁니다. 새 사본을 구한 다음 다시 가져오십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit bestand is onvolledig: het breekt af voor het einde. Zorg voor een nieuwe kopie en importeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten plik jest niekompletny: urywa się przed końcem. Pobierz nową kopię, a następnie zaimportuj ją ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este arquivo está incompleto: ele é interrompido antes do fim. Obtenha uma cópia nova e importe-o novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Этот файл неполон: он обрывается, не дойдя до конца. Получите свежую копию и снова импортируйте её."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här filen är ofullständig: den bryts av före slutet. Skaffa en ny kopia och importera den sedan igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์นี้ไม่สมบูรณ์: เนื้อหาขาดตอนก่อนถึงจุดสิ้นสุด ขอสำเนาใหม่ แล้วนำเข้าอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu dosya eksik: sonuna gelmeden kesiliyor. Yeni bir kopya edinin, sonra yeniden içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цей файл неповний: він обривається, не дійшовши до кінця. Отримайте свіжу копію, а потім імпортуйте її знову."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ فائل نامکمل ہے: یہ اپنے اختتام سے پہلے ہی کٹ جاتی ہے۔ نئی کاپی حاصل کریں، پھر اسے دوبارہ درآمد کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp này không đầy đủ: nội dung bị ngắt trước khi kết thúc. Hãy lấy một bản sao mới, rồi nhập lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此文件不完整：它在结尾之前就中断了。请获取新副本，然后再次导入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此檔案不完整：它在結尾之前就中斷了。請取得新的副本，然後再次輸入。"
+          }
+        }
+      }
+    },
     "extractionReport.message.chapter" : {
       "comment" : "Import result: no chapters left out.",
       "extractionState" : "manual",

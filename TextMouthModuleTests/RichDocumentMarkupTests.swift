@@ -28,6 +28,64 @@ final class RichDocumentMarkupTests: XCTestCase {
         }
     }
 
+    // MARK: - Rich Text That Breaks Off
+
+    /// Asserts whether the rich text `source` says that it gave all of its
+    /// text, as a file of its own, in a package with attachments, and under
+    /// the name of a Word document, and that it gave its first words.
+    private func check(_ source: String, isWhole: Bool, file: StaticString = #filePath, line: UInt = #line) throws {
+        let folder = try makeSandboxDirectory("Breaks Off")
+        let package = folder.appendingPathComponent("Patterns.rtfd", isDirectory: true)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: false)
+        try Data(source.utf8).write(to: package.appendingPathComponent("TXT.rtf"))
+        var files = [(url: package, format: BookFormat.rtfd)]
+        for (name, format) in [("Patterns.rtf", BookFormat.rtf), ("Patterns.doc", .doc)] {
+            files.append((folder.appendingPathComponent(name), format))
+            try Data(source.utf8).write(to: folder.appendingPathComponent(name))
+        }
+        for (url, format) in files {
+            let reading = try DocumentHTMLReader.extract(from: url, bookFormat: format)
+            XCTAssertEqual(reading.report.isComplete, isWhole, "\(format): \(source.debugDescription)", file: file, line: line)
+            XCTAssertTrue(reading.markdown.contains("Index."), "\(format): \(reading.markdown)", file: file, line: line)
+            if !isWhole {
+                XCTAssertEqual(
+                    reading.report.message,
+                    "This file is incomplete: it breaks off before its end. Get a fresh copy, then import it again.",
+                    file: file, line: line
+                )
+            }
+        }
+    }
+
+    /// A file cut short gives the words it has and says that they aren't all,
+    /// whatever the cut fell in: words, a group, a picture's data, or a
+    /// command that only sets up the next paragraph (B505).
+    func testRichTextThatBreaksOffSaysSo() throws {
+        let start = #"{\rtf1\ansi\deff0 Index.\par Cut the cloth"#
+        for cut in [
+            "", " two", "\n", #" {\b two"#, #" {\b two\par"# + "\n" + #"} {\i then"#, #"\par\pard\plain\s15\qj"#, #"\par\pard\pla"#,
+            #"\'e"#, #"\u82"#, #"\par{\pict\pngblip 89504e47"#, #"\par{\pict\bin9 }}}"#, #"\par{\*\themedata 504b0304"#, #"\par{\footnote"#, #"\}"#,
+        ] {
+            try check(start + cut, isWhole: false)
+        }
+    }
+
+    /// Programs that leave out the last brace or one before it, close one too
+    /// many, or write something after the end, as old ones filled the last
+    /// block of a disk, made whole files all the same.
+    func testRichTextThatIsOnlyUntidyIsWhole() throws {
+        let start = #"{\rtf1\ansi\deff0 Index.\par Cut the cloth"#
+        for end in [
+            "}", "}}}", "}\r\n\0\0\0", "}\u{1A}", "} trailing words", #"}{\rtf1 A second"#, #"\par"#, "\\par\r\n", "\\par \0\0\u{1A}", "\\\n",
+            #"\par\pard "#, #"\par\page"#, #" {\b two}"#, #" {\b two\par}"# + "\n", #" {\b two\par three\par}"#,
+        ] {
+            try check(start + end, isWhole: true)
+        }
+        try check(#"{\rtf1\ansi\trowd\cellx3000\intbl Index.\cell\row"#, isWhole: true)
+    }
+
+    // MARK: - Helpers
+
     /// The document that `markdown` is, as Formatted Text and the exports have it.
     private func document(_ markdown: String) throws -> ExportDocument {
         try ExportDocumentWalker.document(fromMarkdown: markdown, book: ExportBookDetails(title: "Rope Work"))
