@@ -275,4 +275,111 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
             XCTAssertEqual(try ItemOnDisk.all(in: sources), before, "round \(round)")
         }
     }
+
+    // MARK: - Whole lives
+
+    /// What a small model expects of one temporary book.
+    private struct ExpectedBook {
+        let folder: URL
+        /// Whether the listener changed something in it, which its mark says.
+        var isChanged = false
+        /// Whether the registry of this run has it.
+        var isOpen = true
+        /// The Mac's starts that opened it again without a clean end since.
+        var tries = 0
+    }
+
+    /// Books are made, changed, closed as the iPhone closes them, deleted, cut off by an end without a word and kept or
+    /// cleared by an end that was clean, each followed by a new start, in random order. After every step the disk and the
+    /// registry hold exactly what a small model expects: an unchanged book never outlives its run, a changed one is never
+    /// lost without Delete, and no book is in two registries' hands.
+    @MainActor
+    func testRandomLivesLeaveWhatAModelExpects() throws {
+        var random = SystemRandomNumberGenerator()
+        for round in 0..<6 {
+            var sessions = TemporaryBookSessions()
+            var expected: [UUID: ExpectedBook] = [:]
+            var gone: [URL] = []
+            var made = 0
+            var log: [String] = []
+            defer {
+                sessions.endAll()
+                for book in expected.values { try? FileManager.default.removeItem(at: book.folder) }
+            }
+            /// A new start: the leftovers go, and the changed books come back, as far as the Mac's count lets them.
+            func start() {
+                sessions = TemporaryBookSessions()
+                TemporaryBook.waitForRemovals()
+                TemporaryBookSessions.clearLeftovers(madeBefore: .distantFuture)
+                for (id, book) in expected where !book.isChanged {
+                    gone.append(book.folder)
+                    expected[id] = nil
+                }
+                let names = Set(expected.values.map(\.folder.lastPathComponent))
+                let owners = TemporaryBookSessions.changedBooksLeft().filter {
+                    names.contains($0.imported.book.home.directory?.lastPathComponent ?? "")
+                }
+                let back = Set(sessions.takeBack(owners))
+                for (id, book) in expected {
+                    let comes = ThisDevice.isPhone || book.tries < TemporaryBookSessions.reopeningLimit
+                    XCTAssertEqual(back.contains(id), comes, "round \(round): \(log)")
+                    expected[id]?.isOpen = comes
+                    if comes, !ThisDevice.isPhone { expected[id]?.tries += 1 }
+                }
+            }
+
+            for _ in 0..<Int.random(in: 6...14, using: &random) {
+                let open = expected.filter { $0.value.isOpen }.keys.sorted { $0.uuidString < $1.uuidString }
+                let chosen = open.randomElement(using: &random)
+                switch Int.random(in: 0..<6, using: &random) {
+                case 0:
+                    made += 1
+                    let owner = try TemporaryBook.make(from: note("Round \(round) Book \(made).txt"))
+                    let folder = try directory(of: owner.imported.book)
+                    expected[try XCTUnwrap(sessions.begin(owner))] = ExpectedBook(folder: folder)
+                    log.append("made")
+                case 1:
+                    guard let chosen, let library = sessions.library(ofBook: chosen) else { continue }
+                    XCTAssertTrue(library.addBookmark(bookID: chosen, chapterIndex: 0, characterOffset: made))
+                    try library.home.waitForSaves()
+                    expected[chosen]?.isChanged = true
+                    log.append("changed")
+                case 2:
+                    guard let chosen, let book = expected[chosen] else { continue }
+                    let asked = sessions.readerClosedAskingAfterwards(ofBook: chosen)
+                    XCTAssertEqual(asked?.id, book.isChanged ? chosen : nil, "round \(round): \(log)")
+                    if !book.isChanged {
+                        gone.append(book.folder)
+                        expected[chosen] = nil
+                    }
+                    log.append("closed")
+                case 3:
+                    guard let chosen, let book = expected[chosen] else { continue }
+                    sessions.end(chosen)
+                    gone.append(book.folder)
+                    expected[chosen] = nil
+                    log.append("deleted")
+                case 4:
+                    log.append("ended without a word")
+                    start()
+                default:
+                    log.append("ended cleanly")
+                    sessions.endForTermination()
+                    // What stays in the registry saw a clean end, and the Mac's count of it begins anew.
+                    for (id, book) in expected where book.isOpen && book.isChanged { expected[id]?.tries = 0 }
+                    start()
+                }
+
+                TemporaryBook.waitForRemovals()
+                for folder in gone { XCTAssertFalse(isThere(folder), "round \(round): \(log)") }
+                XCTAssertEqual(sessions.bookIDs, Set(expected.filter { $0.value.isOpen }.keys), "round \(round): \(log)")
+                for (id, book) in expected {
+                    XCTAssertTrue(isThere(book.folder.appendingPathComponent("Book.tmb")), "round \(round): \(log)")
+                    let mark = book.folder.appendingPathComponent(TemporaryBookSessions.changedMarkName)
+                    XCTAssertEqual(isThere(mark), book.isChanged, "round \(round): \(log)")
+                    XCTAssertEqual(sessions.isChanged(id), book.isChanged && book.isOpen, "round \(round): \(log)")
+                }
+            }
+        }
+    }
 }
