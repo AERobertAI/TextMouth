@@ -1289,6 +1289,7 @@ extension LibraryViewModel {
                 try FileImportService.importTMBPackageWithReport(from: package, observer: observer)
             }
         } catch {
+            // A save of the private book failed: a copy made now could lack what the listener did last.
             copied = .failure(error)
         }
         guard case .success(let imported) = copied else {
@@ -1296,7 +1297,7 @@ extension LibraryViewModel {
             return false
         }
         let listed: Result<Book, Error> = await withCheckedContinuation { continuation in
-            addAuthoredBook(imported.book, request: ImportRequest()) { continuation.resume(returning: $0) }
+            _ = addAuthoredBook(imported.book, request: ImportRequest()) { continuation.resume(returning: $0) }
         }
         guard case .success(let saved) = listed else {
             if case .failure(let error) = listed { presentImportError(error) }
