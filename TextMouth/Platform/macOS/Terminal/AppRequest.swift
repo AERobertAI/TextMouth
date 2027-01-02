@@ -15,7 +15,10 @@ enum AppRequest: Codable, Equatable, Sendable {
     /// Whether the app does something once it has this. If its answer is
     /// lost then, nobody knows whether it did.
     var changesLibrary: Bool {
-        if case .removeBook = self { true } else { false }
+        switch self {
+        case .removeBook: true
+        case .findBooks, .offerRemoval: false
+        }
     }
 }
 
@@ -28,6 +31,8 @@ enum AppAnswer: Codable, Equatable, Sendable {
     /// The book is out of the library and the disk agrees: what became of
     /// its files, and the report in the app's words.
     case removed(RemovalMode, report: String)
+    /// The import begins, or waits for its turn. `ImportNews` follows.
+    case importing
     /// Nothing was done, and why.
     case refused(AppRefusal)
     /// Nothing was done, since the app can't answer yet: ask again.
@@ -98,7 +103,7 @@ struct RemovalOffer: Codable, Equatable, Sendable {
     let question: String
 }
 
-/// Why the app did nothing, or not all of it.
+/// Why the app, or an import, did nothing, or not all of it.
 struct AppRefusal: Error, Codable, Equatable, Sendable {
     /// What a script goes by. The names stay as they are.
     enum Code: String, Codable, Sendable {
@@ -116,8 +121,19 @@ struct AppRefusal: Error, Codable, Equatable, Sendable {
         /// without the book couldn't be saved.
         case notSaved = "not-saved"
         /// The files couldn't be moved or deleted, or weren't seen where they
-        /// should be afterwards, and the book is still in the library.
+        /// should be afterwards, and the book is still in the library. Or a
+        /// file couldn't be imported.
         case failed
+        /// The library has no folder of that name.
+        case noFolder = "no-folder"
+        /// The library has the book already.
+        case inLibrary = "in-library"
+        /// The import's question got no answer.
+        case declined
+        /// The import was cancelled, here or in the app.
+        case cancelled
+        /// The book came in, but not all that its file holds.
+        case incomplete
     }
 
     let code: Code
