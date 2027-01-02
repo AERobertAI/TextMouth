@@ -38,12 +38,14 @@ extension FileImportService {
     /// Anything that keeps the narration from being read, copied, converted,
     /// or played, a reference out of the book included, leaves the book to
     /// be imported as its text, with the reason told and logged: the text is
-    /// whole without its audio.
+    /// whole without its audio. Not for a reload, which comes here only for an
+    /// audiobook: no text can take its place, and the listener hears why.
     ///
     /// Cancel is heard only while the audio is converted, where the overlay
     /// says that it stops the book; at every other step it says that the
     /// import stops after this book (`ImportProgress`).
-    /// - Throws: `ImportCancelled`, and no other error.
+    /// - Throws: `ImportCancelled`, and for a reload what kept the narration
+    ///   from being used.
     static func importNarration(of epub: NarratedEPUB, run: inout ImportRun) throws -> NarrationImport {
         let title = epub.metadata.title
         do {
@@ -71,6 +73,7 @@ extension FileImportService {
         } catch {
             let failure = ImportFailure(fileName: run.fileName, step: run.step, underlying: error)
             DiagnosticLog.event(.import, "EPUB_NARRATION_UNUSED: \(title): \(failure.logReason)")
+            if epub.web?.isReload == true { throw error }
             // The text's package holds the EPUB whole, its audio included, so
             // what the conversion of that audio lost is not lost to the book.
             run.lacksSound = false
