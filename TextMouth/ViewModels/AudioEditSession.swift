@@ -215,7 +215,7 @@ final class AudioEditSession: ObservableObject {
                 do {
                     try await session.save()
                 } catch {
-                    DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(book.title): the save left unfinished couldn't be finished (\(AudioEditorLauncher.describe(error)))")
+                    DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(book.diagnosticTitle): the save left unfinished couldn't be finished (\(AudioEditorLauncher.describe(error)))")
                 }
             }
             return session
@@ -477,7 +477,7 @@ final class AudioEditSession: ObservableObject {
             } catch {
                 // Described by kind, as the editor's other lines are, never
                 // by the markers' names.
-                let title = library?.bookByID(bookID)?.title ?? bookID.uuidString
+                let title = library?.bookByID(bookID)?.diagnosticTitle ?? bookID.logTag
                 DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(title): the markers couldn't be kept (\(AudioEditorLauncher.describe(error)))")
                 // If this was the last request, put back what the preview
                 // actually has. End the write first so showing those
@@ -656,15 +656,17 @@ final class AudioEditSession: ObservableObject {
         try Task.checkCancellation()
         try BookExportService.verifyIdentity(at: folder, made: owner)
         try BookExportService.requireUnusedName(at: written)
-        let outcome = try await AudioEditRenderer.render(
-            timeline,
-            sources: sources,
-            to: written,
-            format: format.renderFormat,
-            metadata: AudioRenderMetadata(title: book.title, author: book.author, cover: cover),
-            ffmpeg: ffmpeg,
-            progress: progress
-        )
+        let outcome = try await book.withAsyncBookLogging {
+            try await AudioEditRenderer.render(
+                timeline,
+                sources: sources,
+                to: written,
+                format: format.renderFormat,
+                metadata: AudioRenderMetadata(title: book.title, author: book.author, cover: cover),
+                ffmpeg: ffmpeg,
+                progress: progress
+            )
+        }
         // The iPhone's file provider can block a coordinated copy. Keep
         // the main actor free, and forward cancellation through the wait.
         let cancellation = BookExportCancellation()

@@ -143,7 +143,7 @@ enum NarratedPlaces {
         let search = Search(narration: narration, oldText: oldText, oldIndex: oldText?.contentIndex ?? oldIndex)
         let found = try search.spots(of: PlaceRelocator.Places(position: saved.position, bookmarks: marks))
         if found.counts.anythingMoved {
-            DiagnosticLog.event(.storage, found.counts.logLine(title: existing.title))
+            DiagnosticLog.event(.storage, found.counts.logLine(title: existing.diagnosticTitle))
         }
 
         let edition = narration.edition

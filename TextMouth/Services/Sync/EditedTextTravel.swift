@@ -284,13 +284,13 @@ enum EditedTextTravel {
         ).found
         if case .adopted(let edit) = found {
             // The title only, never text.
-            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) took the text edited on another device") // l10n: no (debug log text)
+            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.diagnosticTitle) took the text edited on another device") // l10n: no (debug log text)
             return .taken(committed: edit.committed, movedPlaces: edit.movedPlaces, keptCopy: keptCopy)
         }
         // A first reading removes only the file we just wrote.
         before.putBack(overDigest: access.hasher.digestOfData(newBytes), of: book, logTag: "SYNC_RUN") // l10n: no (debug log)
         if case .inCloud = found { return .waits }
-        DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own text; the text edited on another device was not taken") // l10n: no (debug log text)
+        DiagnosticLog.event(.storage, "SYNC_RUN: \(book.diagnosticTitle) keeps its own text; the text edited on another device was not taken") // l10n: no (debug log text)
         return .refused
     }
 }

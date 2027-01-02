@@ -145,14 +145,16 @@ enum BookContentAnalysisService {
                 // A damaged archive, which an import refuses and the
                 // generation above did, is read as far as it goes (B76).
                 let content = try ArchiveListing.$isEnforced.withValue(false) {
-                    try readingAsRecorded(book) {
-                        try BookParser.parse(
-                            url: url, format: book.format, brailleTable: book.brailleTable,
-                            brailleTableVersion: book.brailleTableVersion,
-                            brailleFileCode: book.brailleFileCodeForReading(),
-                            encodingPolicy: book.recordedTextEncodingRecord().policy,
-                            htmlArticle: book.htmlArticleRequest
-                        )
+                    try book.withBookLogging {
+                        try readingAsRecorded(book) {
+                            try BookParser.parse(
+                                url: url, format: book.format, brailleTable: book.brailleTable,
+                                brailleTableVersion: book.brailleTableVersion,
+                                brailleFileCode: book.brailleFileCodeForReading(),
+                                encodingPolicy: book.recordedTextEncodingRecord().policy,
+                                htmlArticle: book.htmlArticleRequest
+                            )
+                        }
                     }
                 }
                 let index = content.contentIndex.replacingFormat(book.format)
@@ -712,14 +714,18 @@ enum BookContentAnalysisService {
         )
 
         if isDirectory {
-            let directoryResult = try AsyncBridge.waitForResult(reading: url, timeLimit: AsyncBridge.audioAnalysisTimeLimit) {
-                try await AudioBookParser.parseDirectory(url: url, prober: prober, leavingOut: replaced)
+            let directoryResult = try book.withBookLogging {
+                try AsyncBridge.waitForResult(reading: url, timeLimit: AsyncBridge.audioAnalysisTimeLimit) {
+                    try await AudioBookParser.parseDirectory(url: url, prober: prober, leavingOut: replaced)
+                }
             }
             parsed = (directoryResult.content, directoryResult.filePaths, directoryResult.segments)
         } else {
             let podcastChapters = readingPodcastChapters ? keptPodcastChapters(of: book) : nil
-            let file = try AsyncBridge.waitForResult(reading: url, timeLimit: AsyncBridge.audioAnalysisTimeLimit) {
-                try await AudioBookParser.parseFile(url: url, prober: prober, fallbackChapters: podcastChapters)
+            let file = try book.withBookLogging {
+                try AsyncBridge.waitForResult(reading: url, timeLimit: AsyncBridge.audioAnalysisTimeLimit) {
+                    try await AudioBookParser.parseFile(url: url, prober: prober, fallbackChapters: podcastChapters)
+                }
             }
             if podcastChapters != nil {
                 reportPodcastChapters(of: book, unusedBy: file.chapterSource)

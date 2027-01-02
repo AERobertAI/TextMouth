@@ -61,9 +61,20 @@ extension Book {
     /// An older download being migrated need not have its link yet.
     var feedLogTag: String { feedLink?.logTag ?? id.logTag }
 
-    /// Reader and storage events may name an ordinary book, but a feed
-    /// download uses the same opaque identifier as the episode list.
-    var diagnosticTitle: String { feedLink?.logTag ?? title }
+    /// What the log calls a book it may not name: a feed download by the
+    /// same opaque identifier as the episode list, and a temporary book by
+    /// the start of its ID (FR131). Nil for an ordinary book.
+    var opaqueLogTag: String? { feedLink?.logTag ?? (belongsToSharedLibrary ? nil : id.logTag) }
+
+    /// What a reader's or a storage event calls this book.
+    var diagnosticTitle: String { opaqueLogTag ?? title }
+
+    /// `error` as an event about this book gives it: in `words`, or its own.
+    /// They can hold a file's name, so a book the log may not name has the
+    /// domain and code alone.
+    func loggable(_ error: any Error, as words: @autoclosure () -> String? = nil) -> String {
+        opaqueLogTag == nil ? words() ?? error.localizedDescription : error.logSummary
+    }
 }
 
 // MARK: - Coding

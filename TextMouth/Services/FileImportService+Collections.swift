@@ -163,7 +163,7 @@ struct ArchiveCompanions {
         let isEdited = held.editedText != nil || held.audioTrackSourceHash != held.md5Hash
         guard sameCompanions || isEdited else { return next }
         if !sameCompanions {
-            DiagnosticLog.event(.storage, "\(LibraryViewModel.webReloadKeptLogTag): \(held.title): only its companion files changed, and it is edited")
+            DiagnosticLog.event(.storage, "\(LibraryViewModel.webReloadKeptLogTag): \(held.diagnosticTitle): only its companion files changed, and it is edited")
         }
         throw UnchangedArchiveBook()
     }

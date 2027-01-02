@@ -21,11 +21,11 @@ enum OggConversionWait: Equatable, Sendable {
     /// file changed.
     case bookChanged
 
-    /// A conversion failure can quote the original file. A feed item can
-    /// carry its title in both that file name and the name of the book.
+    /// A conversion failure can quote the original file, whose name can hold
+    /// the title of a book the log may not name.
     func logLine(for book: Book) -> String {
         let reason: String
-        if book.isFeedItem, case .failed = self { reason = "its conversion failed" } // l10n: no (debug log)
+        if book.opaqueLogTag != nil, case .failed = self { reason = "its conversion failed" } // l10n: no (debug log)
         else { reason = logReason }
         return "OGG_CONVERSION_WAITS: \(book.diagnosticTitle): \(reason)"
     }
@@ -471,7 +471,8 @@ extension LibraryViewModel {
         }
         let container = isFolder ? bookURL : bookURL.deletingLastPathComponent()
         let tool = oggConversion.tool
-        let needed = await ImportAudioConverter.estimatedSize(of: found, using: tool.info) + ArchiveLimits.standard.freeSpaceReserve
+        let estimate = await book.withAsyncBookLogging { await ImportAudioConverter.estimatedSize(of: found, using: tool.info) }
+        let needed = estimate + ArchiveLimits.standard.freeSpaceReserve
         if let free = ArchiveLimits.volumeFreeSpace(at: container), free < needed {
             return await wait(.space(needed: needed, free: free), for: book)
         }
@@ -494,13 +495,15 @@ extension LibraryViewModel {
         var renamed: [ImportAudioConverter.Conversion] = []
         var replaced: [ImportAudioConverter.Conversion] = []
         do {
-            renamed = try await ImportAudioConverter.convertEach(takingNames, naming: false, using: tool) { done in
-                Task { @MainActor in progress.reach(done) }
-            }
-            replaced = try await ImportAudioConverter.convertEach(
-                keepingNames, naming: false, using: tool, keepingChapters: true
-            ) { done in
-                Task { @MainActor in progress.reach(takingNames.count + done) }
+            try await book.withAsyncBookLogging {
+                renamed = try await ImportAudioConverter.convertEach(takingNames, naming: false, using: tool) { done in
+                    Task { @MainActor in progress.reach(done) }
+                }
+                replaced = try await ImportAudioConverter.convertEach(
+                    keepingNames, naming: false, using: tool, keepingChapters: true
+                ) { done in
+                    Task { @MainActor in progress.reach(takingNames.count + done) }
+                }
             }
             // The files these were made from go next, and may be the only copies.
             (renamed, replaced) = try await OffMainWork.runThrowing { [renamed, replaced] in
@@ -1011,10 +1014,10 @@ extension LibraryViewModel {
     }
 
     /// `error` as the debug log may give it: a conversion's own words, which
-    /// name files, never paths, or else only its domain and code.
-    /// A feed file's name can reveal the episode's title.
+    /// name files, never paths, or else only its domain and code, which is
+    /// all there is of a book the log may not name.
     nonisolated static func loggable(_ error: Error, for book: Book? = nil) -> String {
-        if book?.isFeedItem == true { return error.logSummary }
+        if book?.opaqueLogTag != nil { return error.logSummary }
         if let failure = error as? ImportAudioConverter.Failure, let words = failure.errorDescription { return words }
         return error.logSummary
     }

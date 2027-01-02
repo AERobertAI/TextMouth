@@ -67,9 +67,10 @@ extension LibraryViewModel {
             do {
                 _ = try await saveAudioEdits(ofBook: save.bookID, audioFile: save.audioFile, timeRoute: save.route)
             } catch {
+                let name = bookByID(save.bookID)?.opaqueLogTag ?? save.audioFile
                 DiagnosticLog.event(
                     .storage,
-                    "AUDIO_EDITS_LEFT_UNFINISHED: \(save.audioFile): a stopped save couldn't be finished (\(AudioEditorLauncher.describe(error)))"
+                    "AUDIO_EDITS_LEFT_UNFINISHED: \(name): a stopped save couldn't be finished (\(AudioEditorLauncher.describe(error)))"
                 )
             }
         }
@@ -203,28 +204,30 @@ extension LibraryViewModel {
         defer { activity.endUse(of: bookID) }
         let saved = try await OffMainWork.runThrowing {
             try StorageBoundary.shared.perform(.audioEditing) { _ in
-                try Self.renderAndAnalyze(
-                    book: book,
-                    place: place,
-                    request: AudioEditBookRender.Request(
-                        package: place.package,
-                        bookFile: place.bookFile,
-                        audioFile: file,
-                        globalPolicy: global,
-                        metadata: metadata,
-                        scratch: try AudioEditScratch.folder(for: bookID, home: book.home),
-                        makeProcessor: makeProcessor,
-                        ffmpeg: engine.ffmpeg,
-                        mayReplace: { !activity.isOpenInReader(bookID) },
-                        move: timeRoute.map { AudioEditHistoryStore.move(of: book, along: $0, in: place.package) },
-                        cancellation: cancellation, expectedClock: sectionClock, expectedManifest: sectionManifest,
-                        expectedEdits: previewedEdits
-                    ),
-                    readsLayout: readsLayout,
-                    exchange: exchange,
-                    now: now,
-                    progress: progress
-                )
+                try book.withBookLogging {
+                    try Self.renderAndAnalyze(
+                        book: book,
+                        place: place,
+                        request: AudioEditBookRender.Request(
+                            package: place.package,
+                            bookFile: place.bookFile,
+                            audioFile: file,
+                            globalPolicy: global,
+                            metadata: metadata,
+                            scratch: try AudioEditScratch.folder(for: bookID, home: book.home),
+                            makeProcessor: makeProcessor,
+                            ffmpeg: engine.ffmpeg,
+                            mayReplace: { !activity.isOpenInReader(bookID) },
+                            move: timeRoute.map { AudioEditHistoryStore.move(of: book, along: $0, in: place.package) },
+                            cancellation: cancellation, expectedClock: sectionClock, expectedManifest: sectionManifest,
+                            expectedEdits: previewedEdits
+                        ),
+                        readsLayout: readsLayout,
+                        exchange: exchange,
+                        now: now,
+                        progress: progress
+                    )
+                }
             }
         }
 
@@ -264,7 +267,7 @@ extension LibraryViewModel {
         AudioEditScratch.remove(for: bookID, home: home)
         DiagnosticLog.event(
             .storage,
-            "AUDIO_EDITS_SAVED: \(updated.title): \(String(format: "%.3f", saved.render.duration)) seconds"
+            "AUDIO_EDITS_SAVED: \(updated.diagnosticTitle): \(String(format: "%.3f", saved.render.duration)) seconds"
                 + (saved.render.replacedFile == nil ? "" : ", written under a new name")
         )
         // The library on the disk names the new file before the old one goes, as
@@ -276,7 +279,7 @@ extension LibraryViewModel {
         if home.saveAndWait(library) {
             await finishSave(saved.render, of: updated, place: place)
         } else {
-            DiagnosticLog.event(.storage, "AUDIO_EDITS_SAVED: \(updated.title): the save stays noted as unfinished until the library can be written")
+            DiagnosticLog.event(.storage, "AUDIO_EDITS_SAVED: \(updated.diagnosticTitle): the save stays noted as unfinished until the library can be written")
         }
         sweepAudioOriginalsInBackground()
         return AudioEditSaveOutcome(
@@ -477,7 +480,7 @@ extension LibraryViewModel {
             }
             DiagnosticLog.event(
                 .storage,
-                "PODCAST_CHAPTERS_SET_ASIDE: \(book.title): the audio was edited, so the podcast's chapters no longer fit it"
+                "PODCAST_CHAPTERS_SET_ASIDE: \(book.diagnosticTitle): the audio was edited, so the podcast's chapters no longer fit it"
             )
         } catch where BookCloudStorageService.isMissingItem(error) {
             return
@@ -487,7 +490,7 @@ extension LibraryViewModel {
             let failure = error as NSError
             DiagnosticLog.event(
                 .storage,
-                "PODCAST_CHAPTERS_LEFT: \(book.title): the audio was edited, but the podcast's chapters "
+                "PODCAST_CHAPTERS_LEFT: \(book.diagnosticTitle): the audio was edited, but the podcast's chapters "
                     + "could not be set aside: error \(failure.code) in \(failure.domain)"
             )
         }
@@ -515,7 +518,7 @@ extension LibraryViewModel {
             if brought {
                 DiagnosticLog.event(
                     .storage,
-                    "PODCAST_CHAPTERS_RESTORED: \(book.title): every edit was undone, so the podcast's chapters fit the audio again"
+                    "PODCAST_CHAPTERS_RESTORED: \(book.diagnosticTitle): every edit was undone, so the podcast's chapters fit the audio again"
                 )
             }
         } catch where BookCloudStorageService.isMissingItem(error) {
@@ -524,7 +527,7 @@ extension LibraryViewModel {
             let failure = error as NSError
             DiagnosticLog.event(
                 .storage,
-                "PODCAST_CHAPTERS_LEFT: \(book.title): every edit was undone, but the podcast's chapters "
+                "PODCAST_CHAPTERS_LEFT: \(book.diagnosticTitle): every edit was undone, but the podcast's chapters "
                     + "could not be brought back: error \(failure.code) in \(failure.domain)"
             )
         }
@@ -556,7 +559,7 @@ extension LibraryViewModel {
         guard let route, let previous else {
             DiagnosticLog.event(
                 .storage,
-                "AUDIO_EDITS_SAVED: \(book.title): the bookmarks and the reading position stay where they were, "
+                "AUDIO_EDITS_SAVED: \(book.diagnosticTitle): the bookmarks and the reading position stay where they were, "
                     + (route == nil ? "as how the edits moved the sound isn't known" : "as the book's chapters couldn't be read before the save")
             )
             return
@@ -596,7 +599,7 @@ extension LibraryViewModel {
                     guard (try? StoredBookRecord.read(from: package))?.info.metadata.originalFileName == expected else {
                         DiagnosticLog.event(
                             .storage,
-                            "AUDIO_EDITS_SAVED: \(book.title): the replaced audio file stays until the book's record names its new file"
+                            "AUDIO_EDITS_SAVED: \(book.diagnosticTitle): the replaced audio file stays until the book's record names its new file"
                         )
                         return
                     }
@@ -618,7 +621,7 @@ extension LibraryViewModel {
                     let failure = error as NSError
                     DiagnosticLog.event(
                         .storage,
-                        "AUDIO_EDITS_SAVED: \(book.title): the history keeps the save as unfinished: error \(failure.code) in \(failure.domain)"
+                        "AUDIO_EDITS_SAVED: \(book.diagnosticTitle): the history keeps the save as unfinished: error \(failure.code) in \(failure.domain)"
                     )
                 }
             }

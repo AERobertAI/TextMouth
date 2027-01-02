@@ -429,10 +429,10 @@ final class PlaceSnapshotTests: XCTestCase {
         let episode = FeedBookLink(feedID: UUID(), itemID: "https://example.org/private-record")
         let revised = kept.markdown.replacingOccurrences(of: "The parish records listed", with: "A correction. The parish records listed")
         let text = parse(revised, title: kept.title)
-        let moved = try XCTUnwrap(kept.snapshot.movePlaces(to: text, episode: episode))
+        let moved = try XCTUnwrap(kept.snapshot.movePlaces(to: text, logTag: episode.logTag))
         XCTAssertNotEqual(moved.moved.bookmarks.first?.characterOffset, moved.original.bookmarks.first?.characterOffset)
         try FileManager.default.removeItem(at: kept.snapshot.folder.appendingPathComponent("content.md"))
-        XCTAssertNil(kept.snapshot.movePlaces(to: text, episode: episode))
+        XCTAssertNil(kept.snapshot.movePlaces(to: text, logTag: episode.logTag))
         for tag in ["PLACES_RELOCATED", "PLACES_NOT_MOVED"] {
             XCTAssertEqual(logLineCount("\(tag): \(episode.logTag):"), 1)
             XCTAssertEqual(logLineCount("\(tag): \(kept.title):"), 0)

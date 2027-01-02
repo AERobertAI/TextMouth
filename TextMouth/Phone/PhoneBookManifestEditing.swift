@@ -319,7 +319,7 @@ final class PhoneBookManifestEditing {
                 return true
             } catch {
                 // The tag of every manifest write that fails.
-                DiagnosticLog.event(.storage, "MANIFEST_NOT_WRITTEN: \(book.title): \(error.localizedDescription)")
+                DiagnosticLog.event(.storage, "MANIFEST_NOT_WRITTEN: \(book.diagnosticTitle): \(book.loggable(error))")
                 return false
             }
         }

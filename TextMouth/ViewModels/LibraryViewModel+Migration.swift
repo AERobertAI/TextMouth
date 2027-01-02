@@ -1668,7 +1668,7 @@ extension LibraryViewModel {
         HeldTextReadings.remove(book.id, home: book.home)
         if let replacedTextCopy {
             // The text read over is beside the new one, under this name.
-            DiagnosticLog.event(.storage, "PAGES_REPLACED_TEXT: \(book.title); kept as \(replacedTextCopy.lastPathComponent)")
+            DiagnosticLog.event(.storage, "PAGES_REPLACED_TEXT: \(book.diagnosticTitle); kept as \(replacedTextCopy.lastPathComponent)")
             pages?.record(.replacedText)
         } else {
             // A run for the pages that failed gave none (PG16).
@@ -1876,7 +1876,7 @@ extension LibraryViewModel {
             if let lettersToLose {
                 let lost = EquationSource.letters(ofStoredText: text) - EquationSource.letters(ofStoredText: new.markdown)
                 if lost > lettersToLose {
-                    DiagnosticLog.event(.storage, "PAGES_LONGER_TEXT_KEPT: \(book.title); \(lost) letters fewer, expected \(lettersToLose)")
+                    DiagnosticLog.event(.storage, "PAGES_LONGER_TEXT_KEPT: \(book.diagnosticTitle); \(lost) letters fewer, expected \(lettersToLose)")
                     return .writtenWithPages
                 }
             }
@@ -1942,7 +1942,7 @@ extension LibraryViewModel {
     nonisolated private static func logCheckDeferred(of book: Book) {
         DiagnosticLog.event(
             .storage,
-            "PAGES_DEFERRED: \(book.title): its pages could not be read to check its text; it is checked again at the next launch"
+            "PAGES_DEFERRED: \(book.diagnosticTitle): its pages could not be read to check its text; it is checked again at the next launch"
         )
     }
 
@@ -1994,7 +1994,7 @@ extension LibraryViewModel {
     /// since the text was changed: one `PAGES_SKIPPED_CHANGED_TEXT` line
     /// naming the title only, never text.
     nonisolated private static func logChangedTextKept(of book: Book) {
-        DiagnosticLog.event(.storage, "PAGES_SKIPPED_CHANGED_TEXT: \(book.title)")
+        DiagnosticLog.event(.storage, "PAGES_SKIPPED_CHANGED_TEXT: \(book.diagnosticTitle)")
     }
 
     /// The summary of `book` once its content.md, kept as it is, is indexed

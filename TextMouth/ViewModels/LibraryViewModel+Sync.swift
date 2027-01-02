@@ -899,7 +899,7 @@ extension LibraryViewModel: SyncLibraryHost {
             return .landed
         case .failure(let reason):
             // The title only, never text: the reason is the listener's own sentence of the refusal.
-            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.title) keeps its own reading\(lasts ? "" : " for now"); another device's \(update.name) was not taken (\(reason))") // l10n: no (debug log text)
+            DiagnosticLog.event(.storage, "SYNC_RUN: \(book.diagnosticTitle) keeps its own reading\(lasts ? "" : " for now"); another device's \(update.name) was not taken (\(reason))") // l10n: no (debug log text)
             return lasts ? .left : .failed
         }
     }

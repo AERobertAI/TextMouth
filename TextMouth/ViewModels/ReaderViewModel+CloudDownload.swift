@@ -796,7 +796,7 @@ extension ReaderViewModel {
         cloudServices.states.record(.downloadFailed(explanation), for: book.id)
         DiagnosticLog.event(
             .storage,
-            "READER_DOWNLOAD_FAILED: \(book.cloudLogName)\(Self.logSuffix(for: purpose)): \(book.isFeedItem ? error.logSummary : cloudError.logReason)"
+            "READER_DOWNLOAD_FAILED: \(book.cloudLogName)\(Self.logSuffix(for: purpose)): \(book.loggable(error, as: cloudError.logReason))"
         )
         switch purpose {
         case .opening where !isAudioBook:

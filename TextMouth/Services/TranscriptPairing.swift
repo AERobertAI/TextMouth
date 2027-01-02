@@ -254,7 +254,7 @@ enum TranscriptPairing: Sendable, Equatable {
         for (file, refusal) in setAside {
             DiagnosticLog.event(
                 .import,
-                "TRANSCRIPT_FOUND_AT_IMPORT_REFUSED: \(staged.title): \(file.name): \(refusal.logReason)"
+                "TRANSCRIPT_FOUND_AT_IMPORT_REFUSED: \(staged.diagnosticTitle): \(file.name): \(refusal.logReason)"
             )
         }
         return FileImportService.joinedNotices(
@@ -345,7 +345,7 @@ enum TranscriptPairing: Sendable, Equatable {
             try TranscriptStore.write(transcript, into: staged.tmbDirectory)
             DiagnosticLog.event(
                 .import,
-                "TRANSCRIPT_FOUND_AT_IMPORT: \(staged.title): \(kept.count) of \(plan.files.count) tracks' transcripts attached"
+                "TRANSCRIPT_FOUND_AT_IMPORT: \(staged.diagnosticTitle): \(kept.count) of \(plan.files.count) tracks' transcripts attached"
             )
         } catch {
             // A transcript that cannot be made or written attaches none of

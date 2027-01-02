@@ -1388,21 +1388,26 @@ final class BookExportModel: ObservableObject, Identifiable {
             // The scratch folders an earlier run of the app left (the iPhone's; the Mac has none to sweep).
             delivery.removeStaleScratchFolders()
             let offers = books.map { BookExportService.offer(for: $0, access: access) }
-            return BookExportService.export(
-                offers,
-                kinds: kinds,
-                conversions: conversions,
-                to: folder,
-                access: access,
-                cancellation: cancellation,
-                progress: { done, total in show(BookExportProgress(done: done, total: total)) },
-                chapters: show,
-                speech: speech,
-                delivery: delivery,
-                memoryGuard: memoryGuard,
-                askAboutDeepChapters: askAboutDeepChapters,
-                asOffered: listed
-            )
+            let export = {
+                BookExportService.export(
+                    offers,
+                    kinds: kinds,
+                    conversions: conversions,
+                    to: folder,
+                    access: access,
+                    cancellation: cancellation,
+                    progress: { done, total in show(BookExportProgress(done: done, total: total)) },
+                    chapters: show,
+                    speech: speech,
+                    delivery: delivery,
+                    memoryGuard: memoryGuard,
+                    askAboutDeepChapters: askAboutDeepChapters,
+                    asOffered: listed
+                )
+            }
+            // The files are named for their book. A temporary one is always exported by itself.
+            guard let own = books.first, !own.belongsToSharedLibrary else { return export() }
+            return own.withBookLogging(export)
         }
         if let underWay {
             speechExportsUnderWay.ended(underWay)

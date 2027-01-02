@@ -263,7 +263,7 @@ struct RereadJournal: Sendable {
         } catch {
             let failure = error as NSError
             DiagnosticLog.event(
-                .storage, "\(Self.logTag): \(book.feedLink?.logTag ?? record.title): not put back, error \(failure.code) in \(failure.domain)"
+                .storage, "\(Self.logTag): \(book.diagnosticTitle): not put back, error \(failure.code) in \(failure.domain)"
             )
             return .left
         }
@@ -274,7 +274,7 @@ struct RereadJournal: Sendable {
         book.home.readingTexts().remove(bookID: record.bookID)
         finish()
         DiagnosticLog.event(
-            .storage, "\(Self.logTag): \(book.feedLink?.logTag ?? record.title): a re-read was stopped before its record was written; the text is as it was before it"
+            .storage, "\(Self.logTag): \(book.diagnosticTitle): a re-read was stopped before its record was written; the text is as it was before it"
         )
         return .putBack
     }

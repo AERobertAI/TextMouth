@@ -149,7 +149,7 @@ extension AudioEditorModel {
             await reloadPreview(ifChangedSince: known)
             return false
         } catch {
-            DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the edits couldn't be saved (\(AudioEditorLauncher.describe(error)))")
+            DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(logName): the edits couldn't be saved (\(AudioEditorLauncher.describe(error)))")
             endProgress(success: false)
             announce(AudioEditorWording.saveFailed(error.localizedDescription))
             await reloadPreview(ifChangedSince: known)
@@ -209,7 +209,7 @@ extension AudioEditorModel {
             let exported = exportLabelsIfAsked(beside: url)
             announce(AudioEditorWording.reporting(outcome.chapterLoss, markers: session.timeline.chapters.count, result: exported))
         } catch {
-            DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the audio couldn't be exported (\(AudioEditorLauncher.describe(error)))")
+            DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(logName): the audio couldn't be exported (\(AudioEditorLauncher.describe(error)))")
             endProgress(success: false)
             announce(AudioEditorWording.exportFailed(error.localizedDescription))
         }
@@ -228,7 +228,7 @@ extension AudioEditorModel {
             let labels = try exportLabels(beside: url)
             return AudioEditorWording.exported(file: exported, labels: labels.lastPathComponent)
         } catch {
-            DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the labels couldn't be exported (\(AudioEditorLauncher.describe(error)))")
+            DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(logName): the labels couldn't be exported (\(AudioEditorLauncher.describe(error)))")
             return AudioEditorWording.exported(file: exported, labelsFailed: error.localizedDescription)
         }
     }

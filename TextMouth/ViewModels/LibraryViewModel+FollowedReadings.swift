@@ -293,7 +293,7 @@ extension LibraryViewModel {
         case .failure where hasNoNames:
             return .unconcerned
         case .failure(let reason):
-            DiagnosticLog.event(.storage, "\(choice.logTag): \(book.title): not read again (\(reason))") // l10n: no (debug log text)
+            DiagnosticLog.event(.storage, "\(choice.logTag): \(book.diagnosticTitle): not read again (\(reason))") // l10n: no (debug log text)
             // A save between the first check and the write is kept for
             // good, just as one already here is. Never queue it as damage.
             if isRefused, await OffMainWork.run({ (try? Self.hasEditedText(book, access: access)) == true }) {

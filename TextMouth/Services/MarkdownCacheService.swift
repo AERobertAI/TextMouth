@@ -205,10 +205,10 @@ enum MarkdownCacheService {
             guard book.holdsPlacesToMove, previous?.text.keptBytes != bytes else { return nil }
             guard let snapshot else { throw RereadJournal.NotBegun() }
             if checksPDFPlaces {
-                return try snapshot.movingPrintedPDFPlaces(to: content, isFeedItem: book.isFeedItem)
+                return try snapshot.movingPrintedPDFPlaces(to: content, logTag: book.opaqueLogTag)
             }
             do {
-                return try snapshot.movingPlaces(to: content, episode: book.feedLink)
+                return try snapshot.movingPlaces(to: content, logTag: book.opaqueLogTag)
             } catch {
                 throw RereadJournal.NotBegun()
             }
@@ -713,7 +713,7 @@ enum MarkdownCacheService {
         logIncompleteContent(extracted.report, of: book)
         // A verified write already moved these. An ordinary rebuild
         // can go ahead even if the old text is unavailable.
-        if !followsSwitch { movedPlaces = snapshot?.movePlaces(to: content, episode: book.feedLink) }
+        if !followsSwitch { movedPlaces = snapshot?.movePlaces(to: content, logTag: book.opaqueLogTag) }
         // A run for the pages that failed records no pages as read (PG16),
         // and neither do pictures or a PDF of which a page keeps its earlier
         // text (B56, B225), nor a reading that recognition stopped in (B252).
@@ -790,15 +790,17 @@ enum MarkdownCacheService {
         var result = try PictureMarkdown.$includeNames.withValue(names) {
             try MarginReading.$current.withValue(book.marginReadingForReading()) {
                 try TableExtraction.$current.withValue(tables) {
-                    try extractCache(
-                        from: URL(fileURLWithPath: book.filePath), format: book.format, brailleTable: book.brailleTable,
-                        brailleTableVersion: book.brailleTableVersion,
-                        brailleFileCode: brailleFileCode(of: book, decidingEncoding: decidingEncoding),
-                        encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding),
-                        includesPages: includesPages, kindleHalf: kindleHalf,
-                        pictureDescriptions: descriptions, htmlArticle: book.htmlArticleRequest,
-                        earlierRecognizedText: earlierRecognizedText, gradedBraille: gradedBraille
-                    )
+                    try book.withBookLogging {
+                        try extractCache(
+                            from: URL(fileURLWithPath: book.filePath), format: book.format, brailleTable: book.brailleTable,
+                            brailleTableVersion: book.brailleTableVersion,
+                            brailleFileCode: brailleFileCode(of: book, decidingEncoding: decidingEncoding),
+                            encodingPolicy: encodingPolicy(of: book, decidingEncoding: decidingEncoding),
+                            includesPages: includesPages, kindleHalf: kindleHalf,
+                            pictureDescriptions: descriptions, htmlArticle: book.htmlArticleRequest,
+                            earlierRecognizedText: earlierRecognizedText, gradedBraille: gradedBraille
+                        )
+                    }
                 }
             }
         }
@@ -807,7 +809,7 @@ enum MarkdownCacheService {
         // text. Weave before counting the pictures still without words.
         if let descriptions, !descriptions.pictures.isEmpty, book.format != .epub, book.format != .fictionBook,
            let open = book.format.pictureReader {
-            let source = try open(book.bookFileURL)
+            let source = try book.withBookLogging { try open(book.bookFileURL) }
             // An explicit later Redo or a first reading of a synced book
             // has new page markers. Match descriptions to those pages too.
             let pages = includesPages ? source as? any PagePictureSource : nil
@@ -1077,7 +1079,7 @@ enum MarkdownCacheService {
             )
             return try PlaceSnapshot.keep(textAt: cacheURL, record: record, in: book.home.localFolder(MachineLocalPaths.placeSnapshots))
         } catch {
-            DiagnosticLog.event(.storage, "PLACES_NOT_KEPT: \(book.diagnosticTitle): \(book.isFeedItem ? error.logSummary : error.localizedDescription)")
+            DiagnosticLog.event(.storage, "PLACES_NOT_KEPT: \(book.diagnosticTitle): \(book.loggable(error))")
             return nil
         }
     }
@@ -1302,8 +1304,9 @@ enum MarkdownCacheService {
     /// Record the same line with a `reason` in words, as the pass that reads
     /// the library's books again gives one.
     static func logGenerationFailure(_ reason: String, for book: Book) {
-        // DiagnosticLog.policed flattens newlines in both the title and the reason.
-        DiagnosticLog.event(.storage, "TEXT_CACHE_FAILED: \(book.diagnosticTitle): \(reason)")
+        // DiagnosticLog.policed flattens newlines in both the title and the
+        // reason, which can name a file.
+        book.withBookLogging { DiagnosticLog.event(.storage, "TEXT_CACHE_FAILED: \(book.diagnosticTitle): \(reason)") }
     }
 
     /// Record a report that is not complete as one line in the console and
@@ -1312,10 +1315,12 @@ enum MarkdownCacheService {
     /// A complete report records nothing.
     private static func logIncompleteContent(_ report: ExtractionReport, of book: Book) {
         guard !report.isComplete else { return }
-        PackageDamage.log(
-            IncompleteContent(title: book.diagnosticTitle, report: report),
-            tag: "\(book.format.rawValue.uppercased())_INCOMPLETE_CONTENT"
-        )
+        book.withBookLogging {
+            PackageDamage.log(
+                IncompleteContent(title: book.diagnosticTitle, report: report),
+                tag: "\(book.format.rawValue.uppercased())_INCOMPLETE_CONTENT"
+            )
+        }
     }
 
     /// A book whose extraction left part of it out, described for the log line

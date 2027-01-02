@@ -1150,7 +1150,7 @@ extension LibraryViewModel {
     /// the two books have a package each from now on.
     private func removeReplacedPackage(of existing: Book) {
         guard !isPackageNamed(like: existing) else {
-            DiagnosticLog.event(.storage, "DUPLICATE_REPLACED_SHARED: another book uses the old package of \(existing.title), so it stays")
+            DiagnosticLog.event(.storage, "DUPLICATE_REPLACED_SHARED: another book uses the old package of \(existing.diagnosticTitle), so it stays")
             return
         }
         let movesToTrash = removalPreferences.movesToTrash

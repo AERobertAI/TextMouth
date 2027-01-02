@@ -42,19 +42,28 @@ extension Book {
 
     /// A queued diagnostic may outlive its reader. Use the detector's
     /// existing answer without fetching a cloud file just for the log.
+    /// Nothing of a temporary book's words or files goes there (FR131).
     var privateForLogs: Bool {
-        isProtectedForDisplay || (!format.isAudio && UnlockedSources.isUnlocked(bookFileURL))
+        !belongsToSharedLibrary || isProtectedForDisplay || (!format.isAudio && UnlockedSources.isUnlocked(bookFileURL))
     }
 
     /// Cloud progress can precede the first look at the file. Use an ID
     /// for a text book until its format can be checked.
-    var cloudLogName: String { feedLink?.logTag ?? (format.isAudio ? title : id.logTag) }
+    var cloudLogName: String { opaqueLogTag ?? (format.isAudio ? title : id.logTag) }
 
     /// Limit parser details and persistence failures to the affected
     /// book's ID, keeping their full explanation available to the UI.
-    func withBookLogging(_ body: () -> Void) {
-        if privateForLogs { DiagnosticLog.$protectedBookID.withValue(id, operation: body) }
-        else { body() }
+    func withBookLogging<Value>(_ body: () throws -> Value) rethrows -> Value {
+        guard privateForLogs else { return try body() }
+        return try DiagnosticLog.$protectedBookID.withValue(id, operation: body)
+    }
+
+    /// `withBookLogging(_:)` for work that waits, in the caller's isolation.
+    func withAsyncBookLogging<Value>(
+        isolation: isolated (any Actor)? = #isolation, _ body: () async throws -> Value
+    ) async rethrows -> Value {
+        guard privateForLogs else { return try await body() }
+        return try await DiagnosticLog.$protectedBookID.withValue(id, operation: body)
     }
 
     /// The password scheme protecting the book's own file, or nil. Found by

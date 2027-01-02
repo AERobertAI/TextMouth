@@ -401,7 +401,7 @@ extension LibraryViewModel {
             applyTextCacheUpdate(update, atOnce: true)
             // The debug log's lines say what the record now decides, in the
             // choice's own words.
-            for line in Self.rereadLogLines(title: book.title, choice: choice, update: update, keptCopy: keptCopy) {
+            for line in Self.rereadLogLines(title: book.diagnosticTitle, choice: choice, update: update, keptCopy: keptCopy) {
                 DiagnosticLog.event(.storage, line)
             }
             // A reload says what it came to itself, once, with these clauses

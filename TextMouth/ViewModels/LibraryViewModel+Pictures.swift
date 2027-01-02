@@ -275,7 +275,7 @@ extension LibraryViewModel {
             }
             DiagnosticLog.event(
                 .storage,
-                "\(Self.picturesDescribedLogTag): \(book.title): \(saved.describedCount) described, \(outcome.leftCount) left, \(saved.total) in all"
+                "\(Self.picturesDescribedLogTag): \(book.diagnosticTitle): \(saved.describedCount) described, \(outcome.leftCount) left, \(saved.total) in all"
             )
         }
 
@@ -333,9 +333,9 @@ extension LibraryViewModel {
     ) async throws -> PictureDescriber.Outcome {
         guard let open = book.format.pictureReader else { throw CocoaError(.featureUnsupported) }
         let access = MaintenanceFileAccess.live
-        let source = try access.read(book.bookFileURL) { try open(book.bookFileURL) }
+        let source = try book.withBookLogging { try access.read(book.bookFileURL) { try open(book.bookFileURL) } }
         return try await describer.describing(places, beside: existing, preservingOtherDescriptions: preservingOthers, loadingEach: { place in
-            try? access.read(book.bookFileURL) { source.picture(at: place) }
+            book.withBookLogging { try? access.read(book.bookFileURL) { source.picture(at: place) } }
         }, progress: progress)
     }
 
@@ -349,7 +349,7 @@ extension LibraryViewModel {
         return await withTaskCancellationHandler {
             await OffMainWork.run {
                 ImportCancellation.$current.withValue(cancellation) {
-                    readPictureList(of: book, mayRefresh: mayRefresh)
+                    book.withBookLogging { readPictureList(of: book, mayRefresh: mayRefresh) }
                 }
             }
         } onCancel: {

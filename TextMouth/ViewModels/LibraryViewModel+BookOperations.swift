@@ -1051,10 +1051,9 @@ extension LibraryViewModel {
                 if case EPUBParserError.fileNotFound = error { isMissing = true }
                 // The error's domain, code, and description, which names files
                 // by name; the missing file's error would repeat the path.
-                let failure = error as NSError
                 let detail = isMissing
                     ? "the file was not found" // l10n: no (log-only: the debug log's wording)
-                    : "\(failure.logSummary): \(failure.localizedDescription)"
+                    : row.loggable(error, as: "\(error.logSummary): \(error.localizedDescription)")
                 DiagnosticLog.event(
                     .storage,
                     "EPUB_METADATA_WRITE_FAILED: book=\(book.id.logTag) "

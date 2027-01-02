@@ -32,6 +32,9 @@ final class AudioEditorModel: ObservableObject {
     let bookID: UUID
     /// The book's title, as the window names it.
     let bookTitle: String
+    /// What the log calls the book: a temporary one by the start of its ID
+    /// (`Book.diagnosticTitle`).
+    var logName: String { session.home == .shared ? bookTitle : bookID.logTag }
     /// The track's chapter name in a book of several tracks; nil for a book
     /// of one file.
     let trackTitle: String?
@@ -404,7 +407,7 @@ final class AudioEditorModel: ObservableObject {
     /// log, which also gets what the sentence leaves out, such as why an
     /// edit doesn't fit the audio (`AudioEditorLauncher.describe`).
     func announceFailure(_ error: Error) {
-        DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): a command couldn't be carried out (\(AudioEditorLauncher.describe(error)))")
+        DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(logName): a command couldn't be carried out (\(AudioEditorLauncher.describe(error)))")
         announce(error.localizedDescription)
     }
 

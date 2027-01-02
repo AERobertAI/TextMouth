@@ -297,7 +297,7 @@ final class TranscriptionJobCenter: ObservableObject {
                 ending = .finished(wordCount: transcript.wordCount, seconds: Self.seconds(clock.now - started))
             } catch {
                 ending = .ending(for: error)
-                failureLog = book.isFeedItem ? error.logSummary : TranscriptionLog.failureLog(for: error)
+                failureLog = book.loggable(error, as: TranscriptionLog.failureLog(for: error))
             }
             self?.finish(job, ending, of: book, failureLog: failureLog)
         }

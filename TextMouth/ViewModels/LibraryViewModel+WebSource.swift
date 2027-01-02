@@ -585,7 +585,7 @@ extension LibraryViewModel {
         if let reason = outcome.failureMessage {
             return keepCopy(of: book, because: reason, logging: "the new copy could not take its place", host: host, origin: origin) // l10n: no (debug log text)
         }
-        DiagnosticLog.event(.storage, "\(Self.webReloadedLogTag): \(book.title) (\(host)): the changed copy took its place")
+        DiagnosticLog.event(.storage, "\(Self.webReloadedLogTag): \(Self.logName(of: book, from: host)): the changed copy took its place")
         return updated(book, adding: outcome.message)
     }
 
@@ -644,6 +644,12 @@ extension LibraryViewModel {
         return updated(book, adding: clauses)
     }
 
+    /// What the log calls `book`, loaded from `host`, which says as much of
+    /// a book it may not name as its title would.
+    private static func logName(of book: Book, from host: String) -> String {
+        book.opaqueLogTag ?? "\(book.title) (\(host))"
+    }
+
     /// Records that `book`'s copy was kept for `reason`, a sentence, in its
     /// web record, for Book Settings, and in the debug log, as
     /// `logReason` in English; returns the outcome that says so, or the
@@ -661,7 +667,7 @@ extension LibraryViewModel {
                 row.webSource?.failedReloads = failures
             }
         }
-        DiagnosticLog.event(.storage, "\(Self.webReloadKeptLogTag): \(book.title) (\(host)): \(logReason)")
+        DiagnosticLog.event(.storage, "\(Self.webReloadKeptLogTag): \(Self.logName(of: book, from: host)): \(logReason)")
         return .kept(book.awaitsFirstWebLoad ? reason : WebSourceWording.notReloaded(bookTitle: book.title, reason: reason))
     }
 

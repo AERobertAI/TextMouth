@@ -1544,7 +1544,7 @@ final class LibraryCloudCommands {
             guard !Task.isCancelled, !(error is CancellationError) else { return nil }
             let failure = (error as? BookCloudError) ?? .provider(error.localizedDescription)
             let explanation = failure.explanation(in: provider)
-            let reason = book.isFeedItem ? error.logSummary : failure.logReason
+            let reason = book.loggable(error, as: failure.logReason)
             DiagnosticLog.event(.storage, "\(origin.logTags.failed): \(book.cloudLogName): \(reason)")
             ending = .failed(title: book.title, explanation: explanation)
         }
@@ -1692,7 +1692,7 @@ final class LibraryCloudCommands {
             if let failure {
                 let explanation = failure.explanation(in: provider)
                 refused.append((title: book.title, explanation: explanation))
-                let reason = book.isFeedItem ? failure.logSummary : failure.logReason
+                let reason = book.loggable(failure, as: failure.logReason)
                 DiagnosticLog.event(.storage, "REMOVE_DOWNLOAD_REFUSED: \(book.cloudLogName): \(reason)")
             } else {
                 removed.append(book.title)

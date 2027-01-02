@@ -248,42 +248,45 @@ struct PlaceSnapshot: Equatable, Sendable {
     ///   changed, and those must still be written.
     /// - Otherwise the result holds both sets of places and the snapshot,
     ///   which stays until the book's record holds the moved places.
-    /// The episode link is for diagnostics alone. Parsing still needs the
-    /// original title in the snapshot, including after an interrupted move.
-    func movePlaces(to new: DocumentContent, episode: FeedBookLink? = nil) -> MovedPlaces? {
+    /// `logTag` is for diagnostics alone (`Book.opaqueLogTag`). Parsing still
+    /// needs the original title in the snapshot, including after an
+    /// interrupted move.
+    func movePlaces(to new: DocumentContent, logTag: String? = nil) -> MovedPlaces? {
         do {
-            return try movingPlaces(to: new, episode: episode)
+            return try movingPlaces(to: new, logTag: logTag)
         } catch {
             // A text that is there and can't be read now may be readable at
             // the next launch, which finishes the move from it (B253).
             if (try? textBytes()) != nil || MaintenanceFileAccess.live.isGone(textURL) { discard() }
-            let reason = episode == nil ? error.localizedDescription : error.logSummary
-            DiagnosticLog.event(.storage, "PLACES_NOT_MOVED: \(episode?.logTag ?? record.title): \(reason)")
+            let reason = logTag == nil ? error.localizedDescription : error.logSummary
+            DiagnosticLog.event(.storage, "PLACES_NOT_MOVED: \(logName(logTag)): \(reason)")
             return nil
         }
     }
 
+    /// What the log calls the book of this copy, whose title stands in it.
+    private func logName(_ logTag: String?) -> String { logTag ?? record.title }
+
     /// Give a caller that can still cancel the replacement the read error.
     /// A successful move that left the same places still returns nil.
-    func movingPlaces(to new: DocumentContent, episode: FeedBookLink?) throws -> MovedPlaces? {
+    func movingPlaces(to new: DocumentContent, logTag: String?) throws -> MovedPlaces? {
         let outcome = try PlaceRelocator.relocate(record.places, from: { try oldText() }, to: new)
         if outcome.counts.anythingMoved {
-            DiagnosticLog.event(.storage, outcome.counts.logLine(title: episode?.logTag ?? record.title))
+            DiagnosticLog.event(.storage, outcome.counts.logLine(title: logName(logTag)))
         }
         return finishMove(outcome)
     }
 
     /// An automatic PDF upgrade needs both page maps even when the words
     /// at the saved offsets stand. Reuse the old text if the diff needs it.
-    func movingPrintedPDFPlaces(to new: DocumentContent, isFeedItem: Bool) throws -> MovedPlaces? {
+    func movingPrintedPDFPlaces(to new: DocumentContent, logTag: String?) throws -> MovedPlaces? {
         guard let printed = try? oldText() else { throw RereadJournal.NotBegun() }
         let outcome = PlaceRelocator.relocate(record.places, from: { printed }, to: new)
         guard outcome.counts.guessed == 0,
               outcome.places.keepsPrintedWords(of: record.places, from: printed.pages, to: new.pages)
         else { throw MarkdownCacheService.MarkedPDFWordRemoved() }
         if outcome.counts.anythingMoved {
-            // A feed item's title can name a private subscription.
-            DiagnosticLog.event(.storage, outcome.counts.logLine(title: isFeedItem ? "PDF" : record.title))
+            DiagnosticLog.event(.storage, outcome.counts.logLine(title: logName(logTag)))
         }
         return finishMove(outcome)
     }

@@ -173,7 +173,7 @@ enum AudioAnalysisFailures {
         let next = stillStands(for: book, in: folder)
             ? "not analyzed again until its files, TextMouth, or the system change" // l10n: no (debug log text)
             : "analyzed again at the next launch" // l10n: no (debug log text)
-        DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle): \(next): \(book.isFeedItem ? error.logSummary : cause)")
+        DiagnosticLog.event(.storage, "\(tag): \(book.diagnosticTitle): \(next): \(book.loggable(error, as: cause))")
     }
 
     /// Where `book`'s memory is kept.

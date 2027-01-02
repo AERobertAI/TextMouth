@@ -56,12 +56,12 @@ extension LibraryViewModel {
         do {
             row = try SyncPlaceholder.makeWebPackage(for: row, libraryDirectory: libraryDirectory)
         } catch {
-            DiagnosticLog.event(.storage, "\(Self.webBookLostLogTag): \(row.title): its package is gone, and can't be made anew (\(type(of: error)))") // l10n: no (debug log text)
+            DiagnosticLog.event(.storage, "\(Self.webBookLostLogTag): \(row.diagnosticTitle): its package is gone, and can't be made anew (\(type(of: error)))") // l10n: no (debug log text)
             return .unclear
         }
         library.books[index] = row
         LibraryPersistenceService.saveAndWait(library)
-        DiagnosticLog.event(.storage, "\(Self.webBookLostLogTag): \(row.title): its package is gone, so its web address brings it again") // l10n: no (debug log text)
+        DiagnosticLog.event(.storage, "\(Self.webBookLostLogTag): \(row.diagnosticTitle): its package is gone, so its web address brings it again") // l10n: no (debug log text)
         return .atItsAddress
     }
 

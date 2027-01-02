@@ -185,7 +185,7 @@ enum AudioEditorLauncher {
         } catch is CancellationError {
             return .cancelled
         } catch {
-            DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(book.title) could not be opened for editing (\(Self.describe(error)))")
+            DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(book.diagnosticTitle) could not be opened for editing (\(Self.describe(error)))")
             return refuse(AudioEditorWording.openFailed(book: book.title, reason: error.localizedDescription), from: window, services: services, alert: true)
         }
         isOpened = true

@@ -432,7 +432,7 @@ enum DuplicateReplacement {
             return kept
         }
         if outcome.counts.anythingMoved {
-            DiagnosticLog.event(.storage, outcome.counts.logLine(title: existing.title))
+            DiagnosticLog.event(.storage, outcome.counts.logLine(title: existing.diagnosticTitle))
         }
         return outcome.places
     }
@@ -1755,7 +1755,7 @@ enum DuplicateReplacement {
             case .refused(let sentence, _, _):
                 throw Refusal.copyNotReadAgain(sentence)
             case let .readAgain(update, _, keptCopy):
-                for line in LibraryViewModel.rereadLogLines(title: copy.title, choice: choice, update: update, keptCopy: keptCopy) {
+                for line in LibraryViewModel.rereadLogLines(title: copy.diagnosticTitle, choice: choice, update: update, keptCopy: keptCopy) {
                     DiagnosticLog.event(.storage, line)
                 }
                 return update.summary

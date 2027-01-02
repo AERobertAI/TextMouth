@@ -137,7 +137,7 @@ enum BookManifestFile {
                 do {
                     let names = try AudioBookParser.trackPaths(in: folder, scan: .package).map(location.name(ofTrackAt:))
                     try write(generated(for: current, names: names), at: location, of: current.id, sessions: sessions)
-                    DiagnosticLog.event(.storage, "MANIFEST_WRITTEN: \(current.title): \(names.count) track(s), for editing")
+                    DiagnosticLog.event(.storage, "MANIFEST_WRITTEN: \(current.diagnosticTitle): \(names.count) track(s), for editing")
                 } catch {
                     return .failure(.failed(error.localizedDescription))
                 }
@@ -475,7 +475,7 @@ enum BookManifestFile {
                 return written ? .kept : .unchanged
             } catch {
                 if !DatalessFiles.isDownloadRefusal(error) {
-                    DiagnosticLog.event(.storage, "MANIFEST_NOT_WRITTEN: \(current.title): \(error.localizedDescription)")
+                    DiagnosticLog.event(.storage, "MANIFEST_NOT_WRITTEN: \(current.diagnosticTitle): \(current.loggable(error))")
                 }
                 return .waiting
             }
@@ -1234,7 +1234,7 @@ final class BookManifestEditSessions: Sendable {
                 )
             } catch {
                 if !DatalessFiles.isDownloadRefusal(error) {
-                    DiagnosticLog.event(.storage, "MANIFEST_NOT_WRITTEN: \(current.title): \(error.localizedDescription)")
+                    DiagnosticLog.event(.storage, "MANIFEST_NOT_WRITTEN: \(current.diagnosticTitle): \(current.loggable(error))")
                 }
             }
             if didWrite { owed.noteReplaced(old, by: AudioManifest.rowValues(of: current), in: book.id) }
@@ -1270,7 +1270,8 @@ final class BookManifestEditSessions: Sendable {
 
         /// Refuses the edit for `problem`, with one line saying so.
         func refuse(_ problem: String) -> BookManifestEditCheck {
-            DiagnosticLog.event(.storage, "MANIFEST_EDIT_REFUSED: \(book.title): \(problem)")
+            // The problem quotes the manifest and its tracks.
+            book.withBookLogging { DiagnosticLog.event(.storage, "MANIFEST_EDIT_REFUSED: \(book.diagnosticTitle): \(problem)") }
             return .refused(problem: problem, digest: digest)
         }
 
@@ -1325,10 +1326,10 @@ final class BookManifestEditSessions: Sendable {
         }
         DiagnosticLog.event(
             .storage,
-            "MANIFEST_EDIT_ADOPTED: \(book.title): \(index.chapters.count) track(s), \(index.allHeadings.count) heading(s)"
+            "MANIFEST_EDIT_ADOPTED: \(book.diagnosticTitle): \(index.chapters.count) track(s), \(index.allHeadings.count) heading(s)"
         )
         if moved != nil {
-            DiagnosticLog.event(.storage, "PLACES_MOVED: \(book.title): followed their tracks into the edited manifest's order")
+            DiagnosticLog.event(.storage, "PLACES_MOVED: \(book.diagnosticTitle): followed their tracks into the edited manifest's order")
         }
         // A field the manifest is owed keeps the row's value, and so does one it doesn't change: the row may have another by
         // now, from another device.
