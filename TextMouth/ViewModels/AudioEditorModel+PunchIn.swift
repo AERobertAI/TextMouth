@@ -153,14 +153,7 @@ extension AudioEditorModel {
         punchIn = punch
         // Audio that another device has edited meanwhile would refuse the
         // take only once it is spoken, so look before it is (B512).
-        let known = session.timeline
-        do {
-            try await session.catchUp()
-            guard session.timeline == known else { throw AudioEditError.editedElsewhere }
-        } catch {
-            clearPunchIn()
-            return await refuse(error, since: known)
-        }
+        guard await isAudioAsHeard() else { return clearPunchIn() }
         // Clear Selection may have discarded it by now.
         guard punchIn == punch else { return }
         let lead = recorder.announcementLead

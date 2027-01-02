@@ -255,11 +255,12 @@ final class PhoneFormattedFocusWatcher {
 
     /// A page has come in while VoiceOver is outside the text: it takes its place, and VoiceOver is told of it.
     private func pageCameIn() {
-        // The plain text's going tells VoiceOver too, once it has gone.
-        guard isStoodInFor else { return Self.tellOfNewElements() }
         // The last landing told can count as in the text still.
-        apply(presence.land(.outside))
+        if isStoodInFor { apply(presence.land(.outside)) }
+        // Without VoiceOver as well, or the plain text would stand in for this page once VoiceOver comes on.
         pageTakesPlace()
+        // The plain text's going tells VoiceOver too, once it has gone.
+        if !isStoodInFor { Self.tellOfNewElements() }
     }
 
     /// Has VoiceOver list the elements around its place anew. The notice has

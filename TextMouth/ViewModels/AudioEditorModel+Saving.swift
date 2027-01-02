@@ -124,8 +124,8 @@ extension AudioEditorModel {
         let detail = AudioEditorWording.savingDetail(duration, format: format.map(AudioEditorWording.formatName))
             + chapterWarning(for: format)
         let fileBefore = session.audioFile
-        let known = session.timeline
-        let markerCount = known.chapters.count
+        let known = session.list
+        let markerCount = session.timeline.chapters.count
         let cancellation = ImportCancellation()
         if session.timeline.sectionClock != nil { sectionSave = cancellation }
         defer { sectionSave = nil }
@@ -203,6 +203,7 @@ extension AudioEditorModel {
         progress = AudioEditorProgress(title: AudioEditorWording.exportingTitle, detail: detail, fraction: 0)
         sheet = .progress
         announce(detail)
+        let known = session.list
         do {
             let outcome = try await session.export(to: url, as: format, replacing: approved, progress: progressReporter())
             endProgress(success: true)
@@ -212,6 +213,7 @@ extension AudioEditorModel {
             DiagnosticLog.event(.storage, "AUDIO_EDITOR: \(bookTitle): the audio couldn't be exported (\(AudioEditorLauncher.describe(error)))")
             endProgress(success: false)
             announce(AudioEditorWording.exportFailed(error.localizedDescription))
+            await reloadPreview(ifChangedSince: known)
         }
     }
 
@@ -347,7 +349,7 @@ extension AudioEditorModel {
         defer { isWorking = false }
         stopPlayingForEdit()
         let count = session.list.cursor, markersDeleted = markers.count
-        let known = session.timeline
+        let known = session.list
         do {
             let preview = try await session.revertToOriginal(deleting: markers)
             markers = []
