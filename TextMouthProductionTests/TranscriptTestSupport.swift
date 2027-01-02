@@ -134,6 +134,19 @@ enum TranscriptFixtures {
         return transcript
     }
 
+    /// A transcript of `files`, each its path in the book and where it is,
+    /// as they are now, with `text` heard in each. Nothing measures them:
+    /// each is said to play for `duration` milliseconds.
+    static func transcript(of files: [(path: String, url: URL)], saying text: String, duration: Int) throws -> Transcript {
+        var transcript = transcript(files.map { file in
+            (path: file.path, duration: duration, sentences: [sentence(text, from: 0, to: duration - 100)])
+        })
+        for index in files.indices {
+            transcript.files[index].fingerprint = try XCTUnwrap(FileFingerprint(of: files[index].url, hasher: .md5))
+        }
+        return transcript
+    }
+
     /// Two files of invented narration: three sentences in the first and
     /// two in the second, every word timed.
     static var twoFiles: Transcript {

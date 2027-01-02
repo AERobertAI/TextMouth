@@ -6,13 +6,21 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ## 0.6.22 (January <<DAY>>, 2027)
 
+Stats and Storage in Settings open again with VoiceOver on, and every author of a book is kept and can be edited.
+
 Update TextMouth on every device together.
 An earlier version keeps one line of authors: it doesn't get the further authors or the new details you add.
 If you set a password on a book there, details of it that were synced before can stay in the sync folder until a device with 0.6.22 syncs.
 At its first start TextMouth reads the details of EPUB, DAISY, FictionBook, Kindle and braille books once again, to add the authors and details that were left out.
 Your own changes to titles and authors stay.
-It also reads again the books that still hold pronunciation notes, and Word books and OpenDocument spreadsheets where needed.
+It also reads again the text of books that still hold pronunciation notes, of braille books that the cures below change, and, where needed, of Word books and OpenDocument texts and spreadsheets.
 Your places stay.
+
+### Settings
+
+- On the Mac, opening Stats or Storage with VoiceOver on ended TextMouth.
+  The iPhone's screens did not have this fault.
+- In Settings, Storage, VoiceOver reads the Location row once and whole: the library's folder, and whether it is the default location.
 
 ### Books with several authors, and their details
 
@@ -26,18 +34,11 @@ Your places stay.
 - A PEF file keeps its authors in order, even when a name has a comma, and no longer gives the day of the export as its publication date.
 - PEF and DAISY text books keep their language, and a PEF book that names none no longer becomes English.
 
-### Settings
-
-- Opening Stats, or Storage, in Settings on the Mac with VoiceOver on ended TextMouth.
-  Both open now.
-  The iPhone's screens did not have this fault.
-- In Settings, Storage, VoiceOver reads the Location row once and whole: the library's folder, and whether it is the default location.
-
 ### Reading
 
+- An EPUB chapter that TextMouth can't read gives you the text the book offers in its place, instead of being left out without a word.
 - Comics and picture books in EPUB read the text their pages name, once.
   Books already in your library gain it at the next start.
-- An EPUB chapter that TextMouth can't read gives you the text the book offers in its place, instead of being left out without a word.
 - Books no longer read the small pronunciation notes beside Japanese words, or the sentences meant for browsers that can't play a film.
   A text you changed yourself stays as it is; Redo Text Extraction updates it.
 - Hidden headings and pages of a DAISY 2.02 book are out of its contents and Go to Page.
@@ -53,7 +54,6 @@ Your places stay.
 - In braille exports, typed quotation marks turn the right way in American and British, and Italian keeps quotation marks, accented capitals, dashes and the slash in a file path.
   A price in brackets, such as ($5), is right too.
 - Italian books read "così" and "un po' di" correctly, and a blank left margin no longer counts as an indent.
-  Affected books are read again once.
 - In Formatted Text, a press on a picture plays its description, links within a page stay in the book, and text can be copied where the page forbids it.
   A box that scrolls by itself follows the speech, and a table cell merged from an earlier page no longer shifts the others.
 
@@ -70,22 +70,29 @@ Your places stay.
 
 ### Web books, files and transcripts
 
-- Reload from Web keeps your copy when the new Word document, presentation or workbook is damaged, and tells you why.
+- When a book's audio is converted, it keeps its newest transcript: what you edit, clean up, transcribe or sync meanwhile is no longer replaced by the one from before.
+  Undo Cleanup and an open Edit Text go on working afterwards.
+- Reload from Web keeps your copy when the new Word document, presentation, workbook, rich text file, web page or DAISY book is damaged, and tells you why.
 - One web book that can't be reached no longer holds up the others.
 - New captions or page numbers in a web archive now reach your book, unless you edited it.
 - A web book whose address changed on another device is updated again.
 - Word documents from other programs are read with their notes.
-- Hidden groups of rows and columns in OpenDocument spreadsheets are no longer read.
+- Hidden rows and columns in the tables of OpenDocument text documents are no longer read, nor hidden groups of them in spreadsheets.
 - Retranscribe, Replace and Delete Transcript keep a transcript that changed after you were asked, and say so.
 - If you accept several offers to transcribe, each book's sheet opens in turn.
 - When only part of a transcript can be deleted, the reader and the Library show that it is gone.
 - A ZIP with a second transcript of a track, such as a translation, is kept.
 - On the iPhone, a Kindle page file or a WavPack correction file in a ZIP is found even when its capitals differ from the book's.
 - Exporting a Kindle book's original file brings its page file along.
-- An import says how many chapters didn't fit, and keeps the original.
+- An import, or a conversion of a library file under a new name, says how many chapters past 4,096 were left out, and keeps the original.
+- A rich text file, web page or DAISY book that breaks off in the middle now says so when you add it, and your original stays.
+- When a book's new chapters can't be saved, as on a full disk, they are saved with the book's next save instead of being forgotten.
 
 ### Listening
 
+- When AirPods, headphones or a Bluetooth speaker disconnect, a book that was about to play stays quiet until you press Play, even behind another book.
+  It could start on the speaker.
+  On the Mac this is for Bluetooth headphones and speakers.
 - An audiobook no longer falls silent at the end of a file when the system doesn't report the end.
 - A tempo change that gets stuck ends with a message.
 - Stop also ends speech preparation that hadn't begun.
@@ -105,11 +112,11 @@ Your places stay.
 
 ### Recording and audio editing
 
+- Revert keeps your edits and markers if it fails, and says what happened.
 - A punch-in that is interrupted as it starts can be recovered.
 - A recording keeps its markers when its chapter track can't be written.
 - The marker number you hear is the chapter number the saved book uses.
 - Record uses another microphone when the one you chose is gone, and remembers yours.
-- Revert keeps your edits and markers if it fails, and says what happened.
 - Export asks again rather than replace a recording that arrived after you chose the name.
 - The iPhone says whether a save or an export worked, failed or was stopped.
 - Save and Export say how many chapter markers didn't fit into the file.
