@@ -73,6 +73,18 @@ final class AppActionsUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The book never opened:\n\(app.debugDescription)")
     }
 
+    /// Add from URL fetches the page at an address, from the tests' own server, and the page is listed in the Library. No
+    /// sheet comes up for it: the action presses the app's own Add.
+    func testAddFromURLAddsThePageAtAnAddress() async throws {
+        let app = try launchWithTheStandInFeed(episodeSeconds: 1)
+        XCTAssertTrue(app.buttons["Add to Library"].becomesHittable(within: Self.patience), "No Library:\n\(app.debugDescription)")
+        let page = try XCTUnwrap(URL(string: "https://feeds.textmouth.test/hours.html"))
+        _ = try await actions["AddFromURLIntent"].makeIntent(address: page).run()
+        XCTAssertTrue(button(beginning: "Depot hours", in: app).appears(within: Self.patience),
+                      "The page was never listed:\n\(app.debugDescription)")
+        XCTAssertFalse(app.navigationBars["Add from URL"].exists, "The action opened the sheet")
+    }
+
     /// The system starts TextMouth for the action, in the background, and no screen comes up. It starts it as a person's
     /// own app is started, so the library is the simulator's, and empty.
     func testWhereAmIAnswersWithTextMouthNotRunning() async throws {
