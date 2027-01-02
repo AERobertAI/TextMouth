@@ -552,6 +552,37 @@ final class AudioEditorEditingTests: XCTestCase {
 
     // MARK: - Filters
 
+    /// Another Mac saves before a filter's preview, and again while one plays. The first isn't played over a file that nobody
+    /// here has heard, and the audio that comes back after the second is the audio as it is now. Either is said (B512).
+    func testAFiltersPreviewLooksForAnotherMacsSave() async throws {
+        let fixture = try AudioEditorTestBook.ramp(seconds: 6, for: self)
+        fixture.library.audioFilterEngine = { .builtIn }
+        let harness = try await EditorHarness.open(fixture, for: self)
+        let model = harness.model, elsewhere = AudioEditError.editedElsewhere.localizedDescription
+        addTeardownBlock { @MainActor in model.windowClosed() }
+        await model.loadPreview()
+        let louder = AudioFilterPreset(id: UUID(), name: "Louder", chain: "volume=6dB")
+        let saveElsewhere = try await otherMac(beside: harness)
+
+        model.select(AudioTimeRange(start: 2, end: 4))
+        let plays = harness.player.plays
+        try await saveElsewhere()
+        await model.previewFilter(louder, on: .selection)
+        XCTAssertEqual(harness.player.plays, plays, "a filter was played over other sound")
+        XCTAssertNil(model.filterPreview)
+        XCTAssertEqual(model.lastMessage, elsewhere)
+        XCTAssertEqual(harness.player.loadedFrames.last, 56_000)
+
+        model.select(AudioTimeRange(start: 3, end: 5))
+        await model.previewFilter(louder, on: .selection)
+        XCTAssertEqual(harness.player.plays.last, .init(from: 3, until: 5))
+        try await saveElsewhere()
+        harness.player.finishPlaying(at: 5)
+        let isBack = await eventuallyHolds { harness.player.loadedFrames.last == 64_000 && !model.isWorking }
+        XCTAssertTrue(isBack, "\(harness.player.loadedFrames)")
+        XCTAssertEqual(model.lastMessage, elsewhere)
+    }
+
     /// A filter's preview plays the processed stretch without changing the
     /// audio, and the edited audio comes back when it ends; applying it
     /// changes the selection's level alone, keeps it selected, and says so.

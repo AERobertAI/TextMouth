@@ -97,6 +97,7 @@ extension AudioEditorModel {
         guard beginWork() else { return }
         defer { isWorking = false }
         stopPlayingForEdit()
+        guard await isAudioAsHeard() else { return }
         announce(sentence ?? AudioEditorWording.previewingFilter(preset.title))
         do {
             let preview = try await session.makePreview(applying: .filter(chain: preset.chain, range: stretch))
@@ -117,14 +118,24 @@ extension AudioEditorModel {
     }
 
     /// Ends a filter's preview, and gives the player back the edited audio
-    /// at the cursor.
+    /// at the cursor, as it is now: another device can have saved since the
+    /// preview began (B512).
     func endFilterPreview() {
         guard playing == .previewing || filterPreview != nil else { return }
         player.pause()
         playing = .idle
         isPlaying = false
         filterPreview = nil
-        Task { await loadPreview(measuring: false) }
+        Task {
+            // A command under way looks by itself, and nothing may take
+            // edits over beside it.
+            if !isWorking, punchIn == nil {
+                isWorking = true
+                _ = await isAudioAsHeard()
+                isWorking = false
+            }
+            await loadPreview(measuring: false)
+        }
     }
 
     /// Applies `preset` to `target`: the processed selection stays selected,
