@@ -35,8 +35,14 @@ enum FormattedTreeSample {
     /// Every element below `element`, depth first in the tree's order, from one snapshot.
     @MainActor
     static func elements(below element: XCUIElement) throws -> [any XCUIElementSnapshot] {
+        elements(from: try element.snapshot())
+    }
+
+    /// `snapshot` and every element below it, in the same order.
+    @MainActor
+    static func elements(from snapshot: any XCUIElementSnapshot) -> [any XCUIElementSnapshot] {
         var found: [any XCUIElementSnapshot] = []
-        var stack: [any XCUIElementSnapshot] = [try element.snapshot()]
+        var stack = [snapshot]
         while let snapshot = stack.popLast() {
             found.append(snapshot)
             // Pushed last child first, so the first child is read next.

@@ -33,11 +33,12 @@ class RunnerSettingsTests(unittest.TestCase):
                 self.assertEqual(runner_settings.apply(environment, run=recorder, say=lambda _: None), 0)
                 self.assertEqual(recorder.commands, [])
 
-    def test_keyboard_navigation_is_turned_on_for_all_controls_on_a_runner(self):
+    def test_keyboard_navigation_is_on_and_the_crash_dialog_off_on_a_runner(self):
         recorder = Recorder()
         said = []
-        self.assertEqual(runner_settings.apply({"GITHUB_ACTIONS": "true"}, run=recorder, say=said.append), 1)
-        self.assertEqual(recorder.commands, [["defaults", "write", "NSGlobalDomain", "AppleKeyboardUIMode", "-int", "2"]])
+        self.assertEqual(runner_settings.apply({"GITHUB_ACTIONS": "true"}, run=recorder, say=said.append), 2)
+        self.assertEqual(recorder.commands, [["defaults", "write", "NSGlobalDomain", "AppleKeyboardUIMode", "-int", "2"],
+                                             ["defaults", "write", "com.apple.CrashReporter", "DialogType", "-string", "none"]])
         self.assertIn("written", said[0])
 
     def test_a_write_that_fails_is_reported_and_not_counted(self):
@@ -46,7 +47,7 @@ class RunnerSettingsTests(unittest.TestCase):
         self.assertIn("NOT written", said[0])
         self.assertEqual(runner_settings.apply({"GITHUB_ACTIONS": "true"}, run=Recorder(error=OSError("no defaults")),
                                                say=said.append), 0)
-        self.assertIn("no defaults", said[1])
+        self.assertIn("no defaults", said[-1])
 
 
 if __name__ == "__main__":
