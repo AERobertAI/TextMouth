@@ -600,8 +600,9 @@ package enum DAISYParser {
         }
     }
 
-    /// The Markdown with a report of the first content file that broke off, so
-    /// that Add warns of it and Reload keeps an earlier copy, as for Word (B505).
+    /// The Markdown with a report of the first content file that broke off, or
+    /// that a DAISY 2.02 book names and lacks (B514), so that Add warns of it
+    /// and Reload keeps an earlier copy, as for Word (B505).
     package static func extract(from url: URL, includesPages: Bool) throws -> (markdown: String, report: ExtractionReport) {
         var report = ExtractionReport()
         let markdown = try extractMarkdown(from: url, includesPages: includesPages) { problem in
@@ -943,7 +944,9 @@ package enum DAISYParser {
     package static func extractDAISY202Markdown(
         from provider: DAISYFileProvider, includesPages: Bool = true, reportIncompleteContent: (DAISYParserError) -> Void = { _ in }
     ) throws -> String {
-        let (ncc, references, markers) = try navigation202(from: provider, includesPages: includesPages)
+        let (ncc, references, markers, missing) = try navigation202(from: provider, includesPages: includesPages)
+        // The book is read without the text these files lead to (B514).
+        for file in missing { reportIncompleteContent(.malformedXML(file: file, reason: PackageDamage.missingFile)) }
         if !references.isEmpty {
             let markdown = try extractDAISY202Fragments(
                 from: references, provider: provider, includesPages: includesPages, pageMarkers: markers,
@@ -964,10 +967,14 @@ package enum DAISYParser {
     /// The importer and formatted text follow the same headings and SMIL
     /// links (FU55). A page asks only for the text order and checks each
     /// path against its folder before opening it. Its check returns false
-    /// for a missing file and throws for a file it must refuse.
+    /// for a missing file and throws for a file it must refuse. `missing`
+    /// holds the SMIL files that the headings and pages name and the book
+    /// lacks, each once.
     package static func navigation202(
         from provider: DAISYFileProvider, includesPages: Bool, admit: (String) throws -> Bool = { _ in true }
-    ) throws -> (ncc: DAISY202NCCResult, references: [String], markers: [String: [DAISY202PageMarker]]) {
+    ) throws -> (
+        ncc: DAISY202NCCResult, references: [String], markers: [String: [DAISY202PageMarker]], missing: [String]
+    ) {
         // Find ncc.html (case-insensitive)
         let allFiles = provider.listFiles()
         guard let nccPath = nccPath(in: allFiles), try admit(nccPath) else {
@@ -985,6 +992,8 @@ package enum DAISYParser {
         var seenReferences: Set<String> = []
         var smilFiles = DAISY202SMILCache(provider: provider)
         for heading in nccResult.headings {
+            // A heading with no link names no file, and lacks none.
+            guard ParserUtilities.splitFragment(heading.href).path.nonBlank != nil else { continue }
             // Heading href → SMIL file → text content file
             let smilFile = ParserUtilities.resolvedPackagePath(
                 heading.href,
@@ -1013,7 +1022,7 @@ package enum DAISYParser {
             pageMarkers = try pageMarkersByReference(nccResult.pages, nccPath: nccPath, smilFiles: &smilFiles, admit: admit)
         }
 
-        return (nccResult, textReferences, pageMarkers)
+        return (nccResult, textReferences, pageMarkers, smilFiles.missing)
     }
 
     /// The page markers of a DAISY 2.02 book's NCC page entries (PG08), each
@@ -1035,8 +1044,8 @@ package enum DAISYParser {
     ) throws -> [String: [DAISY202PageMarker]] {
         var markers: [String: [DAISY202PageMarker]] = [:]
         for (index, page) in pages.enumerated() {
-            let fragment = ParserUtilities.splitFragment(page.href).fragment
-            guard !fragment.isEmpty else { continue }
+            let (path, fragment) = ParserUtilities.splitFragment(page.href)
+            guard path.nonBlank != nil, !fragment.isEmpty else { continue }
             let smilFile = ParserUtilities.resolvedPackagePath(page.href, relativeTo: nccPath, preserveFragment: false)
             guard let smil = try smilFiles.references(at: smilFile, admit: admit),
                   let source = smil.textReferencesByID[fragment] else { continue }
@@ -1072,6 +1081,8 @@ package enum DAISYParser {
     ///     it leaves its number out too; otherwise it is read as any
     ///     fragment is. A page whose content file is missing is dropped; a
     ///     damaged content file throws.
+    ///   - reportIncompleteContent: told once of each content file that breaks
+    ///     off, is empty, or is missing (B505, B514).
     package static func extractDAISY202Fragments(
         from references: [String],
         provider: DAISYFileProvider,
@@ -1081,6 +1092,7 @@ package enum DAISYParser {
     ) throws -> String {
         var documents: [String: SwiftSoup.Document] = [:]
         var htmlByPath: [String: String] = [:]
+        var unread = Set<String>()
         var text = DAISY202Text()
         var ledger = DAISY202ReadingLedger()
 
@@ -1100,7 +1112,15 @@ package enum DAISYParser {
                 doc = cachedDoc
                 html = cachedHTML
             } else {
-                guard let data = try provider.readFileIfPresent(at: split.path), !data.isEmpty else { continue }
+                let stored = try provider.readFileIfPresent(at: split.path)
+                guard let data = stored, !data.isEmpty else {
+                    // Many references lead to one file: it is told once (B514).
+                    if unread.insert(split.path).inserted {
+                        let reason = stored == nil ? PackageDamage.missingFile : "the file is empty" // l10n: no (a parser's damage reason)
+                        reportIncompleteContent(.malformedXML(file: split.path, reason: reason))
+                    }
+                    continue
+                }
                 html = TextFileDecoder.markupText(data)
                 if HTMLParser.breaksOff(html) {
                     reportIncompleteContent(.malformedXML(file: split.path, reason: "its markup breaks off early")) // l10n: no (a parser's damage reason)
@@ -1354,13 +1374,16 @@ private struct DAISY202SMILCache {
     let provider: DAISYFileProvider
     /// What each file read held, by path; nil for a file that is missing.
     private var filesByPath: [String: DAISYSMILReferences?] = [:]
+    /// The files asked for that the package lacks, in the order asked for.
+    private(set) var missing: [String] = []
 
     init(provider: DAISYFileProvider) {
         self.provider = provider
     }
 
     /// What the SMIL file at `path` points at; nil when the package lacks it
-    /// (the book then goes on without it, as it always has).
+    /// (the book then goes on without it, as it always has, and `missing`
+    /// names it).
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   damaged, whether the provider refused it or its XML breaks off; a
     ///   file is never half-read.
@@ -1371,6 +1394,7 @@ private struct DAISY202SMILCache {
             references = try DAISYSMILParser(data: data, file: path).parseReferences()
         } else {
             references = nil
+            missing.append(path)
         }
         filesByPath[path] = .some(references)
         return references

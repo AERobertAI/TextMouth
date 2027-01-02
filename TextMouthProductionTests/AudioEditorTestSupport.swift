@@ -250,10 +250,12 @@ struct SilentEditorRecorder {
 
     /// A recorder for `test`, whose microphones say yes unless `permission`
     /// says otherwise, and whose count-in is `countIn`: nothing, unless a
-    /// test holds it open (`HeldCountIn`).
+    /// test holds it open (`HeldCountIn`). It pauses the books of `readers`,
+    /// the test's own, and none without them: never the app's.
     init(
         for test: XCTestCase,
         permission: FakeMicrophonePermission = FakeMicrophonePermission(.authorized),
+        readers: NowPlayingService? = nil,
         countIn: @escaping @MainActor () async -> Void = {}
     ) throws {
         backend = FakeCaptureBackend(sampleRate: AudioEditorTestBook.rate)
@@ -264,7 +266,10 @@ struct SilentEditorRecorder {
             takesFolder: try RecordingAudioFixtures.makeTakesFolder(for: test),
             pollInterval: nil
         )
-        recorder = AudioEditorRecorder(service: service, catalog: catalog, countIn: countIn, announcementLead: .zero)
+        recorder = AudioEditorRecorder(
+            service: service, catalog: catalog, countIn: countIn, announcementLead: .zero,
+            pauseReaders: { readers?.pauseEveryPlayingReader() }
+        )
     }
 }
 

@@ -85,8 +85,16 @@ enum SyncProblem: Error, Equatable, Sendable {
     /// A coordinated read or write of a file in the folder did not begin within its limit: the system's file
     /// coordination, iCloud Drive, or another app held the file. Never a download not come (B54).
     case folderBusy
-    /// TextMouth's own files of the sync, on this device, can't be read or made, as on a full disk (B419).
+    /// TextMouth's own files of the sync, on this device, can't be read or made (B419).
     case cannotOpen
+    /// This device's disk has no room for what the sync writes (B504): never iCloud Drive's room, which is `.outOfSpace`.
+    case deviceFull
+
+    /// What `error`, of a read or write on this device that names no problem itself, means: a full disk, or files that
+    /// can't be opened.
+    init(onThisDevice error: any Error) {
+        self = ErrorLogDescription.isOutOfSpace(error) ? .deviceFull : .cannotOpen
+    }
 }
 
 /// What started a sync.

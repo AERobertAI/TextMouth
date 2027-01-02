@@ -400,9 +400,10 @@ final class ReaderViewModel: ObservableObject {
     /// though the first move paused it.
     var pendingMovePlays = false
     /// How often the output this reader was heard through has gone, as when
-    /// the AirPods leave (`withdrawPlaysForLostOutput()`). A Play that waits
-    /// outside the reader, for a book to load or for words to end, keeps the
-    /// count it began at, and starts nothing once it has changed (B508).
+    /// the AirPods leave, or a recording has begun
+    /// (`withdrawPlaysForLostOutput()`). A Play that waits outside the reader,
+    /// for a book to load or for words to end, keeps the count it began at,
+    /// and starts nothing once it has changed (B508, B513).
     var outputsLost = 0
     /// The window of a reader a switch made, found before its book has
     /// loaded: its focus is seen to once the book has loaded

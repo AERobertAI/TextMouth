@@ -515,6 +515,9 @@ package struct DAISYAudioConversion {
     /// The paragraphs of the book's text that no phrase reads, each where
     /// the manifest's sections come to it (FR113).
     package var unrecorded: [TranscriptPassage] = []
+    /// The SMIL files the book names and lacks, whose sections are left out
+    /// of the recording (B514).
+    package var missingFiles: [String] = []
 }
 
 /// Converts DAISY audio books into TextMouth's multi-file audio format
@@ -605,7 +608,7 @@ package enum DAISYAudioConverter {
         let ncx = try DAISYNCXParser(path: ncxPath, in: provider)
         let navPoints = try ncx.parse()
 
-        let (segments, phrases, unrecorded) = try sectionSegments(
+        let (segments, phrases, unrecorded, missing) = try sectionSegments(
             for: navPoints.map {
                 DAISYNavigationReference(
                     title: $0.label, target: $0.contentSrc, in: ncxPath, level: $0.level, labelAudio: $0.labelAudio
@@ -624,7 +627,7 @@ package enum DAISYAudioConverter {
                 language: opfResult.language.nonBlank,
                 segments: segments
             ),
-            language: opfResult.language, phrases: phrases, unrecorded: unrecorded
+            language: opfResult.language, phrases: phrases, unrecorded: unrecorded, missingFiles: missing
         )
     }
 
@@ -657,7 +660,7 @@ package enum DAISYAudioConverter {
         // to the NCC for the next (DAISY 2.02 §2.3.5), and every SMIL file
         // begins with a heading the NCC lists (§2.3.4.1), so the headings'
         // own order is the reading order.
-        let (segments, phrases, unrecorded) = try sectionSegments(
+        let (segments, phrases, unrecorded, missing) = try sectionSegments(
             for: nccResult.headings.map {
                 DAISYNavigationReference(title: $0.text, target: $0.href, in: nccPath, level: $0.level)
             },
@@ -674,7 +677,7 @@ package enum DAISYAudioConverter {
                 language: nccResult.language.nonBlank,
                 segments: segments
             ),
-            language: nccResult.language, phrases: phrases, unrecorded: unrecorded
+            language: nccResult.language, phrases: phrases, unrecorded: unrecorded, missingFiles: missing
         )
     }
 
@@ -696,6 +699,9 @@ package enum DAISYAudioConverter {
     /// that continue one another in a file are joined
     /// (`joiningContinuousClips(_:)`).
     ///
+    /// Returned last, each once: the SMIL files that the headings and the
+    /// reading order name and the package lacks (B514).
+    ///
     /// - Parameter readingOrder: The SMIL files in the order the book is
     ///   read, such as a DAISY 3 spine. Used when it names every SMIL file
     ///   a heading starts in, so files no heading names play in their place;
@@ -709,10 +715,10 @@ package enum DAISYAudioConverter {
         readingOrder: [String],
         provider: DAISYFileProvider,
         toDirectory audioDir: URL?
-    ) throws -> ([AudioSegment], [EPUBNarration.Phrase], [TranscriptPassage]) {
+    ) throws -> ([AudioSegment], [EPUBNarration.Phrase], [TranscriptPassage], missing: [String]) {
         // A rereading of the navigation alone is finished if the book
         // lists no pages. The first import always needs the sections.
-        guard audioDir != nil || !pages.isEmpty else { return ([], [], []) }
+        guard audioDir != nil || !pages.isEmpty else { return ([], [], [], []) }
         let isDAISY202 = DAISYParser.isNCCFileName((navigationFile as NSString).lastPathComponent)
         let pageIDs: Set<String> = isDAISY202 && audioDir != nil
             ? Set(pages.prefix(MarkdownPageMarker.maximumPagesPerBook).map {
@@ -722,9 +728,18 @@ package enum DAISYAudioConverter {
         // Parse each SMIL file a heading starts in, once.
         var parsedFiles: [String: DAISYAudioSMILParser] = [:]
         var playable: [DAISYNavigationReference] = []
+        // A heading with no link leads to the navigation file's folder, and
+        // lacks no file.
+        let noLink = ParserUtilities.resolvedPackagePath("", relativeTo: navigationFile)
+        var absent: [String] = []
+        func noteAbsent(_ path: String) {
+            if path != noLink, !absent.contains(path) { absent.append(path) }
+        }
         for reference in references {
             if try cachedAudioSMIL(at: reference.smilPath, in: provider, cache: &parsedFiles, pageIDs: pageIDs) != nil {
                 playable.append(reference)
+            } else {
+                noteAbsent(reference.smilPath)
             }
         }
 
@@ -737,6 +752,8 @@ package enum DAISYAudioConverter {
             for path in readingOrder {
                 if try cachedAudioSMIL(at: path, in: provider, cache: &parsedFiles) != nil {
                     readable.append(path)
+                } else {
+                    noteAbsent(path)
                 }
             }
             if Set(headingOrder).isSubset(of: readable) {
@@ -854,7 +871,7 @@ package enum DAISYAudioConverter {
         }
 
         // A rereading uses the tracks already in the book's package.
-        guard let audioDir else { return (segments, [], []) }
+        guard let audioDir else { return (segments, [], [], absent) }
         // Check the tracks the sections play before copying any extras.
         // A spare file from another folder can have the same name on disk.
         let missing = copiedAudioFileNamesByPath.filter { _, name in
@@ -869,7 +886,7 @@ package enum DAISYAudioConverter {
             tracks: copiedAudioFileNamesByPath, members: packageFiles,
             pageLabels: isDAISY202 ? sequence.pageLabels : nil, played: played
         )
-        return (segments, phrases, unrecorded)
+        return (segments, phrases, unrecorded, absent)
     }
 
     /// Reads just the text named by the SMIL files that played. Keep the original

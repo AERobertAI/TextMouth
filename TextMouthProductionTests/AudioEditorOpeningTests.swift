@@ -543,11 +543,13 @@ struct EditorHarness {
         track: AudioEditorTrack? = nil,
         permission: FakeMicrophonePermission = FakeMicrophonePermission(.authorized),
         freeSpace: Int64 = EditorHarness.plentyOfSpace,
+        readers: NowPlayingService? = nil,
         countIn: @escaping @MainActor () async -> Void = {}
     ) async throws -> EditorHarness {
         let session = try await AudioEditSession.open(bookID: fixture.book.id, audioFile: track?.path, in: fixture.library)
         return try make(
-            session: session, of: fixture, for: test, track: track, permission: permission, freeSpace: freeSpace, countIn: countIn
+            session: session, of: fixture, for: test, track: track, permission: permission, freeSpace: freeSpace,
+            readers: readers, countIn: countIn
         )
     }
 
@@ -563,12 +565,13 @@ struct EditorHarness {
         track: AudioEditorTrack? = nil,
         permission: FakeMicrophonePermission = FakeMicrophonePermission(.authorized),
         freeSpace: Int64 = EditorHarness.plentyOfSpace,
+        readers: NowPlayingService? = nil,
         countIn: @escaping @MainActor () async -> Void = {}
     ) throws -> EditorHarness {
         let player = FakeAudioEditorPlayer()
         let announcements = EditorAnnouncements()
         let store = test.makeSandboxedPreferences("audio-editor")
-        let silent = try SilentEditorRecorder(for: test, permission: permission, countIn: countIn)
+        let silent = try SilentEditorRecorder(for: test, permission: permission, readers: readers, countIn: countIn)
         let (backend, catalog) = (silent.backend, silent.catalog)
         let model = AudioEditorModel(
             bookID: fixture.book.id,
