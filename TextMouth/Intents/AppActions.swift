@@ -215,16 +215,31 @@ enum AppActions {
     /// Copies `files` into `folder` by their own names, and returns the copies.
     private nonisolated static func copy(_ files: [IntentFile], into folder: URL) throws -> [URL] {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return try files.map { file in
+        return try files.map { try copy($0, into: folder) }
+    }
+
+    /// Copies `file` into `folder`, and returns the copy. Two actions at once
+    /// may copy into one folder, as the iPhone's are: a name that the other
+    /// took between the look for a free one and the copy is never written
+    /// over, and the next name is tried.
+    private nonisolated static func copy(_ file: IntentFile, into folder: URL) throws -> URL {
+        // How often it looks for another name after it found its own taken.
+        let mostNamesTried = 20
+        var tries = 0
+        while true {
             let copy = freePlace(for: file.filename, in: folder)
-            guard let original = file.fileURL else {
-                try file.data.write(to: copy)
+            do {
+                if let original = file.fileURL {
+                    let isLent = original.startAccessingSecurityScopedResource()
+                    defer { if isLent { original.stopAccessingSecurityScopedResource() } }
+                    try FileManager.default.copyItem(at: original, to: copy)
+                } else {
+                    try file.data.write(to: copy, options: .withoutOverwriting)
+                }
                 return copy
+            } catch let error as CocoaError where error.code == .fileWriteFileExists && tries < mostNamesTried {
+                tries += 1
             }
-            let isLent = original.startAccessingSecurityScopedResource()
-            defer { if isLent { original.stopAccessingSecurityScopedResource() } }
-            try FileManager.default.copyItem(at: original, to: copy)
-            return copy
         }
     }
 
