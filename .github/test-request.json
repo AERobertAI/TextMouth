@@ -1,0 +1,409 @@
+{
+  "list_jobs": 4,
+  "list": [
+    {
+      "name": "j3-iphone-1",
+      "kind": "iphone-tests",
+      "minutes": 65,
+      "version": "dd3e443373351a192efcd7cbb88665038dfd913e",
+      "request": {
+        "ios_ui": true
+      },
+      "slice": [
+        1,
+        4
+      ]
+    },
+    {
+      "name": "j3-iphone-2",
+      "kind": "iphone-tests",
+      "minutes": 65,
+      "version": "dd3e443373351a192efcd7cbb88665038dfd913e",
+      "request": {
+        "ios_ui": true
+      },
+      "slice": [
+        2,
+        4
+      ]
+    },
+    {
+      "name": "j3-iphone-3",
+      "kind": "iphone-tests",
+      "minutes": 65,
+      "version": "dd3e443373351a192efcd7cbb88665038dfd913e",
+      "request": {
+        "ios_ui": true
+      },
+      "slice": [
+        3,
+        4
+      ]
+    },
+    {
+      "name": "j3-iphone-4",
+      "kind": "iphone-tests",
+      "minutes": 65,
+      "version": "dd3e443373351a192efcd7cbb88665038dfd913e",
+      "request": {
+        "ios_ui": true
+      },
+      "slice": [
+        4,
+        4
+      ]
+    },
+    {
+      "name": "j3-mac-1",
+      "kind": "mac-tests",
+      "minutes": 55,
+      "version": "dd3e443373351a192efcd7cbb88665038dfd913e",
+      "request": {
+        "areas": [
+          "all"
+        ],
+        "no_warnings": true
+      },
+      "slice": [
+        1,
+        2
+      ]
+    },
+    {
+      "name": "j3-mac-2",
+      "kind": "mac-tests",
+      "minutes": 55,
+      "version": "dd3e443373351a192efcd7cbb88665038dfd913e",
+      "request": {
+        "areas": [
+          "all"
+        ],
+        "no_warnings": true
+      },
+      "slice": [
+        2,
+        2
+      ]
+    },
+    {
+      "name": "j3-editor-without",
+      "kind": "mac-tests",
+      "minutes": 30,
+      "version": "2dfbf41df7cd98dda689615acbe2e0b14c31909b",
+      "request": {
+        "classes": [
+          "AudioEditSaveTests",
+          "AudioEditSetAsideTests",
+          "AudioSectionSaveTests",
+          "AudioEditorSavingTests"
+        ]
+      }
+    },
+    {
+      "name": "j2-stand-in-r2",
+      "kind": "iphone-tests",
+      "minutes": 45,
+      "version": "c13b594abf56e2e975b411356ae3817dd289b99c",
+      "request": {
+        "ios_ui_classes": [
+          "PhoneFormattedTextStandInTests"
+        ],
+        "test_iterations": 30
+      }
+    },
+    {
+      "name": "j3-sizes-r2",
+      "kind": "mac-tests",
+      "minutes": 90,
+      "version": "dd3e443373351a192efcd7cbb88665038dfd913e",
+      "request": {
+        "program": "Scripts/agents/probes/app-sizes/run.py"
+      }
+    },
+    {
+      "name": "j2-apps-full-r2",
+      "kind": "mac-tests",
+      "minutes": 150,
+      "version": "c13b594abf56e2e975b411356ae3817dd289b99c",
+      "request": {
+        "program": "Scripts/agents/probes/app-sizes-full/run.py"
+      }
+    },
+    {
+      "name": "temporary-0623c-edits-mac-3c-r3",
+      "kind": "mac-tests",
+      "minutes": 75,
+      "version": "c4834da7675ed88e853ec1ee65147e118c85d8e9",
+      "request": {
+        "classes": [
+          "TemporaryBookEditingTests",
+          "TemporaryBookSaveTests",
+          "TemporaryBookSessionTests",
+          "TemporaryBookChangeTests",
+          "TemporaryBookHomeTests",
+          "TemporaryBookImportTests",
+          "TemporaryBookPhoneTests",
+          "TemporaryBookWindowGuardTests",
+          "TemporaryLibraryTests",
+          "AudioEditPlacesTests",
+          "BookTextEditTests",
+          "BookManifestEditTests",
+          "AppRequestTests",
+          "OggLibraryConversionTests",
+          "PhoneScreenHoldsTests",
+          "PhoneTranscriptionHubTests",
+          "PhoneTranscriptionCommandTests",
+          "SpeechExportDialogTests"
+        ]
+      }
+    },
+    {
+      "name": "temporary-0623c-around-mac-3c-r3",
+      "kind": "mac-tests",
+      "minutes": 75,
+      "version": "c4834da7675ed88e853ec1ee65147e118c85d8e9",
+      "request": {
+        "classes": [
+          "PlaceSnapshotRecoveryTests",
+          "BookInfoRereadModelTests",
+          "TextEncodingRereadTests",
+          "AudioEditSaveTests",
+          "AudioSectionSaveTests",
+          "AudioOriginalPolicyTests",
+          "LibraryMPEG4ConversionTests",
+          "PhoneBookTextEditingTests",
+          "PhoneBookManifestEditingTests",
+          "PhoneFileEditorDraftsTests",
+          "PhoneFileEditorModelTests",
+          "PhoneLibraryEditTests",
+          "PhoneInterfaceTextEditingTests",
+          "PhoneNewFromTextImportTests",
+          "TranscriptionSheetTests",
+          "TranscriptAttachTests",
+          "TranscriptDeletionTests",
+          "TranscriptEditTests",
+          "TranscriptionProgressTests",
+          "PictureDescriberTests",
+          "PictureFormatTests",
+          "BookExportSheetTests",
+          "PhoneExportMemoryCheckTests",
+          "PhoneExportOfferTests",
+          "PhoneExportSpeechTests",
+          "PhoneExportFolderTests",
+          "PhoneExportQuestionTests",
+          "PhoneExportModelTests",
+          "PhoneAppModelTests",
+          "PhoneSessionTests",
+          "PhoneReaderModelTests",
+          "ReaderConversionWaitTests",
+          "AudioEditorOpeningTests",
+          "AudioEditorSavingTests",
+          "AudioEditorWindowTests",
+          "BookWindowsTests",
+          "QuitWhileHeldTests",
+          "PhoneAudioEditorHubTests",
+          "PhoneAudioEditorTests",
+          "WebReloadTests",
+          "WebReloadScheduleTests",
+          "LostWebBookTests",
+          "LibraryFeedItemEditTests",
+          "FeedItemUIBookInfoTests",
+          "MetadataRefreshTests",
+          "TextAnchorCaptureLaunchTests",
+          "PlaceRelocationAtRebuildTests"
+        ]
+      }
+    },
+    {
+      "name": "temporary-0623c-iphone-3c-r3",
+      "kind": "iphone-tests",
+      "minutes": 75,
+      "version": "c4834da7675ed88e853ec1ee65147e118c85d8e9",
+      "request": {
+        "ios_ui_classes": [
+          "TemporaryBookChangeTests",
+          "TemporaryBookHomeTests",
+          "TemporaryBookImportTests",
+          "TemporaryBookUITests"
+        ]
+      }
+    },
+    {
+      "name": "temporary-0623c-secrets-mac-4-r3",
+      "kind": "mac-tests",
+      "minutes": 75,
+      "version": "358d19ca722fe4fe8f44e2fcf62daa4a62c405dd",
+      "request": {
+        "classes": [
+          "TemporaryBookSecretsTests",
+          "TemporaryBookEditingTests",
+          "TemporaryBookSaveTests",
+          "TemporaryBookSessionTests",
+          "TemporaryBookChangeTests",
+          "TemporaryBookHomeTests",
+          "TemporaryBookImportTests",
+          "TemporaryBookPhoneTests",
+          "TemporaryBookWindowGuardTests",
+          "SealedBookTests",
+          "ProtectedBookReaderTests",
+          "ProtectedImportTests",
+          "PhoneAppModelTests",
+          "PhoneFileEditorDraftsTests",
+          "TranscriptTextTests",
+          "TranscriptBookInfoTests",
+          "PlaybackMemoryGuardTests",
+          "BookSettingsModelTests",
+          "SpeechExportDialogTests",
+          "SpeechExportJobTests",
+          "BookManifestEditTests",
+          "DiagnosticLogTests",
+          "AsyncBridgeTests",
+          "LogContentPolicyTests",
+          "LaunchSeamsTests",
+          "PlaceSnapshotTests",
+          "FeedItemRecordTests",
+          "FeedEpisodeExtrasTests",
+          "PodcastChaptersHeadingsTests",
+          "PagesUpgradeTests",
+          "TextEncodingRereadTests",
+          "TextEncodingReplaceTests",
+          "WebReloadTests",
+          "WebReloadScheduleTests",
+          "TranscriptPairingTests",
+          "TranscriptionProgressTests",
+          "TranscriptEditTests",
+          "BookTextEditTests",
+          "AudioEditorEditingTests",
+          "AudioEditSaveTests",
+          "BrailleCodeRereadTests",
+          "BrailleFileCodeRereadTests",
+          "TableCellPictureRereadTests",
+          "RefusedRereadTests",
+          "TextFileDecoderTests",
+          "FFmpegImportConversionTests",
+          "AudioFileInfoTests",
+          "ReadingTextOpenTests",
+          "StoredWordCountTests",
+          "TextCacheVerificationTests",
+          "ContentIndexValidationTests",
+          "MarkdownTableReadingTests",
+          "DuplicateReplacementTests",
+          "OggLibraryConversionTests",
+          "LibraryMPEG4ConversionTests",
+          "PictureDescriberTests",
+          "BookExportServiceTests",
+          "BookExportPictureTests",
+          "LostWebBookTests",
+          "EPUBMetadataWritebackTests",
+          "CloudMaintenanceCacheBatchTests",
+          "CloudMaintenanceStagingTests",
+          "DAISYMalformedXMLTests",
+          "DOCXMalformedXMLTests",
+          "EPUBPartialExtractionTests",
+          "PDFImportReportTests",
+          "SyncEngineTests",
+          "ImportDecisionFlowTests",
+          "ReaderAudioFailureTests",
+          "ArchiveExtractionTests"
+        ]
+      }
+    },
+    {
+      "name": "tmouth-import-4",
+      "kind": "mac-tests",
+      "minutes": 75,
+      "version": "4d967ec4c72f05a1a55510fb03aa6f0e20e748c8",
+      "request": {
+        "every_test_file": true,
+        "classes": [
+          "TMouthImportTests",
+          "TMouthOpenTests",
+          "TerminalImportTests",
+          "TerminalImportOrderTests",
+          "ImportTalkTests",
+          "AppRequestTests",
+          "AppChannelTests",
+          "TMouthDeleteTests",
+          "TMouthTests",
+          "AppActionsTests",
+          "AddLinkTests",
+          "WebReloadTests",
+          "LostWebBookTests",
+          "DuplicateReplacementTests",
+          "PhoneScreenHoldsTests",
+          "StorageGenerationMoveTests",
+          "BrailleFileCodeReplaceTests",
+          "ConfigTestWorldTeardownTests",
+          "EpisodeSuccessionTests",
+          "FeedTestWorldTeardownTests",
+          "FeedUIAddFeedTests",
+          "FFmpegHelperProtocolTests",
+          "IOSBranchTests",
+          "IOSInfoPlistTests",
+          "KeyboardReachabilityTests",
+          "LibraryIndexQuarantineTests",
+          "LogContentPolicyTests",
+          "MarkupGuardTests",
+          "NextBookWindowReaderTests",
+          "PageNavigationTests",
+          "PhoneAppWordingTests",
+          "PhoneBookmarksModelTests",
+          "PhoneBookmarksVocabularyTests",
+          "PhoneEscapePolicyTests",
+          "PhoneFolderVocabularyTests",
+          "PhoneGoToModelTests",
+          "PhoneGoToVocabularyTests",
+          "PhoneHeadingsModelTests",
+          "PhoneHeadingsVocabularyTests",
+          "PhoneImportBranchTests",
+          "PhoneImportHoldingTests",
+          "PhoneImportQuestionTests",
+          "PhoneImportWordingTests",
+          "PhoneLaunchRequestTests",
+          "PhoneLibraryRowsTests",
+          "PhoneLibraryVocabularyTests",
+          "PhoneLifeCycleSavingTests",
+          "PhoneNewFromTextTests",
+          "PhoneReaderVocabularyTests",
+          "PhoneRecordingInputsTests",
+          "PhoneSentFilesTests",
+          "PhoneSettingsVocabularyTests",
+          "PhoneSleepTimerModelTests",
+          "PhoneSleepTimerVocabularyTests",
+          "PhoneSyncSettingsTests",
+          "PictureSentenceTests",
+          "ProgressOverlayTests",
+          "PublicationIndexFileImportTests",
+          "QuitWhileHeldTests",
+          "ReaderShownStateTests",
+          "ReadingListImportRuleTests",
+          "RecordingPermissionTests",
+          "ScanQuestionAlertTests",
+          "ShortcutKeysTests",
+          "SourceScanSymlinkTests",
+          "VoiceOverArrivalTests",
+          "FolderBooksImportTests",
+          "ImportDecisionFlowTests",
+          "ImportProgressTests",
+          "ImportFollowsFolderTests",
+          "ImportFinishedAfterDuplicateTests",
+          "CollectionImportTests",
+          "ZIPImportTests",
+          "PackageImportCancellationTests",
+          "RetainedPackageImportTests",
+          "TMBPackageImportTests",
+          "OriginalFileDeletionTests"
+        ]
+      }
+    },
+    {
+      "name": "tmouth-app-3",
+      "kind": "mac-tests",
+      "minutes": 45,
+      "version": "4d967ec4c72f05a1a55510fb03aa6f0e20e748c8",
+      "request": {
+        "program": "Scripts/agents/probes/tmouth-app/run.py"
+      }
+    }
+  ]
+}
