@@ -93,11 +93,8 @@ extension LibraryViewModel {
         if isBookOpenNow(id) || playingBookID() == id {
             return Self.refusal(.open, row.title, FeedDownloadInUseError(title: row.title, use: .openInReader).localizedDescription)
         }
-        if let words = packageRemovalRefusal(row) ?? readingAgainRefusal(of: id) { return AppRefusal(code: .busy, words: words) }
-        if PictureDescriptionJobs.shared.isRunning(id) { return Self.refusal(.busy, row.title, PictureWording.waitForDescriptions) }
-        if oggConversion.pendingBookIDs.contains(id) { return Self.refusal(.busy, row.title, ReaderOggWording.beingConverted) }
-        guard !isBookBusyForSync(id), !reloadingWebBooks.contains(id), !BookManifestEditSessions.shared.isEditing(id),
-              !removalWaits(for: [id]) else {
+        if let words = workInTheWay(of: row) { return AppRefusal(code: .busy, words: words) }
+        guard !isBookBusyForSync(id), !BookManifestEditSessions.shared.isEditing(id) else {
             return Self.refusal(.busy, row.title, RecentlyDeletedWording.busy)
         }
         return nil
