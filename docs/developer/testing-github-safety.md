@@ -17,8 +17,9 @@ The workflow tests (`Scripts/agents/tests/test_workflow.py`) pin these rules for
 - that `tests.yml` has no concurrency group of its own (one could cancel the caller's runs),
 - that `check.yml` is in a group that is not `test-build`,
 - that the request given as an input reaches a job only through the environment, and
-- that every action is GitHub's own and pinned to a hash.
+- that every action is GitHub's own and pinned to a hash (in `check.yml` too).
 
-Workflow changes can be proved on `TestBuild` only for what `test-build.yml` shares with `check.yml`; the gate job and the call from `check.yml` itself run only for a push to main or a pull request.
+Workflow changes can be proved on `TestBuild` only for what `test-build.yml` shares with `check.yml`; the gate job, the `older` job and the call from `check.yml` itself run only for a push to main or a pull request.
+The program of the `older` job (`Scripts/agents/probes/older-mac/run.py`) can also be tried as a program of a shared list, on the newest macOS: without an app it builds one.
 
 The tests of all of this are in `Scripts/agents/tests`: the fake `gh`, the bare throwaway repository used as the push target, and the pretend clock mean none reaches GitHub or waits.
