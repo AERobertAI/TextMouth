@@ -173,7 +173,6 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
         sessions = nil
         TemporaryBook.waitForRemovals()
         XCTAssertTrue(isThere(changed.mark))
-        XCTAssertEqual(found(in: untouched).count, 0, "nobody changed it")
 
         for start in 1...TemporaryBookSessions.reopeningLimit {
             let next = TemporaryBookSessions()
@@ -186,6 +185,7 @@ final class TemporaryBookChangeTests: TemporaryBookTestCase {
         }
         TemporaryBook.waitForRemovals()
         XCTAssertEqual(found(in: folder).count, 0, "it was opened again twice, and TextMouth ended twice")
+        XCTAssertEqual(found(in: untouched).count, 0, "nobody changed it")
         XCTAssertTrue(isThere(changed.mark), "a book left alone is still the listener's")
 
         // An owner that is lost unclaimed takes nothing away either.

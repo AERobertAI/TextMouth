@@ -118,7 +118,8 @@ final class LibraryHome: Sendable, Equatable {
         try files.createDirectory(at: directory, withIntermediateDirectories: false, attributes: mode)
         do {
             try exclude(directory)
-            let home = LibraryHome(directory: directory, identity: try privateIdentity(of: directory))
+            let identity = try privateIdentity(of: directory)
+            let home = LibraryHome(directory: directory, identity: identity)
             if let package = home.package {
                 try files.createDirectory(at: package, withIntermediateDirectories: false, attributes: mode)
             }
@@ -148,7 +149,8 @@ final class LibraryHome: Sendable, Equatable {
     static func reopened(at directory: URL) throws -> LibraryHome {
         guard directory.deletingLastPathComponent().standardizedFileURL.path
                 == MachineLocalPaths.temporaryBooks.standardizedFileURL.path else { throw CocoaError(.fileReadNoPermission) }
-        let home = LibraryHome(directory: directory, identity: try privateIdentity(of: directory))
+        let identity = try privateIdentity(of: directory)
+        let home = LibraryHome(directory: directory, identity: identity)
         guard let package = home.package, FolderContents.isFolder(package) else { throw CocoaError(.fileReadNoSuchFile) }
         return home
     }
