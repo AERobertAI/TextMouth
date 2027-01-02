@@ -1285,9 +1285,11 @@ extension LibraryViewModel {
     /// (`addAuthoredBook`): the row is in the index on the disk before anything else happens, and a book the library
     /// already holds is asked about. Until then, and after any failure, the book stays temporary and as it was. The
     /// private copy goes only when the library has the book and the last reader of the copy has closed.
+    /// - Parameter goesOn: Whether the book stays open where it is shown, so that one which plays goes on playing in
+    ///   the reader that takes over. False for a save that closes the book, as the question before a window closes asks.
     /// - Returns: Whether the library now has the book. A failure is shown as an import's; a Cancel says nothing more.
     @discardableResult
-    func saveTemporaryBook(_ id: UUID, sessions: TemporaryBookSessions = .shared) async -> Bool {
+    func saveTemporaryBook(_ id: UUID, sessions: TemporaryBookSessions = .shared, goesOn: Bool = true) async -> Bool {
         guard home == .shared, let own = sessions.library(ofBook: id), let start = own.bookByID(id),
               let package = own.home.package else { return false }
         // What the readers and the queue still hold reaches the book's record, which the copy is made from.
@@ -1326,6 +1328,10 @@ extension LibraryViewModel {
         }
         // A Mac's window goes on to the library's book in place, as it goes on to a next book, and sees to its focus.
         for reader in readers where reader.nextBookWindowSwitcher != nil {
+            // What plays goes on playing: the window's new reader starts once it has loaded, as a book starts that
+            // another one went on to. The temporary book asks as a book of no library, since a book that asks for
+            // itself is taken for its sleep timer's.
+            if goesOn, reader.isPlaybackActivelyAdvancing { reader.autoplayRequests.request(for: saved.id, from: UUID()) }
             reader.hasSwitchedWindow = true
             reader.windowSwitchRequests.request(for: saved.id)
             if saved.id != id { reader.nextBookWindowSwitcher?(saved.id) }

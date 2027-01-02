@@ -78,6 +78,40 @@ final class TemporaryBookSaveTests: TemporaryBookTestCase {
         XCTAssertEqual(library.library.books.map(\.id), [id])
     }
 
+    /// A book that plays in a window goes on playing after a save: its window's reader is told to give way, and the
+    /// request to play waits for the reader that takes over. A save that closes the book leaves no such request behind,
+    /// which would start the book the next time anybody opened it.
+    @MainActor
+    func testAPlayingBookGoesOnInItsWindowUnlessTheSaveClosesIt() async throws {
+        let world = try makeIntegrationWorld("TemporarySavePlaying")
+        let sessions = TemporaryBookSessions()
+        addTeardownBlock { @MainActor in
+            for book in world.library.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        for goesOn in [true, false] {
+            let owner = try TemporaryBook.make(from: track("Long Evening \(goesOn).wav", seconds: 30))
+            let id = try XCTUnwrap(sessions.begin(owner))
+            let reader = world.openReader(for: owner.imported.book, in: try XCTUnwrap(sessions.library(ofBook: id)))
+            // A window's reader can show another book in its window; it is never asked to for a book that keeps its ID.
+            var shown: [UUID] = []
+            reader.nextBookWindowSwitcher = { shown.append($0) }
+            waitForReaderToLoad(reader)
+            reader.playOrResume()
+            let played = await eventually(timeout: 30) { reader.isPlaybackActivelyAdvancing }
+            XCTAssertTrue(played, "the book never played")
+
+            let saved = await world.library.saveTemporaryBook(id, sessions: sessions, goesOn: goesOn)
+            XCTAssertTrue(saved)
+            XCTAssertNotNil(world.library.bookByID(id))
+            XCTAssertTrue(reader.hasSwitchedWindow, "goes on: \(goesOn)")
+            XCTAssertEqual(shown, [], "goes on: \(goesOn)")
+            XCTAssertEqual(world.autoplayRequests.hasRequest(for: id), goesOn)
+            world.autoplayRequests.discard(for: id)
+            reader.close()
+            sessions.readerClosed(ofBook: id)
+        }
+    }
+
     /// Bookmarks, moves of the place and saves that fail at a random step, in random order, and at the end a save that
     /// works. After each failure the library holds nothing of the book, in its model, its index or its folder, and the
     /// temporary book is open with all that a small model of it expects. At the end the library's book has exactly that.

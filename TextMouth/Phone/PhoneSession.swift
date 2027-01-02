@@ -546,17 +546,19 @@ final class PhoneSession: ObservableObject {
     }
 
     /// A temporary book that is open here was saved to the library as the book `savedID` (FR131). Its reader gives way to
-    /// one of the library's book, on screen or behind as it was. The new reader is made first, as when a book goes on to
-    /// the next one, so that TextMouth stays the Now Playing app.
+    /// one of the library's book, on screen or behind as it was, and a book that plays goes on playing. The new reader
+    /// is made first, as when a book goes on to the next one, so that TextMouth stays the Now Playing app.
     private func turnToSavedBook(_ savedID: UUID, from temporary: UUID) {
         guard let book = library.bookByID(savedID) else { return }
-        if let old = listening, old.bookID == temporary, old.reader.libraryViewModel !== library {
-            setListening(makeOpenReader(for: book))
-            close(old)
-        } else if let old = current, old.bookID == temporary, old.reader.libraryViewModel !== library {
-            setCurrent(makeOpenReader(for: book))
-            close(old)
-        }
+        guard let old = [listening, current].compactMap({ $0 })
+            .first(where: { $0.bookID == temporary && $0.reader.libraryViewModel !== library }) else { return }
+        // What plays goes on playing: the new reader starts once it has loaded, as a book starts that another one went
+        // on to. The temporary book asks as a book of no library, since a book that asks for itself is taken for its
+        // sleep timer's.
+        if old.latest.isHeard { autoplayRequests.request(for: savedID, from: UUID()) }
+        let opened = makeOpenReader(for: book)
+        if old === listening { setListening(opened) } else { setCurrent(opened) }
+        close(old)
         rememberForReopening()
     }
 
