@@ -196,8 +196,9 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
     /// What still saves through the library's own writer is offered for no temporary book: the audio editor, the
     /// transcript commands and Describe Pictures. The same files in the library are offered theirs.
     func testNoMenuOffersWhatCannotBeSavedYet() throws {
+        let folder = try tracks()
         let text = try TemporaryBook.make(from: note())
-        let sound = try TemporaryBook.make(from: tracks())
+        let sound = try TemporaryBook.make(from: folder)
         defer {
             text.end()
             sound.end()
@@ -209,7 +210,7 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         XCTAssertFalse(LibraryViewModel.canDescribePictures(of: text.imported.book))
 
         let theirs = try LibraryViewModel.importSource(
-            tracks().appendingPathComponent("01 First Evening.wav"), asksIfIndexFile: true, toFolder: shelf, observer: nil,
+            folder.appendingPathComponent("01 First Evening.wav"), asksIfIndexFile: true, toFolder: shelf, observer: nil,
             chapterNames: nil
         ).book
         XCTAssertTrue(LibraryAudioCommand.isAudioEditable(theirs))
