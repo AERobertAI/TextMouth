@@ -411,6 +411,23 @@ final class AudioEditorEditingTests: XCTestCase {
         XCTAssertEqual(model.cursor, 8, "the cursor is past the silence")
     }
 
+    /// Another Mac's cut is taken over while a sheet asks for a length, as a marker set behind it finds out. The silence still
+    /// goes where it was asked for, two seconds earlier by now (B512).
+    func testASilenceAskedForStaysAtItsSoundAfterAnotherMacsEdits() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        model.move(to: 8)
+        model.perform(.editorInsertSilence)
+        try harness.fixture.changeEdits { $0.record(.cut(.init(start: 0, end: 2)), at: Date()) }
+        model.addMarker()
+        let isTakenOver = await eventuallyHolds { !model.isWorking && model.duration == 8 }
+        XCTAssertTrue(isTakenOver, "\(model.duration)")
+        XCTAssertNil(model.answer(.insertSilence, with: "1"))
+        let isInserted = await eventuallyHolds { !model.isWorking && model.duration == 9 }
+        XCTAssertTrue(isInserted, "\(model.duration)")
+        XCTAssertEqual(model.session.list.nextUndo?.edit, .insertSilence(at: 6, duration: 1))
+    }
+
     /// Another Mac trims the recording while it is open here. A silence past the new end is refused, and the editor then
     /// shows and plays the recording as it is now (B503).
     func testARefusedEditShowsWhatAnotherMacDid() async throws {
