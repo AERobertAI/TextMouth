@@ -36,6 +36,9 @@ struct AudioEditorRecorder {
     let countIn: @MainActor () async -> Void
     /// How long the sentence before the count-in is given to be spoken.
     let announcementLead: Duration
+    /// Pauses every book, and keeps each that waits to play from starting, as
+    /// the Record window does: none may sound into a take (B513).
+    var pauseReaders: @MainActor () -> Void = { NowPlayingService.shared.pauseEveryPlayingReader() }
 
     /// The app's: the system's capture of the microphone chosen, its
     /// permission, and `countIn` for the count-in: the Mac's short system
@@ -130,9 +133,11 @@ extension AudioEditorModel {
     }
 
     /// Records from the chosen microphone, over the selection or at the
-    /// cursor: says what and from which microphone, then the count-in, then
-    /// capture. A refusal of the microphone's permission, or a failure, is
-    /// said, and so is a recorder still letting go of the take before.
+    /// cursor: pauses every book, says what and from which microphone, then
+    /// the count-in, then capture. A refusal of the microphone's permission,
+    /// or a failure, is said, and so is a recorder still letting go of the
+    /// take before. That a book was paused isn't said: it is heard to stop,
+    /// and the words before the count-in are to stay out of the take.
     func startPunchIn() async {
         guard punchIn == nil else { return }
         guard !isWorking else { return announce(AudioEditorWording.stillWorking) }
@@ -149,6 +154,7 @@ extension AudioEditorModel {
         let lead = recorder.announcementLead
         let countIn = recorder.countIn
         await recorder.service.start(from: device) { [weak self] in
+            self?.recorder.pauseReaders()
             self?.announce(AudioEditorWording.punchInStarting(punch))
             try? await Task.sleep(for: lead)
             await countIn()
