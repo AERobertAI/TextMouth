@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -106,9 +107,10 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
             config.config.lastOpenedBookID = lastOpened
         }
         stats.endSession()
-        var finished: [UUID] = []
+        // The books that were told as finished, which the center may tell on any thread.
+        let finished = OSAllocatedUnfairLock(initialState: [UUID]())
         let token = NotificationCenter.default.addObserver(forName: .bookDidFinish, object: nil, queue: nil) { note in
-            if let id = note.userInfo?[ReadingStatsService.finishedBookIDKey] as? UUID { finished.append(id) }
+            if let id = note.userInfo?[ReadingStatsService.finishedBookIDKey] as? UUID { finished.withLock { $0.append(id) } }
         }
         defer { NotificationCenter.default.removeObserver(token) }
 
@@ -124,7 +126,7 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         XCTAssertFalse(stats.hasActiveSession)
         reader.finishAtTheEnd(replayingAFinishedEnd: false)
         XCTAssertEqual(stats.stats.finishedBooks.map(\.bookID), saved.finishedBooks.map(\.bookID))
-        XCTAssertEqual(finished, [])
+        XCTAssertEqual(finished.withLock { $0 }, [])
         reader.close()
         sessions.readerClosed(ofBook: id)
 
@@ -142,7 +144,7 @@ final class TemporaryBookSessionTests: TemporaryBookTestCase {
         XCTAssertFalse(stats.hasActiveSession)
         usual.finishAtTheEnd(replayingAFinishedEnd: false)
         XCTAssertEqual(stats.stats.finishedBooks.last?.bookID, theirs.id.uuidString)
-        XCTAssertEqual(finished, [theirs.id])
+        XCTAssertEqual(finished.withLock { $0 }, [theirs.id])
     }
 
     /// The command's one call imports the item apart from the library and asks for a reader of the book, which the

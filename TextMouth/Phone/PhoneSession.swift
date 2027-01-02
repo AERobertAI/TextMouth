@@ -101,6 +101,8 @@ final class PhoneSession: ObservableObject {
 
     /// The library the books come from.
     let library: LibraryViewModel
+    /// The open temporary books, each in a library of its own that the listener's never holds (FR131).
+    private let temporaryBooks: TemporaryBookSessions
     /// Plays each reader's sounds.
     private let soundEffects: SoundEffectService
     /// Makes each reader.
@@ -144,6 +146,7 @@ final class PhoneSession: ObservableObject {
     ///     does.
     ///   - preferences: Keeps what is reopened.
     ///   - config: Nil uses the shared configuration, which every reader writes.
+    ///   - temporaryBooks: Nil uses the app's open temporary books.
     ///   - makeReader: Makes each reader; nil makes the app's, over
     ///     `notificationCenter` and `autoplayRequests`.
     init(
@@ -154,9 +157,12 @@ final class PhoneSession: ObservableObject {
         autoplayRequests: ReaderAutoplayRequests? = nil,
         preferences: UserDefaults = TextMouthRuntime.current.preferences,
         config: ConfigService? = nil,
+        temporaryBooks: TemporaryBookSessions? = nil,
         makeReader: ReaderMaker? = nil
     ) {
         let requests = autoplayRequests ?? .shared
+        let temporary = temporaryBooks ?? .shared
+        self.temporaryBooks = temporary
         // Before anything can write its own mark (`openingBookKey`).
         openingBookAtLastEnd = preferences.string(forKey: Self.openingBookKey)
         preferences.removeObject(forKey: Self.openingBookKey)
@@ -186,7 +192,8 @@ final class PhoneSession: ObservableObject {
         self.makeReader = makeReader ?? { book in
             BookReaderWindowView.makeReader(
                 book: book,
-                libraryViewModel: library,
+                // A temporary book's reader works on the book's own library (FR131).
+                libraryViewModel: temporary.library(ofBook: book.id) ?? library,
                 settingsViewModel: settings,
                 // No switcher: a reader with none goes on to the next book by
                 // the notifications heard below, whatever the window setting.
@@ -202,7 +209,7 @@ final class PhoneSession: ObservableObject {
         // The library holds this closure and the session holds the library, so
         // it captures the session weakly.
         library.readerOpener = { [weak self] bookID in
-            guard let self, let book = self.library.bookByID(bookID) else {
+            guard let self, let book = self.row(bookID) else {
                 self?.refuse(bookID)
                 return
             }
@@ -279,9 +286,19 @@ final class PhoneSession: ObservableObject {
             goOn(to: bookID, after: previous)
         case let .open(bookID, previous):
             guard previous == nil else { return goOn(to: bookID, after: previous) }
-            guard let book = library.bookByID(bookID) else { return refuse(bookID) }
+            guard let book = row(bookID) else { return refuse(bookID) }
             open(book)
         }
+    }
+
+    /// The library that holds the book `bookID`: a temporary book's own (FR131), and the listener's for every other.
+    private func owner(of bookID: UUID) -> LibraryViewModel {
+        temporaryBooks.library(ofBook: bookID) ?? library
+    }
+
+    /// The row of the book `bookID` in the library that holds it (`owner(of:)`), or nil for a book that has gone.
+    private func row(_ bookID: UUID) -> Book? {
+        owner(of: bookID).bookByID(bookID)
     }
 
     /// Refuses a book that has left the library since it was asked for:
@@ -312,7 +329,7 @@ final class PhoneSession: ObservableObject {
     /// - Returns: The book's reader, or nil when the book was refused.
     @discardableResult
     func open(_ book: Book) -> ReaderViewModel? {
-        guard let row = library.bookByID(book.id) else {
+        guard let row = row(book.id) else {
             refuse(book.id)
             return nil
         }
@@ -454,7 +471,7 @@ final class PhoneSession: ObservableObject {
     /// one opens (the engineering review's F1). A hold covers the time until the
     /// new book has loaded, should the app be in the background.
     private func goOn(to bookID: UUID, after previous: UUID?) {
-        guard let book = library.bookByID(bookID) else { return refuse(bookID) }
+        guard let book = row(bookID) else { return refuse(bookID) }
         // A book open already claims its request itself.
         if current?.bookID == bookID { return }
         if listening?.bookID == bookID {
@@ -534,12 +551,16 @@ final class PhoneSession: ObservableObject {
                 library.closeFinishedReader(of: bookID)
             }
         }
-        guard let current, !current.hasPlayed, !isAboutToPlay(current) else { return }
+        guard let current, !isAboutToPlay(current) else { return }
+        // A temporary book has no row to come back by (FR131). So one that plays goes on, and one that is paused closes,
+        // played or not, and is gone. (The orchestrator's advice of December 30, which the user has not answered.)
+        let isTemporary = temporaryBooks.holds(current.bookID)
+        guard isTemporary ? !current.latest.isHeard : !current.hasPlayed else { return }
         // A press that waited for a password is given up with its panel.
         waitingPlay = nil
         if let listening {
             closeOnScreen(current, bringingForward: listening)
-        } else if !current.isEngaged, !current.reader.carriesSleepTimerOnAMove {
+        } else if isTemporary || (!current.isEngaged && !current.reader.carriesSleepTimerOnAMove) {
             close(current)
             setCurrent(nil)
         }
@@ -659,6 +680,8 @@ final class PhoneSession: ObservableObject {
         opened.reader.close()
         // Followed no more, it is not heard to stop (`readerChanged`).
         if opened.latest.isHeard { library.bringWhatWaitsOnceClosed() }
+        // A temporary book goes with its reader (FR131), and leaves nothing to put back.
+        guard !temporaryBooks.holds(opened.bookID) else { return temporaryBooks.readerClosed(ofBook: opened.bookID) }
         guard !opened.isEngaged else { return }
         if library.bookByID(opened.bookID)?.lastOpened != opened.lastOpenedBefore {
             library.updateBook(id: opened.bookID) { $0.lastOpened = opened.lastOpenedBefore }
@@ -717,7 +740,7 @@ final class PhoneSession: ObservableObject {
     private func engage(_ opened: OpenReader) {
         guard !opened.isEngaged else { return }
         opened.isEngaged = true
-        library.markBookOpened(opened.bookID)
+        owner(of: opened.bookID).markBookOpened(opened.bookID)
     }
 
     // MARK: - Play and Pause
@@ -935,7 +958,7 @@ final class PhoneSession: ObservableObject {
     /// book, else the book last opened, else the row opened most recently, else
     /// none.
     var bookInReach: Book? {
-        if let open = listening ?? current, let book = library.bookByID(open.bookID) {
+        if let open = listening ?? current, let book = row(open.bookID) {
             return book
         }
         if let last = library.lastOpenedBook {
@@ -1040,7 +1063,8 @@ final class PhoneSession: ObservableObject {
     /// nothing: the one behind the screen's when there is one, since the
     /// screen's has not been played.
     private func rememberForReopening() {
-        guard let kept = listening ?? current else {
+        // A temporary book is never the one to open again (FR131): the next launch's library doesn't hold it.
+        guard let kept = [listening, current].compactMap({ $0 }).first(where: { !temporaryBooks.holds($0.bookID) }) else {
             forgetReopening()
             return
         }

@@ -115,14 +115,14 @@ struct PhoneReaderView: View {
             // Attach Transcript…'s file picker, which only this screen's Book Actions open (DR27), on an element of
             // its own, apart from the sheets and alerts below.
             .phoneShortcuts(readerShortcuts)
-            .phoneTranscriptAttachPicker(library: session.library)
+            .phoneTranscriptAttachPicker(library: bookLibrary)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $sheet, onDismiss: sheetClosed) { shown in
                 sheetView(shown)
             }
             .sheet(item: $passwordRequest, onDismiss: sheetClosed) { request in
-                BookPasswordPanel(request: request, library: session.library, window: nil)
+                BookPasswordPanel(request: request, library: bookLibrary, window: nil)
             }
             .phoneAlert(
                 bookmarkToRemove?.title ?? "",
@@ -197,6 +197,12 @@ struct PhoneReaderView: View {
             // The download ended and the controls are there: focus goes to Play, as it does when a book opens.
             contentArrived: { landOnPlay() }
         ) { readerContent }
+    }
+
+    /// The library that holds the book on screen, for the sheets and panels that work on that book: a temporary book's own
+    /// (FR131), and the listener's for every other and with no book open.
+    private var bookLibrary: LibraryViewModel {
+        session.reader?.libraryViewModel ?? session.library
     }
 
     /// The column, or the load failure, once the book is on the phone.
@@ -322,6 +328,10 @@ struct PhoneReaderView: View {
     /// that leaves the list while it is open.
     private var title: String {
         guard let snapshot = session.snapshot else { return "" }
+        // A temporary book says so before its title (FR131), as its window does on the Mac.
+        if session.reader?.book.belongsToSharedLibrary == false {
+            return SentenceWording.labelled(TemporaryBookWording.windowTitlePrefix, snapshot.title)
+        }
         guard snapshot.isReadFromReadingList else { return snapshot.title }
         return SentenceWording.labelled(ReadingListReaderWording.windowTitlePrefix, snapshot.title)
     }
@@ -394,7 +404,7 @@ struct PhoneReaderView: View {
     private func bookActionsMenu() -> [UIMenuElement] {
         let model = model
         guard let reader = model.reader else { return [] }
-        let menu = PhoneBookMenu(book: reader.book, library: session.library)
+        let menu = PhoneBookMenu(book: reader.book, library: reader.libraryViewModel)
         let keys = readerShortcuts.namedKeys()
         #if DEBUG && targetEnvironment(simulator)
         if let folder = PhoneLaunchRequest.noteFolder("TEXTMOUTH_UI_BOOK_ACTIONS", ProcessInfo.processInfo.environment) {
@@ -624,7 +634,7 @@ struct PhoneReaderView: View {
             return
         }
         guard let reader = session.reader else { return }
-        let subject = chosen ?? .init(session.library.bookByID(reader.book.id) ?? reader.book, from: reader)
+        let subject = chosen ?? .init(reader.libraryViewModel.bookByID(reader.book.id) ?? reader.book, from: reader)
         // A selection in the new reader must never enter the old book's export.
         guard destination == .export, reader.readerID == subject.readerID else {
             sheetBook = subject
@@ -639,7 +649,7 @@ struct PhoneReaderView: View {
             // A late web reply must not replace another sheet or
             // present a book that has been removed in the meantime.
             guard sheet == previous, bookIsShown, chosen != nil || session.reader === reader else { return }
-            let target = PhoneBookMenu(book: subject.book, library: session.library)
+            let target = PhoneBookMenu(book: subject.book, library: reader.libraryViewModel)
             guard target.resolve() != nil else { return }
             var selection = subject
             selection.selectedText = words
@@ -707,7 +717,7 @@ struct PhoneReaderView: View {
     /// library row, as for a menu item pressed without an advance.
     private func performKey(_ choice: PhoneBookActionCommand, in reader: ReaderViewModel) async {
         guard session.reader === reader else { return }
-        let target = PhoneBookMenu(book: reader.book, library: session.library)
+        let target = PhoneBookMenu(book: reader.book, library: reader.libraryViewModel)
         if let book = target.resolve(saying: { PhoneAnnouncer.say($0) }) {
             await perform(choice, on: book, in: target.library)
         }
@@ -927,7 +937,7 @@ struct PhoneReaderView: View {
                     goTo.hasJumped = shown == .goTo
                 },
                 playBook: { [model] in model.playScreenBookUnlessUnderWay(ifItIs: reader) },
-                library: session.library,
+                library: reader.libraryViewModel,
                 pauseBookForPreview: { [session] in session.pauseBookForPreview() },
                 beginHold: { [session] name in session.beginHold(name) }
             )
