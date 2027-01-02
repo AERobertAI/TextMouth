@@ -9,6 +9,9 @@ import XCTest
 /// then on the dates say the wrong thing, and only the merge's mark keeps the refused place away until the book's record
 /// holds the merged row. The place that must win is the one chosen last: where the listener read on to, or what the last
 /// merge brought.
+///
+/// A new index of the book goes the same way, as after its audio was edited or converted: it reaches the record with
+/// whichever save works next (B510).
 @MainActor
 final class MergedPlaceHistoryTests: XCTestCase {
     /// The books of a test, whose packages go when it ends.
@@ -107,8 +110,59 @@ final class MergedPlaceHistoryTests: XCTestCase {
         XCTAssertEqual(try BookInfo.load(from: row.tmbDirectory).metadata.textEncodingRecord, row.textEncodingRecord)
     }
 
-    /// Random orders of reading on, merges, other changes, saves that fail and are tried again, new indexes of the text,
-    /// openings and launches. After each step the book is at the place chosen last, and in the end its record is too.
+    /// A new index whose save fails is written by the next save of the book, whatever that one is for, and only then is
+    /// nothing unsaved any more.
+    func testAnIndexWhoseSaveFailedIsWrittenByTheNextSave() throws {
+        let book = try makeBook()
+        book.isBroken = true
+        try book.take(.saveIndex)
+        LibraryPersistenceService.flushPendingSave()
+        XCTAssertNil(try book.recordedIndex(), "the save should have failed")
+        XCTAssertTrue(PersistenceFailureCenter.shared.hasUnsavedChanges)
+
+        book.isBroken = false
+        LibraryPersistenceService.saveBookInfo(for: book.row)
+        LibraryPersistenceService.flushPendingSave()
+
+        XCTAssertEqual(try book.recordedIndex(), book.index)
+        XCTAssertFalse(PersistenceFailureCenter.shared.hasUnsavedChanges)
+    }
+
+    /// An index that was read after the one whose save failed stays when that save is tried again.
+    func testTryingAgainLeavesANewerIndex() throws {
+        let book = try makeBook()
+        book.isBroken = true
+        try book.take(.saveIndex)
+        LibraryPersistenceService.flushPendingSave()
+        let failed = book.index
+        book.isBroken = false
+        try book.take(.index)
+        XCTAssertNotEqual(book.index, failed, "the newer index should have been saved")
+
+        book.retry()
+
+        XCTAssertEqual(try book.recordedIndex(), book.index)
+    }
+
+    /// An index whose save failed is not laid over another file that a sync brought since.
+    func testAnIndexWhoseSaveFailedStaysAwayFromAnotherFile() throws {
+        let book = try makeBook()
+        book.isBroken = true
+        try book.take(.saveIndex)
+        LibraryPersistenceService.flushPendingSave()
+        book.isBroken = false
+        var synced = book.row
+        synced.md5Hash = "another-\(UUID().uuidString)"
+
+        LibraryPersistenceService.saveBookInfo(for: synced, asMerged: true)
+        LibraryPersistenceService.flushPendingSave()
+
+        XCTAssertNil(try book.recordedIndex())
+    }
+
+    /// Random orders of reading on, merges, other changes, saves that fail and are tried again, new indexes of the book,
+    /// openings and launches. After each step the book is at the place chosen last, and in the end its record is too, with
+    /// the index that was saved last.
     func testNoOrderOfStepsBringsARefusedPlaceBack() throws {
         for seed in 0..<120 {
             var random = SeededGenerator(state: UInt64(seed))
@@ -130,6 +184,7 @@ final class MergedPlaceHistoryTests: XCTestCase {
             book.open()
             XCTAssertEqual(book.offset, book.chosen, "seed \(seed), in the end after \(done)")
             XCTAssertEqual(try book.recordedOffset(), book.chosen, "seed \(seed), the record after \(done)")
+            XCTAssertEqual(try book.recordedIndex(), book.index, "seed \(seed), the record's index after \(done)")
             let unwritten = SyncPreferences.unwrittenMerges.read(from: TextMouthRuntime.current.preferences)
             XCTAssertNil(unwritten[book.row.id.uuidString], "seed \(seed) left a mark after \(done)")
         }
@@ -142,12 +197,16 @@ final class MergedPlaceHistoryTests: XCTestCase {
 private final class ListenedBook {
     /// What can happen to the book, in any order.
     enum Step: CaseIterable {
-        case readOn, merge, changeOther, breakOrMend, retry, index, open, relaunch, save
+        case readOn, merge, changeOther, breakOrMend, retry, index, saveIndex, open, relaunch, save
     }
 
     private(set) var row: Book
     /// The place that must win.
     private(set) var chosen = 0
+    /// The title in the index that the record must come to hold; nil before the first index.
+    private(set) var index: String?
+    /// How many indexes there have been.
+    private var indexCount = 0
     /// This device's clock, in seconds.
     private(set) var now = 1_790_000_000
     /// Whether the package refuses each write.
@@ -192,6 +251,18 @@ private final class ListenedBook {
         try BookInfo.load(from: row.tmbDirectory).state.readingPosition?.characterOffset
     }
 
+    /// The title in the index that the record has.
+    func recordedIndex() throws -> String? {
+        try BookInfo.load(from: row.tmbDirectory).contentIndex?.chapters.first?.title
+    }
+
+    /// Another index of the book, told from the others by its title.
+    private func nextIndex() -> (title: String, index: BookContentIndex) {
+        indexCount += 1
+        let title = "Words \(indexCount)"
+        return (title, BookContentIndex.build(fromChapters: [Chapter(title: title, text: "A place among words.")], format: .txt))
+    }
+
     /// Puts the book at `offset`, as the listener or a merge does, and queues the save.
     func choose(_ offset: Int, savedAt second: Int, isMerged: Bool) {
         chosen = offset
@@ -212,10 +283,11 @@ private final class ListenedBook {
     }
 
     /// Quits, which saves what waits, and launches again: the row is as library.json has it, and the session's marks and
-    /// failures are gone.
+    /// failures are gone. So is an index that couldn't be written even then.
     func relaunch() throws {
         LibraryPersistenceService.flushPendingSave()
         LibraryPersistenceService._forgetMergesForTesting()
+        if isBroken { index = try recordedIndex() }
         PersistenceFailureCenter.shared.reset()
         let index = try LibraryPersistenceService.encodedIndex(Library(books: [row]))
         row = try XCTUnwrap(LibraryPersistenceService.decodeIndex(from: index).books.first)
@@ -239,8 +311,14 @@ private final class ListenedBook {
             retry()
         case .index:
             // Refused, as the app's own is, while the package can't be written.
-            let index = BookContentIndex.build(fromChapters: [Chapter(title: "Words", text: "A place among words.")], format: .txt)
-            _ = try? LibraryPersistenceService.saveContentAnalysis(for: row, index: index, cacheFormatVersion: nil)
+            let next = nextIndex()
+            let saved = try? LibraryPersistenceService.saveContentAnalysis(for: row, index: next.index, cacheFormatVersion: nil)
+            if saved != nil { index = next.title }
+        case .saveIndex:
+            // As an edit of the audio or a conversion saves it: with the row, and again until it is written.
+            let next = nextIndex()
+            LibraryPersistenceService.saveBookInfo(for: row, contentIndex: next.index)
+            index = next.title
         case .open:
             open()
         case .relaunch:
