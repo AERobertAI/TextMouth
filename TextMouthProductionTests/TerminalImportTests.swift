@@ -157,20 +157,23 @@ final class TerminalImportTests: XCTestCase, TerminalImportTesting {
     }
 
     /// Without room for the library's list no book joins, and its copy goes
-    /// again. So do all those of an archive. Once there is room, the same
-    /// import works.
+    /// again. So do all those of an archive. No other import begins until the
+    /// list can be saved. Then the same import works.
     func testNoBookJoinsWithoutASavedList() async throws {
         let file = try text("Crates")
-        let archive = try archive("Orders.zip", of: [file, text("Barrels")])
-        let obstruction = try WriteObstruction.place(at: TextMouthPaths.libraryIndexFile)
-        for given in [file, archive] {
+        for given in [file, try archive("Orders.zip", of: [file, text("Barrels")])] {
+            let obstruction = try WriteObstruction.place(at: TextMouthPaths.libraryIndexFile)
             let news = try await importing(order(given))
             XCTAssertEqual(news, ["\(given.lastPathComponent), not-saved"])
             XCTAssertEqual(model.library.books, [])
             assertOnlyListedPackages()
+
+            let next = try await answer(to: .importItem(order(given)))
+            XCTAssertEqual(next, .refused(AppRefusal(code: .unavailable, words: model.reasonIndexWasNotSaved)))
+            obstruction.clear()
+            XCTAssertTrue(LibraryPersistenceService.saveAndWait(model.library))
         }
 
-        obstruction.clear()
         let again = try await importing(order(file))
         XCTAssertEqual(again, ["added Crates"])
         XCTAssertEqual(try savedIDs(), model.library.books.map(\.id))
