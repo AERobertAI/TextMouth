@@ -1,3 +1,4 @@
+import AppIntents
 import AppIntentsTesting
 import XCTest
 
@@ -59,6 +60,17 @@ final class AppActionsUITests: TextMouthUITestCase {
         XCTAssertEqual(found.count, 1, "\(found)")
         _ = try await actions["OpenBookIntent"].makeIntent(target: XCTUnwrap(found.first)).run()
         XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "No reader came up:\n\(app.debugDescription)")
+    }
+
+    /// Add to Library takes a file as a shortcut in the share sheet gives one, and the book comes into the library and
+    /// opens, as a file that another app sends does. The action has no phrase for Siri, so nothing but the app's own use
+    /// of its type keeps it in the program.
+    func testAddToLibraryAddsAFileThatAShortcutGives() async throws {
+        let app = try launch(sendingTheBook: false)
+        XCTAssertTrue(app.buttons["Add to Library"].becomesHittable(within: Self.patience), "No Library:\n\(app.debugDescription)")
+        let file = IntentFile(fileURL: URL(fileURLWithPath: try Self.bookPath()))
+        _ = try await actions["AddToLibraryIntent"].makeIntent(files: [file]).run()
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The book never opened:\n\(app.debugDescription)")
     }
 
     /// The system starts TextMouth for the action, in the background, and no screen comes up. It starts it as a person's
