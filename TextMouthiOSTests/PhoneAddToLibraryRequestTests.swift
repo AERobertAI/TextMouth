@@ -102,8 +102,9 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
             sandbox.restore()
             for book in library.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         }
-        let opened = OpenedBooks(recordingFor: library)
         let copier = PhoneImportCopier(model: try makeModel(over: library), inbox: nil)
+        // After the model, whose session has the library open books on its own screen.
+        let opened = OpenedBooks(recordingFor: library)
         let file = try makeSandboxDirectory("action").appendingPathComponent("Tools.txt")
         try Data("Use a number two screwdriver.".utf8).write(to: file)
 
