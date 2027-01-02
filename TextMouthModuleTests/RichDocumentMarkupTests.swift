@@ -86,12 +86,13 @@ final class RichDocumentMarkupTests: XCTestCase {
 
     /// A page of the web says so when it ends inside a tag or a comment. Whole
     /// pages can leave out end tags, and can end in a sign that opens no tag.
-    func testAPageThatEndsInsideATagBreaksOff() {
+    func testAPageThatEndsInsideATagBreaksOff() throws {
         let page = "<!DOCTYPE html><html><body><!-- The menu --><p class=\"first\">At the desk.</p><p>Cut the cloth wider."
         XCTAssertFalse(HTMLParser.breaksOff(page))
         XCTAssertFalse(HTMLParser.breaksOff(page + "</p></body></html>\n"))
         for cut in ["<!DOCTYPE", "<html", "<!-- The", "<p class=\"fi", "</p", "<p"] {
-            XCTAssertTrue(HTMLParser.breaksOff(String(page[..<page.range(of: cut)!.upperBound])), cut)
+            let end = try XCTUnwrap(page.range(of: cut)).upperBound
+            XCTAssertTrue(HTMLParser.breaksOff(String(page[..<end])), cut)
         }
         for whole in ["Is 3 < 4", "Ends in <", "no tag at all", "", "<p>Done.</body></html><!-- from the cache"] {
             XCTAssertFalse(HTMLParser.breaksOff(whole), whole)
